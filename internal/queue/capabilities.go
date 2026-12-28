@@ -22,6 +22,7 @@ type Capabilities struct {
 	References   int      `json:"references,omitempty"`
 	PromptTokens int      `json:"promptTokens,omitempty"`
 	Samplers     []string `json:"samplers,omitempty"`
+	Schedulers   []string `json:"schedulers,omitempty"`
 	Audio        bool     `json:"audio,omitempty"`
 	// Cuts is a video model that holds its people and place across a cut within a clip.
 	Cuts bool `json:"cuts,omitempty"`
@@ -233,7 +234,8 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			references = 1
 		}
 		return Capabilities{Kind: "video", References: references, PromptTokens: m.Capabilities.VideoMaxText,
-			Samplers: videoSamplers(m), Audio: m.Capabilities.VideoAudioShift != nil, Cuts: m.Metadata.FamilyName == radiance.H3Family, LoRAs: takesLoRAs(m),
+			Samplers: defaultFirst(m, "sampler", m.Capabilities.VideoSamplers), Schedulers: defaultFirst(m, "scheduler", m.Capabilities.VideoSchedulers),
+			Audio: m.Capabilities.VideoAudioShift != nil, Cuts: m.Metadata.FamilyName == radiance.H3Family, LoRAs: takesLoRAs(m),
 			FixedSteps: m.Capabilities.VideoFixedSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
 			DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), m.Capabilities.VideoDefaultSteps),
 			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank, DefaultLoRAs: defaultLoRAs(m),
@@ -269,23 +271,16 @@ func requestDefault(m radiance.Model, key string) float64 {
 	return value
 }
 
-// videoSamplers puts Radiance's request_defaults sampler first when it is among the card's
-// samplers, so the first entry matches what Radiance runs when a request omits sampler.
-func videoSamplers(m radiance.Model) []string {
-	samplers := m.Capabilities.VideoSamplers
+// defaultFirst puts the choice Radiance's request_defaults name for key first when it is among the
+// card's, so the first entry matches what Radiance runs when a request omits it.
+func defaultFirst(m radiance.Model, key string, choices []string) []string {
 	var def string
-	if _ = json.Unmarshal(m.RequestDefaults["sampler"], &def); def == "" || len(samplers) < 2 {
-		return samplers
-	}
-	i := slices.Index(samplers, def)
+	_ = json.Unmarshal(m.RequestDefaults[key], &def)
+	i := slices.Index(choices, def)
 	if i <= 0 {
-		return samplers
+		return choices
 	}
-	out := make([]string, 0, len(samplers))
-	out = append(out, def)
-	out = append(out, samplers[:i]...)
-	out = append(out, samplers[i+1:]...)
-	return out
+	return slices.Concat(choices[i:i+1], choices[:i], choices[i+1:])
 }
 
 // takesLoRAs says whether a model offers LoRAs: one whose card names the adapter bases it takes,
@@ -326,6 +321,9 @@ func (c Capabilities) settings() []string {
 	settings = append(settings, "seed")
 	if c.Kind == "video" && len(c.Samplers) > 0 {
 		settings = append(settings, "sampler")
+	}
+	if c.Kind == "video" && len(c.Schedulers) > 0 {
+		settings = append(settings, "scheduler")
 	}
 	return settings
 }
@@ -375,7 +373,7 @@ func (c Capabilities) Describe() string {
 	}
 	hints := map[string]string{
 		"prompt": text, "negative_prompt": text, "seed": "integer, -1 for random",
-		"sampler": "one of " + strings.Join(c.Samplers, ", "),
+		"sampler": "one of " + strings.Join(c.Samplers, ", "), "scheduler": "one of " + strings.Join(c.Schedulers, ", "),
 	}
 	parts := []string{}
 	for _, key := range c.settings() {
@@ -413,6 +411,8 @@ func (c Capabilities) accepts(key string, raw json.RawMessage) bool {
 		return err == nil && seed >= -1
 	case "sampler":
 		return isText && slices.Contains(c.Samplers, text)
+	case "scheduler":
+		return isText && slices.Contains(c.Schedulers, text)
 	}
 	return false
 }

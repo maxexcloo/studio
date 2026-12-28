@@ -149,18 +149,16 @@ function Body(props: { item: StoreMedia }) {
     () => !!upscaleOf(),
   );
   const upscaleNames = useUpscaleNames();
-  const upscale = () => {
-    const all = (upscaleOf() && ready(upscales)) || [];
-    const u = all.find((x) => x.id === (props.item.upscaleId ?? props.item.id));
-    return u && upscaleNames.name(u, all);
-  };
+  const copies = () => (upscaleOf() && ready(upscales)) || [];
+  const upscale = () => copies().find((x) => x.id === (props.item.upscaleId ?? props.item.id));
   const output = () =>
     outputRows(
       full(),
       props.item.action === "upscale"
         ? ready(versions)?.find((v) => v.id === props.item.parentId)
         : undefined,
-      upscale(),
+      upscale() && upscaleNames.name(upscale()!, copies()),
+      upscale()?.strength,
     );
   const modelRow = (): Fact => {
     const name = named(props.item.model, props.item.modelName);

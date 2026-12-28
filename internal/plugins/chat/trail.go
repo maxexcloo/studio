@@ -227,6 +227,9 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 		if input.Job.Request.Sampler != "" {
 			settings["sampler"] = asText(input.Job.Request.Sampler)
 		}
+		if input.Job.Request.Scheduler != "" {
+			settings["scheduler"] = asText(input.Job.Request.Scheduler)
+		}
 		if len(settings) > 0 {
 			ask.Settings = settings
 		}

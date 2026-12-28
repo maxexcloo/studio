@@ -38,16 +38,21 @@ export function settingRows(m: StoreMedia, music = false): Row[] {
     ["Quality", p.quality && qualityLabel(p.quality)],
     ["Resolution", p.resolution && resolutionLabel(p.resolution)],
     ["Sampler", p.sampler && samplerName(p.sampler)],
-    ["Scheduler", p.scheduler],
+    ["Scheduler", p.scheduler && samplerName(p.scheduler)],
     ["Seed", p.seed?.toString()],
   ];
 }
 
 /**
  * The file shown, at the size of the upscale in the item's place when one is; `original` is what
- * an upscale was made from and `upscale` names the upscale shown.
+ * an upscale was made from, `upscale` names the upscale shown and `strength` is what it ran at.
  */
-export function outputRows(m: StoreMedia, original?: StoreMedia, upscale?: string): Row[] {
+export function outputRows(
+  m: StoreMedia,
+  original?: StoreMedia,
+  upscale?: string,
+  strength?: number,
+): Row[] {
   const size = shown(m);
   const from = original ?? (size.id === m.id ? undefined : m);
   const video = m.kind === "video" && m.frameRate ? m.frameRate : undefined;
@@ -56,6 +61,7 @@ export function outputRows(m: StoreMedia, original?: StoreMedia, upscale?: strin
     ["Dimensions", m.kind === "audio" ? undefined : `${size.width} × ${size.height}`],
     ["Original Size", from && `${from.width} × ${from.height}`],
     ["Upscale", upscale],
+    ["Upscale Strength", strength?.toString()],
     ["Length", m.kind !== "image" && m.duration ? duration(m.duration) : undefined],
     ["Frame Rate", video ? `${Math.round(video * 100) / 100} fps` : undefined],
     ["Frames", video && m.duration ? String(Math.round(m.duration * video)) : undefined],

@@ -3,6 +3,12 @@ import type { QueueCapabilities } from "../../api/types.gen";
 import { modelState } from "../../data/core";
 import type { MediaModel } from "../../queries/models";
 
+/** The composer output a job was made for: image, video or audio, cloud or not; nothing for upscales and the like. */
+export const composerKind = (jobKind: string): "audio" | "image" | "video" | undefined => {
+  const kind = jobKind.replace(/^cloud\./, "");
+  return kind === "image" || kind === "video" || kind === "audio" ? kind : undefined;
+};
+
 /** A shared name gains the part of the ID that differs, such as "· fp8". */
 export function modelLabel(p: MediaModel, all: MediaModel[]) {
   const twins = all.filter((o) => o.name === p.name);
@@ -21,7 +27,7 @@ export function modelLabel(p: MediaModel, all: MediaModel[]) {
 /** Title-cases a quality tier such as "low" -> "Low". */
 export const qualityLabel = (q: string) => q.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
-/** A sampler's ID read as words, as samplers are known: dpmpp_2m_sde is DPM++ 2M SDE. */
+/** A sampler's or scheduler's ID read as words, as they are known: dpmpp_2m_sde is DPM++ 2M SDE. */
 export const samplerName = (id: string) =>
   id
     .split("_")

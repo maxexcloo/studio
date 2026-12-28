@@ -1,4 +1,4 @@
-import { Shuffle } from "lucide";
+import { Shuffle, SlidersHorizontal } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
@@ -8,14 +8,14 @@ import { useUpscalers } from "../../queries/edits";
 import { chooseModels } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { type Batch, each, forSeveral } from "../../ui/menu-items";
+import { type Batch, choice, each, forSeveral, group, shared } from "../../ui/menu-items";
 import { useUpscaleVersions } from "../viewer/upscales";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { edgeLabel, imageSizes, resultSize, sizeKey, videoFits } from "./upscale-sizes";
+import { edgeLabel, imageSizes, resultSize, sizeKey, strengths, videoFits } from "./upscale-sizes";
 
 /**
  * An item's Upscale menu: a model that upscales at once, or Choose… for several; the size
- * they upscale to; the original and each upscale, ticking the one shown in the item's place; then
+ * they upscale to, and the strength where the chosen model takes one; the original and each upscale, ticking the one shown in the item's place; then
  * Compare and Run Again on the upscale shown, else the latest. `keys` hints U on what it
  * does: Original once the item has upscales, else the remembered model.
  */
@@ -82,6 +82,23 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       })),
     ];
   };
+  // The strength, while the model chosen for the item takes one.
+  const strength = (m: StoreMedia): MenuItem[] => {
+    const all = m.kind === "video" ? choices.videoEngines(m) : (ready(upscalers) ?? []);
+    const engine = all.find((e) => e.id === choices.engine(m.kind === "video")) ?? all[0];
+    if (!engine?.strength) return [];
+    const row = choice(
+      "Strength",
+      <Icon of={SlidersHorizontal} />,
+      strengths(choices.strength()).map((value) => ({
+        label: value === 1 ? "Default · 1" : String(value),
+        value,
+      })),
+      choices.strength(),
+      choices.setStrength,
+    );
+    return group([shared({ ...row, description: "Lower softens added detail." })]);
+  };
   // Each engine by its Radiance name, A–Z, only those that make a larger copy of a clip for a
   // video; twins that share a name add their ID.
   const engines = (m: StoreMedia) => {
@@ -93,7 +110,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       }))
       .sort(byName);
   };
-  // The upscale shown, else the latest, run again with its model and size.
+  // The upscale shown, else the latest, run again with its model, size and strength.
   const results = (m: StoreMedia): MenuItem[] => {
     const all = versions.all(m);
     const u = all.find((x) => x.id === m.upscaleId) ?? all[0];
@@ -107,7 +124,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
           const size = u!.target
             ? { target: u!.target }
             : { scale: u!.scale || Math.round(u!.width / Math.max(1, m.width)) };
-          jobs.upscale(m, size, u!.model || undefined);
+          jobs.upscale(m, size, u!.model || undefined, u!.strength ?? 1);
         },
       },
     ];
@@ -168,6 +185,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       ? [{ label: "Already at the Largest Size", disabled: true }]
       : models(m)),
     ...(m.kind === "video" ? videoSizes(m) : sizesOf(m)),
+    ...strength(m),
     ...versions.rows(m, { section: "Show", hint }),
     ...results(m),
   ];

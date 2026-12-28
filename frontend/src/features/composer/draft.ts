@@ -13,6 +13,7 @@ import { toast } from "../../ui/toast";
 import { type DraftCharacter, pickedOf, shownIn } from "./character-prompt";
 import {
   aspectOf as nearestAspect,
+  composerKind,
   dimensions,
   ownSize,
   usualPixels,
@@ -58,6 +59,7 @@ export type Draft = {
   guidance?: number;
   seed: string;
   sampler?: string;
+  scheduler?: string;
   /** An image model's rebalance for the run, as its card lists it; unset follows the model's default. */
   rebalance?: boolean | string;
   /** How far an edit moves from its first picture, below 1 starting from it; unset is 1. */
@@ -88,9 +90,10 @@ export type Draft = {
   mask: string;
   compare: Compare | null;
   upscale: boolean;
-  /** The Upscale switch's upscaler and size ("2x", "4x" or a long side); unset follows the account's upscale choices. */
+  /** The Upscale switch's upscaler, size ("2x", "4x" or a long side) and strength (0 to 1); unset follows the account's upscale choices. */
   upscaleModel?: string;
   upscaleSize?: string;
+  upscaleStrength?: number;
   videoMode: VideoMode;
   parentId?: number;
   /** The Improve Prompt template Studio enhances the prompt with; unset follows Settings. */
@@ -125,12 +128,6 @@ const fresh = (kind: Kind): Draft => ({
   upscale: false,
   videoMode: "frames",
 });
-
-/** The composer output a job was made for: image, video or audio, cloud or not; nothing for upscales and the like. */
-export const composerKind = (jobKind: string): Kind | undefined => {
-  const kind = jobKind.replace(/^cloud\./, "");
-  return kind === "image" || kind === "video" || kind === "audio" ? kind : undefined;
-};
 
 const filled = (kind: Kind, saved?: Draft): Draft => ({ ...fresh(kind), ...saved });
 const saved = readSaved();
@@ -319,6 +316,7 @@ function onModel(p: MediaModel) {
     steps: undefined,
     guidance: undefined,
     sampler: undefined,
+    scheduler: undefined,
     rebalance: undefined,
     strength: undefined,
     feather: undefined,
@@ -344,6 +342,7 @@ export function applyRecipe(r: Pick<StoreRecipe, "model" | "settings">, p: Media
     steps: s.steps,
     guidance: s.guidance,
     sampler: s.sampler,
+    scheduler: s.scheduler,
     rebalance: s.rebalance as Draft["rebalance"],
     strength: s.strength,
     ...(w && h && { size: s.size, aspect: nearestAspect(w, h) }),
@@ -369,6 +368,7 @@ export const settled = (kind: Kind, p: StoreSettings): Draft => ({
   guidance: p.guidance,
   seed: p.seed ? String(p.seed) : "",
   sampler: p.sampler,
+  scheduler: p.scheduler,
   rebalance: p.rebalance as Draft["rebalance"],
   strength: p.strength,
   feather: p.feather,

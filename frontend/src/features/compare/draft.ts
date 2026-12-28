@@ -95,6 +95,7 @@ export function comparisonDraft(input: CompareRunInput) {
     upscale: !!s.upscaleAfter,
     upscaleModel: s.upscaleModel,
     upscaleSize: s.upscaleSize,
+    upscaleStrength: s.upscaleStrength ?? undefined,
     enhance: s.enhance,
     enhanceAddOns: s.enhanceAddOns ?? undefined,
     characters: shownIn(s.characters),

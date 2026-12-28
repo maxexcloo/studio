@@ -24,7 +24,7 @@ var restorationCards = []card{
 		"upscale_scale": 4, "upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 1}},
 	{ID: VideoRestorationModel, Object: "model", State: "resident", Capabilities: map[string]any{"image_upscale": true, "video_upscale": true, "upscale_scales": []int{1, 2, 4},
 		"upscale_scale": 4, "upscale_levels": 0, "upscale_steps": 1, "upscale_max_frames": 8,
-		"upscale_max_clip_side": 64, "upscale_clip_size_multiple": 4}},
+		"upscale_max_clip_side": 64, "upscale_clip_size_multiple": 4, "upscale_strength": true}},
 }
 
 // restoration is an upscaler's card, if model is one.
@@ -83,6 +83,10 @@ func upscaleImage(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "expected an outscale in (0, 16]")
 		return
 	}
+	if !validStrength(capabilities, r.FormValue("strength")) {
+		problem(w, http.StatusBadRequest, "strength: expected 0 to 1 on a model that takes one")
+		return
+	}
 	width, height := int(math.Round(float64(source.Width)*outscale)), int(math.Round(float64(source.Height)*outscale))
 	var result bytes.Buffer
 	if err := pngcodec.Encode(&result, image.NewGray(image.Rect(0, 0, width, height))); err != nil {
@@ -106,8 +110,19 @@ func upscaleVideo(capabilities map[string]any, fields map[string]any, parts map[
 		return "", "a video upscale takes scale or size, not outscale"
 	case err != nil || !slices.Contains(capabilities["upscale_scales"].([]int), scale):
 		return "", "expected a scale the model restores at"
+	case fields["strength"] != nil && !validStrength(capabilities, fmt.Sprint(fields["strength"])):
+		return "", "strength: expected 0 to 1 on a model that takes one"
 	}
 	return fmt.Sprintf("%dx%d", 32*scale, 18*scale), ""
+}
+
+// validStrength says whether an upscale's optional strength is one its model's card takes.
+func validStrength(capabilities map[string]any, value string) bool {
+	if value == "" {
+		return true
+	}
+	strength, err := strconv.ParseFloat(value, 64)
+	return err == nil && strength >= 0 && strength <= 1 && capabilities["upscale_strength"] == true
 }
 
 // validPriority says whether a request's optional priority is an integer.

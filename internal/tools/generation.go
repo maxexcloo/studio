@@ -56,43 +56,44 @@ type reuseSettings struct {
 }
 
 type generateArgs struct {
-	Prompt         string         `json:"prompt,omitempty"`
-	Prompts        []string       `json:"prompts,omitempty"`
-	Kind           string         `json:"kind,omitempty"`
-	Models         []string       `json:"models,omitempty"`
-	Recipe         string         `json:"recipe,omitempty"`
-	RecipeClosest  bool           `json:"recipe_closest,omitempty"`
-	RecipeLoRAs    bool           `json:"recipe_loras_only,omitempty"`
-	Tier           string         `json:"tier,omitempty"`
-	Count          int            `json:"count,omitempty"`
-	Total          int            `json:"total,omitempty"`
-	NegativePrompt string         `json:"negative_prompt,omitempty"`
-	References     []int64        `json:"references,omitempty"`
-	Characters     []string       `json:"characters,omitempty"`
-	Roles          []string       `json:"roles,omitempty"`
-	Muted          []int64        `json:"muted,omitempty"`
-	Mask           string         `json:"mask,omitempty"`
-	Song           int64          `json:"song,omitempty"`
-	LoRAs          []LoRAArgument `json:"loras,omitempty"`
-	Aspect         string         `json:"aspect,omitempty"`
-	Resolution     string         `json:"resolution,omitempty"`
-	Size           string         `json:"size,omitempty"`
-	Seconds        float64        `json:"seconds,omitempty"`
-	Seed           *int64         `json:"seed,omitempty"`
-	Steps          int            `json:"steps,omitempty"`
-	Guidance       *float64       `json:"guidance,omitempty"`
-	Strength       *float64       `json:"strength,omitempty"`
-	Sampler        string         `json:"sampler,omitempty"`
-	Scheduler      string         `json:"scheduler,omitempty"`
-	Settings       store.Settings `json:"settings,omitzero"`
-	Title          string         `json:"title,omitempty"`
-	Notes          string         `json:"notes,omitempty"`
-	Titles         []string       `json:"titles,omitempty"`
-	Enhance        string         `json:"enhance,omitempty"`
-	EnhanceAddOns  *[]string      `json:"enhance_add_ons,omitempty"`
-	Upscale        int            `json:"upscale,omitempty"`
-	Speed          string         `json:"speed,omitempty"`
-	DryRun         bool           `json:"dry_run,omitempty"`
+	Prompt          string         `json:"prompt,omitempty"`
+	Prompts         []string       `json:"prompts,omitempty"`
+	Kind            string         `json:"kind,omitempty"`
+	Models          []string       `json:"models,omitempty"`
+	Recipe          string         `json:"recipe,omitempty"`
+	RecipeClosest   bool           `json:"recipe_closest,omitempty"`
+	RecipeLoRAs     bool           `json:"recipe_loras_only,omitempty"`
+	Tier            string         `json:"tier,omitempty"`
+	Count           int            `json:"count,omitempty"`
+	Total           int            `json:"total,omitempty"`
+	NegativePrompt  string         `json:"negative_prompt,omitempty"`
+	References      []int64        `json:"references,omitempty"`
+	Characters      []string       `json:"characters,omitempty"`
+	Roles           []string       `json:"roles,omitempty"`
+	Muted           []int64        `json:"muted,omitempty"`
+	Mask            string         `json:"mask,omitempty"`
+	Song            int64          `json:"song,omitempty"`
+	LoRAs           []LoRAArgument `json:"loras,omitempty"`
+	Aspect          string         `json:"aspect,omitempty"`
+	Resolution      string         `json:"resolution,omitempty"`
+	Size            string         `json:"size,omitempty"`
+	Seconds         float64        `json:"seconds,omitempty"`
+	Seed            *int64         `json:"seed,omitempty"`
+	Steps           int            `json:"steps,omitempty"`
+	Guidance        *float64       `json:"guidance,omitempty"`
+	Strength        *float64       `json:"strength,omitempty"`
+	Sampler         string         `json:"sampler,omitempty"`
+	Scheduler       string         `json:"scheduler,omitempty"`
+	Settings        store.Settings `json:"settings,omitzero"`
+	Title           string         `json:"title,omitempty"`
+	Notes           string         `json:"notes,omitempty"`
+	Titles          []string       `json:"titles,omitempty"`
+	Enhance         string         `json:"enhance,omitempty"`
+	EnhanceAddOns   *[]string      `json:"enhance_add_ons,omitempty"`
+	Upscale         int            `json:"upscale,omitempty"`
+	UpscaleStrength *float64       `json:"upscale_strength,omitempty"`
+	Speed           string         `json:"speed,omitempty"`
+	DryRun          bool           `json:"dry_run,omitempty"`
 }
 
 // enhanceSchema is the enhance argument of the tools that queue prompts.
@@ -127,6 +128,7 @@ var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":
 "muted":{"type":"array","items":{"type":"integer"},"description":"Video reference IDs to send without audio."},
 "mask":{"enum":["subject","background"],"description":"Edit only the first reference's subject or background (where supported)."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when finished."},
+"upscale_strength":{"type":"number","minimum":0,"maximum":1,"description":"With upscale: lower blends the original back in, softening over-sharpened detail, on an upscaler that takes it; omit for the account's own, else 1."},
 "speed":{` + plugin.Enum(store.Speeds...) + `,"description":"Scheduling priority: full-speed (exclusive), side-by-side (background beside local text), or automatic."},
 "song":{"type":"integer","description":"Gallery audio or video ID used as soundtrack (where supported)."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when asked.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"LoRA name from loras."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Override strength (0 omits it; omit for LoRA default)."}},"required":["name"]}},
@@ -188,7 +190,8 @@ func (s services) generationTools() map[string]plugin.Tool {
 "settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+enhanceSuffix, ""),
 			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, other LoRAs, on another model, or as a reference image. An edit or animated clip keeps its source picture, so one whose source is deleted is skipped. To try a LoRA, keep the seed."},
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
-"scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
+"scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."},
+"strength":{"type":"number","minimum":0,"maximum":1,"description":"Lower blends the original back in, softening over-sharpened detail, on an upscaler that takes it; omit for the account's own, else 1."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
 		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{`+plugin.Enum(append(slices.Clone(store.Kinds), "chat")...)+`,"description":"Only models of this kind."}`, ""),
 			Description: modelsDesc},
@@ -438,6 +441,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			default:
 				return nil, invalid("choose an upscale of 2 or 4")
 			}
+			in.UpscaleStrength = args.UpscaleStrength
 			for left := count; left > 0; left -= perJob {
 				n := min(left, perJob)
 				in.Count = nil
@@ -1303,6 +1307,11 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 			settings.Sampler = ""
 			dropped = append(dropped, "sampler: "+model+" takes "+strings.Join(card.Samplers, ", "))
 		}
+		// Only a video model's card lists its schedulers.
+		if settings.Scheduler != "" && card.Kind == "video" && !slices.Contains(card.Schedulers, settings.Scheduler) {
+			settings.Scheduler = ""
+			dropped = append(dropped, "scheduler: "+model+" takes "+cmp.Or(strings.Join(card.Schedulers, ", "), "none"))
+		}
 	}
 	return settings, dropped, nil
 }
@@ -2074,8 +2083,9 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 
 func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		ID    int64 `json:"id"`
-		Scale int   `json:"scale"`
+		ID       int64    `json:"id"`
+		Scale    int      `json:"scale"`
+		Strength *float64 `json:"strength"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -2092,11 +2102,9 @@ func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMess
 	if !ok {
 		return nil, invalid("no upscaler is available for this item")
 	}
-	request := json.RawMessage("{}")
-	if args.Scale != 0 {
-		request = json.RawMessage(`{"scale":` + strconv.Itoa(args.Scale) + `}`)
-	}
-	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &args.ID})
+	job := store.JobInput{Settings: store.Settings{Strength: options.StrengthOn(engine, args.Strength)}, Scale: args.Scale}.Job("upscale", "")
+	job.Model, job.ParentID = engine.ID, &args.ID
+	job, err = s.Queue.Admit(ctx, a, job)
 	if err != nil {
 		return nil, err
 	}

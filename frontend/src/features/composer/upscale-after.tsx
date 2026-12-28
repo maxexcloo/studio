@@ -1,4 +1,4 @@
-// Upscale after a run: the switch and the upscale's model and size, kept on the draft.
+// Upscale after a run: the switch and the upscale's model, size and strength, kept on the draft.
 import { Show } from "solid-js";
 
 import { byName } from "../../lib/sort";
@@ -6,12 +6,13 @@ import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
 import { Labelled } from "../../ui/group";
 import { type Choice, Select } from "../../ui/select";
+import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { useItemChoices } from "../gallery/item-jobs";
 import { edgeLabel } from "../gallery/upscale-sizes";
 import { draft, updateDraft } from "./draft";
 
-/** The upscaler and size a draft's upscale uses: the draft's own, else the account's upscale choices. */
+/** The upscaler, size and strength a draft's upscale uses: the draft's own, else the account's upscale choices. */
 export function useUpscaleAfter() {
   const choices = useItemChoices(),
     upscalers = useUpscalers();
@@ -26,7 +27,10 @@ export function useUpscaleAfter() {
   ];
   const size = () =>
     [draft().upscaleSize, choices.size()].find((s) => sizes().some((o) => o.value === s)) ?? "4x";
-  return { engines, engine: () => engine()?.id, size, sizes };
+  // None on an upscaler that takes no strength.
+  const strength = () =>
+    engine()?.strength ? (draft().upscaleStrength ?? choices.strength()) : undefined;
+  return { engines, engine: () => engine()?.id, size, sizes, strength, usual: choices.strength };
 }
 
 export function UpscaleAfter() {
@@ -73,6 +77,19 @@ export function UpscaleAfter() {
             />
           </Labelled>
         </div>
+        <Show when={after.strength() !== undefined}>
+          <Slider
+            label="Upscale Strength"
+            hint="Lower softens added detail."
+            value={after.strength()!}
+            onChange={(v) => updateDraft({ upscaleStrength: v === after.usual() ? undefined : v })}
+            min={0}
+            max={1}
+            step={0.05}
+            typed={0.01}
+            initial={after.usual()}
+          />
+        </Show>
       </Show>
     </Show>
   );

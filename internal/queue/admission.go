@@ -309,6 +309,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		if _, err := afterSize(job.UpscaleAfter.Size); err != nil {
 			return job, err
 		}
+		if !validStrength(job.UpscaleAfter.Strength) {
+			return job, FieldError{"request.upscaleStrength", fmt.Errorf("%w: choose an upscale strength from 0 to 1", ErrInvalidJob)}
+		}
 	}
 	// Hooks read who asked, such as Chat leaving a prompt Chat wrote unenhanced.
 	if from, ok := ctx.Value(originKey{}).(jobOrigin); ok && job.Origin == "" {

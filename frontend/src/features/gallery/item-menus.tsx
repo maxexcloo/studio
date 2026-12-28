@@ -51,13 +51,13 @@ import { useFix } from "./fix-job";
 import {
   useItemChoices,
   whileWriting,
-  withChange,
   type Menu,
   type Options,
   type useItemJobs,
 } from "./item-jobs";
 import { useLoraRows, useLoraSetting } from "./lora-rows";
 import { runMenu, useRecreateMenu, useRecreateSettings } from "./recreate-menu";
+import { withChange } from "./rerun";
 import { type Checked, reviewPrompt } from "./review-prompt";
 import { chatOf, ofChats, stacked } from "./stack";
 import { openReview, type Kind } from "./state";

@@ -52,9 +52,11 @@ type Preferences struct {
 	WorkOverrides
 	// Modifiers are the Animate menu's ticked modifier styles; UpscaleEngine and UpscaleSize are
 	// the Upscale menu's engine and size ("2x" or a long side); unset takes the first engine and 4x.
-	Modifiers     *[]string `json:"modifiers,omitempty" tool:"Animate modifier style IDs ticked by default."`
-	UpscaleEngine *string   `json:"upscaleEngine,omitempty" tool:"Upscale menu's engine."`
-	UpscaleSize   *string   `json:"upscaleSize,omitempty" tool:"Upscale menu's size: 2x or a long side."`
+	// UpscaleStrength is its strength, 0 to 1, on an engine that takes one; unset is full strength.
+	Modifiers       *[]string `json:"modifiers,omitempty" tool:"Animate modifier style IDs ticked by default."`
+	UpscaleEngine   *string   `json:"upscaleEngine,omitempty" tool:"Upscale menu's engine."`
+	UpscaleSize     *string   `json:"upscaleSize,omitempty" tool:"Upscale menu's size: 2x or a long side."`
+	UpscaleStrength *float64  `json:"upscaleStrength,omitempty" tool:"Upscale menu's strength, 0 to 1, on an upscaler that takes one: lower blends the original back in, softening detail; unset is 1."`
 	// UncensoredWriting has Studio's own writing try an uncensored text model first while the
 	// account has Uncensored Models; unset means off.
 	UncensoredWriting *bool `json:"uncensoredWriting,omitempty" tool:"Studio's own writing tries an uncensored text model first, where the account may use one."`
@@ -274,6 +276,7 @@ func (p Preferences) menusValid() bool {
 	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatMemory == nil || len(*p.ChatMemory) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
 		(p.ChatPresets == nil || PresetsValid(*p.ChatPresets)) &&
 		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
+		(p.UpscaleStrength == nil || *p.UpscaleStrength >= 0 && *p.UpscaleStrength <= 1) &&
 		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) })) &&
 		(p.EnhanceAddOns == nil || len(*p.EnhanceAddOns) <= 100 && !slices.ContainsFunc(*p.EnhanceAddOns, func(m string) bool { return !short(m) }))
 }

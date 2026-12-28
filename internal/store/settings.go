@@ -222,6 +222,9 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 			set("strength", *s.Strength)
 		}
 	}
+	if kind == "upscale" && s.Strength != nil {
+		set("strength", *s.Strength)
+	}
 	if s.Seconds != nil {
 		if provider == ProviderCloud || kind == "audio" {
 			set("duration", *s.Seconds)
@@ -245,7 +248,7 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 }
 
 // JobInput is a job's request as Studio takes it from clients and tools: its settings, prompt and
-// inpainting mask, an upscale's target or scale, and what Studio does around the run. Served and
+// inpainting mask, an upscale's target or scale (its strength is the settings'), and what Studio does around the run. Served and
 // Sent are what a run reports, so a job ignores them.
 type JobInput struct {
 	Settings
@@ -260,6 +263,8 @@ type JobInput struct {
 	UpscaleAfter bool   `json:"upscaleAfter,omitempty"`
 	UpscaleModel string `json:"upscaleModel,omitempty"`
 	UpscaleSize  string `json:"upscaleSize,omitempty"`
+	// UpscaleStrength is that upscale's strength, 0 to 1, on a model that takes one, else the account's.
+	UpscaleStrength *float64 `json:"upscaleStrength,omitempty"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
 	Enhance string `json:"enhance,omitempty"`
 	// EnhanceAddOns are the Enhance add-ons (see AddOnGuides); unset takes the account's for a prompt
@@ -298,7 +303,7 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 	job := Job{Kind: kind, Provider: provider, Request: body, References: slices.Clone(in.References), LoRATriggers: in.Triggers(),
 		Enhance: in.Enhance, Speed: in.Speed, Characters: slices.Clone(in.Characters)}
 	if in.UpscaleAfter {
-		job.UpscaleAfter = &UpscaleAfter{in.UpscaleModel, in.UpscaleSize}
+		job.UpscaleAfter = &UpscaleAfter{in.UpscaleModel, in.UpscaleSize, in.UpscaleStrength}
 	}
 	if in.EnhanceAddOns != nil {
 		job.EnhanceAddOns = append([]string{}, *in.EnhanceAddOns...)

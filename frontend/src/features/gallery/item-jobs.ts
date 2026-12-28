@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { api } from "../../api/client";
 import type {
   ChatAnimateInputInput,
+  QueueUpscaleEngine,
   StoreCharacter,
   StoreJob,
   StoreJobInputInput,
@@ -162,6 +163,8 @@ export function useItemChoices() {
     modifiers: () => preferences.data?.modifiers ?? [],
     size: () => sizeKey(sizeOf(preferences.data?.upscaleSize)),
     sizeRequest: () => sizeOf(preferences.data?.upscaleSize),
+    /** The strength upscales run at on an upscaler that takes one. */
+    strength: () => preferences.data?.upscaleStrength ?? 1,
     editModel,
     clipEditors,
     clipModel,
@@ -215,6 +218,9 @@ export function useItemChoices() {
     setLength: (videoSeconds: number) => save.mutate({ videoSeconds }),
     setModifiers: (modifiers: string[]) => save.mutate({ modifiers }),
     setSize: (upscaleSize: string) => save.mutate({ upscaleSize }),
+    /** Full strength is the default, so choosing it keeps none. */
+    setStrength: (strength: number) =>
+      save.mutate({ upscaleStrength: strength === 1 ? null : strength }),
   };
 }
 
@@ -413,9 +419,15 @@ export function useItemJobs(options: Options) {
    * Upscales an item. A clip takes the size its upscaler can make of it (the largest when the size
    * asked for doesn't fit), on the upscaler asked for if it makes one, else the first that does; an
    * image takes a scale or a target above its long side that its upscaler runs, else the first
-   * size it does.
+   * size it does. It runs at the strength asked for, where its upscaler takes one.
    */
-  const upscale = (m: StoreMedia, size: Size = { scale: 2 }, model?: string) => {
+  const upscale = (
+    m: StoreMedia,
+    size: Size = { scale: 2 },
+    model?: string,
+    strength = choices.strength(),
+  ) => {
+    const at = (e?: QueueUpscaleEngine) => (e?.strength && strength !== 1 ? { strength } : {});
     if (m.kind === "video") {
       const engines = choices.videoEngines(m);
       const engine = engines.find((e) => e.id === (model ?? choices.engine(true))) ?? engines[0];
@@ -425,7 +437,7 @@ export function useItemJobs(options: Options) {
         kind: "upscale",
         model: engine.id,
         parentId: m.id,
-        request: { scale: fit.scale },
+        request: { scale: fit.scale, ...at(engine) },
       });
     }
     const id = model ?? choices.engine(false);
@@ -436,7 +448,10 @@ export function useItemJobs(options: Options) {
       model: id,
       parentId: m.id,
       // A size this upscaler can't run, or one that makes nothing larger, runs as the first it can.
-      request: sizes.find((s) => sizeKey(s) === sizeKey(size)) ?? sizes[0] ?? { scale: 2 },
+      request: {
+        ...(sizes.find((s) => sizeKey(s) === sizeKey(size)) ?? sizes[0] ?? { scale: 2 }),
+        ...at(engine),
+      },
     });
   };
   return {
@@ -455,17 +470,6 @@ export function useItemJobs(options: Options) {
     writing,
   };
 }
-
-/**
- * A prompt with a change added: at the end of an H3 prompt's description, ahead of its sound
- * sections, else at its end.
- */
-export const withChange = (prompt: string, change: string) => {
-  const at = prompt.indexOf("\noverall_soundscape:");
-  return at < 0
-    ? `${prompt}, ${change}`
-    : `${prompt.slice(0, at).trimEnd()} ${change}${prompt.slice(at)}`;
-};
 
 /** Which models can run an item again, and the menu rows that do. */
 function useRerun() {
