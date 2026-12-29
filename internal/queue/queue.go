@@ -113,10 +113,11 @@ type Queue struct {
 	mu        sync.Mutex
 	draining  bool
 	active    map[int64]*run
-	// expansions are the waiting Radiance jobs' rewritten requests by job, and expandTail each
-	// group's latest, which its next job's waits for; q.mu guards both.
+	// expansions are the waiting Radiance jobs' rewritten requests by job, and rewrites each run's
+	// still to finish; q.mu guards both.
 	expansions map[int64]*expansion
-	expandTail map[int64]chan struct{}
+	rewrites   map[rewriteRun]*rewrites
+	rewriters  func(context.Context, store.Account) int
 	// view is Radiance's fleet as last read, and deferred the jobs that wait for another model
 	// before their own loads; q.mu guards them alongside lastModel, turn and fleetDirty.
 	view       *fleetView
@@ -207,7 +208,7 @@ var deadlines = map[string]time.Duration{
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{}, upgradeTried: map[int64]time.Time{},
+		expansions: map[int64]*expansion{}, rewrites: map[rewriteRun]*rewrites{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{}, upgradeTried: map[int64]time.Time{},
 		streaks: map[string]int{}, paused: map[string]time.Time{}, failedAt: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}),
 		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}
 }
@@ -518,9 +519,13 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
 
 // expansion is a waiting job's request as its expand hooks rewrote it.
 type expansion struct {
-	done chan struct{}
-	job  store.Job
-	err  error
+	// start closes once run has room to rewrite it, and done once it is rewritten.
+	start chan struct{}
+	done  chan struct{}
+	run   rewriteRun
+	key   rewriteKey
+	job   store.Job
+	err   error
 	// loading is the text model the rewrite waits on Radiance to load, until its reply begins; q.mu guards it.
 	loading string
 	// why is what holds that model or how far its load is, as Radiance last said; q.mu guards it.
@@ -530,25 +535,33 @@ type expansion struct {
 }
 
 // expandAhead rewrites a waiting Radiance job's request, such as Chat enhancing its prompt, before
-// it takes its model, so the model never waits on the rewrite; a group's jobs take turns, so each
-// reuses the first one's rewrite. The job starts in queue order once its model is free. q.mu is held.
+// it takes its model, so the model never waits on the rewrite. A run's prompts are rewritten side by
+// side, as many as its text model takes, and copies in turn, so each reuses the first one's rewrite.
+// The job starts in queue order once its model is free. q.mu is held.
 func (q *Queue) expandAhead(job store.Job) {
-	e := &expansion{done: make(chan struct{}), trace: radiance.WithTrace(q.ctx)}
-	group := cmp.Or(job.GroupID, job.ID)
-	previous := q.expandTail[group]
-	q.expansions[job.ID], q.expandTail[group] = e, e.done
+	e := &expansion{start: make(chan struct{}), done: make(chan struct{}), trace: radiance.WithTrace(q.ctx)}
+	e.run, e.key = rewriteOf(job)
+	q.expansions[job.ID] = e
+	q.queueRewrite(e)
 	q.wg.Go(func() {
 		if !job.Background() && paced(job) {
 			placed, _ := q.place(job)
 			q.Preload(q.ctx, cmp.Or(placed.Member, placed.Model))
 		}
-		if previous != nil {
-			select {
-			case <-previous:
-			case <-q.ctx.Done():
-				return
-			}
+		select {
+		case <-e.start:
+		case <-q.ctx.Done():
+			q.endRewrite(e)
+			return
 		}
+		q.mu.Lock()
+		stopped := q.expansions[job.ID] != e
+		q.mu.Unlock()
+		if stopped {
+			q.endRewrite(e)
+			return
+		}
+		q.limitRewrites(e.trace, e, job.AccountID)
 		ctx, cancel := context.WithCancel(e.trace)
 		unfollow := func() {}
 		// asked follows the rewrite's request from the start, as Radiance says it loads the model only
@@ -584,11 +597,7 @@ func (q *Queue) expandAhead(job store.Job) {
 		e.job, e.err = q.expanded(radiance.WithBegun(rewrite, func() { asked(""); loading("") }), job)
 		cancel()
 		close(e.done)
-		q.mu.Lock()
-		if q.expandTail[group] == e.done {
-			delete(q.expandTail, group)
-		}
-		q.mu.Unlock()
+		q.endRewrite(e)
 		// In queue order, as the model may have come free for an earlier job.
 		q.releaseNext()
 	})

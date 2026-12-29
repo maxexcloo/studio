@@ -94,7 +94,7 @@ func (m *enhanceMemo) once(ctx context.Context, key enhanceKey, write func() (en
 // enhanceKey is what a rewrite depends on. One that adapts to a guide has the guide in model's place,
 // so models that share it share the rewrite.
 type enhanceKey struct {
-	account, group                                int64
+	account, run                                  int64
 	model, style, addOns, loras, prompt, negative string
 }
 
@@ -214,7 +214,7 @@ func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, 
 	for _, l := range store.LoRAsOf(params) {
 		loras = append(loras, l.Name)
 	}
-	key := enhanceKey{a.ID, cmp.Or(job.GroupID, job.ID), target, style, strings.Join(job.EnhanceAddOns, ","), strings.Join(loras, ","), prompt, negative}
+	key := enhanceKey{a.ID, job.RewriteRun(), target, style, strings.Join(job.EnhanceAddOns, ","), strings.Join(loras, ","), prompt, negative}
 	written, err := s.enhanced.once(ctx, key, func() (enhancement, error) {
 		return s.rewrite(ctx, a, job, style, loras, prompt, negative)
 	})
@@ -254,6 +254,36 @@ func (s *Service) finishedMotion(ctx context.Context, a store.Account, job store
 		slog.Warn("Look up a clip's model", "job", job.ID, "model", job.Model, "error", err)
 	}
 	return motion.Adapted(prompt, radiance.Kin(models, job.Model)[0])
+}
+
+// cloudRewrites is how many of a run's prompts a cloud text model rewrites at once. A Radiance one
+// takes one at a time, as more would share its cards with the pictures and outwait radiance.LocalWait.
+const cloudRewrites = 6
+
+// rewriters is how many of a run's prompts may be rewritten at once for the account: a cloud model's,
+// also where it writes because the Radiance one isn't loaded, else one.
+func (s *Service) rewriters(ctx context.Context, a store.Account) int {
+	writer, err := s.Writer(ctx, a, "")
+	if err != nil {
+		return 1
+	}
+	m, err := s.Model(ctx, a, writer)
+	if err != nil {
+		return 1
+	}
+	id := m.ID
+	if !radiance.CloudModel(id) && m.Closed() {
+		if m.Preset != nil && m.Preset.FallbackModel != "" {
+			id = s.modelID(ctx, a, m.Preset.FallbackModel)
+		} else {
+			other, _ := s.spare(ctx, a, m)
+			id = other.ID
+		}
+	}
+	if radiance.CloudModel(id) {
+		return cloudRewrites
+	}
+	return 1
 }
 
 // guideFor is the text of a generation model's prompting guide, or "" without one. With negative, it
