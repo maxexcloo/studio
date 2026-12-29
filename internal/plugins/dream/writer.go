@@ -1107,9 +1107,9 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		in.Params["loras"] = stack
 		changed = true
 		if c.Source == "animate" {
-			c.Reason = "Animating an image you liked with the " + known.Name(stack[0].Name) + " LoRA"
+			c.Reason += " with the " + known.Name(stack[0].Name) + " LoRA"
 			if len(stack) == 2 {
-				c.Reason = "Animating an image you liked with the " + known.Name(stack[0].Name) + " and " + known.Name(stack[1].Name) + " LoRAs"
+				c.Reason += " with the " + known.Name(stack[0].Name) + " and " + known.Name(stack[1].Name) + " LoRAs"
 			}
 		}
 	}

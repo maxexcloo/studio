@@ -941,8 +941,10 @@ func TestLikedBasesExcludeAnimatedAndPreferFreshContext(t *testing.T) {
 		if slices.ContainsFunc(bases, func(b base) bool { return b.id == animatedID }) {
 			t.Fatalf("animate must exclude images that already have a derived video: %+v", bases)
 		}
-		if len(bases) != 3 || bases[0].id != chatContextID || bases[1].id != plainID || bases[2].id != derivedID {
-			t.Fatalf("expected order [chatContext=%d, plain=%d, derived=%d], got %+v", chatContextID, plainID, derivedID, bases)
+		// The chat's and the plain like take turns to lead; the unrated edit follows them and the used like comes last.
+		if len(bases) != 4 || !slices.Contains([]int64{chatContextID, plainID}, bases[0].id) || !slices.Contains([]int64{chatContextID, plainID}, bases[1].id) ||
+			bases[0].id == bases[1].id || bases[2].standing != "made" || bases[3].id != derivedID {
+			t.Fatalf("expected order [chatContext=%d and plain=%d, edit, derived=%d], got %+v", chatContextID, plainID, derivedID, bases)
 		}
 		return nil
 	}); err != nil {
