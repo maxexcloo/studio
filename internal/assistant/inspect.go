@@ -75,7 +75,7 @@ func (s *Service) Inspect(ctx context.Context, a store.Account, id int64, fault 
 // look asks about an image as chat's image reads do: a cloud model that reads images (AskVision),
 // else a Radiance one (LocalVision); ErrNoVision without either.
 func (s *Service) look(ctx context.Context, a store.Account, instruction, image string) (string, error) {
-	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "inspect"))
+	ctx, done := radiance.WithCall(radiance.WithJob(radiance.WithAccount(ctx, a), "inspect"))
 	defer done()
 	reply, ok, err := s.lookCloud(ctx, instruction, image)
 	if err != nil || ok {
@@ -95,11 +95,19 @@ func (s *Service) lookLocal(ctx context.Context, a store.Account, instruction, i
 	if err != nil {
 		return "", err
 	}
+	return s.readLocal(ctx, models, instruction, []string{image})
+}
+
+// readLocal asks about images as the assistant's Radiance vision model, and as the preset that chose it
+// sets it up where one did; ErrNoVision without one.
+func (s *Service) readLocal(ctx context.Context, models []radiance.Model, instruction string, images []string) (string, error) {
 	model, found := s.Assistant.LocalVision(ctx, models, true)
 	if !found {
 		return "", ErrNoVision
 	}
-	return s.Radiance.VisionReply(ctx, model, instruction, []string{image})
+	return s.Assistant.AsPreset(ctx, model, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}}, func(ctx context.Context) (string, error) {
+		return s.Radiance.VisionReply(ctx, model, instruction, images)
+	})
 }
 
 // inspectImage looks for a clear defect, or a miss of the prompt, in an image.

@@ -215,7 +215,7 @@ func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation
 	// A chat at low Variety keeps its scenes close, so draws nothing.
 	alike := ""
 	if brief.open == nil {
-		alike = strings.TrimSpace(variety["low"])
+		alike = strings.TrimSpace(radiance.Variety["low"])
 	}
 	instruction := prompts.Lines(sceneInstruction, brief.guide, brief.steering, brief.people, alike)
 	messages := make([][]radiance.ChatMessage, scenes)

@@ -5,14 +5,9 @@ import (
 	"database/sql"
 
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-// variety tells the writer how far a batch's prompts should differ, as the chat's Variety asks.
-var variety = map[string]string{
-	"low":  " Keep the prompts of one batch close to one another: the same subject, composition and setting, varying only small details such as pose, expression or lighting, unless the person asks otherwise.",
-	"high": " Make the prompts of one batch clearly different from one another: vary the subject's look, the composition, camera angle, setting, time of day, lighting and palette, while keeping everything the person asked for.",
-}
 
 // recentSubjects is how many titles of the person's latest work a plan's ideas are compared with.
 const recentSubjects = 12
@@ -53,7 +48,7 @@ func (s *service) lately(ctx context.Context, account int64) (titles []string, e
 // caching.
 func varied(c Conversation) (text, choices string) {
 	if c.Variety == "low" {
-		return variety["low"], ""
+		return radiance.Variety["low"], ""
 	}
-	return variety[c.Variety], openScenes
+	return radiance.Variety[c.Variety], openScenes
 }

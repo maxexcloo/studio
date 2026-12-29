@@ -62,9 +62,10 @@
 
 # # The text models that write for Studio itself; each is optional.
 # assistant:
-#   # Writes next steps and reads images. (app)
+#   # Writes next steps and reads images: a model, or a preset offered to everyone. (app)
 #   model: cloud/text-model
-#   # Writes suggestions, titles and Dream's prompts. (app)
+#   # Writes suggestions, titles and Dream's prompts: a model, or a preset offered to everyone.
+#   # (app)
 #   away-model: text-chat
 
 # # Studio Agent, which manages Radiance's model and LoRA files and its fleet file for
@@ -259,7 +260,8 @@
 #     idle-minutes: 10
 #     # Uses Dream's checks to draw poor models less. (app)
 #     quality-steering: true
-#     # Writes Dream's prompts where no local text model is set. (app)
+#     # Writes Dream's prompts where no local text model is set: a cloud model, or a preset on one
+#     # offered to everyone. (app)
 #     writer-model: cloud/text-model
 #   mcp:
 #     # Connects MCP clients and outside MCP servers. (app)

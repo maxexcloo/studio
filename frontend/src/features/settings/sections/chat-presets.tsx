@@ -17,6 +17,7 @@ import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
+import { Slider } from "../../../ui/slider";
 import { TextArea } from "../../../ui/text-field";
 import { PresetForm } from "../../chat/preset-form";
 import { mergePresets, type Preset, thinkingOf, withPreset } from "../../chat/presets";
@@ -171,6 +172,29 @@ function Presets(props: {
   );
 }
 
+/** An optional setting of how freely the model writes; unset, the model keeps its own. */
+const Sampling = (props: {
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+  value?: number;
+  onChange: (v: number | undefined) => void;
+}) => (
+  <Slider
+    class="py-2.5"
+    label={props.label}
+    hint={props.hint}
+    min={props.min}
+    max={props.max}
+    step={0.05}
+    value={props.value ?? 1}
+    format={(v) => (props.value === undefined ? "Default" : String(v))}
+    onChange={(v) => props.onChange(Number(v.toFixed(2)))}
+    onDefault={props.value === undefined ? undefined : () => props.onChange(undefined)}
+  />
+);
+
 /** What a preset sets up in a chat, but its MCP servers, which are saved from a chat. */
 function SetupFields(props: {
   preset: StoreChatPreset;
@@ -178,6 +202,7 @@ function SetupFields(props: {
 }) {
   const lists = useChatModelLists();
   const models = useChatModels();
+  const writers = () => [...lists.local(), ...lists.cloud()];
   return (
     <>
       <TextArea
@@ -192,10 +217,23 @@ function SetupFields(props: {
         <Row label="Model" stack>
           <ModelSelect
             label="Model"
-            models={[...lists.local(), ...lists.cloud()]}
+            models={writers()}
             value={props.preset.model || undefined}
             unset="Choose…"
             onChange={(model) => props.onChange({ model: model ?? "" })}
+          />
+        </Row>
+        <Row
+          label="Fallback Model"
+          hint="Takes over with these settings when the model fails or refuses."
+          stack
+        >
+          <ModelSelect
+            label="Fallback Model"
+            models={writers().filter((m) => m.id !== props.preset.model)}
+            value={props.preset.fallbackModel || undefined}
+            unset="None"
+            onChange={(fallbackModel) => props.onChange({ fallbackModel })}
           />
         </Row>
         <Show when={ready(models)?.find((m) => m.id === props.preset.model)?.reasoning}>
@@ -218,6 +256,22 @@ function SetupFields(props: {
             onChange={(variety) => props.onChange({ variety })}
           />
         </Row>
+        <Sampling
+          label="Temperature"
+          hint="Lower is steadier, higher more surprising."
+          min={0}
+          max={2}
+          value={props.preset.temperature}
+          onChange={(temperature) => props.onChange({ temperature })}
+        />
+        <Sampling
+          label="Top P"
+          hint="Lower keeps to the likeliest words."
+          min={0.05}
+          max={1}
+          value={props.preset.topP}
+          onChange={(topP) => props.onChange({ topP })}
+        />
       </Group>
     </>
   );

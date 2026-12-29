@@ -18,8 +18,10 @@ export type ChatModel = {
   unreviewed: boolean;
   /** An administrator has turned it off, so pickers leave it out too. */
   disabled: boolean;
+  /** Set on a preset, whose `id` and `name` are its own and the rest its model's: that model, its name and whether everyone has the preset. */
+  preset?: { model: string; name: string; everyone: boolean };
 };
-/** Radiance's chat models by name, then the Cloud plugin's. */
+/** Radiance's chat models by name, then the Cloud plugin's and the presets the account may use. */
 export const useChatModels = shared(() => {
   return useQuery(
     () => ({
@@ -33,6 +35,7 @@ export const useChatModels = shared(() => {
             member?: boolean;
             unreviewed?: boolean;
             disabled?: boolean;
+            preset?: ChatModel["preset"];
             capabilities?: { image?: boolean; documents?: boolean; reasoning?: boolean };
           } | null;
           return c?.id
@@ -47,6 +50,7 @@ export const useChatModels = shared(() => {
                   member: c.member === true,
                   unreviewed: c.unreviewed === true,
                   disabled: c.disabled === true,
+                  preset: c.preset,
                 },
               ]
             : [];
@@ -55,11 +59,13 @@ export const useChatModels = shared(() => {
     () => queryClient,
   );
 });
-/** A chat model's family as model menus head it: Cloud, its Radiance family, else Other. */
+/** A chat model's family as model menus head it, a preset under its model's: Cloud, its Radiance family, else Other. */
 export function useChatFamily() {
   const models = useModels();
   return (m: ChatModel) =>
-    m.cloud ? "Cloud" : (models.data?.find((x) => x.id === m.id)?.familyName ?? "Other");
+    m.cloud
+      ? "Cloud"
+      : (models.data?.find((x) => x.id === (m.preset?.model ?? m.id))?.familyName ?? "Other");
 }
 /** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */
 export const useTextModel = () =>

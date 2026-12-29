@@ -98,8 +98,8 @@ const (
 )
 
 type Assistant struct {
-	Model     string `yaml:"model" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Writes next steps and reads images." example:"cloud/text-model" app:"true"`
-	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts." example:"text-chat" app:"true" live:"true"`
+	Model     string `yaml:"model" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Writes next steps and reads images: a model, or a preset offered to everyone." example:"cloud/text-model" app:"true"`
+	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts: a model, or a preset offered to everyone." example:"text-chat" app:"true" live:"true"`
 }
 
 type Agent struct {

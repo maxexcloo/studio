@@ -214,12 +214,13 @@ func (s *Service) boardLook(ctx context.Context, a store.Account, models []radia
 	blind := Written(a, instruction, string(text))
 	seeing := slices.Clone(blind)
 	seeing[1].Images = images
+	ctx = radiance.WithAccount(ctx, a)
 	parsed, err := reply{}, ErrCloudOut
 	if len(images) > 0 {
 		parsed, err = radiance.Write(ctx, seeing, s.askCloudVision, check)
 		if errors.Is(err, ErrCloudOut) {
 			if model, ok := s.Assistant.LocalVision(ctx, models, true); ok {
-				parsed, err = WriteAs(ctx, s, a, model, seeing, check)
+				parsed, err = WriteAs(ctx, s, a, s.Assistant.Named(ctx, model), seeing, check)
 			}
 		}
 	}

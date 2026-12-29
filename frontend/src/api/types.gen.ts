@@ -3535,9 +3535,9 @@ export type BenchmarkStatus = { "installed": Array<StoreSuite> | null; "runs": A
 
 export type ChatAllowRequestInput = { "always": boolean; };
 
-export type ChatConversation = { "characters"?: Array<number>; "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
+export type ChatConversation = { "characters"?: Array<number>; "contextFrom"?: number; "cover"?: number; "error"?: string; "fallbackModel"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "temperature"?: number; "thinking"?: string; "title": string; "topP"?: number; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
 
-export type ChatConversationEditInput = { "characters"?: Array<number> | null; "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "servers"?: Array<string> | null; "thinking"?: string | null; "title"?: string | null; "variety"?: string | null; };
+export type ChatConversationEditInput = { "characters"?: Array<number> | null; "fallbackModel"?: string | null; "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string | null; "topP"?: number | null; "variety"?: string | null; };
 
 export type ChatConversationFacets = { "hasMedia": boolean; "hasPinned": boolean; "models": Array<string> | null; };
 
@@ -3565,7 +3565,7 @@ export type ChatNewConversationInput = { "instructions"?: string | null; "model"
 
 export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "timeZone"?: string; };
 
-export type ChatPresetFormInput = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "thinking"?: string; "uncensored"?: boolean; "variety"?: string; };
+export type ChatPresetFormInput = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
 
 export type ChatRegenerateRequestInput = { "continue"?: boolean; "messageId"?: number; "model"?: string; };
 
@@ -4309,9 +4309,9 @@ export type StoreBenchmarkMetricsInput = { "decodeAverage"?: number | null; "dec
 
 export type StoreCharacter = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "id": number; "name": string; "scene"?: number; "turnaround"?: number; };
 
-export type StoreChatPreset = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "thinking"?: string; "uncensored"?: boolean; "variety"?: string; };
+export type StoreChatPreset = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string>; "temperature"?: number; "thinking"?: string; "topP"?: number; "uncensored"?: boolean; "variety"?: string; };
 
-export type StoreChatPresetInput = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "thinking"?: string; "uncensored"?: boolean; "variety"?: string; };
+export type StoreChatPresetInput = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
 
 export type StoreChatRead = { "at": number; "message": number; };
 
@@ -4369,7 +4369,7 @@ export type StoreModelLoading = { "model": string; };
 
 export type StoreModelPerformance = { "cachedTokens": number; "decodeTps"?: number; "errorRate": number; "firstAnswerMs"?: number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "modelName": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "reasons"?: Array<StoreModelReason>; "retryRate"?: number; "samples": number; "ttftMs"?: number; };
 
-export type StoreModelReason = "away" | "default" | "dream" | "idle" | "named" | "open" | "refused" | "uncensored" | "vision";
+export type StoreModelReason = "away" | "default" | "dream" | "fallback" | "idle" | "named" | "open" | "refused" | "uncensored" | "vision";
 
 export type StoreModelWaiting = { "model": string; "waiting": string; };
 

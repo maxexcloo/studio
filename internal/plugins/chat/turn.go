@@ -483,7 +483,7 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 }
 
 // begin starts a turn in the conversation, on model when it names one, which becomes the
-// conversation's. As it starts, change returns the message the thread continues from (nil for its
+// conversation's; a preset's ID sets the conversation up as the preset does. As it starts, change returns the message the thread continues from (nil for its
 // head) and the messages to append; the turn answers the last user message. When the turn ends, done
 // or stopped, the next queued message starts the following one; a failed turn leaves the queue waiting.
 func (s *service) begin(ctx context.Context, a store.Account, id, model string, loading func(string),
@@ -509,14 +509,25 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 	var records []Message
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='running',turn=?,model=?,error='',next='[]',updated_at=?
-			WHERE id=? AND account_id=? AND model=? AND status<>'running' RETURNING `+fields,
+		// Another model drops the sampling and fallback a preset set with the one before.
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='running',turn=?1,error='',next='[]',updated_at=?3,
+			temperature=CASE WHEN model=?2 THEN temperature END,top_p=CASE WHEN model=?2 THEN top_p END,
+			fallback_model=CASE WHEN model=?2 THEN fallback_model ELSE '' END,model=?2
+			WHERE id=?4 AND account_id=?5 AND model=?6 AND status<>'running' RETURNING `+fields,
 			rand.Text(), chosen.ID, time.Now().UnixMilli(), c.ID, a.ID, c.Model))
 		if errors.Is(err, sql.ErrNoRows) {
 			return errRunning
 		}
 		if err != nil {
 			return err
+		}
+		if chosen.Preset != nil {
+			if err = setUp(ctx, tx, c.ID, chosen.Preset.ChatPreset); err != nil {
+				return err
+			}
+			if c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE id=?", c.ID)); err != nil {
+				return err
+			}
 		}
 		var items []Message
 		if after, items, err = change(ctx, tx, c); err != nil {
@@ -581,7 +592,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		if !radiance.CloudModel(c.Model) {
 			slog.Info("Chat reply goes to Radiance", "conversation", c.ID, "model", c.Model, "trace", radiance.Trace(work))
 		}
-		last, err := s.turn(queue.WithRequest(work), a.ID, c, chosen)
+		last, err := s.reply(queue.WithRequest(work), a, c, chosen)
 		s.mu.Lock()
 		delete(s.running, c.ID)
 		s.mu.Unlock()
@@ -601,6 +612,62 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		cancel(nil)
 	})
 	return c, nil
+}
+
+// reply answers the conversation's last user message with its model or, where that fails or refuses,
+// with its fallback, which carries on from what the thread has saved under the same settings. A
+// refusal stands where the fallback fails.
+func (s *service) reply(ctx context.Context, a store.Account, c Conversation, chosen radiance.Model) (*Message, error) {
+	backup, usable := radiance.Model{}, false
+	if c.FallbackModel != "" && c.FallbackModel != c.Model {
+		var err error
+		if backup, err = s.Model(ctx, a, c.FallbackModel); err == nil {
+			usable = true
+		} else if !errors.Is(err, assistant.ErrModel) {
+			slog.Warn("Chat could not look up a fallback model", "conversation", c.ID, "model", c.FallbackModel, "error", err)
+		}
+	}
+	if !usable {
+		c.FallbackModel = ""
+		return s.turn(ctx, a.ID, c, chosen)
+	}
+	last, err := s.turn(ctx, a.ID, c, chosen)
+	refused := err == nil && last != nil && radiance.Declined(last.Content, nil)
+	if ctx.Err() != nil || !refused && !modelFailed(err) {
+		return last, err
+	}
+	slog.Info("A chat's fallback model replies", "conversation", c.ID, "model", c.Model, "fallback", backup.ID, "refused", refused, "trace", radiance.Trace(ctx), "error", err)
+	// What the first model streamed leaves the open thread.
+	draftDropped.Publish(s.Publish, a.ID, droppedDraft{c.ID})
+	c.Model, c.FallbackModel = backup.ID, ""
+	other, otherErr := s.turn(radiance.Because(ctx, backup.ID, store.ReasonFallback), a.ID, c, backup)
+	if refused && otherErr != nil && ctx.Err() == nil {
+		draftDropped.Publish(s.Publish, a.ID, droppedDraft{c.ID})
+		return last, nil
+	}
+	return other, otherErr
+}
+
+// modelFailed reports whether a turn ended because its model could not answer or refused, rather than
+// by Studio's own rules or records.
+func modelFailed(err error) bool {
+	if err == nil || errors.Is(err, safety.ErrRefused) {
+		return false
+	}
+	if _, ok := errors.AsType[*radiance.HTTPError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[*radiance.StreamError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[*remote.Error](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[queue.HeldError](err); ok {
+		return true
+	}
+	return errors.Is(err, radiance.ErrRefused) || errors.Is(err, radiance.ErrEnded) || errors.Is(err, radiance.ErrUnusable) || errors.Is(err, errBlank) ||
+		errors.Is(err, assistant.ErrModel) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded) || radiance.Lost(err)
 }
 
 // claimsResults reports whether a reply says it made or queued media, as "Here are 20 new ones".
@@ -1082,7 +1149,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				pieces++
 			}
 			// The reply runs as long as its model allows, reasoning included; tools keep their own caps.
-			replying, stopReply := context.WithCancelCause(ctx)
+			replying, stopReply := context.WithCancelCause(radiance.WithSampling(ctx, c.Temperature, c.TopP))
 			if effort := thinkingEffort(c); effort != "" && model.Capabilities.Reasoning {
 				replying = radiance.WithReasoningEffort(replying, effort)
 			}
@@ -1196,7 +1263,8 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					early = nil
 				}
 			}
-			if err == nil || written.Len() > 0 || continued || attempt >= len(RetryDelays) {
+			// A chat with a fallback turns to it rather than wait out an outage.
+			if err == nil || written.Len() > 0 || continued || attempt >= len(RetryDelays) || c.FallbackModel != "" && !radiance.MadeWay(err) {
 				break
 			}
 			retryAfter, transient := transientChatError(ctx, err)

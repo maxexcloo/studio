@@ -176,15 +176,19 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 // Fit readies a writer's ctx (Write) for model m: m answers without reasoning first where its card
 // or gateway entry has a reasoning setting, and in a JSON object where it offers that
 // (ReplyFormat). Cloud models get both hints even when their gateway alias omits parameter lists,
-// while local Radiance models only receive hints their card advertises. Other calls' ctx is
-// returned as it is.
+// while local Radiance models only receive hints their card advertises. A preset that chose m
+// (WithPreset) sets how hard it thinks instead, in any call; other calls' ctx is returned as it is.
 func Fit(ctx context.Context, m Model) context.Context {
+	cloud := CloudModel(m.ID)
+	effort := presetEffort(ctx, m.ID)
+	if effort != "" && (m.Capabilities.Reasoning || cloud) {
+		ctx = WithReasoningEffort(ctx, effort)
+	}
 	if ctx.Value(writingKey{}) == nil {
 		return ctx
 	}
 	noteWriterModel(ctx, m.ID)
-	cloud := CloudModel(m.ID)
-	if m.Capabilities.Reasoning || cloud {
+	if effort == "" && (m.Capabilities.Reasoning || cloud) {
 		ctx = WithReasoningEffort(ctx, "none")
 	}
 	if m.Capabilities.Grammar || cloud {

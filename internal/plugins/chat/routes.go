@@ -91,14 +91,16 @@ func (s *service) listConversations(ctx context.Context, a store.Account, in con
 
 type newConversation struct {
 	Title string `json:"title,omitempty"`
+	// Model may be a preset's ID, which sets the whole chat up.
 	Model string `json:"model"`
-	// Instructions start as the account's Chat Instructions unless given.
+	// Instructions start as the preset's, else the account's Chat Instructions, unless given.
 	Instructions *string `json:"instructions,omitempty"`
 }
 
 func (s *service) createConversation(ctx context.Context, a store.Account, in newConversation) (Conversation, error) {
 	c := Conversation{ID: rand.Text(), Title: "New Conversation", Status: "idle", UpdatedAt: time.Now().UnixMilli()}
-	if in.Instructions == nil {
+	given := in.Instructions != nil
+	if !given {
 		prefs, err := s.Store.Preferences(ctx, a.ID)
 		if err != nil {
 			return c, err
@@ -120,12 +122,25 @@ func (s *service) createConversation(ctx context.Context, a store.Account, in ne
 	if c.Model, err = s.TextModel(ctx, a, in.Model); err != nil {
 		return c, err
 	}
-	if _, err := s.Model(ctx, a, c.Model); err != nil {
+	model, err := s.Model(ctx, a, c.Model)
+	if err != nil {
 		return c, err
 	}
+	c.Model = model.ID
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions)
 			VALUES (?,?,?,?,?,?,?,?,1,?)`, c.ID, a.ID, c.Title, c.Model, c.Status, "", "", c.UpdatedAt, c.Instructions)
+		if err != nil || model.Preset == nil {
+			return err
+		}
+		setup := model.Preset.ChatPreset
+		if given {
+			setup.Instructions = c.Instructions
+		}
+		if err = setUp(ctx, tx, c.ID, setup); err != nil {
+			return err
+		}
+		c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE id=?", c.ID))
 		return err
 	})
 	if err != nil {
@@ -183,7 +198,8 @@ func (s *service) openConversation(ctx context.Context, a store.Account, in thre
 
 // conversationEdit changes a conversation, keeping each field left out. Renaming or changing the
 // model moves the conversation up the list and waits for its turn to end; the other settings change
-// in place.
+// in place. A preset's ID as the model sets the chat up as the preset does, before the other fields,
+// and a model without them drops the sampling and fallback a preset left.
 type conversationEdit struct {
 	conversationPath
 	Title        *string `json:"title,omitempty"`
@@ -192,6 +208,11 @@ type conversationEdit struct {
 	Thinking     *string `json:"thinking,omitempty"`
 	Variety      *string `json:"variety,omitempty"`
 	Pinned       *bool   `json:"pinned,omitempty"`
+	// Temperature, TopP and FallbackModel are a preset's, set only with Model; left out, they are
+	// unset with it.
+	Temperature   *float64 `json:"temperature,omitempty"`
+	TopP          *float64 `json:"topP,omitempty"`
+	FallbackModel *string  `json:"fallbackModel,omitempty"`
 	// Servers replaces the outside MCP servers the chat may call; an empty list drops them all.
 	Servers *[]string `json:"servers,omitempty"`
 	// Characters replaces the saved characters the chat keeps; an empty list keeps none.
@@ -215,14 +236,18 @@ func (s *service) editConversation(ctx context.Context, a store.Account, in conv
 		in.Thinking != nil && !slices.Contains(store.Thinkings, *in.Thinking) ||
 		in.Variety != nil && !slices.Contains(store.Varieties, *in.Variety) ||
 		in.Servers != nil && len(*in.Servers) > maxServers ||
-		in.Characters != nil && len(*in.Characters) > queue.MaxReferences {
+		in.Characters != nil && len(*in.Characters) > queue.MaxReferences ||
+		!store.PresetsValid([]store.ChatPreset{{Name: "chat", Temperature: in.Temperature, TopP: in.TopP, FallbackModel: *cmp.Or(in.FallbackModel, new(""))}}) {
 		return c, assistant.ErrInput
 	}
 	// Renaming keeps a model that has since gone.
+	var preset *radiance.Preset
 	if in.Model != nil && *in.Model != c.Model {
-		if _, err := s.Model(ctx, a, *in.Model); err != nil {
+		chosen, err := s.Model(ctx, a, *in.Model)
+		if err != nil {
 			return c, err
 		}
+		in.Model, preset = &chosen.ID, chosen.Preset
 	}
 	var servers *string
 	if in.Servers != nil {
@@ -235,13 +260,28 @@ func (s *service) editConversation(ctx context.Context, a store.Account, in conv
 				return err
 			}
 		}
+		if preset != nil {
+			var running bool
+			if err := tx.QueryRowContext(ctx, `SELECT status='running' FROM chat_conversations WHERE account_id=? AND id=?`, a.ID, in.ID).Scan(&running); err != nil {
+				return err
+			}
+			if running {
+				return errRunning
+			}
+			if err := setUp(ctx, tx, in.ID, preset.ChatPreset); err != nil {
+				return err
+			}
+			in.Model = nil
+		}
 		var err error
 		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title_auto=title_auto AND title=coalesce(?1,title),
-			title=coalesce(?1,title),model=coalesce(?2,model),updated_at=CASE WHEN ?8 THEN ?3 ELSE updated_at END,
+			title=coalesce(?1,title),model=coalesce(?2,model),
+			temperature=CASE WHEN ?2 IS NULL THEN temperature ELSE ?12 END,top_p=CASE WHEN ?2 IS NULL THEN top_p ELSE ?13 END,
+			fallback_model=CASE WHEN ?2 IS NULL THEN fallback_model ELSE coalesce(?14,'') END,updated_at=CASE WHEN ?8 THEN ?3 ELSE updated_at END,
 			instructions=coalesce(?6,instructions),thinking=coalesce(?7,thinking),pinned=coalesce(?9,pinned),variety=coalesce(?10,variety),
 			servers=coalesce(?11,servers)
 			WHERE account_id=?4 AND id=?5 AND (NOT ?8 OR status<>'running') RETURNING `+fields,
-			in.Title, in.Model, time.Now().UnixMilli(), a.ID, in.ID, in.Instructions, in.Thinking, moves, in.Pinned, in.Variety, servers))
+			in.Title, in.Model, time.Now().UnixMilli(), a.ID, in.ID, in.Instructions, in.Thinking, moves, in.Pinned, in.Variety, servers, in.Temperature, in.TopP, in.FallbackModel))
 		if err == sql.ErrNoRows {
 			return errRunning
 		}
@@ -334,7 +374,8 @@ func (s *service) fork(ctx context.Context, a store.Account, in forkRequest) (Co
 	}
 	const suffix = " (fork)"
 	f := Conversation{ID: rand.Text(), Title: radiance.Truncate(c.Title, 160-len(suffix)) + suffix, Model: c.Model, Status: "idle",
-		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions, Thinking: c.Thinking, Variety: c.Variety, Servers: c.Servers, Characters: c.Characters}
+		UpdatedAt: time.Now().UnixMilli(), Instructions: c.Instructions, Thinking: c.Thinking, Variety: c.Variety, Servers: c.Servers, Characters: c.Characters,
+		Temperature: c.Temperature, TopP: c.TopP, FallbackModel: c.FallbackModel}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, branch+`SELECT turn FROM chat_messages WHERE id=?2 AND id IN branch AND role IN ('user','assistant')`,
 			c.ID, in.MessageID).Scan(&f.Turn)
@@ -344,8 +385,8 @@ func (s *service) fork(ctx context.Context, a store.Account, in forkRequest) (Co
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions,thinking,variety,servers)
-			SELECT ?,?,?,?,?,'',?,?,0,?,?,?,servers FROM chat_conversations WHERE id=?`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt, f.Instructions, f.Thinking, f.Variety, c.ID); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions,thinking,variety,servers,temperature,top_p,fallback_model)
+			SELECT ?,?,?,?,?,'',?,?,0,?,?,?,servers,temperature,top_p,fallback_model FROM chat_conversations WHERE id=?`, f.ID, a.ID, f.Title, f.Model, f.Status, f.Turn, f.UpdatedAt, f.Instructions, f.Thinking, f.Variety, c.ID); err != nil {
 			return err
 		}
 		if err = setCharacters(ctx, tx, a.ID, f.ID, f.Characters); err != nil {

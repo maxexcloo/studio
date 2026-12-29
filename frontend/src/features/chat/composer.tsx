@@ -36,9 +36,12 @@ import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
 import {
   activePreset,
+  type Extras,
+  extrasOf,
   mergePresets,
   offeredPresets,
   type Preset,
+  presetId,
   type Setup,
   setupOf,
   withPreset,
@@ -59,7 +62,13 @@ export function Composer(props: {
   onFailure: (f?: Failure) => void;
   onSend: () => void;
 }) {
-  const { models, model, readsImages, readsDocuments } = useChatModel(() => props.conversation);
+  const {
+    models,
+    model,
+    preset: standard,
+    readsImages,
+    readsDocuments,
+  } = useChatModel(() => props.conversation);
   const stop = useStop();
   const navigate = useNavigate();
   const update = useUpdateChat();
@@ -121,15 +130,18 @@ export function Composer(props: {
     }, 500);
   };
   // A new chat keeps its Thinking, Tools, Variety and Standing Instructions until it's made; its
-  // instructions start as the account's Chat Instructions, as the server's do.
-  const [freshThinking, setFreshThinking] = createSignal("");
-  const [freshVariety, setFreshVariety] = createSignal("");
+  // instructions start as the account's Chat Instructions, as the server's do, and all of them as
+  // the preset's where Studio's text model is one.
+  const [freshThinking, setFreshThinking] = createSignal<string>();
+  const [freshVariety, setFreshVariety] = createSignal<string>();
+  const [freshExtras, setFreshExtras] = createSignal<Extras>();
   const [pickedServers, setFreshServers] = createSignal<string[]>();
   // Until picked, a new chat's servers are those ticked for new chats.
   const me = useMe();
   const servers = useMcpServers(() => hasPlugin(me, "mcp"));
   const freshServers = () =>
     pickedServers() ??
+    starting()?.servers ??
     (servers.isSuccess ? (servers.data ?? []).filter((s) => s.default).map((s) => s.id) : []);
   const [freshInstructions, setFreshInstructions] = createSignal<string>();
   // A new chat's characters start as those it was handed.
@@ -145,11 +157,25 @@ export function Composer(props: {
       recent: [id, ...chatPrefs.recent.filter((r) => r !== id)].slice(0, 5),
     });
   };
+  const sharedPresets = useSharedPresets();
+  const saveShared = useSaveSharedPreset();
+  const presets = () => mergePresets(prefs.data?.chatPresets, ready(sharedPresets));
+  const named = (id?: string) => presets().find((p) => presetId(p) === id);
+  // The setup a new chat starts with where Studio's text model is a preset, until a model is picked.
+  const starting = () => {
+    const p = fresh() ? named(standard()) : undefined;
+    return p && setupOf(p);
+  };
   const pickModel = (id: string) => {
+    const p = named(id);
+    if (p) return applyPreset(p);
     rememberModel(id);
+    setFreshExtras({});
+    // Another model leaves behind what only a preset sets.
     change({ model: id });
   };
 
+  const extras = () => extrasOf(props.conversation ?? freshExtras() ?? starting() ?? {});
   // The chat's model and settings, a new chat's until it is made; each is read by itself, so only
   // what needs the model waits for the model list.
   const setup: Setup = {
@@ -157,23 +183,33 @@ export function Composer(props: {
       return model();
     },
     get thinking() {
-      return props.conversation ? (props.conversation.thinking ?? "") : freshThinking();
+      return props.conversation
+        ? (props.conversation.thinking ?? "")
+        : (freshThinking() ?? starting()?.thinking ?? "");
     },
     get instructions() {
       return props.conversation
         ? (props.conversation.instructions ?? "")
-        : (freshInstructions() ?? prefs.data?.chatInstructions ?? "");
+        : (freshInstructions() ?? starting()?.instructions ?? prefs.data?.chatInstructions ?? "");
     },
     get variety() {
-      return props.conversation ? (props.conversation.variety ?? "") : freshVariety();
+      return props.conversation
+        ? (props.conversation.variety ?? "")
+        : (freshVariety() ?? starting()?.variety ?? "");
     },
     get servers() {
       return props.conversation ? (props.conversation.servers ?? []) : freshServers();
     },
+    get fallbackModel() {
+      return extras().fallbackModel;
+    },
+    get temperature() {
+      return extras().temperature;
+    },
+    get topP() {
+      return extras().topP;
+    },
   };
-  const sharedPresets = useSharedPresets();
-  const saveShared = useSaveSharedPreset();
-  const presets = () => mergePresets(prefs.data?.chatPresets, ready(sharedPresets));
   const preset = () => activePreset(presets(), setup);
   const applyPreset = (p: Preset) => {
     const own = setupOf(p);
@@ -183,6 +219,7 @@ export function Composer(props: {
     setFreshInstructions(own.instructions);
     setFreshVariety(own.variety);
     setFreshServers(own.servers);
+    setFreshExtras(extrasOf(own));
   };
   const savePreset = (preset: StoreChatPreset, everyone: boolean) =>
     everyone
@@ -217,16 +254,23 @@ export function Composer(props: {
     try {
       if (id === "new") {
         const own: ChatChange = {
-          ...(freshThinking() && { thinking: freshThinking() }),
-          ...(freshVariety() && { variety: freshVariety() }),
+          ...(Object.values(extras()).some((v) => v !== undefined) && {
+            model: using,
+            ...extras(),
+          }),
+          ...(setup.thinking && { thinking: setup.thinking }),
+          ...(setup.variety && { variety: setup.variety }),
           ...(freshServers().length && { servers: freshServers() }),
           ...(characters.length && { characters }),
-          ...(freshInstructions() !== undefined && { instructions: freshInstructions() }),
+          ...((freshInstructions() !== undefined || starting()) && {
+            instructions: setup.instructions,
+          }),
         };
         const made = await createChat(using, titleFrom(content));
         if (Object.keys(own).length) await updateChat(made.id, own);
-        setFreshThinking("");
-        setFreshVariety("");
+        setFreshThinking(undefined);
+        setFreshVariety(undefined);
+        setFreshExtras(undefined);
         setFreshServers(undefined);
         setFreshInstructions(undefined);
         setFreshCharacters([]);
@@ -401,11 +445,7 @@ export function Composer(props: {
                 onThinking={(thinking) =>
                   props.conversation ? change({ thinking }) : setFreshThinking(thinking)
                 }
-                presets={{
-                  presets: presets(),
-                  preset: preset(),
-                  onPreset: applyPreset,
-                }}
+                preset={preset()}
               />
             </Loading>
             <span class="grow" />

@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/library"
@@ -15,9 +17,24 @@ import (
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
+// Model is the chat model an ID names, or a preset's with the preset, where the account may use it. A
+// preset whose own model is gone comes to its fallback.
 func (s *Service) Model(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
 	if id == "" {
 		return radiance.Model{}, ErrModel
+	}
+	if store.IsPreset(id) {
+		p, err := s.preset(ctx, a, id)
+		if err != nil {
+			return radiance.Model{}, err
+		}
+		m, err := s.Model(ctx, a, p.Model)
+		if errors.Is(err, ErrModel) && p.FallbackModel != "" {
+			p = p.Backup()
+			m, err = s.Model(ctx, a, p.Model)
+		}
+		m.Preset = p
+		return m, err
 	}
 	if radiance.CloudModel(id) {
 		models, err := s.CloudModels(ctx, a)
@@ -31,6 +48,26 @@ func (s *Service) Model(ctx context.Context, a store.Account, id string) (radian
 		return radiance.Model{}, err
 	}
 	return ChatModel(models, id)
+}
+
+func (s *Service) preset(ctx context.Context, a store.Account, id string) (*radiance.Preset, error) {
+	p, err := s.Store.Preset(ctx, a, id)
+	if errors.Is(err, store.ErrPreset) {
+		err = ErrModel
+	}
+	return &radiance.Preset{ID: id, ChatPreset: p}, err
+}
+
+// modelID is the model an ID names itself or as a preset, or "" for a preset the account can't use.
+func (s *Service) modelID(ctx context.Context, a store.Account, id string) string {
+	if !store.IsPreset(id) {
+		return id
+	}
+	p, err := s.preset(ctx, a, id)
+	if err != nil {
+		return ""
+	}
+	return p.Model
 }
 
 // CloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
@@ -57,6 +94,9 @@ func (s *Service) CloudModels(ctx context.Context, a store.Account) ([]radiance.
 
 // Chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.
 func (s *Service) Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+	if store.IsPreset(model) {
+		return radiance.ChatMessage{}, ErrModel
+	}
 	if !radiance.CloudModel(model) {
 		return s.Radiance.Chat(ctx, model, messages, tools, delta)
 	}
@@ -75,15 +115,15 @@ func ChatModel(models []radiance.Model, id string) (radiance.Model, error) {
 	return radiance.Model{}, ErrModel
 }
 
-// Writer is the chat model a tool writes with: the one named, else the account's uncensored one
+// Writer is the chat model, or the preset by its ID, a tool writes with: the one named, else the account's uncensored one
 // (UncensoredWriter), else the default text model.
 func (s *Service) Writer(ctx context.Context, a store.Account, model string) (string, error) {
 	if model != "" {
 		return model, nil
 	}
 	usual, err := s.TextModel(ctx, a, "")
-	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.LocalUncensored(ctx, usual) {
-		return own, nil
+	if own := s.UncensoredWriter(ctx, a); own.ID != "" && !s.LocalUncensored(ctx, s.modelID(ctx, a, usual)) {
+		return own.Named(), nil
 	}
 	return usual, err
 }
@@ -95,7 +135,7 @@ func (s *Service) LocalUncensored(ctx context.Context, model string) bool {
 	return err == nil && marked && !radiance.CloudModel(model)
 }
 
-// TextModel is the chat model named, or the default text model.
+// TextModel is the chat model named, or the default text model, which may be a preset's ID.
 func (s *Service) TextModel(ctx context.Context, a store.Account, model string) (string, error) {
 	if model != "" {
 		return model, nil
@@ -134,10 +174,44 @@ func (s *Service) ModelName(ctx context.Context, id string) string {
 	return radiance.NameOfCard(ctx, s.Store, id, model)
 }
 
+// listedPreset is what a preset's entry in the text models says beside its model's.
+type listedPreset struct {
+	Model    string `json:"model"`
+	Name     string `json:"name"`
+	Everyone bool   `json:"everyone"`
+}
+
+// withPresets adds the account's presets to its text models, each as its own model's entry; one whose
+// model isn't listed is left out.
+func (s *Service) withPresets(ctx context.Context, a store.Account, list []any) ([]any, error) {
+	presets, err := s.Store.OfferedPresets(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	entries := map[string]map[string]any{}
+	for _, entry := range list {
+		card := entry.(map[string]any)
+		id, _ := card["id"].(string)
+		entries[id] = card
+	}
+	for _, p := range presets {
+		card, ok := entries[p.Model]
+		if !ok || card["member"] == true {
+			continue
+		}
+		card = maps.Clone(card)
+		name, _ := card["name"].(string)
+		card["id"], card["name"], card["preset"] = p.ID, p.Name, listedPreset{p.Model, name, p.Everyone}
+		list = append(list, card)
+	}
+	return list, nil
+}
+
 type textModels struct {
 	// Automatic is Default with no text model chosen, for Administration › Generation to name.
 	Automatic string `json:"automatic"`
-	// Data are Radiance's cards as they stand, with Studio's additions, and cloud models alike.
+	// Data are Radiance's cards as they stand, with Studio's additions, and cloud models alike, then
+	// the presets the account may choose, each as its model's entry under the preset's ID and name.
 	Data []any `json:"data"`
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	Default string `json:"default"`
@@ -203,14 +277,18 @@ func (s *Service) ServeModels(ctx context.Context, a store.Account, _ plugin.Non
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}
+	if list, err = s.withPresets(ctx, a, list); err != nil {
+		return textModels{}, err
+	}
+	ctx = radiance.WithAccount(ctx, a)
 	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
 	out.Default, _ = s.TextModel(ctx, a, "")
 	uncensored, err := s.Assistant.Uncensored(ctx, s.Radiance, s.Store, a)
 	if err != nil {
 		return textModels{}, err
 	}
-	if !s.LocalUncensored(ctx, out.Default) {
-		out.Uncensored = uncensored.ID
+	if !s.LocalUncensored(ctx, s.modelID(ctx, a, out.Default)) {
+		out.Uncensored = uncensored.Named()
 	}
 	out.Automatic, _ = tools.UnsetModel(ctx, s.Services, a, "chat")
 	return out, nil

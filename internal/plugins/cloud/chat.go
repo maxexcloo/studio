@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -136,9 +137,9 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		return resolve(ctx, model)
 	}
 	// uncensored is the uncensored version of a censored model, which a refused request may retry
-	// on once; "" when ctx doesn't allow it or the gateway has none.
+	// on once; "" when ctx doesn't allow it, a preset has its own fallback or the gateway has none.
 	uncensored := func(ctx context.Context, model string) string {
-		if !radiance.MayUncensor(ctx) || store.NamedUncensored(model) {
+		if !radiance.MayUncensor(ctx) || radiance.FallsBack(ctx, model) || store.NamedUncensored(model) {
 			return ""
 		}
 		all, err := models(ctx)
@@ -239,8 +240,6 @@ func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(con
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 		all, _ := listed.list(ctx)
 		target := upstreamModel(all, model)
-		// Studio asks the cloud only for short structured replies, which need no reasoning first.
-		request := map[string]any{"model": target, "messages": radiance.Wire(messages), "reasoning_effort": "none"}
 		fitted := radiance.Model{ID: model}
 		for _, m := range all {
 			if m.ID == target {
@@ -249,7 +248,13 @@ func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(con
 				break
 			}
 		}
-		if format := radiance.ReplyFormat(radiance.Fit(ctx, fitted)); format != nil {
+		ctx = radiance.Fit(ctx, fitted)
+		ctx, messages = radiance.Prepared(ctx, radiance.CloudID(model), messages)
+		// Studio asks the cloud only for short structured replies, which need no reasoning first unless
+		// a preset asks for it.
+		effort := cmp.Or(radiance.ReasoningEffort(ctx), "none")
+		request := map[string]any{"model": target, "messages": radiance.Wire(messages), "reasoning_effort": effort}
+		if format := radiance.ReplyFormat(ctx); format != nil {
 			request["response_format"] = format
 		}
 		if tokens := radiance.MaxTokens(ctx); tokens > 0 {
@@ -258,26 +263,42 @@ func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(con
 		if t := radiance.Temperature(ctx); t != nil {
 			request["temperature"] = *t
 		}
-		body, err := json.Marshal(request)
-		if err != nil {
-			return "", err
+		if p := radiance.TopP(ctx); p != nil {
+			request["top_p"] = *p
 		}
-		return retry(ctx, chatDelay, func() (string, error) {
-			var reply struct {
-				Choices []struct{ Message struct{ Content string } }
-				Usage   radiance.Usage
-			}
-			start := time.Now()
-			err := client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
-			radiance.Record(ctx, db, store.ModelSample{Model: radiance.CloudID(model), Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
-				PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
+		send := func() (string, error) {
+			body, err := json.Marshal(request)
 			if err != nil {
 				return "", err
 			}
-			if len(reply.Choices) == 0 {
-				return "", errors.New("The cloud chat gateway returned no reply")
-			}
-			return reply.Choices[0].Message.Content, nil
-		})
+			return retry(ctx, chatDelay, func() (string, error) { return post(ctx, client, db, model, body) })
+		}
+		reply, err := send()
+		// A model that won't take the effort a preset asks for answers without reasoning instead.
+		if failed, ok := errors.AsType[*remote.Error](err); ok && effort != "none" && effortWords.MatchString(failed.Message) &&
+			(failed.Status == http.StatusBadRequest || failed.Status == http.StatusUnprocessableEntity) {
+			request["reasoning_effort"] = "none"
+			return send()
+		}
+		return reply, err
 	}
+}
+
+// post asks the gateway for a whole reply and records how it ran.
+func post(ctx context.Context, client *remote.Client, db *store.Store, model string, body []byte) (string, error) {
+	var reply struct {
+		Choices []struct{ Message struct{ Content string } }
+		Usage   radiance.Usage
+	}
+	start := time.Now()
+	err := client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
+	radiance.Record(ctx, db, store.ModelSample{Model: radiance.CloudID(model), Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
+		PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
+	if err != nil {
+		return "", err
+	}
+	if len(reply.Choices) == 0 {
+		return "", errors.New("The cloud chat gateway returned no reply")
+	}
+	return reply.Choices[0].Message.Content, nil
 }

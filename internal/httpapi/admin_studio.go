@@ -55,7 +55,7 @@ func (a API) workDefaults(ctx context.Context, _ store.Account, _ plugin.None) (
 }
 
 func (a API) saveWorkDefaults(ctx context.Context, account store.Account, in store.WorkDefaults) (store.WorkDefaults, error) {
-	if !in.Valid() {
+	if !in.Valid() || !in.Shared() {
 		return store.WorkDefaults{}, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
 	}
 	if err := a.DB.SaveSetting(ctx, account.ID, "work", in, nil); err != nil {

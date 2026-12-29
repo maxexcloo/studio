@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -64,6 +65,24 @@ func TestChatPresetsTool(t *testing.T) {
 	if len(everyone) != 1 || everyone[0].Name != "Shared" {
 		t.Fatalf("everyone's presets: %+v", everyone)
 	}
+
+	// Sampling and a fallback are kept until changed or cleared, and every preset lists by its ID.
+	does(`{"action":"save","name":"Brief Helper","temperature":0,"top_p":0.9,"fallback_model":"fixture-chat"}`)
+	does(`{"action":"save","name":"Brief Helper","variety":"low"}`)
+	if own, _ = list(); own[0].Temperature == nil || *own[0].Temperature != 0 || own[0].TopP == nil || *own[0].TopP != 0.9 || own[0].FallbackModel != "fixture-chat" {
+		t.Fatalf("a change should keep the sampling and fallback: %+v", own[0])
+	}
+	if text := call(`{"action":"list"}`).Content[0].Text; !strings.Contains(text, `"preset:own:Brief Helper"`) || !strings.Contains(text, `"preset:everyone:Shared"`) {
+		t.Fatalf("presets should list their IDs: %s", text)
+	}
+	does(`{"action":"save","name":"Brief Helper","clear":["temperature","top_p"],"fallback_model":""}`)
+	if own, _ = list(); own[0].Temperature != nil || own[0].TopP != nil || own[0].FallbackModel != "" {
+		t.Fatalf("cleared fields should be unset: %+v", own[0])
+	}
+	refuses(`{"action":"save","name":"Brief Helper","temperature":2.5}`)
+	refuses(`{"action":"save","name":"Brief Helper","top_p":0}`)
+	refuses(`{"action":"save","name":"Brief Helper","clear":["model"]}`)
+	refuses(`{"action":"save","name":"Brief Helper","fallback_model":"gone-chat"}`)
 
 	apitest.Exec(t, f, "UPDATE accounts SET role='user' WHERE id=1")
 	refuses(`{"action":"save","name":"Shared","thinking":"high","everyone":true}`)

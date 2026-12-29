@@ -121,6 +121,13 @@ models: { vision: from-file }
 		t.Errorf("While You're Away reads %q, want While You're Here's model", s.Effective)
 	}
 
+	// A setting for the whole Studio takes a preset everyone has, never an account's own.
+	apitest.Request(t, f, "PUT", "/api/admin/settings/assistant.away-model", `{"value":"preset:own:Helper"}`, nil, 400).Body.Close()
+	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/assistant.away-model", `{"value":"preset:everyone:Helper"}`, nil, 200))
+	if s := find(got, "assistant.away-model"); s.Value != "preset:everyone:Helper" {
+		t.Errorf("While You're Away reads %v, want the preset", s.Value)
+	}
+
 	// Chat and MCP change them through the screen's own routes.
 	admin := api.Admin()
 	studio := tools.Studio(plugin.Services{Store: db, Admin: &admin, Enabled: func(string) bool { return true }})

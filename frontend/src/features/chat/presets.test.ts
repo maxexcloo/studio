@@ -1,7 +1,15 @@
 import { expect, it } from "vitest";
 
 import type { ChatModel } from "../../queries/assistant";
-import { activePreset, mergePresets, offeredPresets, setupOf, withPreset } from "./presets";
+import {
+  activePreset,
+  mergePresets,
+  offeredPresets,
+  presetId,
+  presetName,
+  setupOf,
+  withPreset,
+} from "./presets";
 
 const model = (id: string, more: Partial<ChatModel> = {}): ChatModel => ({
   id,
@@ -43,6 +51,9 @@ it("matches a chat to a preset until any part of its setup changes", () => {
     { instructions: "Answer at length." },
     { variety: "high" },
     { servers: ["a"] },
+    { temperature: 0 },
+    { topP: 0.9 },
+    { fallbackModel: "two" },
   ])
     expect(activePreset([preset], { ...setup, ...change })).toBeUndefined();
 });
@@ -76,4 +87,12 @@ it("saves a preset in place of the one it was or shares a name with", () => {
     own[0],
     { name: "Editor", model: "one" },
   ]);
+});
+
+it("names a preset by whose it is, and reads its name back", () => {
+  const own = presetId({ name: "Brief: Helper", model: "one" });
+  expect(own).toBe("preset:own:Brief: Helper");
+  expect(presetName(own)).toBe("Brief: Helper");
+  expect(presetId({ name: "Helper", model: "one", everyone: true })).toBe("preset:everyone:Helper");
+  expect(presetName("cloud/one")).toBeUndefined();
 });

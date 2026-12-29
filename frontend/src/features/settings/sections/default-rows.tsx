@@ -37,6 +37,8 @@ type ModelProps = {
   value: StoreWorkOverrides;
   onChange: (patch: StoreWorkOverrides) => void;
   account?: boolean;
+  /** The signed-in account's own, whose presets only it can choose. */
+  own?: boolean;
   /** Leaves out the counts and lengths. */
   modelsOnly?: boolean;
   /** Extra image rows placed right after Image Model so image settings stay grouped A–Z. */
@@ -225,18 +227,19 @@ function ModelRow(
   );
 }
 
-/** The text model's row, of the text models: Radiance's, and the cloud's while Cloud runs. */
+/** The text model's row, of the text models: Radiance's, the cloud's while Cloud runs, and their presets. */
 function TextModelRow(props: ModelProps) {
   const chat = useChatModelLists();
   const text = useTextModel();
   const automatic = useAutomaticTextModel();
+  const models = () => [...chat.local(), ...chat.cloud()];
   return (
     <ModelRow
       {...props}
       name="textModel"
       label="Text Model"
       hint="New chats and prompt writing start on this model."
-      models={[...chat.local(), ...chat.cloud()]}
+      models={[...models(), ...chat.presets(models(), props.own)]}
       automatic={ready(props.account ? text : automatic)}
     />
   );

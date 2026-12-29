@@ -6,10 +6,12 @@ import type { QueryClient } from "@tanstack/query-core";
 import type {
   StoreCharacter,
   StoreMedia,
+  StorePreferences,
   StoreView,
   StudioEvent,
   StudioResponse,
 } from "../../api/types.gen.ts";
+import { assistantKeys } from "./assistant.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
 import { invalidate, type Pages, patch, queriesUnder, refreshSoon, remove } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
@@ -225,9 +227,15 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       reshown(client);
       break;
     }
-    case "preferences.changed":
+    case "preferences.changed": {
+      const before = client.getQueryData<StorePreferences>(keys.preferences);
       client.setQueryData(keys.preferences, event.payload);
+      // The text models list the account's presets and name its default.
+      const listed = (p?: StorePreferences) => JSON.stringify([p?.chatPresets, p?.textModel]);
+      if (listed(before) !== listed(event.payload))
+        invalidate(client, { queryKey: assistantKeys.models });
       break;
+    }
     case "account.changed":
     case "group.changed":
     case "group.default":

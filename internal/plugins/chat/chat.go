@@ -215,13 +215,14 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 // assistant model, else the conversation's. A cloud chat's prompts never move to a local model. The
 // ctx returned says why it was chosen.
 func (s *service) writerModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
-	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.LocalUncensored(ctx, conversationModel) {
-		return radiance.Because(ctx, own, store.ReasonUncensored), own
+	ctx = radiance.WithAccount(ctx, a)
+	if own := s.UncensoredWriter(ctx, a); own.ID != "" && !s.LocalUncensored(ctx, conversationModel) {
+		return radiance.Because(ctx, own.ID, store.ReasonUncensored), own.Named()
 	}
 	if radiance.CloudModel(conversationModel) && s.Assistant != nil {
 		if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) && !s.Assistant.CloudOut(ctx) {
 			if _, err := s.Model(ctx, a, model); err == nil {
-				return radiance.Because(ctx, model, store.ReasonDefault), model
+				return radiance.Because(ctx, model, store.ReasonDefault), s.Assistant.Named(ctx, model)
 			}
 		}
 	}
@@ -235,8 +236,9 @@ func (s *service) writerModel(ctx context.Context, a store.Account, conversation
 // chat model, else the configured assistant model, falling back to conversationModel. The ctx
 // returned says why it was chosen.
 func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
-	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.LocalUncensored(ctx, conversationModel) {
-		return radiance.Because(ctx, own, store.ReasonUncensored), own
+	ctx = radiance.WithAccount(ctx, a)
+	if own := s.UncensoredWriter(ctx, a); own.ID != "" && !s.LocalUncensored(ctx, conversationModel) {
+		return radiance.Because(ctx, own.ID, store.ReasonUncensored), own.Named()
 	}
 	if !radiance.CloudModel(conversationModel) {
 		return assistant.Kept(ctx), conversationModel
@@ -263,7 +265,7 @@ func (s *service) choreModel(ctx context.Context, a store.Account, conversationM
 				if away {
 					why = store.ReasonAway
 				}
-				return radiance.Because(ctx, model, why), model
+				return radiance.Because(ctx, model, why), s.Assistant.Named(radiance.WithBackground(ctx), model)
 			}
 		}
 	}

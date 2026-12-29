@@ -1214,12 +1214,15 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 	if !ok {
 		return "", false, nil
 	}
-	reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, seen, nil, nil)
+	reply, err := s.Assistant.AsPreset(ctx, model, seen, func(ctx context.Context) (string, error) {
+		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, seen, nil, nil)
+		return radiance.WithoutThinking(reply.Content), err
+	})
 	if err != nil {
 		slog.Warn("Dream's vision writer failed; falling back to text writer", "model", model, "error", err)
 		return "", false, nil
 	}
-	return radiance.WithoutThinking(reply.Content), true, nil
+	return reply, true, nil
 }
 
 // write has Dream's writer answer messages in a JSON object, read into T and checked by check
@@ -1238,9 +1241,11 @@ func write[T any](ctx context.Context, s *service, a store.Account, models []rad
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
-	named := s.namedWriter(ctx, a)
+	named, preset := s.namedWriter(ctx, a)
 	if named != "" && (store.NamedUncensored(named) || s.Assistant.Preferred(ctx).ID == "") {
-		reply, err := s.askNamed(radiance.Because(ctx, named, store.ReasonDream), named, messages)
+		reply, err := s.Assistant.Try(radiance.Because(ctx, named, store.ReasonDream), preset, messages, func(ctx context.Context) (string, error) {
+			return s.askNamed(ctx, named, messages)
+		})
 		if err == nil || radiance.Declined("", err) || ctx.Err() != nil {
 			return reply, err
 		}
@@ -1250,20 +1255,27 @@ func (s *service) writerReply(ctx context.Context, a store.Account, models []rad
 }
 
 // namedWriter is writer-model where the assistant names no Radiance model, there is a cloud to ask
-// and the account may use it, else "".
-func (s *service) namedWriter(ctx context.Context, a store.Account) string {
-	if local := s.Assistant.Steady(); local != "" && !radiance.CloudModel(local) {
-		return ""
+// and the account may use it, else "", with the preset it names, if it does.
+func (s *service) namedWriter(ctx context.Context, a store.Account) (string, *radiance.Preset) {
+	if local := s.Assistant.Steady(radiance.WithAccount(ctx, a)); local != "" && !radiance.CloudModel(local) {
+		return "", nil
 	}
 	if s.Cloud == nil || s.Cloud.Converse == nil {
-		return ""
+		return "", nil
+	}
+	if store.IsPreset(s.WriterModel) {
+		p, err := s.Store.Preset(ctx, a, s.WriterModel)
+		if err != nil || !radiance.CloudModel(p.Model) {
+			return "", nil
+		}
+		return p.Model, &radiance.Preset{ID: s.WriterModel, ChatPreset: p}
 	}
 	if !a.Access.Features["uncensoredModels"] {
 		if restricted, err := s.Store.RestrictedModel(ctx, s.WriterModel); err != nil || restricted {
-			return ""
+			return "", nil
 		}
 	}
-	return s.WriterModel
+	return s.WriterModel, nil
 }
 
 func (s *service) askNamed(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {

@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia, StudioEvent } from "../../api/types.gen.ts";
 import { gallerySet, ids, job, media, pages, queueState } from "../fixtures.ts";
+import { assistantKeys } from "./assistant.ts";
 import { applyEvent } from "./events.ts";
 import { type Preview, upsertJob } from "./jobs.ts";
 import type { Pages } from "./lists.ts";
@@ -405,6 +406,18 @@ test("changed preferences replace the cached ones", () => {
   client.setQueryData(keys.preferences, { promptHistory: true });
   send(client, { payload: { tileCaptions: "always" }, type: "preferences.changed" });
   expect(client.getQueryData(keys.preferences)).toEqual({ tileCaptions: "always" });
+});
+
+test("changed presets read the text models again, and other preferences leave them", () => {
+  const client = new QueryClient();
+  client.setQueryData(keys.preferences, {});
+  client.setQueryData(assistantKeys.models, { data: [] });
+  const stale = () => client.getQueryState(assistantKeys.models)?.isInvalidated;
+  send(client, { payload: { tileCaptions: "always" }, type: "preferences.changed" });
+  expect(stale()).toBe(false);
+  const chatPresets = [{ model: "one", name: "Helper" }];
+  send(client, { payload: { chatPresets }, type: "preferences.changed" });
+  expect(stale()).toBe(true);
 });
 
 test("media.embedded refreshes description counts and similarity searches, not plain lists", () => {

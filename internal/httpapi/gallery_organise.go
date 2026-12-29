@@ -89,7 +89,7 @@ func (a API) assistantStatus(ctx context.Context, account store.Account, _ plugi
 	if err := administrators(account); err != nil || a.Assistant == nil {
 		return radiance.AssistantStatus{}, err
 	}
-	return a.Assistant.Status(ctx), nil
+	return a.Assistant.Status(radiance.WithAccount(ctx, account)), nil
 }
 
 type marksForm struct {

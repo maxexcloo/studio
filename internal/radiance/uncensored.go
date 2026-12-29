@@ -123,9 +123,19 @@ func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.
 		}
 		return ready[i], true
 	}
-	for _, id := range []string{work.For(prefs).TextModel, a.Model} {
+	ctx = WithAccount(ctx, account)
+	for _, set := range []string{work.For(prefs).TextModel, a.Model} {
+		id, preset := a.chosen(ctx, set)
 		if m, ok := named(id); ok {
+			m.Preset = preset
 			return m, nil
+		}
+		// A preset that falls back on one writes with it first, set up the same.
+		if preset != nil {
+			if m, ok := named(preset.FallbackModel); ok {
+				m.Preset = preset.Backup()
+				return m, nil
+			}
 		}
 		if m, ok := named(id + uncensoredSuffix); ok && !withheld[m.ID] {
 			return m, nil

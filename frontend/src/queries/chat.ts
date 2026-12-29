@@ -255,6 +255,9 @@ export const useUpdateChat = () => {
       ({ id, change }) =>
         patchCached<Thread>(chatKeys.conversation(id), (thread) => {
           const next = { ...thread.conversation } as Record<string, unknown>;
+          // As the server has it, a model without them drops a preset's sampling and fallback.
+          if (change.model)
+            for (const k of ["fallbackModel", "temperature", "topP"]) delete next[k];
           for (const [k, v] of Object.entries(change))
             if (v !== undefined) next[k] = v ?? undefined;
           return { ...thread, conversation: next as ChatConversation };

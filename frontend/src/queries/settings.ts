@@ -8,6 +8,7 @@ import type {
   StudioResponse,
 } from "../api/types.gen";
 import {
+  assistantKeys,
   composerQueries,
   keys,
   queries,
@@ -136,6 +137,11 @@ export const useSavePreferences = () => {
   const save = useMutation(() => ({
     mutationFn: (patch: StorePreferencesInput) =>
       api.request("PATCH /api/preferences", { body: patch }),
+    // The text models list the account's presets and name its default.
+    onSuccess: (_, patch) => {
+      if (patch.chatPresets || patch.textModel !== undefined)
+        void queryClient.invalidateQueries({ queryKey: assistantKeys.models });
+    },
   }));
   return {
     mutate: optimistic(

@@ -100,6 +100,14 @@ func (c *Client) asking(ctx context.Context, model string) (context.Context, fun
 	return Asking(ctx, model)
 }
 
+// known is model as Studio names it: a gateway is asked by the model's own name there.
+func (c *Client) known(model string) string {
+	if c.upstream != "" {
+		return CloudID(model)
+	}
+	return model
+}
+
 func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	noteWriterModel(ctx, model)
 	asked, done := model, func() {}
@@ -110,7 +118,8 @@ func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage,
 		}
 	}
 	defer done()
-	limit := cmp.Or(MaxTokens(ctx), 4096)
+	ctx, messages = Prepared(ctx, c.known(model), messages)
+	limit := cmp.Or(MaxTokens(ctx), 4096+thinkingRoom[ReasoningEffort(ctx)])
 	if limit == uncapped {
 		limit = 0
 	}
@@ -122,10 +131,11 @@ func (c *Client) chat(ctx context.Context, model string, messages []ChatMessage,
 		Options     map[string]bool `json:"stream_options"`
 		Max         int             `json:"max_completion_tokens,omitempty"`
 		Temperature *float64        `json:"temperature,omitempty"`
+		TopP        *float64        `json:"top_p,omitempty"`
 		Effort      string          `json:"reasoning_effort,omitempty"`
 		Format      any             `json:"response_format,omitempty"`
 		Priority    int             `json:"priority,omitempty"`
-	}{asked, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), ReasoningEffort(ctx), ReplyFormat(ctx), priority(ctx)})
+	}{asked, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), TopP(ctx), ReasoningEffort(ctx), ReplyFormat(ctx), priority(ctx)})
 	if err != nil {
 		return ChatMessage{}, err
 	}

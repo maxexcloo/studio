@@ -504,7 +504,7 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, words str
 	})
 }
 
-// localReply answers with a Radiance text model alone.
+// localReply answers with a Radiance text model alone, but for the fallback of a preset that chose it.
 func (s *service) localReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
@@ -512,8 +512,10 @@ func (s *service) localReply(ctx context.Context, a store.Account, models []radi
 	if !ok {
 		return "", radiance.ErrNoModel
 	}
-	reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
-	return radiance.WithoutThinking(reply.Content), err
+	return s.Assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
+		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
+		return radiance.WithoutThinking(reply.Content), err
+	})
 }
 
 // decideCharacter records a character card's verdict: a like or an accept saves them, with the

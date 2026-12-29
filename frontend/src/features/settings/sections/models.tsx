@@ -42,6 +42,7 @@ export default function Models() {
     <Group>
       <DefaultRows
         account
+        own
         value={preferences.data ?? {}}
         onChange={(patch) => savePreferences.mutate(patch)}
         afterImages={

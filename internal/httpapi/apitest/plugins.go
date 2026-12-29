@@ -102,7 +102,7 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	jobs := queue.New(ctx, db, files, hub, jobsProviders)
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
-	services := plugin.Services{Store: db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin, Assistant: &radiance.Assistant{},
+	services := plugin.Services{Store: db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin, Assistant: &radiance.Assistant{Presets: db.Preset, LocalChat: radiance.LocalChat(client, db)},
 		Models: config.Models{Embedding: radiancefake.EmbedModel}, Switches: SwitchesOn, Admin: &plugin.Admin{}}
 	for _, option := range options {
 		option(&services)

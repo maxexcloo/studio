@@ -108,7 +108,9 @@ func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a store.
 		plugin.JSON(w, 200, saved)
 		return
 	}
-	if _, local := s.Assistant.LocalVision(ctx, models, true); description == "" && item.Caption == "" && !local && !radiance.CloudModel(s.Assistant.Model) {
+	ctx = radiance.WithAccount(ctx, a)
+	_, local := s.Assistant.LocalVision(ctx, models, true)
+	if _, usual := s.Assistant.Default(ctx); description == "" && item.Caption == "" && !local && !radiance.CloudModel(usual) {
 		respond(w, ErrNoVision)
 		return
 	}
@@ -247,11 +249,7 @@ func (s *Service) describe(ctx context.Context, a store.Account, item store.Medi
 		if err != nil {
 			return "", err
 		}
-		model, found := s.Assistant.LocalVision(ctx, models, true)
-		if !found {
-			return "", ErrNoVision
-		}
-		if reply, err = s.Radiance.VisionReply(ctx, model, instruction, images); err != nil {
+		if reply, err = s.readLocal(ctx, models, instruction, images); err != nil {
 			return "", err
 		}
 	}
