@@ -20,7 +20,15 @@ import { keys } from "./queries.ts";
 /** Holds every request open until the test answers it. */
 function pending() {
   const answers: ((response: Response) => void)[] = [];
-  vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => answers.push(resolve)));
+  // A request left over from a file run before takes no answer meant for one made here.
+  const stale = new Set(["/api/me", "/api/preferences"]);
+  vi.stubGlobal(
+    "fetch",
+    (url: string) =>
+      new Promise<Response>((resolve) => {
+        if (!stale.has(url)) answers.push(resolve);
+      }),
+  );
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" }, status });
   return { answer: (status: number, body: unknown) => answers.shift()?.(json(status, body)) };

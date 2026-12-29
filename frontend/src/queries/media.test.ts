@@ -52,15 +52,16 @@ const load = async () => {
 const turn = () => new Promise((resolve) => setTimeout(resolve));
 const answer = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" }, status });
-/** Holds every request open until the test answers it, by the address it asked for. */
+/** Holds the gallery's requests open until the test answers them; others, from files run before, hang. */
 function held() {
   const open: { url: string; answer: (status: number, body: unknown) => void }[] = [];
   vi.stubGlobal(
     "fetch",
     (url: string) =>
-      new Promise<Response>((resolve) =>
-        open.push({ url, answer: (status, body) => resolve(answer(status, body)) }),
-      ),
+      new Promise<Response>((resolve) => {
+        if (url.startsWith("/api/media"))
+          open.push({ url, answer: (status, body) => resolve(answer(status, body)) });
+      }),
   );
   return open;
 }
@@ -158,39 +159,43 @@ test("a list whose first page fails throws to its reader", async () => {
 test("a bulk action shows at once and puts back only what Studio refused", async () => {
   const { createRoot, flush, keys, queryClient, useBulk } = await load();
   const requests = held();
+  // Its own IDs, as files run before may have read others into the shared cache.
   const key = keys.media({ kind: "image", set: "7" });
   const listed = () =>
     queryClient
       .getQueryData<ReturnType<typeof pages<ReturnType<typeof media>>>>(key)!
       .pages.flatMap((p) => p.items!.map((m) => [m.id, m.verdict]));
-  queryClient.setQueryData(key, pages([[33, 32, 31].map((id) => media(id, { setId: 7 }))]));
+  queryClient.setQueryData(
+    key,
+    pages([[5_0033, 5_0032, 5_0031].map((id) => media(id, { setId: 7 }))]),
+  );
   const { bulk, dispose } = createRoot((dispose) => ({ bulk: useBulk(), dispose }));
   flush();
-  const liked = bulk.mutate({ action: "star", ids: [33, 32] });
+  const liked = bulk.mutate({ action: "star", ids: [5_0033, 5_0032] });
   expect(listed()).toEqual([
-    [33, "star"],
-    [32, "star"],
-    [31, "neutral"],
+    [5_0033, "star"],
+    [5_0032, "star"],
+    [5_0031, "neutral"],
   ]);
   await turn();
-  requests[0]!.answer(200, [{ id: 33 }, { id: 32, error: "Item not found" }]);
+  requests[0]!.answer(200, [{ id: 5_0033 }, { id: 5_0032, error: "Item not found" }]);
   await liked;
   expect(listed()).toEqual([
-    [33, "star"],
-    [32, "neutral"],
-    [31, "neutral"],
+    [5_0033, "star"],
+    [5_0032, "neutral"],
+    [5_0031, "neutral"],
   ]);
 
   // Select All names no items, so what it stands for is given apart and never sent.
-  const removed = bulk.mutate({ action: "delete", query: "kind=image", shown: [33, 31] });
-  expect(listed()).toEqual([[32, "neutral"]]);
+  const removed = bulk.mutate({ action: "delete", query: "kind=image", shown: [5_0033, 5_0031] });
+  expect(listed()).toEqual([[5_0032, "neutral"]]);
   await turn();
   requests[1]!.answer(500, { error: "Studio could not complete the request" });
   await expect(removed).rejects.toThrow();
   expect(listed()).toEqual([
-    [33, "star"],
-    [32, "neutral"],
-    [31, "neutral"],
+    [5_0033, "star"],
+    [5_0032, "neutral"],
+    [5_0031, "neutral"],
   ]);
   dispose();
 });
