@@ -192,7 +192,7 @@ func (s *Service) withPresets(ctx context.Context, a store.Account, list []any) 
 }
 
 type textModels struct {
-	// Automatic is Default with no text model chosen, for Administration › Generation to name.
+	// Automatic is Default with no text model chosen, for Settings › Models to name.
 	Automatic string `json:"automatic"`
 	// Data are Radiance's cards as they stand, with Studio's additions, and cloud models alike, then
 	// the presets the account may choose, each as its model's entry under the preset's ID and name.

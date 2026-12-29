@@ -22,7 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// With no text model chosen, enhancing and a new chat use assistant.model, a cloud one included.
+// With no text model chosen, enhancing and a new chat use Studio's Text model, a cloud one included.
 func TestTheTextDefaultIsTheAssistantModel(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
@@ -63,12 +63,12 @@ func TestTheTextDefaultIsTheAssistantModel(t *testing.T) {
 	enhanced := slices.Contains(asked, "cloud/fixture-text")
 	mu.Unlock()
 	if !enhanced {
-		t.Fatalf("enhance should write with assistant.model, asked %v", asked)
+		t.Fatalf("enhance should write with models.text, asked %v", asked)
 	}
 	created := apitest.ReadJSON[struct{ Model string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/conversations", `{"model":""}`, nil, 201))
 	listed := apitest.ReadJSON[struct{ Default string }](t, apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 200))
 	if created.Model != "cloud/fixture-text" || listed.Default != "cloud/fixture-text" {
-		t.Fatalf("a chat nobody chose a model for should answer on assistant.model: %q, default %q", created.Model, listed.Default)
+		t.Fatalf("a chat nobody chose a model for should answer on models.text: %q, default %q", created.Model, listed.Default)
 	}
 }
 

@@ -110,10 +110,10 @@ type Agent struct {
 
 // Models are Studio's model for each role, in store.Models's order, which it converts to.
 type Models struct {
-	ImageFast      string `yaml:"image-fast" options:"models:image+cloud" unset:"Best Ready Image Model" doc:"Makes images and drafts unless Quality is picked." example:"image-model" app:"true" live:"true"`
-	ImageQuality   string `yaml:"image-quality" options:"models:image+cloud" unset:"Best Ready Image Model" doc:"Makes images when Quality is picked." example:"quality-image-model" app:"true" live:"true"`
-	VideoFast      string `yaml:"video-fast" options:"models:video+cloud" unset:"Best Ready Video Model" doc:"Makes videos unless Quality is picked." example:"video-model" app:"true" live:"true"`
-	VideoQuality   string `yaml:"video-quality" options:"models:video+cloud" unset:"Best Ready Video Model" doc:"Makes videos when Quality is picked." example:"quality-video-model" app:"true" live:"true"`
+	ImageFast      string `yaml:"image-fast" options:"models:image+cloud" unset:"models.image-quality,Best Ready Image Model" doc:"Makes images and drafts unless Quality is picked." example:"image-model" app:"true" live:"true"`
+	ImageQuality   string `yaml:"image-quality" options:"models:image+cloud" unset:"models.image-fast,Best Ready Image Model" doc:"Makes images when Quality is picked." example:"quality-image-model" app:"true" live:"true"`
+	VideoFast      string `yaml:"video-fast" options:"models:video+cloud" unset:"models.video-quality,Best Ready Video Model" doc:"Makes videos unless Quality is picked." example:"video-model" app:"true" live:"true"`
+	VideoQuality   string `yaml:"video-quality" options:"models:video+cloud" unset:"models.video-fast,Best Ready Video Model" doc:"Makes videos when Quality is picked." example:"quality-video-model" app:"true" live:"true"`
 	Text           string `yaml:"text" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Starts chats and writes prompts: a model, or a preset offered to everyone." example:"cloud/text-model" app:"true" live:"true"`
 	BackgroundText string `yaml:"background-text" options:"models:chat+cloud" unset:"models.text,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts: a model, or a preset offered to everyone." example:"text-chat" app:"true" live:"true"`
 	Vision         string `yaml:"vision" options:"models:vision" unset:"Any Ready Vision Model" doc:"Reads images; captions and reviews need one chosen." example:"vision-chat" app:"true" live:"true"`

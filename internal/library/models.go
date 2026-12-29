@@ -60,7 +60,7 @@ func setData(e *Entry, key string, value any) error {
 }
 
 const (
-	// versionsSetting is what migration 167 leaves of the old uncensored defaults.
+	// versionsSetting is what migration 168 leaves of the old uncensored defaults.
 	versionsSetting = "model-versions"
 	// dreamTaken marks Dream's old list as read.
 	dreamTaken = "dream-models-taken"

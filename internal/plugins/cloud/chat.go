@@ -20,8 +20,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// chatGateway is the OpenAI-compatible gateway serving the cloud chat models assistant.model,
-// assistant.away-model and Chat conversations may name and the embedding models models.embedding may.
+// chatGateway is the OpenAI-compatible gateway serving the cloud chat models models.text,
+// models.background-text and Chat conversations may name and the embedding models models.embedding may.
 // Gateways that list cloud/ aliases (such as Bifrost) use those aliases; standard OpenAI-compatible
 // gateways without cloud/ aliases have their chat and embedding models exposed under cloud/<id>.
 type chatGateway struct {

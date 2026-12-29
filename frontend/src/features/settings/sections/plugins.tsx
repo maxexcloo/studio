@@ -39,6 +39,7 @@ const LABELS: Record<string, string> = {
   "benchmarks.betterbench": "BetterBench",
   "benchmarks.microbenchmark": "microBenchmark",
   "benchmarks.qualitybench": "QualityBench",
+  "models.background-text": "Background Text",
   "plugins.cloud.api-key-env": "Media Gateway Key Variable",
   "plugins.cloud.chat.api-key-env": "Text & Embedding Gateway Key Variable",
   "plugins.cloud.chat.metrics-header": "Gateway Metrics Header",

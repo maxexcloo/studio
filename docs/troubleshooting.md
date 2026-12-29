@@ -133,7 +133,7 @@ Your cloud gateway returned an image or video hosted on a different hostname (su
 
 ### A Cloud Model Needs `plugins.cloud.chat`
 
-Setting `assistant.model`, `assistant.away-model` or `models.embedding` to a `cloud/` model requires the secondary cloud text/embedding gateway (`plugins.cloud.chat.url` and `STUDIO_CLOUD_CHAT_API_KEY`).
+Setting `models.text`, `models.background-text` or `models.embedding` to a `cloud/` model requires the secondary cloud text/embedding gateway (`plugins.cloud.chat.url` and `STUDIO_CLOUD_CHAT_API_KEY`).
 
 ## Library & studio-agent
 

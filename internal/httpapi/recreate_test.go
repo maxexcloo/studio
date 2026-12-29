@@ -228,7 +228,7 @@ func TestRecreateWithAIDescribesAndWritesForAVideo(t *testing.T) {
 }
 
 // A cloud model that reads images reads the image through the Cloud plugin's chat gateway, as
-// content parts, in place of Radiance's, while assistant.model can't read it.
+// content parts, in place of Radiance's, while the Text model can't read it.
 func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
