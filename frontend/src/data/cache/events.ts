@@ -230,11 +230,14 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "preferences.changed": {
       const before = client.getQueryData<StorePreferences>(keys.preferences);
       client.setQueryData(keys.preferences, event.payload);
-      // The text models list the account's presets and name its default.
-      const listed = (p?: StorePreferences) =>
-        JSON.stringify([p?.chatPresets, p?.textModel, p?.textModelUncensored]);
-      if (listed(before) !== listed(event.payload))
+      // The models name the account's defaults, and the text ones list its presets too.
+      const text = (p?: StorePreferences) =>
+        JSON.stringify([p?.chatPresets, p?.preferUncensored, p?.textModel]);
+      if (text(before) !== text(event.payload))
         invalidate(client, { queryKey: assistantKeys.models });
+      const media = (p?: StorePreferences) =>
+        JSON.stringify([p?.editModel, p?.imageModel, p?.preferUncensored, p?.videoModel]);
+      if (media(before) !== media(event.payload)) invalidate(client, { queryKey: keys.models });
       break;
     }
     case "account.changed":

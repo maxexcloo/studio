@@ -67,10 +67,10 @@ export function useChatFamily() {
       ? "Cloud"
       : (models.data?.find((x) => x.id === (m.preset?.model ?? m.id))?.familyName ?? "Other");
 }
-/** The text model writers and new chats use when nobody chose one: the uncensored text default while it can answer, else the standard one, else assistant.model, else a loaded one. */
+/** The text model writers and new chats use when nobody named one, as the server resolves it. */
 export const useTextModel = () =>
   useQuery(() => ({ ...assistantQueries.models(), select: (r) => r.default }));
-/** That model with no text model chosen at all, which Administration › Generation names beside Automatic. */
+/** That model with none of the account's own chosen, which Settings › Models names while it is unset. */
 export const useAutomaticTextModel = () =>
   useQuery(() => ({ ...assistantQueries.models(), select: (r) => r.automatic }));
 /** Whether the assistant has a model that reads images, which Inspect Image and Fix This need. */

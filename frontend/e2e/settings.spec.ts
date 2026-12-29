@@ -15,7 +15,7 @@ const SECTIONS = [
   ["administration/connections", "Connections"],
   ["administration/plugins", "Plugins"],
   ["administration/quality", "Quality"],
-  ["administration/assistant", "Assistant"],
+  ["administration/models", "Models"],
   ["administration/generation", "Generation"],
   ["administration/workers", "Workers"],
   ["administration/usage", "Usage"],
@@ -466,10 +466,41 @@ test("Models holds the default models, picked as the composer picks one @shared"
   await expect(page.getByRole("button", { name: "Use Default", exact: true })).toBeDisabled();
 });
 
-test("Dream's models row says how many of its models it uses @shared", async ({ page }) => {
+test("Administration › Models holds a model for each role, and an old address leads there @shared", async ({
+  page,
+}) => {
+  await open(page, "/administration/assistant");
+  await expect(page).toHaveURL(/\/administration\/models$/);
+  const roles = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Default Models", exact: true }),
+  });
+  await expect(roles.locator('[data-slot="label"]')).toHaveText([
+    "Background Text",
+    "Embedding",
+    "Image Fast",
+    "Image Quality",
+    "Mask",
+    "Text",
+    "Video Fast",
+    "Video Quality",
+    "Vision",
+  ]);
+  // A search lists only Radiance's models.
+  await page.getByRole("searchbox").first().fill("Fixture");
+  await expect(roles).toHaveCount(0);
+});
+
+test("Dream's page leads to the models it may use, whose records say so @shared", async ({
+  page,
+}) => {
   await open(page, "/administration/dream");
-  const row = page.getByText("Models", { exact: true }).last().locator("xpath=../..");
-  await expect(row.getByText(/^1 of \d+$/)).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Administration" })
+    .getByRole("link", { name: "Models", exact: true })
+    .last()
+    .click();
+  await page.getByRole("button", { name: "Fixture Image", exact: true }).first().click();
+  await expect(page.getByRole("switch", { name: "Use in Dream", exact: true })).toBeChecked();
 });
 
 test("Dream's Hours say about how much it makes in them @shared", async ({ page }) => {

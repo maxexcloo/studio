@@ -21,7 +21,14 @@ export const useModels = shared(() =>
     () => queryClient,
   ),
 );
-/** The models Studio itself picks for Fast and Quality, by kind (image, edit or video) then class. */
+/** What an image, edit and video come to with no model named, by kind, with why, as the server resolves them. */
+export const useModelDefaults = shared(() =>
+  useQuery(
+    () => ({ ...queries.models(), select: (models) => models.defaults ?? {} }),
+    () => queryClient,
+  ),
+);
+/** The models Fast and Quality come to for the account, by kind (image, edit or video) then class. */
 export const useModelSpeeds = shared(() =>
   useQuery(
     () => ({ ...queries.models(), select: (models) => models.speeds ?? {} }),

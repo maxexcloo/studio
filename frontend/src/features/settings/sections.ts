@@ -3,7 +3,6 @@ import {
   Activity,
   ArchiveRestore,
   Bell,
-  Bot,
   Box,
   Cable,
   ChartColumn,
@@ -150,11 +149,13 @@ export const SETTINGS: Section[] = [
 /** Administration: Studio's own, for administrators only: its groups A–Z and each group's pages A–Z, then About. */
 export const ADMINISTRATION: Section[] = [
   {
-    id: "assistant",
-    title: "Assistant",
+    id: "chat",
+    title: "Chat",
     group: "Administration",
-    icon: Bot,
-    view: of(models, (m) => m.Assistant),
+    icon: MessageSquare,
+    accounts: true,
+    plugins: ["chat"],
+    view: of(models, (m) => m.StudioChat),
   },
   {
     id: "connections",

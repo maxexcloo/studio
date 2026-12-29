@@ -9,9 +9,8 @@ export const [current, setCurrent] = createSignal<string>();
 export const [shown, setShown] = createSignal<string>();
 /** Whether a narrow viewport's Chat page is currently showing the Chats list rather than an open thread. */
 export const [chatAtList, setChatAtList] = createSignal(true);
-/** The last chat models picked, newest first, and each conversation's unsent draft (`unsent.ts`). */
+/** The chat models picked lately, newest first, and each conversation's unsent draft (`unsent.ts`). */
 export const [chatPrefs, saveChatPrefs] = persisted("chat", {
-  model: "",
   recent: [] as string[],
   drafts: {} as Record<string, string>,
   unsaved: {} as Record<string, true>,

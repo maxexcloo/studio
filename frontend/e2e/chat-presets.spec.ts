@@ -26,7 +26,7 @@ const everyones = [
  * more chat models, one unreviewed. Held back, the event stream can't bring what other specs save.
  */
 async function ownPresets(page: Page, shared: Record<string, unknown>[] = []) {
-  let saved: Record<string, unknown> = { chatModel: "fixture-chat", chatPresets: presets };
+  let saved: Record<string, unknown> = { chatPresets: presets };
   await page.route(/\/api\/events/, () => {});
   await page.route("**/api/preferences", (route) => {
     if (route.request().method() === "PATCH")
@@ -242,7 +242,7 @@ test("Everyone's presets are changed in Administration and only listed in Settin
   await expect(more("Brief Helper")).toBeVisible();
   await expect(more("Shared Helper")).toHaveCount(0);
 
-  await open(page, "/administration/assistant");
+  await open(page, "/administration/chat");
   await more("Shared Helper").click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Preset", exact: true });

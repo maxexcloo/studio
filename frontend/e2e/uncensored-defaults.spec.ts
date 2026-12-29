@@ -1,8 +1,6 @@
 import { expect, open, test } from "./fixtures";
 
-test("The uncensored defaults have a box of their own, only with access @shared", async ({
-  page,
-}) => {
+test("One switch prefers uncensored models, only with access @shared", async ({ page }) => {
   let uncensoredModels = true;
   let off: string[] | undefined;
   let saved: Record<string, unknown> = {};
@@ -20,6 +18,14 @@ test("The uncensored defaults have a box of their own, only with access @shared"
       saved = { ...saved, ...route.request().postDataJSON() };
     return route.fulfill({ json: saved });
   });
+  // The server says what stands in for a default, which depends on what the account saved.
+  await page.route("**/api/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    const image = saved.preferUncensored
+      ? { model: "fixture-cold", reason: "uncensored" }
+      : { model: "fixture-image", reason: "account" };
+    await route.fulfill({ json: { ...models, defaults: { ...models.defaults, image } } });
+  });
   const model = async () => {
     await open(page, "/create");
     await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("a gum tree");
@@ -30,31 +36,21 @@ test("The uncensored defaults have a box of their own, only with access @shared"
   await page.route("**/api/jobs", (route) =>
     route.request().method() === "POST" ? route.abort() : route.fallback(),
   );
-  const box = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Uncensored", exact: true }),
-  });
-  const row = (label: string) =>
-    box
-      .getByText(label, { exact: true })
-      .locator("xpath=ancestor::div[contains(@class,'@container')][1]");
+  const prefers = page.getByRole("switch", { name: "Prefer Uncensored", exact: true });
 
   saved = { enhance: "off", imageModel: "fixture-image" };
   expect(await model()).toBe("fixture-image");
   await open(page, "/settings/models");
-  // Unset, a row names the standard model it gives way to.
-  await expect(row("Image Model")).toContainText("Automatic · Fixture Image");
-  await expect(row("Text Model")).toBeVisible();
-  await expect(row("Video Model: Quality")).toBeVisible();
-  await row("Image Model").getByRole("button").click();
-  await page.getByRole("button", { name: /^Fixture Cold/ }).click();
-  await expect.poll(() => saved.imageModelUncensored).toBe("fixture-cold");
+  await expect(prefers).not.toBeChecked();
+  await page.getByText("Prefer Uncensored", { exact: true }).click();
+  await expect.poll(() => saved.preferUncensored).toBe(true);
   expect(saved.imageModel).toBe("fixture-image");
   expect(await model()).toBe("fixture-cold");
 
   uncensoredModels = false;
   await open(page, "/settings/models");
   await expect(page.getByText("Text Model", { exact: true })).toHaveCount(1);
-  await expect(box).toHaveCount(0);
+  await expect(prefers).toHaveCount(0);
 
   // Turned off by the person rather than their group, it can be turned on again.
   off = ["uncensoredModels"];

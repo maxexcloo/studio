@@ -137,14 +137,16 @@ export const useSavePreferences = () => {
   const save = useMutation(() => ({
     mutationFn: (patch: StorePreferencesInput) =>
       api.request("PATCH /api/preferences", { body: patch }),
-    // The text models list the account's presets and name its default.
+    // The models name the account's defaults, and the text ones list its presets too.
     onSuccess: (_, patch) => {
-      if (
-        patch.chatPresets ||
-        patch.textModel !== undefined ||
-        patch.textModelUncensored !== undefined
-      )
+      const prefers = patch.preferUncensored !== undefined;
+      if (prefers || patch.chatPresets || patch.textModel !== undefined)
         void queryClient.invalidateQueries({ queryKey: assistantKeys.models });
+      if (
+        prefers ||
+        [patch.editModel, patch.imageModel, patch.videoModel].some((v) => v !== undefined)
+      )
+        void queryClient.invalidateQueries({ queryKey: keys.models });
     },
   }));
   return {

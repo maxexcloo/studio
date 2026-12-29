@@ -9,7 +9,6 @@ import {
   useTextModel,
 } from "../../queries/assistant";
 import { offered } from "../../queries/models";
-import { usePreferences } from "../../queries/settings";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { familyOrder } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
@@ -17,16 +16,17 @@ import { Segmented } from "../../ui/segmented";
 import { chatPrefs } from "./current";
 import { type Preset, presetId, presetSubtitle, thinkingOf } from "./presets";
 
-/** The model a chat answers on: its own, else the account's last picked (this browser's until it loads), else Studio's text model, else the first listed. Where that is a preset, `model` is its model and `preset` its ID, which a new chat starts as. */
-export function useChatModel(conversation: () => ChatConversation | undefined) {
+/** The model a chat answers on: its own, a new one's as picked for it alone, else the account's text model, else the first listed. Where that is a preset, `model` is its model and `preset` its ID, which a new chat starts as. */
+export function useChatModel(
+  conversation: () => ChatConversation | undefined,
+  picked?: () => string | undefined,
+) {
   const models = useChatModels();
   const text = useTextModel();
-  const prefs = usePreferences();
   const listed = (id?: string) => (id ? models.data.find((m) => m.id === id) : undefined);
   const chosen = () =>
     listed(conversation()?.model) ??
-    listed(prefs.data?.chatModel) ??
-    listed(chatPrefs.model) ??
+    listed(picked?.()) ??
     listed(text.data) ??
     models.data.find((m) => !m.member && !m.preset);
   const model = () => chosen()?.preset?.model ?? chosen()?.id ?? "";

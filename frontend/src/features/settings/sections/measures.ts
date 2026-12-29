@@ -75,15 +75,17 @@ export const JOBS: Record<string, string> = {
 
 /** Why a text call's model was chosen, as Administration reads it. */
 const REASONS: Record<StoreModelReason, string> = {
-  away: "Away Model",
+  account: "Own Default",
+  away: "Background Text",
   default: "Default",
   dream: "Dream's Model",
   fallback: "Preset's Fallback",
   idle: "Idle",
   named: "Named",
   open: "Already Open",
+  ready: "Best Ready",
   refused: "After a Refusal",
-  uncensored: "Uncensored Default",
+  uncensored: "Uncensored Version",
   vision: "Reads Images",
 };
 

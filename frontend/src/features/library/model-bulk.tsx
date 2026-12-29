@@ -1,9 +1,11 @@
 import { Show } from "solid-js";
 
-import type { LibraryEntry } from "../../api/types.gen";
+import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { useRadianceAction, useSaveItem } from "../../queries/library";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { turnedOn, useTurnModels } from "./model-list";
 import { type Card } from "./model-view";
+import { dataOf } from "./parts";
 import { MarkReviewed } from "./review";
 import { BulkButton } from "./selection";
 
@@ -16,6 +18,7 @@ export function ModelBulk(props: {
   uncensoredOf: (id: string) => boolean;
   namedUncensored: (id: string) => boolean;
 }) {
+  const me = useMe();
   const act = useRadianceAction();
   const save = useSaveItem();
   const each = (action: "park" | "pin" | "unpin", cards: Card[]) => {
@@ -26,6 +29,10 @@ export function ModelBulk(props: {
   const uncensored = () => markable().every((m) => props.uncensoredOf(m.id));
   const turn = useTurnModels();
   const records = () => props.cards.map(props.recordOf);
+  // The cards here are Radiance's, which join Dream unless their records say otherwise.
+  const dreamable = () =>
+    records().filter((e) => ["image", "video"].includes(dataOf(e).kind ?? ""));
+  const inDream = (e: LibraryEntry) => dataOf(e).dream !== false;
   const flag = (on: boolean) => {
     for (const m of markable())
       void save.mutate({ ...props.recordOf(m), uncensored: on }).catch(() => {});
@@ -65,6 +72,21 @@ export function ModelBulk(props: {
           }
         >
           Unpin
+        </BulkButton>
+      </Show>
+      <Show when={hasPlugin(me, "dream") && dreamable().length}>
+        <BulkButton
+          pressed={dreamable().every(inDream)}
+          onClick={() => {
+            const on = !dreamable().every(inDream);
+            for (const e of dreamable())
+              if (inDream(e) !== on)
+                void save
+                  .mutate({ ...e, data: { ...(e.data as object), dream: on } as JSONValue })
+                  .catch(() => {});
+          }}
+        >
+          Use in Dream
         </BulkButton>
       </Show>
       <Show when={markable().length}>

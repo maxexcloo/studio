@@ -47,6 +47,7 @@ import { useBrowseItems, usePageHere } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
 import { ABOUT } from "../gallery/about";
 import { showFacet } from "../gallery/state";
+import { Roles } from "../settings/sections/models";
 import { CloudModels, cloudModelRows } from "./cloud-models";
 import { useModelInComposer } from "./compose";
 import { AddFile } from "./downloads";
@@ -79,7 +80,7 @@ const [sorting, setSorting] = persisted("library-models-sort", {
   descending: false,
 });
 
-/** Models: Radiance's models with their state, to load, park and pin. */
+/** Models: Studio's model for each role, then Radiance's models with their state, to load, park and pin. */
 export function Models() {
   const navigate = useNavigate();
   const [q, setQ] = kept("models:q", "");
@@ -415,6 +416,9 @@ export function Models() {
         select={<SelectButton selection={selection} disabled={!cards().length} />}
       />
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
+      <Show when={!q().trim() && !type() && !FACETS.some((f) => filters()[f])}>
+        <Roles />
+      </Show>
       <Show when={ready()} fallback={<LoadingState label="Loading Models" />}>
         <Show
           when={
