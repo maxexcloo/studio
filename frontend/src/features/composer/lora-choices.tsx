@@ -6,7 +6,7 @@ import { CheckInLibrary } from "../../app/unreviewed";
 import { persisted } from "../../lib/persisted";
 import { byName, collate } from "../../lib/sort";
 import { useLoraTitle, type Lora as LibraryLora } from "../../queries/library";
-import { useFamilyName } from "../../queries/models";
+import { useFamilyNameAmong } from "../../queries/models";
 import { Empty, LoadingState } from "../../ui/empty";
 import { FilterFacets } from "../../ui/filter-facets";
 import { FilterPopup } from "../../ui/filter-popup";
@@ -67,7 +67,6 @@ export function LoraChoices(props: {
 }) {
   const { current } = useCurrent();
   const titleOf = useLoraTitle();
-  const familyOf = useFamilyName();
   const [q, setQ] = createSignal("");
   // A LoRA the Library hides, or a speed one, isn't offered, nor one for edits outside an edit.
   const offered = createMemo(() =>
@@ -79,9 +78,10 @@ export function LoraChoices(props: {
         (l.role !== "edit" || props.chosen(l.name) || editing(draft(), current())),
     ),
   );
+  const listed = createMemo(() => [...new Set(offered().map((l) => l.family))].filter(Boolean));
+  const familyOf = useFamilyNameAmong(listed);
   const families = createMemo(() =>
-    [...new Set(offered().map((l) => l.family))]
-      .filter(Boolean)
+    listed()
       .map((value) => ({ value, label: familyOf(value) }))
       .sort((a, b) => collate(a.label, b.label)),
   );

@@ -92,11 +92,11 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
   const used = () => ready(named) ?? [];
   const loras = createMemo(() => cloneLoras(made(), used(), props.mine.loras()));
   // The model that made it where Studio runs it, else one that takes its LoRAs or its base model.
-  const same = () => used().flatMap((u) => props.mine.serving(u.modelId) ?? [])[0];
+  const same = () => used().flatMap((u) => props.mine.serving(u.modelId, kind()) ?? [])[0];
   const suited = () => [
     ...(same() ? [same()!] : []),
     ...[...loras().map((l) => l.base), props.item.baseModel ?? ""].flatMap((base) =>
-      base ? props.mine.takers(base).map((t) => t.id) : [],
+      base ? props.mine.takers(base, kind()).map((t) => t.id) : [],
     ),
   ];
   const list = () => offered(models.loaded(kind()), ...suited(), picked()).filter((m) => !m.cloud);
@@ -109,8 +109,8 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
   const without = (l: CloneLora) => {
     const m = model();
     if (me.data?.access.features?.loras === false) return "Your account can't use LoRAs";
-    if (m && (!m.caps.loras || (l.base && !props.mine.takers(l.base).some((t) => t.id === m.id))))
-      return `Won't run on ${m.name}`;
+    const runs = () => props.mine.takers(l.base, kind()).some((t) => t.id === m?.id);
+    if (m && (!m.caps.loras || (l.base && !runs()))) return `Won't run on ${m.name}`;
     if (l.installed) return undefined;
     if (!l.version) return "Not listed by Civitai";
     return installs() ? undefined : "Not installed";

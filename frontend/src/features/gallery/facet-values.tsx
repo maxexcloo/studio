@@ -8,7 +8,7 @@ import { collate, sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useTags } from "../../queries/media";
-import { useCloudModels, useFamilyName, useModels } from "../../queries/models";
+import { useCloudModels, useFamilyNameAmong, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
@@ -76,8 +76,7 @@ export function FacetValues(props: {
 }) {
   const models = useModels(),
     cloud = useCloudModels(),
-    facetName = useFacetName(),
-    familyName = useFamilyName();
+    facetName = useFacetName();
   const c = () => choices(props.kind);
   const [all, setAll] = createSignal(false);
   const [typed, settled, type] = createSearch();
@@ -103,14 +102,21 @@ export function FacetValues(props: {
   const [open, setOpen] = createSignal<boolean>();
   // A LoRA's family is its base model's.
   const loras = useLibraryItems(() => "loras");
+  const loraFamily = (v: string) =>
+    (ready(loras)?.find((e) => e.id === v)?.data as { family?: string } | undefined)?.family;
+  const loraFamilies = createMemo(() =>
+    props.facet === "lora"
+      ? [...new Set(props.values.map((v) => loraFamily(v.value)))].filter((f): f is string => !!f)
+      : [],
+  );
+  const familyName = useFamilyNameAmong(loraFamilies);
   const familyOf = (v: string) => {
     if (props.facet === "model") {
       if (ready(cloud)?.some((m) => m.id === v)) return "Cloud";
       const m = ready(models)?.find((m) => m.id === v);
       return m && headingOf({ family: m.familyName ?? "Other", caps: m.capabilities });
     }
-    const family = (ready(loras)?.find((e) => e.id === v)?.data as { family?: string } | undefined)
-      ?.family;
+    const family = loraFamily(v);
     return family && familyName(family);
   };
   /** Whether a search finds a value: by its name or, for a model, its heading. */
@@ -195,7 +201,7 @@ export function FacetValues(props: {
               name={(v) => {
                 // Under its family's heading a name needn't repeat it.
                 const name = label(v),
-                  suffix = ` (${g().family})`;
+                  suffix = ` (${g().family.replace(/ \((?:Images|Videos)\)$/, "")})`;
                 return g().family && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
               }}
               onChange={(v) => choose(props.kind, { [props.facet]: v })}

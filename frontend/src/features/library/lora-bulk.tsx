@@ -5,7 +5,7 @@ import { dataOf } from "../../app/library-data";
 import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { useDeleteItem, useSaveItem } from "../../queries/library";
-import { useFamilyName, useModels } from "../../queries/models";
+import { useDistinctFamilyName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Menu } from "../../ui/menu";
@@ -23,7 +23,7 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
   const install = useCivitaiInstall();
   const installs = useInstalls();
   const models = useModels();
-  const familyName = useFamilyName();
+  const familyName = useDistinctFamilyName();
   const outdated = () => props.loras.filter((l) => l.outdated && l.latest);
   const installed = () => props.loras.filter((l) => l.installed);
   const uncensored = () => props.loras.every((l) => l.uncensored);

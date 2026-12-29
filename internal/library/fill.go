@@ -270,7 +270,8 @@ func truncateBytes(s string, limit int) string {
 	return strings.TrimSpace(s[:limit])
 }
 
-// loraBases maps each base model a card takes LoRAs of to that card's family.
+// loraBases maps each base model a card takes LoRAs of to that card's family, passing over a base
+// for videos on a card that makes only images, and the reverse.
 func (l library) loraBases(ctx context.Context) (map[string]string, error) {
 	raw, err := l.Radiance.Models(ctx)
 	if err != nil {
@@ -282,6 +283,7 @@ func (l library) loraBases(ctx context.Context) (map[string]string, error) {
 				FamilyName     string   `json:"family_name"`
 				LoRABaseModels []string `json:"lora_base_models"`
 			} `json:"metadata"`
+			Capabilities radiance.Capabilities `json:"capabilities"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
@@ -290,7 +292,7 @@ func (l library) loraBases(ctx context.Context) (map[string]string, error) {
 	bases := map[string]string{}
 	for _, m := range list.Data {
 		for _, base := range m.Metadata.LoRABaseModels {
-			if bases[base] == "" {
+			if bases[base] == "" && m.Capabilities.MayTakeBase(base) {
 				bases[base] = m.Metadata.FamilyName
 			}
 		}
@@ -325,11 +327,17 @@ func headerBase(header map[string]string, bases map[string]string) string {
 		}
 	}
 	for _, field := range []string{checkpoint, architecture, version} {
-		// A path ends with what says most: Qwen/Qwen-Image-2.1.
+		// A path ends with what says most: Qwen/Qwen-Image-2.1. What it ends with may only say what
+		// the model makes: MiniMax-H3/Image.
+		kind := ""
 		for _, name := range slices.Backward(strings.FieldsFunc(field, func(r rune) bool { return strings.ContainsRune(`/\:`, r) })) {
+			if kind != "" {
+				name += " " + kind
+			}
 			if base, _ := matchBase(name, bases); base != "" {
 				return base
 			}
+			kind = radiance.BaseKind(name)
 		}
 	}
 	base, _ := matchBase(headerNames[strings.ToLower(firstOf(architecture, version))], bases)

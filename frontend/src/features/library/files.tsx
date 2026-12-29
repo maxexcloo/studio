@@ -19,7 +19,12 @@ import { matches } from "../../lib/search";
 import { collate } from "../../lib/sort";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useFiles, useLibraryItems, useMoveFile } from "../../queries/library";
-import { KINDS, useFamilyName, useModelNameOrId } from "../../queries/models";
+import {
+  KINDS,
+  useDistinctFamilyName,
+  useFamilyName,
+  useModelNameOrId,
+} from "../../queries/models";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -81,7 +86,8 @@ export function Files() {
   // Each dialog keeps what it showed while it closes.
   const renamed = createMemo((prev?: AgentFile) => renaming() ?? prev);
   const fleetEdited = createMemo((prev?: FleetEdit) => fleetEdit() ?? prev);
-  const familyName = useFamilyName();
+  const familyName = useFamilyName(),
+    distinctName = useDistinctFamilyName();
   const modelName = useModelNameOrId();
   // The checksum is compared with the one the file's source published, where its metadata holds it.
   const check = (f: AgentFile) =>
@@ -148,7 +154,7 @@ export function Files() {
     (
       [
         { key: "disk", title: "Disk", options: choices((f) => f.modelDir) },
-        { key: "family", title: "Family", options: choices((f) => f.family, familyName) },
+        { key: "family", title: "Family", options: choices((f) => f.family, distinctName) },
         {
           key: "status",
           title: "Status",

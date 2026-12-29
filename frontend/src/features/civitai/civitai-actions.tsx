@@ -14,6 +14,8 @@ import type {
 import { leftText, matchInstalledLora, stripLoraTags } from "../../app/browse-prompt";
 import { setBrowsing } from "../../app/browsing";
 import { narrow, openNarrowed } from "../../app/gallery-state";
+import { dataOf } from "../../app/library-data";
+import { loraBase } from "../../app/lora-base";
 import { useOpenComposer } from "../../app/over";
 import { openEditor } from "../../app/record-editor";
 import { queries } from "../../data/cache/queries";
@@ -170,8 +172,12 @@ export function useHandoff(mine: Mine) {
             : undefined,
       });
   };
-  /** The recipe from what the item used, matching Civitai IDs/hashes first and local LoRA names as fallback. */
+  /**
+   * The recipe from what the item used, matching Civitai IDs/hashes first and local LoRA names as
+   * fallback, on a model that makes what the item is.
+   */
   const recipeOf = (item: CivitaiItem, used: CivitaiUsedResource[]): Recipe => {
+    const kind = item.kind === "video" ? "video" : "image";
     const have = used.filter((u) => mine.lora(u.libraryId)?.installed);
     const matchedIds = new Set(have.map((u) => u.libraryId!));
     // Also match name-only LoRAs (from ComfyUI or <lora:name:weight>) against installed Library LoRAs.
@@ -181,25 +187,26 @@ export function useHandoff(mine: Mine) {
         const entry = matchInstalledLora(r.name, mine.loras());
         if (!entry || matchedIds.has(entry.id)) return [];
         matchedIds.add(entry.id);
-        const base =
-          (entry.data as { base?: string } | undefined)?.base ?? entry.source?.baseModel ?? "";
-        return [{ id: entry.id, base, weight: r.weight || 1 }];
+        const { family } = dataOf(entry);
+        return [{ id: entry.id, base: loraBase(entry), family, weight: r.weight || 1 }];
       });
-    const own = used.map((u) => mine.serving(u.modelId)).find(Boolean);
-    const fromLoraBase =
-      (have.length && mine.takers(have[0]!.baseModel)[0]?.id) ||
-      (namedLoras.length && mine.takers(namedLoras[0]!.base)[0]?.id);
-    const fromItemBase = item.baseModel ? mine.takers(item.baseModel)[0]?.id : undefined;
+    const own = used.map((u) => mine.serving(u.modelId, kind)).find(Boolean);
+    const fromLoraBase = [...have.map((u) => u.baseModel), ...namedLoras.map((l) => l.base)]
+      .map((base) => mine.takers(base, kind)[0]?.id)
+      .find(Boolean);
+    const fromItemBase = item.baseModel ? mine.takers(item.baseModel, kind)[0]?.id : undefined;
     const model = own || fromLoraBase || fromItemBase;
     if (!model) return {};
+    const runs = (base: string) => mine.takers(base, kind).some((t) => t.id === model);
     const weight = (u: CivitaiUsedResource) =>
       item.generation?.resources?.find((r) => String(r.versionId ?? r.hash) === u.ref)?.weight || 1;
     const loras = [
       ...have
-        .filter((u) => mine.takers(u.baseModel).some((t) => t.id === model))
+        .filter((u) => runs(u.baseModel))
         .map((u) => ({ name: u.libraryId!, strength: weight(u), enabled: true })),
       ...namedLoras
-        .filter((l) => !l.base || mine.takers(l.base).some((t) => t.id === model))
+        // One whose base nothing says goes by its family, and is left out only where that differs.
+        .filter((l) => (l.base ? runs(l.base) : !l.family || l.family === mine.familyOf(model)))
         .map((l) => ({ name: l.id, strength: l.weight, enabled: true })),
     ];
     return { model, ...(loras.length ? { loras } : {}) };

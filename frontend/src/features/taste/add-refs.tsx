@@ -6,7 +6,7 @@ import { ROLES } from "../../app/library-data";
 import { dataOf } from "../../app/library-data";
 import { sortedBy } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
-import { localModel, pictureModels, useModels } from "../../queries/models";
+import { localModel, pictureModels, useDistinctFamilyName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useTaste } from "../../queries/taste";
 import { Button } from "../../ui/button";
@@ -46,8 +46,8 @@ export function AddRefs(props: Props) {
   const loras = useLibraryItems(() => "loras");
   const families = useFamilies();
   const [kind, setKind] = createSignal<(typeof KINDS)[number]>("models");
-  const familyName = (family?: string) =>
-    (family && (models.data?.find((m) => m.family === family)?.familyName ?? family)) || "Other";
+  const nameOf = useDistinctFamilyName();
+  const familyName = (family?: string) => (family && nameOf(family)) || "Other";
   // Local and Cloud mean something only where the Cloud plugin runs, and Censored and Uncensored
   // only to someone who may use uncensored models.
   const traits = () =>

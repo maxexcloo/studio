@@ -161,6 +161,49 @@ export function useFamilyName() {
   };
 }
 /**
+ * The families of the models that make images or videos, by key, each named as its models show it;
+ * families that share a name add what they make, such as "MiniMax H3 (Videos)".
+ */
+export function distinctFamilies(models: Pick<Model, "capabilities" | "family" | "familyName">[]) {
+  const families = new Map<string, { kind?: string; name: string }>();
+  const held = new Map<string, number>();
+  for (const { capabilities, family, familyName } of models) {
+    const { kind } = capabilities;
+    if (!family || families.has(family) || (kind !== "image" && kind !== "video")) continue;
+    const name = familyName ?? family;
+    families.set(family, { kind, name });
+    held.set(name, (held.get(name) ?? 0) + 1);
+  }
+  return new Map(
+    [...families].map(([id, { kind, name }]) => [
+      id,
+      held.get(name)! > 1 ? `${name} (${kind === "video" ? "Videos" : "Images"})` : name,
+    ]),
+  );
+}
+const distinctIndex = shared(() => {
+  const models = useModels();
+  return createMemo(() => distinctFamilies(models.isSuccess ? (models.data ?? []) : []));
+});
+/** A family's name where families for images and for videos list together, told apart where they share one (`distinctFamilies`). */
+export function useDistinctFamilyName() {
+  const plain = useFamilyName(),
+    distinct = distinctIndex();
+  return (family: string) => {
+    const name = plain(family);
+    return distinct().get(family) ?? name;
+  };
+}
+/** A family's name in a list of `shown` families, told apart only where another there shares it. */
+export function useFamilyNameAmong(shown: () => string[]) {
+  const plain = useFamilyName(),
+    distinct = useDistinctFamilyName();
+  return (family: string) => {
+    const name = plain(family);
+    return shown().some((f) => f !== family && plain(f) === name) ? distinct(family) : name;
+  };
+}
+/**
  * A model's or file's kind as people read it, wherever one is named. A card's capabilities are
  * read in this order, so a model that does several is named for the first.
  */

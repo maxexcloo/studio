@@ -8,7 +8,7 @@ import { useLibraryItems, useRecipes } from "../../queries/library";
 import {
   localModel,
   pictureModels,
-  useFamilyName,
+  useDistinctFamilyName,
   useModelNameOrId,
   useModels,
 } from "../../queries/models";
@@ -111,7 +111,7 @@ export function ProjectLimits(props: {
   const loras = useLibraryItems(() => "loras");
   const allowLoras = () => me.data?.access.features?.loras !== false;
   const limitNames = useLimitNames();
-  const familyName = useFamilyName();
+  const familyName = useDistinctFamilyName();
   const chosen = (kind: Kind) => c().resolutions?.[kind] ?? [];
   const setSizes = (kind: Kind, sizes: string[]) =>
     set({ resolutions: { ...c().resolutions, [kind]: sizes } });

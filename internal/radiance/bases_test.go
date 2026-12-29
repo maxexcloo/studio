@@ -75,3 +75,52 @@ func TestBaseSuitsMatchesModernFamiliesWithoutConflatingVersions(t *testing.T) {
 		}
 	}
 }
+
+// H3's image and video models share a name, so only what a base says it makes tells them apart.
+func TestBaseSuitsKeepsImagesAndVideosApart(t *testing.T) {
+	t.Parallel()
+	images := []string{"MiniMax H3 Image", "MiniMax H3 Image Turbo", "MiniMax H3 Turbo Image", "MiniMax H3 T2I", "MiniMax H3 I2I", "H3 Image", "minimax_h3_turbo_image"}
+	videos := []string{"MiniMax H3", "FastH3", "H3", "MiniMax H3 Turbo", "MiniMax H3 Video", "MiniMax H3 FL2V", "MiniMax H3 REF2V", "MiniMax H3 I2V", "MiniMax H3 T2V", "MiniMax H3 Image to Video"}
+	for _, image := range images {
+		for _, taken := range []string{"MiniMax H3 Image", "H3 Image"} {
+			if !BaseSuits(image, taken) {
+				t.Errorf("BaseSuits(%q, %q) = false; want true", image, taken)
+			}
+		}
+		for _, video := range videos {
+			if BaseSuits(image, video) || BaseSuits(video, image) {
+				t.Errorf("%q and %q suit each other", image, video)
+			}
+		}
+	}
+	for _, video := range videos {
+		for _, taken := range []string{"MiniMax H3", "FastH3", "H3", "MiniMax H3 Video"} {
+			if !BaseSuits(video, taken) {
+				t.Errorf("BaseSuits(%q, %q) = false; want true", video, taken)
+			}
+		}
+	}
+	for _, c := range []struct {
+		base, taken string
+		want        bool
+	}{
+		{"MiniMax H3 2.0 Image", "MiniMax H3", false},
+		{"MiniMax H3 2.0 Image", "MiniMax H3 2.0 Image", true},
+		{"Flux 3 Video", "Flux 3", false},
+		{"Flux 3 Video", "Flux 3 Video", true},
+		{"Flux 3 Image", "Flux 3 Video", false},
+		{"Flux 3", "Flux 3 Video", false},
+		{"Hunyuan Video", "Hunyuan", false},
+		{"Hunyuan Video", "Hunyuan Video", true},
+		{"Wan Video 2.7", "Wan Image 2.7", false},
+		{"Wan Image 2.7", "Wan Video 2.7", false},
+		{"Wan Video 2.7", "Wan 2.7", true},
+		{"Wan 2.7 Image", "Wan 2.7", false},
+		{"Wan 2.1", "Wan Video 2.1", true},
+		{"LTX-2 I2V", "LTX-2", true},
+	} {
+		if got := BaseSuits(c.base, c.taken); got != c.want {
+			t.Errorf("BaseSuits(%q, %q) = %t; want %t", c.base, c.taken, got, c.want)
+		}
+	}
+}
