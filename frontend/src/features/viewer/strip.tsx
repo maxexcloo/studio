@@ -121,7 +121,7 @@ export function Strip(props: {
         j.parentId !== undefined && members.has(j.parentId) && queueStatuses.includes(j.status),
     );
   });
-  const runs = () => (jobs.isSuccess ? jobs.data : []);
+  const runs = () => (jobs.isSuccess ? (jobs.data ?? []) : []);
   const lists = createMemo((): Record<Source, StoreMedia[]> => ({
     results: props.list,
     run: run(),

@@ -3,9 +3,10 @@ import { createMemo } from "solid-js";
 
 import { api } from "../api/client";
 import type { StoreJob } from "../api/types.gen";
-import { cachedJob, keys, queries, upsertJob } from "../data/core";
+import { cachedJob, keys, upsertJob } from "../data/core";
 import { batched } from "./batch";
 import { queryClient, shared } from "./client";
+import { useQueueJobs } from "./jobs";
 import { newest } from "./lineage";
 import { useObserved } from "./observed";
 
@@ -43,8 +44,8 @@ async function fetchJobsBatch(ids: number[]) {
 
 /** The queue's jobs by the ID each first ran under, read once for every card. */
 const queued = shared(() => {
-  const queue = useObserved(() => queries.queueJobs());
-  return createMemo(() => newest(queue.isSuccess ? queue.data : []));
+  const queue = useQueueJobs();
+  return createMemo(() => newest(queue.isSuccess ? (queue.data ?? []) : []));
 });
 
 /** Each asked job as it stands now: read in batches, then followed through the queue and the cache. */

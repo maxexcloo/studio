@@ -10,7 +10,7 @@ import {
 } from "@tanstack/query-core";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
-import { queryClient } from "./client";
+import { plainDefaults, queryClient } from "./client";
 
 type Observer<O, R> = {
   setOptions: (options: O) => void;
@@ -21,18 +21,19 @@ type Observer<O, R> = {
 /**
  * A query's result as plain signals. Solid Query's own hooks hold every update that shares its data
  * until a fetch under way lands; a listing that pages as it scrolls, and a viewer stepping through
- * posts, must answer a press meanwhile. Reading `data` here never suspends or throws.
+ * posts, must answer a press meanwhile. Reading `data` here never suspends or throws. It is the cached
+ * data itself, not a copy, so a reader never changes it in place.
  */
 function observe<O extends { queryKey: QueryKey }, R extends object>(
   options: () => O,
   create: (options: O) => Observer<O, R>,
 ): R {
-  const opts = createMemo(options);
+  const opts = createMemo(() => plainDefaults(options() as never) as unknown as O);
   const observer = create(untrack(opts));
   const [version, setVersion] = createSignal(0, { ownedWrite: true });
   const result = createMemo(() => {
     version();
-    return observer.getOptimisticResult(queryClient.defaultQueryOptions(opts() as never) as never);
+    return observer.getOptimisticResult(opts() as never);
   });
   createEffect(opts, (next, prev) => {
     if (prev === undefined) return;

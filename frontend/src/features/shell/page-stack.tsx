@@ -24,7 +24,7 @@ import { pageSwipe } from "./page-swipe";
 import { front, page, TABS, usePages, type Page } from "./pages";
 import { screens } from "./preload";
 import { readBy } from "./shown-queries";
-import { ahead, warm, warmPages, whenStill } from "./warm";
+import { warmPages } from "./warm";
 
 const VIEWS: Record<Page, Component> = {
   chat: screens.chat,
@@ -42,10 +42,9 @@ function Warm() {
 }
 
 /**
- * The header's pages stacked in one place, the shown one on top. Each mounts on its first visit
- * (Dream, Chat and Iterate sooner, once the app has warmed, so their tabs open at once, as do the pages
- * either side of the shown one, so a swipe finds them drawn) and stays, kept but not rendered while
- * hidden, so it returns where it was.
+ * The header's pages stacked in one place, the shown one on top. Each mounts on its first visit, or
+ * as a swipe first draws it in, and stays, kept but not rendered while hidden, so it returns where
+ * it was.
  */
 export function PageStack() {
   const pages = usePages();
@@ -74,33 +73,27 @@ export function PageStack() {
       else afterPaint(visit);
     },
   );
-  const built = (p: Page) => untrack(() => visited().includes(p) || ahead().includes(p));
+  const built = (p: Page) => untrack(() => visited().includes(p));
   const mount = (p: Page) => {
     if (built(p)) return;
     setVisited((v) => [...v, p]);
     flush();
   };
   let swipe: ReturnType<typeof pageSwipe> | undefined;
-  // The pages either side, one at a time: a page built already is only drawn, so it follows the next
-  // paint and a swipe straight after a landing finds it; building one waits until the reader is still.
+  // On a touch screen, the pages either side visited before are drawn beside the shown one after the
+  // next paint, one at a time, so a swipe straight after a landing finds them.
   createEffect(
-    () => {
-      const near: Page[] = [];
-      if (!warm() || !visited().includes(page())) return near;
+    (): Page[] => {
+      if (!touchOnly || !visited().includes(page())) return [];
       const at = pages().indexOf(page());
-      for (const p of [pages()[at + 1], pages()[at - 1]]) if (p) near.push(p);
-      return near;
+      return [pages()[at + 1], pages()[at - 1]].filter((p): p is Page => !!p && built(p));
     },
     (near) => {
       let cancel = () => {};
       const next = ([p, ...rest]: Page[]) => {
         if (!p) return;
-        cancel = (touchOnly && built(p) ? afterPaint : whenStill)(() => {
-          if (!touchOnly) mount(p);
-          // A touch screen draws it beside the shown page too; asked again while the pages move.
-          else if (!swipe!.ready(p)) return next([p, ...rest]);
-          next(rest);
-        });
+        // Asked again while the pages move.
+        cancel = afterPaint(() => next(swipe!.ready(p) ? rest : [p, ...rest]));
       };
       next(near);
       return () => cancel();
@@ -135,7 +128,7 @@ export function PageStack() {
               { "invisible [content-visibility:hidden] [overflow-anchor:none]": s !== page() },
             ]}
           >
-            <Show when={visited().includes(s) || ahead().includes(s)}>
+            <Show when={visited().includes(s)}>
               <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
                 <Guard what={TABS[s].label} class="h-full justify-center">
                   <Dynamic component={VIEWS[s]} />

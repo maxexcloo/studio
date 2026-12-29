@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { PenLine } from "lucide";
-import { createMemo, Show } from "solid-js";
+import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
@@ -36,79 +36,43 @@ import { LoraSection, useLoraFacts, type LoraFact } from "./lora-section";
 import { PromptHistory } from "./prompt-history";
 import { useUpscaleNames } from "./upscale";
 
-/** The item's details, once its versions and file first land, so nothing moves when they do. */
-export function Details(props: { item: StoreMedia }) {
-  const versions = useVersions(() => props.item.id);
-  const detail = useDetail(() => props.item.id);
-  const settled = createMemo<boolean>((was) => !!was || (!versions.isPending && !detail.isPending));
-  return (
-    <Show when={settled()}>
-      <Body item={props.item} />
-    </Show>
-  );
-}
-
 const KINDS: Record<string, string> = {
   checkpoint: "Checkpoint",
   model: "Checkpoint",
   lora: "LoRA",
 };
 
+/** A model or LoRA an import names. */
+type Resource = {
+  modelId?: number;
+  versionId?: number;
+  name?: string;
+  type?: string;
+  weight?: number;
+  version?: string;
+  baseModel?: string;
+};
 /** What an import's post or file says made it, beyond its prompt and seed. */
 type Embedded = {
   guidance?: string;
-  resources?: {
-    modelId?: number;
-    versionId?: number;
-    name?: string;
-    type?: string;
-    weight?: number;
-    version?: string;
-    baseModel?: string;
-  }[];
+  resources?: Resource[];
   sampler?: string;
   scheduler?: string;
   settings?: { name: string; value: string }[];
   steps?: string;
 };
 
-/** Title, notes, caption and tags, then prompt, generation, versions and origin, file, and timing. */
-function Body(props: { item: StoreMedia }) {
-  const navigate = useNavigate();
-  const models = useModels(),
-    modelName = useModelNameOrId(),
-    cloud = useCloudModels();
+/** What stands in a detail's place while it is read. */
+const READING = "Loading…";
+
+/** The models and LoRAs an import was made with, each opening its page. */
+function MadeWith(props: { used: Resource[] }) {
   const loraFacts = useLoraFacts();
-  const saved = useCharacters();
   const loraRecords = useLibraryItems(() => "loras");
   const library = () => ready(loraRecords) ?? [];
   const pageHere = usePageHere();
-  const me = useMe();
-  const admin = () => isAdmin(me);
-  const p = () => props.item.settings;
-  const versions = useVersions(() => props.item.id);
-  // A list's copy of the item lacks its file size and timing, which only its own read carries.
-  const detail = useDetail(() => props.item.id);
-  const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
-  const kind = () => props.item.kind as Kind;
-  const searchTag = (tag: string) => showFiltered(navigate, kind(), { q: tag });
-  // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).
-  const source = () => {
-    const m = props.item.sourceMetadata as
-      | { metadata?: string; model_name?: string; generation?: Embedded }
-      | undefined;
-    return m?.metadata ? { ...m.generation, tool: m.metadata, model: m.model_name } : undefined;
-  };
-  /** The models and LoRAs an import was made with, each opening its page. */
-  const madeWith = () => {
-    const used = source()?.resources ?? [];
-    const model = source()?.model;
-    // A file names its model apart from its LoRAs.
-    const all =
-      model && !used.some((r) => KINDS[r.type?.toLowerCase() ?? ""] === "Checkpoint")
-        ? [{ name: model, type: "model" }, ...used]
-        : used;
-    return all.flatMap((r: NonNullable<Embedded["resources"]>[number]): LoraFact[] => {
+  const items = () =>
+    props.used.flatMap((r): LoraFact[] => {
       if (!r.name) return [];
       const own =
         library().find((l) => l.installed && r.versionId && l.source?.versionId === r.versionId) ??
@@ -130,6 +94,58 @@ function Body(props: { item: StoreMedia }) {
         },
       ];
     });
+  return <LoraSection title="Models & LoRAs" items={items()} />;
+}
+
+/** The LoRAs the item was made with, each opening the gallery filtered to it. */
+function Loras(props: { item: StoreMedia; showIn: (lora: string) => FactLink }) {
+  const loraFacts = useLoraFacts();
+  const items = () =>
+    (props.item.settings.loras ?? []).map((l): LoraFact => {
+      const name = named(l.name, props.item.loraNames?.[l.name]);
+      return {
+        ...loraFacts(l.name),
+        name: name ?? l.name,
+        strength: l.strength,
+        how: name ? props.showIn(l.name) : "stored",
+      };
+    });
+  return <LoraSection items={items()} />;
+}
+
+/**
+ * Title, notes, caption and tags, then prompt, generation, versions and origin, file, and timing. It
+ * shows at once from the item, its file, versions and timing filling in as they are read.
+ */
+export function Details(props: { item: StoreMedia }) {
+  const navigate = useNavigate();
+  const models = useModels(),
+    modelName = useModelNameOrId(),
+    cloud = useCloudModels();
+  const saved = useCharacters();
+  const me = useMe();
+  const admin = () => isAdmin(me);
+  const p = () => props.item.settings;
+  const versions = useVersions(() => props.item.id);
+  // A list's copy of the item lacks its file size and timing, which only its own read carries.
+  const detail = useDetail(() => props.item.id);
+  const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
+  const kind = () => props.item.kind as Kind;
+  const searchTag = (tag: string) => showFiltered(navigate, kind(), { q: tag });
+  // An import's embedded generation metadata: its tool and model name (the prompt and seed are its own).
+  const source = () => {
+    const m = props.item.sourceMetadata as
+      | { metadata?: string; model_name?: string; generation?: Embedded }
+      | undefined;
+    return m?.metadata ? { ...m.generation, tool: m.metadata, model: m.model_name } : undefined;
+  };
+  const madeWith = (): Resource[] => {
+    const used = source()?.resources ?? [];
+    const model = source()?.model;
+    // A file names its model apart from its LoRAs.
+    return model && !used.some((r) => KINDS[r.type?.toLowerCase() ?? ""] === "Checkpoint")
+      ? [{ name: model, type: "model" }, ...used]
+      : used;
   };
   // A model's or LoRA's row opens the gallery filtered to it.
   const showIn = (facet: ["model" | "lora" | "character", string]): FactLink => ({
@@ -151,15 +167,17 @@ function Body(props: { item: StoreMedia }) {
   const upscaleNames = useUpscaleNames();
   const copies = () => (upscaleOf() && ready(upscales)) || [];
   const upscale = () => copies().find((x) => x.id === (props.item.upscaleId ?? props.item.id));
-  const output = () =>
-    outputRows(
+  const output = (): Fact[] => [
+    ...outputRows(
       full(),
       props.item.action === "upscale"
         ? ready(versions)?.find((v) => v.id === props.item.parentId)
         : undefined,
       upscale() && upscaleNames.name(upscale()!, copies()),
       upscale()?.strength,
-    );
+    ),
+    ["File Size", detail.isPending ? READING : undefined],
+  ];
   const modelRow = (): Fact => {
     const name = named(props.item.model, props.item.modelName);
     if (!name) return ["Model", props.item.model, "stored"];
@@ -170,16 +188,6 @@ function Body(props: { item: StoreMedia }) {
       showIn(["model", props.item.model]),
     ];
   };
-  const loras = () =>
-    (p().loras ?? []).map((l): LoraFact => {
-      const name = named(l.name, props.item.loraNames?.[l.name]);
-      return {
-        ...loraFacts(l.name),
-        name: name ?? l.name,
-        strength: l.strength,
-        how: name ? showIn(["lora", l.name]) : "stored",
-      };
-    });
   // Those deleted since are named no longer. A character's own pictures show them too.
   const characters = (): LoraFact[] =>
     (ready(saved) ?? [])
@@ -196,7 +204,9 @@ function Body(props: { item: StoreMedia }) {
       ready(models)?.find((m) => m.id === props.item.model)?.capabilities.audioKind === "music",
     ),
   ];
-  const timing = () => timingRows(full());
+  // Only what a job made has times.
+  const timing = (): Fact[] =>
+    detail.isPending && props.item.jobId ? [["Total", READING]] : timingRows(full());
   const timingSummary = () => timing().find(([label]) => label === "Total")?.[1];
   return (
     <div class="space-y-3 select-text">
@@ -257,7 +267,9 @@ function Body(props: { item: StoreMedia }) {
       <Show when={props.item.kind !== "audio" && props.item.prompt}>
         <PromptSection prompt={props.item.prompt} negative={p().negative} of={props.item.id} />
       </Show>
-      <LoraSection title="Models & LoRAs" items={madeWith()} />
+      <Show when={madeWith().length}>
+        <MadeWith used={madeWith()} />
+      </Show>
       <PromptHistory steps={full().history} of={props.item.id} />
       <LoraSection
         title={characters().length > 1 ? "Characters" : "Character"}
@@ -266,7 +278,9 @@ function Body(props: { item: StoreMedia }) {
       <Show when={props.item.model}>
         <FactSection title="Generation" rows={generation()} />
       </Show>
-      <LoraSection items={loras()} />
+      <Show when={p().loras?.length}>
+        <Loras item={props.item} showIn={(lora) => showIn(["lora", lora])} />
+      </Show>
       <Show when={admin() ? source() : undefined}>
         {(e) => (
           <>

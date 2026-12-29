@@ -152,10 +152,11 @@ export function ViewerShell(props: {
           // Its bars belong to the viewer's layer, for what closes on a press outside itself.
           data-viewer
           data-kb-top-layer={topLayer()}
-          inert={!props.ui}
           class={[
-            "pointer-events-none fixed inset-0 text-on-media transition-opacity duration-(--duration-fast)",
-            { "opacity-0 [&_*]:pointer-events-none!": !props.ui },
+            // Hidden once faded, which also takes it from the keyboard and screen readers. Not `inert`,
+            // which restyles everything in it.
+            "pointer-events-none fixed inset-0 text-on-media transition-[opacity,visibility] duration-(--duration-fast)",
+            { "invisible opacity-0 [&_*]:pointer-events-none!": !props.ui },
           ]}
           style={{ "z-index": layer() }}
         >

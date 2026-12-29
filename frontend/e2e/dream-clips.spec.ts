@@ -122,7 +122,7 @@ test("The clips coming up load ahead and play from their copy", async ({ page, r
   // The top clip and the next load themselves; the one after is read ahead of its card.
   const ahead = page.waitForEvent(
     "requestfinished",
-    (r) => r.resourceType() === "fetch" && /\/api\/media\/\d+\/file$/.test(r.url()),
+    (r) => r.resourceType() === "fetch" && /\/api\/media\/\d+\/file\?size=display$/.test(r.url()),
   );
   await open(page, "/dream");
   await ahead;

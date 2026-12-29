@@ -76,9 +76,14 @@ export type RowContext = {
 };
 
 const LEAD = "grid size-10 shrink-0 place-items-center overflow-hidden rounded-sm";
+/** Whether a job is running, stopping included, as only such a job has previews. */
+const isLive = (job: StoreJob) => job.status === "running" || job.status === "cancelling";
 /** A row's leading square: the live preview, the place in line or the failure mark. */
 function Lead(props: { job: StoreJob; place?: number }) {
-  const previews = usePreviews(() => props.job.id);
+  const previews = usePreviews(
+    () => props.job.id,
+    () => isLive(props.job),
+  );
   return (
     <Show
       when={props.job.status !== "failed"}
@@ -155,7 +160,8 @@ export function JobRow(props: {
 }) {
   const models = useModels(),
     named = useModelName();
-  const previews = usePreviews(() => props.job.id);
+  const live = () => isLive(job());
+  const previews = usePreviews(() => props.job.id, live);
   const cancel = useCancel(),
     retry = useRetry(),
     pause = usePauseGroup(),
@@ -172,7 +178,6 @@ export function JobRow(props: {
     isDreamHeld(job(), props.ctx.dreamHeld) ||
     props.ctx.heldModels.some((h) => h.group === job().groupId && h.model === job().model);
   const queued = () => job().status === "queued";
-  const live = () => job().status === "running" || job().status === "cancelling";
   const failed = () => job().status === "failed";
   const now = useNow(() => live() || (failed() && !!job().retryAt));
   const open = () => props.ctx.open(job().id);

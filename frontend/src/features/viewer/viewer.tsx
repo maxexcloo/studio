@@ -7,13 +7,12 @@ import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
-import { noop, queryClient, ready, reportError } from "../../queries/client";
+import { noop, ready, reportError } from "../../queries/client";
 import {
   cachedMedia,
   fetchItem,
   lastCreated,
   lastDeleted,
-  useItem,
   useMarks,
   useMediaList,
   warmDetails,
@@ -43,6 +42,7 @@ import {
   viewerScope,
 } from "./link";
 import { useListed } from "./listed";
+import { useLiveItem } from "./live-item";
 import { drop, earlier, extend, later, loaded, loadNear, prepend, type Source } from "./paging";
 import { usePosition, viewerFilter } from "./position";
 import { PANEL, placeArrow, useViewerLayout } from "./shell";
@@ -58,24 +58,6 @@ import {
 import { useCompared, useComparing } from "./strip";
 import { useUpscaleVersions } from "./upscales";
 import { onShown, swipeToPage, zoomAtOnce } from "./zoom";
-
-/**
- * The open item as the cache holds it now, so verdicts show at once; the list is a snapshot taken
- * on open and holds only what the cache does not yet know. It is read from the cache directly:
- * a query's `data` waits while the next item's query fetches, which would keep the last item, its
- * verdict and its actions on screen. Observing the query still reads an item no cache holds.
- */
-function useLiveItem(id: () => number, list: () => StoreMedia[]) {
-  useItem(id);
-  const [changes, setChanges] = createSignal(0);
-  onCleanup(
-    queryClient.getQueryCache().subscribe((event) => {
-      if ((event.type === "updated" && event.action.type === "success") || event.type === "removed")
-        setChanges((n) => n + 1);
-    }),
-  );
-  return createMemo(() => (changes(), cachedMedia(id()) ?? list().find((m) => m.id === id())));
-}
 
 /** Moves off a deleted item: to the next, else the previous, else closes. */
 function stepAway(viewer: PhotoSwipe, count: number) {

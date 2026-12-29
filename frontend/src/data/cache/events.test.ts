@@ -1,11 +1,12 @@
 import { QueryClient } from "@tanstack/query-core";
+import { flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia, StudioEvent } from "../../api/types.gen.ts";
 import { gallerySet, ids, job, media, pages, queueState } from "../fixtures.ts";
 import { assistantKeys } from "./assistant.ts";
 import { applyEvent } from "./events.ts";
-import { type Preview, upsertJob } from "./jobs.ts";
+import { type Preview, cachedJob, settleFailed, upsertJob } from "./jobs.ts";
 import type { Pages } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
@@ -387,8 +388,6 @@ test("the queue lists unfinished and failed jobs and refetches when counts disag
   send(client, { payload: job(4, { progress: 50, status: "running" }), type: "job.progress" });
   expect(listed()).toEqual([5, 4]);
   expect(client.getQueryData<StoreJob[]>(keys.queueJobs)?.[0]).toBe(waiting);
-  send(client, { payload: { id: 4, progress: 75 }, type: "job.step" });
-  expect(client.getQueryData<StoreJob[]>(keys.queueJobs)?.[1]?.progress).toBe(75);
   send(client, { payload: { ...job(4), status: "done" }, type: "job.done" });
   expect(listed()).toEqual([5]);
   send(client, { payload: { ...job(5), status: "failed" }, type: "job.failed" });
@@ -399,6 +398,51 @@ test("the queue lists unfinished and failed jobs and refetches when counts disag
   // A retry archived the failed job; only the counts say so.
   send(client, { payload: { ...state, failed: 0, queued: 1 }, type: "queue.state" });
   expect(client.getQueryState(keys.queueJobs)?.isInvalidated).toBe(true);
+});
+
+test("a job's steps move its progress without touching the queue's list, and end with it", () => {
+  const client = new QueryClient();
+  const running = job(41, { phase: "sample", progress: 10, status: "running" });
+  client.setQueryData(keys.queueJobs, [running]);
+  const list = client.getQueryData(keys.queueJobs);
+  const progress = () => (flush(), cachedJob(client, 41)?.progress);
+  const shown = cachedJob(client, 41)!;
+  send(client, { payload: { id: 41, phase: "decode", progress: 75 }, type: "job.step" });
+  expect(progress()).toBe(75);
+  // A job already read follows its steps too.
+  expect([shown.phase, shown.progress]).toEqual(["decode", 75]);
+  // A save that only got further is as quiet.
+  send(client, { payload: { ...running, progress: 80, updatedAt: 90 }, type: "job.progress" });
+  expect(progress()).toBe(80);
+  expect(client.getQueryData(keys.queueJobs)).toBe(list);
+  send(client, {
+    payload: { ...running, progress: 100, status: "cancelled", updatedAt: 91 },
+    type: "job.cancelled",
+  });
+  expect(client.getQueryData(keys.queueJobs)).toEqual([]);
+  // A step that trails the end says nothing.
+  send(client, { payload: { id: 41, progress: 85 }, type: "job.step" });
+  expect(progress()).toBe(100);
+});
+
+test("cleared failed jobs leave the queue in place, and a partial clear reads it again", () => {
+  const client = new QueryClient();
+  const seedQueue = () =>
+    client.setQueryData(keys.queueJobs, [
+      job(3),
+      job(2, { status: "failed" }),
+      job(1, { status: "failed" }),
+    ]);
+  const listed = () => client.getQueryData<StoreJob[]>(keys.queueJobs)?.map((each) => each.id);
+  const stale = () => client.getQueryState(keys.queueJobs)?.isInvalidated;
+  seedQueue();
+  settleFailed(client, 2);
+  expect([listed(), stale()]).toEqual([[3, 2, 1], false]);
+  settleFailed(client, 0);
+  expect([listed(), stale()]).toEqual([[3], false]);
+  seedQueue();
+  settleFailed(client, 1);
+  expect([listed(), stale()]).toEqual([[3, 2, 1], true]);
 });
 
 test("changed preferences replace the cached ones", () => {

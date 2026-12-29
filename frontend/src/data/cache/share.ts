@@ -4,6 +4,29 @@ const plain = (value: unknown): value is Plain =>
   !!value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
 const record = (value: unknown): value is Plain => plain(value) && "id" in value;
 
+/** Whether two cached values read the same, a field left out being the same as an undefined one. */
+export function equal(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((each, i) => equal(each, b[i]))
+    );
+  return !!a && !!b && typeof a === "object" && typeof b === "object" && sameBut(a, b);
+}
+
+/** Whether two records hold the same in every field but `skip`. */
+export function sameBut(a: object, b: object, skip?: ReadonlySet<string>) {
+  const was = a as Plain,
+    now = b as Plain;
+  for (const key in was) if (!skip?.has(key) && !equal(was[key], now[key])) return false;
+  for (const key in now)
+    if (!(key in was) && !skip?.has(key) && now[key] !== undefined) return false;
+  return true;
+}
+
 /**
  * The cached record each shared record was last found equal to or copied from. Cached data is never
  * changed in place, so meeting the same pair again needs no second look: without it, every page

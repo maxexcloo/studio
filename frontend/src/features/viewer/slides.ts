@@ -106,6 +106,23 @@ const sharp = (content: { element?: HTMLElement; state: string; isDecoding: bool
   !content.isDecoding &&
   !!content.element.parentNode;
 
+/** The video in a slide's content, if it holds one. */
+const videoIn = (slide?: PhotoSwipe["currSlide"]) =>
+  slide?.content.element?.querySelector("video") ?? undefined;
+/**
+ * Loads the next slide's video once the shown media has what it needs, so a step finds it ready
+ * without the two competing; the rest read only their length and size.
+ */
+function loadNext(viewer: PhotoSwipe) {
+  const now = videoIn(viewer.currSlide);
+  if (now ? now.readyState < now.HAVE_FUTURE_DATA : viewer.currSlide?.content.state !== "loaded")
+    return;
+  const next = videoIn(
+    viewer.mainScroll.itemHolders.find(({ slide }) => slide?.index === viewer.currIndex + 1)?.slide,
+  );
+  if (next) next.preload = "auto";
+}
+
 /** Videos as plain elements that play on the active slide, and the thumbnail PhotoSwipe takes its image from. */
 export function slideContent(
   viewer: PhotoSwipe,
@@ -127,7 +144,7 @@ export function slideContent(
       muted: !audio && sound.muted,
       loop: !audio,
       playsInline: true,
-      preload: Math.abs(e.content.index - viewer.currIndex) <= 1 ? "auto" : "metadata",
+      preload: e.content.index === viewer.currIndex ? "auto" : "metadata",
       autoplay: active && !audio && at === undefined,
     });
     if (at !== undefined) v.currentTime = at;
@@ -138,6 +155,7 @@ export function slideContent(
       v.load();
       void v.play().catch(() => {});
     };
+    v.addEventListener("canplay", () => e.content.slide?.isActive && loadNext(viewer));
     if (audio)
       v.addEventListener(
         "error",
@@ -160,6 +178,8 @@ export function slideContent(
     e.content.element.append(v);
     e.content.onLoaded();
   });
+  // The next slide may be made after the shown media is ready.
+  viewer.on("contentAppend", () => loadNext(viewer));
   syncZoom(
     viewer,
     (i) => fileUrl(shown(items()[i])),
@@ -172,7 +192,9 @@ export function slideContent(
     const v = content.element?.querySelector("video") ?? undefined;
     const id = items()[content.index].id;
     setSharpening(content.isImageContent() && !sharp(content) ? id : undefined);
+    if (v) v.preload = "auto";
     if (v?.error) v.load();
+    loadNext(viewer);
     setLoadState(
       (v && !content.data.audio && v.readyState < v.HAVE_FUTURE_DATA) || reloads.has(content)
         ? { id, retry: reloads.get(content) }
@@ -210,6 +232,7 @@ export function slideContent(
   };
   viewer.on("loadComplete", ({ content, isError }) => {
     if (!(content.element instanceof HTMLImageElement)) return;
+    if (content.slide?.isActive) loadNext(viewer);
     if (isError && content.slide?.isActive) setSharpening(undefined);
     void decode(content.element);
     if (!isError && reloads.delete(content) && content.slide?.isActive) setLoadState(undefined);

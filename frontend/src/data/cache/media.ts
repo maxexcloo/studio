@@ -17,6 +17,7 @@ import {
   type Pages,
 } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
+import { equal } from "./share.ts";
 
 /** What the Imported view lists (the server's rule): every item brought in from outside Studio. */
 const imported = (item: StoreMedia) =>
@@ -130,23 +131,25 @@ function before(filter: MediaFilter) {
     direction * (a.createdAt - b.createdAt || a.id - b.id) > 0;
 }
 
+/** What a server-only filter or order can read of an item. */
+const SERVER_READ = [
+  "tags",
+  "review",
+  "viewedAt",
+  "prompt",
+  "title",
+  "notes",
+  "caption",
+  "parentId",
+  "setId",
+] as const;
 /**
- * What a server-only filter or order can read of an item, so a listed item changed in nothing else
- * (a Like, say) keeps its place without refetching the list.
+ * Whether a server-only filter or order reads an item as it did, so a listed item changed in nothing
+ * it reads (a Like, say) keeps its place without refetching the list.
  */
-const serverRead = (filter: MediaFilter, m: StoreMedia) =>
-  JSON.stringify([
-    m.tags,
-    m.review,
-    m.viewedAt,
-    m.prompt,
-    m.title,
-    m.notes,
-    m.caption,
-    m.parentId,
-    m.setId,
-    filter.sort === "starred" && m.verdict,
-  ]);
+const readsSame = (filter: MediaFilter, was: StoreMedia, now: StoreMedia) =>
+  SERVER_READ.every((field) => equal(was[field], now[field])) &&
+  (filter.sort !== "starred" || was.verdict === now.verdict);
 
 const lists = (client: QueryClient) => queriesUnder(client, keys.mediaLists);
 
@@ -168,8 +171,7 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
       if (present)
         patch(client, query.queryKey, (pages: Pages<StoreMedia>) => replace(pages, item));
       const was = present && find(data, item.id);
-      if (!was || serverRead(filter, was) !== serverRead(filter, item))
-        refreshSoon(client, query.queryKey, true);
+      if (!was || !readsSame(filter, was, item)) refreshSoon(client, query.queryKey, true);
     } else if (fits) {
       patch(client, query.queryKey, (pages: Pages<StoreMedia>) =>
         contains(pages, item.id) ? replace(pages, item) : insert(pages, item, before(filter)),

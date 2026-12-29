@@ -24,11 +24,12 @@ export function warmStart() {
 
 let warmed = false,
   waiting = false;
-/** Whether the idle warm-up has run, on a connection that can spare it, so pages may mount ahead. */
-export const [warm, setWarm] = createSignal(false);
-/** The pages the page stack mounts ahead of their first visit, once the idle warm-up has run. */
+/**
+ * The pages whose code the idle warm-up has read ahead, on a connection that can spare it, which the
+ * composer's dock builds behind. None mounts before its first visit: a hidden page still pays for
+ * every event and measure of a shown one.
+ */
 export const [ahead, setAhead] = createSignal<Page[]>([]);
-const AHEAD: Page[] = ["dream", "chat", "iterate"];
 
 /** Runs `work` once the browser is idle, or after half a second where it can't say; returns its cancel. */
 export function whenIdle(work: () => void) {
@@ -40,7 +41,7 @@ export function whenIdle(work: () => void) {
   return () => cancelIdleCallback(idle);
 }
 
-// When the reader last scrolled, tapped or typed, so pages mount ahead only while they're still.
+// When the reader last scrolled, tapped or typed, so what is read ahead waits until they're still.
 let lastInput = 0;
 for (const type of ["keydown", "pointerdown", "scroll", "wheel"])
   addEventListener(type, () => (lastInput = performance.now()), { capture: true, passive: true });
@@ -57,15 +58,6 @@ export function whenStill(work: () => void) {
   return () => cancel();
 }
 
-/** Mounts the pages one per still moment. */
-function mountAhead(pages: Page[]) {
-  const [next, ...rest] = pages;
-  if (!next) return;
-  whenStill(() => {
-    setAhead((a) => [...a, next]);
-    mountAhead(rest);
-  });
-}
 /**
  * Whether the connection has proved slow: the data-saving setting or a 2G or 3G link where the
  * browser says, else measured from Studio's own recent requests, since iPhones say nothing. Slow is
@@ -90,8 +82,8 @@ export function slowLink() {
 /**
  * Reads what a first visit to each screen needs, a step at a time in still, idle moments once the
  * screen in view has nothing left loading: the code of every screen, the composer, Activity and the
- * gallery's Filters and, while the connection hasn't proved slow, each page's first data and the
- * galleries' filter counts, then mounts pages ahead. Runs once; returns its cancel.
+ * gallery's Filters and, while the connection hasn't proved slow, the galleries' filter counts. A
+ * page's own data waits until its tab is reached for. Runs once; returns its cancel.
  */
 export function warmPages() {
   if (warmed || waiting) return () => {};
@@ -102,18 +94,16 @@ export function warmPages() {
   const steps: (() => void)[] = [
     () => void import("../composer/panel").catch(() => {}),
     preloadActivity,
-    ...shown.map((p) => () => preload(p, slowLink())),
+    ...shown.map((p) => () => preload(p, true)),
     () => me.data?.role === "administrator" && preloadAdministration(slowLink()),
     () => void screens.settings.preload(),
     () => void FilterBody.preload(),
     () => void Review.preload(),
     () => {
       if (slowLink()) return;
-      setWarm(true);
-      mountAhead(AHEAD.filter((p) => shown.includes(p)));
-      // Kept past the usual unused lifetime, so Filters opened much later still shows at once.
+      setAhead(shown);
       for (const kind of ["image", "video"] as const)
-        void queryClient.prefetchQuery({ ...queries.facets(listFilter(kind)), gcTime: Infinity });
+        void queryClient.prefetchQuery(queries.facets(listFilter(kind)));
     },
   ];
   // The viewer's code comes first and at once: a tap on a tile is the likeliest next step.
