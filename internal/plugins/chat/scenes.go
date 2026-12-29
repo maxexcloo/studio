@@ -279,6 +279,8 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 type sceneBrief struct {
 	// request is what every scene shares, and guide, steering and people the blocks each writer reads.
 	request, guide, steering, people string
+	// guides are guide's own texts, which the pictures' prompts are written to.
+	guides []string
 	// standing is the chat's standing instructions, which settle what the request leaves out.
 	standing string
 	// unwanted is why Taste rules out a text, or "".
@@ -345,13 +347,10 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 		return brief, plugin.ToolError{Message: plugin.ToolRefusal(err)}
 	}
 	if catalogue, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
-		guides, err := s.Guides(ctx, a, catalogue, model)
-		if err != nil {
+		if brief.guides, err = s.Guides(ctx, a, catalogue, model); err != nil {
 			return brief, err
 		}
-		if len(guides) > 0 {
-			brief.guide = prompts.Guide(model, guides)
-		}
+		brief.guide = prompts.Guide(model, brief.guides)
 	}
 	if len(args.Characters) > 0 {
 		saved, err := s.Store.Characters(ctx, a.ID)

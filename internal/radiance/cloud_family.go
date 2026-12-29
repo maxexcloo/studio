@@ -24,19 +24,29 @@ var (
 // filed under: CloudFamily for Grok Imagine's, else its well-known name ("gpt-image", "flux", "sora")
 // or its ID without its version.
 func CloudFamilyOf(id string) string {
-	if id == CloudFamily || strings.HasPrefix(id, CloudFamily+"-") {
-		return CloudFamily
+	// A gateway may name a maker before the model, which isn't its family, and a variant after it, as in
+	// fal-ai/veo3/fast.
+	segments := strings.Split(strings.ToLower(strings.TrimPrefix(id, "cloud/")), "/")
+	if len(segments) > 1 {
+		segments = segments[1:]
 	}
-	base := strings.ToLower(strings.TrimPrefix(id, "cloud/"))
-	if i := strings.LastIndex(base, "/"); i >= 0 {
-		base = base[i+1:]
-	}
-	for _, p := range append(slices.Clone(CloudImageModels), CloudVideoModels...) {
-		stem := strings.TrimSuffix(p, "-")
-		if base == stem || strings.HasPrefix(base, stem+"-") || strings.HasPrefix(base, stem+"_") || strings.HasPrefix(base, stem+".") {
-			return stem
+	known := slices.Concat([]string{CloudFamily}, CloudImageModels, CloudVideoModels)
+	for _, next := range []func(rune) bool{
+		func(r rune) bool { return strings.ContainsRune("-_.", r) },
+		// A version may follow the name directly, as in veo3.
+		unicode.IsDigit,
+	} {
+		for _, segment := range slices.Backward(segments) {
+			for _, p := range known {
+				stem := strings.TrimSuffix(p, "-")
+				rest, ok := strings.CutPrefix(segment, stem)
+				if ok && (rest == "" || next(rune(rest[0]))) {
+					return stem
+				}
+			}
 		}
 	}
+	base := segments[len(segments)-1]
 	// Strip trailing version segments (digits/dots) for generic model IDs.
 	parts := strings.Split(base, "-")
 	for len(parts) > 1 {

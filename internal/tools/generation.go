@@ -96,8 +96,8 @@ type generateArgs struct {
 	DryRun          bool           `json:"dry_run,omitempty"`
 }
 
-// enhanceSchema is the enhance argument of the tools that queue prompts.
-const enhanceSchema = `"enhance":{"type":"string","description":"Improve Prompt style applied before running: off (default), improve:tidy, improve:enhance, improve:creative, or another improve style ID from library."},
+// enhanceSchema is the enhance argument of the tools that queue prompts, each saying what leaving it out does.
+const enhanceSchema = `"enhance":{"type":"string","description":"%s; guides only adapts the prompt's form to each model's prompting guide, keeping its scene; or an Improve Prompt style: improve:tidy, improve:enhance, improve:creative, or another improve style ID from library."},
 "enhance_add_ons":{"type":"array","items":{"type":"string"},"description":"Enhance add-ons (run alone when enhance is off): guides (default), negative, or an improve add-on style ID from library."}`
 
 // recipeSchema is the recipe argument of the tools that run one.
@@ -155,7 +155,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 		modelsDesc = "List available Radiance and cloud models with capabilities, tiers (fast or quality), account defaults and prompting guides."
 	}
 	return map[string]plugin.Tool{
-		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(enhanceSchema+","+generateSchema, ""), Call: s.generate,
+		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(fmt.Sprintf(enhanceSchema, "Omit to adapt the prompt for each model whose prompting guide you haven't been given; off runs it word for word, as to compare models on one prompt")+","+generateSchema, ""), Call: s.generate,
 			Description: "Queue image, video or audio generation from finished prompts on one or more models, with optional references, LoRAs and settings. Returns queued jobs and result links."},
 		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
 "action":{"enum":["list","save","cards"],"description":"list (default), save by name (omitted fields keep their values), or cards (prompts and guide for building reference pictures)."},
@@ -183,7 +183,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 `+recipeSchema+`,
 "kind":{`+plugin.Enum(store.Kinds...)+`,"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
-"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+","+enhanceSchema, ""),
+"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+","+fmt.Sprintf(enhanceSchema, "off (default) runs the prompt as written"), ""),
 			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, other LoRAs, on another model, or as a reference image. An edit or animated clip keeps its source picture, so one whose source is deleted is skipped. To try a LoRA, keep the seed."},
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."},
@@ -395,6 +395,12 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			}
 		}
 	}
+	enhance := map[string]string{}
+	if batch.check == 0 && refused == nil {
+		if enhance, err = s.adapting(ctx, a, args, entries, models); err != nil {
+			return nil, err
+		}
+	}
 	jobs := []store.Job{}
 	results := 0
 	var dropped []string
@@ -439,7 +445,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
-			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance, EnhanceAddOns: args.EnhanceAddOns, Mask: mask, Speed: speed}
+			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: cmp.Or(args.Enhance, enhance[model]), EnhanceAddOns: args.EnhanceAddOns, Mask: mask, Speed: speed}
 			switch args.Upscale {
 			case 0:
 			case 2, 4:
@@ -999,11 +1005,85 @@ func quoted(words []string) []string {
 	return out
 }
 
+// guideKept is how long an MCP conversation is taken to still hold a guide it was sent.
+const guideKept = 30 * time.Minute
+
 // guidesSent is when each conversation's generate replies last carried each prompting guide.
 var guidesSent = struct {
 	sync.Mutex
 	at map[string]time.Time
 }{at: map[string]time.Time{}}
+
+func (s services) guideSentKey(ctx context.Context, a store.Account, guides []string) string {
+	return fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, queue.From(ctx).Ref, strings.Join(guides, "\x00"))
+}
+
+// guidesOf are the prompting guides of a model among entries, or of a cloud model they leave out.
+func (s services) guidesOf(ctx context.Context, a store.Account, entries []modelEntry, model string) ([]string, error) {
+	kin := radiance.Kin(nil, model)
+	if i := slices.IndexFunc(entries, func(e modelEntry) bool { return e.ID == model }); i >= 0 {
+		kin = entries[i].kin
+	}
+	return library.GuideTexts(ctx, s.Store, a, kin)
+}
+
+type guidedKey struct{}
+
+// WithGuides names the prompting guides whoever writes the prompts queued under ctx was given, each
+// as library.GuideTexts gives a model's, in place of any named before.
+func WithGuides(ctx context.Context, guides ...[]string) context.Context {
+	known := map[string]bool{}
+	for _, texts := range guides {
+		if len(texts) > 0 {
+			known[strings.Join(texts, "\x00")] = true
+		}
+	}
+	return context.WithValue(ctx, guidedKey{}, known)
+}
+
+// guided reports whether the writer of a call's prompts was given a model's guides: Chat's say so
+// (WithGuides), and an MCP conversation's came with an earlier call's reply (newGuides).
+func (s services) guided(ctx context.Context, a store.Account, guides []string) bool {
+	if known, ok := ctx.Value(guidedKey{}).(map[string]bool); ok {
+		return known[strings.Join(guides, "\x00")]
+	}
+	guidesSent.Lock()
+	defer guidesSent.Unlock()
+	at, sent := guidesSent.at[s.guideSentKey(ctx, a, guides)]
+	return sent && time.Since(at) <= guideKept
+}
+
+// adapting is the Enhance level of each model a call's prompts are adapted for as they run: those with
+// a prompting guide the prompts weren't written to. A prompt has one form, so where the writer knows
+// the guides of several of the models, and they differ, it is adapted for each. A call that chooses its
+// own enhance, or leaves guides out of its add-ons, keeps to that.
+func (s services) adapting(ctx context.Context, a store.Account, args generateArgs, entries []modelEntry, models []string) (map[string]string, error) {
+	out := map[string]string{}
+	if args.Enhance != "" || args.Kind == "audio" || !a.Access.Features["promptAssistant"] ||
+		args.EnhanceAddOns != nil && !slices.Contains(*args.EnhanceAddOns, store.AddOnGuides) {
+		return out, nil
+	}
+	guides, known := map[string]string{}, map[string]bool{}
+	for _, model := range models {
+		texts, err := s.guidesOf(ctx, a, entries, model)
+		if err != nil {
+			return nil, err
+		}
+		if len(texts) == 0 {
+			continue
+		}
+		guides[model] = strings.Join(texts, "\x00")
+		if s.guided(ctx, a, texts) {
+			known[guides[model]] = true
+		}
+	}
+	for model, guide := range guides {
+		if len(known) != 1 || !known[guide] {
+			out[model] = store.EnhanceGuides
+		}
+	}
+	return out, nil
+}
 
 // newGuides are the prompting guides of the models an MCP conversation hasn't had in the last
 // half hour, by model, so a guide comes with its model's first use and again once a client has
@@ -1017,21 +1097,17 @@ func (s services) newGuides(ctx context.Context, a store.Account, entries []mode
 	}
 	out := map[string]string{}
 	for _, model := range models {
-		kin := radiance.Kin(nil, model)
-		if i := slices.IndexFunc(entries, func(e modelEntry) bool { return e.ID == model }); i >= 0 {
-			kin = entries[i].kin
-		}
-		guides, err := library.GuideTexts(ctx, s.Store, a, kin)
+		guides, err := s.guidesOf(ctx, a, entries, model)
 		if err != nil {
 			return nil, err
 		}
 		if len(guides) == 0 {
 			continue
 		}
-		key := fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, queue.From(ctx).Ref, strings.Join(guides, "\x00"))
+		key := s.guideSentKey(ctx, a, guides)
 		guidesSent.Lock()
 		for k, at := range guidesSent.at {
-			if time.Since(at) > 30*time.Minute {
+			if time.Since(at) > guideKept {
 				delete(guidesSent.at, k)
 			}
 		}
@@ -1059,8 +1135,8 @@ var promptInstructions = []*regexp.Regexp{
 // jsonList matches a list of prompts sent as one string.
 var jsonList = regexp.MustCompile(`^\s*\[\s*"`)
 
-// promptProblem is why an MCP caller's prompts wouldn't run as meant, or "": prompts run as
-// written, so Studio refuses these and never rewrites them.
+// promptProblem is why an MCP caller's prompts wouldn't run as meant, or "": what a prompt says runs
+// as written, whatever form a model's guide gives it, so Studio refuses these and never mends them.
 func promptProblem(given []string) string {
 	for _, prompt := range given {
 		if jsonList.MatchString(prompt) {

@@ -301,6 +301,10 @@ const (
 	AddOnNegative = "negative"
 )
 
+// EnhanceGuides is the Enhance level that isn't a Library style: it keeps a finished prompt's scene and
+// adapts only its form to the model's prompting guide.
+const EnhanceGuides = "guides"
+
 // DefaultEnhance and DefaultAddOns, comma-separated, are the Enhance level and add-ons of an
 // account that never chose.
 const (

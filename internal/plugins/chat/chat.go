@@ -455,26 +455,45 @@ func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
 	return out
 }
 
-// generationModels names the account's default image and video models for the system prompt, with
-// the prompting guides of the Radiance ones, the video one only where video says the chat is about
-// video; a guide Radiance can't look up now is left out.
-func (s *service) generationModels(ctx context.Context, account int64, video bool) (string, error) {
+// startModel is the model the account's new work of a kind starts on: its default, the model a class
+// or no choice comes to now, or "" where none can be picked.
+func (s *service) startModel(ctx context.Context, a store.Account, kind string) (string, error) {
+	chosen, err := tools.DefaultModel(ctx, s.Services, a, kind)
+	if err != nil || chosen != "" && !store.IsSpeed(chosen) {
+		return chosen, err
+	}
+	if s.Radiance == nil {
+		return "", nil
+	}
+	// As a generate call that names no model starts, which isn't always PickModel's: images start on Fast.
+	call, _ := json.Marshal(map[string]string{"kind": kind})
+	model, err := tools.GenerateModel(ctx, s.Services, a, call)
+	if err != nil {
+		// A Studio with no model of the kind has none to name.
+		if _, none := errors.AsType[plugin.ToolError](err); !none {
+			slog.Warn("Chat could not pick the default model", "kind", kind, "error", err)
+		}
+		return "", nil
+	}
+	return model, nil
+}
+
+// generationModels names the models the account's images and videos start on for the system prompt,
+// with their prompting guides, the video one's only where video says the chat is about video, and
+// returns the guides it gives. A guide Radiance can't look up now is left out. A prompt for a model whose
+// guide it doesn't give is adapted as it runs (tools.WithGuides).
+func (s *service) generationModels(ctx context.Context, account int64, video bool) (told string, given [][]string, err error) {
 	a, err := s.Store.EnabledAccount(ctx, account)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	var out strings.Builder
 	var models []radiance.Model
 	for _, picked := range []struct{ kind, id, label string }{{"image", "", "Images"}, {"video", "", "Videos"}} {
-		if picked.id, err = tools.DefaultModel(ctx, s.Services, a, picked.kind); err != nil {
-			return "", err
+		if picked.id, err = s.startModel(ctx, a, picked.kind); err != nil {
+			return "", nil, err
 		}
 		if picked.id == "" {
-			continue
-		}
-		// A class names the model it comes to now; without Radiance to pick one, it goes unsaid.
-		if picked.id, err = tools.ResolveModel(ctx, s.Services, a, picked.kind, picked.id); err != nil {
-			slog.Warn("Chat could not pick the default model", "kind", picked.kind, "error", err)
 			continue
 		}
 		if s.Queue.ProviderOf(picked.kind, picked.id) == store.ProviderCloud &&
@@ -490,7 +509,7 @@ func (s *service) generationModels(ctx context.Context, account int64, video boo
 		}
 		guides, err := s.Guides(ctx, a, models, picked.id)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		switch {
 		case len(guides) == 0:
@@ -498,9 +517,10 @@ func (s *service) generationModels(ctx context.Context, account int64, video boo
 			out.WriteString(" Read its prompting guide with models before writing a video prompt.")
 		default:
 			out.WriteString("\n" + prompts.Guide(picked.id, guides))
+			given = append(given, guides)
 		}
 	}
-	return out.String(), nil
+	return out.String(), given, nil
 }
 
 // chatTaste is a chat's steering without the words and tags the person likes, which stays the same

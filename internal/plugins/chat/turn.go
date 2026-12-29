@@ -858,10 +858,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		steering += "\nWhat the person asks for in this chat wins over their taste."
 	}
 	video := aboutVideo(c, records)
-	models, err := s.generationModels(ctx, account, video)
+	models, guides, err := s.generationModels(ctx, account, video)
 	if err != nil {
 		return nil, err
 	}
+	ctx = tools.WithGuides(ctx, guides...)
 	// A chat about video writes its prompts by the motion writer's rules, whatever model makes them.
 	filming := ""
 	if video {

@@ -530,8 +530,8 @@ func Brands(models []Model) map[string]string {
 // CloudFamily is the family every cloud generation model is in: each is a grok-imagine- model.
 const CloudFamily = "grok-imagine"
 
-// FamilyOf is a model's family as its card states it, or else a pool that lists it or a member of the
-// pool it is; "" where none does.
+// FamilyOf is a model's family as its card states it, or else a pool that lists it, a member of the
+// pool it is or another member of its pool; "" where none does.
 func FamilyOf(models []Model, id string) string {
 	card := ModelNamed(models, id)
 	if card.Metadata.FamilyName != "" {
@@ -540,6 +540,16 @@ func FamilyOf(models []Model, id string) string {
 	for _, m := range models {
 		if m.Metadata.FamilyName != "" && (slices.Contains(m.Pool, id) || slices.Contains(card.Pool, m.ID)) {
 			return m.Metadata.FamilyName
+		}
+	}
+	for _, pool := range models {
+		if !slices.Contains(pool.Pool, id) {
+			continue
+		}
+		for _, member := range pool.Pool {
+			if family := ModelNamed(models, member).Metadata.FamilyName; family != "" {
+				return family
+			}
 		}
 	}
 	return ""

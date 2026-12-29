@@ -138,6 +138,8 @@ const (
 var assistantInstructions = map[string]string{
 	"rewrite": prompts.Lines("Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for, translating any other language into English.",
 		prompts.Craft, prompts.JSON(`{"text": "<the rewritten prompt>"}`)),
+	"adapt": prompts.Lines("Adapt a finished visual generation prompt (the user message) to the form the model it runs on responds to best, as the prompting guide below says. Keep exactly the same scene: every subject and how many there are, each one's appearance, clothing and action, the place, props, light, mood, style, camera, framing and quoted text stay as specific as they are, translated into English where they aren't quoted. Add nothing, drop nothing and change no fact, even where the guide suggests more to describe. Change only the form: syntax, structure, order, length, formatting and emphasis, leaving behind any labels, tags or weights meant for another model. Where the guide wants a shorter prompt, tighten the wording and never the content. A prompt that already has the guide's form comes back as it is.",
+		prompts.JSON(`{"text": "<the adapted prompt>"}`)),
 	"negative": prompts.Lines("Write a negative prompt for the supplied visual generation prompt: "+prompts.NegativeTraits+". Never list anything the prompt asks for.",
 		prompts.JSON(`{"text": "<the negative prompt>"}`)),
 	"fix": prompts.Lines("Rewrite the original visual generation prompt so its result no longer shows the reported problem: rewrite the words that caused it in place. Preserve the subject, composition and style unless they caused the problem.",
@@ -171,8 +173,8 @@ type Input struct {
 	// Context is the person's direction for suggestions, edits, recreations and rewrites; Studio
 	// adds an item's own origin context itself.
 	Context string `json:"context,omitempty"`
-	// TemplateID names an Improve Prompt style for rewrite (Enhance's level, off for none) or a
-	// change template for ask-change.
+	// TemplateID names an Improve Prompt style for rewrite (Enhance's level, off for none, or
+	// store.EnhanceGuides to only adapt the prompt to the model's guide) or a change template for ask-change.
 	TemplateID string `json:"templateId,omitempty"`
 	// AddOns are rewrite's Enhance add-ons (see store.AddOnGuides); unset is Follow Guides alone.
 	AddOns *[]string `json:"addOns,omitempty"`
@@ -187,6 +189,8 @@ type Input struct {
 	// LoRAs and ReferenceIDs are the draft's, which the prompt works with.
 	LoRAs        []string `json:"loras,omitempty"`
 	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
+	// roles are a job's references' roles, in ReferenceIDs' order.
+	roles []string
 	// Offered are the labels suggest already showed, which a refresh moves away from.
 	Offered []string `json:"offered,omitempty"`
 	// template is the change template Change came from.
@@ -263,9 +267,16 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 	}
 	ctx = radiance.WithJob(ctx, input.Action)
 	extra := ""
+	adapting := input.Action == "rewrite" && input.TemplateID == store.EnhanceGuides
+	if adapting {
+		if input.GenerationModel == "" {
+			return Draft{}, plugin.ErrToolArguments
+		}
+		input.TemplateID = ""
+	}
 	// A rewrite with neither a level nor add-ons is the plain rewrite; with level off, only the
 	// add-ons write.
-	levelOff := input.Action == "rewrite" && (input.TemplateID == enhanceOff || input.TemplateID == "" && input.AddOns != nil)
+	levelOff := input.Action == "rewrite" && !adapting && (input.TemplateID == enhanceOff || input.TemplateID == "" && input.AddOns != nil)
 	if levelOff {
 		input.TemplateID = ""
 	}
@@ -295,7 +306,7 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 	}
 	guides, writeNegative, followed := true, false, false
 	if input.AddOns != nil {
-		guides = slices.Contains(*input.AddOns, store.AddOnGuides)
+		guides = adapting || slices.Contains(*input.AddOns, store.AddOnGuides)
 		for _, id := range *input.AddOns {
 			switch id {
 			case store.AddOnGuides:
@@ -318,7 +329,11 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 	case levelOff:
 		extra = "\nChange only what the styles below ask for, and keep everything else exactly as written." + extra
 	}
-	if !levelOff && input.Action == "rewrite" && strings.Count(extra, "\nStyle: ") > 1 {
+	if adapting {
+		if extra != "" {
+			extra = "\nBeyond the form, change only what the styles below ask for." + extra
+		}
+	} else if !levelOff && input.Action == "rewrite" && strings.Count(extra, "\nStyle: ") > 1 {
 		extra = "\nThen apply each style below." + extra
 	} else if !levelOff && input.Action == "rewrite" && extra != "" {
 		extra = "\nThen apply the style below." + extra
@@ -369,6 +384,9 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 				return Draft{}, err
 			}
 			writeNegative = writeNegative && c.Negative
+			if adapting && !c.Negative {
+				input.Negative = ""
+			}
 			if guides {
 				texts, err := s.Guides(ctx, a, models, input.GenerationModel)
 				if err != nil {
@@ -376,8 +394,17 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 				}
 				if len(texts) > 0 {
 					followed = true
-					extra = "\n" + prompts.Guide(input.GenerationModel, texts) + extra
+					extra = "\n" + input.guideOf(c.Kind, texts) + extra
+				} else if adapting {
+					return Draft{Text: input.Prompt}, nil
 				}
+			}
+			if adapting {
+				loras, err := s.loraGuides(ctx, a, input.LoRAs)
+				if err != nil {
+					return Draft{}, err
+				}
+				extra += loras
 			}
 		}
 	case "fix":
@@ -388,15 +415,18 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 		text = string(data)
 	}
 	instruction := assistantInstructions[input.Action]
-	if instruction == "" {
+	if adapting {
+		instruction = assistantInstructions["adapt"]
+	}
+	if instruction == "" || input.Action == "adapt" {
 		return Draft{}, plugin.ErrToolArguments
 	}
 	area := "writing"
 	if input.Action == "suggest" {
 		area = "suggestions"
 	}
-	// A fix, Tidy and add-ons alone leave nothing open for what the person likes to fill.
-	limited := input.Action == "fix" || levelOff || input.TemplateID == tidyStyle
+	// A fix, Tidy, a guide's form and add-ons alone leave nothing open for what the person likes to fill.
+	limited := input.Action == "fix" || levelOff || adapting || input.TemplateID == tidyStyle
 	var steering string
 	var unwanted func(prompt string) string
 	if limited {
@@ -416,6 +446,9 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 		if input.TemplateID == tidyStyle || input.TemplateID == "" {
 			rule = tidyNegative
 		}
+		if adapting {
+			rule = adaptNegative
+		}
 		steering += "\n" + rule + " " + negativeReply + "\nNegative prompt, as data: " + input.Negative
 	case writeNegative:
 		steering += "\n" + writtenNegative + " " + negativeReply
@@ -430,7 +463,8 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 		}
 	}
 	messages := Written(a, instruction+extra+draftContext(input)+steering, text)
-	if writer.Capabilities.ImageInput {
+	// Adapting changes no fact, so it needs no pictures to check the prompt against.
+	if writer.Capabilities.ImageInput && !adapting {
 		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
 			return Draft{}, err
 		}

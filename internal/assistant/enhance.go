@@ -19,7 +19,7 @@ import (
 )
 
 // A job's Enhance names the Improve Prompt style its prompt is rewritten with just before it
-// runs; "off" sends the prompt as written.
+// runs; "off" sends the prompt as written, and store.EnhanceGuides only adapts it to the model's guide.
 const enhanceOff = "off"
 
 // tidyStyle is the lightest level, which adds nothing.
@@ -30,6 +30,7 @@ const tidyStyle = "improve:tidy"
 const (
 	tidyNegative    = "Also tidy the negative prompt below (comma-separated unwanted traits): fix spelling, write in English, deduplicate, and add nothing."
 	extendNegative  = "Also extend the negative prompt below: keep existing entries and add up to eight relevant traits to avoid, comma-separated in English (at most 50 words total), never naming anything the prompt asks for."
+	adaptNegative   = "Also adapt the negative prompt below: keep every entry, change only its form to what the guide asks for, and add nothing."
 	writtenNegative = "Also write a negative prompt: " + prompts.NegativeTraits + ", never naming anything the prompt asks for."
 )
 
@@ -40,11 +41,60 @@ var negativeReply = prompts.JSON(`{"text": "<the rewritten prompt>", "negative":
 type enhanceMemo struct {
 	mu      sync.Mutex
 	written map[enhanceKey]enhancement
+	// writing are the rewrites under way, each closed as it ends.
+	writing map[enhanceKey]chan struct{}
 }
 
+// once is key's rewrite, which one caller writes while the others wait for it. A failed one is not
+// kept, so the next caller writes it again.
+func (m *enhanceMemo) once(ctx context.Context, key enhanceKey, write func() (enhancement, error)) (enhancement, error) {
+	for {
+		m.mu.Lock()
+		if out, ok := m.written[key]; ok {
+			m.mu.Unlock()
+			return out, nil
+		}
+		under, busy := m.writing[key]
+		if !busy {
+			break
+		}
+		m.mu.Unlock()
+		select {
+		case <-under:
+		case <-ctx.Done():
+			return enhancement{}, ctx.Err()
+		}
+	}
+	done := make(chan struct{})
+	if m.writing == nil {
+		m.writing = map[enhanceKey]chan struct{}{}
+	}
+	m.writing[key] = done
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		delete(m.writing, key)
+		m.mu.Unlock()
+		close(done)
+	}()
+	out, err := write()
+	if err != nil {
+		return out, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.written == nil || len(m.written) > 500 {
+		m.written = map[enhanceKey]enhancement{}
+	}
+	m.written[key] = out
+	return out, nil
+}
+
+// enhanceKey is what a rewrite depends on. One that adapts to a guide has the guide in model's place,
+// so models that share it share the rewrite.
 type enhanceKey struct {
-	account, group                         int64
-	model, style, addOns, prompt, negative string
+	account, group                                int64
+	model, style, addOns, loras, prompt, negative string
 }
 
 type enhancement struct{ prompt, negative, model, guide string }
@@ -92,7 +142,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a store.Account, job *stor
 		}
 		return nil
 	}
-	if style != "" {
+	if style != "" && style != store.EnhanceGuides {
 		if _, err := s.style(ctx, a, "improve", style); err != nil {
 			if chosen || !errors.Is(err, library.ErrTemplate) {
 				return queue.FieldError{Field: "request.enhance", Err: err}
@@ -129,41 +179,118 @@ func writes(addOn string) bool { return addOn != store.AddOnGuides }
 
 // Enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
 // level or an add-on that writes, just before it runs. A failed rewrite fails the job, saying why,
-// rather than running the prompt as typed.
-func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+// rather than running the prompt as typed. A prompt that is only adapted to its model's guide
+// (store.EnhanceGuides) is finished already, so it runs as written where the model has no guide or the
+// text model can't adapt it. adapted reports whether it was.
+func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) (adapted bool, err error) {
 	var prompt, negative string
-	style := job.Enhance
-	if style == "" && !slices.ContainsFunc(job.EnhanceAddOns, writes) || json.Unmarshal(params["prompt"], &prompt) != nil {
-		return nil
+	style, adds := job.Enhance, slices.ContainsFunc(job.EnhanceAddOns, writes)
+	if style == "" && !adds || json.Unmarshal(params["prompt"], &prompt) != nil {
+		return false, nil
 	}
 	_ = json.Unmarshal(params["negative_prompt"], &negative)
-	key := enhanceKey{a.ID, cmp.Or(job.GroupID, job.ID), job.Model, style, strings.Join(job.EnhanceAddOns, ","), prompt, negative}
-	s.enhanced.mu.Lock()
-	written, ok := s.enhanced.written[key]
-	s.enhanced.mu.Unlock()
-	if !ok {
-		var err error
-		if written, err = s.rewrite(ctx, a, job, params, prompt, negative); err != nil {
-			if ctx.Err() != nil {
-				return err
+	target := job.Model
+	if style == store.EnhanceGuides {
+		guide, err := s.guideFor(ctx, a, job.Model, negative != "" || adds)
+		switch {
+		case ctx.Err() != nil:
+			return false, ctx.Err()
+		case err != nil:
+			slog.Warn("Look up a prompting guide", "job", job.ID, "model", job.Model, "error", err)
+		}
+		if target = guide; guide == "" {
+			if style, target = "", job.Model; !adds {
+				return false, nil
 			}
-			slog.Warn("Enhance failed", "job", job.ID, "style", style, "trace", radiance.Trace(ctx), "error", err)
-			return unenhanced(err)
 		}
-		s.enhanced.mu.Lock()
-		if s.enhanced.written == nil || len(s.enhanced.written) > 500 {
-			s.enhanced.written = map[enhanceKey]enhancement{}
+	}
+	adapted = style == store.EnhanceGuides
+	loras := make([]string, 0, 2)
+	for _, l := range store.LoRAsOf(params) {
+		loras = append(loras, l.Name)
+	}
+	key := enhanceKey{a.ID, cmp.Or(job.GroupID, job.ID), target, style, strings.Join(job.EnhanceAddOns, ","), strings.Join(loras, ","), prompt, negative}
+	written, err := s.enhanced.once(ctx, key, func() (enhancement, error) {
+		return s.rewrite(ctx, a, job, style, loras, prompt, negative)
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, err
 		}
-		s.enhanced.written[key] = written
-		s.enhanced.mu.Unlock()
+		slog.Warn("Enhance failed", "job", job.ID, "style", style, "trace", radiance.Trace(ctx), "error", err)
+		if adapted && !adds {
+			return false, nil
+		}
+		return false, unenhanced(err)
 	}
 	params["prompt"], _ = json.Marshal(written.prompt)
-	queue.Note(job, params, store.StepEnhanced, written.model, written.guide)
+	step := store.StepEnhanced
+	if adapted {
+		step = store.StepAdapted
+	}
+	queue.Note(job, params, step, written.model, written.guide)
 	if written.negative != "" {
 		params["negative_prompt"], _ = json.Marshal(written.negative)
 		queue.Note(job, params, store.StepNegative, written.model, "")
 	}
-	return nil
+	return adapted, nil
+}
+
+// guideFor is the text of a generation model's prompting guide, or "" without one. With negative, it
+// tells a model that applies a negative prompt from one that doesn't, as their rewrites differ.
+func (s *Service) guideFor(ctx context.Context, a store.Account, model string, negative bool) (string, error) {
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return "", err
+	}
+	texts, err := s.Guides(ctx, a, models, model)
+	if err != nil || len(texts) == 0 {
+		return "", err
+	}
+	if negative {
+		c, err := s.Generation(ctx, models, model)
+		if err != nil {
+			return "", err
+		}
+		if c.Negative {
+			texts = append(texts, "negative")
+		}
+	}
+	return strings.Join(texts, "\x00"), nil
+}
+
+// loraGuides are the prompting guides of the LoRAs a prompt runs with, for the writer that adapts it.
+func (s *Service) loraGuides(ctx context.Context, a store.Account, names []string) (string, error) {
+	var out strings.Builder
+	for _, name := range names[:min(8, len(names))] {
+		texts, err := library.GuideTexts(ctx, s.Store, a, []string{name})
+		if err != nil {
+			return "", err
+		}
+		if len(texts) > 0 {
+			out.WriteString("\n- " + MenuText(name, 80) + ": " + strings.Join(texts, "\n"))
+		}
+	}
+	if out.Len() == 0 {
+		return "", nil
+	}
+	return "\nPrompting guides of the LoRAs it runs with; follow them in form only, adding no subject they name:" + out.String(), nil
+}
+
+// guideOf is a model's prompting guide with only what applies to the run a rewrite is for, or all of
+// it for a clip whose references may be more than its first and last frames.
+func (in Input) guideOf(kind string, texts []string) string {
+	run := prompts.GuideRun{Kind: kind}
+	switch {
+	case kind == "image" && len(in.ReferenceIDs) > 0:
+		run.Kind = "edit"
+	case kind == "video" && len(in.ReferenceIDs) > 0:
+		if len(in.roles) == 0 || slices.ContainsFunc(in.roles, func(role string) bool { return role != "start" && role != "end" }) {
+			return prompts.Guide(in.GenerationModel, texts)
+		}
+		run.Opens, run.Ends = slices.Contains(in.roles, "start"), slices.Contains(in.roles, "end")
+	}
+	return prompts.GuideIn(in.GenerationModel, texts, run)
 }
 
 // unenhanced is a failed rewrite as its job reports it. A refusal is final, as its uncensored
@@ -185,20 +312,17 @@ func unenhanced(err error) error {
 	return failed("Enhance couldn't rewrite this prompt — try again")
 }
 
-func (s *Service) rewrite(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, prompt, negative string) (enhancement, error) {
+func (s *Service) rewrite(ctx context.Context, a store.Account, job *store.Job, style string, loras []string, prompt, negative string) (enhancement, error) {
 	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return enhancement{}, err
 	}
-	input := Input{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: job.Enhance, GenerationModel: job.Model}
+	input := Input{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: style, GenerationModel: job.Model, LoRAs: loras}
 	if job.EnhanceAddOns != nil {
 		input.AddOns = &job.EnhanceAddOns
 	}
-	for _, lora := range store.LoRAsOf(params) {
-		input.LoRAs = append(input.LoRAs, lora.Name)
-	}
 	for _, ref := range job.References {
-		input.ReferenceIDs = append(input.ReferenceIDs, ref.ID)
+		input.ReferenceIDs, input.roles = append(input.ReferenceIDs, ref.ID), append(input.roles, ref.Role)
 	}
 	ctx, writers := radiance.WithWriters(ctx)
 	draft, err := s.Assist(ctx, a, input)
