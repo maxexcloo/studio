@@ -127,22 +127,6 @@ export default function Workers() {
                   <Show when={JOB_KINDS[s().id]}>
                     {(kind) => (
                       <>
-                        <Show when={runningOn(kind()) && s().resident > 0}>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            aria-label={`Stop ${KINDS[s().id]}`}
-                            title="Stops every job running on this service."
-                            onClick={() =>
-                              act.mutate({
-                                service: s().id,
-                                action: "stop",
-                              })
-                            }
-                          >
-                            Stop
-                          </Button>
-                        </Show>
                         <Button
                           size="sm"
                           variant="secondary"
@@ -160,6 +144,22 @@ export default function Workers() {
                           }
                         >
                           {s().paused ? "Resume" : "Pause"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={`Stop ${KINDS[s().id]}`}
+                          title="Stops every job running on this service."
+                          // Greyed rather than hidden, so Pause never moves from under a press.
+                          disabled={!runningOn(kind()) || !s().resident}
+                          onClick={() =>
+                            act.mutate({
+                              service: s().id,
+                              action: "stop",
+                            })
+                          }
+                        >
+                          Stop
                         </Button>
                       </>
                     )}
@@ -268,13 +268,13 @@ export default function Workers() {
   );
 }
 
-/** Each person's running or waiting work with Stop, or, while there is any, the failed and cancelled with Retry and Clear. */
+/** Each person's running or waiting work with Stop, or, while there is any, the failed and cancelled with Clear and Retry. */
 function Unfinished(props: { status: Status }) {
   const status = () => props.status;
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
   const modelName = useModelNameOrId();
-  // Failed and cancelled work has ended: it waits for Retry or Clear, never for Stop.
+  // Failed and cancelled work has ended: it waits for Clear or Retry, never for Stop.
   const ended = (j: StoreAccountJob) => j.status === "failed" || j.status === "cancelled";
   const shown = () =>
     (jobs.data ?? []).filter((j) =>
@@ -341,8 +341,8 @@ function Unfinished(props: { status: Status }) {
         action={
           shown().length > 1 && (
             <Show when={status() === "failed"} fallback={stopAll()}>
-              {button("Retry All", "retry", ids())}
               {button("Clear All", "clear", ids())}
+              {button("Retry All", "retry", ids())}
             </Show>
           )
         }
@@ -375,8 +375,8 @@ function Unfinished(props: { status: Status }) {
                 .join(" · ")}
               trailing={
                 <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
-                  {button("Retry", "retry", [j.id])}
                   {button("Clear", "clear", [j.id])}
+                  {button("Retry", "retry", [j.id])}
                 </Show>
               }
             />

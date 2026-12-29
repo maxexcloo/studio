@@ -21,7 +21,7 @@ import { propose } from "./proposal";
 
 /**
  * The open kind's recent prompts, or negative prompts for their own field: search, pinned first, use
- * counts, Pin, Forget, Pin Current, and Clear All with Undo. Loading a prompt replaces it with Undo. Above them,
+ * counts, Forget, Pin, Pin Current, and Clear All with Undo. Loading a prompt replaces it with Undo. Above them,
  * the drafts this output's draft replaced swap back in.
  */
 export function RecentChip(props: { field?: "negative" | "prompt" }) {
@@ -209,6 +209,9 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
                       .join(" · ")}
                   </span>
                 </Choice>
+                <Button size="sm" variant="ghost" label="Forget" onClick={() => forget.mutate(p)}>
+                  <Icon of={X} />
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -216,9 +219,6 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
                   onClick={() => pin.mutate(p)}
                 >
                   <Icon of={Pin} class={p.pinned ? "fill-current" : ""} />
-                </Button>
-                <Button size="sm" variant="ghost" label="Forget" onClick={() => forget.mutate(p)}>
-                  <Icon of={X} />
                 </Button>
               </li>
             )}

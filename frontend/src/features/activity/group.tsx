@@ -270,16 +270,16 @@ export function RunGroup(props: {
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => retryHeld.mutate({ group: id(), other: false })}
+            onClick={() => retryHeld.mutate({ group: id(), other: true })}
           >
-            Try Again
+            Switch Model
           </Button>
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => retryHeld.mutate({ group: id(), other: true })}
+            onClick={() => retryHeld.mutate({ group: id(), other: false })}
           >
-            Switch Model
+            Try Again
           </Button>
         </div>
       </Show>

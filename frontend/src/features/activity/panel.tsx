@@ -32,7 +32,7 @@ import { Confirm } from "../../ui/confirm";
 import { confirmAction } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu, MoreButton } from "../../ui/menu";
+import { Menu } from "../../ui/menu";
 import { createReorder, type MoveActions } from "../../ui/reorder";
 import { pauseAll } from "./about";
 import { RunGroup } from "./group";
@@ -287,18 +287,8 @@ export default function QueuePanel(props: { close: () => void }) {
                       drag={sectionKeys().length > 1 ? handle : undefined}
                       action={
                         <Show when={s().section === "Failed"}>
-                          <Show when={failedJobs().some((j) => j.retryable)}>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              label="Retry Failed"
-                              onClick={() => retry.mutate(undefined)}
-                            >
-                              <Icon of={RotateCw} />
-                            </Button>
-                          </Show>
                           <ClearButton
-                            label="Clear Failed"
+                            label="Clear"
                             onClick={() =>
                               confirmAction({
                                 title: "Clear Failed",
@@ -309,6 +299,16 @@ export default function QueuePanel(props: { close: () => void }) {
                               })
                             }
                           />
+                          <Show when={failedJobs().some((j) => j.retryable)}>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              label="Retry"
+                              onClick={() => retry.mutate(undefined)}
+                            >
+                              <Icon of={RotateCw} />
+                            </Button>
+                          </Show>
                         </Show>
                       }
                     >
@@ -356,7 +356,7 @@ export default function QueuePanel(props: { close: () => void }) {
   );
 }
 
-/** Compact GPU Use indicator and switcher shown right of the queue menu, at the row's end, for administrators. */
+/** Compact GPU Use indicator and switcher shown right of Pause and Stop All, at the row's end, for administrators. */
 export function GpuUseBadge() {
   const me = useMe();
   const gpuUse = useQuery(() => ({
@@ -402,7 +402,8 @@ export function GpuUseBadge() {
               title={`GPU Use: ${info().label}`}
               class="shrink-0 gap-1.5 px-2.5 text-xs font-medium"
             >
-              <span class="shrink-0 text-muted">GPU Use</span>
+              {/* The narrowest phones have room for the choice alone beside the title. */}
+              <span class="shrink-0 text-muted max-[389px]:sr-only">GPU Use</span>
               <span class="truncate">{info().label}</span>
             </Button>
           )}
@@ -412,7 +413,7 @@ export function GpuUseBadge() {
   );
 }
 
-/** The whole queue's actions in one menu: Pause or Resume and Stop All. */
+/** The whole queue's actions, each an icon in Activity's top bar: Pause or Resume, then Stop All. */
 export function Actions() {
   const state = useQueueState(),
     jobs = useQueueJobs(),
@@ -425,26 +426,25 @@ export function Actions() {
     isAdmin(me) || (jobs.data ?? []).some((j) => j.status === "queued" || j.status === "running");
   return (
     <>
-      <Menu
-        label="More"
-        trigger={(p) => <MoreButton {...p} size="sm" />}
-        items={[
-          {
-            label: state.data?.paused ? "Resume Generations" : "Pause Generations",
-            description: pauseAll(state.data?.paused),
-            icon: <Icon of={state.data?.paused ? Play : Pause} class="fill-current" />,
-            onSelect: () => pause.mutate(!state.data?.paused),
-          },
-          {
-            label: "Stop All",
-            icon: <Icon of={Square} class="fill-current" />,
-            danger: true,
-            divider: true,
-            disabled: !stoppable(),
-            onSelect: () => setConfirming(true),
-          },
-        ]}
-      />
+      <Button
+        variant="ghost"
+        size="sm"
+        label={state.data?.paused ? "Resume Generations" : "Pause Generations"}
+        title={pauseAll(state.data?.paused)}
+        onClick={() => pause.mutate(!state.data?.paused)}
+      >
+        <Icon of={state.data?.paused ? Play : Pause} class="fill-current" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        tone="danger"
+        label="Stop All"
+        disabled={!stoppable()}
+        onClick={() => setConfirming(true)}
+      >
+        <Icon of={Square} class="fill-current" />
+      </Button>
       <Confirm
         open={confirming()}
         onOpenChange={setConfirming}
