@@ -3,12 +3,14 @@ package radiance_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -243,5 +245,63 @@ func TestFleetLoadCachesWithinTTLAndInvalidates(t *testing.T) {
 	}
 	if got := hits.Load(); got != 2 {
 		t.Fatalf("expected second fetch after InvalidateFleet, got %d", got)
+	}
+}
+
+// Callers that find a list out of date together share one request, and one that leaves early doesn't
+// take the answer from the rest.
+func TestConcurrentRefreshesShareOneRequest(t *testing.T) {
+	t.Parallel()
+	var models, fleet atomic.Int32
+	asked, release := make(chan struct{}, 2), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			models.Add(1)
+			asked <- struct{}{}
+			<-release
+			fmt.Fprint(w, `{"data":[{"id":"flux"}]}`)
+		case "/admin/fleet":
+			fleet.Add(1)
+			asked <- struct{}{}
+			<-release
+			fmt.Fprint(w, `{"version":"1.0","models":[{"id":"flux","state":"resident"}],"cards":[]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	client := radiance.New(srv.URL, "")
+	client.ModelsTTL, client.FleetTTL = time.Minute, time.Minute
+	reads := []func(context.Context) error{
+		func(ctx context.Context) error { _, err := client.Models(ctx); return err },
+		func(ctx context.Context) error { _, err := client.FleetLoad(ctx); return err },
+	}
+	leaving, leave := context.WithCancel(t.Context())
+	left, done := make(chan error), make(chan error)
+	for _, read := range reads {
+		go func() { left <- read(leaving) }()
+	}
+	<-asked
+	<-asked
+	for _, read := range reads {
+		for range 8 {
+			go func() { done <- read(t.Context()) }()
+		}
+	}
+	leave()
+	for range reads {
+		if err := <-left; !errors.Is(err, context.Canceled) {
+			t.Errorf("a caller that left got %v", err)
+		}
+	}
+	close(release)
+	for range 8 * len(reads) {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	if models.Load() != 1 || fleet.Load() != 1 {
+		t.Errorf("asked for models %d times and the fleet %d, want once each", models.Load(), fleet.Load())
 	}
 }

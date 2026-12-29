@@ -250,6 +250,7 @@ func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Acco
 	if !plugin.Respond(w, plugin.DownloadError(err), "") {
 		return
 	}
+	l.filesChanged()
 	switch file.Directory {
 	case "loras":
 		l.goTask(func() { l.recordNewLora(l.Context, file.Name) })
@@ -287,6 +288,7 @@ func (l library) dropFile(ctx context.Context, file folderFile) error {
 	if err := l.Agent.Remove(ctx, file.Directory, file.ModelDir, file.Name); err != nil {
 		return err
 	}
+	l.filesChanged()
 	l.fileRemoved(ctx, file)
 	return nil
 }
@@ -380,6 +382,9 @@ func (l library) pause(wait time.Duration) bool {
 // advance acts on where a download has got to. A dropped stream can repeat a state, so each step
 // does nothing where it is already done.
 func (l library) advance(d agent.Download) {
+	if !d.Active() {
+		l.filesChanged()
+	}
 	if d.State == agent.Done && d.Directory == "loras" {
 		if err := l.replaceLora(l.Context, d.Name); err != nil {
 			slog.Warn("Studio could not replace a LoRA with its update", "file", d.Name, "error", err)
@@ -463,6 +468,7 @@ func (l library) renameFile(ctx context.Context, a store.Account, in renameForm)
 	if err != nil {
 		return agent.File{}, plugin.DownloadError(err)
 	}
+	l.filesChanged()
 	if in.Directory == "loras" {
 		if err := l.moveLora(ctx, strings.TrimSuffix(in.File, ".safetensors"), strings.TrimSuffix(file.Name, ".safetensors"), 0, nil); err != nil {
 			slog.Error("move a renamed LoRA's record", "error", err)
