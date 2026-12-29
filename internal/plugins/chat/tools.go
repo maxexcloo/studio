@@ -371,7 +371,9 @@ func (s *service) wantedItem(ctx context.Context, a store.Account, id int64, mod
 			return err
 		}
 		if prefs.EditModel != nil {
-			effModel = *prefs.EditModel
+			if effModel, err = tools.ResolveModel(ctx, s.Services, a, "edit", *prefs.EditModel); err != nil {
+				return err
+			}
 		}
 	}
 	effModel = cmp.Or(effModel, item.Model)

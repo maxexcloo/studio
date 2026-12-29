@@ -481,4 +481,4 @@ var TraitPairs = map[string]string{"loras": "no-loras", "no-loras": "loras", "cl
 	"uncensored": "censored", "censored": "uncensored", "fast": "slow", "slow": "fast"}
 
 var traitNames = map[string]string{"loras": "With LoRAs", "no-loras": "Without LoRAs", "cloud": "Cloud", "local": "Local",
-	"uncensored": "From uncensored models", "censored": "From censored models", "fast": "From fast models", "slow": "From slow models"}
+	"uncensored": "From uncensored models", "censored": "From censored models", "fast": "From fast models", "slow": "From quality models"}

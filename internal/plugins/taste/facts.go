@@ -2,12 +2,10 @@ package taste
 
 import (
 	"context"
-	"slices"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -48,12 +46,12 @@ func ReadFacts(ctx context.Context, deps plugin.Services) (taste.Facts, error) {
 		if uncensored.Has(m.ID) || pooled[m.ID] {
 			f.ModelTraits[m.ID][0] = "uncensored"
 		}
-		if card := cards[m.ID]; card.Generates() {
-			speed := "slow"
-			if slices.Index(queue.Tiers, card.Tier(0)) < slices.Index(queue.Tiers, "standard") {
-				speed = "fast"
-			}
-			f.ModelTraits[m.ID] = append(f.ModelTraits[m.ID], speed)
+		switch cards[m.ID].Speed {
+		case store.SpeedFast:
+			f.ModelTraits[m.ID] = append(f.ModelTraits[m.ID], "fast")
+		case store.SpeedQuality:
+			// Accounts' choices are saved by this trait's first name, slow; people see Quality.
+			f.ModelTraits[m.ID] = append(f.ModelTraits[m.ID], "slow")
 		}
 	}
 	return f, nil

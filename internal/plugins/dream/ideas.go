@@ -1405,7 +1405,7 @@ func (b builder) remake(due bool, clipID int64) (card, string, error) {
 		return card{}, "", err
 	}
 	for _, clip := range clips {
-		if excluded(clip.prompt, b.steering.Phrases()) || !due && !(clip.recent && b.shapes[clip.model].distilled) {
+		if excluded(clip.prompt, b.steering.Phrases()) || !due && !(clip.recent && b.shapes[clip.model].quick) {
 			continue
 		}
 		p, err := b.project(clip.projectID)
@@ -1652,9 +1652,9 @@ func (b builder) animated(limit int) (card, error) {
 type shape struct {
 	rank          int
 	width, height int
-	// distilled is a model run at one step count, as its card fixes, or at a fast tier's few steps,
-	// which it was trained for: Dream never changes its guidance.
-	distilled bool
+	// quick is a Fast model, which Draft First drafts on. distilled is one run at the steps it was
+	// trained for (queue.Capabilities.Distilled): Dream never changes its guidance.
+	quick, distilled bool
 }
 
 // remasterScale is the least a remaster's frame grows its source's pixels on a model of the same tier.
@@ -1678,7 +1678,7 @@ func (target shape) remasters(source shape, known bool, width, height int) bool 
 // fuller reports whether another of models could remake in full a clip that model, a quick one, made.
 func (b builder) fuller(model string, models []string) bool {
 	quick := b.shapes[model]
-	return quick.distilled && slices.ContainsFunc(models, func(m string) bool {
+	return quick.quick && slices.ContainsFunc(models, func(m string) bool {
 		return m != model && b.cards[m].StartFrame && b.shapes[m].remasters(quick, true, quick.width, quick.height)
 	})
 }
@@ -1713,7 +1713,7 @@ func (s *service) shapes(ctx context.Context, a store.Account, kind string, prov
 		width, height := radiance.Size(cmp.Or(size, cards[model].DefaultSize))
 		rank := slices.Index(queue.Tiers, cards[model].Tier(int(steps)))
 		out[model] = shape{rank: rank, width: width, height: height,
-			distilled: cards[model].FixedSteps > 0 || queue.Tiers[rank] == "turbo" || queue.Tiers[rank] == "fast"}
+			quick: cards[model].Speed == store.SpeedFast, distilled: cards[model].Distilled(int(steps))}
 	}
 	return out
 }

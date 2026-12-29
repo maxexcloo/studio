@@ -77,13 +77,20 @@ func (q *Queue) ownModels(ctx context.Context, a store.Account, job store.Job) [
 		return nil
 	}
 	work = work.For(prefs)
+	// A default that names a class is the model chosen for it, else left to the closest working one.
+	own := func(kind, model string) string {
+		if store.IsSpeed(model) {
+			return work.OfSpeed(kind, model)
+		}
+		return model
+	}
 	switch {
 	case job.Kind == "video":
-		return []string{work.VideoModel}
+		return []string{own("video", work.VideoModel)}
 	case len(job.References) > 0 && prefs.EditModel != nil:
-		return []string{*prefs.EditModel, work.ImageModel}
+		return []string{own("image", *prefs.EditModel), own("image", work.ImageModel)}
 	}
-	return []string{work.ImageModel}
+	return []string{own("image", work.ImageModel)}
 }
 
 // unenhanced is the Enhance level of an admitted job without one as it is prepared again, since

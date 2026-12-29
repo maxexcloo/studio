@@ -405,6 +405,10 @@ func (s *service) models(ctx context.Context, a store.Account, _ plugin.None) (t
 	if err != nil {
 		return textModels{}, err
 	}
+	disabled, err := s.Store.Disabled(ctx, "models")
+	if err != nil {
+		return textModels{}, err
+	}
 	// A pool's member is the pool to a person: it takes the pool's name, and the picker leaves it out.
 	poolOf := map[string]radiance.Model{}
 	for _, m := range models {
@@ -427,8 +431,8 @@ func (s *service) models(ctx context.Context, a store.Account, _ plugin.None) (t
 		}
 		card["name"] = library.ModelName(named, names[named.ID])
 		card["member"] = m.Member
-		// Pickers leave out a model no administrator has reviewed unless it is the one chosen.
-		card["unreviewed"] = unreviewed[m.ID]
+		// Pickers leave out a model turned off or no administrator has reviewed unless it is the one chosen.
+		card["unreviewed"], card["disabled"] = unreviewed[m.ID], disabled[m.ID]
 		list = append(list, card)
 	}
 	slices.SortStableFunc(list, func(a, b any) int {
@@ -440,7 +444,7 @@ func (s *service) models(ctx context.Context, a store.Account, _ plugin.None) (t
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
 	}
 	for _, m := range clouds {
-		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID],
+		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
 				"reasoning": m.Capabilities.Reasoning}})
 	}
@@ -650,6 +654,11 @@ func (s *service) generationModels(ctx context.Context, account int64, video boo
 	var models []radiance.Model
 	for _, picked := range []struct{ kind, id, label string }{{"image", work.ImageModel, "Images"}, {"video", work.VideoModel, "Videos"}} {
 		if picked.id == "" {
+			continue
+		}
+		// A class names the model it comes to now; without Radiance to pick one, it goes unsaid.
+		if picked.id, err = tools.ResolveModel(ctx, s.Services, a, picked.kind, picked.id); err != nil {
+			slog.Warn("Chat could not pick the default model", "kind", picked.kind, "error", err)
 			continue
 		}
 		if s.Queue.ProviderOf(picked.kind, picked.id) == store.ProviderCloud &&

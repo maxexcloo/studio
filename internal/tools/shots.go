@@ -128,10 +128,10 @@ func ClipLength(ctx context.Context, deps plugin.Services, a store.Account, mode
 	return s.cardOf(entries, on).Length
 }
 
-// shotModel is the model named, once Radiance serves it, else the account's for the kind (image,
+// shotModel is the model named, or its class (fast or quality), once Radiance serves it, else the account's for the kind (image,
 // edit or video), and whether that switched from a default no longer served.
 func (s services) shotModel(ctx context.Context, a store.Account, entries []modelEntry, kind, named string) (string, bool, error) {
-	if named != "" {
+	if named != "" && !store.IsSpeed(named) {
 		output := kind
 		if kind == "edit" {
 			output = "image"
@@ -142,11 +142,11 @@ func (s services) shotModel(ctx context.Context, a store.Account, entries []mode
 		}
 		return id, false, s.served(ctx, a, entries, output, []string{id})
 	}
-	model, switched, err := s.pickModel(ctx, a, kind, "")
+	model, switched, err := s.pickModel(ctx, a, kind, named)
 	switch {
 	case err != nil && kind == "edit":
 		// Without a model that takes their pictures, characters keep to their appearance in words.
-		return s.pickModel(ctx, a, "image", "")
+		return s.pickModel(ctx, a, "image", named)
 	case err == nil && kind == "video":
 		// A default that only makes video from words gives way to one that starts from the still.
 		if card := s.cardOf(entries, model); card.Kind != "" && !card.StartFrame {

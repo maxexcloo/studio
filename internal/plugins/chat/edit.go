@@ -71,7 +71,9 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 			return editResult{}, err
 		}
 		if prefs.EditModel != nil {
-			input.GenerationModel = *prefs.EditModel
+			if input.GenerationModel, err = tools.ResolveModel(ctx, s.Services, a, "edit", *prefs.EditModel); err != nil {
+				return editResult{}, err
+			}
 		}
 	}
 	if input.GenerationModel == "" {

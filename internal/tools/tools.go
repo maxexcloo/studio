@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -25,18 +26,52 @@ func Studio(s plugin.Services) map[string]plugin.Tool {
 	return tools
 }
 
-// PickModel chooses the account's model of a kind (image, video or chat). For image and video it
-// takes the tier, or the fastest sensible one: fast, turbo, standard, then quality. An empty
-// standard tier falls back to quality and turbo to fast. It also tells whether it switched from a
-// default Radiance no longer serves, for the job to say (queue.Switched).
+// PickModel chooses the account's model of a kind (image, edit, video or chat). For image and video
+// it takes the class asked for (fast or quality), as Settings › Models names it or as Studio picks,
+// or without one the default, else the fastest sensible model. It also tells whether it switched
+// from a default Radiance no longer serves, for the job to say (queue.Switched).
 func PickModel(ctx context.Context, s plugin.Services, a store.Account, kind, tier string) (string, bool, error) {
 	return services{s}.pickModel(ctx, a, kind, tier)
+}
+
+// ResolveModel is the model a choice comes to: the kind's of a class it names (store.IsSpeed), else
+// Studio's own pick where the class has none, and any other choice itself.
+func ResolveModel(ctx context.Context, s plugin.Services, a store.Account, kind, choice string) (string, error) {
+	if !store.IsSpeed(choice) {
+		return choice, nil
+	}
+	model, _, err := services{s}.classModel(ctx, a, kind, choice)
+	return model, err
+}
+
+// SpeedModels is the model Studio picks for each class (fast and quality) of image, edit and video
+// where Settings › Models chooses none, for the app to name and run. A class with none is left out.
+func SpeedModels(ctx context.Context, s plugin.Services, a store.Account) (map[string]map[string]string, error) {
+	core := services{s}
+	entries, err := core.catalogue(ctx, a, "")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]map[string]string{}
+	for _, kind := range []string{"image", "edit", "video"} {
+		out[kind] = map[string]string{}
+		for _, speed := range queue.Speeds {
+			model, err := core.pickSpeed(ctx, entries, kind, speed)
+			if err != nil {
+				return nil, err
+			}
+			if model != "" {
+				out[kind][speed] = model
+			}
+		}
+	}
+	return out, nil
 }
 
 // UnsetModel is the model of a kind PickModel comes to with no default chosen, which Settings names
 // beside Automatic.
 func UnsetModel(ctx context.Context, s plugin.Services, a store.Account, kind string) (string, error) {
-	model, _, err := services{s}.pickFrom(ctx, a, kind, "", "")
+	model, _, err := services{s}.pickFrom(ctx, a, kind, "")
 	return model, err
 }
 
@@ -48,16 +83,20 @@ func MaskModel(ctx context.Context, s plugin.Services, a store.Account, item sto
 	if err != nil {
 		return "", err
 	}
-	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	withheld, err := s.Store.Withheld(ctx, "models")
 	if err != nil {
 		return "", err
 	}
-	entries = slices.DeleteFunc(entries, func(m modelEntry) bool { return !m.Capabilities.Inpaint || unreviewed[m.ID] })
+	entries = slices.DeleteFunc(entries, func(m modelEntry) bool { return !m.Capabilities.Inpaint || withheld[m.ID] })
 	defaults, err := core.defaults(ctx, a)
 	if err != nil {
 		return "", err
 	}
-	for _, own := range []string{defaults["edit"], item.Model} {
+	edit, err := ResolveModel(ctx, s, a, "edit", defaults.of("edit"))
+	if err != nil {
+		return "", err
+	}
+	for _, own := range []string{edit, item.Model} {
 		if own != "" && slices.ContainsFunc(entries, func(m modelEntry) bool { return m.ID == own }) {
 			return own, nil
 		}

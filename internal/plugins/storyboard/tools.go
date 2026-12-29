@@ -42,7 +42,7 @@ func (s *service) tools() map[string]plugin.Tool {
 `+fields+`,
 "order":{"type":"array","items":{"type":"integer"},"description":"order: every shot's ID, in the new playing order."},
 "aspect":{"enum":`+string(shapes)+`,"description":"create and edit: the shape its stills and clips share; 16:9 when omitted. Changing it puts every one out of date."},
-"image_model":{"type":"string","description":"create and edit: the image model that makes its stills, only when asked; empty for the account's default."},
+"image_model":{"type":"string","description":"create and edit: the image model that makes its stills, or fast or quality, only when asked; empty for the account's default."},
 "video_model":{"type":"string","description":"create and edit: the video model that makes its clips, likewise."},
 "remake":{"type":"array","items":{"type":"integer"},"minItems":1,"description":"make_stills and make_video: make new stills or clips for only these shots, by ID, leaving the others."},
 "stills":{"type":"array","items":{"type":"integer"},"minItems":1,"description":"approve: the IDs of the stills, never before the person has said they are right."},
@@ -147,7 +147,8 @@ func (s *service) call(actions []string) func(context.Context, store.Account, js
 			shots[i] = shotInput{Prompt: t.Prompt, Camera: t.Camera, Seconds: t.Seconds, Characters: ids}
 		}
 		for kind, model := range map[string]*string{"image": args.ImageModel, "video": args.VideoModel} {
-			if model == nil {
+			// A storyboard keeps a class (fast or quality) as chosen, to follow what it comes to.
+			if model == nil || store.IsSpeed(*model) {
 				continue
 			}
 			id, err := tools.Model(ctx, s.Services, a, kind, *model)
