@@ -3,6 +3,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { shown as variant } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { compactDateTime } from "../../lib/format";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
@@ -91,6 +92,7 @@ export function ViewerChrome(props: {
       heading={<Heading item={it()} models={props.models} />}
       threeLines
       position={runPosition() ?? props.position}
+      time={compactDateTime(it().createdAt)}
       phoneHeaderTools={
         // A phone's tap on the media is its Full Screen, so its header offers Thumbnails instead,
         // out of the way while zoomed in; a comparison always shows its sides.

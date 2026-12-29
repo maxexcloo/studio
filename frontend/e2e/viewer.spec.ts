@@ -16,6 +16,9 @@ import {
   viewerReady,
 } from "./helpers";
 
+/** The viewer's time, such as "13:04, Today"; a run may pass midnight. */
+const madeAt = /^\d{2}:\d{2}, (Today|Yesterday)$/;
+
 test("Report records its reasons and fixes the image as a new version @shared", async ({
   page,
   request,
@@ -188,6 +191,34 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   await expect(page.getByRole("status", { name: "Current Result", exact: true })).toHaveText(
     "1 / 3",
   );
+  // The time made sits under the count, apart from its status.
+  await expect(page.locator("header[data-chrome]").getByText(madeAt)).toBeVisible();
+});
+
+test("A lone item keeps its time without a count, and its header follows its title @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A lone reed");
+  await generate(request, { prompt });
+  const [only] = await matching(request, prompt);
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  await tile(page, only!).click();
+  await viewerReady(page);
+  const header = page.locator("header[data-chrome]");
+  await expect(header.getByText(madeAt)).toBeVisible();
+  await expect(header.getByRole("status", { name: "Current Result", exact: true })).toHaveCount(0);
+  const heading = header.locator("p").first();
+  const line = (at: number) => heading.locator("> span").nth(at);
+  await expect(line(0)).toHaveText(/^Lone Reed/);
+  await expect(line(1)).toHaveText(/^Fixture .* · \d+ × \d+$/);
+  await expect(heading).not.toContainText(/\d{2}:\d{2}/);
+  // Without a title, the model leads and isn't named again.
+  const untitled = await request.patch(`/api/media/${only}`, { data: { title: "" } });
+  expect(untitled.ok()).toBe(true);
+  await expect(line(0)).toHaveText(/^Fixture /);
+  await expect(line(1)).toHaveText(/^\d+ × \d+$/);
 });
 
 test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page, request }) => {

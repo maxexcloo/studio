@@ -44,9 +44,10 @@ export function useViewerLayout(
 
 /**
  * Shared dark chrome over PhotoSwipe for both Studio's viewer and Browse's `ExternalViewer`:
- * top header with `NoticeSlot`, counter and Full Screen / Details / Close controls; bottom action
- * bar with optional floating thumbnail strip and `ZoomControls`; `MediaBox` video controls; Full
- * Screen stage and loading overlays; and Details beside the media on desktop or in a `Sheet`.
+ * top header with `NoticeSlot`, counter over the time made, and Full Screen / Details / Close
+ * controls; bottom action bar with optional floating thumbnail strip and `ZoomControls`; `MediaBox`
+ * video controls; Full Screen stage and loading overlays; and Details beside the media on desktop
+ * or in a `Sheet`.
  */
 export function ViewerShell(props: {
   ui: boolean;
@@ -58,6 +59,8 @@ export function ViewerShell(props: {
   /** Keeps the header three lines tall, so the media stays put between items with fewer. */
   threeLines?: boolean;
   position?: string;
+  /** When the item was made, under its position, or alone in its place for a single item. */
+  time?: string;
   phoneHeaderTools?: JSX.Element;
   onFullScreen: () => void;
   onDetails?: () => void;
@@ -87,6 +90,7 @@ export function ViewerShell(props: {
   const detailsSide = () => props.detailsSide ?? desktop();
   const topLayer = () => (props.topLayer ? "" : undefined);
   const preset = () => document.documentElement.dataset.preset;
+  const position = () => (props.position === "1 / 1" ? undefined : props.position);
   const mediaRight = () => (props.panel ? `${PANEL}px` : "0px");
   const mediaBoxStyle = () => ({
     top: `${bars().top}px`,
@@ -194,14 +198,17 @@ export function ViewerShell(props: {
           >
             <NoticeSlot class="min-w-0 flex-1 px-3">
               {props.heading}
-              <Show when={props.position && props.position !== "1 / 1"}>
-                <span
-                  role="status"
-                  aria-label="Current Result"
-                  class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
-                >
-                  {props.position}
-                </span>
+              <Show when={position() || props.time}>
+                <div class="flex shrink-0 flex-col items-end px-1 text-xs leading-snug whitespace-nowrap opacity-60 tabular-nums">
+                  <Show when={position()}>
+                    <span role="status" aria-label="Current Result">
+                      {position()}
+                    </span>
+                  </Show>
+                  <Show when={props.time}>
+                    <span>{props.time}</span>
+                  </Show>
+                </div>
               </Show>
               {/* A phone's tap on the media is its Full Screen. */}
               <Show when={desktop()} fallback={props.phoneHeaderTools}>
