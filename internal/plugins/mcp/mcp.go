@@ -159,7 +159,11 @@ func (s *service) adminInstructions() string {
 			listed = append(listed, name)
 		}
 	}
-	listed = append(listed, "and control_queue pause_all and resume_all")
+	holds := "and control_queue pause_all and resume_all"
+	if s.Enabled("dream") {
+		holds = "and control_queue pause_all, resume_all, pause_dream and resume_dream"
+	}
+	listed = append(listed, holds)
 	return " Administrator tools (" + strings.Join(listed, ", ") + ") change Studio for everyone: use them only when asked, read before you write, and pass the version you read."
 }
 

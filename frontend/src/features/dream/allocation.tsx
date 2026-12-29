@@ -2,6 +2,7 @@ import { Pause, Play, RotateCcw, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { count, dateTime, timeLabel } from "../../lib/format";
+import { useQueueState } from "../../queries/jobs";
 import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { HeaderAction, type MenuItem } from "../../ui/menu";
@@ -30,9 +31,10 @@ const STATUS: Record<string, string> = {
 
 const sameDay = (t: number) => new Date(t).toDateString() === new Date().toDateString();
 
-/** What Dream is doing or why it waits, with when it resumes where known, such as "Limit Reached · Resumes 11:00". */
-export function statusOf(state: DreamState) {
+/** What Dream is doing or why it waits, an administrator's pause for every account (`held`) first, with when it resumes where known, such as "Limit Reached · Resumes 11:00". */
+export function statusOf(state: DreamState, held = state.held) {
   if (state.locked?.includes("paused")) return "Off for Everyone";
+  if (held) return "Paused by an Administrator";
   if (state.paused) return "Paused";
   const reason = state.error || STATUS[state.status] || STATUS.waiting;
   const at = state.resumesAt;
@@ -81,17 +83,21 @@ const cloudLine = (c: NonNullable<DreamState["cloud"]>) => {
  */
 export function DreamStatus() {
   const state = useDreamState();
+  // Studio tells every account of the hold with its queue's state.
+  const queue = useQueueState();
   const pause = usePause();
   return (
     <div class="flex w-72 max-w-full flex-col gap-3 text-xs text-muted tabular-nums">
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <p class="text-sm font-medium text-foreground">{statusOf(state.data)}</p>
+          <p class="text-sm font-medium text-foreground">
+            {statusOf(state.data, queue.data?.dreamHeld)}
+          </p>
           <Show when={state.data.pending}>
             <p>{state.data.pending} on the Way</p>
           </Show>
         </div>
-        {/* Unless an administrator set whether Dream runs. */}
+        {/* The account's own, which stands once Dream resumes for everyone; none where the override decides. */}
         <Show when={!state.data.locked?.includes("paused")}>
           <HeaderAction
             label={state.data.paused ? "Resume" : "Pause"}

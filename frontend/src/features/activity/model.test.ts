@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
 
 import type { StoreJob } from "../../api/types.gen";
+import { queueState } from "../../data/fixtures.ts";
 import {
   bucketOf,
   entries,
   groupSections,
+  isHeld,
   linePositions,
   movableIds,
   origin,
@@ -278,4 +280,15 @@ test("groupSections separates Images, Videos, Upscales, Audio and Dream within e
     ids: [5],
     position: 0,
   });
+});
+
+test("Dream's pause for every account holds only Dream's jobs, which delay nothing behind them", () => {
+  const state = queueState({ dreamHeld: true });
+  const waiting = [
+    job(1, 1, "queued", { origin: "dream", provider: "radiance", model: "img", line: 1 }),
+    job(2, 2, "queued", { provider: "radiance", model: "img", line: 2 }),
+  ];
+  expect(waiting.map((j) => isHeld(j, state))).toEqual([true, false]);
+  expect(isHeld(waiting[0]!, queueState({}))).toBe(false);
+  expect(waitSeconds(waiting, { img: 30_000 }, 0, (j) => isHeld(j, state)).get(2)).toBe(0);
 });

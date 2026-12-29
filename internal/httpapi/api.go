@@ -171,6 +171,7 @@ func (a API) Routes() []Route {
 		{Pattern: "DELETE /api/queue/groups/{group}/failed", Handler: plugin.Handle(a.clearFailedGroup)},
 		{Pattern: "PUT /api/queue/groups/{group}/speed", Handler: plugin.Handle(a.setGroupSpeed)},
 		{Pattern: "PUT /api/admin/queue", Handler: plugin.Handle(a.holdQueue)},
+		{Pattern: "PUT /api/admin/queue/dream", Handler: plugin.Handle(a.holdDream)},
 		{Pattern: "GET /api/admin/paused-models", Handler: plugin.Handle(a.pausedModels)},
 		{Pattern: "DELETE /api/admin/paused-models", Handler: plugin.Handle(a.resumeModel)},
 		{Pattern: "POST /api/admin/services/{service}/pause", Handler: plugin.Handle(a.pauseService)},

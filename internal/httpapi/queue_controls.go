@@ -98,6 +98,20 @@ func (a API) holdQueue(ctx context.Context, account store.Account, in pauseForm)
 	return a.queueState(ctx, account, plugin.None{})
 }
 
+// holdDream pauses or resumes Dream for every account, for an administrator.
+func (a API) holdDream(ctx context.Context, account store.Account, in pauseForm) (store.QueueState, error) {
+	if err := administrators(account); err != nil {
+		return store.QueueState{}, err
+	}
+	if _, on := a.Plugins["dream"]; !on {
+		return store.QueueState{}, plugin.Refuse(http.StatusNotFound, "Dream is off")
+	}
+	if err := a.Queue.HoldDream(ctx, in.Paused); err != nil {
+		return store.QueueState{}, itemError(err)
+	}
+	return a.queueState(ctx, account, plugin.None{})
+}
+
 // pausedModels lists the models paused after repeated failures for an administrator.
 func (a API) pausedModels(_ context.Context, account store.Account, _ plugin.None) ([]queue.PausedModel, error) {
 	if err := administrators(account); err != nil {

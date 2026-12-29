@@ -178,19 +178,26 @@ export const useResumeModel = () =>
       api.request("DELETE /api/admin/paused-models", { body: { model } }),
     onSuccess: (models) => queryClient.setQueryData(settingsKeys.pausedModels, models),
   }));
-/** Holds every account's queue; the queue cache keeps its counts and takes the new hold. */
-export const useHoldQueue = () => {
-  const hold = useMutation(() => ({
-    mutationFn: (paused: boolean) => api.request("PUT /api/admin/queue", { body: { paused } }),
-  }));
-  return {
-    mutate: optimistic(
-      hold,
-      (paused) =>
-        patchCached<StoreQueueState>(keys.queue, (q) => ({ ...q, held: paused })).rollBack,
-    ),
+/** A hold on every account's work; the queue cache keeps its counts and takes the new hold. */
+const holding =
+  (field: "dreamHeld" | "held", request: (paused: boolean) => Promise<unknown>) => () => {
+    const hold = useMutation(() => ({ mutationFn: request }));
+    return {
+      mutate: optimistic(
+        hold,
+        (paused: boolean) =>
+          patchCached<StoreQueueState>(keys.queue, (q) => ({ ...q, [field]: paused })).rollBack,
+      ),
+    };
   };
-};
+/** Holds every account's queue. */
+export const useHoldQueue = holding("held", (paused) =>
+  api.request("PUT /api/admin/queue", { body: { paused } }),
+);
+/** Pauses or resumes Dream for every account, leaving each account's own pause of it as it is. */
+export const useHoldDream = holding("dreamHeld", (paused) =>
+  api.request("PUT /api/admin/queue/dream", { body: { paused } }),
+);
 /** Pauses or resumes Studio's dispatch to a Radiance service, or stops the work running there. */
 export const useServiceAction = () =>
   useMutation(() => ({

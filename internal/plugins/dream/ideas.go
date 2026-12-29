@@ -250,7 +250,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if err != nil {
 				return err
 			}
-			if current.Paused || current.Version != state.Version {
+			if current.stopped() || current.Version != state.Version {
 				return errConflict
 			}
 			b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
@@ -419,7 +419,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if err != nil {
 			return err
 		}
-		if current.Paused || current.Version != state.Version {
+		if current.stopped() || current.Version != state.Version {
 			return errConflict
 		}
 		// Undo may have taken back the clip while its remake or continuation was written.

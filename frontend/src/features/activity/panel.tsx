@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
-import { Pause, Play, RotateCw, Square } from "lucide";
+import { Pause, Play, RotateCw, Square, WandSparkles } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -14,6 +14,7 @@ import {
 import { settingsQueries } from "../../data/core";
 import { lockReason } from "../../lib/locked";
 import { GPU_USES } from "../../lib/speed";
+import { useHoldDream } from "../../queries/admin";
 import {
   useClearFailed,
   useMove,
@@ -34,7 +35,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { createReorder, type MoveActions } from "../../ui/reorder";
-import { pauseAll } from "./about";
+import { pauseAll, pauseDream } from "./about";
 import { RunGroup } from "./group";
 import { Notices } from "./health";
 import {
@@ -101,6 +102,9 @@ export default function QueuePanel(props: { close: () => void }) {
     },
     get heldModels() {
       return state.data?.heldModels ?? [];
+    },
+    get dreamHeld() {
+      return !!state.data?.dreamHeld;
     },
     get line() {
       return line();
@@ -357,7 +361,7 @@ export default function QueuePanel(props: { close: () => void }) {
   );
 }
 
-/** Compact GPU Use indicator and switcher shown right of Pause and Stop All, at the row's end, for administrators. */
+/** Compact GPU Use indicator and switcher shown right of the Pauses and Stop All, at the row's end, for administrators. */
 export function GpuUseBadge() {
   const me = useMe();
   const gpuUse = useQuery(() => ({
@@ -401,10 +405,10 @@ export function GpuUseBadge() {
               size="sm"
               menu
               title={`GPU Use: ${info().label}`}
-              class="shrink-0 gap-1.5 px-2.5 text-xs font-medium"
+              class="min-w-0 shrink gap-1.5 px-2.5 text-xs font-medium max-[359px]:px-2 max-[359px]:[&>svg]:hidden"
             >
-              {/* The narrowest phones have room for the choice alone beside the title. */}
-              <span class="shrink-0 text-muted max-[389px]:sr-only">GPU Use</span>
+              {/* Narrow phones have room for the choice alone beside the title, the narrowest without its caret. */}
+              <span class="shrink-0 text-muted max-[409px]:sr-only">GPU Use</span>
               <span class="truncate">{info().label}</span>
             </Button>
           )}
@@ -414,12 +418,13 @@ export function GpuUseBadge() {
   );
 }
 
-/** The whole queue's actions, each an icon in Activity's top bar: Pause or Resume, then Stop All. */
+/** The whole queue's actions, each an icon in Activity's top bar, A–Z: an administrator's Pause or Resume Dream, for every account, then Pause or Resume Generations and Stop All. */
 export function Actions() {
   const state = useQueueState(),
     jobs = useQueueJobs(),
     me = useMe();
   const pause = usePauseQueue(),
+    holdDream = useHoldDream(),
     stop = useStopAll();
   const [confirming, setConfirming] = createSignal(false);
   // Stop All stops what is waiting or running, Dream's included, and everyone's for an administrator.
@@ -427,6 +432,17 @@ export function Actions() {
     isAdmin(me) || (jobs.data ?? []).some((j) => j.status === "queued" || j.status === "running");
   return (
     <>
+      <Show when={isAdmin(me) && hasPlugin(me, "dream")}>
+        <Button
+          variant={state.data?.dreamHeld ? "accent" : "ghost"}
+          size="sm"
+          label={state.data?.dreamHeld ? "Resume Dream" : "Pause Dream"}
+          title={pauseDream(state.data?.dreamHeld)}
+          onClick={() => holdDream.mutate(!state.data?.dreamHeld)}
+        >
+          <Icon of={WandSparkles} />
+        </Button>
+      </Show>
       <Button
         variant="ghost"
         size="sm"

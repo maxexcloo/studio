@@ -756,3 +756,49 @@ func TestLovedTakesSayWhenTheyAreNotWritten(t *testing.T) {
 		})
 	}
 }
+
+// While an administrator pauses Dream for every account, a step makes nothing and a card whose job
+// failed for a reason that may pass waits to run again rather than failing.
+func TestStepWhileDreamIsPausedForEveryone(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		for _, query := range []string{
+			`INSERT INTO dream_accounts(account_id,paused,status,settings) VALUES (?1,0,'exploring','{}')`,
+			`INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at) VALUES (1,?1,'single','image','generating','fixture','fixture',0),(2,?1,'single','image','pending','fixture','fixture',0)`,
+			`INSERT INTO jobs(id,account_id,kind,model,request,status,error,temporary,origin,created_at,updated_at) VALUES (1,?1,'image','fixture','{}','failed','busy',1,'dream',0,0)`,
+			`INSERT INTO dream_jobs(card_id,job_id) SELECT 1,id FROM jobs WHERE account_id=?1`,
+		} {
+			if _, err := tx.ExecContext(ctx, query, a.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetDreamHold(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	s := service{Store: db, Context: ctx, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
+		ImageLimit: 10, UnseenLimit: 1000, DreamModels: []string{"fixture"}, scheduler: newScheduler()}
+	if err := s.step(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var cards, status string
+	var jobs int
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT (SELECT group_concat(status) FROM (SELECT status FROM dream_cards ORDER BY id)),
+			(SELECT status FROM dream_accounts), (SELECT count(*) FROM jobs)`).Scan(&cards, &status, &jobs)
+	}); err != nil || cards != "generating,pending" || status != "exploring" || jobs != 1 {
+		t.Fatalf("cards %q, saved status %q, %d jobs: %v", cards, status, jobs, err)
+	}
+	if _, _, woken := s.ready(nil); woken {
+		t.Fatal("Dream looks again while paused for everyone")
+	}
+	s.resumed()
+	if id, _, woken := s.ready(nil); !woken || id != a.ID {
+		t.Fatal("resuming Dream for everyone didn't wake it")
+	}
+}

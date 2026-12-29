@@ -414,13 +414,18 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page,
   await request.delete(`/api/admin/groups/${(await other.json()).id}`);
 });
 
-test("Workers shows its services, Pause Generations, unfinished work and a way to Radiance's models @shared", async ({
+test("Workers shows its services, Pause Dream and Pause Generations, unfinished work and a way to Radiance's models @shared", async ({
   page,
 }) => {
   await open(page, "/administration/workers");
   await expect(
     page.getByRole("switch", { name: "Pause Generations", exact: true }),
   ).not.toBeChecked();
+  // Each holds every other spec's work, so this only finds them, A–Z.
+  await expect(page.getByRole("switch", { name: /^Pause / })).toHaveCount(2);
+  await expect(page.getByRole("switch", { name: /^Pause / }).first()).toHaveAccessibleName(
+    "Pause Dream",
+  );
   await expect(page.getByRole("heading", { name: "Running", exact: true })).toBeVisible();
   // Pausing a service would hold every other spec's work, so this only finds the control.
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();

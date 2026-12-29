@@ -36,7 +36,7 @@ test("Activity opens from a key on its first control, ringed @shared", async ({ 
   await open(page, "/images");
   const activity = page.getByRole("button", { name: "Activity", exact: true });
   const queue = page.getByRole("dialog", { name: /^Activity/ });
-  const pause = queue.getByRole("button", { name: "Pause Generations", exact: true });
+  const pause = queue.getByRole("button", { name: "Pause Dream", exact: true });
   // Its first opening loads its parts, so the popup itself takes focus until they show.
   await activity.press("Enter");
   await expect(pause).toBeVisible();
@@ -45,7 +45,7 @@ test("Activity opens from a key on its first control, ringed @shared", async ({ 
   await expect(activity).toBeFocused();
   await activity.press("Enter");
   await expect(pause).toBeFocused();
-  expect(await ringed(page)).toEqual(["Pause Generations"]);
+  expect(await ringed(page)).toEqual(["Pause Dream"]);
 });
 
 test("A composer chip's choices open plain from a press and ringed from a key", async ({

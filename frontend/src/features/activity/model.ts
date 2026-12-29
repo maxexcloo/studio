@@ -242,8 +242,12 @@ export function groupSections(rows: Entry[], limit: number, listed = rows.length
   return out;
 }
 
-/** Whether a waiting job's run is paused, or its model held there after refusing its first jobs. */
+/** Whether a job is Dream's while an administrator pauses Dream for every account. */
+export const isDreamHeld = (job: StoreJob, held?: boolean) => !!held && job.origin === "dream";
+
+/** Whether a waiting job is held: Dream's by its pause for everyone, or any by its run's pause or its model's there after refusing its first jobs. */
 export const isHeld = (job: StoreJob, state?: StoreQueueState) =>
+  isDreamHeld(job, state?.dreamHeld) ||
   !!state?.heldGroups?.includes(job.groupId) ||
   !!state?.heldModels?.some((h) => h.group === job.groupId && h.model === job.model);
 

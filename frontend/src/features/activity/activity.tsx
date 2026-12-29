@@ -155,7 +155,8 @@ export function Activity(props: { class: string }) {
       title="Activity"
       reopens
       actions={
-        <div class="flex shrink-0 items-center gap-1">
+        // On a phone it leaves the title and Close their room, so the row stays on one line.
+        <div class="flex min-w-0 shrink-0 items-center gap-1 max-sm:max-w-[calc(100%-7.25rem)] max-[359px]:gap-0">
           <Loading fallback={null}>
             <Errored fallback={null}>
               <Actions />

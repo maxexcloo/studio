@@ -322,7 +322,7 @@ func (s *service) makePictures(ctx context.Context, a store.Account, version int
 		if err != nil {
 			return err
 		}
-		if state.Paused || state.Version != version {
+		if state.stopped() || state.Version != version {
 			return errConflict
 		}
 		if err := yields(ctx, tx, store.ProviderRadiance, jobs, resident); err != nil {

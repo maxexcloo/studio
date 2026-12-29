@@ -329,16 +329,6 @@ const SCREENS: Screen[] = [
       await activity(c.page);
     },
   ],
-  [
-    "activity-menu",
-    async (c) => {
-      await activity(c.page);
-      await dialog(c.page, /^Activity/)
-        .getByRole("button", { name: "More", exact: true })
-        .click();
-      await menu(c.page);
-    },
-  ],
 
   // The composer
   ["composer", (c) => composer(c.page)],

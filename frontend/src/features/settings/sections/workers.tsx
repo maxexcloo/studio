@@ -7,6 +7,7 @@ import {
   useAdminJobAction,
   useAdminJobs,
   useCards,
+  useHoldDream,
   useHoldQueue,
   useModelAction,
   usePausedModels,
@@ -16,6 +17,7 @@ import {
 import { awaiting } from "../../../queries/client";
 import { useQueueState } from "../../../queries/jobs";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
+import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
 import { LoadingState } from "../../../ui/empty";
@@ -34,12 +36,14 @@ const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
 type Status = "running" | "waiting" | "failed";
 
-/** Workers: everyone's unfinished work under its switch, then A–Z the queue-wide hold, Radiance, each Radiance service's health and load with its controls. */
+/** Workers: everyone's unfinished work under its switch, then A–Z the queue-wide holds, Radiance, each Radiance service's health and load with its controls. */
 export default function Workers() {
   const services = useServices();
   const cards = useCards();
   const queue = useQueueState();
-  const hold = useHoldQueue();
+  const me = useMe();
+  const hold = useHoldQueue(),
+    holdDream = useHoldDream();
   const jobs = useAdminJobs();
   const act = useServiceAction();
   const models = useModels(),
@@ -81,6 +85,14 @@ export default function Workers() {
         <Unfinished status="waiting" />
         <Unfinished status="failed" />
         <Group title="Generations">
+          <Show when={hasPlugin(me, "dream")}>
+            <SwitchRow
+              label="Pause Dream"
+              hint="For every account. Running work finishes; nothing new starts."
+              checked={!!queue.data?.dreamHeld}
+              onChange={(on) => holdDream.mutate(on)}
+            />
+          </Show>
           <SwitchRow
             label="Pause Generations"
             hint="Running work finishes; nothing new starts."

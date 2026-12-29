@@ -227,14 +227,17 @@ function queueInfo(
   if (!isRecord(value)) return undefined;
   if (name === "control_queue") {
     const cleared = num(value.cleared);
+    // Pausing Dream answers with its hold alone; a queue's whole state tells of the queue.
+    const holds =
+      "held" in value || "paused" in value ? [value.held, value.paused] : [value.dreamHeld];
     return finish({
       context: action ? toolTitle(action) : undefined,
       badge:
         cleared !== undefined
           ? `${cleared} Cleared`
-          : value.held === true || value.paused === true
+          : holds.includes(true)
             ? "Paused"
-            : value.held === false || value.paused === false
+            : holds.includes(false)
               ? "Running"
               : "Done",
       lines: genericLines(value),
@@ -256,7 +259,10 @@ function queueInfo(
   const rows = (waiting.length ? [...active, ...waiting] : jobs.slice(0, 10)).map(row);
   return finish({
     badge: statusParts.join(" · ") || (jobs.length ? count(jobs.length, "Recent Job") : "Idle"),
-    lines: [["Queue", paused ? "Paused" : "Running"]],
+    lines: [
+      ["Queue", paused ? "Paused" : "Running"],
+      ...(q.dreamHeld === true ? [["Dream", "Paused"] as [string, string]] : []),
+    ],
     rows,
   });
 }

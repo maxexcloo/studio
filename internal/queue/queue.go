@@ -83,6 +83,9 @@ type Queue struct {
 	upgradeHold  func(context.Context, store.Account) bool
 	upgradeTried map[int64]time.Time
 
+	// dreamResumed wakes Dream once its pause for every account ends (SetDreamResumed).
+	dreamResumed func()
+
 	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
 	// guards it.
 	runLimits RunLimits

@@ -1,12 +1,12 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { Pause, WifiOff } from "lucide";
+import { Pause, WandSparkles, WifiOff } from "lucide";
 import { For, Show } from "solid-js";
 
 import { connection } from "../../queries/events";
 import { usePauseQueue, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
-import { isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -80,13 +80,25 @@ const Notice = (props: { children: JSX.Element; action?: JSX.Element }) => (
 
 /**
  * Why the queue may not move: the event stream down (so a frozen queue reads as such), your queue
- * paused or an administrator's hold on everyone's, which links an administrator to its home.
+ * paused, or an administrator's hold on everyone's or on Dream alone, which links an administrator
+ * to its home.
  */
 export function Notices(props: { close: () => void }) {
   const state = useQueueState(),
     pause = usePauseQueue(),
     me = useMe(),
     navigate = useNavigate();
+  const openWorkers = () => (
+    <Show when={isAdmin(me)}>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => (props.close(), navigate("/administration/workers"))}
+      >
+        Open Workers
+      </Button>
+    </Show>
+  );
   return (
     <>
       <Show when={connection() !== "live"}>
@@ -118,21 +130,15 @@ export function Notices(props: { close: () => void }) {
         </Notice>
       </Show>
       <Show when={state.data?.held}>
-        <Notice
-          action={
-            <Show when={isAdmin(me)}>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => (props.close(), navigate("/administration/workers"))}
-              >
-                Open Workers
-              </Button>
-            </Show>
-          }
-        >
+        <Notice action={openWorkers()}>
           <Icon of={Pause} class="fill-current" />
           Paused by an administrator.
+        </Notice>
+      </Show>
+      <Show when={state.data?.dreamHeld && hasPlugin(me, "dream")}>
+        <Notice action={openWorkers()}>
+          <Icon of={WandSparkles} />
+          Dream is paused by an administrator.
         </Notice>
       </Show>
     </>

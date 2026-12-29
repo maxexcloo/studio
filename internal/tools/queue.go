@@ -17,14 +17,21 @@ func (s services) queueActions() []string {
 	if s.enabled("cloud") {
 		actions = append(actions, "run_locally")
 	}
-	return append(actions, "retry_failed", "retry_held", "switch_held", "clear_failed", "move", "speed", "pause_all", "resume_all")
+	actions = append(actions, "retry_failed", "retry_held", "switch_held", "clear_failed", "move", "speed", "pause_all", "resume_all")
+	if s.enabled("dream") {
+		actions = append(actions, "pause_dream", "resume_dream")
+	}
+	return actions
 }
 
 func (s services) queueTools() map[string]plugin.Tool {
-	localDesc, localIDs := "", ""
+	localDesc, localIDs, dreamDesc := "", "", ""
 	if s.enabled("cloud") {
 		localDesc = ", run_locally a failed cloud video on a local model"
 		localIDs = ", run_locally"
+	}
+	if s.enabled("dream") {
+		dreamDesc = "; pause_dream and resume_dream pause or resume only Dream for every account, leaving each account's own pause of it (judge_dream) as it is, and are for administrators"
 	}
 	return map[string]plugin.Tool{
 		"queue": {Title: "Show Activity", Call: s.queue, InputSchema: plugin.Schema(`
@@ -33,7 +40,7 @@ func (s services) queueTools() map[string]plugin.Tool {
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each service's state as the Status button shows it, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
-"action":{`+plugin.Enum(s.queueActions()...)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's paused models again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all pause or resume every account's queue and are for administrators."},
+"action":{`+plugin.Enum(s.queueActions()...)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's paused models again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all pause or resume every account's queue and are for administrators`+dreamDesc+`."},
 "speed":{`+plugin.Enum(store.Speeds...)+`,"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller`+localIDs+` and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue; speed, retry_held and switch_held need one."},
@@ -185,6 +192,17 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 			return nil, err
 		}
 		return map[string]bool{"held": args.Action == "pause_all"}, nil
+	case "pause_dream", "resume_dream":
+		if !s.enabled("dream") {
+			return nil, plugin.Choose(s.queueActions())
+		}
+		if a.Role != store.Administrator {
+			return nil, store.ErrForbidden
+		}
+		if err := s.Queue.HoldDream(ctx, args.Action == "pause_dream"); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"dreamHeld": args.Action == "pause_dream"}, nil
 	}
 	return nil, plugin.Choose(s.queueActions())
 }

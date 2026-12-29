@@ -20,7 +20,7 @@ import { createReorder, Grip, moveItems, type Drag, type MoveActions } from "../
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
-import { placedBlock, runTitle, type Entry } from "./model";
+import { isDreamHeld, placedBlock, runTitle, type Entry } from "./model";
 import { CONTROL, JobRow, type RowContext, waitReason } from "./rows";
 import { speedLabel, useSpeedItem } from "./speed";
 
@@ -85,7 +85,11 @@ export function RunGroup(props: {
   const model = () => named(props.entry.model);
   const state = () =>
     [
-      held() && "Paused",
+      (held() ||
+        props.entry.jobs.some(
+          (j) => j.status === "queued" && isDreamHeld(j, props.ctx.dreamHeld),
+        )) &&
+        "Paused",
       reason(),
       !props.entry.comparison && !reason()?.includes(model()) && model(),
       !mixed() && gpuModes()[0],
