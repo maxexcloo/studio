@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, isPhone, open, test } from "./fixtures";
-import { openActivity, tile } from "./helpers";
+import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { openActivity, openResults, tile } from "./helpers";
 
 /** What is ringed or, in a menu, shaded: the first control of a list a pointer opened never is. */
 const ringed = (page: Page) =>
@@ -34,9 +34,17 @@ test("Activity opens from a press with nothing ringed", async ({ page }) => {
 
 test("Activity opens from a key on its first control, ringed @shared", async ({ page }) => {
   await open(page, "/images");
-  await page.getByRole("button", { name: "Activity", exact: true }).press("Enter");
+  const activity = page.getByRole("button", { name: "Activity", exact: true });
   const queue = page.getByRole("dialog", { name: /^Activity/ });
-  await expect(queue.getByRole("button", { name: "More", exact: true }).first()).toBeFocused();
+  const more = queue.getByRole("button", { name: "More", exact: true }).first();
+  // Its first opening loads its parts, so the popup itself takes focus until they show.
+  await activity.press("Enter");
+  await expect(more).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(queue).toBeHidden();
+  await expect(activity).toBeFocused();
+  await activity.press("Enter");
+  await expect(more).toBeFocused();
   expect(await ringed(page)).toEqual(["More"]);
 });
 
@@ -68,9 +76,11 @@ test("A confirmation and a select open plain from a press", async ({ page }) => 
   await opensPlain(page, page.getByRole("listbox"));
 });
 
-test("A dialog with a text field opens ready to type in it @shared", async ({ page, seeded }) => {
-  await open(page, "/images");
-  const item = tile(page, seeded.media[0]!);
+test("A dialog with a text field opens ready to type in it @shared", async ({ page, request }) => {
+  const prompt = unique("A lamp on a sill");
+  const [id] = (await generate(request, { prompt })).results;
+  await openResults(page, prompt);
+  const item = tile(page, id!);
   await item.hover();
   await item.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Title & Notes…", exact: true }).click();
