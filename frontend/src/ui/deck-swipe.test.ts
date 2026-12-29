@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FAR, release } from "./deck-release";
+import { FAR, release } from "./deck-swipe";
 
 const still = { vx: 0, vy: 0 };
 

@@ -15,12 +15,11 @@ import {
 import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip, Chips } from "../../ui/chips";
-import { Labelled } from "../../ui/group";
+import { Labelled, Reveal } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { type FamilyItem, familyGroups, ManyPicker } from "../../ui/many-picker";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { PickerChip } from "../../ui/picker-chip";
-import { Reveal } from "../../ui/reveal";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";

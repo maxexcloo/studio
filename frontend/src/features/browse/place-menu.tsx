@@ -7,8 +7,8 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
-import { SHOW_TRIGGER } from "../../ui/show-menu";
 import { toast } from "../../ui/toast";
+import { SHOW_TRIGGER } from "../../ui/toolbar";
 import { hide, unhide, type Source } from "./hides";
 
 /**

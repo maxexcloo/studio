@@ -2,8 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { SlidersHorizontal } from "lucide";
 import { Show } from "solid-js";
 
-import { Button } from "./button";
-import { CountBadge } from "./count-badge";
+import { Button, CountBadge } from "./button";
 import { Icon } from "./icon";
 import { Popup } from "./popup";
 import { UseDefault } from "./section";

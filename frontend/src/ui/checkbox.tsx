@@ -1,6 +1,6 @@
 import { Checkbox as KCheckbox } from "@kobalte/core/checkbox";
 
-import { CheckBox } from "./check-box";
+import { CheckBox } from "./selection-marks";
 
 /** A label and its checkbox, trailing at the row's end; `hideLabel` keeps the label for screen readers only. */
 export function Checkbox(props: {

@@ -5,7 +5,7 @@ import { desktop } from "../../lib/viewport";
 import { DeckActions } from "../../ui/deck-actions";
 import { CardFace, FullScreen, type DeckMedia } from "../../ui/deck-card";
 import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
-import type { Fling } from "../../ui/deck-release";
+import type { Fling } from "../../ui/deck-swipe";
 import { Sheet } from "../../ui/sheet";
 import { BarAction } from "./bar-action";
 import { dislikeRows, firstPart, moreRows, type Offer } from "./offer";

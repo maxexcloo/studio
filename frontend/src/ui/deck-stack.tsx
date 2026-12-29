@@ -10,8 +10,7 @@ import {
   untrack,
 } from "solid-js";
 
-import type { Fling } from "./deck-release";
-import { swipe } from "./deck-swipe";
+import { type Fling, swipe } from "./deck-swipe";
 
 /** How many cards stay rendered: the top one and three behind it, their media decoded ahead. */
 export const DEPTH = 4;

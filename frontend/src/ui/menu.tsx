@@ -7,11 +7,11 @@ import { useBack } from "../lib/back";
 import { desktop, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
-import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
 import { type Batch, redLast, useSubmenu } from "./menu-items";
 import { atChosen, scrollList } from "./menu-scroll";
 import { closeFocus, focus, useOverlay } from "./overlay";
+import { CheckBox } from "./selection-marks";
 
 /** A menu row: an action, a checked option or a submenu. `section` starts a labelled group. */
 export type MenuItem = {

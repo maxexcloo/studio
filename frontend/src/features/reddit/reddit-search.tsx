@@ -4,9 +4,9 @@ import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js"
 import { compact } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { useRedditSubreddits } from "../../queries/reddit";
+import { pickerKeys } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { LIST_ITEM } from "../../ui/menu";
-import { pickerKeys } from "../../ui/picker-keys";
 import { SearchField as Field } from "../../ui/text-field";
 import type { Reddit } from "./reddit-actions";
 import { go, open, searches, spot } from "./reddit-state";

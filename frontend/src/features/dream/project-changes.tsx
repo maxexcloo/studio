@@ -7,7 +7,7 @@ import { useProjectChanges, useUndoProjectChange } from "../../queries/dream-pro
 import { Button } from "../../ui/button";
 import { Group, Preview } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { Words } from "../../ui/words";
+import { Words } from "../../ui/long-text";
 
 const BY: Record<string, string> = { chat: "Chat", dream: "Dream", you: "You" };
 const FIELDS: Record<string, string> = {

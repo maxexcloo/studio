@@ -6,7 +6,7 @@ import { useRating } from "../../queries/media";
 import { CardFace, Still } from "../../ui/deck-card";
 import { Clip } from "../../ui/deck-clip";
 import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
-import type { Fling } from "../../ui/deck-release";
+import type { Fling } from "../../ui/deck-swipe";
 import { useOpenViewer } from "../viewer/link";
 import { openReport } from "../viewer/report";
 import { deckMedia, pinClip } from "./clip-ahead";
