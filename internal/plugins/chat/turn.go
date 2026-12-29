@@ -813,7 +813,7 @@ func (s *service) instruction() string {
 		"A model, look, shape or exclusion the user sets holds for later requests until they change it; save explicit chat-wide rules with standing_instructions. " +
 		"For new results, even one, use scenes (scenes left open), prompts (described scenes) or more_like_this; use count or reuse (mode again) for copies. Write a request's described prompts in one generate call, or several of up to 20 sharing the same title and total, giving the other arguments first, then total, then prompts, as each image starts once its prompt is written. Give each generate call a short Title Case title (or titles for multiple subjects) and brief notes on what the user wants (used as context for future animations) in the user's language. " +
 		tasteFirst +
-		"Write every prompt fresh and detailed for the generation model (following its prompting guide when given). " + prompts.Craft + " Omit negative_prompt unless asked or required by the guide; use aspect for shape and pass size only when larger or sharper output is asked for. " +
+		"Write every prompt fresh and detailed for the generation model (following its prompting guide when given). " + prompts.Craft + " Across several prompts, vary the outfits, settings, poses, actions, lighting and sentence structure, never copying one outfit or opening through a batch, unless the user or this chat's settings ask to keep them alike; whatever the user set stays in every prompt. Omit negative_prompt unless asked or required by the guide; use aspect for shape and pass size only when larger or sharper output is asked for. " +
 		"Never claim you made, queued or changed something unless a tool call in this reply did it, and never add unrequested extra batches or call a generation tool in the message reporting what you queued. " +
 		"Leave model unset for the account default; pick another from models only when asked, set earlier, or needed. For a range of models, favour models and LoRAs from liked results plus a few others. models says which run locally or in the cloud and how often each was used, so choose by those without searching, and use only those whose source is local when the user wants no cloud. When asked to learn from ratings, inspect liked and disliked results with search and draw on what liked ones share without copying wording. " +
 		tasteNote +
@@ -1454,14 +1454,14 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					if !own.DryRun {
 						s.preloadGenerateModel(ctx, a, args)
 					}
-					before, request := askedBefore(records[:prior], reply.Calls[:i])
-					args = sharing(args, own.Scenes, request)
+					before, said := askedBefore(records[:prior], reply.Calls[:i])
+					args = sharing(args, own.Scenes, latest(said))
 					cut := queuedBeforeCut(records)
-					check := promptCheck{before: before, request: request, repeat: own.Repeat}
+					check := promptCheck{before: before, said: said, repeat: own.Repeat}
 					if !own.DryRun && (own.Scenes > 0 || len(cut) > 0 || len(generatePrompts(string(args))) > 1 && check.flawed(c, string(args))) {
 						// Each prompt queues as it is ready, whether written or reworded; what a call cut short
 						// queued never does again.
-						each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, request: request,
+						each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, said: said,
 							before: before, cut: cut, repeat: own.Repeat})
 					} else {
 						args, unwritten = s.drafted(ctx, a, c, args, own.Scenes, check)
@@ -1552,27 +1552,40 @@ func (s *service) drafted(ctx context.Context, a store.Account, c Conversation, 
 }
 
 // askedBefore are the prompts of the thread's generate calls and those before one in its reply, and the
-// person's latest words.
-func askedBefore(records []Message, calls []radiance.ChatCall) (before []string, request string) {
+// person's messages, oldest first.
+func askedBefore(records []Message, calls []radiance.ChatCall) (before, said []string) {
 	calls = slices.Clone(calls)
 	for _, m := range records {
 		calls = append(calls, m.Calls...)
 		// Pictures a tool returned, which have no ID, come with words that aren't the person's.
 		if m.Role == "user" && m.ID != 0 && m.Content != "" {
-			request = m.Content
+			said = append(said, m.Content)
 		}
 	}
-	return earlierPrompts(calls), request
+	return earlierPrompts(calls), said
+}
+
+// latest is the last of the person's messages, or "".
+func latest(said []string) string {
+	if len(said) == 0 {
+		return ""
+	}
+	return said[len(said)-1]
 }
 
 // A promptCheck is what a generate call's prompts are checked against: the thread's earlier
-// prompts, the words the person's request gives, and whether they asked for the same again. The
-// call's prompts before from are already on their way, so they are only checked against.
+// prompts, all the person has said in it, and whether they asked for the same again. The call's
+// prompts before from are already on their way, so they are only checked against.
 type promptCheck struct {
-	before  []string
-	request string
-	repeat  bool
-	from    int
+	before []string
+	said   []string
+	repeat bool
+	from   int
+}
+
+// allAsked is everything the person has asked for in a chat, whose words any of its prompts may share.
+func allAsked(c Conversation, said []string) string {
+	return strings.Join(said, "\n") + "\n" + c.Instructions
 }
 
 // repeats are the positions of prompts that repeat an earlier one.
@@ -1580,18 +1593,7 @@ func (p promptCheck) repeats(c Conversation, args string) []int {
 	if p.repeat {
 		return nil
 	}
-	return slices.DeleteFunc(repeats(c.Variety, p.before, args), func(i int) bool { return i < p.from })
-}
-
-// skeletal are the positions of prompts that open or end like most earlier ones, unless the person
-// asked for the same again, for those words, or for close variations.
-func (p promptCheck) skeletal(c Conversation, args string) map[int][]string {
-	if p.repeat || c.Variety == "low" {
-		return nil
-	}
-	out := skeleton(p.before, args, p.request+"\n"+c.Instructions)
-	maps.DeleteFunc(out, func(i int, _ []string) bool { return i < p.from })
-	return out
+	return slices.DeleteFunc(repeats(c.Variety, p.before, generatePrompts(args), allAsked(c, p.said)), func(i int) bool { return i < p.from })
 }
 
 // leaning are the positions of prompts that refer to another, such as "the same woman".
@@ -1601,13 +1603,12 @@ func (p promptCheck) leaning(args string) []int {
 
 // flawed reports whether checked would reword any prompt.
 func (p promptCheck) flawed(c Conversation, args string) bool {
-	return len(p.repeats(c, args))+len(p.skeletal(c, args))+len(p.leaning(args)) > 0
+	return len(p.repeats(c, args))+len(p.leaning(args)) > 0
 }
 
-// checked are a generate call's arguments with prompts that repeat the thread's earlier ones
-// rewritten as new scenes, prompts sharing most of the thread's opening or ending reworded and
-// prompts that refer back written out, each step unless it fails, when the prompts queue as they
-// were.
+// checked are a generate call's arguments with prompts that repeat the thread's earlier ones varied
+// where the person leaves them open and prompts that refer back written out, each step unless it
+// fails, when the prompts queue as they were.
 func (s *service) checked(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, check promptCheck) json.RawMessage {
 	ctx, writerModel := s.writerModel(ctx, a, c.Model)
 	if same := check.repeats(c, string(args)); len(same) > 0 {
@@ -1617,15 +1618,6 @@ func (s *service) checked(ctx context.Context, a store.Account, c Conversation, 
 			return args
 		} else {
 			slog.Warn("Chat could not rewrite repeated prompts", "conversation", c.ID, "error", err)
-		}
-	}
-	if skeletal := check.skeletal(c, string(args)); len(skeletal) > 0 {
-		if fresh, err := s.rewriteSkeleton(ctx, a, writerModel, args, skeletal); err == nil {
-			args = fresh
-		} else if ctx.Err() != nil {
-			return args
-		} else {
-			slog.Warn("Chat could not reword prompts that share a skeleton", "conversation", c.ID, "error", err)
 		}
 	}
 	// A prompt that refers back is written out in full, as the model sees each alone; the call's

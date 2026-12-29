@@ -140,8 +140,8 @@ func (s *service) streamedBatch(ctx context.Context, a store.Account, c Conversa
 		return nil
 	}
 	s.preloadGenerateModel(ctx, a, args)
-	before, request := askedBefore(records, nil)
-	return s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, request: request, before: before,
+	before, theirs := askedBefore(records, nil)
+	return s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, said: theirs, before: before,
 		cut: queuedBeforeCut(records), repeat: own.Repeat, halt: halt, settings: given.settings, shown: shown,
 		answer: &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: radiance.WithoutThinking(said)}}})
 }

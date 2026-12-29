@@ -85,9 +85,10 @@ type batchCall struct {
 	tool plugin.Tool
 	// args are the call's arguments, ready for the tool; its prompts and titles queue apart.
 	args json.RawMessage
-	// asked is the message the call answers, which safety reads, and request the words its prompts
-	// may keep to.
-	asked, request string
+	// asked is the message the call answers, which safety reads, and said all the person's messages,
+	// which its prompts keep to.
+	asked string
+	said  []string
 	// before are the thread's earlier prompts, and cut those of a call cut short in this turn,
 	// which never queue again.
 	before, cut []string
@@ -229,8 +230,7 @@ func (b *batch) title(i int) string {
 }
 
 // add takes the call's next prompt. One that stands on its own queues at once; one that repeats an
-// earlier prompt, shares most others' opening or ending or refers back is reworded first, without
-// holding up those after it.
+// earlier prompt or refers back is reworded first, without holding up those after it.
 func (b *batch) add(prompt string) {
 	b.mu.Lock()
 	i := len(b.given)
@@ -238,9 +238,7 @@ func (b *batch) add(prompt string) {
 	switch {
 	case i >= maxPrompts:
 		b.rejected[i] = fmt.Sprintf("one call queues at most %d prompts; queue the rest in further calls", maxPrompts)
-	case slices.ContainsFunc(b.cut, func(other string) bool {
-		return verbatim(prompt, other) || b.c.Variety != "low" && assistant.Overlap(prompt, other, nil) >= samePrompt
-	}):
+	case len(repeats(b.c.Variety, b.cut, []string{prompt}, allAsked(b.c, b.said))) > 0:
 		b.rejected[i] = "already queued by the call that was cut short"
 	}
 	_, rejected := b.rejected[i]
@@ -249,7 +247,7 @@ func (b *batch) add(prompt string) {
 	if rejected {
 		return
 	}
-	check := promptCheck{before: b.before, request: b.batchCall.request, repeat: b.repeat, from: i}
+	check := promptCheck{before: b.before, said: b.said, repeat: b.repeat, from: i}
 	if !check.flawed(b.c, string(so)) {
 		b.ready <- i
 		return
