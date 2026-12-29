@@ -67,12 +67,9 @@ export function useChatFamily() {
       ? "Cloud"
       : (models.data?.find((x) => x.id === (m.preset?.model ?? m.id))?.familyName ?? "Other");
 }
-/** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */
+/** The text model writers and new chats use when nobody chose one: the uncensored text default while it can answer, else the standard one, else assistant.model, else a loaded one. */
 export const useTextModel = () =>
   useQuery(() => ({ ...assistantQueries.models(), select: (r) => r.default }));
-/** The text model writers use in its place while the account has Uncensored Writing on; empty when none fits. */
-export const useUncensoredTextModel = () =>
-  useQuery(() => ({ ...assistantQueries.models(), select: (r) => r.uncensored }));
 /** That model with no text model chosen at all, which Administration › Generation names beside Automatic. */
 export const useAutomaticTextModel = () =>
   useQuery(() => ({ ...assistantQueries.models(), select: (r) => r.automatic }));

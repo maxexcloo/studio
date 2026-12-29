@@ -569,9 +569,6 @@ func (s *Service) named(ctx context.Context, a store.Account, model string) cont
 	if model = s.modelID(ctx, a, model); model == "" || radiance.CloudModel(model) {
 		return ctx
 	}
-	if prefs, err := s.Store.Preferences(ctx, a.ID); err == nil && prefs.UncensoredWriting != nil && *prefs.UncensoredWriting && s.LocalUncensored(ctx, model) {
-		return ctx
-	}
 	return Kept(ctx)
 }
 
@@ -711,7 +708,7 @@ func (s *Service) replyOf(ctx context.Context, m radiance.Model, messages []radi
 // still writes, unfitted.
 func (s *Service) card(ctx context.Context, a store.Account, id string) radiance.Model {
 	if store.IsPreset(id) {
-		// Uncensored writing takes the model of the preset it prefers, which may be its fallback.
+		// The uncensored text model may be a preset, whose fallback writes while its own model can't.
 		if own := s.UncensoredWriter(ctx, a); own.Named() == id {
 			return own
 		}

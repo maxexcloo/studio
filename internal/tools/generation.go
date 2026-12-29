@@ -1576,7 +1576,7 @@ func (s services) served(ctx context.Context, a store.Account, entries []modelEn
 	if len(unknown) == 0 {
 		return nil
 	}
-	all, err := s.catalogue(ctx, a, "")
+	all, err := s.entries(ctx, a, "")
 	if err != nil {
 		return err
 	}
@@ -1625,7 +1625,25 @@ func resembling(want string, candidates []string) []string {
 	return near[:min(len(near), 5)]
 }
 
+// catalogue lists the account's Radiance models of a kind, or every kind when empty, with what each
+// is the default for.
 func (s services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
+	out, err := s.entries(ctx, a, kind)
+	if err != nil {
+		return nil, err
+	}
+	chosen, err := s.defaults(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	for i, m := range out {
+		out[i].DefaultFor = chosen.roles(m.Capabilities.Kind, m.ID)
+	}
+	return out, nil
+}
+
+// entries is catalogue without the defaults, which are chosen among them.
+func (s services) entries(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return nil, err
@@ -1635,10 +1653,6 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 		return nil, err
 	}
 	names, err := library.ModelNames(ctx, s.Store)
-	if err != nil {
-		return nil, err
-	}
-	chosen, err := s.defaults(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -1654,7 +1668,6 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 		}
 		entry := modelEntry{ID: m.ID, Capabilities: card, Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State,
 			name: library.ModelName(m, names[m.ID])}
-		entry.DefaultFor = chosen.roles(card.Kind, m.ID)
 		if card.Generates() {
 			entry.Tier, entry.rank = card.Speed, card.Tier(0)
 		}
@@ -1665,10 +1678,13 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	return out, nil
 }
 
-// defaultModels is Settings › Models as an account has it, with the Edit menu's own choice.
+// defaultModels is Settings › Models as an account has it, each uncensored model that runs in its
+// standard one's place, with the Edit menu's own choice. edits is the same for edits, where an image
+// model stands only if it edits.
 type defaultModels struct {
 	store.WorkDefaults
-	edit string
+	edits store.WorkDefaults
+	edit  string
 }
 
 // of is the model chosen for a kind: image, edit (the Edit menu's own choice, else the image
@@ -1678,7 +1694,7 @@ func (d defaultModels) of(kind string) string {
 	case "image":
 		return d.ImageModel
 	case "edit":
-		return cmp.Or(d.edit, d.ImageModel)
+		return cmp.Or(d.edit, d.edits.ImageModel)
 	case "video":
 		return d.VideoModel
 	case "chat":
@@ -1690,7 +1706,7 @@ func (d defaultModels) of(kind string) string {
 // ofSpeed is the model chosen for a class of a kind, an edit's the image one.
 func (d defaultModels) ofSpeed(kind, speed string) string {
 	if kind == "edit" {
-		kind = "image"
+		return d.edits.OfSpeed("image", speed)
 	}
 	return d.OfSpeed(kind, speed)
 }
@@ -1720,18 +1736,77 @@ func (s services) defaults(ctx context.Context, a store.Account) (defaultModels,
 	if err != nil {
 		return defaultModels{}, err
 	}
-	out := defaultModels{WorkDefaults: work.For(prefs)}
+	work = a.ShownWork(work.For(prefs))
+	// Read once, and only where an uncensored model is Radiance's.
+	entries := sync.OnceValue(func() []modelEntry {
+		entries, err := s.entries(ctx, a, "")
+		if err != nil {
+			slog.Warn("Studio could not check the uncensored default models", "error", err)
+		}
+		return entries
+	})
+	out := defaultModels{WorkDefaults: work.Prefer(func(kind, model string) bool { return s.runs(ctx, a, entries, kind, model) })}
+	out.edits = work.Prefer(func(kind, model string) bool {
+		if kind == "image" {
+			kind = "edit"
+		}
+		return s.runs(ctx, a, entries, kind, model)
+	})
 	if prefs.EditModel != nil {
 		out.edit = *prefs.EditModel
 	}
 	return out, nil
 }
 
+// runs reports whether an uncensored default of a kind (image, edit, video or chat) can run for the
+// account now, else its standard one does. A class always can, as its own models are checked apart.
+func (s services) runs(ctx context.Context, a store.Account, entries func() []modelEntry, kind, model string) bool {
+	output := kind
+	if kind == "edit" {
+		output = "image"
+	}
+	switch {
+	case store.IsSpeed(model) && kind != "chat":
+		return true
+	case kind == "chat" && store.IsPreset(model):
+		p, err := s.Store.Preset(ctx, a, model)
+		return err == nil && slices.ContainsFunc([]string{p.Model, p.FallbackModel}, func(model string) bool {
+			return model != "" && s.runs(ctx, a, entries, kind, model)
+		})
+	case kind == "chat" && radiance.CloudModel(model):
+		return s.cloudAllowed(ctx, a, kind, model) && s.Assistant.Answers(ctx, model)
+	case radiance.CloudModel(model) || s.Queue.ProviderOf(output, model) == store.ProviderCloud:
+		if !s.cloudAllowed(ctx, a, output, model) {
+			return false
+		}
+		if card, _ := s.Cloud.Generation(model); kind == "edit" && !card.Edit {
+			return false
+		}
+		if s.Cloud.GenerationModels == nil {
+			return true
+		}
+		// A gateway that can't list its models now may still run them.
+		listed, err := s.Cloud.GenerationModels(ctx)
+		return err != nil || slices.Contains(listed, model)
+	}
+	return slices.ContainsFunc(entries(), func(m modelEntry) bool {
+		switch {
+		case m.ID != model:
+			return false
+		case kind == "chat":
+			// One that failed to load would fail again.
+			return m.Chat && m.state != "failed"
+		}
+		return (m.Capabilities.Kind == output || m.Capabilities.Kind == "unknown") && (kind != "edit" || m.Edits)
+	})
+}
+
 // pickModel chooses the account's model of a kind: image, edit (an image model that takes
 // references), video or chat. A tier asks for its class (queue.SpeedOf): the model Settings ›
 // Models chooses for it, else Studio's pick among the class's (pickSpeed). Without one it takes the
 // kind's default from Settings › Models, an edit falling back to the image default; one that names
-// a class is that class's. With neither, it is the fastest sensible one: fast, turbo, standard,
+// a class is that class's. Each goes to its uncensored model first where the account may use one and
+// it can run (defaults). With neither, it is the fastest sensible one: fast, turbo, standard,
 // then quality.
 // A model a job recently finished on comes before one none has (a new model may not work yet), and
 // a loaded one before the rest.

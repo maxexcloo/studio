@@ -15,9 +15,8 @@ import { libraryQueries } from "../data/cache/library";
 import { composerKeys, composerQueries, type PromptField, type PromptKind } from "../data/core";
 import { undoable } from "../lib/undo";
 import { toast } from "../ui/toast";
-import { useTextModel, useUncensoredTextModel } from "./assistant";
+import { useTextModel } from "./assistant";
 import { optimistic, queryClient, reportError } from "./client";
-import { usePreferences } from "./settings";
 import { sendUpload } from "./uploads";
 
 type Job = StudioRequest<"POST /api/jobs/check">;
@@ -118,15 +117,10 @@ export const useChoices = (
       ),
     staleTime: 10 * 60 * 1000,
   }));
-/** The chat model the assistant writes with: an uncensored one with Uncensored Writing on, else Studio's text model default. */
+/** The chat model the assistant writes with, the default text model; empty until it is known. */
 export const useAssistantModel = () => {
   const text = useTextModel();
-  const uncensored = useUncensoredTextModel();
-  const preferences = usePreferences();
-  return () => {
-    if (!text.isSuccess || preferences.isPending) return "";
-    return (preferences.data?.uncensoredWriting && uncensored.data) || (text.data ?? "");
-  };
+  return () => (text.isSuccess ? (text.data ?? "") : "");
 };
 export const askIdeas = (body: {
   model: string;

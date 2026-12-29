@@ -52,6 +52,12 @@ export function applyComposerEvent(client: QueryClient, event: StudioEvent) {
     case "settings.work":
       client.setQueryData(composerKeys.work, event.payload.work);
       break;
+    // Whether Studio's uncensored models are among them follows the account's access.
+    case "account.changed":
+    case "group.changed":
+    case "group.default":
+      invalidate(client, { queryKey: composerKeys.work });
+      break;
     // A model starting to load changes its state in the model list.
     case "model.loading":
       invalidate(client, { queryKey: keys.models });

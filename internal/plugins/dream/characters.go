@@ -233,10 +233,15 @@ func (s *service) characterMaker(ctx context.Context, a store.Account, v snapsho
 	if takers := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return !m.cards[id].Edit && m.cards[id].References == 0 }); len(takers) > 0 {
 		models = takers
 	}
-	usual := v.state.work.ImageModel
+	prefs, err := s.Store.Preferences(ctx, a.ID)
+	if err != nil {
+		return m, err
+	}
+	work := a.ShownWork(v.state.work.For(prefs)).Prefer(func(_, model string) bool { return store.IsSpeed(model) || slices.Contains(models, model) })
+	usual := work.ImageModel
 	if store.IsSpeed(usual) {
 		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return m.cards[id].Speed != usual })
-		if usual = v.state.work.OfSpeed("image", usual); !slices.Contains(models, usual) && len(class) > 0 {
+		if usual = work.OfSpeed("image", usual); !slices.Contains(models, usual) && len(class) > 0 {
 			usual, models = "", class
 		}
 	}

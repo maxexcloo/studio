@@ -57,9 +57,6 @@ type Preferences struct {
 	UpscaleEngine   *string   `json:"upscaleEngine,omitempty" tool:"Upscale menu's engine."`
 	UpscaleSize     *string   `json:"upscaleSize,omitempty" tool:"Upscale menu's size: 2x or a long side."`
 	UpscaleStrength *float64  `json:"upscaleStrength,omitempty" tool:"Upscale menu's strength, 0 to 1, on an upscaler that takes one: lower blends the original back in, softening detail; unset is 1."`
-	// UncensoredWriting has Studio's own writing try an uncensored text model first while the
-	// account has Uncensored Models; unset means off.
-	UncensoredWriting *bool `json:"uncensoredWriting,omitempty" tool:"Studio's own writing tries an uncensored text model first, where the account may use one."`
 	// PromptHistory records submitted prompts for Recent; unset means off.
 	PromptHistory *bool `json:"promptHistory,omitempty" tool:"Keep submitted prompts in Recent."`
 	// SeenAudio, SeenImages and SeenVideos are when each gallery's newest items were last in view,
@@ -381,6 +378,8 @@ func choice[T interface {
 	return value == nil || slices.Contains((*value).Choices(), *value)
 }
 
+// Preferences are the account's own settings, without the uncensored presets and models it has set
+// but may no longer use.
 func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, error) {
 	var raw string
 	var out Preferences
@@ -391,7 +390,7 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &out)
 	}
-	if err != nil || out.ChatPresets == nil || !slices.ContainsFunc(*out.ChatPresets, uncensored) {
+	if err != nil || !slices.ContainsFunc(deref(out.ChatPresets), uncensored) && !out.namesUncensored() {
 		return out, err
 	}
 	a, err := s.EnabledAccount(ctx, account)
@@ -399,7 +398,12 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return out, err
 	}
-	out.ChatPresets = new(a.Shown(*out.ChatPresets))
+	if out.ChatPresets != nil {
+		out.ChatPresets = new(a.Shown(*out.ChatPresets))
+	}
+	if !a.Access.Features["uncensoredModels"] {
+		out.WorkOverrides = out.withoutUncensored()
+	}
 	return out, nil
 }
 
@@ -448,19 +452,44 @@ func (p ChatPreset) Named(other ChatPreset) bool {
 	return strings.EqualFold(p.Name, other.Name)
 }
 
-// AccountWork reads another account's Settings › Models overrides for an administrator.
-func (s *Store) AccountWork(ctx context.Context, admin, account int64) (WorkOverrides, error) {
+// AccountWork reads another account's Settings › Models overrides for an administrator, without the
+// uncensored models unless both may use them.
+func (s *Store) AccountWork(ctx context.Context, admin, account int64) (AccountWork, error) {
 	if err := s.adminOf(ctx, admin, account); err != nil {
-		return WorkOverrides{}, err
+		return AccountWork{}, err
 	}
 	prefs, err := s.Preferences(ctx, account)
-	return prefs.WorkOverrides, err
+	if err != nil {
+		return AccountWork{}, err
+	}
+	out := AccountWork{WorkOverrides: prefs.WorkOverrides, Uncensored: true}
+	for _, id := range []int64{admin, account} {
+		a, err := s.EnabledAccount(ctx, id)
+		// An account turned off keeps its settings but has no access.
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return AccountWork{}, err
+		}
+		out.Uncensored = out.Uncensored && a.Access.Features["uncensoredModels"]
+	}
+	if !out.Uncensored {
+		out.WorkOverrides = out.withoutUncensored()
+	}
+	return out, nil
 }
 
 // PatchAccountWork changes only another account's Settings › Models overrides, for an administrator.
 func (s *Store) PatchAccountWork(ctx context.Context, admin, account int64, patch WorkOverrides) (Preferences, error) {
 	if err := s.adminOf(ctx, admin, account); err != nil {
 		return Preferences{}, err
+	}
+	if patch.namesUncensored() {
+		a, err := s.EnabledAccount(ctx, admin)
+		if err != nil {
+			return Preferences{}, err
+		}
+		if !a.Access.Features["uncensoredModels"] {
+			return Preferences{}, FeatureError("uncensoredModels")
+		}
 	}
 	return s.PatchPreferences(ctx, account, Preferences{WorkOverrides: patch})
 }
@@ -484,6 +513,15 @@ func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Prefe
 		patch.Appearance = nil
 	}
 	err := s.Write(ctx, func(tx *sql.Tx) error {
+		if patch.namesUncensored() {
+			a, err := fetchAccount(ctx, tx, account)
+			if err != nil {
+				return err
+			}
+			if !a.Access.Features["uncensoredModels"] {
+				return FeatureError("uncensoredModels")
+			}
+		}
 		if patch.ChatPresets != nil {
 			kept, err := keepHidden(ctx, tx, account, *patch.ChatPresets)
 			if err != nil {

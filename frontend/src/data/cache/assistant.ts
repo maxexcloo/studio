@@ -94,14 +94,14 @@ export const assistantQueries = {
     }),
 };
 
-/** Reads again the models, which depend on whether the account may use uncensored ones. */
-const accessChanged = (_payload: unknown, client: QueryClient) =>
+/** Reads again the models, which depend on whether the account may use uncensored ones, and which name the default. */
+const modelsChanged = (_payload: unknown, client: QueryClient) =>
   invalidate(client, { queryKey: assistantKeys.models });
 
 const handlers: {
   [K in StudioEventName]?: (payload: StudioEventMap[K], client: QueryClient) => void;
 } = {
-  "account.changed": accessChanged,
+  "account.changed": modelsChanged,
   // Next steps written in the background fill the viewer's menus, or say why they can't.
   "assistant.next-steps": (written, client) =>
     client.setQueryData<NextSteps>(
@@ -121,8 +121,9 @@ const handlers: {
       assistantKeys.trailStep(written.trail, written.key),
       written,
     ),
-  "group.changed": accessChanged,
-  "group.default": accessChanged,
+  "group.changed": modelsChanged,
+  "group.default": modelsChanged,
+  "settings.work": modelsChanged,
 };
 
 export function applyAssistantEvent(client: QueryClient, event: StudioEvent) {

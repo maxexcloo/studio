@@ -1,6 +1,6 @@
 import { expect, open, test } from "./fixtures";
 
-test("Uncensored Writing has Studio's own writing use the uncensored model, only with access @shared", async ({
+test("The uncensored defaults have a box of their own, only with access @shared", async ({
   page,
 }) => {
   let uncensoredModels = true;
@@ -20,41 +20,41 @@ test("Uncensored Writing has Studio's own writing use the uncensored model, only
       saved = { ...saved, ...route.request().postDataJSON() };
     return route.fulfill({ json: saved });
   });
-  await page.route("**/api/assistant/models", async (route) => {
-    const models = await (await route.fetch()).json();
-    await route.fulfill({
-      json: { ...models, uncensored: uncensoredModels ? "cloud/open-writer" : "" },
-    });
-  });
-  await page.route("**/api/assistant", (route) =>
-    route.fulfill({ json: { text: "a tall gum tree" } }),
-  );
-  const writer = async () => {
+  const model = async () => {
     await open(page, "/create");
     await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("a gum tree");
-    const sent = page.waitForRequest(
-      (r) => r.url().endsWith("/api/assistant") && r.method() === "POST",
-    );
+    const sent = page.waitForRequest((r) => r.url().endsWith("/api/jobs") && r.method() === "POST");
     await page.getByRole("button", { name: "Generate Image", exact: true }).click();
     return (await sent).postDataJSON().model;
   };
-  const row = page.getByRole("switch", { name: "Uncensored Writing", exact: true });
+  await page.route("**/api/jobs", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
+  const box = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Uncensored", exact: true }),
+  });
+  const row = (label: string) =>
+    box
+      .getByText(label, { exact: true })
+      .locator("xpath=ancestor::div[contains(@class,'@container')][1]");
 
-  saved = { enhance: "improve:enhance" };
-  expect(await writer()).toBe("fixture-chat");
-  await open(page, "/settings/account");
-  await expect(row).not.toBeChecked();
-  await page.getByText("Uncensored Writing", { exact: true }).click();
-  await expect(row).toBeChecked();
-  await expect.poll(() => saved.uncensoredWriting).toBe(true);
-  expect(await writer()).toBe("cloud/open-writer");
+  saved = { enhance: "off", imageModel: "fixture-image" };
+  expect(await model()).toBe("fixture-image");
+  await open(page, "/settings/models");
+  // Unset, a row names the standard model it gives way to.
+  await expect(row("Image Model")).toContainText("Automatic · Fixture Image");
+  await expect(row("Text Model")).toBeVisible();
+  await expect(row("Video Model: Quality")).toBeVisible();
+  await row("Image Model").getByRole("button").click();
+  await page.getByRole("button", { name: /^Fixture Cold/ }).click();
+  await expect.poll(() => saved.imageModelUncensored).toBe("fixture-cold");
+  expect(saved.imageModel).toBe("fixture-image");
+  expect(await model()).toBe("fixture-cold");
 
   uncensoredModels = false;
-  await open(page, "/settings/account");
-  await expect(page.getByText("Recent Prompts", { exact: true })).toBeVisible();
-  await expect(page.getByRole("switch", { name: "Uncensored", exact: true })).toHaveCount(0);
-  await expect(row).toHaveCount(0);
-  expect(await writer()).toBe("fixture-chat");
+  await open(page, "/settings/models");
+  await expect(page.getByText("Text Model", { exact: true })).toHaveCount(1);
+  await expect(box).toHaveCount(0);
 
   // Turned off by the person rather than their group, it can be turned on again.
   off = ["uncensoredModels"];

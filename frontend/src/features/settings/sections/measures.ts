@@ -83,7 +83,7 @@ const REASONS: Record<StoreModelReason, string> = {
   named: "Named",
   open: "Already Open",
   refused: "After a Refusal",
-  uncensored: "Uncensored Writing",
+  uncensored: "Uncensored Default",
   vision: "Reads Images",
 };
 

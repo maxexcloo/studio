@@ -451,7 +451,7 @@ func (s *Service) write(ctx context.Context, account int64, prompt string) (d st
 	return d, err == nil, err
 }
 
-// prefer has ctx try the account's uncensored text model first, where it asked for that.
+// prefer has ctx try the account's uncensored text model first, where one is chosen.
 func (s *Service) prefer(ctx context.Context, account int64) context.Context {
 	a, err := s.db.EnabledAccount(ctx, account)
 	if err != nil {

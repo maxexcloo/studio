@@ -14,7 +14,7 @@ import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { EveryonesPresets } from "./chat-presets";
-import { DefaultRows } from "./default-rows";
+import { DefaultRows, UncensoredGroup } from "./default-rows";
 import { DreamEstimate } from "./dream-estimate";
 import { Placed } from "./plugins";
 
@@ -34,59 +34,72 @@ const DRAFT_UPGRADES: Array<{ value: StoreDraftMode; label: string; description:
 
 /** Models: what this account's new work starts with, over Studio's in Administration › Generation. */
 export default function Models() {
+  const me = useMe();
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
   const draftMin = () => preferences.data?.draftBulkMin ?? 0;
   const draftUpgrade = (): StoreDraftMode => preferences.data?.draftBulkImages ?? "off";
   return (
-    <Group>
-      <DefaultRows
-        account
-        own
-        value={preferences.data ?? {}}
-        onChange={(patch) => savePreferences.mutate(patch)}
-        afterImages={
-          <>
-            <Row
-              label="Images Bulk Draft"
-              hint="Runs batches this big at ~1K."
-              stack
-              onDefault={
-                draftMin() > 0 ? () => savePreferences.mutate({ draftBulkMin: 0 }) : undefined
-              }
-            >
-              <Select
-                hideLabel
-                label="Images Bulk Draft"
-                value={String(draftMin())}
-                options={DRAFT_MINS}
-                onChange={(v) => savePreferences.mutate({ draftBulkMin: Number(v) })}
-              />
-            </Row>
-            <Show when={draftMin() > 0}>
+    <>
+      <Group>
+        <DefaultRows
+          account
+          own
+          value={preferences.data ?? {}}
+          onChange={(patch) => savePreferences.mutate(patch)}
+          afterImages={
+            <>
               <Row
-                label="Images Bulk Draft Upgrade"
-                hint="How a liked bulk draft is upgraded to higher resolution."
+                label="Images Bulk Draft"
+                hint="Runs batches this big at ~1K."
                 stack
                 onDefault={
-                  draftUpgrade() !== "off"
-                    ? () => savePreferences.mutate({ draftBulkImages: "off" })
-                    : undefined
+                  draftMin() > 0 ? () => savePreferences.mutate({ draftBulkMin: 0 }) : undefined
                 }
               >
                 <Select
                   hideLabel
-                  label="Images Bulk Draft Upgrade"
-                  value={draftUpgrade()}
-                  options={DRAFT_UPGRADES}
-                  onChange={(v) => savePreferences.mutate({ draftBulkImages: v as StoreDraftMode })}
+                  label="Images Bulk Draft"
+                  value={String(draftMin())}
+                  options={DRAFT_MINS}
+                  onChange={(v) => savePreferences.mutate({ draftBulkMin: Number(v) })}
                 />
               </Row>
-            </Show>
-          </>
-        }
-      />
-    </Group>
+              <Show when={draftMin() > 0}>
+                <Row
+                  label="Images Bulk Draft Upgrade"
+                  hint="How a liked bulk draft is upgraded to higher resolution."
+                  stack
+                  onDefault={
+                    draftUpgrade() !== "off"
+                      ? () => savePreferences.mutate({ draftBulkImages: "off" })
+                      : undefined
+                  }
+                >
+                  <Select
+                    hideLabel
+                    label="Images Bulk Draft Upgrade"
+                    value={draftUpgrade()}
+                    options={DRAFT_UPGRADES}
+                    onChange={(v) =>
+                      savePreferences.mutate({ draftBulkImages: v as StoreDraftMode })
+                    }
+                  />
+                </Row>
+              </Show>
+            </>
+          }
+        />
+      </Group>
+      <Show when={me.data?.access.features?.uncensoredModels}>
+        <UncensoredGroup
+          account
+          own
+          value={preferences.data ?? {}}
+          onChange={(patch) => savePreferences.mutate(patch)}
+        />
+      </Show>
+    </>
   );
 }
 
@@ -121,6 +134,7 @@ export function StudioDream() {
 
 /** Administration › Generation: what everyone's new work starts with until they choose their own, then how Studio runs, retries and pauses it. */
 export function Generation() {
+  const me = useMe();
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
   const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });
@@ -138,6 +152,11 @@ export function Generation() {
             )}
           </Show>
         ),
+        ...(me.data?.access.features?.uncensoredModels && {
+          Uncensored: () => (
+            <Show when={work.data}>{(w) => <UncensoredGroup value={w()} onChange={set} />}</Show>
+          ),
+        }),
       }}
     />
   );

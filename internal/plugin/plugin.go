@@ -109,7 +109,7 @@ type Services struct {
 }
 
 // UncensoredWriter is the uncensored text model Studio's own writing tries first for the account;
-// empty when it didn't ask for one, may not use one or none is ready.
+// empty when none is chosen, it may not use one or it isn't ready (radiance.Assistant.Prefers).
 func (s Services) UncensoredWriter(ctx context.Context, a store.Account) radiance.Model {
 	return s.Assistant.Prefers(ctx, s.Radiance, s.Store, a)
 }

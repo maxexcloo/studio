@@ -1,15 +1,19 @@
 // What new work starts with: Settings › Models, the account's over Studio's, and the models its
-// Fast and Quality come to, as the server resolves them (tools.pickClass).
+// Fast and Quality come to, as the server resolves them (tools.defaults, tools.pickClass). An
+// uncensored model goes before the standard one of its setting while it is listed; the server sends
+// none to an account that may not use them.
 import { createMemo } from "solid-js";
 
-import type { StoreWorkOverrides } from "../api/types.gen";
+import type { StoreAccountWork } from "../api/types.gen";
 import { SPEEDS } from "../ui/menu-items";
 import { ready } from "./client";
 import { type MediaModel, useMediaModels, useModelSpeeds } from "./models";
 import { usePreferences, useStudioDefaults } from "./settings";
 
-const OVERRIDES = [
-  "imageCount",
+/** An account's own defaults, or Studio's in their place. */
+export type WorkOverrides = Omit<StoreAccountWork, "uncensored">;
+/** The default models that also have an uncensored one. */
+export const MODEL_KEYS = [
   "imageModel",
   "imageModelFast",
   "imageModelQuality",
@@ -17,6 +21,14 @@ const OVERRIDES = [
   "videoModel",
   "videoModelFast",
   "videoModelQuality",
+] as const;
+export type WorkModelKey = (typeof MODEL_KEYS)[number];
+/** The setting for the uncensored model that goes before a default. */
+export const uncensoredKey = <K extends WorkModelKey>(key: K) => `${key}Uncensored` as const;
+const OVERRIDES = [
+  "imageCount",
+  ...MODEL_KEYS,
+  ...MODEL_KEYS.map(uncensoredKey),
   "videoSeconds",
 ] as const;
 
@@ -32,17 +44,28 @@ export const classKey = (kind: ClassKind, speed: string) =>
     | "videoModelFast"
     | "videoModelQuality";
 
-/** The model a class comes to: the one `work` chooses for it while it is listed, else Studio's pick. */
+/** The model a class comes to: the uncensored one `work` chooses for it, then the standard one, while each is listed, else Studio's pick. */
 export function classModel(
   list: MediaModel[],
   kind: ClassKind,
   speed: string,
-  work: StoreWorkOverrides,
+  work: WorkOverrides,
   speeds: Record<string, Record<string, string> | null> = {},
 ) {
   const able = kind === "edit" ? list.filter((m) => m.caps.edit) : list;
   const find = (id?: string) => able.find((m) => m.id === id);
-  return find(work[classKey(kind, speed)]) ?? find(speeds[kind]?.[speed]);
+  const key = classKey(kind, speed);
+  return find(work[uncensoredKey(key)]) ?? find(work[key]) ?? find(speeds[kind]?.[speed]);
+}
+
+/** What new work of a kind starts on: its uncensored choice while that can run, else the standard one. A class can. */
+export function defaultChoice(
+  work: WorkOverrides,
+  kind: "image" | "video",
+  listed: (id: string) => boolean,
+) {
+  const own = work[`${kind}ModelUncensored`];
+  return own && (isClass(own) || listed(own)) ? own : work[`${kind}Model`];
 }
 
 /** The defaults as saved, a class still named as one; nothing until both have loaded. */
@@ -69,7 +92,7 @@ export function useModelClasses() {
   const saved = useSavedDefaults(),
     models = useMediaModels(),
     speeds = useModelSpeeds();
-  const pick = (kind: ClassKind, speed: string, work?: StoreWorkOverrides) =>
+  const pick = (kind: ClassKind, speed: string, work?: WorkOverrides) =>
     classModel(
       models.loaded(kind === "video" ? "video" : "image"),
       kind,
@@ -81,7 +104,7 @@ export function useModelClasses() {
     isClass(id) ? pick(kind, id!)?.id : id || undefined;
   return {
     /** A row for each class that has a model, whose ID is the class. */
-    rows: (kind: ClassKind, work?: StoreWorkOverrides): MediaModel[] =>
+    rows: (kind: ClassKind, work?: WorkOverrides): MediaModel[] =>
       Object.entries(SPEEDS).flatMap(([speed, name]) => {
         const m = pick(kind, speed, work);
         return m ? [{ ...m, id: speed, name: `${name} · ${m.name}`, comesTo: m.id }] : [];
@@ -96,19 +119,27 @@ export function useModelClasses() {
   };
 }
 
-/** The defaults new work starts with: the account's own choices over Studio's, a class as its model. Images start on Fast until one is chosen. */
+/** The defaults new work starts with: the account's own choices over Studio's, uncensored ones first, a class as its model. Images start on Fast until one is chosen. */
 export function useWorkDefaults() {
   const saved = useSavedDefaults(),
+    models = useMediaModels(),
     classes = useModelClasses();
   const data = createMemo(() => {
-    const merged = saved.merge(),
-      imageChoice = merged.imageModel || "fast";
+    const merged = saved.merge();
+    // Until the models load, a choice is taken to be among them.
+    const choice = (kind: "image" | "video") =>
+      defaultChoice(
+        merged,
+        kind,
+        (id) => !models.settled() || models.loaded(kind).some((m) => m.id === id),
+      );
+    const imageChoice = choice("image") || "fast";
     return {
       ...merged,
       /** The image default as chosen, a class still named as one. */
       imageChoice,
       imageModel: classes.start("image", imageChoice),
-      videoModel: classes.resolve("video", merged.videoModel),
+      videoModel: classes.resolve("video", choice("video")),
     };
   });
   return {

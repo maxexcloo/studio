@@ -80,9 +80,11 @@ test("Settings lets Image Model be Fast, naming the model it comes to @shared", 
     await route.fulfill({ status: 204 });
   });
   await open(page, "/settings/models");
+  // The standard rows, as the Uncensored box below has the same.
   const row = (label: string) =>
     page
       .getByText(label, { exact: true })
+      .first()
       .locator("xpath=ancestor::div[contains(@class,'@container')][1]");
   await expect(row("Image Model: Fast")).toContainText("Automatic · Fixture Cold");
   await expect(row("Image Model: Quality")).toContainText("Automatic · Fixture Image");

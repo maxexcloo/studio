@@ -115,27 +115,21 @@ func ChatModel(models []radiance.Model, id string) (radiance.Model, error) {
 	return radiance.Model{}, ErrModel
 }
 
-// Writer is the chat model, or the preset by its ID, a tool writes with: the one named, else the account's uncensored one
-// (UncensoredWriter), else the default text model.
+// Writer is the chat model, or the preset by its ID, a tool writes with: the one named, else the
+// default text model.
 func (s *Service) Writer(ctx context.Context, a store.Account, model string) (string, error) {
-	if model != "" {
-		return model, nil
-	}
-	usual, err := s.TextModel(ctx, a, "")
-	if own := s.UncensoredWriter(ctx, a); own.ID != "" && !s.LocalUncensored(ctx, s.modelID(ctx, a, usual)) {
-		return own.Named(), nil
-	}
-	return usual, err
+	return s.TextModel(ctx, a, model)
 }
 
-// LocalUncensored reports whether a Radiance model is uncensored, so uncensored writing
+// LocalUncensored reports whether a Radiance model is uncensored, so a chat's own writing
 // keeps it even while it isn't loaded.
 func (s *Service) LocalUncensored(ctx context.Context, model string) bool {
 	marked, err := s.Store.RestrictedModel(ctx, model)
 	return err == nil && marked && !radiance.CloudModel(model)
 }
 
-// TextModel is the chat model named, or the default text model, which may be a preset's ID.
+// TextModel is the chat model named, or the default text model, which may be a preset's ID: the
+// uncensored one first where the account may use it and it can answer, else the standard one.
 func (s *Service) TextModel(ctx context.Context, a store.Account, model string) (string, error) {
 	if model != "" {
 		return model, nil
@@ -215,8 +209,6 @@ type textModels struct {
 	Data []any `json:"data"`
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	Default string `json:"default"`
-	// Uncensored is the one a writer uses in its place with Uncensored Writing on; empty when none fits or Default is one.
-	Uncensored string `json:"uncensored"`
 	// Vision says Inspect Image has a model to read images with.
 	Vision bool `json:"vision"`
 }
@@ -283,13 +275,6 @@ func (s *Service) ServeModels(ctx context.Context, a store.Account, _ plugin.Non
 	ctx = radiance.WithAccount(ctx, a)
 	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
 	out.Default, _ = s.TextModel(ctx, a, "")
-	uncensored, err := s.Assistant.Uncensored(ctx, s.Radiance, s.Store, a)
-	if err != nil {
-		return textModels{}, err
-	}
-	if !s.LocalUncensored(ctx, s.modelID(ctx, a, out.Default)) {
-		out.Uncensored = uncensored.Named()
-	}
 	out.Automatic, _ = tools.UnsetModel(ctx, s.Services, a, "chat")
 	return out, nil
 }

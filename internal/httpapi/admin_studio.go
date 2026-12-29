@@ -27,7 +27,7 @@ func (a API) deleteGallery(ctx context.Context, account store.Account, in plugin
 }
 
 // accountWork is an account's own Settings › Models, which an administrator may set for them.
-func (a API) accountWork(ctx context.Context, account store.Account, in plugin.AccountID) (store.WorkOverrides, error) {
+func (a API) accountWork(ctx context.Context, account store.Account, in plugin.AccountID) (store.AccountWork, error) {
 	work, err := a.DB.AccountWork(ctx, account.ID, in.ID)
 	return work, adminError(err)
 }
@@ -37,28 +37,32 @@ type accountWorkForm struct {
 	store.WorkOverrides
 }
 
-func (a API) setAccountWork(ctx context.Context, account store.Account, in accountWorkForm) (store.WorkOverrides, error) {
+func (a API) setAccountWork(ctx context.Context, account store.Account, in accountWorkForm) (store.AccountWork, error) {
 	prefs, err := a.DB.PatchAccountWork(ctx, account.ID, in.ID, in.WorkOverrides)
 	if errors.Is(err, store.ErrPreferences) {
-		return store.WorkOverrides{}, plugin.ToolError{Message: err.Error()}
+		return store.AccountWork{}, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
-		return store.WorkOverrides{}, adminError(err)
+		return store.AccountWork{}, adminError(err)
 	}
 	store.PreferencesChanged.Publish(a.Events.Publish, in.ID, prefs)
-	return prefs.WorkOverrides, nil
+	return a.accountWork(ctx, account, in.AccountID)
 }
 
-func (a API) workDefaults(ctx context.Context, _ store.Account, _ plugin.None) (store.WorkDefaults, error) {
+func (a API) workDefaults(ctx context.Context, account store.Account, _ plugin.None) (store.WorkDefaults, error) {
 	work, _, err := a.DB.Work(ctx)
-	return work, err
+	return account.ShownWork(work), err
 }
 
 func (a API) saveWorkDefaults(ctx context.Context, account store.Account, in store.WorkDefaults) (store.WorkDefaults, error) {
 	if !in.Valid() || !in.Shared() {
 		return store.WorkDefaults{}, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
 	}
-	if err := a.DB.SaveSetting(ctx, account.ID, "work", in, nil); err != nil {
+	err := a.DB.SaveWork(ctx, account, in, nil)
+	if errors.Is(err, store.ErrStale) {
+		return store.WorkDefaults{}, plugin.ToolError{Message: err.Error()}
+	}
+	if err != nil {
 		return store.WorkDefaults{}, adminError(err)
 	}
 	work, version, err := a.DB.Work(ctx)
@@ -66,12 +70,8 @@ func (a API) saveWorkDefaults(ctx context.Context, account store.Account, in sto
 		return store.WorkDefaults{}, err
 	}
 	// Every account reads Settings › Models.
-	ids, err := a.DB.AccessRecipients(ctx, 0, "*")
-	if err != nil {
+	if err := a.DB.PublishWork(ctx, a.Events.Publish, store.SavedWork{Work: work, Version: version}); err != nil {
 		slog.Error("find access event recipients", "error", err)
 	}
-	for _, id := range ids {
-		store.WorkSaved.Publish(a.Events.Publish, id, store.SavedWork{Work: work, Version: version})
-	}
-	return work, nil
+	return account.ShownWork(work), nil
 }
