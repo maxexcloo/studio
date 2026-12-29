@@ -120,7 +120,7 @@ type Queue struct {
 	view       *fleetView
 	fleetDirty bool
 	lastModel  string
-	// passed are the models in flight whose waiting jobs the last release pass went by.
+	// passed are the models in flight whose waiting jobs, or others' loads, the last release pass went by.
 	passed map[string]bool
 	turn   turn
 	// turns is when a model of each account's last took a turn.

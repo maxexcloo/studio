@@ -302,6 +302,24 @@ func TestScenesAcrossModelsRunOneModelAtATime(t *testing.T) {
 	}
 }
 
+// A run that ends during a pass, after a load was held for it, leaves later models to the next pass.
+func TestALoadHeldForAnEndedRunKeepsItsPlace(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.q.mu.Lock()
+	defer f.q.mu.Unlock()
+	job := func(id int64, model string) store.Job {
+		return store.Job{ID: id, AccountID: f.account.ID, Kind: "image", Model: model, Status: "queued"}
+	}
+	f.q.active[-1] = &run{paced: true, own: true, model: "warm"}
+	if h := f.q.waitsFor(job(1, "cold"), company{}, nil); h == nil || h.model != "warm" {
+		t.Fatalf("the first load waits for %+v, want the run", h)
+	}
+	delete(f.q.active, -1)
+	if h := f.q.waitsFor(job(2, "cool"), company{}, nil); h == nil || !h.soon {
+		t.Fatalf("a later model's hold is %+v, want it left to the next pass", h)
+	}
+}
+
 // An account's loaded model gives way to another account's overdue load, never to its own, and
 // takes up its work again after.
 func TestOnlyAnotherAccountsOverdueLoadInterruptsABatch(t *testing.T) {

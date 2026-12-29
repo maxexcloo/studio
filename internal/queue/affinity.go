@@ -289,6 +289,8 @@ func (q *Queue) waitsForLoad(job store.Job, waiting []store.WaitingModel) *hold 
 	}
 	if known && !warm && other != "" {
 		q.deferred[job.ID] = d
+		// Should that run end during this pass, the next one starts this job rather than a later one.
+		q.passed[other] = true
 		return &hold{model: other}
 	}
 	turns := mine || q.due(job.ID, waiting)
