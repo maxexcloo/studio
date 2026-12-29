@@ -14,8 +14,8 @@ const uncensoredSuffix = "-uncensored"
 
 type preferredKey struct{}
 
-// WithPreferred has the assistant's calls made with ctx try model first, for an account that
-// prefers uncensored writing.
+// WithPreferred has the assistant's calls made with ctx try model first, the account's
+// uncensored one (Prefers).
 func WithPreferred(ctx context.Context, model Model) context.Context {
 	return context.WithValue(ctx, preferredKey{}, model)
 }
@@ -70,98 +70,75 @@ type Catalogue interface {
 	Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]Model, error)
 }
 
-// Uncensored is the uncensored text model ready to write for the account: its text default or
-// assistant.model where that is one, or that model's uncensored version, else the cloud's first, as
-// the owner prefers the cloud for all writing, else one open on Radiance. It is empty without one or
-// without Uncensored Models.
-func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.Store, account store.Account) (Model, error) {
-	if a == nil || !account.Access.Features["uncensoredModels"] {
-		return Model{}, nil
+// Answers reports whether a cloud model can be asked now: the gateway lists it and it isn't out.
+func (a *Assistant) Answers(ctx context.Context, model string) bool {
+	if a == nil {
+		return true
 	}
-	work, _, err := db.Work(ctx)
-	if err != nil {
-		return Model{}, err
-	}
-	prefs, err := db.Preferences(ctx, account.ID)
-	if err != nil {
-		return Model{}, err
-	}
-	restricted, err := db.RestrictedModels(ctx)
-	if err != nil {
-		return Model{}, err
-	}
-	withheld, err := db.Withheld(ctx, "models")
-	if err != nil {
-		return Model{}, err
-	}
-	var ready, open []Model
-	models, err := client.Catalogue(ctx, db, account)
-	if err != nil {
-		slog.Warn("Studio could not list Radiance's uncensored text models", "error", err)
-	}
-	for _, m := range models {
-		if m.Capabilities.Chat && !m.Member && m.State == "resident" && restricted.Has(m.ID) {
-			open = append(open, m)
-		}
-	}
-	if a.CloudChat != nil && a.CloudModels != nil && account.Access.Features["cloudModels"] {
-		models, err := a.CloudModels(ctx)
-		if err != nil {
-			slog.Warn("Studio could not list the cloud's uncensored text models", "error", err)
-		}
-		for _, m := range models {
-			if restricted.Has(m.ID) && !a.resting(m.ID) {
-				ready = append(ready, m)
-			}
-		}
-	}
-	ready = append(ready, open...)
-	named := func(id string) (Model, bool) {
-		i := slices.IndexFunc(ready, func(m Model) bool { return m.ID == id })
-		if i < 0 {
-			return Model{}, false
-		}
-		return ready[i], true
-	}
-	ctx = WithAccount(ctx, account)
-	for _, set := range []string{work.For(prefs).TextModel, a.Model} {
-		id, preset := a.chosen(ctx, set)
-		if m, ok := named(id); ok {
-			m.Preset = preset
-			return m, nil
-		}
-		// A preset that falls back on one writes with it first, set up the same.
-		if preset != nil {
-			if m, ok := named(preset.FallbackModel); ok {
-				m.Preset = preset.Backup()
-				return m, nil
-			}
-		}
-		if m, ok := named(id + uncensoredSuffix); ok && !withheld[m.ID] {
-			return m, nil
-		}
-	}
-	// Studio's own pick never lands on a model no administrator has reviewed.
-	for _, m := range ready {
-		if !withheld[m.ID] {
-			return m, nil
-		}
-	}
-	return Model{}, nil
+	return !a.resting(model) && (a.CloudModels == nil || a.listed(ctx, model).ID != "")
 }
 
-// Prefers is Uncensored for an account that turned on uncensored writing, else empty.
+// listed is the cloud model the gateway lists by an ID, or empty.
+func (a *Assistant) listed(ctx context.Context, model string) Model {
+	models, err := a.CloudModels(ctx)
+	if err != nil {
+		slog.Warn("Studio could not list the cloud's text models", "error", err)
+		return Model{}
+	}
+	if i := slices.IndexFunc(models, func(m Model) bool { return m.ID == model }); i >= 0 {
+		return models[i]
+	}
+	return Model{}
+}
+
+// Prefers is the account's uncensored text model, its own over Studio's, while it is ready to write:
+// a cloud one that isn't out, or one open on Radiance. A preset's fallback stands in for its model,
+// set up the same. It is empty where none is chosen or ready, or without Uncensored Models.
 func (a *Assistant) Prefers(ctx context.Context, client Catalogue, db *store.Store, account store.Account) Model {
 	if a == nil || !account.Access.Features["uncensoredModels"] {
 		return Model{}
 	}
-	prefs, err := db.Preferences(ctx, account.ID)
-	if err != nil || prefs.UncensoredWriting == nil || !*prefs.UncensoredWriting {
+	work, _, err := db.Work(ctx)
+	if err != nil {
+		slog.Warn("Studio could not read its uncensored text model", "error", err)
 		return Model{}
 	}
-	model, err := a.Uncensored(ctx, client, db, account)
+	prefs, err := db.Preferences(ctx, account.ID)
 	if err != nil {
-		slog.Warn("Studio could not choose an uncensored text model", "error", err)
+		slog.Warn("Studio could not read an account's uncensored text model", "error", err)
+		return Model{}
 	}
-	return model
+	id, preset := a.chosen(WithAccount(ctx, account), work.For(prefs).TextModelUncensored)
+	if m := a.ready(ctx, client, db, account, id); m.ID != "" {
+		m.Preset = preset
+		return m
+	}
+	if preset == nil {
+		return Model{}
+	}
+	m := a.ready(ctx, client, db, account, preset.FallbackModel)
+	if m.ID != "" {
+		m.Preset = preset.Backup()
+	}
+	return m
+}
+
+// ready is the text model an ID names where it can write for the account now, or empty.
+func (a *Assistant) ready(ctx context.Context, client Catalogue, db *store.Store, account store.Account, id string) Model {
+	switch {
+	case id == "":
+	case CloudModel(id):
+		if a.CloudChat != nil && a.CloudModels != nil && account.Access.Features["cloudModels"] && !a.resting(id) {
+			return a.listed(ctx, id)
+		}
+	default:
+		models, err := client.Catalogue(ctx, db, account)
+		if err != nil {
+			slog.Warn("Studio could not list Radiance's text models", "error", err)
+		}
+		if i := slices.IndexFunc(models, func(m Model) bool { return m.ID == id && m.Capabilities.Chat && m.State == "resident" }); i >= 0 {
+			return models[i]
+		}
+	}
+	return Model{}
 }

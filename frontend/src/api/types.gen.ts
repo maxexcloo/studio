@@ -470,7 +470,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: StoreWorkOverrides;
+    response: StoreAccountWork;
     transport: "json";
   };
   "GET /api/admin/assistant": {
@@ -1750,7 +1750,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: HttpapiAccountWorkFormInput;
-    response: StoreWorkOverrides;
+    response: StoreAccountWork;
     transport: "json";
   };
   "PATCH /api/library/files/{directory}/{name...}": {
@@ -3517,7 +3517,7 @@ export type AssistantNextStepsWritten = { "context"?: string; "error"?: string; 
 
 export type AssistantRecreation = { "error"?: string; "loras"?: Array<AssistantLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "seconds"?: number; "size"?: string; "writer"?: string; };
 
-export type AssistantTextModels = { "automatic": string; "data": Array<JSONValue> | null; "default": string; "uncensored": string; "vision": boolean; };
+export type AssistantTextModels = { "automatic": string; "data": Array<JSONValue> | null; "default": string; "vision": boolean; };
 
 export type AssistantTrailJobInput = { "kind": string; "model": string; "provider"?: StoreProvider; "request": StoreJobInputInput; };
 
@@ -3851,7 +3851,7 @@ export type HttpapiAccountEditInput = { "disabled"?: boolean | null; "groupId"?:
 
 export type HttpapiAccountFormInput = { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
 
-export type HttpapiAccountWorkFormInput = { "editModel"?: string | null; "imageCount"?: number | null; "imageModel"?: string | null; "imageModelFast"?: string | null; "imageModelQuality"?: string | null; "textModel"?: string | null; "videoModel"?: string | null; "videoModelFast"?: string | null; "videoModelQuality"?: string | null; "videoSeconds"?: number | null; };
+export type HttpapiAccountWorkFormInput = { "editModel"?: string | null; "imageCount"?: number | null; "imageModel"?: string | null; "imageModelFast"?: string | null; "imageModelFastUncensored"?: string | null; "imageModelQuality"?: string | null; "imageModelQualityUncensored"?: string | null; "imageModelUncensored"?: string | null; "textModel"?: string | null; "textModelUncensored"?: string | null; "videoModel"?: string | null; "videoModelFast"?: string | null; "videoModelFastUncensored"?: string | null; "videoModelQuality"?: string | null; "videoModelQualityUncensored"?: string | null; "videoModelUncensored"?: string | null; "videoSeconds"?: number | null; };
 
 export type HttpapiBenchmarkFileInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "modelName": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
 
@@ -4291,6 +4291,8 @@ export type StoreAccountJob = { "account": string; "accountId": number; "action"
 
 export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "modelName"?: string; "streak": number; "upscales": number; "videos": number; };
 
+export type StoreAccountWork = { "editModel"?: string; "imageCount"?: number; "imageModel"?: string; "imageModelFast"?: string; "imageModelFastUncensored"?: string; "imageModelQuality"?: string; "imageModelQualityUncensored"?: string; "imageModelUncensored"?: string; "textModel"?: string; "textModelUncensored"?: string; "uncensored": boolean; "videoModel"?: string; "videoModelFast"?: string; "videoModelFastUncensored"?: string; "videoModelQuality"?: string; "videoModelQualityUncensored"?: string; "videoModelUncensored"?: string; "videoSeconds"?: number; };
+
 export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "password": boolean; "role": string; };
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; };
@@ -4377,9 +4379,9 @@ export type StoreMotion = "fast" | "off" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "chatDraft"?: string; "chatInstructions"?: string; "chatMemory"?: string; "chatModel"?: string; "chatPresets"?: Array<StoreChatPreset> | null; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "compactDays"?: boolean; "draftBulkImages"?: StoreDraftMode; "draftBulkMin"?: number; "editModel"?: string; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean; "imageCount"?: number; "imageModel"?: string; "imageModelFast"?: string; "imageModelQuality"?: string; "modifiers"?: Array<string> | null; "promptHistory"?: boolean; "reviewFirst"?: boolean; "seenAudio"?: number; "seenImages"?: number; "seenVideos"?: number; "textModel"?: string; "tileActions"?: StoreTileShow; "tileBadges"?: StoreTileShow; "tileCaptions"?: StoreTileShow; "tileDifferences"?: StoreTileShow; "uncensoredWriting"?: boolean; "upscaleEngine"?: string; "upscaleSize"?: string; "upscaleStrength"?: number; "videoModel"?: string; "videoModelFast"?: string; "videoModelQuality"?: string; "videoSeconds"?: number; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "chatDraft"?: string; "chatInstructions"?: string; "chatMemory"?: string; "chatModel"?: string; "chatPresets"?: Array<StoreChatPreset> | null; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "compactDays"?: boolean; "draftBulkImages"?: StoreDraftMode; "draftBulkMin"?: number; "editModel"?: string; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean; "imageCount"?: number; "imageModel"?: string; "imageModelFast"?: string; "imageModelFastUncensored"?: string; "imageModelQuality"?: string; "imageModelQualityUncensored"?: string; "imageModelUncensored"?: string; "modifiers"?: Array<string> | null; "promptHistory"?: boolean; "reviewFirst"?: boolean; "seenAudio"?: number; "seenImages"?: number; "seenVideos"?: number; "textModel"?: string; "textModelUncensored"?: string; "tileActions"?: StoreTileShow; "tileBadges"?: StoreTileShow; "tileCaptions"?: StoreTileShow; "tileDifferences"?: StoreTileShow; "upscaleEngine"?: string; "upscaleSize"?: string; "upscaleStrength"?: number; "videoModel"?: string; "videoModelFast"?: string; "videoModelFastUncensored"?: string; "videoModelQuality"?: string; "videoModelQualityUncensored"?: string; "videoModelUncensored"?: string; "videoSeconds"?: number; };
 
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatDraft"?: string | null; "chatInstructions"?: string | null; "chatMemory"?: string | null; "chatModel"?: string | null; "chatPresets"?: Array<StoreChatPresetInput> | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "compactDays"?: boolean | null; "draftBulkImages"?: StoreDraftMode | null; "draftBulkMin"?: number | null; "editModel"?: string | null; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean | null; "imageCount"?: number | null; "imageModel"?: string | null; "imageModelFast"?: string | null; "imageModelQuality"?: string | null; "modifiers"?: Array<string> | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "seenAudio"?: number | null; "seenImages"?: number | null; "seenVideos"?: number | null; "textModel"?: string | null; "tileActions"?: StoreTileShow | null; "tileBadges"?: StoreTileShow | null; "tileCaptions"?: StoreTileShow | null; "tileDifferences"?: StoreTileShow | null; "uncensoredWriting"?: boolean | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "upscaleStrength"?: number | null; "videoModel"?: string | null; "videoModelFast"?: string | null; "videoModelQuality"?: string | null; "videoSeconds"?: number | null; };
+export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatDraft"?: string | null; "chatInstructions"?: string | null; "chatMemory"?: string | null; "chatModel"?: string | null; "chatPresets"?: Array<StoreChatPresetInput> | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "compactDays"?: boolean | null; "draftBulkImages"?: StoreDraftMode | null; "draftBulkMin"?: number | null; "editModel"?: string | null; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean | null; "imageCount"?: number | null; "imageModel"?: string | null; "imageModelFast"?: string | null; "imageModelFastUncensored"?: string | null; "imageModelQuality"?: string | null; "imageModelQualityUncensored"?: string | null; "imageModelUncensored"?: string | null; "modifiers"?: Array<string> | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "seenAudio"?: number | null; "seenImages"?: number | null; "seenVideos"?: number | null; "textModel"?: string | null; "textModelUncensored"?: string | null; "tileActions"?: StoreTileShow | null; "tileBadges"?: StoreTileShow | null; "tileCaptions"?: StoreTileShow | null; "tileDifferences"?: StoreTileShow | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "upscaleStrength"?: number | null; "videoModel"?: string | null; "videoModelFast"?: string | null; "videoModelFastUncensored"?: string | null; "videoModelQuality"?: string | null; "videoModelQualityUncensored"?: string | null; "videoModelUncensored"?: string | null; "videoSeconds"?: number | null; };
 
 export type StorePreset = "bloom" | "darkroom" | "deepsea" | "studio";
 
@@ -4435,11 +4437,9 @@ export type StoreView = { "count": number; "filters": JSONValue; "id": string; "
 
 export type StoreWidth = "fixed" | "full";
 
-export type StoreWorkDefaults = { "imageCount": number; "imageModel": string; "imageModelFast": string; "imageModelQuality": string; "textModel": string; "videoModel": string; "videoModelFast": string; "videoModelQuality": string; "videoSeconds": number; };
+export type StoreWorkDefaults = { "imageCount": number; "imageModel": string; "imageModelFast": string; "imageModelFastUncensored": string; "imageModelQuality": string; "imageModelQualityUncensored": string; "imageModelUncensored": string; "textModel": string; "textModelUncensored": string; "videoModel": string; "videoModelFast": string; "videoModelFastUncensored": string; "videoModelQuality": string; "videoModelQualityUncensored": string; "videoModelUncensored": string; "videoSeconds": number; };
 
-export type StoreWorkDefaultsInput = { "imageCount": number; "imageModel": string; "imageModelFast": string; "imageModelQuality": string; "textModel": string; "videoModel": string; "videoModelFast": string; "videoModelQuality": string; "videoSeconds": number; };
-
-export type StoreWorkOverrides = { "editModel"?: string; "imageCount"?: number; "imageModel"?: string; "imageModelFast"?: string; "imageModelQuality"?: string; "textModel"?: string; "videoModel"?: string; "videoModelFast"?: string; "videoModelQuality"?: string; "videoSeconds"?: number; };
+export type StoreWorkDefaultsInput = { "imageCount": number; "imageModel": string; "imageModelFast": string; "imageModelFastUncensored": string; "imageModelQuality": string; "imageModelQualityUncensored": string; "imageModelUncensored": string; "textModel": string; "textModelUncensored": string; "videoModel": string; "videoModelFast": string; "videoModelFastUncensored": string; "videoModelQuality": string; "videoModelQualityUncensored": string; "videoModelUncensored": string; "videoSeconds": number; };
 
 export type StoryboardApprovalFormInput = { "stills": Array<number> | null; "withdraw"?: boolean; };
 

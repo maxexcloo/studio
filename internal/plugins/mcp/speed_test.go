@@ -73,6 +73,27 @@ func TestImagesStartAsDrafts(t *testing.T) {
 	prefer(`{"imageModel":""}`)
 	picture := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "a pier"}})[0]
 	check(fmt.Sprintf(`,"references":[%d]`, picture), quality, "")
+
+	// An uncensored model goes before the standard one of its slot alone, while it can run, edits
+	// included, and only for an account that may use it.
+	access := func(on bool) {
+		t.Helper()
+		apitest.Request(t, f, "PUT", "/api/me/features", fmt.Sprintf(`{"uncensoredModels":%t}`, on), nil, 200).Body.Close()
+	}
+	prefer(fmt.Sprintf(`{"imageModel":%q,"imageModelUncensored":%q}`, quality, fast))
+	check(``, fast, "")
+	check(`,"tier":"quality"`, quality, "")
+	check(fmt.Sprintf(`,"references":[%d]`, picture), quality, "")
+	access(false)
+	check(``, quality, "")
+	access(true)
+	check(``, fast, "")
+	prefer(`{"imageModelUncensored":"gone"}`)
+	check(``, quality, "")
+	prefer(fmt.Sprintf(`{"imageModel":"","imageModelUncensored":"","imageModelFastUncensored":%q}`, quality))
+	check(``, quality, "")
+	access(false)
+	check(``, fast, "1024x1024")
 }
 
 // The app, the models tool and generate read one class for a model, and pick the same model for a

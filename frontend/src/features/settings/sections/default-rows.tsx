@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show, untrack } from "solid-js";
 
-import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
+import { MAX_IMAGE_COUNT } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
-import { useAutomaticTextModel, useTextModel } from "../../../queries/assistant";
+import { useAutomaticTextModel } from "../../../queries/assistant";
 import { ready } from "../../../queries/client";
 import {
   type MediaModel,
@@ -12,7 +12,14 @@ import {
   useModelSpeeds,
 } from "../../../queries/models";
 import { useStudioDefaults } from "../../../queries/settings";
-import { classKey, useModelClasses } from "../../../queries/work";
+import {
+  classKey,
+  MODEL_KEYS,
+  uncensoredKey,
+  useModelClasses,
+  type WorkModelKey,
+  type WorkOverrides,
+} from "../../../queries/work";
 import { Group } from "../../../ui/group";
 import { SPEEDS } from "../../../ui/menu-items";
 import { Row } from "../../../ui/row";
@@ -20,12 +27,7 @@ import { Select } from "../../../ui/select";
 import { ModelSelect } from "../model-select";
 import { useChatModelLists } from "./config-choices";
 
-type ModelKey =
-  | "editModel"
-  | "imageModel"
-  | "textModel"
-  | "videoModel"
-  | ReturnType<typeof classKey>;
+type ModelKey = "editModel" | WorkModelKey | ReturnType<typeof uncensoredKey<WorkModelKey>>;
 const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 const SECONDS = [0, 5, 8, 10, 15];
 const seconds = (n: number) => `${n} Seconds`;
@@ -34,8 +36,8 @@ const withCurrent = (list: number[], value?: number) =>
   value && !list.includes(value) ? [...list, value].sort((a, b) => a - b) : list;
 
 type ModelProps = {
-  value: StoreWorkOverrides;
-  onChange: (patch: StoreWorkOverrides) => void;
+  value: WorkOverrides;
+  onChange: (patch: WorkOverrides) => void;
   account?: boolean;
   /** The signed-in account's own, whose presets only it can choose. */
   own?: boolean;
@@ -44,6 +46,18 @@ type ModelProps = {
   /** Extra image rows placed right after Image Model so image settings stay grouped A–Z. */
   afterImages?: JSX.Element;
 };
+
+/** What these rows come to: an account's own over Studio's, or Studio's alone; the uncensored ones only with `uncensored`. */
+function useChosen(props: ModelProps, uncensored = false) {
+  const studio = useStudioDefaults();
+  return (): WorkOverrides => {
+    const own = Object.entries(props.value).filter(([, v]) => v);
+    const all = { ...(props.account ? studio.data : {}), ...Object.fromEntries(own) };
+    return uncensored
+      ? all
+      : { ...all, ...Object.fromEntries(MODEL_KEYS.map((key) => [uncensoredKey(key), ""])) };
+  };
+}
 
 /**
  * What new work starts with, A–Z, under the same names for Studio and for one account: the
@@ -56,11 +70,7 @@ export function DefaultRows(props: ModelProps) {
   const media = useMediaModels();
   const studio = useStudioDefaults();
   const classes = useModelClasses();
-  // What these rows' Fast and Quality come to: an account's own over Studio's, or Studio's alone.
-  const chosen = (): StoreWorkOverrides => {
-    const own = Object.entries(props.value).filter(([, v]) => v);
-    return { ...(props.account ? studio.data : {}), ...Object.fromEntries(own) };
-  };
+  const chosen = useChosen(props);
   // 0 is unset, shown with what it comes to: an account's is `Default` where Studio sets a value,
   // and otherwise `Automatic`, as Studio's own and the model rows are.
   const unsetNumber = (
@@ -150,30 +160,81 @@ export function DefaultRows(props: ModelProps) {
   );
 }
 
+/**
+ * The uncensored models that go before the defaults above, A–Z under the same names, for an account
+ * that may use them. Unset, each names what stands in: Studio's uncensored one for an account, else
+ * the standard default.
+ */
+function UncensoredRows(props: ModelProps) {
+  const media = useMediaModels();
+  const classes = useModelClasses();
+  const chosen = useChosen(props, true);
+  return (
+    <>
+      <ModelRow
+        {...props}
+        name="imageModelUncensored"
+        label="Image Model"
+        hint="New images try this before the standard Image Model."
+        models={media.known("image")}
+        classes={classes.rows("image", chosen())}
+        automatic={chosen().imageModel || "fast"}
+      />
+      <ClassRows {...props} kind="image" uncensored />
+      <TextModelRow {...props} uncensored />
+      <ModelRow
+        {...props}
+        name="videoModelUncensored"
+        label="Video Model"
+        hint="New videos and Animate try this before the standard Video Model."
+        models={media.known("video")}
+        classes={classes.rows("video", chosen())}
+        automatic={chosen().videoModel || firstReady(media.known("video"))?.id}
+      />
+      <ClassRows {...props} kind="video" uncensored />
+    </>
+  );
+}
+
+/** The box of the uncensored defaults, beside the standard ones; shown only where they may be used. */
+export const UncensoredGroup = (props: ModelProps) => (
+  <Group title="Uncensored">
+    <UncensoredRows {...props} />
+  </Group>
+);
+
 /** The models Fast and Quality come to for an output; without a choice Studio picks one that is ready. */
-function ClassRows(props: ModelProps & { kind: "image" | "video" }) {
+function ClassRows(props: ModelProps & { kind: "image" | "video"; uncensored?: boolean }) {
   const media = useMediaModels(),
     speeds = useModelSpeeds();
+  const chosen = useChosen(props);
   return (
     <Show when={!props.modelsOnly}>
       <For each={Object.keys(SPEEDS)}>
         {(speed) => {
           const name = SPEEDS[speed]!;
-          const key = classKey(
+          const standard = classKey(
             untrack(() => props.kind),
             speed,
           );
+          const key = untrack(() => props.uncensored) ? uncensoredKey(standard) : standard;
+          const automatic = () =>
+            (props.uncensored && chosen()[standard]) || ready(speeds)?.[props.kind]?.[speed];
           return (
             <ModelRow
               {...props}
               name={key}
               label={`${props.kind === "video" ? "Video" : "Image"} Model: ${name}`}
-              hint={`${name} ${props.kind}s run on this model.`}
+              hint={
+                props.uncensored
+                  ? `${name} ${props.kind}s try this before the standard ${name} model.`
+                  : `${name} ${props.kind}s run on this model.`
+              }
               models={media
                 .known(props.kind)
                 .filter((m) => m.cloud || m.caps.speed === speed || m.id === props.value[key])}
-              automatic={ready(speeds)?.[props.kind]?.[speed]}
-              none={!!ready(speeds) && !ready(speeds)?.[props.kind]?.[speed]}
+              automatic={automatic()}
+              none={!!ready(speeds) && !automatic()}
             />
           );
         }}
@@ -197,9 +258,18 @@ function ModelRow(
 ) {
   const modelName = useModelName();
   const studio = useStudioDefaults();
+  const studioModel = () =>
+    (props.account && props.name !== "editModel" && studio.data?.[props.name]) || "";
+  const uncensored = () => props.name.endsWith("Uncensored");
+  // Studio's uncensored model goes before even the account's own standard one, which reads as a
+  // mistake unless its row says so.
+  const hint = () =>
+    uncensored() && studioModel()
+      ? `${props.hint} Studio's does too until one is chosen here.`
+      : props.hint;
   const unset = () => {
-    const studioModel = props.account && props.name !== "editModel" && studio.data?.[props.name];
-    if (studioModel) return line("Default", name(studioModel));
+    const chosen = studioModel();
+    if (chosen) return line("Default", name(chosen));
     if (props.none) return "None";
     const model = props.automatic && name(props.automatic);
     // A gateway's router, named Auto, chooses by the work itself, so it names no model.
@@ -213,12 +283,12 @@ function ModelRow(
   return (
     <Row
       label={props.label}
-      hint={props.hint}
+      hint={hint()}
       stack
       onDefault={props.value[props.name] ? () => props.onChange({ [props.name]: "" }) : undefined}
     >
       <ModelSelect
-        label={props.label}
+        label={uncensored() ? `Uncensored ${props.label}` : props.label}
         models={props.models}
         classes={props.classes}
         value={props.value[props.name] || undefined}
@@ -230,19 +300,23 @@ function ModelRow(
 }
 
 /** The text model's row, of the text models: Radiance's, the cloud's while Cloud runs, and their presets. */
-function TextModelRow(props: ModelProps) {
+function TextModelRow(props: ModelProps & { uncensored?: boolean }) {
   const chat = useChatModelLists();
-  const text = useTextModel();
+  const chosen = useChosen(props);
   const automatic = useAutomaticTextModel();
   const models = () => [...chat.local(), ...chat.cloud()];
   return (
     <ModelRow
       {...props}
-      name="textModel"
+      name={props.uncensored ? "textModelUncensored" : "textModel"}
       label="Text Model"
-      hint="New chats and prompt writing start on this model."
+      hint={
+        props.uncensored
+          ? "New chats and prompt writing try this before the standard Text Model."
+          : "New chats and prompt writing start on this model."
+      }
       models={[...models(), ...chat.presets(models(), props.own)]}
-      automatic={ready(props.account ? text : automatic)}
+      automatic={(props.uncensored && chosen().textModel) || ready(automatic)}
     />
   );
 }
@@ -250,8 +324,8 @@ function TextModelRow(props: ModelProps) {
 /** A person's own defaults over Studio's, as an administrator sets them. */
 export const DefaultsGroup = (props: {
   title: string;
-  value: StoreWorkOverrides;
-  onChange: (patch: StoreWorkOverrides) => void;
+  value: WorkOverrides;
+  onChange: (patch: WorkOverrides) => void;
 }) => (
   <Group title={props.title}>
     <DefaultRows account value={props.value} onChange={props.onChange} />

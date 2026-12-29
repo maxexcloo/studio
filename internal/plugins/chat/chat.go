@@ -211,7 +211,7 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 }
 
 // writerModel is the model that writes a chat's prompts: the account's uncensored writer
-// (UncensoredWriter) where it asked for one, else a local conversation model itself, else the cloud
+// (UncensoredWriter) where one is ready, else a local conversation model itself, else the cloud
 // assistant model, else the conversation's. A cloud chat's prompts never move to a local model. The
 // ctx returned says why it was chosen.
 func (s *service) writerModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
@@ -231,7 +231,7 @@ func (s *service) writerModel(ctx context.Context, a store.Account, conversation
 
 // choreModel picks a fast, low-cost model for mechanical Chat chores (summaries and run naming)
 // instead of spending a frontier conversation model's tokens:
-// takes the account's uncensored writer (UncensoredWriter) where it asked for one, else
+// takes the account's uncensored writer (UncensoredWriter) where one is ready, else
 // keeps a local conversation model (already resident), else prefers a free idle resident Radiance
 // chat model, else the configured assistant model, falling back to conversationModel. The ctx
 // returned says why it was chosen.
@@ -459,22 +459,16 @@ func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
 // the prompting guides of the Radiance ones, the video one only where video says the chat is about
 // video; a guide Radiance can't look up now is left out.
 func (s *service) generationModels(ctx context.Context, account int64, video bool) (string, error) {
-	work, _, err := s.Store.Work(ctx)
-	if err != nil {
-		return "", err
-	}
-	prefs, err := s.Store.Preferences(ctx, account)
-	if err != nil {
-		return "", err
-	}
-	work = work.For(prefs)
 	a, err := s.Store.EnabledAccount(ctx, account)
 	if err != nil {
 		return "", err
 	}
 	var out strings.Builder
 	var models []radiance.Model
-	for _, picked := range []struct{ kind, id, label string }{{"image", work.ImageModel, "Images"}, {"video", work.VideoModel, "Videos"}} {
+	for _, picked := range []struct{ kind, id, label string }{{"image", "", "Images"}, {"video", "", "Videos"}} {
+		if picked.id, err = tools.DefaultModel(ctx, s.Services, a, picked.kind); err != nil {
+			return "", err
+		}
 		if picked.id == "" {
 			continue
 		}

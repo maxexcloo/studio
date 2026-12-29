@@ -343,6 +343,13 @@ function preferencesInfo(
       ["Video Model: Quality", m("videoModelQuality")],
       ["Edit Model", m("editModel")],
       ["Text Model", m("textModel")],
+      ["Uncensored Image Model", m("imageModelUncensored")],
+      ["Uncensored Image Model: Fast", m("imageModelFastUncensored")],
+      ["Uncensored Image Model: Quality", m("imageModelQualityUncensored")],
+      ["Uncensored Text Model", m("textModelUncensored")],
+      ["Uncensored Video Model", m("videoModelUncensored")],
+      ["Uncensored Video Model: Fast", m("videoModelFastUncensored")],
+      ["Uncensored Video Model: Quality", m("videoModelQualityUncensored")],
       ["Role", str(value.role) ? toolTitle(str(value.role)) : ""],
       [
         "Gallery",

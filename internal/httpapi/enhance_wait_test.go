@@ -87,7 +87,7 @@ func TestEnhanceLeavesARadianceModelThatNeverLoads(t *testing.T) {
 					"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 			}, func(s *plugin.Services) { s.Assistant.Model = "cloud/writer" })
 			apitest.Exec(t, f, "INSERT INTO restricted_models(model) VALUES (?)", radiancefake.ChatModel)
-			preferences := `{"uncensoredWriting":true,"enhance":"improve:enhance"}`
+			preferences := `{"textModelUncensored":"cloud/other-uncensored","enhance":"improve:enhance"}`
 			if c.prefer {
 				preferences = `{"enhance":"improve:enhance","textModel":"` + radiancefake.ChatModel + `"}`
 			}

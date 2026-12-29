@@ -25,6 +25,13 @@ func (s services) workSchema() string {
 "videoModelFast":{"type":"string","description":"Video model ID that fast comes to; empty leaves it to Studio."},
 "videoModelQuality":{"type":"string","description":"Video model ID that quality comes to; empty leaves it to Studio."},
 "textModel":{"type":"string","description":"Default text model ID, or the ID chat_presets gives a preset offered to everyone, for new chats and prompt writing."},
+"imageModelUncensored":{"type":"string","description":"Default uncensored image model ID, or fast or quality, tried before imageModel. This and the other uncensored ones reach only accounts allowed uncensored models; empty leaves the standard one."},
+"imageModelFastUncensored":{"type":"string","description":"Uncensored image model ID that fast comes to first."},
+"imageModelQualityUncensored":{"type":"string","description":"Uncensored image model ID that quality comes to first."},
+"videoModelUncensored":{"type":"string","description":"Default uncensored video model ID, or fast or quality, tried before videoModel."},
+"videoModelFastUncensored":{"type":"string","description":"Uncensored video model ID that fast comes to first."},
+"videoModelQualityUncensored":{"type":"string","description":"Uncensored video model ID that quality comes to first."},
+"textModelUncensored":{"type":"string","description":"Default uncensored text model ID, or the ID of a preset offered to everyone, tried before textModel."},
 "imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
 "videoSeconds":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxVideoSeconds) + `,"description":"Starting video length; 0 keeps each model's own."}`
 }
@@ -266,7 +273,7 @@ func (s services) settings(ctx context.Context, a store.Account, raw json.RawMes
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}
+	out := map[string]any{"publicUrl": s.PublicURL, "work": a.ShownWork(work), "version": version}
 	if s.admin().Settings != nil {
 		listed, err := s.admin().Settings(ctx, a, plugin.None{})
 		if err != nil {
@@ -322,6 +329,7 @@ func (s services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	if args.WorkDefaults, _, err = s.Store.Work(ctx); err != nil {
 		return nil, err
 	}
+	args.WorkDefaults = a.ShownWork(args.WorkDefaults)
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
@@ -355,21 +363,21 @@ func (s services) saveWork(ctx context.Context, a store.Account, work store.Work
 	if !work.Valid() || !work.Shared() {
 		return store.SavedWork{}, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
 	}
-	err := s.Store.SaveSetting(ctx, a.ID, "work", work, version)
+	err := s.Store.SaveWork(ctx, a, work, version)
 	if errors.Is(err, store.ErrStale) {
 		return store.SavedWork{}, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
 		return store.SavedWork{}, err
 	}
-	saved := store.SavedWork{Work: work, Version: *version + 1}
-	recipients, err := s.Store.AccessRecipients(ctx, 0, "*")
-	if err != nil {
+	var saved store.SavedWork
+	if saved.Work, saved.Version, err = s.Store.Work(ctx); err != nil {
+		return store.SavedWork{}, err
+	}
+	if err := s.Store.PublishWork(ctx, s.Publish, saved); err != nil {
 		slog.Error("find access event recipients", "error", err)
 	}
-	for _, id := range recipients {
-		store.WorkSaved.Publish(s.Publish, id, saved)
-	}
+	saved.Work = a.ShownWork(saved.Work)
 	return saved, nil
 }
 

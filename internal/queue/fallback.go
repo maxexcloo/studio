@@ -66,7 +66,8 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 	return job, false
 }
 
-// ownModels are the default models for a job, the account's over Studio's, an edit's first.
+// ownModels are the default models for a job, the account's over Studio's, an edit's first, and the
+// uncensored ones first of all where the account may use them.
 func (q *Queue) ownModels(ctx context.Context, a store.Account, job store.Job) []string {
 	prefs, err := q.db.Preferences(ctx, a.ID)
 	if err != nil {
@@ -76,21 +77,27 @@ func (q *Queue) ownModels(ctx context.Context, a store.Account, job store.Job) [
 	if err != nil {
 		return nil
 	}
-	work = work.For(prefs)
-	// A default that names a class is the model chosen for it, else left to the closest working one.
-	own := func(kind, model string) string {
-		if store.IsSpeed(model) {
-			return work.OfSpeed(kind, model)
+	work = a.ShownWork(work.For(prefs))
+	var out []string
+	// With the uncensored models first, then the standard ones alone, as one that can't run gives way.
+	for _, work := range []store.WorkDefaults{work.Prefer(func(string, string) bool { return true }), work} {
+		// A default that names a class is the model chosen for it, else left to the closest working one.
+		own := func(kind, model string) string {
+			if store.IsSpeed(model) {
+				return work.OfSpeed(kind, model)
+			}
+			return model
 		}
-		return model
+		switch {
+		case job.Kind == "video":
+			out = append(out, own("video", work.VideoModel))
+			continue
+		case len(job.References) > 0 && prefs.EditModel != nil:
+			out = append(out, own("image", *prefs.EditModel))
+		}
+		out = append(out, own("image", work.ImageModel))
 	}
-	switch {
-	case job.Kind == "video":
-		return []string{own("video", work.VideoModel)}
-	case len(job.References) > 0 && prefs.EditModel != nil:
-		return []string{own("image", *prefs.EditModel), own("image", work.ImageModel)}
-	}
-	return []string{own("image", work.ImageModel)}
+	return out
 }
 
 // unenhanced is the Enhance level of an admitted job without one as it is prepared again, since

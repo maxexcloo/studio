@@ -1173,8 +1173,13 @@ func TestWriteIdeaPrefersTheUncensoredWriter(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.Access.Features = map[string]bool{"cloudModels": true, "uncensoredModels": c.access}
-		if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{UncensoredWriting: &c.on}); err != nil {
-			t.Fatal(err)
+		if c.on {
+			if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+				_, err := tx.Exec(`INSERT INTO studio_settings(key,value) VALUES ('work','{"textModelUncensored":"cloud/text-uncensored"}')`)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		idea := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
 		if s.writeIdea(t.Context(), a, &idea, writing{template: idea.Prompt, kind: "image", model: "m"}) != nil || len(*sent) != 0 || !slices.Equal(used, []string{c.want, c.want}) {

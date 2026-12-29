@@ -34,6 +34,13 @@ func PickModel(ctx context.Context, s plugin.Services, a store.Account, kind, ti
 	return services{s}.pickModel(ctx, a, kind, tier)
 }
 
+// DefaultModel is what the account's new work of a kind (image, edit, video or chat) starts on, its
+// uncensored model first where it may use one: a model, a class (store.IsSpeed), a preset or nothing.
+func DefaultModel(ctx context.Context, s plugin.Services, a store.Account, kind string) (string, error) {
+	defaults, err := services{s}.defaults(ctx, a)
+	return defaults.of(kind), err
+}
+
 // ResolveModel is the model a choice comes to: the kind's of a class it names (store.IsSpeed), else
 // Studio's own pick where the class has none, and any other choice itself.
 func ResolveModel(ctx context.Context, s plugin.Services, a store.Account, kind, choice string) (string, error) {

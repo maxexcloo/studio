@@ -24,7 +24,7 @@ import (
 )
 
 // uncensoredChat is a chat service whose cloud lists a writer and its uncensored version, with the
-// account's access and Uncensored Writing as given. asked lists each model asked to write.
+// account's access as given and, with on, the uncensored version as its uncensored text model. asked lists each model asked to write.
 func uncensoredChat(t *testing.T, access, on bool, fail func(model string) error) (*service, store.Account, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
@@ -64,8 +64,8 @@ func uncensoredChat(t *testing.T, access, on bool, fail func(model string) error
 		CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) { return answer(model) }}
 	a.Access.AllModels = true
 	a.Access.Features = map[string]bool{"cloudModels": true, "promptAssistant": true, "uncensoredModels": access}
-	if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{UncensoredWriting: &on}); err != nil {
-		t.Fatal(err)
+	if on {
+		preferUncensored(t, s, a, "cloud/writer-uncensored")
 	}
 	return s, a, func() []string {
 		mu.Lock()
@@ -74,9 +74,16 @@ func uncensoredChat(t *testing.T, access, on bool, fail func(model string) error
 	}
 }
 
-// Studio's own writing uses the uncensored model only with both access and the setting; a model
-// someone named, and a new chat's, never change.
-func TestUncensoredWriting(t *testing.T) {
+func preferUncensored(t *testing.T, s *service, a store.Account, model string) {
+	t.Helper()
+	if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{WorkOverrides: store.WorkOverrides{TextModelUncensored: &model}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Studio's own writing and new chats use the uncensored text model only with both access and one
+// chosen; a model someone named never changes.
+func TestUncensoredTextModel(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		access, on bool
@@ -96,7 +103,7 @@ func TestUncensoredWriting(t *testing.T) {
 			if got, err := s.Writer(ctx, a, "cloud/talker"); err != nil || got != "cloud/talker" {
 				t.Errorf("a named model became %q %v", got, err)
 			}
-			if made, err := s.createConversation(ctx, a, newConversation{}); err != nil || made.Model != "cloud/writer" {
+			if made, err := s.createConversation(ctx, a, newConversation{}); err != nil || made.Model != c.want {
 				t.Errorf("a new chat answers on %q %v", made.Model, err)
 			}
 			if _, err := s.Assist(ctx, a, assistant.Input{Action: "rewrite", Model: "cloud/talker", Prompt: "a harbour"}); err != nil {
@@ -131,15 +138,15 @@ func TestUncensoredWriting(t *testing.T) {
 				t.Errorf("chores use %q", chore)
 			}
 			out, err := s.ServeModels(ctx, a, struct{}{})
-			if err != nil || out.Default != "cloud/writer" || (out.Uncensored == "cloud/writer-uncensored") != c.access {
-				t.Errorf("listed default %q, uncensored %q: %v", out.Default, out.Uncensored, err)
+			if err != nil || out.Default != c.want || out.Automatic != "cloud/writer" {
+				t.Errorf("listed default %q, automatic %q: %v", out.Default, out.Automatic, err)
 			}
 		})
 	}
 }
 
 // A chat's own turn stays on the model its person chose.
-func TestUncensoredWritingLeavesChatsAlone(t *testing.T) {
+func TestUncensoredTextModelLeavesChatsAlone(t *testing.T) {
 	t.Parallel()
 	s, a, asked := uncensoredChat(t, true, true, nil)
 	if _, err := s.Chat(t.Context(), "cloud/talker", nil, nil, nil); err != nil {
@@ -151,7 +158,7 @@ func TestUncensoredWritingLeavesChatsAlone(t *testing.T) {
 }
 
 // An uncensored model that is out rests, and the usual one writes.
-func TestUncensoredWritingFallsBack(t *testing.T) {
+func TestUncensoredTextModelFallsBack(t *testing.T) {
 	t.Parallel()
 	for name, out := range map[string]error{
 		"gateway":  &remote.Error{Status: 503},
@@ -176,22 +183,60 @@ func TestUncensoredWritingFallsBack(t *testing.T) {
 	}
 }
 
-// Without a cloud, a loaded Radiance model marked uncensored writes.
-func TestUncensoredWritingOnRadiance(t *testing.T) {
+// One that is gone gives way to the standard text model, and so does one that is out, until it rests.
+func TestUncensoredTextModelGivesWay(t *testing.T) {
 	t.Parallel()
 	s, a, _ := uncensoredChat(t, true, true, nil)
-	s.Assistant = &radiance.Assistant{}
-	if got := s.UncensoredWriter(t.Context(), a).ID; got != "" {
-		t.Fatalf("no model is marked, yet %q writes", got)
+	if !s.Assistant.Rest("cloud/writer-uncensored", &remote.Error{Status: 503}) {
+		t.Fatal("the outage didn't rest it")
 	}
-	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO restricted_models(model) VALUES (?)", radiancefake.ChatModel)
-		return err
-	}); err != nil {
+	if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
+		t.Errorf("while it is out %q writes: %v", got, err)
+	}
+	preferUncensored(t, s, a, "cloud/gone")
+	if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
+		t.Errorf("without it %q writes: %v", got, err)
+	}
+	if got := s.UncensoredWriter(t.Context(), a).ID; got != "" {
+		t.Errorf("a model that is gone is ready as %q", got)
+	}
+}
+
+// A preset can be the uncensored text model, writing with its fallback while its own model is out.
+func TestAPresetIsTheUncensoredTextModel(t *testing.T) {
+	t.Parallel()
+	s, a, _ := uncensoredChat(t, true, false, nil)
+	s.Assistant.Presets = s.Store.Preset
+	presets := []store.ChatPreset{{Name: "Open", Model: "cloud/writer-uncensored", FallbackModel: "cloud/other-uncensored", Uncensored: true}}
+	if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{ChatPresets: &presets}); err != nil {
 		t.Fatal(err)
 	}
+	preferUncensored(t, s, a, "preset:own:Open")
+	for _, want := range []string{"cloud/writer-uncensored", "cloud/other-uncensored"} {
+		if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "preset:own:Open" {
+			t.Errorf("%q writes: %v", got, err)
+		}
+		if got := s.UncensoredWriter(t.Context(), a); got.ID != want || got.Named() != "preset:own:Open" {
+			t.Errorf("%s writes as %q, want %s", got.ID, got.Named(), want)
+		}
+		s.Assistant.Rest(want, &remote.Error{Status: 503})
+	}
+	if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
+		t.Errorf("with both out %q writes: %v", got, err)
+	}
+}
+
+// Without a cloud, the uncensored text model writes while it is loaded on Radiance.
+func TestUncensoredTextModelOnRadiance(t *testing.T) {
+	t.Parallel()
+	s, a, _ := uncensoredChat(t, true, false, nil)
+	s.Assistant = &radiance.Assistant{}
+	if got := s.UncensoredWriter(t.Context(), a).ID; got != "" {
+		t.Fatalf("no model is chosen, yet %q writes", got)
+	}
+	preferUncensored(t, s, a, radiancefake.ChatModel)
 	if got := s.UncensoredWriter(t.Context(), a).ID; got != radiancefake.ChatModel {
-		t.Fatalf("the marked model is loaded, yet %q writes", got)
+		t.Fatalf("the chosen model is loaded, yet %q writes", got)
 	}
 }
 

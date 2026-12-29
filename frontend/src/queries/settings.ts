@@ -139,7 +139,11 @@ export const useSavePreferences = () => {
       api.request("PATCH /api/preferences", { body: patch }),
     // The text models list the account's presets and name its default.
     onSuccess: (_, patch) => {
-      if (patch.chatPresets || patch.textModel !== undefined)
+      if (
+        patch.chatPresets ||
+        patch.textModel !== undefined ||
+        patch.textModelUncensored !== undefined
+      )
         void queryClient.invalidateQueries({ queryKey: assistantKeys.models });
     },
   }));

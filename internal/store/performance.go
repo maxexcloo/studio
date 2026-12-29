@@ -57,7 +57,7 @@ const (
 	ReasonOpen ModelReason = "open"
 	// ReasonRefused is the uncensored version of a model that refused.
 	ReasonRefused ModelReason = "refused"
-	// ReasonUncensored is the uncensored model of an account that asked for one.
+	// ReasonUncensored is the uncensored default of an account that may use one.
 	ReasonUncensored ModelReason = "uncensored"
 	// ReasonVision is a model chosen as it reads images.
 	ReasonVision ModelReason = "vision"
