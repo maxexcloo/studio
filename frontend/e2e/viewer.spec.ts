@@ -16,8 +16,8 @@ import {
   viewerReady,
 } from "./helpers";
 
-/** The viewer's time, such as "13:04, Today"; a run may pass midnight. */
-const madeAt = /^\d{2}:\d{2}, (Today|Yesterday)$/;
+/** The viewer's time, such as "13:04" today or "13:04, Yesterday" if a run crosses midnight. */
+const madeAt = /^\d{2}:\d{2}(, Yesterday)?$/;
 
 test("Report records its reasons and fixes the image as a new version @shared", async ({
   page,

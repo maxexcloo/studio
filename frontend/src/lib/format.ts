@@ -28,10 +28,15 @@ export function dayLabel(t: number) {
 export const timeLabel = (t: number) => time.format(t);
 /** "6 Dec". */
 export const shortDate = (t: Date) => date.format(t);
-export const dateTime = (t: number) => `${timeLabel(t)}, ${dayLabel(t)}`;
-/** `dateTime` without the weekday, for narrow places: "13:04, Today" or "13:04, 24 Dec". */
-export const compactDateTime = (t: number) =>
-  `${timeLabel(t)}, ${dayLabel(t).replace(/^[A-Za-z]+,\s*/, "")}`;
+export const dateTime = (t: number) => {
+  const d = dayLabel(t);
+  return d === "Today" ? timeLabel(t) : `${timeLabel(t)}, ${d}`;
+};
+/** `dateTime` without the weekday, for narrow places: "13:04" today, or "13:04, 24 Dec". */
+export const compactDateTime = (t: number) => {
+  const d = dayLabel(t);
+  return d === "Today" ? timeLabel(t) : `${timeLabel(t)}, ${d.replace(/^[A-Za-z]+,\s*/, "")}`;
+};
 
 /** "now", "5m", "3h", "2d", "4y": compact ages for lists. */
 export function ago(t: number) {
