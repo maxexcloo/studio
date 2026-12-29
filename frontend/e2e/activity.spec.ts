@@ -23,10 +23,19 @@ test("The queue lists a failure plainly without leaking raw errors", async ({ pa
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
   await failure.click();
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
-  await expect(queue.getByRole("button", { name: "Clear Failed", exact: true })).toBeVisible();
-  await queue.getByRole("button", { name: "More", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Clear Failed", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: /^GPU Use/ })).toHaveCount(0);
+  // The box names what they act on, so its header's icons say only what they do, A–Z.
+  const header = queue
+    .locator("[data-order]")
+    .filter({ has: page.getByRole("heading", { name: /^Failed/ }) })
+    .last();
+  await expect(
+    header.getByRole("button", { name: /^(Clear|Retry)( Failed)?$/ }).first(),
+  ).toHaveAccessibleName("Clear");
+  await expect(queue.getByRole("button", { name: /^(Clear|Retry) Failed$/ })).toHaveCount(0);
+  // The whole queue's actions sit in the top bar, with no menu.
+  await expect(queue.getByRole("button", { name: "Pause Generations", exact: true })).toBeVisible();
+  await expect(queue.getByRole("button", { name: "Stop All", exact: true })).toBeVisible();
+  await expect(queue.getByRole("button", { name: "More", exact: true })).toHaveCount(0);
 });
 
 test("Clearing a failed job takes it out of the queue @shared", async ({ request }) => {
@@ -312,8 +321,7 @@ test.describe(() => {
       return route.fulfill({ json: [] });
     });
     const queue = await openActivity(page);
-    await queue.getByRole("button", { name: "More", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Stop All" }).click();
+    await queue.getByRole("button", { name: "Stop All", exact: true }).click();
     const confirm = page.getByRole("dialog", { name: "Stop All Generations" });
     await expect(confirm.getByText(/including Dream's/)).toBeVisible();
     await confirm.getByRole("button", { name: "Stop All", exact: true }).click();

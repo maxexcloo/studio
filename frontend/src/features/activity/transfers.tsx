@@ -6,7 +6,6 @@ import { createEffect, For, Show } from "solid-js";
 import type { LibraryTitledDownload } from "../../api/types.gen";
 import { transferring } from "../../data/cache/library-keys";
 import { about, bytes } from "../../lib/format";
-import { desktop } from "../../lib/viewport";
 import { useDownload, useDownloads, useMoveFile, useStopDownload } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
 import { Button } from "../../ui/button";
@@ -147,6 +146,14 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
             when={done()}
             fallback={
               <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  label={resumes() ? "Discard" : "Clear"}
+                  onClick={() => stop.mutate(d().id)}
+                >
+                  <Icon of={resumes() ? Trash2 : X} />
+                </Button>
                 <Show when={d().page}>
                   <Button
                     as="a"
@@ -168,25 +175,17 @@ function DownloadRow(props: { download: LibraryTitledDownload }) {
                 >
                   <Icon of={resumes() ? Play : RotateCw} />
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  label={resumes() ? "Discard" : "Clear"}
-                  onClick={() => stop.mutate(d().id)}
-                >
-                  <Icon of={resumes() ? Trash2 : X} />
-                </Button>
               </>
             }
           >
+            <Button size="sm" variant="ghost" label="Clear" onClick={() => stop.mutate(d().id)}>
+              <Icon of={X} />
+            </Button>
             <Show when={!d().from}>
               <Button size="sm" variant="secondary" onClick={() => navigate(recordPath(d()))}>
                 Open
               </Button>
             </Show>
-            <Button size="sm" variant="ghost" label="Clear" onClick={() => stop.mutate(d().id)}>
-              <Icon of={X} />
-            </Button>
           </Show>
         }
       >
@@ -254,17 +253,10 @@ export function DownloadNotices(props: { downloads: LibraryTitledDownload[] }) {
   return null;
 }
 
-/** An Activity box's header button clearing its rows: in words on desktop, its icon on a phone. */
+/** An Activity box's header button clearing its rows, an icon as its rows' own actions are. */
 export const ClearButton = (props: { label: string; onClick: () => void }) => (
-  <Button
-    variant="ghost"
-    size="sm"
-    label={desktop() ? undefined : props.label}
-    class={desktop() ? "gap-1.5 px-1.5 text-xs" : undefined}
-    onClick={() => props.onClick()}
-  >
-    <Icon of={X} class={desktop() ? "size-3.5" : undefined} />
-    {desktop() && props.label}
+  <Button variant="ghost" size="sm" label={props.label} onClick={() => props.onClick()}>
+    <Icon of={X} />
   </Button>
 );
 

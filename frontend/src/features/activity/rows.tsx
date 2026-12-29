@@ -411,14 +411,14 @@ export function JobRow(props: {
         </Show>
         <Show when={shrinks() || localVideo()}>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Show when={shrinks()}>
-              <Button size="sm" variant="secondary" onClick={() => smaller.mutate(job().id)}>
-                Retry Smaller
-              </Button>
-            </Show>
             <Show when={localVideo()}>
               <Button size="sm" variant="secondary" onClick={() => runLocally.mutate(job().id)}>
                 Make With Local Video
+              </Button>
+            </Show>
+            <Show when={shrinks()}>
+              <Button size="sm" variant="secondary" onClick={() => smaller.mutate(job().id)}>
+                Retry Smaller
               </Button>
             </Show>
           </div>

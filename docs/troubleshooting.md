@@ -75,7 +75,7 @@ Studio could not reach Radiance or timed out waiting for it. Check that Radiance
 
 ### Not Enough Memory Right Now / The Model Could Not Be Loaded Because the Machine's Memory Is in Use
 
-Other resident models hold the VRAM this model needs. Studio retries shortly. An administrator can park or unload models in **Administration › Models**, switch **GPU Use** in Activity's menu, or pause a work type in **Administration › Workers**.
+Other resident models hold the VRAM this model needs. Studio retries shortly. An administrator can park or unload models in **Administration › Models**, switch **GPU Use** at the top of Activity, or pause a work type in **Administration › Workers**.
 
 ### The Model Took Too Long to Load
 
