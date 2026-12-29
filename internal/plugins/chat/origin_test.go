@@ -4,14 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"math/rand/v2"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -75,69 +73,18 @@ func storied(t *testing.T, s *service, a store.Account) store.Media {
 
 var storiedParts = []string{longBrief, "Never show snowmen.", "a tall keeper with a grey braid", "no scarf, give Maren a lantern", "Maren in a red scarf"}
 
-func TestEveryWriterReadsTheWholeContext(t *testing.T) {
+// Writers of what an item becomes read this context (internal/assistant).
+func TestItemContextHoldsTheChatThatMadeIt(t *testing.T) {
 	t.Parallel()
-	for name, write := range map[string]func(*service, store.Account, store.Media) error{
-		"next steps": func(s *service, a store.Account, item store.Media) error {
-			_, err := s.writeNextSteps(t.Context(), a, item, savedKey{account: a.ID, media: item.ID, mode: actionRecreate}, 0, "", true)
-			return err
-		},
-		"animate": func(s *service, a store.Account, item store.Media) error {
-			_, err := s.writeMotion(t.Context(), a, animateBrief{writerModel: "cloud/talker"}, item)
-			return err
-		},
-		"change": func(s *service, a store.Account, item store.Media) error {
-			_, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", MediaID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, queue.Capabilities{Kind: "image"})
-			return err
-		},
-		"change in the composer": func(s *service, a store.Account, item store.Media) error {
-			_, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", SourceID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, queue.Capabilities{Kind: "image"})
-			return err
-		},
-		"more like this": func(s *service, a store.Account, item store.Media) error {
-			a.Access.Features["promptAssistant"] = true
-			_, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Model: "cloud/talker"})
-			return err
-		},
-		"LoRAs": func(s *service, a store.Account, item store.Media) error {
-			offerLoRA(t, s)
-			a.Access.Features["loras"] = true
-			input := assistantInput{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: item.Prompt, SourceID: item.ID}
-			input.Context = s.sourceContext(t.Context(), a.ID, input)
-			_, err := s.suggestLoRAs(t.Context(), a, input)
-			return err
-		},
-		"vary": func(s *service, a store.Account, item store.Media) error {
-			_, err := s.vary(t.Context(), a, assistantInput{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, assistantInput{ReferenceIDs: []int64{item.ID}})}, queue.Capabilities{Kind: "image"})
-			return err
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			s, a, asked := replying(t, "{}", "{}", "{}", "{}")
-			item := storied(t, s, a)
-			s.Assistant = &radiance.Assistant{Model: "cloud/writer", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
-				*asked = append(*asked, messages)
-				return "{}", nil
-			}}
-			// The reply is of no use to most of them: what they were given is what matters.
-			err := write(s, a, item)
-			if len(*asked) == 0 {
-				t.Fatalf("no model was asked: %v", err)
-			}
-			given := ""
-			for _, m := range (*asked)[0] {
-				given += m.Content + "\n"
-			}
-			for _, want := range storiedParts {
-				if !strings.Contains(given, want) {
-					t.Errorf("the writer wasn't given %q", want)
-				}
-			}
-			if strings.Contains(given, "Next a harbour") {
-				t.Error("the writer was given a request made after the picture")
-			}
-		})
+	s, a, _ := replying(t)
+	got := s.ItemContext(t.Context(), a.ID, storied(t, s, a))
+	for _, want := range storiedParts {
+		if !strings.Contains(got, want) {
+			t.Errorf("the item's context is missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "Next a harbour") {
+		t.Error("the item's context has a request made after the picture")
 	}
 }
 
@@ -236,45 +183,6 @@ func TestLongChatsDropTheOldestRequestsWhole(t *testing.T) {
 	}
 	if got = read(); !strings.Contains(got, "They settled on gouache.") || whole(got, 24) || !whole(got, 25) {
 		t.Errorf("want the summary, then the requests it doesn't cover:\n%s", got)
-	}
-}
-
-func TestSavedIdeasFollowTheirContext(t *testing.T) {
-	t.Parallel()
-	s, a, _ := replying(t)
-	item := storied(t, s, a)
-	sum := func() uint64 { return steadyContext(s.ItemContext(t.Context(), a.ID, item)) }
-	key := savedKey{account: a.ID, media: item.ID}
-	s.saved.put(key, assistantDraft{Steps: []nextStep{{Label: "Dusk"}}}, s.saved.bump(key), sum())
-	change := func(query string) {
-		t.Helper()
-		if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error { _, err := tx.ExecContext(t.Context(), query); return err }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	change(`UPDATE chat_conversations SET title='The Keeper' WHERE id='c'`)
-	if _, ok := s.saved.current(key, sum); !ok {
-		t.Error("naming the chat wrote its pictures' ideas again")
-	}
-	change(`UPDATE chat_conversations SET instructions='Summer now.' WHERE id='c'`)
-	if _, ok := s.saved.current(key, sum); ok {
-		t.Error("ideas from the chat's old direction were kept")
-	}
-}
-
-// Every menu of an item starts alike, so a provider's cache holds that part from one to the next.
-func TestMenusShareTheirStart(t *testing.T) {
-	t.Parallel()
-	item := store.Media{Kind: "image", Model: "m", Caption: "a keeper"}
-	start := nextStepsInstruction(item, actionEdit, nil, true, "Source chat: Talk")
-	end := strings.Index(start, "Source chat: Talk") + len("Source chat: Talk")
-	for _, other := range []string{
-		nextStepsInstruction(item, actionRecreate, nil, true, "Source chat: Talk"),
-		nextStepsInstruction(item, actionAnimate, newMotionAsk(rand.New(rand.NewPCG(1, 1)), nil, 5, true), true, "Source chat: Talk"),
-	} {
-		if !strings.HasPrefix(other, start[:end]) {
-			t.Errorf("a menu starts differently:\n%s", other)
-		}
 	}
 }
 

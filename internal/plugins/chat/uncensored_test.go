@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -89,23 +90,28 @@ func TestUncensoredWriting(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			s, a, asked := uncensoredChat(t, c.access, c.on, nil)
-			if got, err := s.writer(ctx, a, ""); err != nil || got != c.want {
+			if got, err := s.Writer(ctx, a, ""); err != nil || got != c.want {
 				t.Errorf("a tool writes with %q %v, want %q", got, err, c.want)
 			}
-			if got, err := s.writer(ctx, a, "cloud/talker"); err != nil || got != "cloud/talker" {
+			if got, err := s.Writer(ctx, a, "cloud/talker"); err != nil || got != "cloud/talker" {
 				t.Errorf("a named model became %q %v", got, err)
 			}
 			if made, err := s.createConversation(ctx, a, newConversation{}); err != nil || made.Model != "cloud/writer" {
 				t.Errorf("a new chat answers on %q %v", made.Model, err)
 			}
-			if _, err := s.assist(ctx, a, assistantInput{Action: "rewrite", Model: "cloud/talker", Prompt: "a harbour"}); err != nil {
+			if _, err := s.Assist(ctx, a, assistant.AssistantInput{Action: "rewrite", Model: "cloud/talker", Prompt: "a harbour"}); err != nil {
 				t.Fatal(err)
 			}
 			if got := asked(); !slices.Equal(got, []string{"cloud/talker"}) {
 				t.Errorf("a named writer's rewrite asked %v", got)
 			}
+			var harbour int64
 			err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 				if _, err := tx.ExecContext(ctx, "UPDATE chat_conversations SET title_auto=1 WHERE id='c'"); err != nil {
+					return err
+				}
+				if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+					VALUES (?,'video','x',1,1,0,'video/mp4','a harbour','m',0) RETURNING id`, a.ID).Scan(&harbour); err != nil {
 					return err
 				}
 				_, err := appendMessages(ctx, tx, Conversation{ID: "c", Turn: "t"}, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Harbour"}})
@@ -115,7 +121,7 @@ func TestUncensoredWriting(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.title(ctx, a, Conversation{ID: "c", Model: "cloud/talker"}, "Done.")
-			if _, err := s.writeNextSteps(ctx, a, store.Media{ID: 1, Kind: "video", Prompt: "a harbour"}, savedKey{account: a.ID, media: 1}, 0, "", true); err != nil {
+			if _, err := s.Assist(ctx, a, assistant.AssistantInput{Action: "next-steps", Model: "cloud/talker", MediaID: harbour}); err != nil {
 				t.Fatal(err)
 			}
 			if got := asked()[1:]; !slices.Equal(got, []string{c.want, c.want}) {
@@ -136,7 +142,7 @@ func TestUncensoredWriting(t *testing.T) {
 func TestUncensoredWritingLeavesChatsAlone(t *testing.T) {
 	t.Parallel()
 	s, a, asked := uncensoredChat(t, true, true, nil)
-	if _, err := s.chat(t.Context(), "cloud/talker", nil, nil, nil); err != nil {
+	if _, err := s.Chat(t.Context(), "cloud/talker", nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := asked(); !slices.Equal(got, []string{"cloud/talker"}) {
@@ -159,7 +165,7 @@ func TestUncensoredWritingFallsBack(t *testing.T) {
 				}
 				return nil
 			})
-			draft, err := s.assist(t.Context(), a, assistantInput{Action: "rewrite", Model: "cloud/writer-uncensored", Prompt: "a harbour"})
+			draft, err := s.Assist(t.Context(), a, assistant.AssistantInput{Action: "rewrite", Model: "cloud/writer-uncensored", Prompt: "a harbour"})
 			if err != nil || draft.Text == "" {
 				t.Fatalf("draft %+v: %v", draft, err)
 			}
@@ -282,11 +288,11 @@ func TestAWriterThatHasToLoad(t *testing.T) {
 			}
 			if c.by == chats {
 				ctx, model := s.choreModel(t.Context(), a, radiancefake.ChatModel)
-				if reply, err := s.write(ctx, a, model, "Sum it up.", "a harbour"); err != nil || reply == "" {
+				if reply, err := s.Write(ctx, a, model, "Sum it up.", "a harbour"); err != nil || reply == "" {
 					t.Fatalf("reply %q: %v", reply, err)
 				}
 			} else {
-				draft, err := s.assist(t.Context(), a, assistantInput{Action: "rewrite", Model: radiancefake.ChatModel, Prompt: "a harbour"})
+				draft, err := s.Assist(t.Context(), a, assistant.AssistantInput{Action: "rewrite", Model: radiancefake.ChatModel, Prompt: "a harbour"})
 				if err != nil || draft.Text == "" {
 					t.Fatalf("draft %+v: %v", draft, err)
 				}
@@ -309,7 +315,7 @@ func TestASummaryLeavesAColdModelUnasked(t *testing.T) {
 	upstream := httptest.NewServer(fake)
 	t.Cleanup(upstream.Close)
 	s.Radiance = radiance.New(upstream.URL, "")
-	if _, err := s.write(t.Context(), a, radiancefake.ChatModel, "Sum it up.", "a harbour"); err != nil {
+	if _, err := s.Write(t.Context(), a, radiancefake.ChatModel, "Sum it up.", "a harbour"); err != nil {
 		t.Fatal(err)
 	}
 	if got := asked(); !slices.Equal(got, []string{"cloud/writer"}) || requests.Load() != 0 {

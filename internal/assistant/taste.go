@@ -1,0 +1,90 @@
+package assistant
+
+import (
+	"context"
+	"database/sql"
+	"log/slog"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
+)
+
+// SampledTaste is how many liked words and tags a writer sees, drawn afresh each time.
+const SampledTaste = 12
+
+// TasteLines is the account's steering for an area as lines for the system prompt, and in Chats the
+// latest five notes on their taste, or nothing while the Taste plugin is off.
+func (s *Service) TasteLines(ctx context.Context, account int64, area string) (string, error) {
+	steering, _, err := s.Writing(ctx, account, area)
+	return steering, err
+}
+
+// Writing is taste for a writer of prompts, with the check every prompt Studio writes passes: why it
+// must be written again for naming what Taste never includes, or "". Never doesn't cover the words
+// in own, which are what the person typed or the prompt being changed.
+func (s *Service) Writing(ctx context.Context, account int64, area string, own ...string) (steering string, unwanted func(prompt string) string, err error) {
+	return s.writingWith(ctx, account, area, func(all taste.Steering) taste.Steering { return all.Sampled(Seeded(), SampledTaste) }, own)
+}
+
+// changing is writing for a writer that changes an existing prompt or remakes an item, which sees only
+// taste's limits.
+func (s *Service) changing(ctx context.Context, account int64, own ...string) (steering string, unwanted func(prompt string) string, err error) {
+	return s.writingWith(ctx, account, "writing", taste.Steering.Limits, own)
+}
+
+// writingWith is writing with what keep leaves of the steering.
+func (s *Service) writingWith(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering, own []string) (steering string, unwanted func(prompt string) string, err error) {
+	var never []string
+	steering, err = s.TasteOf(ctx, account, area, func(all taste.Steering) taste.Steering {
+		all = all.Allowing(own...)
+		never = all.Phrases()
+		return keep(all)
+	})
+	return steering, func(prompt string) string { return taste.Unwanted(prompt, never) }, err
+}
+
+// TasteOf is taste with only what keep leaves of the steering.
+func (s *Service) TasteOf(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering) (string, error) {
+	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
+		return "", nil
+	}
+	steering, err := s.Taste.Steering(ctx, account, area)
+	if err != nil {
+		return "", err
+	}
+	lines := keep(steering).Lines()
+	if area == "chats" && steering.On && s.Taste.Notes != nil {
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			notes, err := s.Taste.Notes(ctx, tx, account, 5)
+			for _, n := range notes {
+				lines = append(lines, "Their note: "+n.Text)
+			}
+			return err
+		}); err != nil {
+			return "", err
+		}
+	}
+	if len(lines) == 0 {
+		return "", nil
+	}
+	return "\n" + prompts.Taste(lines), nil
+}
+
+// Heard passes the person's own words to Taste. A change to a picture has no source of its own, so
+// the same words count once a day.
+func (s *Service) Heard(ctx context.Context, account int64, source, text string) {
+	if !s.Enabled("taste") || s.Taste == nil || text == "" {
+		return
+	}
+	if source == "" {
+		source = "change:" + time.Now().UTC().Format(time.DateOnly) + ":" + text
+	}
+	changed, err := s.Taste.Heard(ctx, account, source, text)
+	if err != nil {
+		slog.Warn("Teach Taste from a request", "error", err)
+	} else if changed {
+		plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: "asks"})
+	}
+}

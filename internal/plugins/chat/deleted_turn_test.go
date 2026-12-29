@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -77,7 +78,7 @@ func TestDeletingAFailedTurnClearsItsFailure(t *testing.T) {
 			if last := (*changed)[len(*changed)-1]; last.Status != "idle" {
 				t.Fatalf("open threads should hear the failure is gone: %+v", last)
 			}
-			if _, err := s.regenerate(t.Context(), a, regenerateRequest{conversationPath: conversationPath{ID: "c"}, Continue: true}); !errors.Is(err, errInput) {
+			if _, err := s.regenerate(t.Context(), a, regenerateRequest{conversationPath: conversationPath{ID: "c"}, Continue: true}); !errors.Is(err, assistant.ErrInput) {
 				t.Fatalf("nothing is left to retry: %v", err)
 			}
 		})

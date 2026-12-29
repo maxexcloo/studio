@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"cmp"
@@ -22,8 +22,8 @@ import (
 // trailStepBudget bounds writing an Iterate step, which may wait for a chat model to load.
 const trailStepBudget = 4 * time.Minute
 
-// trailStepInput asks for an Iterate step whose prompt a chat model writes from an earlier one.
-type trailStepInput struct {
+// TrailStepInput asks for an Iterate step whose prompt a chat model writes from an earlier one.
+type TrailStepInput struct {
 	// Trail is the trail the step joins, as its jobs' origin reference.
 	Trail string `json:"trail"`
 	// Key is the client's own name for the step, which its event repeats.
@@ -65,18 +65,18 @@ type trailStepWritten struct {
 	Error  string  `json:"error,omitempty"`
 }
 
-type trailStepStarted struct {
+type TrailStepStarted struct {
 	Status string `json:"status"`
 	Key    string `json:"key"`
 	Trail  string `json:"trail"`
 }
 
-// trailStep checks an Iterate step and answers 202, then writes and queues it apart from the
+// ServeTrailStep checks an Iterate step and answers 202, then writes and queues it apart from the
 // request, so it finishes whatever becomes of the page. A "trail-step" event brings the outcome.
-func (s *service) trailStep(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) ServeTrailStep(w http.ResponseWriter, r *http.Request, a store.Account) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	// A job's request may carry an inpainting mask, as POST /api/jobs takes.
-	var input trailStepInput
+	var input TrailStepInput
 	if !plugin.DecodeLimit(w, r, &input, 32<<20) {
 		return
 	}
@@ -87,15 +87,15 @@ func (s *service) trailStep(w http.ResponseWriter, r *http.Request, a store.Acco
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopping || s.Context.Err() != nil {
-		respond(w, errStopping)
+		respond(w, ErrStopping)
 		return
 	}
 	s.wg.Go(func() { s.backgroundTrailStep(a, input) })
-	plugin.JSON(w, http.StatusAccepted, trailStepStarted{"writing", input.Key, input.Trail})
+	plugin.JSON(w, http.StatusAccepted, TrailStepStarted{"writing", input.Key, input.Trail})
 }
 
 // checkTrailStep refuses a step that could not be written or run, before any writing starts.
-func (s *service) checkTrailStep(ctx context.Context, a store.Account, input trailStepInput) error {
+func (s *Service) checkTrailStep(ctx context.Context, a store.Account, input TrailStepInput) error {
 	if !a.Access.Features["promptAssistant"] {
 		return store.FeatureError("promptAssistant")
 	}
@@ -111,10 +111,10 @@ func (s *service) checkTrailStep(ctx context.Context, a store.Account, input tra
 	if err != nil {
 		return err
 	}
-	if c, err := s.generation(ctx, models, input.Job.Model); err != nil {
+	if c, err := s.Generation(ctx, models, input.Job.Model); err != nil {
 		return err
 	} else if c.Kind != input.Job.Kind {
-		return errGeneration
+		return ErrGeneration
 	}
 	job, err := s.trailJob(ctx, a, input, map[string]json.RawMessage{"prompt": asText(input.BasePrompt)})
 	if err != nil {
@@ -132,7 +132,7 @@ func (s *service) checkTrailStep(ctx context.Context, a store.Account, input tra
 }
 
 // trailJob is the step's job with the written settings in place of its own.
-func (s *service) trailJob(ctx context.Context, a store.Account, input trailStepInput, written map[string]json.RawMessage) (store.Job, error) {
+func (s *Service) trailJob(ctx context.Context, a store.Account, input TrailStepInput, written map[string]json.RawMessage) (store.Job, error) {
 	job := input.Job.Request.Job(input.Job.Kind, input.Job.Provider)
 	job.Model, job.OriginRef = input.Job.Model, input.Trail
 	// A step still shows who the one it changes or varies did, beside anyone the composer adds.
@@ -159,7 +159,7 @@ func (s *service) trailJob(ctx context.Context, a store.Account, input trailStep
 }
 
 // steps are those that led to a step's written prompt, from the one it changed or varied.
-func (in trailStepInput) steps(prompt, writer string) store.PromptHistory {
+func (in TrailStepInput) steps(prompt, writer string) store.PromptHistory {
 	negative := in.Job.Request.Negative
 	var led store.PromptHistory
 	if in.Job.Request.History.Valid() {
@@ -179,26 +179,26 @@ func asText(text string) json.RawMessage {
 }
 
 // backgroundTrailStep writes and queues a step, and tells the account's pages how it went.
-func (s *service) backgroundTrailStep(a store.Account, input trailStepInput) {
+func (s *Service) backgroundTrailStep(a store.Account, input TrailStepInput) {
 	ctx, cancel := context.WithTimeout(radiance.WithTrace(s.Context), trailStepBudget)
 	defer cancel()
 	ctx = queue.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
 	out, err := s.writeTrailStep(ctx, a, input)
 	if err != nil {
 		if s.Context.Err() != nil {
-			err = errStopping
+			err = ErrStopping
 		}
 		slog.Warn("Studio could not write an Iterate step", "trail", input.Trail, "trace", radiance.Trace(ctx), "error", err)
-		out = trailStepWritten{Error: plugin.Words(answer(err))}
+		out = trailStepWritten{Error: plugin.Words(Answer(err))}
 	}
 	out.Trail, out.Key = input.Trail, input.Key
 	trailStepReady.Publish(s.Publish, a.ID, out)
 }
 
-func (s *service) writeTrailStep(ctx context.Context, a store.Account, input trailStepInput) (trailStepWritten, error) {
+func (s *Service) writeTrailStep(ctx context.Context, a store.Account, input TrailStepInput) (trailStepWritten, error) {
 	ctx = radiance.WithJob(ctx, "vary")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
-	ask := assistantInput{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
+	ask := AssistantInput{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
 		Change: input.Change, Variants: input.Variants, SourceID: input.SourceID}
 	for _, lora := range input.Job.Request.LoRAs {
 		ask.LoRAs = append(ask.LoRAs, lora.Name)
@@ -207,7 +207,7 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 		ask.ReferenceIDs = append(ask.ReferenceIDs, ref.ID)
 	}
 	ask.Context = s.sourceContext(ctx, a.ID, ask)
-	steps, err := s.trailContext(ctx, a.ID, input.Trail, 0)
+	steps, err := s.TrailContext(ctx, a.ID, input.Trail, 0)
 	if err != nil {
 		return trailStepWritten{}, err
 	}
@@ -217,7 +217,7 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 		}
 	}
 	if !input.Vary {
-		ask.Action, ask.Mode = "ask-change", actionRecreate
+		ask.Action, ask.Mode = "ask-change", ActionRecreate
 		settings := map[string]json.RawMessage{}
 		if input.Job.Request.Negative != "" {
 			settings["negative_prompt"] = asText(input.Job.Request.Negative)
@@ -237,12 +237,12 @@ func (s *service) writeTrailStep(ctx context.Context, a store.Account, input tra
 		}
 	}
 	ctx, writers := radiance.WithWriters(ctx)
-	draft, err := s.assist(ctx, a, ask)
+	draft, err := s.Assist(ctx, a, ask)
 	if err != nil {
 		return trailStepWritten{}, err
 	}
 	if !input.Vary {
-		s.heard(ctx, a.ID, "", input.Change)
+		s.Heard(ctx, a.ID, "", input.Change)
 	}
 	out := trailStepWritten{Prompt: input.BasePrompt, Varied: len(draft.Variations) > 0}
 	written := draft.Patch

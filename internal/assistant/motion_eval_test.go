@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -114,7 +114,7 @@ func TestMotionEval(t *testing.T) {
 			passed++
 		}
 		var parsed struct{ Motion []motionIdea }
-		ask := newMotionAsk(seeded(), nil, c.Seconds, true)
+		ask := newMotionAsk(Seeded(), nil, c.Seconds, true)
 		reply := chat(nextStepsInstruction(item, "", ask, false, "")+"\n"+prompts.AmericanEnglish, c.Prompt)
 		if err := radiance.ReplyJSON(reply, &parsed); err != nil || len(parsed.Motion) == 0 {
 			t.Errorf("%s: unreadable ideas %v: %s", c.Name, err, reply)

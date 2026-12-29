@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -56,11 +57,11 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation
 	if len(made) > 0 {
 		origin = append(origin, "Already made in the chat, newest first: "+strings.Join(made, "; "))
 	}
-	steering, err := s.taste(ctx, a.ID, "suggestions")
+	steering, err := s.TasteLines(ctx, a.ID, "suggestions")
 	if err != nil {
 		slog.Warn("Read taste to suggest next messages", "conversation", c.ID, "error", err)
 	}
-	text := "User: " + menuText(request, 2000) + "\nAssistant: " + menuText(reply, 2000)
+	text := "User: " + assistant.MenuText(request, 2000) + "\nAssistant: " + assistant.MenuText(reply, 2000)
 	if len(tools) > 0 {
 		text += "\nTools the reply called: " + strings.Join(tools, ", ")
 	}
@@ -69,7 +70,7 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation
 	check := func(reply *struct{ Next []string }) string {
 		next = next[:0]
 		for _, line := range reply.Next {
-			if line = strings.Trim(menuText(line, 80), `"'*#`); line != "" && !slices.Contains(next, line) {
+			if line = strings.Trim(assistant.MenuText(line, 80), `"'*#`); line != "" && !slices.Contains(next, line) {
 				next = append(next, line)
 			}
 		}

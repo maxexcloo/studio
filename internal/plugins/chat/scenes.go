@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -59,7 +60,7 @@ type scenePrompt struct{ Prompt string }
 // can't be written keeps those not begun from being asked for.
 func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, missed func(i int, prompt string) string, wrote func(i int, prompt, model string)) error {
 	ctx = radiance.WithPrompts(radiance.WithJob(ctx, "chat-prompts"), 1)
-	_, unwanted, err := s.writing(ctx, a.ID, "chats")
+	_, unwanted, err := s.Writing(ctx, a.ID, "chats")
 	if err != nil {
 		return err
 	}
@@ -73,7 +74,7 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 			}
 			ctx, writers := radiance.WithWriters(ctx)
 			told := false
-			reply, err := writeAs(ctx, s, a, model, messages[i], func(reply *scenePrompt) string {
+			reply, err := assistant.WriteAs(ctx, s.Service, a, model, messages[i], func(reply *scenePrompt) string {
 				if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
 					return `Your reply's "prompt" was empty.`
 				}
@@ -94,7 +95,7 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 				was, _ := json.Marshal(map[string]string{"prompt": reply.Prompt})
 				asked := append(slices.Clone(messages[i]), radiance.ChatMessage{Role: "assistant", Content: string(was)},
 					radiance.ChatMessage{Role: "user", Content: why + " Reply again with only the JSON object asked for."})
-				better, err := writeAs(ctx, s, a, model, asked, func(reply *scenePrompt) string {
+				better, err := assistant.WriteAs(ctx, s.Service, a, model, asked, func(reply *scenePrompt) string {
 					if reply.Prompt = strings.TrimSpace(reply.Prompt); reply.Prompt == "" {
 						return `Your reply's "prompt" was empty.`
 					}
@@ -145,7 +146,7 @@ func (s *service) ideas(ctx context.Context, a store.Account, model string, brie
 	instruction := prompts.Lines(fmt.Sprintf(planInstruction, asked), prompts.JSON(`{"ideas": ["<idea>"]}`), brief.steering, brief.people,
 		prompts.Hint, "Suggestions drawn for the first ideas, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
 	ctx, writers := radiance.WithWriters(radiance.WithPrompts(radiance.WithJob(ctx, "chat-plan"), asked))
-	reply, err := writeAs(ctx, s, a, model, written(a, instruction, brief.request),
+	reply, err := assistant.WriteAs(ctx, s.Service, a, model, assistant.Written(a, instruction, brief.request),
 		func(*struct{ Ideas []string }) string { return "" })
 	if err != nil {
 		return plan, err
@@ -219,7 +220,7 @@ func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation
 	instruction := prompts.Lines(sceneInstruction, brief.guide, brief.steering, brief.people, alike)
 	messages := make([][]radiance.ChatMessage, scenes)
 	for i, idea := range plan.ideas {
-		messages[i] = written(a, instruction, brief.ask(i, idea))
+		messages[i] = assistant.Written(a, instruction, brief.ask(i, idea))
 	}
 	var again atomic.Int32
 	err := s.eachPrompt(ctx, a, model, messages, func(i int, prompt string) string {
@@ -315,7 +316,7 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 		return brief, errors.New("Give what every scene shares in prompt")
 	}
 	brief.request = args.Prompt
-	if brief.steering, brief.unwanted, err = s.writing(ctx, a.ID, "chats"); err != nil {
+	if brief.steering, brief.unwanted, err = s.Writing(ctx, a.ID, "chats"); err != nil {
 		return brief, err
 	}
 	model, err := tools.GenerateModel(ctx, s.Services, a, arguments)
@@ -323,7 +324,7 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 		return brief, plugin.ToolError{Message: plugin.ToolRefusal(err)}
 	}
 	if catalogue, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
-		guides, err := s.guides(ctx, a, catalogue, model)
+		guides, err := s.Guides(ctx, a, catalogue, model)
 		if err != nil {
 			return brief, err
 		}
@@ -340,17 +341,17 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 			return !slices.ContainsFunc(args.Characters, func(name string) bool { return strings.EqualFold(c.Name, strings.TrimSpace(name)) })
 		})
 		if len(saved) > 0 {
-			brief.people = "Every picture shows these people. Studio puts their descriptions before your prompt, so refer to them by a few words of their look, never by name, and describe nobody else in their place:\n" + described(saved)
+			brief.people = "Every picture shows these people. Studio puts their descriptions before your prompt, so refer to them by a few words of their look, never by name, and describe nobody else in their place:\n" + assistant.Described(saved)
 		}
 	}
 	if c.Variety == "low" {
 		return brief, nil
 	}
-	recent, avoid, err := s.keptApart(ctx, a.ID)
+	recent, avoid, err := s.KeptApart(ctx, a.ID)
 	if err != nil {
 		return brief, err
 	}
-	brief.open = prompts.OpenCues(seeded(), args.Prompt, len(args.Characters) > 0, scenes, recent, avoid, varietyAxes(c.Variety)...)
+	brief.open = prompts.OpenCues(assistant.Seeded(), args.Prompt, len(args.Characters) > 0, scenes, recent, avoid, varietyAxes(c.Variety)...)
 	return brief, nil
 }
 
@@ -430,7 +431,7 @@ func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, model st
 	order := slices.Sorted(maps.Keys(positions))
 	messages := make([][]radiance.ChatMessage, len(order))
 	for i, p := range order {
-		messages[i] = written(a, skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
+		messages[i] = assistant.Written(a, skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
 	}
 	if err := s.eachPrompt(ctx, a, model, messages, func(int, string) string { return "" }, func(i int, prompt, model string) {
 		wrote(ctx, list[order[i]], prompt, store.StepReworded, model)

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -41,11 +42,11 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 	}
 	listed := []radiance.Model{{ID: "cloud/talker"}}
 	listed[0].Capabilities.Chat, listed[0].Capabilities.Tools = true, true
-	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
+	s := &service{Service: assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
 		Publish: func(_ int64, kind string, value any) error { publish(kind, value); return nil },
 		Cloud: &plugin.Cloud{
 			Models:   func(context.Context) ([]radiance.Model, error) { return listed, nil },
-			Converse: converse}},
+			Converse: converse}}),
 		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
 	t.Cleanup(s.wg.Wait)
 	return s, a
@@ -166,7 +167,7 @@ func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
 	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Hi"}}}, nil
 	}
-	if _, err := s.begin(t.Context(), a, "c", "", nil, ask); !errors.Is(err, errModel) {
+	if _, err := s.begin(t.Context(), a, "c", "", nil, ask); !errors.Is(err, assistant.ErrModel) {
 		t.Fatalf("a model no longer offered: %v", err)
 	}
 	c, err := s.begin(t.Context(), a, "c", "cloud/talker", nil, ask)
@@ -631,7 +632,7 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 func TestChatInstructionMentionsPluginsOnlyWhenEnabled(t *testing.T) {
 	t.Parallel()
 	check := func(enabled ...string) string {
-		s := &service{Services: plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }}}
+		s := &service{Service: assistant.New(plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }})}
 		return s.instruction()
 	}
 	none := strings.ToLower(check())

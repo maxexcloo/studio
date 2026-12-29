@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -43,7 +43,7 @@ type editResult struct {
 // Edit rewrites the item's prompt through the prompt assistant, then queues the change. When the
 // assistant fails or changes nothing, nothing is queued. An image's edit runs on the Edit menu's
 // model; a video's on its own model unless another is named.
-func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (editResult, error) {
+func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (editResult, error) {
 	if input.Mode == "" {
 		input.Mode = "edit"
 	}
@@ -85,7 +85,7 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		if err != nil {
 			return editResult{}, err
 		}
-		c, err := s.generation(ctx, models, input.GenerationModel)
+		c, err := s.Generation(ctx, models, input.GenerationModel)
 		if item.Kind == "image" && (err != nil || !c.Edit) {
 			return editResult{}, plugin.ToolError{Message: "Choose a model that edits images"}
 		}
@@ -93,13 +93,13 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 			return editResult{}, plugin.ToolError{Message: "Choose a video model that takes a clip"}
 		}
 	}
-	model, err := s.writer(ctx, a, input.Model)
+	model, err := s.Writer(ctx, a, input.Model)
 	if err != nil {
 		return editResult{}, err
 	}
 	written, writers := radiance.WithWriters(ctx)
-	draft, err := s.assist(written, a, assistantInput{Action: "ask-change", Model: model, GenerationModel: input.GenerationModel,
-		MediaID: item.ID, Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: changeAction(input.Mode), Variants: input.Count})
+	draft, err := s.Assist(written, a, AssistantInput{Action: "ask-change", Model: model, GenerationModel: input.GenerationModel,
+		MediaID: item.ID, Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: ChangeAction(input.Mode), Variants: input.Count})
 	if err != nil {
 		return editResult{}, err
 	}
@@ -147,12 +147,12 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 
 // editArea queues a masked edit of an image's area, on the model Studio picks for masked edits
 // unless one is named. The result joins the image's versions; the image itself stays as it is.
-func (s *service) editArea(ctx context.Context, a store.Account, item store.Media, input EditInput) (editResult, error) {
+func (s *Service) editArea(ctx context.Context, a store.Account, item store.Media, input EditInput) (editResult, error) {
 	prompt := strings.TrimSpace(input.Change)
 	if item.Kind != "image" || input.Mode != "edit" || prompt == "" || len([]rune(prompt)) > maxRepair || !input.Area.valid() {
 		return editResult{}, plugin.ToolError{Message: "An area is part of an image, in percent, edited with a change that says what to change there"}
 	}
-	model, err := s.areaModel(ctx, a, item, input.GenerationModel)
+	model, err := s.AreaModel(ctx, a, item, input.GenerationModel)
 	if err != nil {
 		return editResult{}, err
 	}
@@ -167,7 +167,7 @@ func (s *service) editArea(ctx context.Context, a store.Account, item store.Medi
 	count := int64(max(1, input.Count))
 	in := store.JobInput{Prompt: prompt, Mask: mask, Enhance: enhanceOff, EnhanceAddOns: &[]string{},
 		Settings: store.Settings{Count: &count, References: []store.Reference{{ID: item.ID, Role: "reference"}}}}
-	if s.modelCard(ctx, a, model).Feather {
+	if s.ModelCard(ctx, a, model).Feather {
 		in.Feather = new(softness(item))
 	}
 	if input.LoRAs != nil {
@@ -184,21 +184,21 @@ func (s *service) editArea(ctx context.Context, a store.Account, item store.Medi
 	return editResult{Prompt: prompt, Jobs: []store.Job{job}}, nil
 }
 
-// areaModel is the model an area's edit runs on: the one named, which must take a mask, else Studio's pick.
-func (s *service) areaModel(ctx context.Context, a store.Account, item store.Media, named string) (string, error) {
+// AreaModel is the model an area's edit runs on: the one named, which must take a mask, else Studio's pick.
+func (s *Service) AreaModel(ctx context.Context, a store.Account, item store.Media, named string) (string, error) {
 	if named == "" {
 		return tools.MaskModel(ctx, s.Services, a, item)
 	}
-	if !s.modelCard(ctx, a, named).Inpaint {
+	if !s.ModelCard(ctx, a, named).Inpaint {
 		return "", plugin.ToolError{Message: "That model can't edit only part of an image; leave the model out for one that does"}
 	}
 	return named, nil
 }
 
-func (s *service) edit(ctx context.Context, a store.Account, in EditInput) (editResult, error) {
+func (s *Service) ServeEdit(ctx context.Context, a store.Account, in EditInput) (editResult, error) {
 	result, err := s.Edit(ctx, a, in)
 	if err == nil {
-		s.heard(ctx, a.ID, "", in.Change)
+		s.Heard(ctx, a.ID, "", in.Change)
 	}
 	return result, err
 }

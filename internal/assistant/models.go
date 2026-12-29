@@ -1,0 +1,131 @@
+package assistant
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
+)
+
+func (s *Service) Model(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
+	if id == "" {
+		return radiance.Model{}, ErrModel
+	}
+	if radiance.CloudModel(id) {
+		models, err := s.CloudModels(ctx, a)
+		if err != nil {
+			return radiance.Model{}, err
+		}
+		return ChatModel(models, id)
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return radiance.Model{}, err
+	}
+	return ChatModel(models, id)
+}
+
+// CloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
+// access, and uncensored ones only with uncensored model access.
+func (s *Service) CloudModels(ctx context.Context, a store.Account) ([]radiance.Model, error) {
+	if s.Cloud.Models == nil || !a.Access.Features["cloudModels"] {
+		return nil, nil
+	}
+	models, err := s.Cloud.Models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var restricted *store.Restricted
+	if !a.Access.Features["uncensoredModels"] {
+		restricted, err = s.Store.RestrictedModels(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(models), func(m radiance.Model) bool {
+		return restricted.Has(m.ID)
+	}), nil
+}
+
+// Chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.
+func (s *Service) Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
+	if !radiance.CloudModel(model) {
+		return s.Radiance.Chat(ctx, model, messages, tools, delta)
+	}
+	if s.Cloud.Converse == nil {
+		return radiance.ChatMessage{}, ErrModel
+	}
+	return s.Cloud.Converse(ctx, model, messages, tools, delta)
+}
+
+func ChatModel(models []radiance.Model, id string) (radiance.Model, error) {
+	for _, m := range models {
+		if m.ID == id && m.Capabilities.Chat {
+			return m, nil
+		}
+	}
+	return radiance.Model{}, ErrModel
+}
+
+// Writer is the chat model a tool writes with: the one named, else the account's uncensored one
+// (UncensoredWriter), else the default text model.
+func (s *Service) Writer(ctx context.Context, a store.Account, model string) (string, error) {
+	if model != "" {
+		return model, nil
+	}
+	usual, err := s.TextModel(ctx, a, "")
+	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.LocalUncensored(ctx, usual) {
+		return own, nil
+	}
+	return usual, err
+}
+
+// LocalUncensored reports whether a Radiance model is uncensored, so uncensored writing
+// keeps it even while it isn't loaded.
+func (s *Service) LocalUncensored(ctx context.Context, model string) bool {
+	marked, err := s.Store.RestrictedModel(ctx, model)
+	return err == nil && marked && !radiance.CloudModel(model)
+}
+
+// TextModel is the chat model named, or the default text model.
+func (s *Service) TextModel(ctx context.Context, a store.Account, model string) (string, error) {
+	if model != "" {
+		return model, nil
+	}
+	model, _, err := tools.PickModel(ctx, s.Services, a, "chat", "")
+	return model, err
+}
+
+func (s *Service) ModelCard(ctx context.Context, a store.Account, model string) queue.Capabilities {
+	if model == "" || s.Radiance == nil {
+		return queue.Capabilities{}
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return queue.Capabilities{}
+	}
+	card, err := s.Generation(ctx, models, model)
+	if err != nil {
+		return queue.Capabilities{}
+	}
+	return card
+}
+
+// ModelName names the Radiance model id as the picker does, or by its ID read as words when
+// Radiance or the Library can't say.
+func (s *Service) ModelName(ctx context.Context, id string) string {
+	model := radiance.Model{ID: id}
+	if raw, err := s.Radiance.Models(ctx); err == nil {
+		var catalogue struct{ Data []radiance.Model }
+		if json.Unmarshal(raw, &catalogue) == nil {
+			if i := slices.IndexFunc(catalogue.Data, func(m radiance.Model) bool { return m.ID == id }); i >= 0 {
+				model = catalogue.Data[i]
+			}
+		}
+	}
+	return radiance.NameOfCard(ctx, s.Store, id, model)
+}

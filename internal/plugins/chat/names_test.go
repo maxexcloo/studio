@@ -8,17 +8,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Chat is told the names the Library gives its default model and the LoRAs it suggests, beside what
-// tools take.
+// Chat is told the name the Library gives its default model, beside what tools take.
 func TestChatIsToldLibraryNames(t *testing.T) {
 	t.Parallel()
-	s, a, _ := replying(t, `{"loras":[{"name":"`+radiancefake.Adapter+`","strength":0.8,"reason":"It suits."}]}`)
+	s, a, _ := replying(t)
 	offerLoRA(t, s)
-	a.Access.Features["loras"] = true
-	draft, err := s.suggestLoRAs(t.Context(), a, assistantInput{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: "a lantern"})
-	if err != nil || len(draft.LoRAs) != 1 || draft.LoRAs[0].Name != radiancefake.Adapter || draft.LoRAs[0].Title != "Soft Glow" {
-		t.Fatalf("suggested %+v %v", draft.LoRAs, err)
-	}
 	if err := s.Store.ReplaceLibraryNames(t.Context(), []store.LibraryName{
 		{Kind: "model", Alias: radiancefake.ImageModel, ID: radiancefake.ImageModel, Name: "Quiet Moss v1.0"},
 	}); err != nil {

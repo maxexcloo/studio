@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -72,7 +73,7 @@ func setCharacters(ctx context.Context, tx *sql.Tx, account int64, conversation 
 			return err
 		}
 		if n, err := added.RowsAffected(); err != nil || n != 1 {
-			return errInput
+			return assistant.ErrInput
 		}
 	}
 	return nil
@@ -95,15 +96,6 @@ func (s *service) kept(ctx context.Context, account int64, id string) ([]store.C
 		}
 	}
 	return out, nil
-}
-
-// described lists characters by name and appearance for a writer.
-func described(characters []store.Character) string {
-	var b strings.Builder
-	for _, c := range characters {
-		b.WriteString("- " + c.Name + ": " + radiance.Line(c.Appearance, 2000) + "\n")
-	}
-	return b.String()
 }
 
 // keptHolds tells a model that calls tools how the characters a chat keeps reach what it makes.

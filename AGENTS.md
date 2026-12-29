@@ -4,7 +4,7 @@
 
 - Studio is a Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`) and compiled-in plugins, for media made with [Radiance](https://codeberg.org/StillDeadcode/radiance).
 - Before web work, read `frontend/AGENTS.md` and the Owner's Rules in `frontend/DESIGN.md`.
-- Opening comments hold the owner's decisions; read them before changing `internal/config`, `internal/plugin` (plugins, routes, tools), `internal/queue` (limits, retries, fallbacks), `internal/safety`, `internal/plugins/chat`, `internal/plugins/mcp`, `.github/workflows/`.
+- Opening comments hold the owner's decisions; read before changing `internal/assistant`, `internal/config`, `internal/plugin` (plugins, routes, tools), `internal/queue` (limits, retries, fallbacks), `internal/safety`, `internal/plugins/chat`, `internal/plugins/mcp`, `.github/workflows/`.
 
 ## Invariants
 

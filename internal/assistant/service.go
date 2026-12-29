@@ -1,0 +1,103 @@
+// Package assistant is the writing and image reading Studio's text models do for its screens, tools
+// and jobs: Enhance, suggestions, changes, variations, motion, recreations, moodboards, inspections,
+// characters, storyboard shots and Iterate's steps. Chat's conversations are the Chat plugin's, which
+// builds on it.
+//
+// The Chat plugin serves its routes and tools and keeps its chat_recreations table, so errors, events
+// and the browser's types keep Chat's name.
+//
+// Iterate rewrites the prompt to make a change, never pasting the instruction into it.
+package assistant
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sync"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+)
+
+var (
+	nextStepsReady  = events.Of[nextStepsWritten]("chat.next-steps")
+	recreationReady = events.Of[recreation]("chat.recreation")
+	trailStepReady  = events.Of[trailStepWritten]("chat.trail-step")
+)
+
+var (
+	ErrInput       = errors.New("Invalid Chat input")
+	ErrModel       = errors.New("Choose an available text model")
+	ErrStopping    = errors.New("Studio is stopping")
+	ErrUnavailable = errors.New("No text model is free right now")
+)
+
+// Service writes and reads images with the account's text models.
+type Service struct {
+	plugin.Services
+	saved savedSteps
+	// mu guards stopping and recreating.
+	mu       sync.Mutex
+	stopping bool
+	wg       sync.WaitGroup
+	// recreating holds the recreations being written, by item and model.
+	recreating map[string]bool
+	// enhanced keeps the prompts written for jobs that ask for enhancement.
+	enhanced enhanceMemo
+	plans    clipPlans
+	// preloadSem bounds concurrent background next-steps preloads on new media.
+	preloadSem chan struct{}
+}
+
+func New(deps plugin.Services) *Service {
+	return &Service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]uint64{}, latest: map[savedKey]uint64{}},
+		recreating: map[string]bool{}, preloadSem: make(chan struct{}, 2)}
+}
+
+// Shutdown waits for ctx to end, then takes no more background writing and waits for what is under way.
+func (s *Service) Shutdown(ctx context.Context) {
+	<-ctx.Done()
+	s.mu.Lock()
+	s.stopping = true
+	s.mu.Unlock()
+	s.wg.Wait()
+}
+
+// Answer is an error as a route answers it: the assistant's own with their statuses, others as Studio's.
+func Answer(err error) error {
+	switch {
+	case errors.Is(err, ErrModel), errors.Is(err, ErrGeneration), errors.Is(err, ErrInput), errors.Is(err, library.ErrTemplate):
+		return plugin.InputError(err.Error())
+	case errors.Is(err, radiance.ErrRefused):
+		return plugin.Refuse(http.StatusBadGateway, radiance.ErrRefused.Error())
+	case errors.Is(err, ErrReply):
+		return plugin.Refuse(http.StatusBadGateway, err.Error())
+	case errors.Is(err, context.DeadlineExceeded):
+		return plugin.Refuse(http.StatusGatewayTimeout, "The text model took too long to answer")
+	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrNoVision), errors.Is(err, ErrStopping):
+		return plugin.Refuse(http.StatusServiceUnavailable, err.Error())
+	}
+	return plugin.Missing(err, "Chat record not found")
+}
+
+func respond(w http.ResponseWriter, err error) bool { return plugin.Respond(w, Answer(err), "") }
+
+// Because puts a server's reason on the line after what, or leaves it out when it isn't safe to show.
+func Because(what, reason string) string {
+	if reason = radiance.SafeMessage(reason); reason == "" {
+		return what
+	}
+	return what + "\n" + radiance.Truncate(reason, 300)
+}
+
+// Refused turns the assistant's own refusals into messages a tool caller can act on.
+func Refused(value any, err error) (any, error) {
+	for _, known := range []error{ErrInput, ErrModel, ErrGeneration, ErrReply, library.ErrTemplate} {
+		if errors.Is(err, known) {
+			return nil, plugin.ToolError{Message: err.Error()}
+		}
+	}
+	return value, err
+}

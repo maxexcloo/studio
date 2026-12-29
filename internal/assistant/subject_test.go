@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 const redShed = "A gum tree beside a red shed"
 
 // tasted is a service whose account's taste is full, with its writer's replies.
-func tasted(t *testing.T, replies ...string) (*service, store.Account, *[][]radiance.ChatMessage) {
+func tasted(t *testing.T, replies ...string) (*Service, store.Account, *[][]radiance.ChatMessage) {
 	s, a, asked := replying(t, replies...)
 	s.Enabled = func(id string) bool { return id == "taste" }
 	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
@@ -42,26 +42,26 @@ func tasted(t *testing.T, replies ...string) (*service, store.Account, *[][]radi
 func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
 	t.Parallel()
 	image := queue.Capabilities{Kind: "image"}
-	change := func(mode changeAction) func(*testing.T, *service, store.Account) error {
-		return func(t *testing.T, s *service, a store.Account) error {
-			_, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: mode, Prompt: redShed, Change: "at dusk"}, nil, image)
+	change := func(mode ChangeAction) func(*testing.T, *Service, store.Account) error {
+		return func(t *testing.T, s *Service, a store.Account) error {
+			_, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", Mode: mode, Prompt: redShed, Change: "at dusk"}, nil, image)
 			return err
 		}
 	}
-	vary := func(change string) func(*testing.T, *service, store.Account) error {
-		return func(t *testing.T, s *service, a store.Account) error {
-			_, err := s.vary(t.Context(), a, assistantInput{Model: "cloud/talker", Prompt: redShed, Change: change}, image)
+	vary := func(change string) func(*testing.T, *Service, store.Account) error {
+		return func(t *testing.T, s *Service, a store.Account) error {
+			_, err := s.vary(t.Context(), a, AssistantInput{Model: "cloud/talker", Prompt: redShed, Change: change}, image)
 			return err
 		}
 	}
-	assist := func(input assistantInput) func(*testing.T, *service, store.Account) error {
-		return func(t *testing.T, s *service, a store.Account) error {
+	assist := func(input AssistantInput) func(*testing.T, *Service, store.Account) error {
+		return func(t *testing.T, s *Service, a store.Account) error {
 			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
 			upstream := httptest.NewServer(radiancefake.New())
 			t.Cleanup(upstream.Close)
 			s.Radiance = radiance.New(upstream.URL, "")
 			input.Model, input.Prompt = "cloud/talker", redShed
-			_, err := s.assist(t.Context(), a, input)
+			_, err := s.Assist(t.Context(), a, input)
 			return err
 		}
 	}
@@ -71,19 +71,19 @@ func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
 	)
 	for name, c := range map[string]struct {
 		reply string
-		write func(*testing.T, *service, store.Account) error
+		write func(*testing.T, *Service, store.Account) error
 		likes bool
 	}{
 		"a composer change": {one, change(""), false},
-		"a recreation":      {one, change(actionRecreate), false},
-		"an edit":           {one, change(actionEdit), false},
+		"a recreation":      {one, change(ActionRecreate), false},
+		"an edit":           {one, change(ActionEdit), false},
 		"variations":        {many, vary("weather"), false},
 		"blank variations":  {many, vary(""), false},
-		"a fix":             {one, assist(assistantInput{Action: "fix", Issue: "The shed is blue"}), false},
-		"Tidy":              {one, assist(assistantInput{Action: "rewrite", TemplateID: tidyStyle}), false},
-		"an add-on alone":   {one, assist(assistantInput{Action: "rewrite", AddOns: &[]string{"improve:fix"}}), false},
-		"Creative":          {one, assist(assistantInput{Action: "rewrite", TemplateID: "improve:creative"}), true},
-		"a described picture": {one, func(t *testing.T, s *service, a store.Account) error {
+		"a fix":             {one, assist(AssistantInput{Action: "fix", Issue: "The shed is blue"}), false},
+		"Tidy":              {one, assist(AssistantInput{Action: "rewrite", TemplateID: tidyStyle}), false},
+		"an add-on alone":   {one, assist(AssistantInput{Action: "rewrite", AddOns: &[]string{"improve:fix"}}), false},
+		"Creative":          {one, assist(AssistantInput{Action: "rewrite", TemplateID: "improve:creative"}), true},
+		"a described picture": {one, func(t *testing.T, s *Service, a store.Account) error {
 			s.Assistant = &radiance.Assistant{Model: "cloud/talker", CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 				reply, err := s.Cloud.Converse(ctx, model, messages, nil, nil)
 				return reply.Content, err
@@ -91,7 +91,7 @@ func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
 			_, err := s.writePrompt(t.Context(), a, nil, store.Media{Kind: "image"}, redShed, "flux", image)
 			return err
 		}, false},
-		"More Like This": {`{"prompts":["A gum tree bends over a red shed as storm clouds gather, seen from low in wet grass"]}`, func(t *testing.T, s *service, a store.Account) error {
+		"More Like This": {`{"prompts":["A gum tree bends over a red shed as storm clouds gather, seen from low in wet grass"]}`, func(t *testing.T, s *Service, a store.Account) error {
 			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
 			hub := events.New()
 			files, err := media.New(filepath.Join(t.TempDir(), "studio"), s.Store, hub)
@@ -139,12 +139,12 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	direction, err := paparazzi.Direction(t.Context(), s.Store, a, string(actionRecreate), nil)
+	direction, err := paparazzi.Direction(t.Context(), s.Store, a, string(ActionRecreate), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, prompt := range []string{redShed, "A ginger cat asleep on a windowsill"} {
-		if _, err := s.askChange(t.Context(), a, assistantInput{Model: "cloud/talker", Mode: actionRecreate, Prompt: prompt, Change: direction, template: paparazzi},
+		if _, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", Mode: ActionRecreate, Prompt: prompt, Change: direction, template: paparazzi},
 			nil, queue.Capabilities{Kind: "image"}); err != nil {
 			t.Fatal(err)
 		}

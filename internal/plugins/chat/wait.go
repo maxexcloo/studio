@@ -3,11 +3,9 @@ package chat
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -64,7 +62,7 @@ func (b *beginning) hasBegun() bool {
 func (s *service) localReply(ctx context.Context, account int64, c Conversation, opening string, start time.Time,
 	messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string), begins *beginning) (radiance.ChatMessage, error) {
 	defer s.wait(account, c.ID, "")
-	name := s.modelName(ctx, c.Model)
+	name := s.ModelName(ctx, c.Model)
 	// Radiance names the model it loads for the reply, as the queue shows a loading job.
 	shown := radiance.Loading(ctx)
 	look := make(chan struct{}, 1)
@@ -205,7 +203,7 @@ func (s *service) countWhileHeld(ctx context.Context, account int64, c Conversat
 	defer follow.Wait()
 	defer stop()
 	follow.Go(func() {
-		name := s.modelName(following, c.Model)
+		name := s.ModelName(following, c.Model)
 		queue.FollowLoad(following, queue.HoldReason(s.Radiance, s.Store, c.Model), func(why string) {
 			if why != "" {
 				s.wait(account, c.ID, named(why, name))
@@ -263,21 +261,6 @@ func (s *service) showsLoad(id, name string) bool {
 	defer s.mu.Unlock()
 	why := s.waiting[id]
 	return why != "" && why == named(why, name) && why != queue.WaitingForCard && why != queue.WaitingForMemory
-}
-
-// modelName names the Radiance model id as the picker does, or by its ID read as words when
-// Radiance or the Library can't say.
-func (s *service) modelName(ctx context.Context, id string) string {
-	model := radiance.Model{ID: id}
-	if raw, err := s.Radiance.Models(ctx); err == nil {
-		var catalogue struct{ Data []radiance.Model }
-		if json.Unmarshal(raw, &catalogue) == nil {
-			if i := slices.IndexFunc(catalogue.Data, func(m radiance.Model) bool { return m.ID == id }); i >= 0 {
-				model = catalogue.Data[i]
-			}
-		}
-	}
-	return radiance.NameOfCard(ctx, s.Store, id, model)
 }
 
 // wait shows on the conversation what its reply waits for, or clears it.

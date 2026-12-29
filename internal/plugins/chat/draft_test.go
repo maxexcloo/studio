@@ -3,12 +3,13 @@ package chat
 import (
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 func TestThreadsOpenedMidReplyGetTheDraftSoFar(t *testing.T) {
 	t.Parallel()
-	s := &service{Services: plugin.Services{Publish: func(int64, string, any) error { return nil }}, drafts: map[string]*draft{}}
+	s := &service{Service: assistant.New(plugin.Services{Publish: func(int64, string, any) error { return nil }}), drafts: map[string]*draft{}}
 	c := Conversation{ID: "c1", Turn: "t1"}
 	s.stream(1, c, thinkingStreamed, "Greet ")
 	s.stream(1, c, replyStreamed, "Hel")

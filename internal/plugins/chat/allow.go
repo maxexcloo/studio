@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -107,7 +108,7 @@ func (s *service) allowCall(ctx context.Context, a store.Account, in allowReques
 	}
 	outside := strings.Contains(name, "__") && s.Servers != nil && s.Servers.Allow != nil
 	if !outside && (in.Always || !asks(s.Tools[name], args)) {
-		return c, errInput
+		return c, assistant.ErrInput
 	}
 	if in.Always {
 		if err = s.Servers.Allow(ctx, a, c.Servers, name); errors.Is(err, store.ErrForbidden) {

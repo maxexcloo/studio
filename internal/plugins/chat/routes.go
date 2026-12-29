@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -56,7 +57,7 @@ func (s *service) listConversations(ctx context.Context, a store.Account, in con
 	l := listing{Query: strings.TrimSpace(in.Query), Sort: in.Sort, Media: in.Media == "true", Pinned: in.Pinned == "true", Model: in.Model}
 	page := conversationPage{Items: []Conversation{}}
 	if _, ok := listOrders[l.Sort]; len(l.Query) > 200 || !ok {
-		return page, errInput
+		return page, assistant.ErrInput
 	}
 	// The first page starts with every pinned conversation; the cursor pages the rest.
 	if in.After == "" {
@@ -106,20 +107,20 @@ func (s *service) createConversation(ctx context.Context, a store.Account, in ne
 	}
 	c.Instructions = strings.TrimSpace(*in.Instructions)
 	if len(c.Instructions) > store.MaxChatInstructions {
-		return c, errInput
+		return c, assistant.ErrInput
 	}
 	if strings.TrimSpace(in.Title) != "" {
 		c.Title = strings.TrimSpace(in.Title)
 	}
 	if len(c.Title) > 160 {
-		return c, errInput
+		return c, assistant.ErrInput
 	}
 	// A conversation nobody chose a model for answers on the text default.
 	var err error
-	if c.Model, err = s.textModel(ctx, a, in.Model); err != nil {
+	if c.Model, err = s.TextModel(ctx, a, in.Model); err != nil {
 		return c, err
 	}
-	if _, err := s.model(ctx, a, c.Model); err != nil {
+	if _, err := s.Model(ctx, a, c.Model); err != nil {
 		return c, err
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -156,7 +157,7 @@ func (s *service) openConversation(ctx context.Context, a store.Account, in thre
 	if in.After != "" {
 		after, err = strconv.ParseInt(in.After, 10, 64)
 		if err != nil || after < 0 {
-			return threadPage{}, errInput
+			return threadPage{}, assistant.ErrInput
 		}
 	}
 	items, err := s.records(ctx, a.ID, in.ID, after, false)
@@ -215,11 +216,11 @@ func (s *service) editConversation(ctx context.Context, a store.Account, in conv
 		in.Variety != nil && !slices.Contains(store.Varieties, *in.Variety) ||
 		in.Servers != nil && len(*in.Servers) > maxServers ||
 		in.Characters != nil && len(*in.Characters) > queue.MaxReferences {
-		return c, errInput
+		return c, assistant.ErrInput
 	}
 	// Renaming keeps a model that has since gone.
 	if in.Model != nil && *in.Model != c.Model {
-		if _, err := s.model(ctx, a, *in.Model); err != nil {
+		if _, err := s.Model(ctx, a, *in.Model); err != nil {
 			return c, err
 		}
 	}
@@ -287,7 +288,7 @@ func (s *service) version(ctx context.Context, a store.Account, in messagePath) 
 			UNION ALL SELECT m.id FROM chat_messages m JOIN below b ON m.parent=b.id WHERE m.conversation_id=?1 AND m.queue='')
 			SELECT MAX(id),COALESCE((SELECT parent FROM chat_messages WHERE id=?2),0) FROM below`, c.ID, in.MessageID).Scan(&head, &parent)
 		if err == nil && !head.Valid {
-			err = errInput
+			err = assistant.ErrInput
 			if c.Status == "running" {
 				err = errRunning
 			}
@@ -338,7 +339,7 @@ func (s *service) fork(ctx context.Context, a store.Account, in forkRequest) (Co
 		err := tx.QueryRowContext(ctx, branch+`SELECT turn FROM chat_messages WHERE id=?2 AND id IN branch AND role IN ('user','assistant')`,
 			c.ID, in.MessageID).Scan(&f.Turn)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errInput
+			return assistant.ErrInput
 		}
 		if err != nil {
 			return err
@@ -410,7 +411,7 @@ type unsentMessage struct {
 // the chat with it.
 func (s *service) setUnsent(ctx context.Context, a store.Account, in unsentMessage) (plugin.None, error) {
 	if len(in.Unsent) > store.MaxChatDraft {
-		return plugin.None{}, errInput
+		return plugin.None{}, assistant.ErrInput
 	}
 	return plugin.None{}, s.saveUnsent(ctx, a.ID, in.ID, in.Unsent)
 }

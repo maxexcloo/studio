@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -64,9 +64,9 @@ var cameraMoves = []string{"push in", "push-in", "pushes in", "pushing in", "dol
 
 // names reports whether text says one of terms as whole words.
 func names(text string, terms []string) bool {
-	text = " " + strings.Join(words(text), " ") + " "
+	text = " " + strings.Join(Words(text), " ") + " "
 	return slices.ContainsFunc(terms, func(term string) bool {
-		return strings.Contains(text, " "+strings.Join(words(term), " ")+" ")
+		return strings.Contains(text, " "+strings.Join(Words(term), " ")+" ")
 	})
 }
 
@@ -161,7 +161,7 @@ func checkIdeas(c motionCase, ideas []motionIdea) []string {
 			failed = append(failed, "length: "+idea.Label)
 		}
 		for _, other := range ideas[:i] {
-			if overlap(request, other.step().Request, nil) >= sameIdea {
+			if Overlap(request, other.step().Request, nil) >= sameIdea {
 				failed = append(failed, "paraphrase: "+idea.Label)
 			}
 		}
@@ -283,8 +283,8 @@ func TestMotionIdeasKeepLivelyDistinctOnes(t *testing.T) {
 		"slow":               {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera slowly pans."}, false},
 		"unknown kind":       {motionAsk{}, motionIdea{Approach: "moment", Label: "Gull", Beats: gull, Camera: pans}, false},
 		"no spoken line":     {motionAsk{}, motionIdea{Approach: "conversation", Label: "Gull", Beats: gull, Camera: pans}, false},
-		"shown before":       {motionAsk{shown: []nextStep{hat.step()}}, motionIdea{Approach: "action", Label: "Lost Cap", Beats: hat.Beats, Camera: hat.Camera}, false},
-		"same label":         {motionAsk{shown: []nextStep{{Label: "gull", Request: "A dog barks."}}}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: pans}, false},
+		"shown before":       {motionAsk{shown: []NextStep{hat.step()}}, motionIdea{Approach: "action", Label: "Lost Cap", Beats: hat.Beats, Camera: hat.Camera}, false},
+		"same label":         {motionAsk{shown: []NextStep{{Label: "gull", Request: "A dog barks."}}}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: pans}, false},
 		"made before":        {motionAsk{clips: []string{strings.Join(hat.Beats, " ")}}, hat, false},
 	} {
 		if c.ask.seconds == 0 {
@@ -367,7 +367,7 @@ func TestMotionIdeasAskOnceMoreWhenTooFewAreLeft(t *testing.T) {
 			}
 			return c.replies[asked-1], nil
 		}}
-		key := savedKey{account: a.ID, media: 7, mode: actionAnimate}
+		key := savedKey{account: a.ID, media: 7, mode: ActionAnimate}
 		draft, err := s.writeNextSteps(t.Context(), a, store.Media{ID: 7, Kind: "image", Prompt: "a keeper"}, key, 0, "", true)
 		if err != nil || len(draft.Motion) != c.want || asked != len(c.replies) {
 			t.Errorf("%s: %d ideas after %d asks, %v; want %d after %d", name, len(draft.Motion), asked, err, c.want, len(c.replies))

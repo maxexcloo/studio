@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -83,12 +84,12 @@ func shared(prompts []string) map[string]bool {
 		return nil
 	}
 	out := map[string]bool{}
-	for _, word := range words(prompts[0]) {
+	for _, word := range assistant.Words(prompts[0]) {
 		out[word] = true
 	}
 	for _, prompt := range prompts[1:] {
 		has := map[string]bool{}
-		for _, word := range words(prompt) {
+		for _, word := range assistant.Words(prompt) {
 			has[word] = true
 		}
 		for word := range out {
@@ -116,7 +117,7 @@ func repeats(variety string, before []string, arguments string) []int {
 	var out []int
 	for i, prompt := range generatePrompts(arguments) {
 		for _, other := range before {
-			if verbatim(prompt, other) || variety != "low" && overlap(prompt, other, look) >= threshold {
+			if verbatim(prompt, other) || variety != "low" && assistant.Overlap(prompt, other, look) >= threshold {
 				out = append(out, i)
 				break
 			}
@@ -131,14 +132,14 @@ func repeats(variety string, before []string, arguments string) []int {
 func inCommon(prompt string, before []string, own string) []string {
 	look, closest, most := shared(before), "", -1.0
 	for _, other := range before {
-		if o := overlap(prompt, other, look); o > most {
+		if o := assistant.Overlap(prompt, other, look); o > most {
 			closest, most = other, o
 		}
 	}
-	theirs, asked := words(closest), words(own)
+	theirs, asked := assistant.Words(closest), assistant.Words(own)
 	var out []string
-	for _, word := range words(prompt) {
-		if slices.Contains(theirs, word) && !minorWords[word] && !look[word] && !slices.Contains(asked, word) && !slices.Contains(out, word) {
+	for _, word := range assistant.Words(prompt) {
+		if slices.Contains(theirs, word) && !assistant.MinorWords[word] && !look[word] && !slices.Contains(asked, word) && !slices.Contains(out, word) {
 			out = append(out, word)
 		}
 	}
@@ -187,12 +188,12 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 		repeating[i] = prompts[p]
 	}
 	given, _ := json.Marshal(repeating)
-	_, unwanted, err := s.writing(ctx, a.ID, "chats")
+	_, unwanted, err := s.Writing(ctx, a.ID, "chats")
 	if err != nil {
 		return nil, err
 	}
 	ctx, writers := radiance.WithWriters(radiance.WithPrompts(ctx, len(positions)))
-	rewritten, err := writeAs(ctx, s, a, model, written(a, instruction, string(given)), func(reply *rewrites) string {
+	rewritten, err := assistant.WriteAs(ctx, s.Service, a, model, assistant.Written(a, instruction, string(given)), func(reply *rewrites) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
 		}

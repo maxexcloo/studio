@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -81,7 +82,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 	name := call.Function.Name
 	tool, ok := s.Tools[name]
 	if !ok || !rerunnable[name] || !allowedTool(name, tool, a) {
-		return c, errInput
+		return c, assistant.ErrInput
 	}
 	args := json.RawMessage(call.Function.Arguments)
 	if len(in.Arguments) > 0 {
@@ -89,13 +90,13 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 	}
 	changed, err := changedArguments(json.RawMessage(call.Function.Arguments), args)
 	if err != nil || unclear(string(args)) {
-		return c, errInput
+		return c, assistant.ErrInput
 	}
 	again := radiance.ChatCall{ID: rand.Text(), Type: "function", Function: radiance.ChatFunction{Name: name, Arguments: string(args)}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopping || s.Context.Err() != nil {
-		return c, errStopping
+		return c, assistant.ErrStopping
 	}
 	var saved []Message
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -176,7 +177,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 func changedArguments(before, after json.RawMessage) ([]string, error) {
 	var was, now map[string]any
 	if err := json.Unmarshal(after, &now); err != nil || now == nil {
-		return nil, errInput
+		return nil, assistant.ErrInput
 	}
 	_ = json.Unmarshal(before, &was)
 	var changed []string

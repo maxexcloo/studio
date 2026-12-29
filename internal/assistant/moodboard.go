@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -35,10 +35,10 @@ type moodboard struct {
 	Prompt string     `json:"prompt"`
 	Model  string     `json:"model"`
 	Size   string     `json:"size,omitempty"`
-	LoRAs  []loraPick `json:"loras,omitempty"`
+	LoRAs  []LoraPick `json:"loras,omitempty"`
 }
 
-func (s *service) moodboard(ctx context.Context, a store.Account, in moodboardRequest) (moodboard, error) {
+func (s *Service) ServeMoodboard(ctx context.Context, a store.Account, in moodboardRequest) (moodboard, error) {
 	if !a.Access.Features["promptAssistant"] {
 		return moodboard{}, store.FeatureError("promptAssistant")
 	}
@@ -79,20 +79,20 @@ func (s *service) moodboard(ctx context.Context, a store.Account, in moodboardRe
 		if err != nil {
 			return moodboard{}, err
 		}
-		out.LoRAs = slices.DeleteFunc(out.LoRAs, func(p loraPick) bool { return !slices.Contains(kept, p.Name) })
+		out.LoRAs = slices.DeleteFunc(out.LoRAs, func(p LoraPick) bool { return !slices.Contains(kept, p.Name) })
 	}
 	return out, nil
 }
 
 // boardSetup finds the image model that made most of the items, else the default one, the shape most
 // of them have, and the LoRAs at least half of those made on that model used, at their usual strength.
-func (s *service) boardSetup(ctx context.Context, a store.Account, models []radiance.Model, items []store.Media) (moodboard, error) {
+func (s *Service) boardSetup(ctx context.Context, a store.Account, models []radiance.Model, items []store.Media) (moodboard, error) {
 	var out moodboard
 	for _, id := range commonest(items, func(m store.Media) string { return m.Model }) {
-		if c, err := s.generation(ctx, models, id); err == nil && c.Kind == "image" {
+		if c, err := s.Generation(ctx, models, id); err == nil && c.Kind == "image" {
 			out.Model = id
 			break
-		} else if err != nil && !errors.Is(err, errGeneration) {
+		} else if err != nil && !errors.Is(err, ErrGeneration) {
 			return out, err
 		}
 	}
@@ -103,7 +103,7 @@ func (s *service) boardSetup(ctx context.Context, a store.Account, models []radi
 			return out, err
 		}
 	}
-	c, err := s.generation(ctx, models, out.Model)
+	c, err := s.Generation(ctx, models, out.Model)
 	if err != nil {
 		return out, err
 	}
@@ -150,7 +150,7 @@ func (s *service) boardSetup(ctx context.Context, a store.Account, models []radi
 		}
 		if slices.Contains(available, name) && !restricted[name] {
 			used := slices.Sorted(slices.Values(strengths[name]))
-			out.LoRAs = append(out.LoRAs, loraPick{Name: name, Strength: math.Round(used[len(used)/2]*100) / 100})
+			out.LoRAs = append(out.LoRAs, LoraPick{Name: name, Strength: math.Round(used[len(used)/2]*100) / 100})
 		}
 	}
 	return out, nil
@@ -174,8 +174,8 @@ func commonest(items []store.Media, of func(store.Media) string) []string {
 
 // boardLook has a model that reads images write what the items share and a new prompt in that look, or
 // a text model from their captions and prompts where none can.
-func (s *service) boardLook(ctx context.Context, a store.Account, models []radiance.Model, items []store.Media, out *moodboard) error {
-	guides, err := s.guides(ctx, a, models, out.Model)
+func (s *Service) boardLook(ctx context.Context, a store.Account, models []radiance.Model, items []store.Media, out *moodboard) error {
+	guides, err := s.Guides(ctx, a, models, out.Model)
 	if err != nil {
 		return err
 	}
@@ -186,7 +186,7 @@ func (s *service) boardLook(ctx context.Context, a store.Account, models []radia
 	told := make([]made, len(items))
 	images := make([]string, 0, len(items))
 	for i, m := range items {
-		told[i] = made{menuText(m.Caption, 600), menuText(m.Prompt, 1200)}
+		told[i] = made{MenuText(m.Caption, 600), MenuText(m.Prompt, 1200)}
 		if image, err := s.Media.ThumbnailURL(m, 1<<20); err == nil {
 			images = append(images, image)
 		}
@@ -195,7 +195,7 @@ func (s *service) boardLook(ctx context.Context, a store.Account, models []radia
 	if err != nil {
 		return err
 	}
-	steering, unwanted, err := s.writing(ctx, a.ID, "writing", string(text))
+	steering, unwanted, err := s.Writing(ctx, a.ID, "writing", string(text))
 	if err != nil {
 		return err
 	}
@@ -205,41 +205,41 @@ func (s *service) boardLook(ctx context.Context, a store.Account, models []radia
 		prompts.Guide(out.Model, guides)) + steering
 	type reply struct{ Name, Brief, Look, Prompt string }
 	check := func(r *reply) string {
-		r.Name, r.Brief, r.Look, r.Prompt = menuText(r.Name, 80), menuText(r.Brief, 1000), menuText(r.Look, 600), strings.TrimSpace(r.Prompt)
+		r.Name, r.Brief, r.Look, r.Prompt = MenuText(r.Name, 80), MenuText(r.Brief, 1000), MenuText(r.Look, 600), strings.TrimSpace(r.Prompt)
 		if r.Name == "" || r.Brief == "" || r.Look == "" || r.Prompt == "" || len(r.Prompt) > 16384 {
 			return `Your reply needs a usable "name", "brief", "look" and "prompt".`
 		}
 		return unwanted(r.Look + ". " + r.Prompt)
 	}
-	blind := written(a, instruction, string(text))
+	blind := Written(a, instruction, string(text))
 	seeing := slices.Clone(blind)
 	seeing[1].Images = images
-	parsed, err := reply{}, errCloudOut
+	parsed, err := reply{}, ErrCloudOut
 	if len(images) > 0 {
 		parsed, err = radiance.Write(ctx, seeing, s.askCloudVision, check)
-		if errors.Is(err, errCloudOut) {
+		if errors.Is(err, ErrCloudOut) {
 			if model, ok := s.Assistant.LocalVision(ctx, models, true); ok {
-				parsed, err = writeAs(ctx, s, a, model, seeing, check)
+				parsed, err = WriteAs(ctx, s, a, model, seeing, check)
 			}
 		}
 	}
-	if errors.Is(err, errCloudOut) {
-		parsed, err = radiance.Write(ctx, blind, s.askCloud, check)
+	if errors.Is(err, ErrCloudOut) {
+		parsed, err = radiance.Write(ctx, blind, s.AskCloud, check)
 	}
-	if errors.Is(err, errCloudOut) {
+	if errors.Is(err, ErrCloudOut) {
 		var model string
-		if model, err = s.localModel(ctx, a, ""); err == nil {
-			parsed, err = writeAs(ctx, s, a, model, blind, check)
+		if model, err = s.LocalModel(ctx, a, ""); err == nil {
+			parsed, err = WriteAs(ctx, s, a, model, blind, check)
 		}
 	}
 	out.Name, out.Brief, out.Look, out.Prompt = parsed.Name, parsed.Brief, parsed.Look, parsed.Prompt
 	return err
 }
 
-func (s *service) moodboardTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) MoodboardTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args moodboardRequest
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	return refused(s.moodboard(ctx, a, args))
+	return Refused(s.ServeMoodboard(ctx, a, args))
 }

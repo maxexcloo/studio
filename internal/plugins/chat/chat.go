@@ -1,8 +1,8 @@
-// Package chat is Studio's conversations and the writing its text models do for other screens.
+// Package chat is Studio's conversations. The writing its text models do for other screens is
+// internal/assistant's, whose routes and tools it serves.
 //
 // Of Taste, Chat follows the Always and Never rules, and the rest only once Chats is turned on in
-// Taste. Chat has no image model selector. Iterate rewrites the prompt to make a change, never
-// pasting the instruction into it.
+// Taste. Chat has no image model selector.
 package chat
 
 import (
@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -47,14 +48,11 @@ func (Plugin) Description() string {
 func (Plugin) On() bool { return true }
 
 type service struct {
-	plugin.Services
-	saved       savedSteps
+	*assistant.Service
 	mu          sync.Mutex
 	stopping    bool
 	wg          sync.WaitGroup
 	lastCleaned atomic.Int64
-	// recreating holds the recreations being written, by item and model.
-	recreating map[string]bool
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
 	// batches are the generate calls whose prompts are queueing one by one, by conversation; s.mu
@@ -66,11 +64,6 @@ type service struct {
 	// waiting is what each running reply waits for before its first token, by conversation; s.mu
 	// guards it.
 	waiting map[string]string
-	// enhanced keeps the prompts written for jobs that ask for enhancement.
-	enhanced enhanceMemo
-	plans    clipPlans
-	// preloadSem bounds concurrent background next-steps preloads on new media.
-	preloadSem chan struct{}
 }
 
 // draft is the text and reasoning a turn's reply has streamed so far.
@@ -114,12 +107,9 @@ var (
 	messageSaved        = events.Of[threadMessage]("chat.message")
 	messagesDeleted     = events.Of[deletedMessages]("chat.messages.deleted")
 	messagesRemoved     = events.Of[removedAfter]("chat.messages.removed")
-	nextStepsReady      = events.Of[nextStepsWritten]("chat.next-steps")
 	presetsChanged      = events.Of[struct{}]("chat.presets.changed")
-	recreationReady     = events.Of[recreation]("chat.recreation")
 	replyStreamed       = events.Of[streamedText]("chat.delta")
 	thinkingStreamed    = events.Of[streamedText]("chat.thinking")
-	trailStepReady      = events.Of[trailStepWritten]("chat.trail-step")
 )
 
 type threadMessage struct {
@@ -149,44 +139,46 @@ type streamedText struct {
 	Text           string `json:"text"`
 }
 
-var errInput = errors.New("Invalid Chat input")
-var errModel = errors.New("Choose an available text model")
-
 // errToolRounds ends a turn whose model kept calling tools instead of replying.
 var errToolRounds = errors.New("Chat reached its tool-round limit")
+
 var errBlank = errors.New("The model sent an empty reply — try again or switch models")
+
 var errImages = errors.New("Choose up to 8 of your own images")
+
 var errBlind = errors.New("This text model cannot read images")
+
 var errNoMessage = errors.New("This chat has no message to answer")
+
 var errIdle = errors.New("No reply is running in this conversation")
+
 var errStopped = errors.New("stopped by the user")
+
 var errRunning = errors.New("A reply is already running in this conversation")
-var errStopping = errors.New("Studio is stopping")
-var errUnavailable = errors.New("No text model is free right now")
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	if len(settings) != 0 {
 		return plugin.Contribution{}, errors.New("Chat has no plugin settings")
 	}
-	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]uint64{}, latest: map[savedKey]uint64{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}, preloadSem: make(chan struct{}, 2)}
-	tasks := []func(context.Context){s.shutdown, s.resume}
+	s := &service{Service: assistant.New(deps), running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
+	tasks := []func(context.Context){s.shutdown, s.Shutdown, s.resume}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepare, Expand: s.expand,
-		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin, Shots: s.shots},
-		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.preloadNextSteps},
+		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin, Shots: s.Shots},
+		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.PreloadNextSteps},
 		Tasks:   tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: handle(200, s.models)},
-			{Method: "POST", Path: "/assistant", Handler: handle(200, s.assistant)},
-			{Method: "POST", Path: "/assistant/inspect", Handler: handle(200, s.inspect)},
-			{Method: "POST", Path: "/assistant/moodboard", Handler: handle(200, s.moodboard)},
-			{Method: "POST", Path: "/assistant/trail-step", Handler: plugin.Raw[trailStepInput, trailStepStarted]("json", s.trailStep)},
-			{Method: "GET", Path: "/next-steps/{id}", Handler: plugin.Raw[nextStepsQuery, nextStepsAnswer]("json", s.savedNextSteps)},
-			{Method: "GET", Path: "/recreate/{id}", Handler: plugin.Raw[recreateQuery, recreateAnswer]("json", s.recreate)},
-			{Method: "POST", Path: "/animate", Handler: handle(202, s.animate(true))},
-			{Method: "POST", Path: "/animate/prompts", Handler: handle(200, s.animate(false))},
-			{Method: "POST", Path: "/edit", Handler: handle(202, s.edit)},
+			{Method: "POST", Path: "/assistant", Handler: handle(200, s.ServeAssist)},
+			{Method: "POST", Path: "/assistant/inspect", Handler: handle(200, s.ServeInspect)},
+			{Method: "POST", Path: "/assistant/moodboard", Handler: handle(200, s.ServeMoodboard)},
+			{Method: "POST", Path: "/assistant/trail-step", Handler: plugin.Raw[assistant.TrailStepInput, assistant.TrailStepStarted]("json", s.ServeTrailStep)},
+			{Method: "GET", Path: "/next-steps/{id}", Handler: plugin.Raw[assistant.NextStepsQuery, assistant.NextStepsAnswer]("json", s.ServeNextSteps)},
+			{Method: "GET", Path: "/recreate/{id}", Handler: plugin.Raw[assistant.RecreateQuery, assistant.RecreateAnswer]("json", s.ServeRecreate)},
+			{Method: "POST", Path: "/animate", Handler: handle(202, s.ServeAnimate(true))},
+			{Method: "POST", Path: "/animate/prompts", Handler: handle(200, s.ServeAnimate(false))},
+			{Method: "POST", Path: "/edit", Handler: handle(202, s.ServeEdit)},
 			{Method: "POST", Path: "/more", Handler: handle(202, s.More)},
 			{Method: "GET", Path: "/conversations", Handler: handle(200, s.listConversations)},
 			{Method: "POST", Path: "/conversations", Handler: handle(201, s.createConversation)},
@@ -222,54 +214,14 @@ func (s *service) shutdown(ctx context.Context) {
 	s.wg.Wait()
 }
 
-func (s *service) model(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
-	if id == "" {
-		return radiance.Model{}, errModel
-	}
-	if radiance.CloudModel(id) {
-		models, err := s.cloudModels(ctx, a)
-		if err != nil {
-			return radiance.Model{}, err
-		}
-		return chatModel(models, id)
-	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-	if err != nil {
-		return radiance.Model{}, err
-	}
-	return chatModel(models, id)
-}
-
-// cloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
-// access, and uncensored ones only with uncensored model access.
-func (s *service) cloudModels(ctx context.Context, a store.Account) ([]radiance.Model, error) {
-	if s.Cloud.Models == nil || !a.Access.Features["cloudModels"] {
-		return nil, nil
-	}
-	models, err := s.Cloud.Models(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var restricted *store.Restricted
-	if !a.Access.Features["uncensoredModels"] {
-		restricted, err = s.Store.RestrictedModels(ctx)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return slices.DeleteFunc(slices.Clone(models), func(m radiance.Model) bool {
-		return restricted.Has(m.ID)
-	}), nil
-}
-
 // mayUse checks that the account may still chat with a model.
 func (s *service) mayUse(ctx context.Context, a store.Account, id string) error {
 	if !radiance.CloudModel(id) {
 		return s.Store.CheckModel(ctx, a, id)
 	}
-	models, err := s.cloudModels(ctx, a)
+	models, err := s.CloudModels(ctx, a)
 	if err == nil {
-		_, err = chatModel(models, id)
+		_, err = assistant.ChatModel(models, id)
 	}
 	return err
 }
@@ -279,17 +231,17 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 // assistant model, else the conversation's. A cloud chat's prompts never move to a local model. The
 // ctx returned says why it was chosen.
 func (s *service) writerModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
-	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.localUncensored(ctx, conversationModel) {
+	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.LocalUncensored(ctx, conversationModel) {
 		return radiance.Because(ctx, own, store.ReasonUncensored), own
 	}
 	if radiance.CloudModel(conversationModel) && s.Assistant != nil {
 		if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) && !s.Assistant.CloudOut(ctx) {
-			if _, err := s.model(ctx, a, model); err == nil {
+			if _, err := s.Model(ctx, a, model); err == nil {
 				return radiance.Because(ctx, model, store.ReasonDefault), model
 			}
 		}
 	}
-	return kept(ctx), conversationModel
+	return assistant.Kept(ctx), conversationModel
 }
 
 // choreModel picks a fast, low-cost model for mechanical Chat chores (summaries and run naming)
@@ -299,11 +251,11 @@ func (s *service) writerModel(ctx context.Context, a store.Account, conversation
 // chat model, else the configured assistant model, falling back to conversationModel. The ctx
 // returned says why it was chosen.
 func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
-	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.localUncensored(ctx, conversationModel) {
+	if own := s.UncensoredWriter(ctx, a).ID; own != "" && !s.LocalUncensored(ctx, conversationModel) {
 		return radiance.Because(ctx, own, store.ReasonUncensored), own
 	}
 	if !radiance.CloudModel(conversationModel) {
-		return kept(ctx), conversationModel
+		return assistant.Kept(ctx), conversationModel
 	}
 	if s.Radiance != nil {
 		if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
@@ -322,7 +274,7 @@ func (s *service) choreModel(ctx context.Context, a store.Account, conversationM
 	if s.Assistant != nil {
 		model, away := s.Assistant.For(radiance.WithBackground(ctx))
 		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut(ctx)) {
-			if _, err := s.model(ctx, a, model); err == nil {
+			if _, err := s.Model(ctx, a, model); err == nil {
 				why := store.ReasonDefault
 				if away {
 					why = store.ReasonAway
@@ -334,47 +286,19 @@ func (s *service) choreModel(ctx context.Context, a store.Account, conversationM
 	return ctx, conversationModel
 }
 
-// chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.
-func (s *service) chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-	if !radiance.CloudModel(model) {
-		return s.Radiance.Chat(ctx, model, messages, tools, delta)
-	}
-	if s.Cloud.Converse == nil {
-		return radiance.ChatMessage{}, errModel
-	}
-	return s.Cloud.Converse(ctx, model, messages, tools, delta)
-}
-
-func chatModel(models []radiance.Model, id string) (radiance.Model, error) {
-	for _, m := range models {
-		if m.ID == id && m.Capabilities.Chat {
-			return m, nil
-		}
-	}
-	return radiance.Model{}, errModel
-}
-
-// answer is an error as a route answers it: Chat's own with their statuses, others as Studio's.
+// answer is an error as a route answers it: Chat's own with their statuses, others as the assistant's.
 func answer(err error) error {
 	switch {
-	case errors.Is(err, errModel), errors.Is(err, errGeneration), errors.Is(err, errInput), errors.Is(err, errNoMessage), errors.Is(err, library.ErrTemplate):
+	case errors.Is(err, errNoMessage):
 		return plugin.InputError(err.Error())
 	case errors.Is(err, errImages), errors.Is(err, errBlind):
 		return queue.FieldError{Field: "images", Err: err}
 	case errors.Is(err, errFiles), errors.Is(err, errDocuments):
 		return queue.FieldError{Field: "files", Err: err}
-	case errors.Is(err, radiance.ErrRefused):
-		return plugin.Refuse(http.StatusBadGateway, radiance.ErrRefused.Error())
-	case errors.Is(err, errReply):
-		return plugin.Refuse(http.StatusBadGateway, err.Error())
-	case errors.Is(err, context.DeadlineExceeded):
-		return plugin.Refuse(http.StatusGatewayTimeout, "The text model took too long to answer")
 	case errors.Is(err, errRunning), errors.Is(err, errIdle):
 		return plugin.ConflictError(err.Error())
-	case errors.Is(err, errUnavailable), errors.Is(err, errNoVision), errors.Is(err, errStopping):
-		return plugin.Refuse(http.StatusServiceUnavailable, err.Error())
 	}
-	return plugin.Missing(err, "Chat record not found")
+	return assistant.Answer(err)
 }
 
 func respond(w http.ResponseWriter, err error) bool { return plugin.Respond(w, answer(err), "") }
@@ -434,7 +358,7 @@ func (s *service) models(ctx context.Context, a store.Account, _ plugin.None) (t
 	slices.SortStableFunc(list, func(a, b any) int {
 		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
 	})
-	clouds, err := s.cloudModels(ctx, a)
+	clouds, err := s.CloudModels(ctx, a)
 	if err != nil {
 		// Radiance's models still chat while the gateway is out.
 		slog.Warn("Studio could not list the cloud chat models", "error", err)
@@ -445,12 +369,12 @@ func (s *service) models(ctx context.Context, a store.Account, _ plugin.None) (t
 				"reasoning": m.Capabilities.Reasoning}})
 	}
 	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
-	out.Default, _ = s.textModel(ctx, a, "")
+	out.Default, _ = s.TextModel(ctx, a, "")
 	uncensored, err := s.Assistant.Uncensored(ctx, s.Radiance, s.Store, a)
 	if err != nil {
 		return textModels{}, err
 	}
-	if !s.localUncensored(ctx, out.Default) {
+	if !s.LocalUncensored(ctx, out.Default) {
 		out.Uncensored = uncensored.ID
 	}
 	out.Automatic, _ = tools.UnsetModel(ctx, s.Services, a, "chat")
@@ -521,10 +445,10 @@ func failed(err error) string {
 	case ended != nil && radiance.IsBillingError(0, ended.Message, ended.Code):
 		return radiance.BillingErrorMessage
 	case ended != nil:
-		return because(cmp.Or(ended.Upstream, "Radiance")+" stopped this reply", ended.Error())
+		return assistant.Because(cmp.Or(ended.Upstream, "Radiance")+" stopped this reply", ended.Error())
 	case isHeld:
 		return held.Error()
-	case errors.Is(err, errModel), errors.Is(err, errBlank), errors.Is(err, safety.ErrRefused):
+	case errors.Is(err, assistant.ErrModel), errors.Is(err, errBlank), errors.Is(err, safety.ErrRefused):
 		return err.Error()
 	case errors.Is(err, errToolRounds):
 		return "Reached the tool-round limit — send a follow-up to continue"
@@ -543,7 +467,7 @@ func failed(err error) string {
 	case refused != nil && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message):
 		return "Too long for this model"
 	case refused != nil && radiance.SafeMessage(refused.Message) != "":
-		return because("The model could not reply", refused.Message)
+		return assistant.Because("The model could not reply", refused.Message)
 	case refused != nil && refused.Status >= http.StatusBadGateway && refused.Status <= http.StatusGatewayTimeout:
 		return "The model server returned a temporary error — try again"
 	case refused != nil && refused.Status >= http.StatusInternalServerError:
@@ -561,14 +485,6 @@ func failed(err error) string {
 		return "Could not reach the model — try again in a moment"
 	}
 	return "Studio could not finish this reply"
-}
-
-// because puts a server's reason on the line after what, or leaves it out when it isn't safe to show.
-func because(what, reason string) string {
-	if reason = radiance.SafeMessage(reason); reason == "" {
-		return what
-	}
-	return what + "\n" + radiance.Truncate(reason, 300)
 }
 
 // tooLong matches a refusal of a prompt beyond the model's context, as Radiance and cloud gateways word it.
@@ -663,7 +579,7 @@ func (s *service) generationModels(ctx context.Context, account int64, video boo
 				continue
 			}
 		}
-		guides, err := s.guides(ctx, a, models, picked.id)
+		guides, err := s.Guides(ctx, a, models, picked.id)
 		if err != nil {
 			return "", err
 		}
@@ -678,46 +594,12 @@ func (s *service) generationModels(ctx context.Context, account int64, video boo
 	return out.String(), nil
 }
 
-// sampledTaste is how many liked words and tags a writer sees, drawn afresh each time.
-const sampledTaste = 12
-
-// taste is the account's steering for an area as lines for the system prompt, and in Chats the
-// latest five notes on their taste, or nothing while the Taste plugin is off.
-func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
-	steering, _, err := s.writing(ctx, account, area)
-	return steering, err
-}
-
-// writing is taste for a writer of prompts, with the check every prompt Studio writes passes: why it
-// must be written again for naming what Taste never includes, or "". Never doesn't cover the words
-// in own, which are what the person typed or the prompt being changed.
-func (s *service) writing(ctx context.Context, account int64, area string, own ...string) (steering string, unwanted func(prompt string) string, err error) {
-	return s.writingWith(ctx, account, area, func(all taste.Steering) taste.Steering { return all.Sampled(seeded(), sampledTaste) }, own)
-}
-
-// changing is writing for a writer that changes an existing prompt or remakes an item, which sees only
-// taste's limits.
-func (s *service) changing(ctx context.Context, account int64, own ...string) (steering string, unwanted func(prompt string) string, err error) {
-	return s.writingWith(ctx, account, "writing", taste.Steering.Limits, own)
-}
-
-// writingWith is writing with what keep leaves of the steering.
-func (s *service) writingWith(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering, own []string) (steering string, unwanted func(prompt string) string, err error) {
-	var never []string
-	steering, err = s.tasteOf(ctx, account, area, func(all taste.Steering) taste.Steering {
-		all = all.Allowing(own...)
-		never = all.Phrases()
-		return keep(all)
-	})
-	return steering, func(prompt string) string { return taste.Unwanted(prompt, never) }, err
-}
-
 // chatTaste is a chat's steering without the words and tags the person likes, which stays the same
 // from reply to reply so the prompt it leads is cached, and those drawn for this reply.
 func (s *service) chatTaste(ctx context.Context, account int64) (steering, liked string, err error) {
-	steering, err = s.tasteOf(ctx, account, "chats", func(all taste.Steering) taste.Steering {
+	steering, err = s.TasteOf(ctx, account, "chats", func(all taste.Steering) taste.Steering {
 		rest, words := all.Apart()
-		if drawn := prompts.Sample(seeded(), words, sampledTaste); len(drawn) > 0 {
+		if drawn := prompts.Sample(assistant.Seeded(), words, assistant.SampledTaste); len(drawn) > 0 {
 			names := make([]string, len(drawn))
 			for i, r := range drawn {
 				names[i] = r.ID
@@ -727,31 +609,4 @@ func (s *service) chatTaste(ctx context.Context, account int64) (steering, liked
 		return rest
 	})
 	return steering, liked, err
-}
-
-// tasteOf is taste with only what keep leaves of the steering.
-func (s *service) tasteOf(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering) (string, error) {
-	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
-		return "", nil
-	}
-	steering, err := s.Taste.Steering(ctx, account, area)
-	if err != nil {
-		return "", err
-	}
-	lines := keep(steering).Lines()
-	if area == "chats" && steering.On && s.Taste.Notes != nil {
-		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			notes, err := s.Taste.Notes(ctx, tx, account, 5)
-			for _, n := range notes {
-				lines = append(lines, "Their note: "+n.Text)
-			}
-			return err
-		}); err != nil {
-			return "", err
-		}
-	}
-	if len(lines) == 0 {
-		return "", nil
-	}
-	return "\n" + prompts.Taste(lines), nil
 }
