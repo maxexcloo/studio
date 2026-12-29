@@ -31,6 +31,31 @@ test("a failure to write next steps counts when it comes before the answer that 
   vi.unstubAllGlobals();
 });
 
+test("a refresh that finishes after leaving its item is there on return, over an older answer", async () => {
+  const client = new QueryClient();
+  const steps = (label: string) => ({ steps: [{ label, request: `${label}.` }] });
+  const fresh = { context: "At dusk", mediaId: 4, mode: "edit", ...steps("Add Fog") };
+  const finish = () =>
+    applyAssistantEvent(client, { payload: fresh, type: "assistant.next-steps" } as StudioEvent);
+  const fetched = vi.fn(async () => {
+    finish();
+    return Response.json(steps("Add Rain"));
+  });
+  vi.stubGlobal("fetch", fetched);
+  // The answer read the old steps just before the refresh's event replaced them.
+  const ask = (id: number) =>
+    client.fetchQuery({ ...assistantQueries.nextSteps(id, "edit", "At dusk"), staleTime: 60_000 });
+  expect(await ask(4)).toEqual(fresh);
+  // On another item when the next refresh finishes, its own steps are the ones filled in.
+  client.setQueryData(assistantKeys.nextSteps(5, "edit", "At dusk"), steps("Add Snow"));
+  client.setQueryData(assistantKeys.nextSteps(4, "edit", "At dusk"), steps("Add Rain"));
+  finish();
+  expect(await ask(4)).toEqual(fresh);
+  expect(await ask(5)).toEqual(steps("Add Snow"));
+  expect(fetched).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
+});
+
 test("a recreation written in the background fills its item and model", () => {
   const client = new QueryClient();
   const written = { mediaId: 4, model: "krea", prompt: "A red barn at noon." };

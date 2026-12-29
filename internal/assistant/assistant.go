@@ -1112,15 +1112,44 @@ func (s *Service) nextStepsItem(ctx context.Context, a store.Account, input Inpu
 	return item, savedKey{account: a.ID, media: item.ID, mode: input.Mode}, nil
 }
 
-// nextSteps writes fresh next steps for a gallery item.
+// nextSteps writes fresh next steps for a gallery item. They are written apart from the caller, so
+// one that leaves only stops waiting: the item still gets them, and its viewers their event.
 func (s *Service) nextSteps(ctx context.Context, a store.Account, input Input) (Draft, error) {
 	item, key, err := s.nextStepsItem(ctx, a, input)
 	if err != nil {
 		return Draft{}, err
 	}
 	key.context = strings.TrimSpace(input.Context)
-	gen := s.saved.bump(key)
-	return s.writeNextSteps(ctx, a, item, key, gen, input.Model, false)
+	type outcome struct {
+		draft Draft
+		err   error
+	}
+	done := make(chan outcome, 1)
+	s.mu.Lock()
+	if s.stopping || s.Context.Err() != nil {
+		s.mu.Unlock()
+		return Draft{}, ErrStopping
+	}
+	gen := s.saved.restart(key)
+	s.wg.Go(func() {
+		// The caller's values, such as who may use which models, still apply; its end doesn't.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), nextStepsBudget)
+		defer cancel()
+		defer context.AfterFunc(s.Context, cancel)()
+		draft, err := s.writeNextSteps(ctx, a, item, key, gen, input.Model, false)
+		// The menu keeps what it held when a refresh fails, unless one opened meanwhile to wait for it.
+		if latest, wanted := s.saved.finish(key, gen); latest && (err == nil || wanted) {
+			s.tellNextSteps(a, item, key, draft, err)
+		}
+		done <- outcome{draft, err}
+	})
+	s.mu.Unlock()
+	select {
+	case out := <-done:
+		return out.draft, out.err
+	case <-ctx.Done():
+		return Draft{}, ctx.Err()
+	}
 }
 
 // writeNextSteps suggests changes to an item or, for an image's animate mode, what animating it
@@ -1145,6 +1174,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	}
 	local := sync.OnceValues(func() (string, error) { return s.LocalModel(ctx, a, model) })
 	// On refresh, move away from what the menus last offered.
+	s.recall(ctx, key)
 	before, _ := s.saved.get(key)
 	labels := func(list []NextStep) []string {
 		out := make([]string, len(list))
@@ -1174,7 +1204,7 @@ func (s *Service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	} else {
 		draft.Steps = list
 	}
-	s.saved.put(key, draft, gen, steadyContext(combinedContext))
+	s.keep(ctx, key, draft, gen, steadyContext(combinedContext))
 	return draft, nil
 }
 
@@ -1309,6 +1339,7 @@ func (s *Service) ServeNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	key.context = extraContext
+	s.recall(r.Context(), key)
 	if draft, ok := s.saved.current(key, func() uint64 { return steadyContext(s.combineContext(r.Context(), a.ID, item, key.context)) }); ok {
 		plugin.JSON(w, 200, draft)
 		return
@@ -1372,6 +1403,11 @@ func (s *Service) backgroundNextSteps(a store.Account, item store.Media, key sav
 	if !latest || (preload && err != nil) {
 		return
 	}
+	s.tellNextSteps(a, item, key, draft, err)
+}
+
+// tellNextSteps brings the account's viewers an item's next steps, or why Studio could not write them.
+func (s *Service) tellNextSteps(a store.Account, item store.Media, key savedKey, draft Draft, err error) {
 	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Context: key.context, Steps: draft.Steps, Motion: draft.Motion}
 	switch {
 	case errors.Is(err, ErrUnavailable):
@@ -1424,6 +1460,7 @@ func (s *Service) PreloadNextSteps(account int64, payload any) {
 			return
 		}
 		key := savedKey{account: a.ID, media: item.ID, mode: mode}
+		s.recall(s.Context, key)
 		if _, ok := s.saved.get(key); ok {
 			return
 		}
@@ -1509,7 +1546,88 @@ func (s *Service) style(ctx context.Context, a store.Account, kind, id string) (
 	return library.FindTemplate(ctx, s.Store, a, kind, id)
 }
 
-// savedSteps keeps each account's latest next steps per item, mode and context for a day, and
+// storedStep is a next step as media_suggestions keeps it, with the kind its menu never shows.
+type storedStep struct {
+	NextStep
+	Kind string `json:"kind,omitempty"`
+}
+
+func storeSteps(list []NextStep) string {
+	out := make([]storedStep, len(list))
+	for i, step := range list {
+		out[i] = storedStep{step, step.kind}
+	}
+	data, _ := json.Marshal(out)
+	return string(data)
+}
+
+func readSteps(data string) ([]NextStep, error) {
+	var list []storedStep
+	if err := json.Unmarshal([]byte(data), &list); err != nil {
+		return nil, err
+	}
+	var out []NextStep
+	for _, step := range list {
+		step.NextStep.kind = step.Kind
+		out = append(out, step.NextStep)
+	}
+	return out, nil
+}
+
+// recall brings the next steps saved with key's item back to memory, unless it holds them. Ones that
+// can't be read are written again.
+func (s *Service) recall(ctx context.Context, key savedKey) {
+	if _, ok := s.saved.get(key); ok {
+		return
+	}
+	var steps, motion string
+	var from int64
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT steps_json, motion_json, context_hash FROM media_suggestions WHERE media_id=? AND account_id=? AND mode=? AND context=?",
+			key.media, key.account, string(key.mode), key.context).Scan(&steps, &motion, &from)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	var draft Draft
+	if err == nil {
+		draft.Steps, err = readSteps(steps)
+	}
+	if err == nil {
+		draft.Motion, err = readSteps(motion)
+	}
+	if err != nil {
+		slog.Warn("Studio could not read an item's saved suggestions", "media", key.media, "error", err)
+		return
+	}
+	s.saved.warm(key, draft, uint64(from))
+}
+
+// keep saves next steps in memory and with their item, unless newer ones are on their way or the item
+// was deleted meanwhile. Written ones are still shown when they can't be saved.
+func (s *Service) keep(ctx context.Context, key savedKey, draft Draft, gen, from uint64) {
+	if !s.saved.put(key, draft, gen, from) {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		// A newer set may have been put, and even saved, since.
+		if !s.saved.holds(key, gen) {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO media_suggestions(media_id,account_id,mode,context,steps_json,motion_json,context_hash,updated_at)
+			SELECT id,account_id,?3,?4,?5,?6,?7,?8 FROM media WHERE id=?1 AND account_id=?2
+			ON CONFLICT(media_id,account_id,mode,context) DO UPDATE SET steps_json=excluded.steps_json, motion_json=excluded.motion_json,
+				context_hash=excluded.context_hash, updated_at=excluded.updated_at`,
+			key.media, key.account, string(key.mode), key.context, storeSteps(draft.Steps), storeSteps(draft.Motion), int64(from), time.Now().UnixMilli())
+		return err
+	}); err != nil {
+		slog.Warn("Studio could not save an item's suggestions", "media", key.media, "error", err)
+	}
+}
+
+// savedSteps holds each account's latest next steps per item, mode and context in memory for a day,
+// in front of media_suggestions, which keeps them for as long as the item (recall, keep). It also
 // tracks which are being written along with a monotonic generation so stale background writes
 // cannot overwrite newer refreshes.
 type savedSteps struct {
@@ -1518,7 +1636,7 @@ type savedSteps struct {
 	items   map[savedKey]saved
 	writing map[savedKey]uint64
 	latest  map[savedKey]uint64
-	// wanted are keys a menu asked for while a speculative write was under way.
+	// wanted are keys a menu asked for while a write was under way.
 	wanted map[savedKey]bool
 }
 
@@ -1533,6 +1651,8 @@ type saved struct {
 	// from is what the item's context was when they were written (steadyContext).
 	from  uint64
 	until time.Time
+	// gen is the write that made them, 0 when they were read back from their item.
+	gen uint64
 }
 
 // maxSavedSteps bounds each account's saved next steps, so one busy account can't evict another's.
@@ -1587,23 +1707,62 @@ func (c *savedSteps) ideas(key savedKey) []NextStep {
 	return out[:min(recentIdeas, len(out))]
 }
 
-func (c *savedSteps) bump(key savedKey) uint64 {
+// restart marks key's next steps as being written afresh, overtaking any write under way, whose
+// outcome no longer counts, and returns the new write's generation. Menus waiting on the old write
+// wait for the new one.
+func (c *savedSteps) restart(key savedKey) uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.writing[key] != 0 {
+		c.await(key)
+	}
+	return c.begin(key)
+}
+
+// begin marks key as being written under a new generation. Its caller holds mu.
+func (c *savedSteps) begin(key savedKey) uint64 {
+	if c.writing == nil {
+		c.writing = map[savedKey]uint64{}
+	}
 	if c.latest == nil {
 		c.latest = map[savedKey]uint64{}
 	}
 	c.seq++
+	c.writing[key] = c.seq
 	c.latest[key] = c.seq
 	return c.seq
 }
 
-func (c *savedSteps) put(key savedKey, draft Draft, gen, from uint64) {
+// put holds next steps just written, and reports whether they were, as newer ones may be on their way.
+func (c *savedSteps) put(key savedKey, draft Draft, gen, from uint64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.latest != nil && gen < c.latest[key] {
-		return
+		return false
 	}
+	c.hold(key, saved{draft: draft, from: from, gen: gen})
+	return true
+}
+
+// warm holds next steps read back from their item, unless a write put newer ones meanwhile.
+func (c *savedSteps) warm(key savedKey, draft Draft, from uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry, ok := c.items[key]; !ok || !time.Now().Before(entry.until) {
+		c.hold(key, saved{draft: draft, from: from})
+	}
+}
+
+// holds reports whether gen's write is still the last put for key.
+func (c *savedSteps) holds(key savedKey, gen uint64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry, ok := c.items[key]
+	return !ok || entry.gen == gen
+}
+
+// hold makes room for key's next steps and holds them for a day. Its caller holds mu.
+func (c *savedSteps) hold(key savedKey, entry saved) {
 	if c.items == nil {
 		c.items = map[savedKey]saved{}
 	}
@@ -1626,7 +1785,8 @@ func (c *savedSteps) put(key savedKey, draft Draft, gen, from uint64) {
 		}
 		delete(c.items, oldestKey)
 	}
-	c.items[key] = saved{draft: draft, from: from, until: now.Add(24 * time.Hour)}
+	entry.until = now.Add(24 * time.Hour)
+	c.items[key] = entry
 	// A generation matters only while a write for its key may still land.
 	maps.DeleteFunc(c.latest, func(k savedKey, _ uint64) bool {
 		_, kept := c.items[k]
@@ -1639,25 +1799,21 @@ func (c *savedSteps) put(key savedKey, draft Draft, gen, from uint64) {
 func (c *savedSteps) start(key savedKey) (uint64, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.writing == nil {
-		c.writing = map[savedKey]uint64{}
-	}
-	if c.latest == nil {
-		c.latest = map[savedKey]uint64{}
-	}
 	if c.writing[key] != 0 {
 		return 0, false
 	}
-	c.seq++
-	c.writing[key] = c.seq
-	c.latest[key] = c.seq
-	return c.seq, true
+	return c.begin(key), true
 }
 
 // want marks key as asked for by a menu while it is being written.
 func (c *savedSteps) want(key savedKey) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.await(key)
+}
+
+// await is want for a caller that holds mu.
+func (c *savedSteps) await(key savedKey) {
 	if c.wanted == nil {
 		c.wanted = map[savedKey]bool{}
 	}
@@ -1665,14 +1821,14 @@ func (c *savedSteps) want(key savedKey) {
 }
 
 // finish clears key's in-flight mark and reports whether gen is still the latest write for key,
-// and whether a menu asked for it meanwhile.
+// and whether a menu asked for it meanwhile, which an overtaken write leaves for the newer one.
 func (c *savedSteps) finish(key savedKey, gen uint64) (latest, wanted bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.writing[key] == gen {
 		delete(c.writing, key)
+		wanted = c.wanted[key]
+		delete(c.wanted, key)
 	}
-	wanted = c.wanted[key]
-	delete(c.wanted, key)
 	return c.latest == nil || gen >= c.latest[key], wanted
 }

@@ -5,6 +5,9 @@
 //
 // Its chat_recreations table keeps the name it had as Chat's, whose frozen migrations also make it.
 //
+// Suggestions asked for are always finished in the background and saved with their item
+// (media_suggestions), whoever asked having left or not.
+//
 // Iterate rewrites the prompt to make a change, never pasting the instruction into it.
 package assistant
 

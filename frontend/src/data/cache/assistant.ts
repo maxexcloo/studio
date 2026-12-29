@@ -57,10 +57,12 @@ export const assistantQueries = {
           },
         });
         const filled = client.getQueryData<NextSteps>(key);
-        // A failure held from before is being written again; one that came meanwhile is the outcome.
-        const done =
-          filled && !("status" in filled) && (!("error" in filled) || writes() !== before);
-        return "status" in answer && done ? filled : answer;
+        // What came meanwhile is the outcome, even over older steps this answer still held. A failure
+        // held from before is being written again.
+        const outcome = filled && !("status" in filled);
+        const came = outcome && writes() !== before;
+        const held = outcome && !("error" in filled) && "status" in answer;
+        return came || held ? filled : answer;
       },
       queryKey: key,
     });
