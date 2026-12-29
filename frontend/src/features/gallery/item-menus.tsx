@@ -165,7 +165,11 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     if (review.first() && !now)
       return reviewPrompt({
         kind: m.kind,
-        write: () => proposeChange(m, ask, model, contextOf(m), { generationModel }),
+        write: () =>
+          proposeChange(m, ask, model, contextOf(m), {
+            generationModel,
+            loras: choices.loras(m, "edit")?.map((l) => l.name),
+          }),
         run,
         settings: () => editing(m),
       });

@@ -217,7 +217,11 @@ test("Animate on a selection writes every item's motion in one request, named me
   await expect(bar).toContainText("2 Selected");
   const animate = async () => {
     await bar.getByRole("button", { name: "Animate", exact: true }).click();
-    await pick(page, "Action & Story");
+    // The templates in no folder lead, above the folders.
+    await expect(
+      page.getByRole("menuitem").filter({ hasText: /^(Best Fit|Surprise Me|Action & Story)/ }),
+    ).toHaveText([/^Best Fit/, /^Surprise Me/, /^Action & Story/]);
+    await page.getByRole("menuitem", { name: "More in Action & Story", exact: true }).click();
     await pick(page, "Come Alive");
   };
   await animate();

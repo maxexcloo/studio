@@ -99,8 +99,15 @@ func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if err != nil {
 		return editResult{}, err
 	}
+	var loras []string
+	if input.LoRAs != nil {
+		loras = make([]string, len(*input.LoRAs))
+		for i, l := range *input.LoRAs {
+			loras[i] = l.Name
+		}
+	}
 	written, writers := radiance.WithWriters(ctx)
-	draft, err := s.Assist(written, a, Input{Action: "ask-change", Model: model, GenerationModel: input.GenerationModel,
+	draft, err := s.Assist(written, a, Input{Action: "ask-change", LoRAs: loras, Model: model, GenerationModel: input.GenerationModel,
 		MediaID: item.ID, Prompt: item.Prompt, Change: input.Change, Context: input.Context, TemplateID: input.Template, Mode: ChangeAction(input.Mode), Variants: input.Count})
 	if err != nil {
 		return editResult{}, err

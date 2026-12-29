@@ -23,6 +23,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 ### Menus & Pickers
 
 - Groups, sections and options go A–Z unless an order is natural (sizes small to large, `Images`, `Videos`, `Text`); the default group comes first. Tags and other long lists that show their most used first pick those by use, then list them A–Z, as they do the rest once expanded.
+- Templates in no folder (`Best Fit`, `Surprise Me`) lead the `Animate`, `Edit` and `Recreate` menus' `Templates` section, A–Z, right above its folders and under the same heading, with no divider between. A folder's row runs its `Pick for Me` and says so in that template's line, its arrow opening the rest, where `Pick for Me` isn't repeated; a folder without one only opens.
 - A row stays where it is when its words change as it is used: `Follow` and `Unfollow`, `Import` and `Show in Gallery`, `Pin` and `Unpin` hold one place (`slot` in an A–Z list), and `Follow` leads a place's actions in a section of its own.
 - Special choices end a list after a divider: `Original Model`, then `Choose…`; `Custom…` last. `Try a LoRA` and `Try a Model` end with `Choose…`, which opens one comparison beside the original where Compare is on. A list without `Original Model` (Upscale) ends with `Choose…` undivided. A list of an item's upscales ends with `Original`, also undivided.
 - No menu, submenu, group or extra level for a single item: the lone action is its own button (a lone choice or place keeps its menu).

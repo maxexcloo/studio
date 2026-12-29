@@ -15,8 +15,8 @@ export const reviewRow = (review: ReturnType<typeof useReviewFirst>): MenuItem =
 });
 
 /**
- * A create menu's body, the same in every one: the Library's templates ending with the menu's own
- * Custom…, then the assistant's suggestions with Refresh, each a labelled section when it has rows.
+ * A create menu's body, the same in every one: the Library's templates, in the order given (templateGroups),
+ * ending with the menu's own Custom…, then the assistant's suggestions with Refresh, each a labelled section when it has rows.
  */
 export const ideaSections = (
   templates: MenuItem[],
@@ -25,7 +25,7 @@ export const ideaSections = (
 ): MenuItem[] => [
   ...(templates.length
     ? section("Templates", [
-        ...byLabel(templates).map((t) => ({
+        ...templates.map((t) => ({
           ...t,
           icon: <Icon of={t.items ? Layers : Palette} />,
         })),

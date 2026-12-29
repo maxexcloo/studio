@@ -718,3 +718,28 @@ func TestInstructionKeepsMovementNatural(t *testing.T) {
 		}
 	}
 }
+
+// A clip that takes its mood from the picture is drawn nothing but its shots, and told of no scramble.
+func TestAPicturesOwnMoodDrawsNothing(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewPCG(5, 6))
+	for range 20 {
+		b := Brief{Model: "m", Audio: true, Seconds: 8, Opening: opens("image"), Theme: "Follow the picture.", Guides: []string{"Name the lens."},
+			Recent: []string{"A kite snaps its string."}, Decided: Parts{Events: true, Camera: true, Speech: true, Mood: true}}
+		b.Direct(nil, rng)
+		if p := *b.Plan; p != (Plan{Shots: p.Shots}) {
+			t.Fatalf("drew %+v", p)
+		}
+		told := b.Instruction()
+		for _, want := range []string{"as calm or as wild as it is", "Name the lens.", "A kite snaps its string.", "real-time 1x speed"} {
+			if !strings.Contains(told, want) {
+				t.Errorf("the writer isn't told %q", want)
+			}
+		}
+		for _, no := range []string{"spilled, chased, broken", "brisk and decisive", "brisk real-time action", "Shape this clip as", "play it as", "Aim for this energy", "lead camera move is"} {
+			if strings.Contains(told, no) {
+				t.Errorf("the writer is told %q", no)
+			}
+		}
+	}
+}

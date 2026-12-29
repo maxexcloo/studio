@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -96,4 +97,27 @@ func (s *Service) KeptApart(ctx context.Context, account int64) (recent []string
 		return err
 	})
 	return recent, steering.Avoids(), err
+}
+
+// recentChanged is how many of an account's latest prompts Surprise Me's change keeps apart from.
+const recentChanged = 10
+
+// recentChanges are the prompts of the account's latest pictures, or clips, but the item being
+// changed, each cut to its start.
+func (s *Service) recentChanges(ctx context.Context, account int64, kind string, item int64, prompt string) (out []string, err error) {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT prompt FROM media WHERE account_id=? AND kind=? AND id<>? AND prompt<>? AND deleted_at IS NULL AND trim(prompt)<>''
+			ORDER BY id DESC LIMIT ?`, account, kind, item, prompt, recentChanged)
+		if err != nil {
+			return err
+		}
+		out, err = store.Collect(rows, func(rows *sql.Rows) (string, error) {
+			var text string
+			err := rows.Scan(&text)
+			return radiance.Line(text, 220), err
+		})
+		return err
+	})
+	slices.Sort(out)
+	return slices.Compact(out), err
 }

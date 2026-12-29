@@ -1,7 +1,7 @@
 import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
-import type { AssistantInputInput, QueueCapabilities } from "../../api/types.gen";
+import type { AssistantInputInput, LibraryTemplate, QueueCapabilities } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
 import type { MediaModel } from "../../queries/models";
@@ -11,7 +11,7 @@ import { PickerHeading } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
-import { allows, templateFolders, templateLine } from "../gallery/template-menu";
+import { allows, looseTemplates, templateFolders, templateLine } from "../gallery/template-menu";
 import { composer, draft } from "./draft";
 import { sentPictures } from "./profile";
 import { setBusy, stoppable } from "./proposal";
@@ -87,11 +87,25 @@ export function Templates(props: {
   pick: (id: string, name: string) => void;
 }) {
   const styles = useTemplates("change");
-  const folders = () =>
-    props.mode ? templateFolders((styles.data ?? []).filter((s) => allows(s, props.mode!))) : [];
+  const offered = () =>
+    props.mode ? (styles.data ?? []).filter((s) => allows(s, props.mode!)) : [];
+  const loose = () => looseTemplates(offered()),
+    folders = () => templateFolders(offered());
+  const row = (s: () => LibraryTemplate) => (
+    <Choice
+      lead={<Icon of={Palette} />}
+      description={templateLine(s())}
+      onClick={() => props.pick(s().id, s().name)}
+    >
+      {s().name}
+    </Choice>
+  );
   return (
-    <Show when={folders().length}>
+    <Show when={offered().length}>
       <PickerHeading>Templates</PickerHeading>
+      <For each={loose()} keyed={(s) => s.id}>
+        {row}
+      </For>
       <For each={folders()} keyed={(f) => f.label}>
         {(folder) => (
           <details class="group">
@@ -105,15 +119,7 @@ export function Templates(props: {
             </summary>
             <div class="pl-3">
               <For each={folder().list} keyed={(s) => s.id}>
-                {(s) => (
-                  <Choice
-                    lead={<Icon of={Palette} />}
-                    description={templateLine(s())}
-                    onClick={() => props.pick(s().id, s().name)}
-                  >
-                    {s().name}
-                  </Choice>
-                )}
+                {row}
               </For>
             </div>
           </details>
