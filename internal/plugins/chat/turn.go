@@ -21,6 +21,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -856,9 +857,15 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if steering != "" {
 		steering += "\nWhat the person asks for in this chat wins over their taste."
 	}
-	models, err := s.generationModels(ctx, account, aboutVideo(c, records))
+	video := aboutVideo(c, records)
+	models, err := s.generationModels(ctx, account, video)
 	if err != nil {
 		return nil, err
+	}
+	// A chat about video writes its prompts by the motion writer's rules, whatever model makes them.
+	filming := ""
+	if video {
+		filming = "\n" + motion.Natural
 	}
 	// The person's own instructions come before Studio's.
 	own := ""
@@ -902,12 +909,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	}
 	// The system prompt stays the same from turn to turn so Radiance and cloud prefix caches hit;
 	// what changes between turns follows the person's latest message instead (live).
-	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + steering + varied}
+	system := radiance.ChatMessage{Role: "system", Content: own + s.instruction() + outsideNote + holds + keeps + models + filming + steering + varied}
 	today := "\nToday is " + time.Now().In(s.Zone(ctx)).Format("Monday, 2 January 2006") + " where they are."
 	live := today + liked + choices + work
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
-		system.Content, live = own+noTools+steering, today+liked
+		system.Content, live = own+noTools+filming+steering, today+liked
 	}
 	for i, m := range records {
 		if model.Capabilities.ImageInput {

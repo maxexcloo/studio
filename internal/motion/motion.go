@@ -24,6 +24,10 @@ const (
 	H3FirstFrame = h3.FirstFrame
 )
 
+// Natural keeps a clip's movement believable and running from its first frame to its last, for every
+// writer of a video prompt. The faults it names are the writer's to avoid, not the prompt's to list.
+const Natural = `Unless the theme or request asks otherwise, keep every video's movement physically real. Anyone walking or running takes smooth, grounded, alternating strides, each foot landing heel to toe and staying planted as the weight shifts onto it, in continuous contact with the ground at a walk: never double steps, sliding feet, hops or a bouncy, elastic gait; animals keep their own natural gait. Give each beat one clear, achievable path, without abrupt turns, quick reversals or competing limb actions, and match the camera's speed to the subject's rather than stacking pans and zooms on it. Hands, fingers, limbs, clothing, held props and where things stand stay consistent, with nothing morphing, duplicating or vanishing. The first frame is already mid-motion, with no opening hold, pause or establishing beat, and the action or its natural carry-through keeps moving through the final frame, never finishing early, stopping dead, settling or holding a final pose. Word all this in the prompt as the movement seen, never as a list of faults to avoid.`
+
 // Brief is what the motion writer knows of a clip.
 type Brief struct {
 	// Model names the video model to the writer; Family, its model family, decides the format.
@@ -192,7 +196,7 @@ func (b Brief) Instruction() string {
 		add("The opening scene below is where the clip begins. Keep everything it establishes; everything that happens grows out of it.")
 	case b.Closing != nil:
 		add("You direct a short video clip for the video model " + b.Model + ". It receives the opening image as the clip's first frame, the closing image as its last frame and your prompt, nothing else. Write that prompt.")
-		add("The clip travels from the opening image to the closing image: make whatever differs between them happen on screen as one natural, continuous action, and end exactly on the closing image.")
+		add("The clip travels from the opening image to the closing image: make whatever differs between them happen on screen as one natural, continuous action paced across the whole clip, still moving as it reaches the closing image exactly at the final frame, never arriving early and holding there.")
 	default:
 		add("You direct a short video clip for the video model " + b.Model + ". It receives the opening image as the clip's first frame and your prompt, nothing else. Write that prompt.")
 	}
@@ -230,7 +234,7 @@ func (b Brief) Instruction() string {
 	}
 	add("Build " + b.beats(seconds) + " that grow out of " + opening + ". Each causes the next, and the last leaves the picture visibly changed. Use what is in view or belongs to this place: people move through it, handle its things and deal with one another, and the world acts back. Each beat is a physical event a viewer could name: something is grabbed, thrown, opened, climbed, spilled, chased, broken or built. A pose, a glance, a change of expression or a camera move is not a beat. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
 	add("Never let anyone only stand, sit, pose, turn in place, gaze at the camera, wait, hesitate or watch: whoever is in frame is doing something with their hands and body, unless the theme or request asks for exactly that stillness. Never let the camera drift through or around a scene in which nothing happens.")
-	add("Start moving in the first frame and carry the motion to the last, with no frozen start or dead air. Keep the whole frame alive behind the action (wind, water, light, steam, passers-by, traffic).")
+	add(Natural + " Keep the whole frame alive behind the action (wind, water, light, steam, passers-by, traffic).")
 	if p := b.Plan; p != nil && p.Story != "" {
 		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape.")
 	}
@@ -256,9 +260,9 @@ func (b Brief) Instruction() string {
 		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is, already moving, and lasts at least 2 seconds; every later shot lasts at least 2 seconds and shows the same action from a new angle or shot size, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to or a wide view of the place. Cut on an action or a line.", length, shots, opening))
 	}
 	if !b.wantsSlow() {
-		add("Everything moves at normal, real-time 1x speed, brisk and decisive, without slow-motion or lagging phrasing. Choose actions that finish cleanly within the shot.")
+		add("Everything moves at normal, real-time 1x speed, brisk and decisive, without slow-motion or lagging phrasing. Choose actions that fill the clip and are still under way or following through at its last frame.")
 	} else {
-		add("Pace the requested slow-motion movement fluidly and with weight, choosing an action that fits cleanly within the shot.")
+		add("Pace the requested slow-motion movement fluidly and with weight, choosing an action that fills the clip and is still moving at its last frame.")
 	}
 	add(b.camera(shots, guided))
 	if b.Audio {
@@ -277,7 +281,7 @@ func (b Brief) Instruction() string {
 			firstFrame, shotOne = "", "the style and the opening composition in full (\"[Shot 1] Live-action, cinematic, a medium shot of a woman in a red coat on a rainy platform ...\")"
 		}
 		if b.Closing != nil {
-			shotOne += ", and end it on the composition <Picture 2> shows"
+			shotOne += ", and end it on the composition <Picture 2> shows, the motion carrying into it right at the final frame"
 		}
 		speed := ""
 		if b.wantsSlow() {
@@ -777,5 +781,5 @@ func Unwritten(prompt string) string {
 	prompt, _, _ = strings.Cut(prompt, "[Shot 2]")
 	prompt, _, _ = strings.Cut(prompt, h3Sections[1])
 	scene := strings.Join(strings.Fields(h3.Descriptive(prompt)), " ")
-	return H3FirstFrame + "\n\n" + h3Sections[0] + " [Shot 1] Continuing directly from <Picture 1> in one continuous take at real-time speed, everyone and everything in it moving from the first frame: " + scene
+	return H3FirstFrame + "\n\n" + h3Sections[0] + " [Shot 1] Continuing directly from <Picture 1> in one continuous take at real-time speed, everyone and everything in it moving from the first frame through the last: " + scene
 }
