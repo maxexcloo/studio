@@ -402,7 +402,8 @@ export function GpuUseBadge() {
               title={`GPU Use: ${info().label}`}
               class="shrink-0 gap-1.5 px-2.5 text-xs font-medium"
             >
-              <span class="shrink-0 text-muted">GPU Use</span>
+              {/* The narrowest phones have room for the choice alone beside the title. */}
+              <span class="shrink-0 text-muted max-[389px]:sr-only">GPU Use</span>
               <span class="truncate">{info().label}</span>
             </Button>
           )}
