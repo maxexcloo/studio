@@ -451,6 +451,8 @@ test.describe(() => {
       expect(box.x).toBeGreaterThanOrEqual(before.x + before.width - 1);
       expect(Math.abs(box.y + box.height / 2 - before.y - before.height / 2)).toBeLessThan(6);
     });
+    // A title broken over two lines would be taller than its buttons.
+    expect(boxes[0]!.height).toBeLessThan(boxes[1]!.height);
     const last = boxes.at(-1)!;
     expect(last.x + last.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 

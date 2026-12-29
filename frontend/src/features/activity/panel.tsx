@@ -405,10 +405,10 @@ export function GpuUseBadge() {
               size="sm"
               menu
               title={`GPU Use: ${info().label}`}
-              class="shrink-0 gap-1.5 px-2.5 text-xs font-medium"
+              class="min-w-0 shrink gap-1.5 px-2.5 text-xs font-medium max-[359px]:px-2 max-[359px]:[&>svg]:hidden"
             >
-              {/* The narrowest phones have room for the choice alone beside the title. */}
-              <span class="shrink-0 text-muted max-[389px]:sr-only">GPU Use</span>
+              {/* Narrow phones have room for the choice alone beside the title, the narrowest without its caret. */}
+              <span class="shrink-0 text-muted max-[409px]:sr-only">GPU Use</span>
               <span class="truncate">{info().label}</span>
             </Button>
           )}
