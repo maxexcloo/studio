@@ -130,7 +130,7 @@ const place = (box: Box, pile: boolean, below: number) => ({
 
 /**
  * A result of any kind, in the one tile layout (`ui/tile-corners.tsx`): badges top left, ⋯ top
- * right, the caption bottom left and Like and Dislike bottom right, a sound's Play above them, each
+ * right, the caption bottom left, a sound's Play before it, and Like and Dislike bottom right, each
  * shown as the View menu's Show says. Without actions a given verdict stays as a mark.
  */
 export function Tile(props: {
@@ -377,11 +377,13 @@ export function Tile(props: {
               </span>
             )
           }
+          control={
+            <Show when={audio() && !props.selecting}>
+              <TilePlay item={props.item} />
+            </Show>
+          }
           buttons={
             <Show when={!props.selecting}>
-              <Show when={audio()}>
-                <TilePlay item={props.item} />
-              </Show>
               <Show when={!props.upscale && !props.held && props.show.actions !== "never"}>
                 <span class={reveal(props.show.actions)}>
                   <TileThumbs

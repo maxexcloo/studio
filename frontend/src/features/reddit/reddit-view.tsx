@@ -18,13 +18,15 @@ const VEILS: { value: Veil; label: string }[] = [
 export const viewItems = (): MenuItem[] => [
   ...layoutRows(prefs.display, (display) => savePrefs({ display })),
   // A feed's cards hold their actions, badges and captions themselves.
-  ...[
-    ...(prefs.display === "feed"
-      ? []
-      : showRows(shown(), (patch) => savePrefs({ show: { ...prefs.show, ...patch } }))),
-    choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
-    choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) => savePrefs({ spoilers })),
-  ].map((row, i) => (i ? row : { ...row, section: "Show" })),
+  ...showRows(
+    shown(),
+    (patch) => savePrefs({ show: { ...prefs.show, ...patch } }),
+    prefs.display === "feed" ? [] : undefined,
+    [
+      choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
+      choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) => savePrefs({ spoilers })),
+    ],
+  ),
 ];
 
 /** Use Default: imported posts too. */

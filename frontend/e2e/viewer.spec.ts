@@ -166,8 +166,10 @@ test("Edit's Model is kept for its item alone", async ({ page, request, browserN
   }).toPass();
   await edit.click();
   await pick(page, "Model");
-  await expect(page.getByRole("menuitemradio", { name: /^Automatic/ })).toBeChecked();
+  // The model it runs on is ticked where it is listed, with no row repeating it.
+  await expect(page.getByRole("menuitemradio", { checked: true })).toHaveCount(1);
   await expect(model).not.toBeChecked();
+  await expect(page.getByRole("menuitemradio", { name: /^(Automatic|Default)/ })).toHaveCount(0);
 });
 
 test("The viewer counts every matching item, not only those loaded @shared", async ({

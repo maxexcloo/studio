@@ -30,6 +30,7 @@ import { useCharacterRow } from "../composer/character-row";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
 import { useLoraInComposer, useLoraKind } from "../composer/library-record";
 import { useAddToProject, type ToAdd } from "../gallery/add-to-project";
+import { useIterateRow } from "../gallery/iterate-row";
 import type { Mine } from "./civitai-mine";
 import { installable } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
@@ -100,6 +101,10 @@ export function useHandoff(mine: Mine) {
   const imported = useImported();
   const toProject = useAddToProject();
   const toCharacter = useCharacterRow();
+  const toIterate = useIterateRow();
+  /** An image's ID in the gallery, importing it where it isn't there yet. */
+  const taken = (item: CivitaiItem) =>
+    item.mediaId ?? importing(importCivitaiMedia(item.id).then((m) => m.id));
   const installs = useInstalls();
   const [busy, setBusy] = createSignal(false);
   const make = useMakeMenus();
@@ -312,8 +317,9 @@ export function useHandoff(mine: Mine) {
       }
     },
     /** Character for an image, imported once a person is chosen. */
-    toCharacter: (item: CivitaiItem) =>
-      toCharacter(() => item.mediaId ?? importing(importCivitaiMedia(item.id).then((m) => m.id))),
+    toCharacter: (item: CivitaiItem) => toCharacter(() => taken(item)),
+    /** Continue in Iterate for an image, imported first. */
+    toIterate: (item: CivitaiItem) => toIterate(() => taken(item)),
     /** Add to Dream Project for images and videos, each imported as it is added. */
     mediaToProject: (items: CivitaiItem[]) => toProject(mediaToAdd(items)),
     /**

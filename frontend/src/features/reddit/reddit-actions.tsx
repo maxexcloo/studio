@@ -40,6 +40,7 @@ import { USES, useImported, type Use } from "../browse/use";
 import { useCharacterRow } from "../composer/character-row";
 import { updateDraft, usePrompt as promptDraft, type Kind as DraftKind } from "../composer/draft";
 import { useAddToProject, type ToAdd } from "../gallery/add-to-project";
+import { useIterateRow } from "../gallery/iterate-row";
 import {
   importRedditMedia,
   type RedditBookmark,
@@ -257,6 +258,7 @@ export function useReddit() {
   };
   const toProject = useAddToProject();
   const toCharacter = useCharacterRow();
+  const toIterate = useIterateRow();
   /** Posts to add to a project, each with its images and videos imported as it is added. */
   const postsToAdd = (posts: RedditPost[]): ToAdd => ({
     title: posts[0]?.title ?? "",
@@ -402,6 +404,7 @@ export function useReddit() {
     const media = p.media ?? [];
     const item = imported(p, index);
     const image = media[index]?.kind === "image";
+    const taken = () => item ?? importing(take(p, index).then((m) => m.id));
     const community = !!p.subreddit && !p.subreddit.startsWith("u_");
     const author = p.author && p.author !== "[deleted]" ? p.author : undefined;
     const kind = media[index]?.kind;
@@ -507,9 +510,8 @@ export function useReddit() {
         ? () => usePrompt(p.metadata!, kind === "video" ? "video" : "image", { post: p, index })
         : undefined,
       project: media.length ? toProject(postsToAdd([p])) : undefined,
-      character: image
-        ? toCharacter(() => item ?? importing(take(p, index).then((m) => m.id)))
-        : undefined,
+      character: image ? toCharacter(taken) : undefined,
+      iterate: image ? toIterate(taken) : undefined,
       goTo: [
         ...(p.subreddit && (community || !author)
           ? [

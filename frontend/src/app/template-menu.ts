@@ -23,7 +23,7 @@ export function templateFolders(styles: LibraryTemplate[]) {
   );
 }
 
-/** The templates that sit above the folders, in none themselves, A–Z. */
+/** The templates that sit under the folders, in none themselves, A–Z. */
 export const looseTemplates = (styles: LibraryTemplate[]) =>
   byLabel(styles.filter((s) => !s.group && !s.uncensored));
 
@@ -32,7 +32,7 @@ export const templateLine = (s: LibraryTemplate) =>
   recordLine(s.description, firstLine(s.instruction));
 
 /**
- * Library templates as a menu's rows, each with what `press` makes it do: those in no folder, then a row per folder.
+ * Library templates as a menu's rows, each with what `press` makes it do: a row per folder, then those in no folder.
  * A folder's row runs its Pick for Me, whose line it carries, and its arrow opens the rest; one without opens alone.
  */
 export const templateGroups = (
@@ -45,7 +45,6 @@ export const templateGroups = (
     ...press(s),
   });
   return [
-    ...looseTemplates(styles).map(row),
     ...templateFolders(styles).map(({ label, list }): MenuItem => {
       const pick = list.find((s) => s.pick),
         rest = list.filter((s) => s !== pick).map(row);
@@ -55,6 +54,7 @@ export const templateGroups = (
         items: rest.length ? rest : undefined,
       };
     }),
+    ...looseTemplates(styles).map(row),
   ];
 };
 

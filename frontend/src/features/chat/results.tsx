@@ -498,15 +498,15 @@ function Made(props: {
                 caption={audio() ? "always" : "never"}
                 plain={audio()}
                 title={audio() ? m().title || mediaLabel(m()) : undefined}
+                control={
+                  <Show when={audio()}>
+                    <TilePlay item={m()} />
+                  </Show>
+                }
                 buttons={
-                  <>
-                    <Show when={audio()}>
-                      <TilePlay item={m()} />
-                    </Show>
-                    <Show when={!props.small}>
-                      <TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />
-                    </Show>
-                  </>
+                  <Show when={!props.small}>
+                    <TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />
+                  </Show>
                 }
               />
             </Show>

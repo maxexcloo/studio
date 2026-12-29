@@ -175,6 +175,7 @@ test("Review's Details adds the shown result to a collection and stays on its ca
     "Add to Dream Project",
     people ? "Character" : "New Character…",
     "Chat About This",
+    "Continue in Iterate",
     "Report…",
   ]);
   await pick(page, "Add to Collection");

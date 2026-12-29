@@ -42,12 +42,11 @@ function useAnimateSettings() {
         "Model",
         <Icon of={FileCog} />,
         [
-          { label: choices.unpicked(items, "animate"), value: "" },
           ...classes.map((x) => ({ label: x.name, value: x.id })),
           ...byHeading(video, (x) => ({ label: x.name, value: x.id })),
         ],
-        choices.picked(items, "animate", [...classes, ...video]),
-        (id) => choices.setModel(items, "animate", id ?? ""),
+        choices.modelRow(items, "animate", classes),
+        (id) => id && choices.setModel(items, "animate", id),
       );
     const length = choice(
       "Length",

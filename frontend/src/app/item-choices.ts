@@ -8,7 +8,7 @@ import { useUpscalers } from "../queries/edits";
 import { type MediaModel, offered, useMediaModels, useModels } from "../queries/models";
 import { useMe, usePreferences, useSavePreferences } from "../queries/settings";
 import { type ClassKind, useModelClasses, useWorkDefaults } from "../queries/work";
-import { automaticEditor, automaticVideo } from "./item-models";
+import { automaticEditor, automaticVideo, modelRow } from "./item-models";
 import { sizeKey, sizeOf, videoFits } from "./upscale-sizes";
 
 /** The count picked in an item's Recreate menu, which lasts the session. */
@@ -52,19 +52,6 @@ export function useItemChoices() {
   const saved = (id: string | undefined, list: MediaModel[], kind?: ClassKind) => {
     const named = kind ? classes.resolve(kind, id) : id;
     return list.find((m) => m.id === named);
-  };
-  // An unset model names Studio's default where it has one, as Settings does; without one it
-  // names the model Studio picks for the items, while it picks one for them all.
-  const unset = (
-    id: string | undefined,
-    list: MediaModel[],
-    items: StoreMedia[],
-    pick: (m: StoreMedia) => MediaModel | undefined,
-  ) => {
-    const m = saved(id, list);
-    if (m) return `Default · ${m.name}`;
-    const [automatic, other] = new Set(items.map(pick));
-    return automatic && !other ? `Automatic · ${automatic.name}` : "Automatic";
   };
   const usualEditor = (m: StoreMedia) =>
     saved(preferences.data?.editModel, editors(), "edit") ?? automaticEditor(editors(), family(m));
@@ -129,12 +116,21 @@ export function useItemChoices() {
     },
     /** The account's own Edit model, empty on Automatic. */
     editChoice: () => saved(preferences.data?.editModel, editors(), "edit")?.id ?? "",
-    /** The model picked for the items, empty for the usual one and undefined where they differ. */
-    picked: (items: StoreMedia[], menu: Menu, list: MediaModel[]) => {
-      const [first, other] = new Set(
-        items.map((m) => saved(pickOf(m, menu)?.model, list)?.id ?? ""),
-      );
-      return other === undefined ? first : undefined;
+    /**
+     * The row a menu's Model ticks among its models and `classes`: what the items run on, picked for
+     * them or not, and none where they run on different models.
+     */
+    modelRow: (items: StoreMedia[], menu: Menu, classes: MediaModel[]) => {
+      const [id, other] = new Set(items.map((m) => runsOn(m, menu)));
+      const [m] = items;
+      if (!m || !id || other) return undefined;
+      const own =
+        menu === "animate"
+          ? preferences.data?.videoModel
+          : m.kind === "image"
+            ? preferences.data?.editModel
+            : undefined;
+      return modelRow(classes, id, pickOf(m, menu)?.model ?? own);
     },
     engine: (video: boolean) => {
       const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
@@ -147,23 +143,7 @@ export function useItemChoices() {
       ),
     length: () => (work.isSuccess ? work.data.videoSeconds : 0),
     videoModel,
-    /** What a menu's Model comes to for the items while none is picked. */
-    unpicked: (items: StoreMedia[], menu: Menu) => {
-      if (menu === "animate") {
-        const list = models.loaded("video");
-        return unset(usualVideo(), list, items, (m) => automaticVideo(list, m.model));
-      }
-      return items[0]?.kind === "video"
-        ? unset(undefined, [], items, usualClipEditor)
-        : unset(
-            classes.resolve("edit", preferences.data?.editModel),
-            editors(),
-            items,
-            usualEditor,
-          );
-    },
-    setModel: (items: StoreMedia[], menu: Menu, model: string) =>
-      pick(items, menu, { model: model || undefined }),
+    setModel: (items: StoreMedia[], menu: Menu, model: string) => pick(items, menu, { model }),
     setLoras: (items: StoreMedia[], menu: Menu, list: StoreLoRA[]) => {
       const model = items[0] && runsOn(items[0], menu);
       if (model) pick(items, menu, { loras: { model, list } });

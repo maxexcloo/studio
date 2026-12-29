@@ -8,7 +8,7 @@ import { keyName } from "../../lib/shortcuts";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { animate, ENTER, glide, reducedMotion } from "../../theme/motion";
+import { glide, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Icon } from "../../ui/icon";
@@ -53,6 +53,7 @@ import { WriterChip } from "./writer";
  * value chips always labelled.
  */
 type PanelProps = {
+  /** Inside a phone's drawer, which slides up itself; the dock folds it instead. */
   flush?: boolean;
   shown: boolean;
   onSent: () => void;
@@ -105,21 +106,6 @@ function Expanded(props: PanelProps) {
       props.onSent();
     }, SENT_FOR);
   };
-  let el!: HTMLDivElement;
-  // The dock keeps the panel built while collapsed and shows it again rising; inside the phone
-  // drawer (`flush`), the sheet itself supplies the slide-up motion.
-  createEffect(
-    () => props.shown,
-    (on) => {
-      if (!on || props.flush || reducedMotion.matches) return;
-      animate(
-        el,
-        { opacity: [0, 1], transform: ["translateY(4px)", "translateY(0px)"] },
-        ENTER,
-      ).finished.then(() => (el.style.transform = ""));
-    },
-  );
-
   // What blocks Generate, but for an empty draft's ask for a prompt or models still loading.
   const blocked = () => {
     const b = gen.blocks()[0];
@@ -202,11 +188,10 @@ function Expanded(props: PanelProps) {
 
   return (
     <div
-      ref={el}
       class={[
         "min-h-0 pt-1",
         desktop() ? "space-y-2" : "space-y-1",
-        { "@container": desktop(), "px-1": !props.flush, hidden: !props.shown },
+        { "@container": desktop(), "px-1": !props.flush, hidden: props.flush && !props.shown },
         props.flush && !built() && CONTROLS,
       ]}
     >

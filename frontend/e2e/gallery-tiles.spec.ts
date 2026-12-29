@@ -48,12 +48,12 @@ test("A tile's menu keeps Chat About This with Similar, and a desktop shows it a
     )
     // Character lists whoever other tests have saved.
     .toMatch(
-      /— Add to Collection Add to Dream Project (New Character…|Character) Chat About This Review Run Save as Recipe… Similar —/,
+      /— Add to Collection Add to Dream Project (New Character…|Character) Chat About This Continue in Iterate Review Run Save as Recipe… Similar —/,
     );
   if (isPhone(page)) return;
-  // Revoke Links always shows, greyed until the item has a link, and Add to Dream Project joins while Dream
-  // is on, so the menu needs a little more height.
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // Revoke Links always shows, greyed until the item has a link, Add to Dream Project joins while Dream
+  // is on and a picture has Continue in Iterate, so the menu needs a little more height.
+  await page.setViewportSize({ width: 1280, height: 940 });
   expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });
 

@@ -33,6 +33,7 @@ import { useItemMenus } from "./action-menus";
 import { galleryToAdd, useAddToProject } from "./add-to-project";
 import { confirmDelete, openRename } from "./dialogs";
 import { useItemJobs, writingLabel, type Options } from "./item-jobs";
+import { useIterateRow } from "./iterate-row";
 import { useCollectionItems } from "./selection-menus";
 import { copyActions, download, downloadGif, makingGif, shareItem } from "./share";
 
@@ -105,6 +106,7 @@ export function useItemActions(options: Options = {}) {
     collections = useCollectionItems(),
     toProject = useAddToProject(),
     toCharacter = useCharacterRow(options.onCharacter),
+    toIterate = useIterateRow(),
     copy = copyActions();
 
   const star = (m: StoreMedia) => rating.star(m);
@@ -234,6 +236,10 @@ export function useItemActions(options: Options = {}) {
                     onSelect: () => askChat(chatAbout([m])),
                   },
                 ]
+              : []),
+            // None on a session, whose own Continue From Here does it.
+            ...(m.kind === "image" && !options.trail
+              ? [{ ...toIterate(() => m.id), id: "iterate", group: "discover" as const }]
               : []),
             // Discover's rows are the item's menus' own; until those load, the row that stands in has no id.
             ...menus

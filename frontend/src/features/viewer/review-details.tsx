@@ -17,11 +17,11 @@ export const Shown = (props: { media: StoreMedia; onLeave: () => void }) => (
 );
 
 /** What a deck's Details offers of an item's actions, the deck's own bar holding the rest. */
-const OFFERED = ["open-0", "collection", "project", "character", "chat", "report"];
+const OFFERED = ["open-0", "collection", "project", "character", "chat", "iterate", "report"];
 
 /**
  * A deck of gallery items' Details, Review's or a storyboard's stills': the shown result's, with Open,
- * its organising, Character, Chat About This and Report from the item's own menu under its ⋯.
+ * its organising, Character, Chat About This, Continue in Iterate and Report from the item's own menu under its ⋯.
  */
 export function ReviewDetails(props: {
   open: boolean;
@@ -41,7 +41,7 @@ export function ReviewDetails(props: {
     const rows = actions.context(m, { open: [open] }).filter((a) => OFFERED.includes(a.id));
     for (const row of rows)
       if (row.id === "report") row.onSelect = leave(props.onReport);
-      else if (row.id === "open-0" || row.id === "chat") row.onSelect = leave(row.onSelect);
+      else if (["open-0", "chat", "iterate"].includes(row.id)) row.onSelect = leave(row.onSelect);
     return divide(rows);
   };
   return (

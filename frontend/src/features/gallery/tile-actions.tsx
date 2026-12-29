@@ -26,7 +26,7 @@ const stop = () => {
   setPlaying(0);
 };
 
-/** Play on an audio tile, above Like and Dislike: plays the clip in place, and Pause stops it. */
+/** Play on an audio tile, before its caption: plays the clip in place, and Pause stops it. */
 export function TilePlay(props: { item: StoreMedia }) {
   const on = () => playing() === props.item.id;
   onCleanup(() => on() && stop());
