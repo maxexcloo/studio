@@ -37,13 +37,17 @@ test("Share makes a public page of a chat, and Revoke Link takes it down", async
   );
 
   await more.click();
-  await pick(page, "Copy");
+  const copyRow = page.getByRole("menu").getByText("Copy", { exact: true });
+  await (isPhone(page) ? copyRow.tap() : copyRow.click());
   await expect(page.getByRole("menuitem", { name: "Chat Link", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Public Link", exact: true })).toBeVisible();
-  // A phone's submenu takes its menu's place.
-  if (isPhone(page))
-    await page.getByRole("menu").getByRole("button", { name: "Back", exact: true }).click();
-  await pick(page, "Revoke Link");
+  // A phone's submenu takes its menu's place; phones tap so mouse hover doesn't reopen Copy.
+  if (isPhone(page)) {
+    await page.getByRole("menu").getByRole("button", { name: "Back", exact: true }).tap();
+    await page.getByRole("menu").getByText("Revoke Link", { exact: true }).tap();
+  } else {
+    await pick(page, "Revoke Link");
+  }
   await expect.poll(linkOf).toBeUndefined();
   expect((await shared.goto(path))!.status()).toBe(404);
   await more.click();
