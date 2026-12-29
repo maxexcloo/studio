@@ -61,9 +61,18 @@ func readScenes() []sceneGroup {
 	return groups
 }
 
-// readPlaceWords are the words that name the pool's places: each place's last word and its plural.
+// undrawn are words for places the pool leaves out, as pictures kept coming back to them unasked. A
+// request can still name one.
+var undrawn = []string{"bakery", "courtroom", "darkroom", "factory", "florist", "forge", "foundry", "garage", "kiln", "laundromat",
+	"laundry", "mill", "pawnshop", "sawmill", "shipyard", "skyscraper", "townhouse", "warehouse", "workshop"}
+
+// readPlaceWords are the words that name a place: undrawn, and the last of each of the pool's places,
+// with their plurals.
 func readPlaceWords() map[string]bool {
-	out := map[string]bool{}
+	out := map[string]bool{"bakeries": true, "factories": true, "foundries": true, "laundries": true}
+	for _, word := range undrawn {
+		out[word], out[word+"s"] = true, true
+	}
 	for _, g := range sceneGroups {
 		for _, place := range g.places {
 			// "a harbor at low tide" is a harbor.
@@ -273,15 +282,48 @@ type Open struct {
 	Look, Choices string
 }
 
+// exclusion matches the words that rule something out.
+var exclusion = regexp.MustCompile(`(?i)\b(?:avoid|do not|don['’]t|except|exclud(?:e|ing)|instead of|never|no|not|rather than|without)\b`)
+
+// withoutExclusions is a text without its clauses that rule something out, as "never in a kitchen"
+// sets nothing in one.
+func withoutExclusions(text string) string {
+	clauses := strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(".,;:!?\n", r) })
+	return strings.Join(slices.DeleteFunc(clauses, exclusion.MatchString), ", ")
+}
+
+// settledLooks match the words that settle an axis, by its name, even by ruling out one of its values.
+// They leave out the axis's own name, which a request to vary it has too.
+var settledLooks = map[string]*regexp.Regexp{
+	Media.Name:        regexp.MustCompile(`(?i)\b(?:3-?d|\d+ ?mm|analog(?:ue)?|anim(?:e|ated|ation)|cartoon(?:s|y|ish)?|cgi|cinematic|collages?|comics?|digital art|drawings?|dslr|film (?:grain|stills?)|illustrat(?:ed|ions?|ive)|lifelike|line art|linocuts?|live[- ]action|manga|(?:oil|acrylic) paint|painted|painterly|paintings?|photo(?:s|graph\w*|real\w*)?|pixel art|polaroids?|realis(?:m|tic)|renders?|rendered|selfies?|shot on|sketch(?:es)?|snapshots?|watercolou?rs?|woodcuts?)\b`),
+	Palettes.Name:     regexp.MustCompile(`(?i)\b(?:black[- ]and[- ]white|b&w|monochrom(?:e|atic)|muted|pastels?|sepia|(?:saturated|vivid|vibrant|bright|natural|neutral|warm|cool|earthy?) (?:colou?rs?|tones?))\b`),
+	Lighting.Name:     regexp.MustCompile(`(?i)\b(?:(?:blue|golden)[- ]hour|candle-?li(?:ght|t)|daylight|firelight|moonli(?:ght|t)|neon|overcast|sunli(?:ght|t)|(?:at|by) (?:dawn|dusk|night|noon|sunrise|sunset|twilight)|(?:ambient|bright|dim|hard|low|natural|soft|studio|warm|window) light(?:ing)?)\b`),
+	Compositions.Name: regexp.MustCompile(`(?i)\b(?:close-?ups?|close up|full[- ](?:body|length)|(?:high|low) angle|(?:medium|wide) (?:shots?|views?)|overhead|from (?:above|behind|below)|silhouettes?)\b`),
+}
+
+// openAxes are the axes a text leaves open, so none draws against a look it settles.
+func openAxes(text string, axes []Axis) []Axis {
+	return slices.DeleteFunc(slices.Clone(axes), func(axis Axis) bool {
+		settled := settledLooks[axis.Name]
+		return settled != nil && settled.MatchString(text)
+	})
+}
+
 // OpenCues are the choices for each of n pictures of request, each for a writer of its own:
 // places, activities and lights to choose from, no two pictures offered the same while any are left,
 // and a value of each axis. Places and activities are drawn as Scenes draws them, and only where they
 // suit the request, as a writer shown any other uses it however it is told not to: all of them for
 // people (as the request says, or people does) it says nothing more of, the activities of a place it
-// names for people there, and otherwise none, so the writer names what suits it.
-func OpenCues(rng *rand.Rand, request string, people bool, n int, recent []string, avoid func(string) bool, axes ...Axis) []Open {
+// names for people there, and otherwise none, so the writer names what suits it. standing is what holds
+// for every request, whose place, activity and look aren't open either. It never makes a request one
+// for people, as "adults only" stands beside a request for dogs too.
+func OpenCues(rng *rand.Rand, request, standing string, people bool, n int, recent []string, avoid func(string) bool, axes ...Axis) []Open {
+	wanted := withoutExclusions(standing)
 	group, placed := placeNamed(request)
-	active := NamesActivity(request)
+	if !placed {
+		group, placed = placeNamed(wanted)
+	}
+	active := NamesActivity(request) || NamesActivity(wanted)
 	var scenes []Scene
 	switch {
 	case active || !people && !NamesAnyone(request):
@@ -291,7 +333,11 @@ func OpenCues(rng *rand.Rand, request string, people bool, n int, recent []strin
 	default:
 		scenes = Scenes(rng, n*offeredChoices, recent, avoid)
 	}
-	lights, rest := Cues(rng, n*offeredLights, Lighting), Cues(rng, n, axes...)
+	look := request + "\n" + standing
+	lights, rest := make([]string, n*offeredLights), Cues(rng, n, openAxes(look, axes)...)
+	if open := openAxes(look, []Axis{Lighting}); len(open) > 0 {
+		lights = Cues(rng, len(lights), open...)
+	}
 	either := func(name string, values []string) string {
 		if values = slices.DeleteFunc(values, func(v string) bool { return v == "" }); len(values) == 0 {
 			return ""

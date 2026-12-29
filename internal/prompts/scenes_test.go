@@ -2,6 +2,7 @@ package prompts
 
 import (
 	"math/rand/v2"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func TestScenesKeepMoving(t *testing.T) {
 			t.Errorf("NamesScene(%q) = %v", word, !scene)
 		}
 	}
-	for text, place := range map[string]bool{"Portraits in a remote lighthouse": true, "People resting on quiet beaches.": true, "A woman in a red dress at the beach": true, "A fox in the desert": true,
+	for text, place := range map[string]bool{"Portraits in a remote lighthouse": true, "People resting on quiet beaches.": true, "A woman in a red dress at the beach": true, "A fox in the desert": true, "People in a factory": true, "Two men in a garage": true,
 		"Dancers in red, shot in soft window light": false, "Portraits in spring colors": false, "Working harbors": false} {
 		if NamesPlace(text) != place {
 			t.Errorf("NamesPlace(%q) = %v", text, !place)
@@ -91,6 +92,56 @@ func TestPlaceKinds(t *testing.T) {
 	}
 }
 
+// The pool leaves out the trades and chores its pictures kept coming back to.
+func TestScenesLeaveOutCliches(t *testing.T) {
+	if len(anywhere) == 0 || len(sceneGroups) < 30 {
+		t.Fatalf("%d activities for anywhere and %d groups", len(anywhere), len(sceneGroups))
+	}
+	for _, g := range sceneGroups {
+		if len(g.places) != 10 || len(g.activities) != 6 {
+			t.Errorf("a group has %d places and %d activities: %q", len(g.places), len(g.activities), g.places)
+		}
+	}
+	cliche := regexp.MustCompile(`(?i)laund|ironing|dry cleaner|potter|cerami|kiln|\bclay\b|mechanic|garage|grease|\btire\b|forge|blacksmith|weld|cobbler|woodwork|clockmaker|violin maker|workshop|factory|foundry`)
+	for _, found := range cliche.FindAllString(scenesText, -1) {
+		t.Errorf("the pool has %q", found)
+	}
+}
+
+// What a chat's standing instructions settle isn't drawn against, while what they rule out settles no
+// place and "adults" doesn't put people in a request for dogs.
+func TestOpenCuesKeepToStandingInstructions(t *testing.T) {
+	axes := []Axis{Compositions, Moods, Media, Palettes}
+	for name, test := range map[string]struct {
+		request, standing string
+		has, lacks        []string
+	}{
+		"nothing settled":   {"Women", "", []string{"place: ", Media.Name, Palettes.Name, Lighting.Name}, []string{"asked for"}},
+		"realistic":         {"Women", "Realistic photos only.", []string{"place: ", Palettes.Name}, []string{Media.Name}},
+		"no cartoons":       {"Women", "Never cartoons", []string{"place: "}, []string{Media.Name}},
+		"in the request":    {"Photographs of women", "", []string{"place: "}, []string{Media.Name}},
+		"light and framing": {"Women", "Full-body, soft light, muted", []string{Moods.Name}, []string{Lighting.Name, Compositions.Name, Palettes.Name}},
+		"varied look":       {"Women", "Vary the lighting and composition", []string{Lighting.Name, Compositions.Name}, nil},
+		"a place":           {"Women", "Always on a beach", []string{"one particular spot in the place asked for"}, nil},
+		"a place ruled out": {"Women", "Never in a kitchen", nil, []string{"asked for"}},
+		"an activity":       {"Women", "Always dancing", []string{"one particular moment of what is asked for"}, nil},
+		"adults, for dogs":  {"Six dogs", "Adults only", []string{"one particular moment of what is asked for"}, nil},
+	} {
+		for _, cue := range OpenCues(rand.New(rand.NewPCG(1, 2)), test.request, test.standing, false, 4, nil, nil, axes...) {
+			for _, want := range test.has {
+				if !strings.Contains(cue.Choices, want) {
+					t.Errorf("%s: %q lacks %q", name, cue.Choices, want)
+				}
+			}
+			for _, not := range test.lacks {
+				if strings.Contains(cue.Choices, not) {
+					t.Errorf("%s: %q has %q", name, cue.Choices, not)
+				}
+			}
+		}
+	}
+}
+
 // Each picture is offered places and activities of its own only where they suit its request, and
 // always lights and one framing.
 func TestOpenCuesDrawOnlyWhatSuits(t *testing.T) {
@@ -107,7 +158,7 @@ func TestOpenCuesDrawOnlyWhatSuits(t *testing.T) {
 		"Six dogs": {place: where, activity: moment}, "A football match": {place: where, activity: moment},
 	} {
 		rng := rand.New(rand.NewPCG(1, 2))
-		cues := OpenCues(rng, request, want.people, 6, nil, nil, Compositions)
+		cues := OpenCues(rng, request, "", want.people, 6, nil, nil, Compositions)
 		if len(cues) != 6 {
 			t.Fatalf("%q: %q", request, cues)
 		}
