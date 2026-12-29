@@ -268,7 +268,7 @@ test("A gallery that failed to load tries again by itself once the browser is ba
   await expect(failed).toHaveCount(0);
 });
 
-test("On a slow link, the gallery's own pictures load before anything for later, and a tap opens the viewer at once @shared", async ({
+test("On a slow link, no other gallery's list is read, and a tap opens the viewer at once @shared", async ({
   page,
   request,
 }) => {
@@ -279,26 +279,25 @@ test("On a slow link, the gallery's own pictures load before anything for later,
     await route.fallback().catch(() => {});
   });
   let pictured = 0;
-  const later: number[] = [];
+  const others: string[] = [];
   page.on("requestfinished", (r) => {
     if (!pictured && /\/api\/media\/\d+\/thumb/.test(r.url())) pictured = Date.now();
   });
   page.on("request", (r) => {
-    if (/\/api\/media\?(.*&)?kind=(video|audio)/.test(r.url())) later.push(Date.now());
+    if (/\/api\/media\?(.*&)?kind=(video|audio)/.test(r.url())) others.push(r.url());
   });
   await open(page, `/images`);
   // The newest, as other specs' results can push this one's out of view meanwhile.
   const newest = page.locator(`a[data-id]${shown}`).first();
   await expect(newest.locator("img")).toBeVisible();
   await expect.poll(() => pictured, { timeout: 10_000 }).toBeGreaterThan(0);
-  // Other kinds' lists, read ahead for later, wait until the pictures in view have come.
-  await expect.poll(() => later.length, { timeout: 15_000 }).toBeGreaterThan(0);
-  expect(later.every((at) => at >= pictured)).toBe(true);
   const media = Number(await newest.getAttribute("data-id"));
   await tile(page, media).click();
   // The viewer shows while its file is still on its way.
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`), { timeout: 2000 });
   await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2000 });
+  // Another gallery's list waits until its tab is reached for.
+  expect(others).toEqual([]);
 });
 
 test("A collection is ticked for what it holds, and a second press takes it out @shared", async ({

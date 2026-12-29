@@ -214,7 +214,7 @@ function refetchBeside(client: QueryClient, query: Query) {
         // A list that paged on meanwhile would lose those pages, and its reader their place: it
         // reads again instead.
         const now = client.getQueryData<Pages<unknown>>(query.queryKey);
-        if ((now?.pages.length ?? 0) > fresh.pages.length)
+        if ((now?.pages.length ?? 0) > data.pages.length)
           return refreshSoon(client, query.queryKey, true);
         client.setQueryData(query.queryKey, fresh);
       },

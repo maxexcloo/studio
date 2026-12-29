@@ -11,14 +11,24 @@ const settings = (page: Page) =>
     .filter({ has: page.getByRole("button", { name: "Close", exact: true }) });
 
 /** Every way to leave the gallery and come back to it. */
-const AWAY: Record<string, { leave: (page: Page) => unknown; back: (page: Page) => unknown }> = {
+const AWAY: Record<
+  string,
+  {
+    leave: (page: Page) => unknown;
+    back: (page: Page) => unknown;
+    /** Its page is hidden meanwhile, so it reads what arrived only once it shows again. */
+    hidden?: boolean;
+  }
+> = {
   "another tab": {
     leave: (page) => tab(page, "Chat").click(),
     back: (page) => tab(page, "Images").click(),
+    hidden: true,
   },
   Back: {
     leave: (page) => tab(page, "Chat").click(),
     back: (page) => page.goBack(),
+    hidden: true,
   },
   Settings: {
     leave: async (page) => {
@@ -79,7 +89,7 @@ async function hold(page: Page, top: number) {
   return { offset, place };
 }
 
-for (const [name, { leave, back }] of Object.entries(AWAY))
+for (const [name, { leave, back, hidden }] of Object.entries(AWAY))
   // 40 px is just off the top, where the first tile is still in view.
   for (const top of name === "another tab" ? [40, 600] : [600])
     test(`Results arriving while away in ${name} leave the tile looked at in its place, ${top} px down`, async ({
@@ -102,8 +112,9 @@ for (const [name, { leave, back }] of Object.entries(AWAY))
         (r) => new URL(r.url()).pathname === "/api/media" && r.ok(),
       );
       await generate(request, { prompt: `${prompt} later`, count: 12 });
-      await counted;
+      if (!hidden) await counted;
       await back(page);
+      await counted;
       await expect.poll(place).toBe(before);
       await expect.poll(offset).toBeGreaterThan(was);
       // Nor does it move once the return has settled.

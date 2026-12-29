@@ -173,7 +173,7 @@ test("The pages and the tab indicator follow the finger, then settle", async ({ 
 
 /** Records where a page's content sits each frame until `recorded` reads it. */
 const record = (page: Page, name: string) =>
-  page.locator(`.page-view[aria-label="${name}"] > *`).evaluate((e) => {
+  page.locator(`.page-view[aria-label="${name}"]`).evaluate((e) => {
     const seen: number[] = [];
     Object.assign(window, { seen });
     const look = () => {
@@ -185,7 +185,10 @@ const record = (page: Page, name: string) =>
 const recorded = (page: Page) => page.evaluate(() => (window as never as { seen: number[] }).seen);
 
 test("The bars stay still as pages slide beneath them, and change over once", async ({ page }) => {
-  await open(page, "/videos");
+  // Visited before, Dream waits drawn beside Videos.
+  await open(page, "/dream");
+  await tab(page, "Videos").tap();
+  await expect(page).toHaveURL(/\/videos$/);
   await expect(
     page.locator('.page-view[aria-label="Dream"][data-peek] .page-bar').first(),
   ).toBeAttached({ timeout: 15_000 });
@@ -240,7 +243,7 @@ test("A pull past the first page gives way, then bounces back", async ({ page })
 test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) => {
   await open(page, "/chat");
   const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
-  await expect(tiles.first()).toBeAttached({ timeout: 15_000 });
+  await expect(page.locator('.page-view[aria-label="Images"] > *')).toHaveCount(0);
   const lift = await touchDrag(page, [330, 300], [60, 300], true);
   await expect(page).toHaveURL(/\/chat$/);
   await expect(tiles.first()).toBeInViewport();
@@ -253,9 +256,10 @@ test("A gallery a swipe lands on keeps the tiles it slid in with", async ({ page
   await page.route(/\/api\/events/, () => {});
   await open(page, "/videos");
   const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
-  await expect(tiles.first()).toBeAttached({ timeout: 15_000 });
+  const lift = await touchDrag(page, [60, 400], [330, 400], true);
+  await expect(tiles.first()).toBeInViewport();
   await tiles.first().evaluate((tile) => Object.assign(window, { tile }));
-  await right(page);
+  await lift();
   await expect(page).toHaveURL(/\/images$/);
   await clean(page);
   await expect(tiles.nth(1)).toBeVisible();

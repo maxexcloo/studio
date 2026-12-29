@@ -160,7 +160,7 @@ export function JobRow(props: {
 }) {
   const models = useModels(),
     named = useModelName();
-  const live = () => isLive(job());
+  const live = () => isLive(props.job);
   const previews = usePreviews(() => props.job.id, live);
   const cancel = useCancel(),
     retry = useRetry(),
