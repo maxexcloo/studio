@@ -1,6 +1,6 @@
 import { firstReady } from "../../data/models";
 import { useCloudModels, useMediaModels } from "../../queries/models";
-import { useWorkDefaults } from "../../queries/settings";
+import { useWorkDefaults } from "../../queries/work";
 import { Labelled } from "../../ui/group";
 import { ModelSelect } from "../settings/model-select";
 

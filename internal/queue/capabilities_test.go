@@ -100,6 +100,42 @@ func TestTierReadsTheCardUnlessLibrarySetsSteps(t *testing.T) {
 	}
 }
 
+// One Speed for everything that reads it: the Library's, else the card's, else the step count's.
+func TestSpeedIsTheRecordsThenTheCardsThenTheSteps(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		card   string
+		steps  int
+		record string
+		speed  string
+		tier   string
+	}{
+		"few steps":                       {`{"capabilities":{"image_generation":true,"image_default_steps":8}}`, 0, "", "fast", "fast"},
+		"many steps":                      {`{"capabilities":{"image_generation":true,"image_default_steps":30}}`, 0, "", "quality", "quality"},
+		"no steps":                        {`{"capabilities":{"video_generation":true}}`, 0, "", "quality", "standard"},
+		"the Library's steps":             {`{"capabilities":{"image_generation":true,"image_default_steps":30}}`, 4, "", "fast", "turbo"},
+		"a slow card of few steps":        {`{"metadata":{"speed":"quality"},"capabilities":{"image_generation":true,"image_default_steps":10}}`, 0, "", "quality", "standard"},
+		"a fast card of many steps":       {`{"metadata":{"speed":"fast"},"capabilities":{"image_generation":true,"image_default_steps":25}}`, 0, "", "fast", "fast"},
+		"the Library over the card":       {`{"metadata":{"speed":"fast"},"capabilities":{"image_generation":true,"image_default_steps":8}}`, 0, "quality", "quality", "standard"},
+		"a card with a word Studio lacks": {`{"metadata":{"speed":"rapid"},"capabilities":{"image_generation":true,"image_default_steps":8}}`, 0, "", "fast", "fast"},
+		"a text model":                    {`{"metadata":{"speed":"fast"},"capabilities":{"chat":true}}`, 0, "fast", "", "standard"},
+	} {
+		var m radiance.Model
+		if err := json.Unmarshal([]byte(c.card), &m); err != nil {
+			t.Fatal(err)
+		}
+		got := queue.ModelCapabilities(m).WithLibrary(m, 0, c.steps, "", c.record)
+		if got.Speed != c.speed || got.Tier(0) != c.tier {
+			t.Errorf("%s: %q ranked %s, want %q ranked %s", name, got.Speed, got.Tier(0), c.speed, c.tier)
+		}
+	}
+	for tier, want := range map[string]string{"turbo": "fast", "fast": "fast", "standard": "quality", "quality": "quality", "rapid": "", "": ""} {
+		if got := queue.SpeedOf(tier); got != want {
+			t.Errorf("%s is %q, want %q", tier, got, want)
+		}
+	}
+}
+
 func TestDefaultsAreWhatRadianceFillsIn(t *testing.T) {
 	t.Parallel()
 	var m radiance.Model
@@ -139,10 +175,10 @@ func TestALibrarySizeWinsOverTheCards(t *testing.T) {
 	m.Capabilities.Image = true
 	m.Capabilities.ImageDefaultSize = "1536x1024"
 	card := queue.ModelCapabilities(m)
-	if got := card.WithLibrary(m, 0, 0, "").DefaultSize; got != "1536x1024" {
+	if got := card.WithLibrary(m, 0, 0, "", "").DefaultSize; got != "1536x1024" {
 		t.Errorf("without a record, default size %q, want the card's", got)
 	}
-	if got := card.WithLibrary(m, 0, 0, "1024x1024").DefaultSize; got != "1024x1024" {
+	if got := card.WithLibrary(m, 0, 0, "1024x1024", "").DefaultSize; got != "1024x1024" {
 		t.Errorf("with a record, default size %q, want the record's", got)
 	}
 }

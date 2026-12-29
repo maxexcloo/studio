@@ -4,7 +4,7 @@ import { createSignal, Show } from "solid-js";
 import type { TasteRef } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
-import { pictureModels, useModels } from "../../queries/models";
+import { localModel, pictureModels, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useTaste } from "../../queries/taste";
 import { Button } from "../../ui/button";
@@ -36,8 +36,8 @@ type Groups = (readonly [string, Value[]])[];
 const KINDS = ["families", "loras", "models", "resolutions", "roles", "shapes", "traits"] as const;
 
 /**
- * A section's one Add button: the kind to add, then its values in a searchable list, models and
- * LoRAs under their families, where a tap ticks or unticks one; Add Word… takes a word or phrase.
+ * A section's one Add button: the kind to add, then its values in a searchable list, models under
+ * Fast and Quality and LoRAs under their families, where a tap ticks or unticks one; Add Word… takes a word or phrase.
  */
 export function AddRefs(props: Props) {
   const me = useMe();
@@ -74,14 +74,7 @@ export function AddRefs(props: Props) {
           q,
         );
       case "models":
-        return familyGroups(
-          pictureModels(models.data ?? [], value()).map((m) => ({
-            id: m.id,
-            name: m.name,
-            family: m.familyName || "Other",
-          })),
-          q,
-        );
+        return familyGroups(pictureModels(models.data ?? [], value()).map(localModel), q);
       case "resolutions":
         return found(taste.data?.resolutions ?? []);
       case "roles":

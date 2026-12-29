@@ -2,8 +2,8 @@ import { Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { useRadianceAction, useSaveItem } from "../../queries/library";
-import { blank } from "./editor";
-import { output, type Card } from "./model-view";
+import { turnedOn, useTurnModels } from "./model-switch";
+import { type Card } from "./model-view";
 import { MarkReviewed } from "./review";
 import { BulkButton } from "./selection";
 
@@ -11,7 +11,8 @@ import { BulkButton } from "./selection";
 export function ModelBulk(props: {
   cards: Card[];
   savedOf: (id: string) => LibraryEntry | undefined;
-  nameOf: (id: string) => string;
+  /** A model's record to change, made where it has none. */
+  recordOf: (m: Card) => LibraryEntry;
   uncensoredOf: (id: string) => boolean;
   namedUncensored: (id: string) => boolean;
 }) {
@@ -23,25 +24,22 @@ export function ModelBulk(props: {
   // A model whose name says it is uncensored has no mark to change.
   const markable = () => props.cards.filter((m) => !props.namedUncensored(m.id));
   const uncensored = () => markable().every((m) => props.uncensoredOf(m.id));
-  // A model without a record gets one, as its editor would make.
+  const turn = useTurnModels();
+  const records = () => props.cards.map(props.recordOf);
   const flag = (on: boolean) => {
     for (const m of markable())
-      void save
-        .mutate({
-          ...(props.savedOf(m.id) ?? {
-            ...blank("models"),
-            id: m.id,
-            name: props.nameOf(m.id),
-            data: { kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image") },
-          }),
-          uncensored: on,
-        })
-        .catch(() => {});
+      void save.mutate({ ...props.recordOf(m), uncensored: on }).catch(() => {});
   };
   const resident = () => props.cards.filter((m) => m.state === "resident");
   return (
     <>
       <MarkReviewed records={props.cards.map((m) => props.savedOf(m.id))} />
+      <Show when={records().some(turnedOn)}>
+        <BulkButton onClick={() => turn(records(), false)}>Disable</BulkButton>
+      </Show>
+      <Show when={!records().every(turnedOn)}>
+        <BulkButton onClick={() => turn(records(), true)}>Enable</BulkButton>
+      </Show>
       <Show when={resident().length}>
         <BulkButton onClick={() => each("park", resident())}>Park</BulkButton>
       </Show>

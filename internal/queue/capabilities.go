@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // Capabilities is what a job request can set for a Radiance model, read from its model card.
@@ -17,6 +18,10 @@ type Capabilities struct {
 	// Kind is image, video, audio, chat, embedding (rerankers included), upscale, mask, other or
 	// unknown, for a model whose card lists no capabilities until Radiance first opens it.
 	Kind string `json:"kind"`
+	// Speed is a Radiance image or video model's class, one of Speeds: its Library record's, else its
+	// card's, else what its step count suggests. Everything that shows, picks or filters by class
+	// reads it here; a cloud model has none.
+	Speed string `json:"speed,omitempty"`
 	// References is how many pictures a request takes: an edit model's card limit, else
 	// MaxReferences; a video model's one start picture.
 	References   int      `json:"references,omitempty"`
@@ -205,7 +210,13 @@ func defaultLoRAs(m radiance.Model) []string {
 	return names
 }
 
+// ModelCapabilities reads a model's card, classed by its Speed.
 func ModelCapabilities(m radiance.Model) Capabilities {
+	c := cardCapabilities(m)
+	return c.classed(m.Metadata.Speed)
+}
+
+func cardCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:
 		c := m.Capabilities
@@ -289,13 +300,40 @@ func takesLoRAs(m radiance.Model) bool {
 	return len(m.Metadata.LoRABaseModels) > 0 && !m.NoLoRAs()
 }
 
-// Tiers are a generation model's speeds, fastest first.
+// Speeds are the two classes people choose generation models by, fastest first.
+var Speeds = []string{store.SpeedFast, store.SpeedQuality}
+
+// Tiers are the finer steps within the Speeds, fastest first, that Studio's own choices rank by.
 var Tiers = []string{"turbo", "fast", "standard", "quality"}
 
-// Tier is the model's speed from its step count: steps when a Library default sets them, else the
-// card's fixed or default steps. Up to 4 steps is turbo, up to 16 fast and more quality; a model
-// without a step count is standard.
+// SpeedOf is the class a tier belongs to: turbo and fast are Fast, standard and quality are
+// Quality; anything else is neither. Nothing else maps one to the other.
+func SpeedOf(tier string) string {
+	switch slices.Index(Tiers, tier) {
+	case 0, 1:
+		return store.SpeedFast
+	case 2, 3:
+		return store.SpeedQuality
+	}
+	return ""
+}
+
+// Tier is where the model ranks within its Speed, from its step count: steps when a request sets
+// them, else its fixed or default ones. Up to 4 steps is turbo, up to 16 fast and more quality; a
+// model without a step count is standard. A stated Speed wins over the count: one that suggests the
+// other class ranks nearest it.
 func (c Capabilities) Tier(steps int) string {
+	tier := c.stepTier(steps)
+	switch {
+	case c.Speed == "" || SpeedOf(tier) == c.Speed:
+		return tier
+	case c.Speed == store.SpeedFast:
+		return "fast"
+	}
+	return "standard"
+}
+
+func (c Capabilities) stepTier(steps int) string {
 	switch steps = cmp.Or(steps, c.FixedSteps, c.DefaultSteps); {
 	case steps <= 0:
 		return "standard"
@@ -305,6 +343,25 @@ func (c Capabilities) Tier(steps int) string {
 		return "fast"
 	}
 	return "quality"
+}
+
+// Distilled reports whether the model runs at the few steps, or the one count, it was trained for,
+// whatever its Speed: a slow model may still take few steps.
+func (c Capabilities) Distilled(steps int) bool {
+	return c.FixedSteps > 0 || SpeedOf(c.stepTier(steps)) == store.SpeedFast
+}
+
+// classed sets a generation model's Speed: the one stated, else its step count's.
+func (c Capabilities) classed(stated string) Capabilities {
+	c.Speed = ""
+	switch {
+	case !c.Generates():
+	case slices.Contains(Speeds, stated):
+		c.Speed = stated
+	default:
+		c.Speed = SpeedOf(c.stepTier(0))
+	}
+	return c
 }
 
 // Generates reports whether the model makes media from a job request.
@@ -328,8 +385,9 @@ func (c Capabilities) settings() []string {
 	return settings
 }
 
-// WithLibrary adjusts a model's card for the Library: its default guidance, steps and size.
-func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int, size string) Capabilities {
+// WithLibrary adjusts a model's card for the Library: its default guidance, steps and size, and the
+// Speed its record states.
+func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int, size, speed string) Capabilities {
 	c = c.WithLibraryGuidance(m, guidance)
 	// The record's steps and size win when a job runs, held to the card's most, so they are the
 	// defaults it shows.
@@ -342,7 +400,7 @@ func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int,
 	if c.Generates() && size != "" {
 		c.DefaultSize = size
 	}
-	return c
+	return c.classed(cmp.Or(speed, m.Metadata.Speed))
 }
 
 // WithLibraryGuidance says whether a Library model's default guidance applies a negative prompt.

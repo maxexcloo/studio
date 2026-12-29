@@ -26,16 +26,11 @@ import {
   useMediaModels,
   useModels,
 } from "../../queries/models";
-import {
-  hasPlugin,
-  useMe,
-  usePreferences,
-  useSavePreferences,
-  useWorkDefaults,
-} from "../../queries/settings";
+import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
+import { type ClassKind, useModelClasses, useWorkDefaults } from "../../queries/work";
 import { chooseModels, chooseRows } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
-import { type Batch, byFamily, each, forSeveral } from "../../ui/menu-items";
+import { type Batch, byHeading, each, forSeveral } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { type PromptSteps, shortened } from "../composer/prompt-steps";
 import { automaticEditor, automaticVideo } from "./item-models";
@@ -100,10 +95,15 @@ export function useItemChoices() {
     save = useSavePreferences(),
     local = useModels(),
     models = useMediaModels(),
+    classes = useModelClasses(),
     upscalers = useUpscalers();
   const editors = () => models.loaded("image").filter((m) => !!m.caps.edit);
   const family = (m: StoreMedia) => local.data?.find((x) => x.id === m.model)?.familyName;
-  const saved = (id: string | undefined, list: MediaModel[]) => list.find((m) => m.id === id);
+  /** The model a choice names in a list; `kind` where it may name Fast or Quality. */
+  const saved = (id: string | undefined, list: MediaModel[], kind?: ClassKind) => {
+    const named = kind ? classes.resolve(kind, id) : id;
+    return list.find((m) => m.id === named);
+  };
   // An unset model names Studio's default where it has one, as Settings does; without one it
   // names the model Studio picks for the items, while it picks one for them all.
   const unset = (
@@ -118,14 +118,14 @@ export function useItemChoices() {
     return automatic && !other ? `Automatic · ${automatic.name}` : "Automatic";
   };
   const usualEditor = (m: StoreMedia) =>
-    saved(preferences.data?.editModel, editors()) ?? automaticEditor(editors(), family(m));
+    saved(preferences.data?.editModel, editors(), "edit") ?? automaticEditor(editors(), family(m));
   const editModel = (m: StoreMedia) =>
-    (saved(pickOf(m, "edit")?.model, editors()) ?? usualEditor(m))?.id;
+    (saved(pickOf(m, "edit")?.model, editors(), "edit") ?? usualEditor(m))?.id;
   const usualVideo = () => (work.isSuccess ? work.data.videoModel : undefined);
   const videoModel = (m: StoreMedia) => {
     const list = models.loaded("video");
     return (
-      saved(pickOf(m, "animate")?.model, list) ??
+      saved(pickOf(m, "animate")?.model, list, "video") ??
       saved(usualVideo(), list) ??
       automaticVideo(list, m.model)
     )?.id;
@@ -155,6 +155,7 @@ export function useItemChoices() {
     return menu === "edit" && carried(m, model) ? (m.settings.loras ?? []) : [];
   };
   return {
+    classes,
     /** The item's own count, unless its Recreate menu picked another. */
     count: (m: StoreMedia) => counts()[m.id] ?? m.settings.count ?? 1,
     setCount: (m: StoreMedia, count: number) => setCounts((all) => ({ ...all, [m.id]: count })),
@@ -177,7 +178,7 @@ export function useItemChoices() {
       return !!model && carried(m, model);
     },
     /** The account's own Edit model, empty on Automatic. */
-    editChoice: () => saved(preferences.data?.editModel, editors())?.id ?? "",
+    editChoice: () => saved(preferences.data?.editModel, editors(), "edit")?.id ?? "",
     /** The model picked for the items, empty for the usual one and undefined where they differ. */
     picked: (items: StoreMedia[], menu: Menu, list: MediaModel[]) => {
       const [first, other] = new Set(
@@ -204,7 +205,12 @@ export function useItemChoices() {
       }
       return items[0]?.kind === "video"
         ? unset(undefined, [], items, usualClipEditor)
-        : unset(preferences.data?.editModel, editors(), items, usualEditor);
+        : unset(
+            classes.resolve("edit", preferences.data?.editModel),
+            editors(),
+            items,
+            usualEditor,
+          );
     },
     setModel: (items: StoreMedia[], menu: Menu, model: string) =>
       pick(items, menu, { model: model || undefined }),
@@ -486,12 +492,11 @@ function useRerun() {
   const takes = (m: StoreMedia, model: MediaModel) =>
     takesSource(m, model) &&
     (m.kind !== "audio" || (!!ownOf(m) && model.caps.audioKind === ownOf(m)!.caps.audioKind));
-  const familyOf = (m: StoreMedia) => local.data?.find((x) => x.id === m.model)?.familyName;
   type Run = (m: StoreMedia, model?: string) => void;
 
   /**
    * An action that runs an item again on its own model: as it is while that model can run, else a
-   * list of the models of its kind that can, its family first, and greyed when there are none.
+   * list of the models of its kind that can, under their headings, and greyed when there are none.
    * It lists every runnable model (including the item's own when runnable), then Original Model
    * and Choose… (to run several) after a divider, the row's own label running the item's own model.
    * On several items it runs on those that `can`, each on its own model or on the one picked.
@@ -523,18 +528,14 @@ function useRerun() {
         hint: batch.items.every((x) => x.model === m.model) ? own?.name : undefined,
       }),
     };
-    const rows = byFamily(
-      available,
-      (model) => {
-        const on = (x: StoreMedia) => run(x, model.id === x.model ? undefined : model.id);
-        return {
-          label: model.name,
-          onSelect: () => on(m),
-          several: each(on, (x) => can(x) && takes(x, model)),
-        };
-      },
-      familyOf(m),
-    );
+    const rows = byHeading(available, (model) => {
+      const on = (x: StoreMedia) => run(x, model.id === x.model ? undefined : model.id);
+      return {
+        label: model.name,
+        onSelect: () => on(m),
+        several: each(on, (x) => can(x) && takes(x, model)),
+      };
+    });
     const ownInRows = available.some((x) => x.id === m.model);
     return {
       ...base,
@@ -556,7 +557,7 @@ function useRerun() {
   };
 
   /**
-   * The models an item can be tried on other than its own, its family first, then Choose… to tick
+   * The models an item can be tried on other than its own, under their headings, then Choose… to tick
    * several, which `together` takes at once; for a batch, those any of its items isn't on.
    */
   const others = (
@@ -565,7 +566,7 @@ function useRerun() {
     { batch, together }: { batch?: Batch; together?: (models: MediaModel[]) => void } = {},
   ): MenuItem[] => {
     const items = batch?.items ?? [m];
-    const rows = byFamily(
+    const rows = byHeading(
       offered(list(m)).filter(
         (x) => canRun(x) && items.some((i) => i.model !== x.id && takes(i, x)),
       ),
@@ -578,7 +579,6 @@ function useRerun() {
           (x) => !!x.prompt && takes(x, model),
         ),
       }),
-      familyOf(m),
     );
     const listed = batch ? forSeveral(rows, batch) : rows;
     if (!rows[1]) return listed;

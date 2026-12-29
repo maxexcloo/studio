@@ -6,7 +6,7 @@ import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { type MediaModel, offered, useModelName, useModelTimes } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
-import { familyOrder } from "../../ui/menu-items";
+import { familyOrder, headingOf } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
 import { NotReviewed } from "../library/review";
 import { modelLabel, stateOf } from "./profile";
@@ -16,11 +16,13 @@ export const Dot = (props: { state: string }) => (
 );
 
 /**
- * Models to pick from, as every model picker lists them: a search, families A–Z then Other and Cloud,
- * a ready dot and abilities.
+ * Models to pick from, as every model picker lists them: a search, Fast, Quality, the families of
+ * those with no class, then Other and Cloud, with a ready dot and usual time.
  */
 export function ModelList(props: {
   list: MediaModel[];
+  /** Fast and Quality as choices of their own, first and under no heading (`useModelClasses`). */
+  classes?: MediaModel[];
   current?: string;
   /** Several chosen at once, where the list toggles. */
   chosen?: string[];
@@ -32,22 +34,29 @@ export function ModelList(props: {
     times = useModelTimes();
   const name = (p: MediaModel, all: MediaModel[]) =>
     modelLabel({ ...p, name: p.name || modelName(p.id) }, all);
-  // A model no administrator has reviewed lists only while it is the one chosen.
+  // A model no administrator has reviewed, or one turned off, lists only while it is the one chosen.
   const shown = () => offered(props.list, props.current, ...(props.chosen ?? []));
   const groups = (q: string) => {
     const all = shown();
     const find = q.trim().toLowerCase();
+    const found = (p: MediaModel) =>
+      `${p.name} ${p.family} ${headingOf(p)}`.toLowerCase().includes(find);
     const out = new Map<string, MediaModel[]>();
-    for (const p of all)
-      if (`${p.name} ${p.family}`.toLowerCase().includes(find))
-        out.set(p.family, [...(out.get(p.family) ?? []), p]);
-    return [...out]
-      .sort(([a], [b]) => familyOrder(a, b))
-      .map(([f, items]) => [f, items.sort((a, b) => collate(name(a, all), name(b, all)))] as const);
+    for (const p of all) if (found(p)) out.set(headingOf(p), [...(out.get(headingOf(p)) ?? []), p]);
+    const classes = (props.classes ?? []).filter(found);
+    return [
+      ...(classes.length ? [["", classes] as const] : []),
+      ...[...out]
+        .sort(([a], [b]) => familyOrder(a, b))
+        .map(
+          ([heading, items]) =>
+            [heading, items.sort((a, b) => collate(name(a, all), name(b, all)))] as const,
+        ),
+    ];
   };
   /** How long it usually takes here; what it can do shows as the controls it brings. */
   const details = (p: MediaModel) => {
-    const ms = ready(times)?.[p.id];
+    const ms = ready(times)?.[p.comesTo ?? p.id];
     return ms ? `Usually ${elapsed(ms)}` : "";
   };
   const status = (p: MediaModel) =>
@@ -78,7 +87,12 @@ export function ModelList(props: {
           </Choice>
         )}
       </GroupedPicker>
-      <NotReviewed count={props.list.length - shown().length} section="models" />
+      <NotReviewed
+        count={
+          props.list.filter((m) => m.unreviewed).length - shown().filter((m) => m.unreviewed).length
+        }
+        section="models"
+      />
     </>
   );
 }

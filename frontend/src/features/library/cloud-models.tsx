@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { BookOpen, Images, Pencil, WandSparkles } from "lucide";
+import { BookOpen, Eye, EyeOff, Images, Pencil, WandSparkles } from "lucide";
 import { For, Show, snapshot } from "solid-js";
 
 import { matches } from "../../lib/search";
@@ -11,8 +11,9 @@ import { Icon } from "../../ui/icon";
 import { ABOUT } from "../gallery/about";
 import { showFacet, type Kind } from "../gallery/state";
 import { useModelInComposer } from "./compose";
-import { blank, openEditor } from "./editor";
+import { openEditor } from "./editor";
 import { openGuide } from "./guide";
+import { modelRecord, turnedOn, useTurnModels } from "./model-switch";
 import { typeOrder, typeTitle } from "./type-groups";
 
 const kindFor = (type: string): Kind | undefined =>
@@ -44,15 +45,20 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
   const records = useLibraryItems(() => "models");
   // A row opens the model's record, made on its first save; a record the
   // Library named by its ID opens under the cloud's own name.
-  const edit = (m: { id: string; name: string; kinds: string[] }) => {
-    const saved = records.data?.find((r) => r.id === m.id);
+  type Row = { id: string; name: string; kinds: string[] };
+  const savedOf = (id: string) => records.data?.find((r) => r.id === id);
+  const recordOf = (m: Row) =>
+    modelRecord(snapshot(savedOf(m.id)), {
+      id: m.id,
+      kind: m.kinds.includes("Image") ? "image" : "video",
+      name: m.name,
+    });
+  const turn = useTurnModels();
+  const edit = (m: Row) => {
+    const saved = savedOf(m.id);
     openEditor({
       entry: {
-        ...(snapshot(saved) ?? {
-          ...blank("models"),
-          id: m.id,
-          data: { kind: m.kinds.includes("Image") ? "image" : "video" },
-        }),
+        ...recordOf(m),
         ...(saved && saved.name !== m.id ? {} : { name: m.name }),
       },
     });
@@ -79,6 +85,7 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
                 {(m) => (
                   <RecordRow
                     name={m().name}
+                    flags={[!turnedOn(savedOf(m().id)) && "Disabled"]}
                     meta={[
                       // A family no model names is left out rather than shown as its stored ID.
                       familyName(m().family) !== m().family && familyName(m().family),
@@ -109,6 +116,14 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
                         : []),
                       {
                         divider: true,
+                        label: turnedOn(savedOf(m().id)) ? "Disable" : "Enable",
+                        description: turnedOn(savedOf(m().id))
+                          ? "Leaves it out of model pickers."
+                          : "Offers it in model pickers.",
+                        icon: <Icon of={turnedOn(savedOf(m().id)) ? EyeOff : Eye} />,
+                        onSelect: () => turn([recordOf(m())], !turnedOn(savedOf(m().id))),
+                      },
+                      {
                         label: "Guide…",
                         description: ABOUT.guide,
                         icon: <Icon of={BookOpen} />,

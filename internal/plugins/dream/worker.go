@@ -936,13 +936,13 @@ type radianceModels struct {
 	listed     []radiance.Model
 	cards      map[string]queue.Capabilities
 	named      map[string]string
-	unreviewed map[string]bool
+	withheld   map[string]bool
 	// resting are the chosen kind's models Dream sets aside, until when.
 	resting map[string]time.Time
 }
 
 // selectable is a kind's configured models that Radiance offers now, or with none configured every
-// model of the kind Radiance offers that a reviewed Library model record names, each pool once
+// model of the kind Radiance offers that a reviewed, enabled Library model record names, each pool once
 // rather than its members. While anyone's own work on Radiance waits or runs, only resident models, so Dream
 // loads nothing then.
 func (r *radianceModels) selectable(ctx context.Context, s *service, kind string, provider store.Provider) ([]string, error) {
@@ -961,7 +961,7 @@ func (r *radianceModels) selectable(ctx context.Context, s *service, kind string
 		if r.named, err = library.ModelNames(ctx, s.Store); err != nil {
 			return nil, err
 		}
-		if r.unreviewed, err = s.Store.Unreviewed(ctx, "models"); err != nil {
+		if r.withheld, err = s.Store.Withheld(ctx, "models"); err != nil {
 			return nil, err
 		}
 	}
@@ -972,7 +972,7 @@ func (r *radianceModels) selectable(ctx context.Context, s *service, kind string
 		}
 		if kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image {
 			offered[model.ID] = true
-			if len(s.DreamModels) == 0 && !model.Member && r.named[model.ID] != "" && !r.unreviewed[model.ID] {
+			if len(s.DreamModels) == 0 && !model.Member && r.named[model.ID] != "" && !r.withheld[model.ID] {
 				selected = append(selected, model.ID)
 			}
 		}

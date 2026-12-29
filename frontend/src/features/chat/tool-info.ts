@@ -1,5 +1,6 @@
 import { count } from "../../lib/format";
 import { isRecord } from "../../lib/is-record";
+import { SPEEDS } from "../../ui/menu-items";
 import {
   civitaiInfo,
   clip,
@@ -314,7 +315,7 @@ function preferencesInfo(
   const stats = isRecord(value.stats) ? value.stats : {};
   const m = (key: string) => {
     const id = str(prefs[key]);
-    return id ? resolve.model(id) : "";
+    return id ? (SPEEDS[id] ?? resolve.model(id)) : "";
   };
   const made = [
     [num(stats.images), "Image", "Images"],
@@ -335,7 +336,11 @@ function preferencesInfo(
             : undefined,
     lines: [
       ["Image Model", m("imageModel")],
+      ["Image Model: Fast", m("imageModelFast")],
+      ["Image Model: Quality", m("imageModelQuality")],
       ["Video Model", m("videoModel")],
+      ["Video Model: Fast", m("videoModelFast")],
+      ["Video Model: Quality", m("videoModelQuality")],
       ["Edit Model", m("editModel")],
       ["Text Model", m("textModel")],
       ["Role", str(value.role) ? toolTitle(str(value.role)) : ""],

@@ -13,7 +13,7 @@ import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
 import { ShowMore } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { familyOrder } from "../../ui/menu-items";
+import { familyOrder, headingOf } from "../../ui/menu-items";
 import { SearchField } from "../../ui/text-field";
 import { TITLES, useFacetName } from "./facets";
 import { listFilter } from "./filters";
@@ -63,7 +63,7 @@ const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
   collate(l.get(a.value)!, l.get(b.value)!);
 
 /**
- * A facet's values, A–Z (Size small to large), Models and LoRAs grouped by family. Long
+ * A facet's values, A–Z (Size small to large), Models grouped by class and LoRAs by family. Long
  * ones have a search field and show the most used and the chosen until Show All. One with `more` values
  * than it was given searches them in Studio. Models Studio no longer offers fold under Earlier Models
  * at the end, open while one is chosen or a search finds one.
@@ -143,10 +143,11 @@ export function FacetValues(props: {
   // A LoRA's family is its base model's.
   const loras = useLibraryItems(() => "loras");
   const familyOf = (v: string) => {
-    if (props.facet === "model")
-      return ready(cloud)?.some((m) => m.id === v)
-        ? "Cloud"
-        : ready(models)?.find((m) => m.id === v)?.familyName;
+    if (props.facet === "model") {
+      if (ready(cloud)?.some((m) => m.id === v)) return "Cloud";
+      const m = ready(models)?.find((m) => m.id === v);
+      return m && headingOf({ family: m.familyName ?? "", caps: m.capabilities });
+    }
     const family = (ready(loras)?.find((e) => e.id === v)?.data as { family?: string } | undefined)
       ?.family;
     return family && familyName(family);

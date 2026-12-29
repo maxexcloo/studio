@@ -13,6 +13,7 @@ import { useMoreLikeThis } from "../../queries/edits";
 import { offered, useMediaModels } from "../../queries/models";
 import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { useModelClasses } from "../../queries/work";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { choice, shared } from "../../ui/menu-items";
@@ -87,6 +88,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     recreating = useRecreateSettings(),
     enhance = useEnhance(),
     models = useMediaModels(),
+    classes = useModelClasses(),
     saveAsRecipe = useSaveAsRecipe(),
     templates = useTemplates("change");
   const loraRows = useLoraRows(),
@@ -240,7 +242,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   // own doesn't; no row while no model does.
   const songRow = (m: StoreMedia) => {
     if (m.kind !== "audio") return [];
-    const own = composer.video.model;
+    const own = classes.resolve("video", composer.video.model);
     const takers = offered(models.loaded("video"), own).filter((x) => x.caps.song);
     const model =
       takers.find((x) => x.id === own) ??

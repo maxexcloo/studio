@@ -24,7 +24,7 @@ import { offered, useMediaModels, useModelName } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byFamily, byLabel, choice, each, group, onEach } from "../../ui/menu-items";
+import { byHeading, byLabel, choice, each, group, onEach } from "../../ui/menu-items";
 import { useTakesReferences } from "../composer/submit";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ABOUT } from "./about";
@@ -51,18 +51,21 @@ export function useEditSettings() {
       m.kind === "video"
         ? choices.clipEditors(m)
         : offered(media.loaded("image"), choices.editModel(m)).filter((x) => x.caps.edit);
+    // A clip's own editors are few, and Fast's or Quality's may take no clip.
+    const classes = m.kind === "video" ? [] : choices.classes.rows("edit");
     const model = (items: StoreMedia[]) =>
       choice(
         "Model",
         <Icon of={FileCog} />,
         [
           { label: choices.unpicked(items, "edit"), value: "" },
-          ...byFamily(
+          ...classes.map((x) => ({ label: x.name, value: x.id })),
+          ...byHeading(
             editors.map((x) => ({ ...x, name: x.name || modelName(x.id) })),
             (x) => ({ label: x.name, value: x.id }),
           ),
         ],
-        choices.picked(items, "edit", editors),
+        choices.picked(items, "edit", [...classes, ...editors]),
         (id) => choices.setModel(items, "edit", id ?? ""),
       );
     return editors.length > 1 ? [{ ...model([m]), several: ({ items }) => model(items) }] : [];

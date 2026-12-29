@@ -42,6 +42,7 @@ export function useChatModelLists() {
         name?: string;
         cloud?: boolean;
         unreviewed?: boolean;
+        disabled?: boolean;
         capabilities?: { image?: boolean };
       }[],
   }));
@@ -62,6 +63,7 @@ export function useChatModelLists() {
                     vision: m.capabilities?.image,
                   }),
                   unreviewed: m.unreviewed,
+                  disabled: m.disabled,
                 },
               ]
             : [],
@@ -120,6 +122,7 @@ export function useSettingChoices(list: () => PluginAppSetting[]) {
                       qualities: m.qualities,
                       resolutions: m.resolutions,
                       unreviewed: m.unreviewed,
+                      disabled: m.disabled,
                     },
                   ]
                 : [],

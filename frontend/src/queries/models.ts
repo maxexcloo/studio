@@ -20,6 +20,13 @@ export const useModels = shared(() =>
     () => queryClient,
   ),
 );
+/** The models Studio itself picks for Fast and Quality, by kind (image, edit or video) then class. */
+export const useModelSpeeds = shared(() =>
+  useQuery(
+    () => ({ ...queries.models(), select: (models) => models.speeds ?? {} }),
+    () => queryClient,
+  ),
+);
 /** Whether Radiance has yet to answer a read of its models, one tried again by itself included. */
 export const unanswered = (models: { isError: boolean; failureCount: number }) =>
   models.isError || models.failureCount > 0;
@@ -115,13 +122,17 @@ export type MediaModel = {
   twoWays?: boolean;
   /** No administrator has reviewed its Library record, so choosers leave it out. */
   unreviewed?: boolean;
+  /** An administrator has turned it off, so choosers leave it out. */
+  disabled?: boolean;
+  /** On a picker's Fast or Quality row, whose `id` is the class: the model it comes to. */
+  comesTo?: string;
 };
 
-/** The models a chooser offers: reviewed ones, and any of `keep` something already uses. */
-export const offered = <T extends { id: string; unreviewed?: boolean }>(
+/** The models a chooser offers: reviewed ones turned on, and any of `keep` something already uses. */
+export const offered = <T extends { id: string; disabled?: boolean; unreviewed?: boolean }>(
   list: T[],
   ...keep: (string | undefined)[]
-) => list.filter((m) => !m.unreviewed || keep.includes(m.id));
+) => list.filter((m) => (!m.unreviewed && !m.disabled) || keep.includes(m.id));
 
 /** The image and video models a prompt rule or project may name, with any of `keep` it already does. */
 export const pictureModels = (list: Model[], keep: string[] = []) =>
@@ -140,6 +151,7 @@ export const localModel = (m: Model): MediaModel => ({
   caps: m.capabilities,
   twoWays: m.twoWays,
   unreviewed: m.unreviewed,
+  disabled: m.disabled,
 });
 
 function mediaModels(
@@ -162,6 +174,7 @@ function mediaModels(
         qualities: m.qualities,
         resolutions: m.resolutions,
         unreviewed: m.unreviewed,
+        disabled: m.disabled,
       })),
   ];
 }

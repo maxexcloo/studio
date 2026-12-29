@@ -127,27 +127,31 @@ export const byLabel = <
   return [...list].sort((a, b) => Number(status(a)) - Number(status(b)) || collate(key(a), key(b)));
 };
 
-const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
-/** Model families A–Z, then Other and Cloud, as every model picker lists them. */
+/** How long an image or video model takes, as the server classes it (queue.SpeedOf), by name. */
+export const SPEEDS: Record<string, string> = { fast: "Fast", quality: "Quality" };
+/** A model as lists head it: by class, else by family, which is Cloud for the cloud's. */
+type Headed = { name: string; family: string; caps?: { speed?: string } };
+/** The heading a model lists under: Fast or Quality, Cloud, or its family where it has no class (text and audio). */
+export const headingOf = (m: Pick<Headed, "caps" | "family">) =>
+  SPEEDS[m.caps?.speed ?? ""] ?? m.family;
+
+const rank = (f: string) => {
+  const at = ["Fast", "Quality", "", "Other", "Cloud"].indexOf(f);
+  return at < 0 ? 2 : at;
+};
+/** Fast, Quality, families A–Z, then Other and Cloud, as every model picker lists its headings. */
 export const familyOrder = (a: string, b: string) => rank(a) - rank(b) || collate(a, b);
 
-/**
- * Models under their families' headings, even a lone family: families A–Z, then Other and Cloud, as
- * every model picker lists them; `first` puts one family ahead, such as the one a model replaces.
- */
-export const byFamily = <T extends { name: string; family: string }, R extends object>(
+/** Models A–Z under their headings (`headingOf`), even a lone one, as every model picker lists them. */
+export const byHeading = <T extends Headed, R extends object>(
   list: T[],
   item: (x: T) => R,
-  first?: string,
 ): (R & { section?: string })[] => {
   const sorted = [...list].sort(
-    (a, b) =>
-      Number(b.family === first) - Number(a.family === first) ||
-      familyOrder(a.family, b.family) ||
-      collate(a.name, b.name),
+    (a, b) => familyOrder(headingOf(a), headingOf(b)) || collate(a.name, b.name),
   );
   return sorted.map((x, i) => ({
     ...item(x),
-    section: x.family !== sorted[i - 1]?.family ? x.family : undefined,
+    section: i && headingOf(x) === headingOf(sorted[i - 1]!) ? undefined : headingOf(x),
   }));
 };

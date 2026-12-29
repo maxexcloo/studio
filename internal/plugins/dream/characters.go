@@ -233,13 +233,20 @@ func (s *service) characterMaker(ctx context.Context, a store.Account, v snapsho
 	if takers := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return !m.cards[id].Edit && m.cards[id].References == 0 }); len(takers) > 0 {
 		models = takers
 	}
+	usual := v.state.work.ImageModel
+	if store.IsSpeed(usual) {
+		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return m.cards[id].Speed != usual })
+		if usual = v.state.work.OfSpeed("image", usual); !slices.Contains(models, usual) && len(class) > 0 {
+			usual, models = "", class
+		}
+	}
 	open := slices.IndexFunc(models, func(id string) bool { return m.resident()[id] })
 	switch {
 	case len(models) == 0:
 	case slices.Contains(models, model):
 		m.model = model
-	case slices.Contains(models, v.state.work.ImageModel):
-		m.model = v.state.work.ImageModel
+	case slices.Contains(models, usual):
+		m.model = usual
 	default:
 		m.model = models[max(open, 0)]
 	}

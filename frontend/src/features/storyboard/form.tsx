@@ -4,6 +4,7 @@ import type { StoryboardStoryboard } from "../../api/types.gen";
 import { noop } from "../../queries/client";
 import { useMediaModels } from "../../queries/models";
 import { useSaveStoryboard } from "../../queries/storyboard";
+import { useModelClasses } from "../../queries/work";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Labelled } from "../../ui/group";
@@ -44,7 +45,8 @@ export function StoryboardForm(props: {
   onSaved?: (b: StoryboardStoryboard) => void;
 }) {
   const save = useSaveStoryboard();
-  const models = useMediaModels();
+  const models = useMediaModels(),
+    classes = useModelClasses();
   const [form, setForm] = createSignal(() => ({ ...blank, ...props.from }));
   const set = (patch: Partial<typeof blank>) => setForm((f) => ({ ...f, ...patch }));
   const id = () => props.from?.id;
@@ -113,6 +115,7 @@ export function StoryboardForm(props: {
           <ModelSelect
             label="Image Model"
             models={models.list("image")}
+            classes={classes.rows("image")}
             value={form().imageModel || undefined}
             unset="Automatic"
             onChange={(id) => set({ imageModel: id ?? "" })}
@@ -122,6 +125,7 @@ export function StoryboardForm(props: {
           <ModelSelect
             label="Video Model"
             models={models.list("video")}
+            classes={classes.rows("video")}
             value={form().videoModel || undefined}
             unset="Automatic"
             onChange={(id) => set({ videoModel: id ?? "" })}
