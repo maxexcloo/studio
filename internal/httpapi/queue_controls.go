@@ -43,13 +43,19 @@ func (a API) clearFailedGroup(ctx context.Context, account store.Account, in gro
 	return cleared, nil
 }
 
-func (a API) pauseGroup(ctx context.Context, account store.Account, in groupID) (store.QueueState, error) {
-	state, err := a.Queue.PauseGroup(ctx, account.ID, in.Group, true)
+// groupModel names a group of jobs, or only those there on Model.
+type groupModel struct {
+	groupID
+	Model string `json:"-" query:"model"`
+}
+
+func (a API) pauseGroup(ctx context.Context, account store.Account, in groupModel) (store.QueueState, error) {
+	state, err := a.Queue.PauseGroup(ctx, account.ID, in.Group, in.Model, true)
 	return state, itemError(err)
 }
 
-func (a API) resumeGroup(ctx context.Context, account store.Account, in groupID) (store.QueueState, error) {
-	state, err := a.Queue.PauseGroup(ctx, account.ID, in.Group, false)
+func (a API) resumeGroup(ctx context.Context, account store.Account, in groupModel) (store.QueueState, error) {
+	state, err := a.Queue.PauseGroup(ctx, account.ID, in.Group, in.Model, false)
 	return state, itemError(err)
 }
 

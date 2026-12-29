@@ -27,20 +27,16 @@ export const viewerFilter = (kind: Kind, id: number): MediaFilter | undefined =>
 /**
  * "3 / 804": the item's place in the gallery's list and among every match, counted as the gallery
  * counts them, not only those paged in. Without that count it gives no total while more pages
- * remain. Among a chat card's results, which are the whole list, it is "1 / 2".
+ * remain. Over another page, `listed` says its place in that page's own list.
  */
 export function usePosition(
   kind: () => Kind,
   pages: () => StoreMedia[],
   id: () => number,
   more: () => boolean,
-  scoped: boolean,
+  listed?: (id: number) => string,
 ) {
-  if (scoped)
-    return () => {
-      const i = pages().findIndex((m) => m.id === id());
-      return i < 0 ? "" : `${i + 1} / ${pages().length}`;
-    };
+  if (listed) return () => listed(id());
   const timeline = useTimeline(() => {
     const f =
       viewerFilter(kind(), id()) ??

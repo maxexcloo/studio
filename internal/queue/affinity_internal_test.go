@@ -565,7 +565,7 @@ func TestWaitingJobsNeverNameAFinishedModel(t *testing.T) {
 	}
 	const warm, cold = "Waiting for Warm to finish", "Waiting for Cold to finish"
 	shows("while Warm runs", map[int64]string{first.ID: warm, second.ID: warm, paused.ID: warm, video.ID: WaitingForImages, dream.ID: warm})
-	if _, err := f.q.PauseGroup(t.Context(), f.account.ID, paused.GroupID, true); err != nil {
+	if _, err := f.q.PauseGroup(t.Context(), f.account.ID, paused.GroupID, "", true); err != nil {
 		t.Fatal(err)
 	}
 	f.provider.finish <- struct{}{}

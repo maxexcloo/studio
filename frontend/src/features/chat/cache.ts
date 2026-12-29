@@ -26,6 +26,9 @@ export const chatKeys = {
   conversations: ["plugin", "chat", "conversations"],
   drafts: ["plugin", "chat", "drafts"],
   presets: ["plugin", "chat", "presets"],
+  /** The IDs of the items a chat has made; those of every chat without one. */
+  results: (id?: string) =>
+    id === undefined ? ["plugin", "chat", "results"] : ["plugin", "chat", "results", id],
   /** Conversations a search, sort or filter lists; every such list without one. */
   search: (view?: ChatView) =>
     view === undefined ? ["plugin", "chat", "search"] : ["plugin", "chat", "search", view],

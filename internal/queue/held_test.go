@@ -114,3 +114,62 @@ func TestALargeRunHoldsAModelThatRefusesItsFirstJobs(t *testing.T) {
 		t.Fatalf("retried %+v of %d failed: %v", outcomes, state.Failed, err)
 	}
 }
+
+func TestAModelIsPausedAloneInItsRun(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := []store.Job{}
+	for _, model := range []string{"first", "second"} {
+		jobs = append(jobs, store.Job{AccountID: account.ID, Kind: "image", Model: model, Status: "queued", Provider: "radiance", Request: []byte(`{"prompt":"a gum tree"}`)})
+	}
+	jobs, err = db.CreateJobBatch(ctx, jobs, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := jobs[0].GroupID
+	held := func(first, second bool) {
+		t.Helper()
+		for i, want := range []bool{first, second} {
+			if got, err := db.JobHeld(ctx, jobs[i]); err != nil || got != want {
+				t.Fatalf("%s held %v, want %v: %v", jobs[i].Model, got, want, err)
+			}
+		}
+	}
+	set := func(model string, paused bool) {
+		t.Helper()
+		if err := db.SetGroupModelPaused(ctx, account.ID, group, model, paused); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("first", true)
+	held(true, false)
+	// Trying a failing model again leaves one the person paused as it is.
+	if err := db.ReleaseGroupModels(ctx, account.ID, group, ""); err != nil {
+		t.Fatal(err)
+	}
+	held(true, false)
+	set("first", false)
+	held(false, false)
+	// Resuming one model of a paused run leaves the others paused.
+	if err := db.SetGroupPaused(ctx, account.ID, group, true); err != nil {
+		t.Fatal(err)
+	}
+	set("second", false)
+	held(true, false)
+	if err := db.SetGroupPaused(ctx, account.ID, group, false); err != nil {
+		t.Fatal(err)
+	}
+	held(false, false)
+	if err := db.SetGroupModelPaused(ctx, account.ID, group, "third", true); err == nil {
+		t.Fatal("paused a model the run doesn't use")
+	}
+}

@@ -52,7 +52,7 @@ test("A chat's generation shows as tiles that open the viewer over the chat and 
   const tiles = log(page).locator(`a[data-id]${shown}`);
   await expect(tiles).toHaveCount(2);
   await tiles.first().click();
-  await expect(page).toHaveURL(new RegExp(`/images/\\d+\\?from=/chat/${id}&ids=\\d+,\\d+$`));
+  await expect(page).toHaveURL(new RegExp(`/images/\\d+\\?from=/chat/${id}$`));
   await viewerReady(page);
   await expect(page.getByText("1 / 2", { exact: true })).toBeVisible();
   await expect(async () => {

@@ -1,21 +1,29 @@
 import type { JSX } from "@solidjs/web";
-import { useQuery } from "@tanstack/solid-query";
 import { ListOrdered, Square } from "lucide";
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 
-import { api } from "../../api/client";
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { cachedJob, keys } from "../../data/core";
+import { cachedJob } from "../../data/core";
 import { eachFrame } from "../../lib/each-frame";
 import { duration } from "../../lib/format";
 import { follow, ownControls } from "../../lib/link";
-import { batched } from "../../queries/batch";
-import { queryClient, ready, shared } from "../../queries/client";
+import { desktop, sideways } from "../../lib/viewport";
+import { queryClient } from "../../queries/client";
 import { same, useJobs } from "../../queries/job-batch";
 import { useCancel } from "../../queries/jobs";
-import { cachedMedia, useItems, useShownItem } from "../../queries/media";
+import { cachedMedia, readMedia, useItems, useShownItem } from "../../queries/media";
 import { useObserved } from "../../queries/observed";
+import { tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
@@ -24,45 +32,32 @@ import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { openActivity } from "../activity/activity";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
+import { choices, type Kind } from "../gallery/state";
 import { TilePlay, TileThumbs } from "../gallery/tile-actions";
-import { pagePlace } from "../shell/pages";
-import { opening, useExtendViewer, useOpenViewer, viewerPath } from "../viewer/link";
-import { Act, CardActions, without } from "./card-actions";
-import { Pending, pendingCount, Slot } from "./pending";
-import { chatResults } from "./queries";
+import { listing, opening, useOpenViewer, viewerPath } from "../viewer/link";
+import { CardActions, without } from "./card-actions";
+import { chatPage } from "./listing";
+import { Pending, pendingCount } from "./pending";
+import { hasWork, RunControls } from "./run-controls";
+import { placed } from "./tiles";
 
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 // Tiles a card mounts at a turn; every card's tiles share each frame's turns and the rest hold their
 // place, so a thread mounting many cards at once never makes a long frame.
 const STEP = 4;
 
-const requestMedia = batched(async (id) => {
-  const page = await api.request("GET /api/media", { query: { id, limit: "100" } });
-  for (const item of page.items ?? []) queryClient.setQueryData(keys.item(item.id), item);
-});
-
 async function fetchMediaBatch(ids: number[]) {
-  await requestMedia(ids);
+  await readMedia(ids);
   const found = new Set<number>();
   for (const id of ids) if (cachedMedia(id)) found.add(id);
   return { attempted: new Set(ids), found };
 }
 
-/**
- * The chat the page shows, kept while another page or the list shows, and its results oldest
- * first, read once for all its cards.
- */
-const openChat = shared(() => {
-  const id = createMemo<string | undefined>(
-    (was) => /^\/chat\/([^/]+)/.exec(pagePlace())?.[1] ?? was,
-  );
-  const results = useQuery(
-    () => ({ ...chatResults(id() ?? "new"), enabled: !!id() && id() !== "new" }),
-    () => queryClient,
-  );
-  const ids = createMemo(() => ready(results)?.ids ?? [], { equals: same });
-  return { id, results: ids };
-});
+/** What holds a place in a card: an item made, a job's result still to come, or a job being read. */
+type Tile = { key: string; ratio: number } & (
+  | { made: { id: number; kind: string }; order: number }
+  | { made?: undefined; job?: StoreJob; index: number }
+);
 
 /** Batch-hydrates missing media items into TanStack Query's item cache so tiles avoid N+1 reads. */
 function useBatchMedia(ids: () => number[]) {
@@ -86,11 +81,11 @@ function useBatchMedia(ids: () => number[]) {
 }
 
 /**
- * A tool call's results in one wrapping grid: each made item as a compact tile that opens the
- * viewer over the call's results and holds the gallery's item menu, and each result still to come
- * as a tile with its progress that opens Activity. Below them, the actions for the tile last
- * pointed at, else the first; runs they queue join the grid. Small, for what a call found, has no
- * actions row.
+ * A tool call's results as the gallery lays them out, a lone one as a compact tile: each made item
+ * opens the viewer over all its chat shows and holds the gallery's item menu, and each result still
+ * to come shows its progress and opens Activity, giving its place to what it makes. Below them, the
+ * actions for the tile last pointed at, else the first, and its run's controls; runs they queue join
+ * the grid. Small, for what a call found, is even squares without either.
  */
 export function Results(props: {
   media: StoreMedia[];
@@ -107,6 +102,8 @@ export function Results(props: {
   small?: boolean;
   /** False hides the actions, as a message's own hide until it is tapped. */
   actions?: boolean;
+  /** What these are of the card's results, over them with their run's controls. */
+  heading?: string;
   /** What leads the actions' row and always shows, such as a call's Details. */
   lead?: JSX.Element;
 }) {
@@ -187,33 +184,70 @@ export function Results(props: {
     () => mounted() < made().length,
     (more) => (more ? eachFrame(() => setMounted((n) => n + STEP)) : undefined),
   );
-  // The viewer steps from a card's items on through the chat's other results, oldest first; what a
-  // call found steps through itself alone.
-  const chat = () => (props.small ? undefined : openChat().id());
-  // Every card shares the chat's own list while it holds the card's items, so their tiles' links
-  // are one list joined once.
-  const sequence = createMemo(
-    () => {
-      const own = made().map((m) => m.id);
-      const rest = (chat() && openChat().results()) || [];
-      if (!rest.length) return own;
-      return own.every((id) => rest.includes(id))
-        ? rest
-        : [...new Set([...rest, ...own])].sort((a, b) => a - b);
-    },
-    { equals: same },
-  );
-  useExtendViewer(sequence);
+  // The viewer steps from a card's items on through all its chat shows; what a call found steps
+  // through itself alone, unless the chat made all of that too.
+  const ids = createMemo(() => made().map((m) => m.id), { equals: same });
+  const from = createMemo(() => {
+    if (!props.small) return chatPage();
+    const all = new Set(listing()?.ids());
+    return ids().every((id) => all.has(id)) ? chatPage() : undefined;
+  });
   // Its chat's address, not the page's, so a tile's link stays as it was while the address moves.
   const href = (m: Pick<StoreMedia, "id" | "kind">) =>
-    chat()
-      ? viewerPath(m, { from: `/chat/${chat()}`, ids: sequence() })
-      : openViewer.href(m, sequence());
+    from() ? viewerPath(m, { from: from()! }) : openViewer.href(m, ids());
+  const tiles = createMemo<Tile[]>((was) => {
+    const kept = new Map(was?.map((t) => [t.key, t]));
+    let order = 0;
+    // A tile that stays as it was keeps its record, so a job's progress wakes its own tiles alone.
+    const done = (m: { id: number; kind: string; width?: number; height?: number }): Tile => {
+      const key = `m${m.id}`;
+      const old = kept.get(key);
+      const at = order++;
+      return old?.made && old.order === at
+        ? old
+        : { key, ratio: ratioOf(m.width, m.height), made: { id: m.id, kind: m.kind }, order: at };
+    };
+    const waiting = (
+      job: StoreJob | undefined,
+      key: string,
+      shape: string,
+      index: number,
+    ): Tile => {
+      const old = kept.get(key);
+      return old && !old.made && old.job === job ? old : { key, ratio: ratio(shape), job, index };
+    };
+    return [
+      ...props.media.map(done),
+      ...jobs().flatMap((j, at) =>
+        j?.status === "done"
+          ? (j.results ?? []).map(done)
+          : j
+            ? Array.from({ length: pendingCount(j) }, (_, i) =>
+                waiting(j, `j${j.id}:${i}`, j.requestSummary?.aspectRatio ?? "1:1", i),
+              )
+            : // A thread scrolled back through would otherwise grow as each card's jobs arrive.
+              reading()
+              ? [waiting(undefined, `r${at}`, props.aspect || "1:1", 0)]
+              : [],
+      ),
+    ];
+  });
+  const ratios = createMemo(() => tiles().map((t) => t.ratio), { equals: same });
+  // Several tiles take the gallery's layout, or its even squares where that is the one chosen.
+  const grid = createMemo(() =>
+    props.small || ratios().length < 2
+      ? undefined
+      : placed(ratios(), {
+          large: desktop() || sideways(),
+          even: choices((made()[0]?.kind ?? jobs()[0]?.kind ?? "image") as Kind).layout === "grid",
+          gap: tileGap(),
+        }),
+  );
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const [jobFor, setJobFor] = createSignal<number>();
   const cancel = useCancel();
   const stop = { label: "Stop", icon: <Icon of={Square} class="fill-current" />, danger: true };
-  /** The card's jobs still waiting or running, which Stop ends as Activity's does. */
+  /** The card's jobs still waiting or running. */
   const live = () =>
     jobs().filter((j) => j?.status === "queued" || j?.status === "running") as StoreJob[];
   const [pointed, setPointed] = createSignal<number>();
@@ -231,8 +265,23 @@ export function Results(props: {
     const id = (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id;
     if (id) setPointed(Number(id));
   };
+  const controls = () => (
+    <Show when={!props.small && hasWork(jobs())}>
+      <RunControls jobs={jobs()} />
+    </Show>
+  );
   return (
     <div class="space-y-1.5">
+      <Show when={props.heading}>
+        {(heading) => (
+          <div class="flex min-h-8 items-center gap-2 pt-1">
+            <h3 class="min-w-0 truncate text-xs font-medium text-muted" title={heading()}>
+              {heading()}
+            </h3>
+            {controls()}
+          </div>
+        )}
+      </Show>
       <ContextMenu
         items={() =>
           menuFor()
@@ -254,17 +303,26 @@ export function Results(props: {
       >
         <div
           class={[
-            "gap-1 no-callout",
-            // What a call found is one even grid of square tiles across the card.
-            props.small ? "grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))]" : "flex flex-wrap",
+            "no-callout",
+            {
+              // What a call found is one even grid of square tiles across the card.
+              "grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1": props.small,
+              // Its tiles' places are shares of its width.
+              "max-w-full [container-type:inline-size]": !!grid(),
+            },
           ]}
+          style={{ width: grid()?.width }}
           onPointerOver={point}
           onFocusIn={point}
           onClick={(e) => {
             if ((e.target as Element).closest("button")) return;
             // A tile opens from what the card knows, before its item's record has arrived.
             const m = tile(e);
-            if (m) return follow(e, () => (opening.set(m.id, m), openViewer(m, sequence())));
+            if (m)
+              return follow(
+                e,
+                () => (opening.set(m.id, m), openViewer(m, from() ? undefined : ids())),
+              );
             const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
             if (job) openActivity(Number(job));
           }}
@@ -284,72 +342,50 @@ export function Results(props: {
             setJobFor(waiting);
           }}
         >
-          <For each={made()} keyed={(m) => m.id}>
-            {(m, i) => (
-              <Show
-                when={i() < mounted()}
-                fallback={
-                  <Slot ratio={m().ratio} small={props.small}>
-                    <div class="size-full rounded-tile bg-default" />
-                  </Slot>
-                }
-              >
-                <Made
-                  id={m().id}
-                  kind={m().kind}
-                  ratio={m().ratio}
-                  small={props.small}
-                  ready={hydrated(m().id)}
-                  marked={!props.small && made().length > 1 && target() === m().id}
-                  star={actions.star}
-                  hide={actions.hide}
-                  href={href(m())}
-                />
-              </Show>
-            )}
-          </For>
-          <For each={jobs()} keyed={false}>
-            {(j) => (
-              <Show
-                when={j()?.status !== "done" && j()}
-                fallback={
-                  // A thread scrolled back through would otherwise grow as each card's jobs arrive.
-                  <Show when={!j() && reading()}>
-                    <Slot ratio={ratio(props.aspect || "1:1")} small={props.small}>
-                      <div class="size-full rounded-tile bg-default" />
-                    </Slot>
-                  </Show>
-                }
-              >
-                {(x) => {
-                  const slots = createMemo(() => pendingCount(x()));
-                  const indices = createMemo(() => Array.from({ length: slots() }, (_, i) => i));
-                  return (
-                    <For each={indices()}>
-                      {(index) => (
-                        <Pending
-                          job={x()}
-                          index={index}
-                          onStop={!props.small ? () => cancel.mutate(x().id) : undefined}
+          <div class={grid() ? "relative" : "contents"} style={{ height: grid()?.height }}>
+            <For each={tiles()} keyed={(t) => t.key}>
+              {(t, i) => (
+                <div
+                  class={
+                    grid()
+                      ? "absolute"
+                      : props.small
+                        ? "relative aspect-square"
+                        : "relative max-w-full"
+                  }
+                  style={grid()?.boxes[i()] ?? (props.small ? {} : alone(t().ratio))}
+                >
+                  <Switch fallback={<div class="size-full rounded-tile bg-default" />}>
+                    <Match when={madeOf(t(), mounted())}>
+                      {(m) => (
+                        <Made
+                          id={m().id}
+                          kind={m().kind}
+                          small={props.small}
+                          ready={hydrated(m().id)}
+                          marked={!props.small && made().length > 1 && target() === m().id}
+                          star={actions.star}
+                          hide={actions.hide}
+                          href={href(m())}
                         />
                       )}
-                    </For>
-                  );
-                }}
-              </Show>
-            )}
-          </For>
+                    </Match>
+                    <Match when={jobOf(t())}>
+                      {(job) => (
+                        <Pending
+                          job={job()}
+                          index={indexOf(t())}
+                          onStop={!props.small ? () => cancel.mutate(job().id) : undefined}
+                        />
+                      )}
+                    </Match>
+                  </Switch>
+                </div>
+              )}
+            </For>
+          </div>
         </div>
       </ContextMenu>
-      <Show when={!props.small && live().length > 1}>
-        <div role="toolbar" aria-label="Run Actions" class="-ml-2 flex">
-          <Act
-            label="Stop All"
-            icon={stop.icon}
-            onClick={() => live().forEach((j) => cancel.mutate(j.id))}
-          />
-        </div>
-      </Show>
       {/* What leads the row always shows, so the actions, which wait for a hover, never leave it empty. */}
       <div class="flex flex-wrap items-center gap-x-2 empty:hidden">
         <Show when={props.lead}>
@@ -368,10 +404,20 @@ export function Results(props: {
             </div>
           )}
         </Show>
+        <Show when={!props.heading}>{controls()}</Show>
       </div>
     </div>
   );
 }
+
+const madeOf = (t: Tile, mounted: number) => (t.made && t.order < mounted ? t.made : undefined);
+const jobOf = (t: Tile) => (t.made ? undefined : t.job);
+const indexOf = (t: Tile) => (t.made ? 0 : t.index);
+/** A lone result's compact tile, at its own shape. */
+const alone = (shape: number) => ({
+  height: desktop() ? "10rem" : "7.5rem",
+  "aspect-ratio": String(shape),
+});
 
 /**
  * A made item as a compact tile: its thumbnail and, for a video, its length. The thumbnail and the
@@ -381,7 +427,6 @@ export function Results(props: {
 function Made(props: {
   id: number;
   kind: string;
-  ratio: number;
   small?: boolean;
   ready: boolean;
   marked: boolean;
@@ -399,68 +444,66 @@ function Made(props: {
   const clip = useHoverPlay(() => props.kind === "video");
   const load = useLoading();
   return (
-    <Slot ratio={props.ratio} small={props.small}>
-      <a
-        href={props.href}
-        ref={ownControls}
-        data-id={props.id}
+    <a
+      href={props.href}
+      ref={ownControls}
+      data-id={props.id}
+      draggable="false"
+      aria-label={mediaLabel(m() ?? { kind: props.kind, prompt: "", title: "" })}
+      class={[
+        "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default outline-none focus-visible:status-focused-field",
+        props.marked ? "ring-2 ring-accent" : audio() && "ring-1 ring-border ring-inset",
+      ]}
+      style={{ background: audio() ? undefined : m() && warmedPlaceholderOf(m()!) }}
+      onPointerEnter={clip.enter}
+      onPointerLeave={clip.leave}
+    >
+      <img
+        src={thumbUrl(props)}
+        alt=""
+        loading="lazy"
+        decoding="async"
         draggable="false"
-        aria-label={mediaLabel(m() ?? { kind: props.kind, prompt: "", title: "" })}
-        class={[
-          "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default outline-none focus-visible:status-focused-field",
-          props.marked ? "ring-2 ring-accent" : audio() && "ring-1 ring-border ring-inset",
-        ]}
-        style={{ background: audio() ? undefined : m() && warmedPlaceholderOf(m()!) }}
-        onPointerEnter={clip.enter}
-        onPointerLeave={clip.leave}
-      >
-        <img
-          src={thumbUrl(props)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          draggable="false"
-          {...load.image}
-          class={["size-full object-cover select-none", { "opacity-40": m()?.verdict === "hide" }]}
-        />
-        <HoverClip src={displayUrl(props)} playing={clip.playing()} />
-        <Show when={load.loading() && !audio()}>
-          <LoadingSign class="top-2 right-2" />
-        </Show>
-        <Show when={m()}>
-          {(m) => (
-            <>
-              <TileHead
-                shown="always"
-                actions="never"
-                badges={
-                  <Show when={m().duration}>
-                    <span class={PILL}>{duration(m().duration)}</span>
-                  </Show>
+        {...load.image}
+        class={["size-full object-cover select-none", { "opacity-40": m()?.verdict === "hide" }]}
+      />
+      <HoverClip src={displayUrl(props)} playing={clip.playing()} />
+      <Show when={load.loading() && !audio()}>
+        <LoadingSign class="top-2 right-2" />
+      </Show>
+      <Show when={m()}>
+        {(m) => (
+          <>
+            <TileHead
+              shown="always"
+              actions="never"
+              badges={
+                <Show when={m().duration}>
+                  <span class={PILL}>{duration(m().duration)}</span>
+                </Show>
+              }
+            />
+            <Show when={!props.small || audio()}>
+              <TileFoot
+                caption={audio() ? "always" : "never"}
+                plain={audio()}
+                title={audio() ? m().title || mediaLabel(m()) : undefined}
+                buttons={
+                  <>
+                    <Show when={audio()}>
+                      <TilePlay item={m()} />
+                    </Show>
+                    <Show when={!props.small}>
+                      <TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />
+                    </Show>
+                  </>
                 }
               />
-              <Show when={!props.small || audio()}>
-                <TileFoot
-                  caption={audio() ? "always" : "never"}
-                  plain={audio()}
-                  title={audio() ? m().title || mediaLabel(m()) : undefined}
-                  buttons={
-                    <>
-                      <Show when={audio()}>
-                        <TilePlay item={m()} />
-                      </Show>
-                      <Show when={!props.small}>
-                        <TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />
-                      </Show>
-                    </>
-                  }
-                />
-              </Show>
-            </>
-          )}
-        </Show>
-      </a>
-    </Slot>
+            </Show>
+          </>
+        )}
+      </Show>
+    </a>
   );
 }
 

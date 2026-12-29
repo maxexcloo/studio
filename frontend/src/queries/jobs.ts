@@ -124,14 +124,13 @@ export const useStopAll = write(() => api.request("POST /api/queue/cancel"));
 export const usePauseQueue = write((paused: boolean) =>
   api.request("PUT /api/queue", { body: { paused } }),
 );
-export const usePauseGroup = write(({ group, paused }: { group: number; paused: boolean }) =>
-  paused
-    ? api.request("POST /api/queue/groups/{group}/pause", {
-        params: { group: String(group) },
-      })
-    : api.request("POST /api/queue/groups/{group}/resume", {
-        params: { group: String(group) },
-      }),
+/** Pauses or resumes a run, or only one model's jobs there. */
+export const usePauseGroup = write(
+  ({ group, model, paused }: { group: number; model?: string; paused: boolean }) =>
+    api.request(
+      paused ? "POST /api/queue/groups/{group}/pause" : "POST /api/queue/groups/{group}/resume",
+      { params: { group: String(group) }, query: { model } },
+    ),
 );
 export const useMove = write((body: { ids: number[]; position: number }) =>
   api.request("PATCH /api/queue/position", { body }),

@@ -127,10 +127,10 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 	if batch[0].GroupID != batch[0].ID || batch[1].GroupID != batch[0].ID || lone.GroupID != lone.ID {
 		t.Fatalf("wrong groups: %+v %+v", batch, lone)
 	}
-	if _, err := q.PauseGroup(ctx, account.ID, batch[0].GroupID, true); err != nil {
+	if _, err := q.PauseGroup(ctx, account.ID, batch[0].GroupID, "", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.PauseGroup(ctx, other.ID, batch[0].GroupID, true); err == nil {
+	if _, err := q.PauseGroup(ctx, other.ID, batch[0].GroupID, "", true); err == nil {
 		t.Fatal("paused another account's group")
 	}
 	if err := q.Hold(ctx, false); err != nil {
@@ -145,7 +145,7 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 		}
 	}
 	recorded("lone")
-	state, err := q.PauseGroup(ctx, account.ID, batch[0].GroupID, false)
+	state, err := q.PauseGroup(ctx, account.ID, batch[0].GroupID, "", false)
 	if err != nil || state.Held || len(state.HeldGroups) != 0 {
 		t.Fatalf("group not released: %+v %v", state, err)
 	}
@@ -262,7 +262,7 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	}
 
 	// A pause left on a finished group doesn't hold its retry.
-	if _, err := q.PauseGroup(ctx, second.ID, b.GroupID, true); err != nil {
+	if _, err := q.PauseGroup(ctx, second.ID, b.GroupID, "", true); err != nil {
 		t.Fatal(err)
 	}
 	_, _, stream, _, stop := hub.Subscribe(second.ID, "test", "")

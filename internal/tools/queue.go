@@ -40,13 +40,14 @@ func (s services) queueTools() map[string]plugin.Tool {
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each service's state as the Status button shows it, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
-"action":{`+plugin.Enum(s.queueActions()...)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's paused models again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all pause or resume every account's queue and are for administrators`+dreamDesc+`."},
+"action":{`+plugin.Enum(s.queueActions()...)+`,"description":"What to do; retry_smaller remakes a failed job at a smaller size`+localDesc+`; retry_held and switch_held run a group's models held for failing again, on the same or the closest working model; speed sets a group's waiting jobs' speed; pause_all and resume_all pause or resume every account's queue and are for administrators`+dreamDesc+`."},
 "speed":{`+plugin.Enum(store.Speeds...)+`,"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller`+localIDs+` and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue; speed, retry_held and switch_held need one."},
+"model":{"type":"string","description":"pause and resume: only this model's waiting jobs in the group."},
 "position":{"type":"integer","minimum":0,"maximum":999,"description":"move: where the jobs go, together and in their order, among the other waiting jobs, counting from 0."},
 "chat":{"type":"boolean","description":"cancel_waiting: only the jobs this conversation asked for."}`, `"action"`),
-			Description: "Pause or resume the user's queue or one group, stop jobs or waiting work, retry jobs or every failed one, clear failed jobs, move a waiting job, or set a group's speed."},
+			Description: "Pause or resume the user's queue, one group or one model in it, stop jobs or waiting work, retry jobs or every failed one, clear failed jobs, move a waiting job, or set a group's speed."},
 	}
 }
 
@@ -106,6 +107,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		Action   string  `json:"action"`
 		IDs      []int64 `json:"ids"`
 		Group    int64   `json:"group"`
+		Model    string  `json:"model"`
 		Position int     `json:"position"`
 		Chat     bool    `json:"chat"`
 		Speed    string  `json:"speed"`
@@ -125,7 +127,10 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 	switch args.Action {
 	case "pause", "resume":
 		if args.Group > 0 {
-			return s.Queue.PauseGroup(ctx, a.ID, args.Group, args.Action == "pause")
+			return s.Queue.PauseGroup(ctx, a.ID, args.Group, args.Model, args.Action == "pause")
+		}
+		if args.Model != "" {
+			return nil, invalid("give a group with a model to " + args.Action)
 		}
 		return s.Queue.Pause(ctx, a.ID, args.Action == "pause")
 	case "cancel":
