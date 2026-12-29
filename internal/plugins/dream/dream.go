@@ -7,7 +7,9 @@ import (
 	"embed"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -37,17 +39,15 @@ func (Plugin) On() bool { return true }
 func (Plugin) Needs() []string { return []string{"taste"} }
 
 type settings struct {
-	DreamModels []string `yaml:"models" options:"models:image+video+cloud" unset:"Every Local Model in Library" doc:"Image and video models Dream may use." example:"[image-model, video-model]" app:"true"`
-	StopsCloud  int      `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"Quota percent; then local only." default:"50" app:"true"`
-	ImageLimit  int      `yaml:"daily-limit-images" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"200" app:"true"`
-	VideoLimit  int      `yaml:"daily-limit-videos" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"100" app:"true"`
-	Window      string   `yaml:"window" options:"hours" doc:"When Dream may run." default:"00:00-00:00" app:"true"`
+	StopsCloud int    `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"Quota percent; then local only." default:"50" app:"true"`
+	ImageLimit int    `yaml:"daily-limit-images" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"200" app:"true"`
+	VideoLimit int    `yaml:"daily-limit-videos" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"100" app:"true"`
+	Window     string `yaml:"window" options:"hours" doc:"When Dream may run." default:"00:00-00:00" app:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
 	Override        string `yaml:"override" options:"values:on,off" doc:"On or off for everyone; unset, each chooses." example:"off" app:"true"`
 	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"Highest anyone can choose; 0 never." default:"1000" app:"true"`
 	IdleMinutes     int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Idle time before Dream starts." default:"10" app:"true"`
 	QualitySteering bool   `yaml:"quality-steering" doc:"Uses Dream's checks to draw poor models less." default:"true" app:"true"`
-	WriterModel     string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"Writes Dream's prompts where no local text model is set: a cloud model, or a preset on one offered to everyone." example:"cloud/text-model" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -73,6 +73,8 @@ type service struct {
 	// unwritten holds, by account, until when its love cards let others go ahead, as the writer couldn't
 	// write their takes.
 	unwritten sync.Map
+	// library reads Library's model records; nil reads the store's.
+	library func(context.Context) ([]store.DreamModel, error)
 	// picks reads the winners picked in Compare, which Dream learns from; nil while Compare is off.
 	picks picker
 	// phases are the accounts' runs of cards Dream writes before making them (writesRun).
@@ -104,9 +106,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	if len(cfg.DreamModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
-		return plugin.Contribution{}, errors.New("daily-limit-images, daily-limit-videos or a list of Dream models is required")
-	}
 	if cfg.Override != "" && cfg.Override != "on" && cfg.Override != "off" {
 		return plugin.Contribution{}, errors.New("override must be on or off")
 	}
@@ -126,11 +125,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if deps.Switches.DreamProposals {
 		tasks = append(tasks, func(ctx context.Context) { s.proposals.run(ctx, s.proposalStartup, s.proposalStep) })
 	}
-	if deps.Models.Vision != "" && deps.Switches.DreamReviews {
+	if deps.Switches.DreamReviews {
 		tasks = append(tasks, func(ctx context.Context) { s.quality.run(ctx, s.qualityStartup, s.qualityStep) })
 	}
 	offers := &plugin.Dream{Brief: s.brief, Origin: s.origin, Discarded: s.discarded}
-	if deps.Models.Vision != "" && deps.Switches.DreamReviews {
+	if deps.Switches.DreamReviews {
 		offers.Unreviewed = s.unreviewed
 	}
 	return plugin.Contribution{
@@ -144,7 +143,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		},
 		Migrations: migrations, Tasks: tasks,
 		Observe: map[string]func(int64, any){plugin.ChatDeleted.Name(): s.chatDeleted, store.JobDone.Name(): s.jobFinished, store.JobFailed.Name(): s.jobFinished, store.JobCancelled.Name(): s.jobFinished,
-			store.MediaMarked.Name(): s.observeMark, store.MediaEmbedded.Name(): func(account int64, _ any) { s.signal(account) }, store.WorkSaved.Name(): func(account int64, _ any) { s.signal(account) }},
+			store.MediaMarked.Name(): s.observeMark, store.MediaEmbedded.Name(): func(account int64, _ any) { s.signal(account) }, store.WorkSaved.Name(): func(account int64, _ any) {
+				s.signal(account)
+				s.quality.signal(account)
+			}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: plugin.Handle(guard(s.state))},
 			{Method: "GET", Path: "/count", Handler: plugin.Handle(guard(s.cardCounts))},
@@ -260,18 +262,23 @@ func (s *service) judgeLoRAs(ctx context.Context, model string) {
 	}
 }
 
-// runs reports whether Dream makes the kind on the provider: in the cloud with a chosen cloud model
-// of the kind; on Radiance with the kind's daily limit set and a local model chosen, or none chosen
-// at all, when Radiance's own models stand in.
-func (s *service) runs(kind string, provider store.Provider) bool {
+// vision is the model Dream's checks read images with now, Administration › Models' Vision, or empty
+// while none is chosen, when the checks wait.
+func (s *service) vision() string { return s.StudioModels().Vision }
+
+// runs reports whether Dream makes the kind on the provider: in the cloud with a cloud model of the
+// kind Library has it use; on Radiance with the kind's daily limit set, unless Library keeps every
+// local model of the kind out of Dream.
+func (s *service) runs(ctx context.Context, kind string, provider store.Provider) bool {
+	models := s.models(ctx, kind, provider)
 	if provider == store.ProviderCloud {
-		return len(s.models(kind, provider)) > 0
+		return len(models) > 0
 	}
 	limit := s.ImageLimit
 	if kind == "video" {
 		limit = s.VideoLimit
 	}
-	return limit > 0 && (len(s.DreamModels) == 0 || len(s.models(kind, provider)) > 0)
+	return limit > 0 && (len(models) > 0 || !slices.ContainsFunc(s.recorded(ctx), func(m store.DreamModel) bool { return ofKind(m, kind, provider) }))
 }
 
 // cloudAllowed reports whether an account's cards may run in the cloud.
@@ -279,17 +286,36 @@ func (s *service) cloudAllowed(a store.Account) bool {
 	return s.Enabled("cloud") && a.Access.Features["cloudModels"]
 }
 
-// models are the kind's models Dream may use on the provider, from the one list that holds the
-// local and cloud models of both kinds: the cloud's of the kind, or every local one, which
-// Radiance's catalogue tells apart when Dream picks from it. Unset, Dream uses every local model and
-// none in the cloud.
-func (s *service) models(kind string, provider store.Provider) []string {
+// models are the kind's models Library lets Dream use on the provider (Use in Dream): the cloud's that
+// say so, and every local one that doesn't say otherwise, which Radiance must also offer (selectable).
+func (s *service) models(ctx context.Context, kind string, provider store.Provider) []string {
 	var out []string
-	for _, id := range s.DreamModels {
-		cloud := strings.HasPrefix(id, radiance.CloudFamily+"-")
-		if cloud == (provider == store.ProviderCloud) && (!cloud || strings.HasPrefix(id, radiance.CloudFamily+"-"+kind)) {
-			out = append(out, id)
+	for _, m := range s.recorded(ctx) {
+		if ofKind(m, kind, provider) && (m.On != nil && *m.On || m.On == nil && provider == store.ProviderRadiance) {
+			out = append(out, m.ID)
 		}
 	}
 	return out
+}
+
+// ofKind reports whether a record's model makes the kind on the provider. A local record that names
+// no kind may make either.
+func ofKind(m store.DreamModel, kind string, provider store.Provider) bool {
+	if strings.HasPrefix(m.ID, radiance.CloudFamily+"-") {
+		return provider == store.ProviderCloud && strings.HasPrefix(m.ID, radiance.CloudFamily+"-"+kind)
+	}
+	return provider == store.ProviderRadiance && (m.Kind == kind || m.Kind == "")
+}
+
+// recorded is Library's model records, none while they can't be read.
+func (s *service) recorded(ctx context.Context) []store.DreamModel {
+	read := s.library
+	if read == nil {
+		read = s.Store.DreamModels
+	}
+	models, err := read(ctx)
+	if err != nil {
+		slog.Warn("Dream could not read which models it may use", "error", err)
+	}
+	return models
 }

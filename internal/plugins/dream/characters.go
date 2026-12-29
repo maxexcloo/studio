@@ -109,7 +109,7 @@ func openCharacters(ctx context.Context, tx *sql.Tx, account int64) (cards []car
 // and none waits to be judged. It reports whether it did anything, after which the step is over.
 func (s *service) characterStep(ctx context.Context, a store.Account, v snapshot, now time.Time) (bool, error) {
 	id, p := a.ID, v.state.Effective
-	if s.Radiance == nil || s.Queue == nil || !s.runs("image", store.ProviderRadiance) {
+	if s.Radiance == nil || s.Queue == nil || !s.runs(ctx, "image", store.ProviderRadiance) {
 		return false, nil
 	}
 	var cards []card
@@ -237,8 +237,16 @@ func (s *service) characterMaker(ctx context.Context, a store.Account, v snapsho
 	if err != nil {
 		return m, err
 	}
-	work := a.ShownWork(v.state.work.For(prefs)).Prefer(func(_, model string) bool { return store.IsSpeed(model) || slices.Contains(models, model) })
-	usual := work.ImageModel
+	work, err := s.Store.ShownWork(ctx, a, v.state.work)
+	if err != nil {
+		return m, err
+	}
+	versions, err := s.Store.UncensoredVersions(ctx, a)
+	if err != nil {
+		return m, err
+	}
+	work = work.For(prefs).Prefer(versions, func(_, model string) bool { return slices.Contains(models, model) })
+	usual := cmp.Or(work.ImageModel, store.SpeedFast)
 	if store.IsSpeed(usual) {
 		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return m.cards[id].Speed != usual })
 		if usual = work.OfSpeed("image", usual); !slices.Contains(models, usual) && len(class) > 0 {
@@ -511,8 +519,7 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, words str
 
 // localReply answers with a Radiance text model alone, but for the fallback of a preset that chose it.
 func (s *service) localReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
-	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
+	ctx = s.writing(ctx, a)
 	model, ok := s.Assistant.Local(ctx, models, "", false)
 	if !ok {
 		return "", radiance.ErrNoModel

@@ -1187,7 +1187,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if seeing {
 			looking, cancel := context.WithTimeout(ctx, writerWait/2)
-			reply, ok, err := s.seeingReply(s.PreferUncensored(looking, a), models, brief, messages)
+			reply, ok, err := s.seeingReply(s.writing(looking, a), models, brief, messages)
 			cancel()
 			if err == nil && ok || radiance.Declined("", err) {
 				return reply, err
@@ -1352,7 +1352,6 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 	if len(messages) > 2 {
 		seen = append(seen, messages[2:]...)
 	}
-	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
 	if reply, ok, err := s.Assistant.AskVision(ctx, seen); err != nil || ok {
 		return reply, ok, err
 	}
@@ -1379,63 +1378,18 @@ func write[T any](ctx context.Context, s *service, a store.Account, models []rad
 	}, check)
 }
 
-// writerReply answers with Dream's text model, the same whether or not anyone is here: the
-// account's uncensored writer where it asked for one, else the assistant's Radiance model. Only
-// where it names none does writer-model write, else the assistant's cloud model, else a chat model
-// open on Radiance, each giving way to the next while it is out. It is radiance.ErrNoModel without
-// any.
+// writerReply answers with Dream's text model, the same whether or not anyone is here: Studio's
+// Background Text, as its uncensored version for an account that prefers those, else its Text, else a
+// chat model open on Radiance, each giving way to the next while it is out. It is radiance.ErrNoModel
+// without any.
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
-	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
-	ctx = radiance.WithSteadyModel(radiance.WithBackground(ctx))
-	named, preset := s.namedWriter(ctx, a)
-	if named != "" && (store.NamedUncensored(named) || s.Assistant.Preferred(ctx).ID == "") {
-		reply, err := s.Assistant.Try(radiance.Because(ctx, named, store.ReasonDream), preset, messages, func(ctx context.Context) (string, error) {
-			return s.askNamed(ctx, named, messages)
-		})
-		if err == nil || radiance.Declined("", err) || ctx.Err() != nil {
-			return reply, err
-		}
-		slog.Warn("Dream's writer model is out; the assistant model writes instead", "job", radiance.Job(ctx), "model", named, "error", err)
-	}
-	return s.Assistant.Answer(ctx, s.Radiance, radiance.Listed(models), messages, false)
+	return s.Assistant.Answer(s.writing(ctx, a), s.Radiance, radiance.Listed(models), messages, false)
 }
 
-// namedWriter is writer-model where the assistant names no Radiance model, there is a cloud to ask
-// and the account may use it, else "", with the preset it names, if it does.
-func (s *service) namedWriter(ctx context.Context, a store.Account) (string, *radiance.Preset) {
-	if local := s.Assistant.Steady(radiance.WithAccount(ctx, a)); local != "" && !radiance.CloudModel(local) {
-		return "", nil
-	}
-	if s.Cloud == nil || s.Cloud.Converse == nil {
-		return "", nil
-	}
-	if store.IsPreset(s.WriterModel) {
-		p, err := s.Store.Preset(ctx, a, s.WriterModel)
-		if err != nil || !radiance.CloudModel(p.Model) {
-			return "", nil
-		}
-		return p.Model, &radiance.Preset{ID: s.WriterModel, ChatPreset: p}
-	}
-	if !a.Access.Features["uncensoredModels"] {
-		if restricted, err := s.Store.RestrictedModel(ctx, s.WriterModel); err != nil || restricted {
-			return "", nil
-		}
-	}
-	return s.WriterModel, nil
-}
-
-func (s *service) askNamed(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
-	var listed []radiance.Model
-	if s.Cloud.Models != nil {
-		var err error
-		if listed, err = s.Cloud.Models(ctx); err != nil {
-			slog.Warn("Dream's writer could not read the cloud models", "error", err)
-		}
-	}
-	ctx, cancel := context.WithTimeout(radiance.FitTo(ctx, listed, model), radiance.CloudWait)
-	defer cancel()
-	reply, err := s.Cloud.Converse(ctx, model, messages, nil, nil)
-	return radiance.WithoutThinking(reply.Content), err
+// writing is ctx for Dream's own writing for an account.
+func (s *service) writing(ctx context.Context, a store.Account) context.Context {
+	ctx = s.WriteFor(radiance.WithSteadyModel(radiance.WithBackground(ctx)), a)
+	return radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 }
 
 // column reads one text column.

@@ -200,6 +200,10 @@ type modelData struct {
 	Speed string `json:"speed"`
 	// Enabled is false for a model turned off: choosers and Studio's own choices leave it out.
 	Enabled *bool `json:"enabled"`
+	// UncensoredVersion is the model that stands in for it where an account prefers uncensored ones.
+	UncensoredVersion string `json:"uncensoredVersion"`
+	// Dream is Use in Dream; unset, a local model joins in and a cloud one doesn't.
+	Dream *bool `json:"dream"`
 }
 
 // ModelFallback is the local model a cloud model's Library record names for its work that can't

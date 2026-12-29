@@ -134,7 +134,11 @@ func entries(ctx context.Context, db *store.Store, owner int64, kind, query, aft
 		if err != nil {
 			return err
 		}
-		items, err = store.Collect(rows, func(rows *sql.Rows) (Entry, error) { return scanSaved(rows) })
+		items, err = store.Collect(rows, func(rows *sql.Rows) (Entry, error) {
+			e, err := scanSaved(rows)
+			hideVersion(account, &e)
+			return e, err
+		})
 		return err
 	})
 	return items, err
@@ -228,7 +232,8 @@ func validate(e *Entry) error {
 	case modelKind:
 		var settings modelData
 		if json.Unmarshal(e.Data, &settings) != nil || !validModelKind(settings.Kind) ||
-			settings.Speed != "" && !slices.Contains(queue.Speeds, settings.Speed) {
+			settings.Speed != "" && !slices.Contains(queue.Speeds, settings.Speed) ||
+			len(settings.UncensoredVersion) > MaxEntryID || strings.TrimSpace(settings.UncensoredVersion) != settings.UncensoredVersion || settings.UncensoredVersion == e.ID && e.ID != "" {
 			return errInvalid
 		}
 		for key := range settings.Defaults {

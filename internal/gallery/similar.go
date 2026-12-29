@@ -226,11 +226,11 @@ func rank(base []float32, ids []int64, vectors [][]float32, keep map[int64]bool,
 
 // Status is what Upkeep has left and how each of its tasks stands.
 func (s *Service) Status(ctx context.Context) (Status, error) {
-	counts, err := s.db.DescriptionStatus(ctx, s.Version)
+	counts, err := s.db.DescriptionStatus(ctx, s.Version())
 	if err != nil {
 		return Status{}, err
 	}
-	status := Status{Captions: s.vision != "", Vectors: s.embedding != "", Refusal: s.background.CloudRefusal(), DescriptionStatus: counts}
+	status := Status{Captions: s.vision() != "", Vectors: s.embedding != "", Refusal: s.background.CloudRefusal(), DescriptionStatus: counts}
 	if next := s.background.NextOpen(); !next.IsZero() {
 		status.NextRun = next.Format(time.RFC3339)
 	}
@@ -281,15 +281,15 @@ func (s *Service) tasks(ctx context.Context, counts store.DescriptionStatus) ([]
 			task.State = "turn"
 		}
 	}
-	if s.vision != "" {
-		scheduled(radiance.Captions, s.vision, counts.Captions, ran["caption"])
+	if s.vision() != "" {
+		scheduled(radiance.Captions, s.vision(), counts.Captions, ran["caption"])
 	}
-	if s.Unreviewed != nil {
+	if s.Unreviewed != nil && s.sight() != "" {
 		waiting, err := s.Unreviewed(ctx)
 		if err != nil {
 			return nil, err
 		}
-		scheduled(radiance.DreamReviews, s.reviewer, waiting, ran["quality"])
+		scheduled(radiance.DreamReviews, s.sight(), waiting, ran["quality"])
 	}
 	if s.embedding != "" {
 		scheduled(radiance.Embeddings, s.embedding, counts.Vectors, ran["embed"])

@@ -98,10 +98,11 @@ func (s *Service) boardSetup(ctx context.Context, a store.Account, models []radi
 	}
 	made := slices.DeleteFunc(slices.Clone(items), func(m store.Media) bool { return m.Model != out.Model })
 	if out.Model == "" {
-		var err error
-		if out.Model, _, err = tools.PickModel(ctx, s.Services, a, "image", ""); err != nil {
+		image, err := tools.ResolveModel(ctx, s.Services, a, tools.RoleImage, "")
+		if err != nil {
 			return out, err
 		}
+		out.Model = image.Model
 	}
 	c, err := s.Generation(ctx, models, out.Model)
 	if err != nil {

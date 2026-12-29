@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"database/sql/driver"
 	"strings"
 	"unicode"
@@ -114,23 +115,19 @@ func (s *Store) UncensoredVersions(ctx context.Context, a Account) (map[string]s
 	return versions, rows.Err()
 }
 
-// DreamFlags is Use in Dream as Library's model records set it, by model; a record that leaves it out
-// isn't there.
-func (s *Store) DreamFlags(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT id,data->>'$.dream' FROM library_items
-		WHERE owner_id=0 AND kind='models' AND json_type(data,'$.dream') IN ('true','false')`)
+// DreamModel is a model's Library record as Dream reads it. On is its Use in Dream, nil where the
+// record leaves it to Studio: a local model joins Dream then, and a cloud one doesn't.
+type DreamModel struct {
+	ID, Kind string
+	On       *bool
+}
+
+// DreamModels are Library's records of the models that aren't turned off.
+func (s *Store) DreamModels(ctx context.Context) ([]DreamModel, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT id,coalesce(data->>'$.kind',''),iif(json_type(data,'$.dream') IN ('true','false'),data->>'$.dream',NULL)
+		FROM library_items WHERE owner_id=0 AND kind='models' AND coalesce(data->>'$.enabled',1)<>0 ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	flags := map[string]bool{}
-	for rows.Next() {
-		var model string
-		var on bool
-		if err := rows.Scan(&model, &on); err != nil {
-			return nil, err
-		}
-		flags[model] = on
-	}
-	return flags, rows.Err()
+	return Collect(rows, func(rows *sql.Rows) (m DreamModel, err error) { return m, rows.Scan(&m.ID, &m.Kind, &m.On) })
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // Settings lets administrators read studio.yaml's app settings and set those the file leaves out.
@@ -177,18 +178,30 @@ func (a API) listSettings(ctx context.Context, account store.Account, stored map
 		models, _ := a.Radiance.Catalogue(ctx, a.DB, account)
 		return models
 	})
+	best := sync.OnceValue(func() map[string]string {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		return tools.BestModels(ctx, a.services(), account)
+	})
 	// What a setting comes to: its own value, else what Studio picks while it has none.
 	comes := func(key string) string {
 		if text, _ := values[key].Value.(string); text != "" {
 			return text
 		}
 		switch key {
-		case "assistant.model":
+		case "models.text":
 			// A text model open on Radiance; with none open it is left to the work at hand.
 			id, _ := radiance.ResidentChat(models(), "")
 			return id
 		case "models.mask":
 			return radiance.DefaultMaskModel(models())
+		case "models.vision":
+			if a.Assistant != nil {
+				model, _ := a.Assistant.Sees(ctx, models())
+				return model
+			}
+		case "models.image-fast", "models.image-quality", "models.video-fast", "models.video-quality":
+			return best()[key]
 		}
 		return ""
 	}

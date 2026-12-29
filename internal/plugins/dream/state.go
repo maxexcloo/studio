@@ -115,8 +115,8 @@ func (a accountState) makes(rules settings, kind string) bool {
 
 // home is where Dream makes kind for this account unless the cloud takes a turn: on Radiance with
 // local models, else in the cloud where the account may use it.
-func (s *service) home(a accountState, kind string) store.Provider {
-	if !s.runs(kind, store.ProviderRadiance) && a.cloud && s.runs(kind, store.ProviderCloud) {
+func (s *service) home(ctx context.Context, a accountState, kind string) store.Provider {
+	if !s.runs(ctx, kind, store.ProviderRadiance) && a.cloud && s.runs(ctx, kind, store.ProviderCloud) {
 		return store.ProviderCloud
 	}
 	return store.ProviderRadiance
@@ -238,10 +238,10 @@ func (s *service) state(ctx context.Context, a store.Account, _ plugin.None) (st
 		out.Status, out.Error, out.ResumesAt = paused, "Paused by an Administrator", 0
 	}
 	// A kind without a model for Dream offers no limit.
-	if !s.runs("image", s.home(out.accountState, "image")) {
+	if !s.runs(ctx, "image", s.home(ctx, out.accountState, "image")) {
 		out.Limits.ImageLimit, out.Image = 0, quota{}
 	}
-	if !s.runs("video", s.home(out.accountState, "video")) {
+	if !s.runs(ctx, "video", s.home(ctx, out.accountState, "video")) {
 		out.Limits.VideoLimit, out.Video = 0, quota{}
 	}
 	out.Ready, out.Pending = out.Counts.Image.Ready+out.Counts.Video.Ready, out.Counts.Image.Pending+out.Counts.Video.Pending
@@ -259,7 +259,7 @@ type cloudStatus struct {
 
 // cloudStatusOf is Dream's cloud status, or nil where the account has no cloud model to use.
 func (s *service) cloudStatusOf(ctx context.Context, state accountState, today int) *cloudStatus {
-	if !state.cloud || len(s.models("image", store.ProviderCloud))+len(s.models("video", store.ProviderCloud)) == 0 {
+	if !state.cloud || len(s.models(ctx, "image", store.ProviderCloud))+len(s.models(ctx, "video", store.ProviderCloud)) == 0 {
 		return nil
 	}
 	held, resets := s.cloudHeld(ctx, state)

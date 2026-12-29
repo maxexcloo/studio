@@ -48,6 +48,20 @@ func (s *Store) Models() (m Models, ok bool) {
 	return m, false
 }
 
+// RenameModels has the models named take their new names, as their saved settings did.
+func (s *Store) RenameModels(names map[string]string) {
+	m, ok := s.Models()
+	if !ok {
+		return
+	}
+	for _, model := range []*string{&m.ImageFast, &m.ImageQuality, &m.VideoFast, &m.VideoQuality, &m.Text, &m.BackgroundText, &m.Vision, &m.Embedding, &m.Mask} {
+		if name := names[*model]; name != "" {
+			*model = name
+		}
+	}
+	s.SetModels(m)
+}
+
 // WorkDefaults are what new work starts with: Studio's models, which Administration › Models holds
 // (Models), and its starting image count (0 for one) and video length, Dream's too (0 for each
 // model's own), which Administration › Generation does. An account's own go over them (For). A blank

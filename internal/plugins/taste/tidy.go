@@ -459,7 +459,7 @@ func askWriter[T any](ctx context.Context, s *service, a store.Account, instruct
 		if err != nil {
 			return *new(T), err
 		}
-		ctx = s.PreferUncensored(ctx, a)
+		ctx = s.WriteFor(ctx, a)
 		ask = func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 			return s.assistantReply(ctx, models, messages)
 		}

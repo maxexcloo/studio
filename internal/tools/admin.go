@@ -18,21 +18,7 @@ import (
 )
 
 func (s services) workSchema() string {
-	return `"imageModel":{"type":"string","description":"Default image model ID, or fast or quality; empty leaves the choice to the client."},
-"imageModelFast":{"type":"string","description":"Image model ID that fast comes to; empty leaves it to Studio."},
-"imageModelQuality":{"type":"string","description":"Image model ID that quality comes to; empty leaves it to Studio."},
-"videoModel":{"type":"string","description":"Default video model ID, or fast or quality."},
-"videoModelFast":{"type":"string","description":"Video model ID that fast comes to; empty leaves it to Studio."},
-"videoModelQuality":{"type":"string","description":"Video model ID that quality comes to; empty leaves it to Studio."},
-"textModel":{"type":"string","description":"Default text model ID, or the ID chat_presets gives a preset offered to everyone, for new chats and prompt writing."},
-"imageModelUncensored":{"type":"string","description":"Default uncensored image model ID, or fast or quality, tried before imageModel. This and the other uncensored ones reach only accounts allowed uncensored models; empty leaves the standard one."},
-"imageModelFastUncensored":{"type":"string","description":"Uncensored image model ID that fast comes to first."},
-"imageModelQualityUncensored":{"type":"string","description":"Uncensored image model ID that quality comes to first."},
-"videoModelUncensored":{"type":"string","description":"Default uncensored video model ID, or fast or quality, tried before videoModel."},
-"videoModelFastUncensored":{"type":"string","description":"Uncensored video model ID that fast comes to first."},
-"videoModelQualityUncensored":{"type":"string","description":"Uncensored video model ID that quality comes to first."},
-"textModelUncensored":{"type":"string","description":"Default uncensored text model ID, or the ID of a preset offered to everyone, tried before textModel."},
-"imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
+	return `"imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
 "videoSeconds":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxVideoSeconds) + `,"description":"Starting video length; 0 keeps each model's own."}`
 }
 
@@ -90,11 +76,11 @@ func (s services) adminTools() map[string]plugin.Tool {
 "account":{"type":"integer","description":"clear without ids: only this account's."}`, ""),
 			Description: "List, stop, retry or clear any account's unfinished, failed and stopped work. Act only when the user asks."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
-			Description: "Read Studio's defaults (each kind's default model and the starting video length) and Administration's settings: each setting's key, value, source (env, file, app or default, empty while unset), envVar, what runs while it is unset, the environment variable an off plugin still needs (missing) and whether it waits on a restart."},
+			Description: "Read Studio's starting image count and video length and Administration's settings, its models.* the model for each role: each setting's key, value, source (env, file, app or default, empty while unset), envVar, what runs while it is unset, the environment variable an off plugin still needs (missing) and whether it waits on a restart."},
 		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Asks: asksForSettings, Call: s.setSettings, InputSchema: plugin.Schema(s.workSchema()+`,
 "version":{"type":"integer","minimum":0,"description":"The version settings returned; needed to change the defaults above."},
 "app":{"type":"object","description":"Administration's values by key, as settings lists them; null clears one. A setting from an environment variable or read-only studio.yaml can't change."}`, ""),
-			Description: "Change Studio's defaults or Administration's settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
+			Description: "Change Studio's starting count and length or Administration's settings, such as each role's model under models.*, for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
 	}
 	if hasBenchmarks {
 		out["delete_benchmark"] = plugin.Tool{Title: "Delete Benchmark", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteBenchmark,
@@ -273,7 +259,10 @@ func (s services) settings(ctx context.Context, a store.Account, raw json.RawMes
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"publicUrl": s.PublicURL, "work": a.ShownWork(work), "version": version}
+	if work, err = s.Store.ShownWork(ctx, a, work); err != nil {
+		return nil, err
+	}
+	out := map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}
 	if s.admin().Settings != nil {
 		listed, err := s.admin().Settings(ctx, a, plugin.None{})
 		if err != nil {
@@ -321,15 +310,16 @@ func (s services) shownSettings(listed []plugin.AppSetting, keys []string) []plu
 
 func (s services) setSettings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		store.WorkDefaults
-		Version *int64                     `json:"version"`
-		App     map[string]json.RawMessage `json:"app"`
+		ImageCount   int                        `json:"imageCount"`
+		VideoSeconds int                        `json:"videoSeconds"`
+		Version      *int64                     `json:"version"`
+		App          map[string]json.RawMessage `json:"app"`
 	}
-	var err error
-	if args.WorkDefaults, _, err = s.Store.Work(ctx); err != nil {
+	work, _, err := s.Store.Work(ctx)
+	if err != nil {
 		return nil, err
 	}
-	args.WorkDefaults = a.ShownWork(args.WorkDefaults)
+	args.ImageCount, args.VideoSeconds = work.ImageCount, work.VideoSeconds
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
@@ -341,7 +331,7 @@ func (s services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	delete(given, "version")
 	out := map[string]any{}
 	if len(given) > 0 || args.Version != nil {
-		if out["work"], err = s.saveWork(ctx, a, args.WorkDefaults, args.Version); err != nil {
+		if out["work"], err = s.saveWork(ctx, a, store.WorkDefaults{ImageCount: args.ImageCount, VideoSeconds: args.VideoSeconds}, args.Version); err != nil {
 			return nil, err
 		}
 	}
@@ -360,7 +350,7 @@ func (s services) saveWork(ctx context.Context, a store.Account, work store.Work
 	if version == nil {
 		return store.SavedWork{}, plugin.ToolError{Message: "Pass the version settings returned"}
 	}
-	if !work.Valid() || !work.Shared() {
+	if !work.Valid() {
 		return store.SavedWork{}, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
 	}
 	err := s.Store.SaveWork(ctx, a, work, version)
@@ -377,8 +367,8 @@ func (s services) saveWork(ctx context.Context, a store.Account, work store.Work
 	if err := s.Store.PublishWork(ctx, s.Publish, saved); err != nil {
 		slog.Error("find access event recipients", "error", err)
 	}
-	saved.Work = a.ShownWork(saved.Work)
-	return saved, nil
+	saved.Work, err = s.Store.ShownWork(ctx, a, saved.Work)
+	return saved, err
 }
 
 // saveApp sets each of Administration's values as the screen does, a plugin's switch

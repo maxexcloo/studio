@@ -197,7 +197,7 @@ func TestUncensoredTextModelGivesWay(t *testing.T) {
 	if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
 		t.Errorf("without it %q writes: %v", got, err)
 	}
-	if got := s.UncensoredWriter(t.Context(), a).ID; got != "" {
+	if got := s.OwnWriter(t.Context(), a).ID; got != "" {
 		t.Errorf("a model that is gone is ready as %q", got)
 	}
 }
@@ -216,7 +216,7 @@ func TestAPresetIsTheUncensoredTextModel(t *testing.T) {
 		if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "preset:own:Open" {
 			t.Errorf("%q writes: %v", got, err)
 		}
-		if got := s.UncensoredWriter(t.Context(), a); got.ID != want || got.Named() != "preset:own:Open" {
+		if got := s.OwnWriter(t.Context(), a); got.ID != want || got.Named() != "preset:own:Open" {
 			t.Errorf("%s writes as %q, want %s", got.ID, got.Named(), want)
 		}
 		s.Assistant.Rest(want, &remote.Error{Status: 503})
@@ -231,11 +231,11 @@ func TestUncensoredTextModelOnRadiance(t *testing.T) {
 	t.Parallel()
 	s, a, _ := uncensoredChat(t, true, false, nil)
 	s.Assistant = &radiance.Assistant{}
-	if got := s.UncensoredWriter(t.Context(), a).ID; got != "" {
+	if got := s.OwnWriter(t.Context(), a).ID; got != "" {
 		t.Fatalf("no model is chosen, yet %q writes", got)
 	}
 	preferUncensored(t, s, a, radiancefake.ChatModel)
-	if got := s.UncensoredWriter(t.Context(), a).ID; got != radiancefake.ChatModel {
+	if got := s.OwnWriter(t.Context(), a).ID; got != radiancefake.ChatModel {
 		t.Fatalf("the chosen model is loaded, yet %q writes", got)
 	}
 }

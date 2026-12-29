@@ -97,6 +97,7 @@ func (l library) item(ctx context.Context, a store.Account, ref recordRef) (Entr
 	if err != nil {
 		return Entry{}, plugin.Missing(err, notFound)
 	}
+	hideVersion(a, &e)
 	return e, nil
 }
 
@@ -135,8 +136,10 @@ func (l library) saveItem(ctx context.Context, a store.Account, ref recordRef, f
 	}
 	var saved Entry
 	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		saved, err = save(ctx, tx, form, a.ID)
+		err := keepVersion(ctx, tx, a, &form)
+		if err == nil {
+			saved, err = save(ctx, tx, form, a.ID)
+		}
 		return err
 	})
 	if err != nil {
@@ -144,6 +147,7 @@ func (l library) saveItem(ctx context.Context, a store.Account, ref recordRef, f
 	}
 	l.changed(ctx, itemSaved, saved)
 	l.applyBase(ctx, saved)
+	hideVersion(a, &saved)
 	return saved, nil
 }
 

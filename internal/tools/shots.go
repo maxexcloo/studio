@@ -142,11 +142,11 @@ func (s services) shotModel(ctx context.Context, a store.Account, entries []mode
 		}
 		return id, false, s.served(ctx, a, entries, output, []string{id})
 	}
-	model, switched, err := s.pickModel(ctx, a, kind, named)
+	model, switched, err := s.resolveTier(ctx, a, kind, named)
 	switch {
 	case err != nil && kind == "edit":
 		// Without a model that takes their pictures, characters keep to their appearance in words.
-		return s.pickModel(ctx, a, "image", named)
+		return s.resolveTier(ctx, a, "image", named)
 	case err == nil && kind == "video":
 		// A default that only makes video from words gives way to one that starts from the still.
 		if card := s.cardOf(entries, model); card.Kind != "" && !card.StartFrame {

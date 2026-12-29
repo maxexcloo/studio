@@ -340,15 +340,29 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 // ReadsImages reports whether a person's image read (AskVision, else LocalVision) has a model to
 // use: a cloud model the gateway says reads images, or a Radiance one among models.
 func (a *Assistant) ReadsImages(ctx context.Context, models []Model) bool {
-	if _, ok := a.LocalVision(ctx, models, true); ok {
-		return true
+	model, _ := a.Sees(ctx, models)
+	return model != ""
+}
+
+// Sees is the model a person's image read has with models Radiance's, with why; empty without one.
+func (a *Assistant) Sees(ctx context.Context, models []Model) (string, store.ModelReason) {
+	if m := a.eyes(ctx, models); m.ID != "" {
+		return m.ID, m.Why
+	}
+	if model, ok := a.LocalVision(ctx, models, true); ok {
+		return model, store.ReasonReady
 	}
 	if _, model := a.Default(ctx); CloudModel(model) && a.CloudChat != nil && a.CloudModels != nil {
-		if listed, err := a.CloudModels(ctx); err == nil && slices.ContainsFunc(listed, func(m Model) bool { return m.Capabilities.ImageInput }) {
-			return true
+		if listed, err := a.CloudModels(ctx); err == nil {
+			if ModelNamed(listed, model).Capabilities.ImageInput {
+				return model, store.ReasonDefault
+			}
+			if i := slices.IndexFunc(listed, func(m Model) bool { return m.Capabilities.ImageInput }); i >= 0 {
+				return listed[i].ID, store.ReasonReady
+			}
 		}
 	}
-	return false
+	return "", ""
 }
 
 // localEyes reports whether Radiance reads images for the call: with the Vision model, or with any

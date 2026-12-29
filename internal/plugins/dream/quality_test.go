@@ -304,8 +304,8 @@ func TestQualityStepCombinesQualityBriefReviewAndCaptionInOneVisionCall(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if aiScore != 8 || aiNote != "Matches coastal mood" || caption != "A calm harbour at sunrise." || described != gal.Version {
-		t.Fatalf("combined vision did not persist all fields: score=%d note=%q caption=%q described=%q want=%q", aiScore, aiNote, caption, described, gal.Version)
+	if aiScore != 8 || aiNote != "Matches coastal mood" || caption != "A calm harbour at sunrise." || described != gal.Version() {
+		t.Fatalf("combined vision did not persist all fields: score=%d note=%q caption=%q described=%q want=%q", aiScore, aiNote, caption, described, gal.Version())
 	}
 	// Checked again, it keeps the caption it has.
 	if err := db.Write(ctx, func(tx *sql.Tx) error {

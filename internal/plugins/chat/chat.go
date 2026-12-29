@@ -210,38 +210,24 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 	return err
 }
 
-// writerModel is the model that writes a chat's prompts: the account's uncensored writer
-// (UncensoredWriter) where one is ready, else a local conversation model itself, else the cloud
-// assistant model, else the conversation's. A cloud chat's prompts never move to a local model. The
-// ctx returned says why it was chosen.
+// writerModel is the model that writes a chat's prompts: the one the chat is on, which goes before
+// every default. The ctx returned keeps it even while it isn't loaded.
 func (s *service) writerModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
-	ctx = radiance.WithAccount(ctx, a)
-	if own := s.UncensoredWriter(ctx, a); own.ID != "" && !s.LocalUncensored(ctx, conversationModel) {
-		return radiance.Because(ctx, own.ID, store.ReasonUncensored), own.Named()
-	}
-	if radiance.CloudModel(conversationModel) && s.Assistant != nil {
-		if model, _ := s.Assistant.For(ctx); radiance.CloudModel(model) && !s.Assistant.CloudOut(ctx) {
-			if _, err := s.Model(ctx, a, model); err == nil {
-				return radiance.Because(ctx, model, store.ReasonDefault), s.Assistant.Named(ctx, model)
-			}
-		}
-	}
-	return assistant.Kept(ctx), conversationModel
+	return assistant.Kept(radiance.WithAccount(ctx, a)), conversationModel
 }
 
-// choreModel picks a fast, low-cost model for mechanical Chat chores (summaries and run naming)
-// instead of spending a frontier conversation model's tokens:
-// takes the account's uncensored writer (UncensoredWriter) where one is ready, else
-// keeps a local conversation model (already resident), else prefers a free idle resident Radiance
-// chat model, else the configured assistant model, falling back to conversationModel. The ctx
-// returned says why it was chosen.
+// choreModel picks a low-cost model for Chat's mechanical chores (summaries and run naming) instead of
+// spending a frontier conversation model's tokens: a Radiance conversation model itself, already
+// open, else for an account that prefers uncensored versions the Background Text model's, else a free
+// idle Radiance chat model, else the Background Text model, else the conversation's. The ctx returned
+// says why it was chosen.
 func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
 	ctx = radiance.WithAccount(ctx, a)
-	if own := s.UncensoredWriter(ctx, a); own.ID != "" && !s.LocalUncensored(ctx, conversationModel) {
-		return radiance.Because(ctx, own.ID, store.ReasonUncensored), own.Named()
-	}
 	if !radiance.CloudModel(conversationModel) {
 		return assistant.Kept(ctx), conversationModel
+	}
+	if own := s.OwnWriter(radiance.WithBackground(ctx), a); own.ID != "" {
+		return radiance.Because(ctx, own.ID, own.Why), own.Named()
 	}
 	if s.Radiance != nil {
 		if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
@@ -455,19 +441,13 @@ func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
 	return out
 }
 
-// startModel is the model the account's new work of a kind starts on: its default, the model a class
-// or no choice comes to now, or "" where none can be picked.
+// startModel is the model the account's new work of a kind starts on (tools.ResolveModel), or "" where
+// none can be picked.
 func (s *service) startModel(ctx context.Context, a store.Account, kind string) (string, error) {
-	chosen, err := tools.DefaultModel(ctx, s.Services, a, kind)
-	if err != nil || chosen != "" && !store.IsSpeed(chosen) {
-		return chosen, err
-	}
 	if s.Radiance == nil {
 		return "", nil
 	}
-	// As a generate call that names no model starts, which isn't always PickModel's: images start on Fast.
-	call, _ := json.Marshal(map[string]string{"kind": kind})
-	model, err := tools.GenerateModel(ctx, s.Services, a, call)
+	model, err := tools.ResolveModel(ctx, s.Services, a, tools.Role(kind), "")
 	if err != nil {
 		// A Studio with no model of the kind has none to name.
 		if _, none := errors.AsType[plugin.ToolError](err); !none {
@@ -475,7 +455,7 @@ func (s *service) startModel(ctx context.Context, a store.Account, kind string) 
 		}
 		return "", nil
 	}
-	return model, nil
+	return model.Model, nil
 }
 
 // generationModels names the models the account's images and videos start on for the system prompt,

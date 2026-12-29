@@ -21,7 +21,7 @@ const (
 	recordFields  = recordID + `,
 "name":{"type":"string","description":"Its display name."},
 "description":{"type":"string","description":"What it is for. Dream designs ideas around what a model's or LoRA's says it does best."},
-"data":{"type":"object","description":"Its settings, as library returns them. A model's speed (fast or quality) classes it over its card, and enabled false turns it off. A LoRA's role is character, concept, edit, enhancer, motion, pose, speed or style; its triggers and guidance say how to prompt it."},
+"data":{"type":"object","description":"Its settings, as library returns them. A model's speed (fast or quality) classes it over its card, and enabled false turns it off; uncensoredVersion names the model that stands in for it for accounts that prefer uncensored models (Prefer Uncensored), and dream true or false is Use in Dream, unset letting a local model in and keeping a cloud one out. A LoRA's role is character, concept, edit, enhancer, motion, pose, speed or style; its triggers and guidance say how to prompt it."},
 ` + recordVersion
 	queryField = `"query":{"type":"string","description":"Words to search for."}`
 	userKinds  = `"models","styles","guides","loras"`

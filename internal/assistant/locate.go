@@ -280,7 +280,7 @@ func (s *Service) sight(ctx context.Context, a store.Account, instruction, pictu
 // locateImage has the vision model find a named fault in an image and write the instruction that has
 // an edit model put it right.
 func (s *Service) locateImage(ctx context.Context, a store.Account, prompt, fault, picture string) Inspection {
-	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	named, _ := json.Marshal(MenuText(fault, MaxFault))
 	summary, _ := json.Marshal(MenuText(prompt, 2000))
 	seen, err := s.sight(ctx, a, prompts.Lines(

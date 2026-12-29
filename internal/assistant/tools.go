@@ -149,7 +149,9 @@ func (s *Service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 		args.GenerationModel = s.clipModel(ctx, a, args.IDs)
 	}
 	if args.GenerationModel == "" {
-		args.GenerationModel, switched, err = tools.PickModel(ctx, s.Services, a, "video", "")
+		var video tools.Resolution
+		video, err = tools.ResolveModel(ctx, s.Services, a, tools.RoleVideo, "")
+		args.GenerationModel, switched = video.Model, video.Switched
 	} else {
 		args.GenerationModel, err = tools.Model(ctx, s.Services, a, "video", args.GenerationModel)
 	}
@@ -285,14 +287,8 @@ func (s *Service) wantedItem(ctx context.Context, a store.Account, id int64, mod
 	}
 	effModel := model
 	if effModel == "" && imageEdit && item.Kind == "image" {
-		prefs, err := s.Store.Preferences(ctx, a.ID)
-		if err != nil {
+		if effModel, err = tools.EditModel(ctx, s.Services, a); err != nil {
 			return err
-		}
-		if prefs.EditModel != nil {
-			if effModel, err = tools.ResolveModel(ctx, s.Services, a, "edit", *prefs.EditModel); err != nil {
-				return err
-			}
 		}
 	}
 	effModel = cmp.Or(effModel, item.Model)

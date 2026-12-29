@@ -620,15 +620,11 @@ func (s services) unnamedModel(ctx context.Context, a store.Account, args genera
 	if kind == "image" && (len(args.References) > 0 || pictured) {
 		kind = "edit"
 	}
-	pick := s.pickModel
-	if args.Tier == "" && args.Kind == "image" {
-		pick = s.startModel
-	}
-	model, moved, err := pick(ctx, a, kind, args.Tier)
+	model, moved, err := s.resolveTier(ctx, a, kind, args.Tier)
 	// Without a model that takes their pictures, characters keep to their appearance in words.
 	if err != nil && kind == "edit" && len(args.References) == 0 {
 		kind = "image"
-		model, moved, err = pick(ctx, a, kind, args.Tier)
+		model, moved, err = s.resolveTier(ctx, a, kind, args.Tier)
 	}
 	var names []string
 	for _, l := range args.LoRAs {
@@ -658,25 +654,6 @@ func (s services) drafts(ctx context.Context, a store.Account, args generateArgs
 	}
 	defaults, err := s.defaults(ctx, a)
 	return cmp.Or(defaults.of(kind), store.SpeedFast) == store.SpeedFast, err
-}
-
-// startModel is pickModel for new images: with no default chosen they start on Fast, and a class with
-// no model that fits, as an edit's may have none, gives way to the other, then to Studio's own pick.
-func (s services) startModel(ctx context.Context, a store.Account, kind, tier string) (string, bool, error) {
-	defaults, err := s.defaults(ctx, a)
-	if err != nil {
-		return "", false, err
-	}
-	chosen := cmp.Or(defaults.of(kind), store.SpeedFast)
-	if !store.IsSpeed(chosen) {
-		return s.pickModel(ctx, a, kind, tier)
-	}
-	for _, speed := range slices.Concat([]string{chosen}, queue.Speeds) {
-		if model, switched, err := s.pickClass(ctx, a, kind, speed, defaults); err == nil {
-			return model, switched, nil
-		}
-	}
-	return s.pickFrom(ctx, a, kind, "")
 }
 
 // draftSize is the size a draft runs at on a model: about 1K where it is Fast and the call sizes nothing
@@ -1641,7 +1618,8 @@ func squash(name string) string {
 // it; a cloud model, and no model, pass as given.
 func Model(ctx context.Context, s plugin.Services, a store.Account, kind, model string) (string, error) {
 	if store.IsSpeed(model) && (kind == "image" || kind == "video") {
-		return ResolveModel(ctx, s, a, kind, model)
+		r, err := ResolveModel(ctx, s, a, Role(kind), model)
+		return r.Model, err
 	}
 	if model == "" || s.Queue.ProviderOf(kind, model) == store.ProviderCloud {
 		return model, nil
@@ -1772,169 +1750,7 @@ func (s services) entries(ctx context.Context, a store.Account, kind string) ([]
 	return out, nil
 }
 
-// defaultModels is Settings › Models as an account has it, each uncensored model that runs in its
-// standard one's place, with the Edit menu's own choice. edits is the same for edits, where an image
-// model stands only if it edits.
-type defaultModels struct {
-	store.WorkDefaults
-	edits store.WorkDefaults
-	edit  string
-}
-
-// of is the model chosen for a kind: image, edit (the Edit menu's own choice, else the image
-// default), video or chat. It may name a class (store.IsSpeed).
-func (d defaultModels) of(kind string) string {
-	switch kind {
-	case "image":
-		return d.ImageModel
-	case "edit":
-		return cmp.Or(d.edit, d.edits.ImageModel)
-	case "video":
-		return d.VideoModel
-	case "chat":
-		return d.TextModel
-	}
-	return ""
-}
-
-// ofSpeed is the model chosen for a class of a kind, an edit's the image one.
-func (d defaultModels) ofSpeed(kind, speed string) string {
-	if kind == "edit" {
-		return d.edits.OfSpeed("image", speed)
-	}
-	return d.OfSpeed(kind, speed)
-}
-
-// roles are what a model that makes output is the default for: its kinds, through a class it is
-// chosen for too, then those classes.
-func (d defaultModels) roles(output, model string) (roles []string) {
-	for _, kind := range []string{"image", "edit", "video", "chat"} {
-		if chosen := d.of(kind); chosen == model || store.IsSpeed(chosen) && d.ofSpeed(kind, chosen) == model {
-			roles = append(roles, kind)
-		}
-	}
-	for _, speed := range queue.Speeds {
-		if d.OfSpeed(output, speed) == model {
-			roles = append(roles, speed)
-		}
-	}
-	return roles
-}
-
-func (s services) defaults(ctx context.Context, a store.Account) (defaultModels, error) {
-	work, _, err := s.Store.Work(ctx)
-	if err != nil {
-		return defaultModels{}, err
-	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
-	if err != nil {
-		return defaultModels{}, err
-	}
-	work = a.ShownWork(work.For(prefs))
-	// Read once, and only where an uncensored model is Radiance's.
-	entries := sync.OnceValue(func() []modelEntry {
-		entries, err := s.entries(ctx, a, "")
-		if err != nil {
-			slog.Warn("Studio could not check the uncensored default models", "error", err)
-		}
-		return entries
-	})
-	out := defaultModels{WorkDefaults: work.Prefer(func(kind, model string) bool { return s.runs(ctx, a, entries, kind, model) })}
-	out.edits = work.Prefer(func(kind, model string) bool {
-		if kind == "image" {
-			kind = "edit"
-		}
-		return s.runs(ctx, a, entries, kind, model)
-	})
-	if prefs.EditModel != nil {
-		out.edit = *prefs.EditModel
-	}
-	return out, nil
-}
-
-// runs reports whether an uncensored default of a kind (image, edit, video or chat) can run for the
-// account now, else its standard one does. A class always can, as its own models are checked apart.
-func (s services) runs(ctx context.Context, a store.Account, entries func() []modelEntry, kind, model string) bool {
-	output := kind
-	if kind == "edit" {
-		output = "image"
-	}
-	switch {
-	case store.IsSpeed(model) && kind != "chat":
-		return true
-	case kind == "chat" && store.IsPreset(model):
-		p, err := s.Store.Preset(ctx, a, model)
-		return err == nil && slices.ContainsFunc([]string{p.Model, p.FallbackModel}, func(model string) bool {
-			return model != "" && s.runs(ctx, a, entries, kind, model)
-		})
-	case kind == "chat" && radiance.CloudModel(model):
-		return s.cloudAllowed(ctx, a, kind, model) && s.Assistant.Answers(ctx, model)
-	case radiance.CloudModel(model) || s.Queue.ProviderOf(output, model) == store.ProviderCloud:
-		if !s.cloudAllowed(ctx, a, output, model) {
-			return false
-		}
-		if card, _ := s.Cloud.Generation(model); kind == "edit" && !card.Edit {
-			return false
-		}
-		if s.Cloud.GenerationModels == nil {
-			return true
-		}
-		// A gateway that can't list its models now may still run them.
-		listed, err := s.Cloud.GenerationModels(ctx)
-		return err != nil || slices.Contains(listed, model)
-	}
-	return slices.ContainsFunc(entries(), func(m modelEntry) bool {
-		switch {
-		case m.ID != model:
-			return false
-		case kind == "chat":
-			// One that failed to load would fail again.
-			return m.Chat && m.state != "failed"
-		}
-		return (m.Capabilities.Kind == output || m.Capabilities.Kind == "unknown") && (kind != "edit" || m.Edits)
-	})
-}
-
-// pickModel chooses the account's model of a kind: image, edit (an image model that takes
-// references), video or chat. A tier asks for its class (queue.SpeedOf): the model Settings ›
-// Models chooses for it, else Studio's pick among the class's (pickSpeed). Without one it takes the
-// kind's default from Settings › Models, an edit falling back to the image default; one that names
-// a class is that class's. Each goes to its uncensored model first where the account may use one and
-// it can run (defaults). With neither, it is the fastest sensible one: fast, turbo, standard,
-// then quality.
-// A model a job recently finished on comes before one none has (a new model may not work yet), and
-// a loaded one before the rest.
-// A chat default may be a preset's ID, which stands for it here too, while the account may use it.
-// Without a chat default, a chat model is a cloud assistant.model, else the assistant's local pick,
-// else the first. It also tells whether it switched from a default Radiance no longer serves.
-func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, bool, error) {
-	defaults, err := s.defaults(ctx, a)
-	if err != nil {
-		return "", false, err
-	}
-	if speed := queue.SpeedOf(tier); speed != "" {
-		return s.pickClass(ctx, a, kind, speed, defaults)
-	}
-	if chosen := defaults.of(kind); !store.IsSpeed(chosen) {
-		return s.pickFrom(ctx, a, kind, chosen)
-	}
-	return s.classModel(ctx, a, kind, defaults.of(kind))
-}
-
-// classModel is the account's model for a class a default names, else, where the class has none,
-// Studio's own pick of the kind.
-func (s services) classModel(ctx context.Context, a store.Account, kind, speed string) (string, bool, error) {
-	defaults, err := s.defaults(ctx, a)
-	if err != nil {
-		return "", false, err
-	}
-	if model, switched, err := s.pickClass(ctx, a, kind, speed, defaults); err == nil {
-		return model, switched, nil
-	}
-	return s.pickFrom(ctx, a, kind, "")
-}
-
-// pickClass is the model Settings › Models chooses for a class of a kind while it can run, else
+// pickClass is the model Studio chooses for a class of a kind while it can run, else
 // Studio's pick among the class's, telling whether it switched from the one chosen.
 func (s services) pickClass(ctx context.Context, a store.Account, kind, speed string, defaults defaultModels) (string, bool, error) {
 	output := kind
@@ -2007,7 +1823,7 @@ func ranked(entries []modelEntry, ranks []string, fits func(modelEntry) bool) (o
 func (s services) cloudAllowed(ctx context.Context, a store.Account, kind, model string) bool {
 	allowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
 		(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
-	if allowed && kind == "chat" && !a.Access.Features["uncensoredModels"] {
+	if allowed && !a.Access.Features["uncensoredModels"] {
 		if restricted, err := s.Store.RestrictedModel(ctx, model); err != nil || restricted {
 			return false
 		}
@@ -2030,7 +1846,12 @@ func (s services) presetRuns(ctx context.Context, a store.Account, id string) bo
 	})
 }
 
-// pickFrom is pickModel without a class and with the kind's default given: a model, or none.
+// pickFrom is the model of a kind the default given comes to: a model or preset, or none. One that
+// can't run gives way to the best ready one: for text, a cloud Text model of Studio's, else the
+// assistant's local pick, else the first; otherwise the fastest sensible one (fast, turbo, standard,
+// then quality), one a job recently finished on before one none has, as a new model may not work
+// yet, and a loaded one before the rest. It also tells whether it switched from a default Radiance no
+// longer serves.
 func (s services) pickFrom(ctx context.Context, a store.Account, kind, chosen string) (string, bool, error) {
 	edit := kind == "edit"
 	if edit {
@@ -2074,7 +1895,7 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, chosen st
 	if kind == "chat" {
 		// A model that failed to load would fail again.
 		models = slices.DeleteFunc(models, func(m modelEntry) bool { return m.state == "failed" })
-		// Then studio.yaml's assistant.model while the cloud answers it, else as the assistant picks
+		// Then Studio's own Text model while the cloud answers it, else as the assistant picks
 		// a local model (radiance.Assistant.Local), else any other.
 		assistant := cmp.Or(s.Assistant, &radiance.Assistant{})
 		ctx = radiance.WithAccount(ctx, a)

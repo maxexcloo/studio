@@ -116,7 +116,7 @@ type Models struct {
 	VideoQuality   string `yaml:"video-quality" options:"models:video+cloud" unset:"Best Ready Video Model" doc:"Makes videos when Quality is picked." example:"quality-video-model" app:"true" live:"true"`
 	Text           string `yaml:"text" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Starts chats and writes prompts: a model, or a preset offered to everyone." example:"cloud/text-model" app:"true" live:"true"`
 	BackgroundText string `yaml:"background-text" options:"models:chat+cloud" unset:"models.text,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts: a model, or a preset offered to everyone." example:"text-chat" app:"true" live:"true"`
-	Vision         string `yaml:"vision" options:"models:vision" unset:"Any Ready Vision Model" doc:"Reads images for people, captions and Dream." example:"vision-chat" app:"true" live:"true"`
+	Vision         string `yaml:"vision" options:"models:vision" unset:"Any Ready Vision Model" doc:"Reads images; captions and reviews need one chosen." example:"vision-chat" app:"true" live:"true"`
 	Embedding      string `yaml:"embedding" options:"models:embedding+cloud" doc:"Runs Similar and Taste." example:"embedding-model" app:"true"`
 	Mask           string `yaml:"mask" options:"models:mask" unset:"First Listed" doc:"Selects a picture's subject for Paint Mask." example:"mask-model" app:"true" live:"true"`
 }

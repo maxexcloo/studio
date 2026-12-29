@@ -143,5 +143,6 @@ func (l library) merge(ctx context.Context, a store.Account, form mergeForm) (En
 	for _, r := range removed {
 		l.changed(ctx, itemDeleted, r)
 	}
+	hideVersion(a, &saved)
 	return saved, nil
 }

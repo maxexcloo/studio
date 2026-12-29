@@ -66,7 +66,11 @@ func (l library) versions(ctx context.Context, a store.Account, in historyQuery)
 		if err != nil {
 			return err
 		}
-		result, err = store.Collect(rows, func(rows *sql.Rows) (entryVersion, error) { return scanVersion(rows) })
+		result, err = store.Collect(rows, func(rows *sql.Rows) (entryVersion, error) {
+			v, err := scanVersion(rows)
+			hideVersion(a, &v.Entry)
+			return v, err
+		})
 		return err
 	})
 	if err == nil && before == 0 && len(result) == 0 {
@@ -115,6 +119,9 @@ func (l library) revert(ctx context.Context, a store.Account, form revertForm) (
 		if current != form.Version {
 			return errConflict
 		}
+		if err := keepVersion(ctx, tx, a, &record); err != nil {
+			return err
+		}
 		record.Version = form.Version
 		restored, err = save(ctx, tx, record, a.ID)
 		return err
@@ -123,6 +130,7 @@ func (l library) revert(ctx context.Context, a store.Account, form revertForm) (
 		return Entry{}, plugin.Missing(err, notFound)
 	}
 	l.changed(ctx, itemSaved, restored)
+	hideVersion(a, &restored)
 	l.applyBase(ctx, restored)
 	return restored, nil
 }

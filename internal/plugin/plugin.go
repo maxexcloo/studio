@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -108,22 +109,38 @@ type Services struct {
 	Admin *Admin
 }
 
-// UncensoredWriter is the uncensored text model Studio's own writing tries first for the account;
-// empty when none is chosen, it may not use one or it isn't ready (radiance.Assistant.Prefers).
-func (s Services) UncensoredWriter(ctx context.Context, a store.Account) radiance.Model {
+// StudioModels are Administration › Models' as they stand now, or the ones Studio started with where
+// nothing has set them since.
+func (s Services) StudioModels() store.Models {
+	if s.Store != nil {
+		if models, ok := s.Store.Models(); ok {
+			return models
+		}
+	}
+	return store.Models(s.Models)
+}
+
+// OwnWriter is the text model the account's writing goes to before Studio's: its own, or an
+// uncensored version it prefers; empty where Studio's writes (radiance.Assistant.Prefers).
+func (s Services) OwnWriter(ctx context.Context, a store.Account) radiance.Model {
 	return s.Assistant.Prefers(ctx, s.Radiance, s.Store, a)
 }
 
-// PreferUncensored has the assistant's calls made with ctx write for the account, trying its
-// UncensoredWriter first.
-func (s Services) PreferUncensored(ctx context.Context, a store.Account) context.Context {
-	return radiance.WithPreferred(radiance.WithAccount(ctx, a), s.UncensoredWriter(ctx, a))
+// WriteFor has the assistant's calls made with ctx write and read images for the account, with its
+// OwnWriter first and as it prefers uncensored versions. ctx says already whether anybody waits
+// (radiance.WithBackground).
+func (s Services) WriteFor(ctx context.Context, a store.Account) context.Context {
+	versions, err := s.Store.UncensoredVersions(ctx, a)
+	if err != nil {
+		slog.Warn("Studio could not read its models' uncensored versions", "error", err)
+	}
+	return radiance.WithPreferred(radiance.WithVersions(radiance.WithAccount(ctx, a), versions), s.OwnWriter(ctx, a))
 }
 
-// UncensoredOut reports whether err is an outage of the account's UncensoredWriter, model, which
-// then rests so the usual model writes.
-func (s Services) UncensoredOut(ctx context.Context, a store.Account, model string, err error) bool {
-	return err != nil && ctx.Err() == nil && s.UncensoredWriter(ctx, a).ID == model && s.Assistant.Rest(model, err)
+// OwnWriterOut reports whether err is an outage of the account's OwnWriter, model, which then rests so
+// Studio's writes.
+func (s Services) OwnWriterOut(ctx context.Context, a store.Account, model string, err error) bool {
+	return err != nil && ctx.Err() == nil && s.OwnWriter(ctx, a).ID == model && s.Assistant.Rest(model, err)
 }
 
 // ImageURLs are the account's media items as data URLs of their thumbnails, for a model that

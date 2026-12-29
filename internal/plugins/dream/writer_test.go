@@ -1147,7 +1147,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 
 // The account's uncensored writer goes before a censored writer-model, only while it is asked for
 // and allowed.
-func TestWriteIdeaPrefersTheUncensoredWriter(t *testing.T) {
+func TestWriteIdeaPrefersTheOwnWriter(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		access, on bool

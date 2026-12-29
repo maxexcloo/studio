@@ -37,10 +37,6 @@ var (
 	errUnwritten  = errors.New("Dream's idea writer wrote no usable idea")
 )
 
-// unconfirmed are the model families and models, as Radiance's cards name them, that the Radiance
-// lead hasn't confirmed for Dream, which stay out of its mix.
-var unconfirmed = []string{"minimax_h3_image"}
-
 func (s *service) worker(ctx context.Context) {
 	s.run(ctx, s.startup, s.step)
 }
@@ -88,7 +84,7 @@ const cloudLimit = "Waiting for the Cloud Quota to Reset"
 // chosen, where the provider reports no quota, or once it has used Stops Cloud At of it.
 func (s *service) cloudHeld(ctx context.Context, state accountState) (bool, time.Time) {
 	if !state.cloud || s.Cloud == nil || s.Cloud.Quota == nil ||
-		len(s.models("image", store.ProviderCloud))+len(s.models("video", store.ProviderCloud)) == 0 {
+		len(s.models(ctx, "image", store.ProviderCloud))+len(s.models(ctx, "video", store.ProviderCloud)) == 0 {
 		return true, time.Time{}
 	}
 	used, resets, ok := s.Cloud.Quota(ctx)
@@ -201,7 +197,7 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 	if err == nil {
 		for _, c := range changes {
 			plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: c.ID, Status: c.Status})
-			if c.Status == "ready" && s.Models.Vision != "" {
+			if c.Status == "ready" && s.vision() != "" {
 				s.quality.signal(account)
 			}
 		}
@@ -258,7 +254,7 @@ func (s *service) rerun(ctx context.Context, account int64) (tried []int64, err 
 		if err == nil {
 			reruns := m.Reruns + 1
 			if !m.Comparison && (m.Reruns > 0 || radiance.LoadFailed(old.Error)) {
-				moved, ok := s.Queue.Closest(ctx, a, old, s.models(old.Kind, store.ProviderRadiance))
+				moved, ok := s.Queue.Closest(ctx, a, old, s.models(ctx, old.Kind, store.ProviderRadiance))
 				switch {
 				case ok:
 					// The switch is the member's last run.
@@ -449,10 +445,10 @@ const loveEvery = 4
 
 // kinds lists the media kinds Dream may make next: the kind of an unfinished Radiance run, then
 // the one furthest behind its daily limit.
-func (v snapshot) kinds(s *service) []string {
+func (v snapshot) kinds(ctx context.Context, s *service) []string {
 	var out []string
 	for _, kind := range []string{"image", "video"} {
-		if v.state.makes(s.settings, kind) && s.runs(kind, s.home(v.state, kind)) {
+		if v.state.makes(s.settings, kind) && s.runs(ctx, kind, s.home(ctx, v.state, kind)) {
 			out = append(out, kind)
 		}
 	}
@@ -462,7 +458,7 @@ func (v snapshot) kinds(s *service) []string {
 			return 1
 		}
 		return float64(q.Used) / float64(q.Limit)
-	}, v.run, func(kind string) bool { return s.home(v.state, kind) == store.ProviderRadiance })
+	}, v.run, func(kind string) bool { return s.home(ctx, v.state, kind) == store.ProviderRadiance })
 }
 
 // ordered sorts kinds by share, least first, putting the kind of an unfinished run on Radiance
@@ -539,7 +535,7 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// withdrawn; a card on the other provider waits for its turn.
 	var stale []int64
 	v.pending = slices.DeleteFunc(v.pending, func(c card) bool {
-		off := !state.makes(s.settings, c.Kind) || !s.runs(c.Kind, c.Provider) || c.Provider == store.ProviderCloud && !state.cloud
+		off := !state.makes(s.settings, c.Kind) || !s.runs(ctx, c.Kind, c.Provider) || c.Provider == store.ProviderCloud && !state.cloud
 		if off {
 			stale = append(stale, c.ID)
 		}
@@ -561,7 +557,7 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	})
 	// Each kind's feed cards and the comparisons stop at their own unseen limits; a full kind
 	// leaves the other going, and only comparisons can still use a full kind.
-	kinds := v.kinds(s)
+	kinds := v.kinds(ctx, s)
 	limitOf := func(kind string) int { return state.Effective.unseen(s.settings, kind) }
 	readyOf := func(kind string) int {
 		if kind == "video" {
@@ -616,7 +612,7 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	has := func(kind string) bool {
 		return slices.ContainsFunc(v.pending, func(c card) bool { return c.Kind == kind })
 	}
-	if ahead || len(kinds) == 0 || kinds[0] != v.run.kind || !v.run.continues(v.run.kind) || s.home(state, v.run.kind) != store.ProviderRadiance {
+	if ahead || len(kinds) == 0 || kinds[0] != v.run.kind || !v.run.continues(v.run.kind) || s.home(ctx, state, v.run.kind) != store.ProviderRadiance {
 		slices.SortStableFunc(kinds, func(x, y string) int {
 			if ahead {
 				return boolOrder(has(x)) - boolOrder(has(y))
@@ -637,10 +633,10 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// models of the kind are chosen, and only while the provider's quota is under Stops Cloud At.
 	held, resets := s.cloudHeld(ctx, state)
 	where := func(kind string) store.Provider {
-		if held || !state.cloud || !s.runs(kind, store.ProviderCloud) {
-			return s.home(state, kind)
+		if held || !state.cloud || !s.runs(ctx, kind, store.ProviderCloud) {
+			return s.home(ctx, state, kind)
 		}
-		if !s.runs(kind, store.ProviderRadiance) || v.othersBusy || ahead || !v.idleDue(s.settings.idle(), now).IsZero() {
+		if !s.runs(ctx, kind, store.ProviderRadiance) || v.othersBusy || ahead || !v.idleDue(s.settings.idle(), now).IsZero() {
 			return store.ProviderCloud
 		}
 		return store.ProviderRadiance
@@ -656,7 +652,7 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// Taste leans to cloud results.
 	var cloudModels []string
 	if provider == store.ProviderRadiance && !held && state.cloud {
-		cloudModels = slices.DeleteFunc(slices.Clone(s.models(kind, store.ProviderCloud)), func(m string) bool { return !lean.allows("model:" + m) })
+		cloudModels = slices.DeleteFunc(slices.Clone(s.models(ctx, kind, store.ProviderCloud)), func(m string) bool { return !lean.allows("model:" + m) })
 	}
 	extra := cloudModels
 	if lean.steering.TraitLean("cloud") <= 1 {
@@ -957,9 +953,8 @@ type radianceModels struct {
 // rather than its members. While anyone's own work on Radiance waits or runs, only resident models, so Dream
 // loads nothing then.
 func (r *radianceModels) selectable(ctx context.Context, s *service, kind string, provider store.Provider) ([]string, error) {
-	selected := slices.Clone(s.models(kind, provider))
 	if provider != store.ProviderRadiance {
-		return selected, nil
+		return s.models(ctx, kind, provider), nil
 	}
 	if r.listed == nil {
 		var err error
@@ -976,19 +971,21 @@ func (r *radianceModels) selectable(ctx context.Context, s *service, kind string
 			return nil, err
 		}
 	}
-	offered := map[string]bool{}
+	use := map[string]*bool{}
+	for _, m := range s.recorded(ctx) {
+		use[m.ID] = m.On
+	}
+	var selected []string
 	for _, model := range r.listed {
-		if r.othersBusy && model.State != "resident" || slices.Contains(unconfirmed, model.Metadata.FamilyName) || slices.Contains(unconfirmed, model.ID) {
+		if r.othersBusy && model.State != "resident" || !(kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image) {
 			continue
 		}
-		if kind == "video" && model.Capabilities.Video || kind == "image" && model.Capabilities.Image {
-			offered[model.ID] = true
-			if len(s.DreamModels) == 0 && !model.Member && r.named[model.ID] != "" && !r.withheld[model.ID] {
-				selected = append(selected, model.ID)
-			}
+		on, recorded := use[model.ID]
+		if on != nil && *on || on == nil && recorded && !model.Member && !r.withheld[model.ID] {
+			selected = append(selected, model.ID)
 		}
 	}
-	return slices.DeleteFunc(selected, func(name string) bool { return !offered[name] }), nil
+	return selected, nil
 }
 
 // chooseKind picks the first kind, in order, that may make a card now, with its models: past the
@@ -1025,8 +1022,8 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 		if selected, err = r.selectable(ctx, s, candidate, provider); err != nil {
 			return "", "", nil, nil, errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "Waiting for Models", time.Time{}))
 		}
-		if len(selected) == 0 && provider == store.ProviderRadiance && !held && s.runs(candidate, store.ProviderCloud) {
-			provider, selected = store.ProviderCloud, s.models(candidate, store.ProviderCloud)
+		if len(selected) == 0 && provider == store.ProviderRadiance && !held && s.runs(ctx, candidate, store.ProviderCloud) {
+			provider, selected = store.ProviderCloud, s.models(ctx, candidate, store.ProviderCloud)
 		}
 		if len(selected) == 0 {
 			yielding = yielding || v.othersBusy && provider == store.ProviderRadiance
@@ -1133,10 +1130,7 @@ func (s *service) localWriter(ctx context.Context, a store.Account) string {
 	if s.Assistant == nil || s.Assistant.Unattended == nil || !s.Assistant.Unattended(ctx) {
 		return ""
 	}
-	if named, _ := s.namedWriter(ctx, a); named != "" {
-		return ""
-	}
-	model, _ := s.Assistant.For(radiance.WithAccount(radiance.WithSteadyModel(radiance.WithBackground(ctx)), a))
+	model, _ := s.Assistant.For(s.writing(ctx, a))
 	if radiance.CloudModel(model) {
 		return ""
 	}

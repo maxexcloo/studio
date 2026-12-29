@@ -163,7 +163,11 @@ func (s *service) qualityStartup(ctx context.Context) error {
 // project-brief review and gallery captioning in the same pass when needed. Images older than
 // reviewFresh are caught up at most reviewBackfill a day.
 func (s *service) qualityStep(ctx context.Context, account int64) error {
-	ctx = radiance.Because(radiance.WithJob(ctx, "quality"), s.Models.Vision, store.ReasonVision)
+	vision := s.vision()
+	if vision == "" {
+		return nil
+	}
+	ctx = radiance.Because(radiance.WithJob(ctx, "quality"), vision, store.ReasonVision)
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var mediaID, cardID int64
@@ -230,7 +234,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	var text string
 	if err == nil {
-		err = s.Background.Do(ctx, radiance.Vision, s.Models.Vision, func(ctx context.Context) (err error) {
+		err = s.Background.Do(ctx, radiance.Vision, vision, func(ctx context.Context) (err error) {
 			// The gallery may have captioned it while this waited its turn.
 			if s.Gallery != nil && s.Switches.Captions {
 				var done func()
@@ -238,7 +242,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 					release = done
 				}
 			}
-			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), s.Models.Vision, qualityCheck(trimPrompt(prompt), projectBrief, wantCaption), []string{image})
+			text, err = s.Radiance.VisionReply(radiance.WithJSONObject(ctx), vision, qualityCheck(trimPrompt(prompt), projectBrief, wantCaption), []string{image})
 			return err
 		})
 	}
@@ -298,7 +302,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 		}
 		if err == nil && wantCaption {
 			if desc, ok := cleanDescription(reply.Title, reply.Caption, reply.Tags); ok {
-				if saved, derr := s.Store.Describe(ctx, mediaID, s.Gallery.Version, desc); derr == nil && !saved.Hidden {
+				if saved, derr := s.Store.Describe(ctx, mediaID, s.Gallery.Version(), desc); derr == nil && !saved.Hidden {
 					store.MediaUpdated.Publish(s.Publish, saved.AccountID, saved)
 				}
 			}

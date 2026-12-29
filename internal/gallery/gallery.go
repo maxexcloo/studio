@@ -39,17 +39,14 @@ type Service struct {
 	radiance   Radiance
 	background *radiance.Background
 	hub        *events.Hub
-	vision     string
-	embedding  string
-	hasModels  bool
-	// reviewer is the vision model Dream's reviews use, though captions are off.
-	reviewer string
+	// started is the models Studio started with, whose Vision the store's replaces once set (sight).
+	started   config.Models
+	captions  bool
+	embedding string
 	// titles is whether finished results are outlined from their prompts.
 	titles bool
 	// assistant chooses the chat model that outlines finished results.
 	assistant *radiance.Assistant
-	// Version names the vision model and captionVersion each caption is written under.
-	Version string
 	// captioning holds the items a pass is writing a caption for (Claim).
 	captioning sync.Map
 	// Unreviewed counts Dream's images that wait for a review; nil while nothing reviews them.
@@ -91,26 +88,23 @@ tags: up to 15 short lowercase tags of one or two words each, for what it shows.
 Leave out weights, model names and generation settings. Use American English spelling.`
 
 // New returns nil when no background gallery work can run: neither vision nor embedding model is
-// set, and prompt-based titles are off or have no assistant. A pass switched off runs as if its
-// model were unset.
+// set, captions are off, and prompt-based titles are off or have no assistant. A pass switched off runs
+// as if its model were unset, and captions wait while no Vision model is chosen.
 func New(db *store.Store, files *media.Files, client Radiance, background *radiance.Background, hub *events.Hub, models config.Models,
 	switches config.Background, assistant *radiance.Assistant) *Service {
-	hasModels := models.Vision != "" || models.Embedding != ""
-	if !hasModels && (!switches.Titles || assistant == nil) {
+	if models.Vision == "" && models.Embedding == "" && !switches.Captions && (!switches.Titles || assistant == nil) {
 		return nil
 	}
-	vision, embedding := models.Vision, models.Embedding
-	if !switches.Captions {
-		vision = ""
-	}
+	embedding := models.Embedding
 	if !switches.Embeddings {
 		embedding = ""
 	}
-	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, reviewer: models.Vision, hasModels: hasModels, titles: switches.Titles, assistant: assistant,
-		Version: vision + "/" + strconv.Itoa(captionVersion), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, ready: make(chan struct{}, 1), vectors: newVectorCache(4)}
-	if vision != "" || embedding != "" {
-		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
-		for _, event := range []string{store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
+	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, started: models, captions: switches.Captions, embedding: embedding, titles: switches.Titles, assistant: assistant,
+		wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, ready: make(chan struct{}, 1), vectors: newVectorCache(4)}
+	if switches.Captions || embedding != "" {
+		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue, or
+		// Studio's models changing.
+		for _, event := range []string{store.WorkSaved.Name(), store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
 			hub.Observe(event, func(int64, any) { s.signal() })
 		}
 	}
@@ -164,7 +158,28 @@ func (s *Service) nextOutline() (store.Job, bool) {
 }
 
 // Configured reports whether a vision or embedding model is configured for gallery descriptions.
-func (s *Service) Configured() bool { return s != nil && s.hasModels }
+func (s *Service) Configured() bool {
+	return s != nil && (s.sight() != "" || s.started.Embedding != "")
+}
+
+// sight is Studio's Vision model now, which Dream's reviews use though captions are off.
+func (s *Service) sight() string {
+	if models, ok := s.db.Models(); ok {
+		return models.Vision
+	}
+	return s.started.Vision
+}
+
+// vision is the model captions are written with now, empty while they are off or none is chosen.
+func (s *Service) vision() string {
+	if !s.captions {
+		return ""
+	}
+	return s.sight()
+}
+
+// Version names the vision model and captionVersion each caption is written under.
+func (s *Service) Version() string { return s.vision() + "/" + strconv.Itoa(captionVersion) }
 
 func (s *Service) signal() {
 	for _, wake := range s.wakes {
@@ -194,7 +209,7 @@ func (s *Service) Run(ctx context.Context) {
 			}
 		})
 	}
-	if s.vision != "" {
+	if s.captions {
 		passes.Go(func() { s.pass(ctx, "captions", s.wakes[0], s.caption) })
 	}
 	if s.embedding != "" {
@@ -293,6 +308,9 @@ func (s *Service) report(ctx context.Context, worked bool) {
 // caption describes the newest undescribed item, reporting whether there was one: in captions' hours
 // while nobody waits on Studio, taking turns with Dream, and else while Studio's queue is idle.
 func (s *Service) caption(ctx context.Context) (bool, error) {
+	if s.vision() == "" {
+		return false, nil
+	}
 	free := s.db.QueueIdle
 	if s.background.Due(radiance.Captions) {
 		free = s.db.Away
@@ -300,7 +318,7 @@ func (s *Service) caption(ctx context.Context) (bool, error) {
 	if ok, err := free(ctx); err != nil || !ok {
 		return false, err
 	}
-	item, err := s.db.Undescribed(ctx, s.Version)
+	item, err := s.db.Undescribed(ctx, s.Version())
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -331,7 +349,7 @@ func (s *Service) Claim(ctx context.Context, id int64) (done func(), ok bool) {
 		return nil, false
 	}
 	done = func() { s.captioning.Delete(id) }
-	if version, err := s.db.Described(ctx, id); err != nil || version == s.Version {
+	if version, err := s.db.Described(ctx, id); err != nil || version == s.Version() {
 		done()
 		return nil, false
 	}
@@ -352,16 +370,17 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 	var claimed bool
 	release := func() {}
 	defer func() { release() }()
-	err = s.background.Do(ctx, radiance.Vision, s.vision, func(ctx context.Context) (err error) {
+	vision, version := s.vision(), s.Version()
+	err = s.background.Do(ctx, radiance.Vision, vision, func(ctx context.Context) (err error) {
 		// Dream's check may have captioned it while this waited its turn.
 		var done func()
 		if done, claimed = s.Claim(ctx, item.ID); !claimed {
 			return nil
 		}
 		release = done
-		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(radiance.Because(ctx, s.vision, store.ReasonVision)), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(radiance.Because(ctx, vision, store.ReasonVision)), 2*time.Minute)
 		defer cancel()
-		reply, err = s.radiance.VisionReply(ctx, s.vision, prompt, []string{image})
+		reply, err = s.radiance.VisionReply(ctx, vision, prompt, []string{image})
 		return err
 	})
 	// A busy Radiance holds the item for Background's next turn.
@@ -372,7 +391,7 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 	if err != nil || !ok {
 		return s.db.RetryLater(ctx, item.ID, "describe")
 	}
-	saved, err := s.db.Describe(ctx, item.ID, s.Version, d)
+	saved, err := s.db.Describe(ctx, item.ID, version, d)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -459,7 +478,7 @@ func (s *Service) prefer(ctx context.Context, account int64) context.Context {
 	}
 	ctx = radiance.WithAccount(ctx, a)
 	model := s.assistant.Prefers(ctx, s.radiance, s.db, a)
-	if model.ID == s.vision {
+	if model.ID == s.vision() {
 		return ctx
 	}
 	return radiance.WithPreferred(ctx, model)
@@ -479,7 +498,8 @@ func (s *Service) resident(ctx context.Context, account int64, messages []radian
 	if err != nil {
 		return "", err
 	}
-	model, ok := s.assistant.Local(ctx, slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == s.vision }), "", false)
+	vision := s.vision()
+	model, ok := s.assistant.Local(ctx, slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == vision }), "", false)
 	if !ok {
 		return "", errNoWriter
 	}
