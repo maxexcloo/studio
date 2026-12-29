@@ -12,17 +12,21 @@ type EventHandlers = {
 
 export type StudioPlugin = { events?: EventHandlers; id: string };
 
-/** What a plugin adds to the shell (`features/shell/plugins.ts`), declared in `features/<id>/plugin.ts` and shown only while it runs. */
+/** What a plugin adds to the shell (`app/plugins.ts`), shown only while it runs. */
 export type PluginUI = {
   id: string;
   /** Its page's tab; the owner's page order is the shell's. */
   tab?: { icon: IconNode; label: string };
-  /** Its page's, or its own address's, screen. */
-  screen?: Component;
-  /** Its page's first data, fetched ahead of a visit. */
-  preload?: () => void;
   /** Addresses of its own, which go to Images while it's off. */
   paths?: string[];
   /** Its surface in the shortcut list. */
   shortcuts?: string;
+};
+
+/** A plugin's code for the shell, declared in `features/<id>/plugin.ts`. */
+export type PluginScreen = {
+  /** Its page's, or its own address's, screen. */
+  screen: Component & { preload: () => Promise<unknown> };
+  /** Its page's first data, fetched ahead of a visit; as Studio starts, `path` is the address it opens at. */
+  preload?: (path?: string) => void;
 };

@@ -5,7 +5,7 @@ import { thumbUrl } from "../../api/media";
 import type { Lora } from "../../queries/library";
 import { Icon } from "../../ui/icon";
 import { Choice } from "../../ui/picker-chip";
-import { LoraRating } from "../library/lora-rating";
+import { LoraRating } from "./lora-rating";
 
 /** The newest picture made with a LoRA, or its icon. */
 const Thumb = (props: { lora: Lora }) => (

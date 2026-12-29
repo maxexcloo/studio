@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
+import { choices, choose, type Facet, type Scope } from "../../app/gallery-state";
 import { createSearch } from "../../lib/search";
 import { collate, sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
@@ -18,7 +19,6 @@ import { SearchField } from "../../ui/text-field";
 import { TITLES, useFacetName } from "./facets";
 import { listFilter } from "./filters";
 import { joined, type Joined } from "./joined";
-import { choices, choose, type Facet, type Scope } from "./state";
 
 // A facet with more values than this is long: searchable, most used first, its first screenful shown
 // (the chosen, then the most used) until Show All or a search mounts the rest.

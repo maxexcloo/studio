@@ -1,7 +1,7 @@
+import { setShortcutsOpen, shortcutsOpen } from "../../app/sheets";
 import { activeShortcuts, registeredShortcuts } from "../../lib/shortcuts";
 import { Sheet } from "../../ui/sheet";
-import { setShortcutsOpen, shortcutsOpen } from "./sheets";
-import { ShortcutGroups } from "./shortcut-list";
+import { ShortcutGroups } from "../settings/shortcut-list";
 
 /** The ? help sheet: the keys of the surface in front, then Studio's own. */
 export function ShortcutsSheet() {

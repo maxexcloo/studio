@@ -237,8 +237,8 @@ export const ADMINISTRATION: Section[] = [
     group: "Library",
     icon: Cpu,
     view: of(
-      () => import("../library/models"),
-      (m) => m.Models,
+      () => import("./sections/library-models"),
+      (m) => m.LibraryModels,
     ),
   },
   {

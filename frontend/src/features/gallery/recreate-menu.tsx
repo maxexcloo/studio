@@ -21,6 +21,10 @@ import {
   type StoreMedia,
   type StoreRecipe,
 } from "../../api/types.gen";
+import type { Kind } from "../../app/gallery-state";
+import { useItemChoices } from "../../app/item-choices";
+import { useReviewFirst } from "../../app/review-first";
+import { allows, templateGroups } from "../../app/template-menu";
 import { canRun } from "../../data/models";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { keyHint } from "../../lib/shortcuts";
@@ -35,15 +39,13 @@ import { type Batch, byLabel, choice, each, forSeveral, group } from "../../ui/m
 import { MAX_LORAS } from "../composer/draft";
 import { useRecipeRows } from "../composer/recipes";
 import { useRecreateWithAI } from "../composer/write-recreation";
-import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ABOUT } from "./about";
+import { type ChangeAsk } from "./change";
 import { ideaSections, reviewRow } from "./idea-sections";
-import { useItemChoices, type useItemJobs } from "./item-jobs";
+import { type useItemJobs } from "./item-jobs";
 import { toggledLora } from "./lora-order";
 import type { LoraRow, useLoraRows } from "./lora-rows";
-import type { Kind } from "./state";
 import type { useSuggestions } from "./suggestions";
-import { allows, templateGroups } from "./template-menu";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 

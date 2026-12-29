@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
+import { dataOf } from "../../app/library-data";
 import { follow } from "../../lib/link";
 import { ready } from "../../queries/client";
 import { useLibraryItems, wordsOf } from "../../queries/library";
@@ -9,7 +10,6 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { DetailSection } from "../../ui/detail-section";
 import { DetailLink } from "../../ui/row";
 import { NameOrId } from "../../ui/stored-id";
-import { dataOf } from "../library/parts";
 import type { FactLink } from "./detail-parts";
 
 /** A LoRA, or a model beside them, that something was made with. */

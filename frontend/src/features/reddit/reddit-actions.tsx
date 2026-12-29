@@ -3,6 +3,16 @@ import { Download, ExternalLink, Images, Layers, Plus, Rss, User, type IconNode 
 import { createMemo, createSignal, flush } from "solid-js";
 
 import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
+import {
+  isLora,
+  leftText,
+  matchInstalledLora,
+  matchMetadataLoras,
+  stripLoraTags,
+} from "../../app/browse-prompt";
+import { setBrowsing } from "../../app/browsing";
+import { narrow, openNarrowed } from "../../app/gallery-state";
+import { useOpenComposer } from "../../app/over";
 import { queries } from "../../data/cache/queries";
 import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
@@ -14,7 +24,6 @@ import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
-import { useAddToProject, type ToAdd } from "../browse/add-to-project";
 import { importEach, importing } from "../browse/bulk-import";
 import type { ExternalAction } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
@@ -27,19 +36,10 @@ import {
   type Offer,
   type Select,
 } from "../browse/offer";
-import { setBrowsing } from "../browse/open";
-import {
-  isLora,
-  leftText,
-  matchInstalledLora,
-  matchMetadataLoras,
-  stripLoraTags,
-} from "../browse/prompt";
 import { USES, useImported, type Use } from "../browse/use";
-import { useCharacterRow } from "../characters/row";
+import { useCharacterRow } from "../composer/character-row";
 import { updateDraft, usePrompt as promptDraft, type Kind as DraftKind } from "../composer/draft";
-import { useOpenComposer } from "../composer/over";
-import { narrow, openNarrowed } from "../gallery/state";
+import { useAddToProject, type ToAdd } from "../gallery/add-to-project";
 import {
   importRedditMedia,
   type RedditBookmark,

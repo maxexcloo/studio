@@ -1,6 +1,7 @@
 import { createMemo, createSignal, Show } from "solid-js";
 
 import type { PluginAppSetting } from "../../api/types.gen";
+import { confirmRestart, movesTo } from "../../app/restart";
 import { firstReady } from "../../data/models";
 import { lockReason } from "../../lib/locked";
 import { useRenameMe } from "../../queries/account";
@@ -22,7 +23,6 @@ import { TextField } from "../../ui/text-field";
 import { NothingYet } from "../gallery/nothing-yet";
 import { useSettingChoices } from "../settings/sections/config-choices";
 import { Placed } from "../settings/sections/plugins";
-import { confirmRestart, movesTo } from "../shell/restart";
 import { Step, type StepProps } from "./step";
 
 const SIGN_IN: Record<string, [name: string, hint: string]> = {

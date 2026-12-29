@@ -2,6 +2,7 @@ import { Layers } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { StoreLoRA, StoreMedia } from "../../api/types.gen";
+import { type Menu, useItemChoices } from "../../app/item-choices";
 import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLoras, useLoraTitle } from "../../queries/library";
@@ -9,7 +10,6 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { type Batch, shared } from "../../ui/menu-items";
 import { MAX_LORAS } from "../composer/draft";
-import { type Menu, useItemChoices } from "./item-jobs";
 import { inOrder, toggledLora, tried } from "./lora-order";
 
 /** A row for a LoRA, with what pressing it runs or sets. */

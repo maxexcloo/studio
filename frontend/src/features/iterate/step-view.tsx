@@ -27,10 +27,10 @@ import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { PILL } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
+import { writer } from "../composer/trail";
 import type { useItemActions } from "../gallery/actions";
 import { ItemPromptHistory, JobPromptHistory } from "../viewer/prompt-history";
 import type { Step } from "./join";
-import { writer } from "./trail";
 
 /** What a step's actions do, said the same in its menu and in the session's own. */
 export const ABOUT = {

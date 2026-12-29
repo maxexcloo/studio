@@ -1,6 +1,8 @@
 import { createMemo, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
+import { isLora, matchInstalledLora } from "../../app/browse-prompt";
+import { civitaiPage } from "../../app/civitai-link";
 import { dateTime, duration, whole } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { ready } from "../../queries/client";
@@ -8,7 +10,6 @@ import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
 import { TagList } from "../../ui/tag-list";
 import { lengthOf } from "../browse/inline-video";
-import { isLora, matchInstalledLora } from "../browse/prompt";
 import {
   FactSection,
   FileSection,
@@ -21,7 +22,6 @@ import { isModel, refsOf, useInstalls, withMade } from "./civitai-actions";
 import { WaitingRun } from "./civitai-clone";
 import { Comments } from "./civitai-comments";
 import { InlineInstall, InstallMissing } from "./civitai-install";
-import { civitaiPage } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, mature, ratingName, reactions, showOnly, typeName } from "./civitai-options";

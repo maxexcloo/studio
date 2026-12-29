@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import type { StoreView } from "../../api/types.gen";
 
-vi.mock("./stack", () => ({}));
+vi.mock("./stands-for", () => ({}));
 const saved = new Map<string, string>();
 vi.stubGlobal("window", globalThis);
 vi.stubGlobal("addEventListener", () => {});
@@ -20,7 +20,7 @@ vi.stubGlobal("location", { pathname: "/images" });
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {} }));
 vi.stubGlobal("navigator", { platform: "", userAgent: "" });
 
-const s = await import("./state");
+const s = await import("../../app/gallery-state");
 const { listFilter, openView } = await import("./filters");
 const go = () => {};
 const jump = { day: "2026-12-01", from: 1, until: 2 };

@@ -2,6 +2,8 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { originOf } from "../../app/origins";
+import { useOpenViewer } from "../../app/viewer-link";
 import { named } from "../../data/core";
 import { follow } from "../../lib/link";
 import { ready } from "../../queries/client";
@@ -9,10 +11,8 @@ import { cachedMedia, useDerived, useItems, useVersions } from "../../queries/me
 import { reducedMotion } from "../../theme/motion";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Row } from "../../ui/row";
-import { originOf } from "../gallery/origins";
-import { plainModelName, referencesOf } from "./facts";
+import { plainModelName, referencesOf } from "../gallery/facts";
 import { change } from "./lineage-change";
-import { useOpenViewer } from "./link";
 import { OriginRows } from "./origin-rows";
 
 /** How an original came about: "Composer · Krea 2", without a model nothing names any more. */

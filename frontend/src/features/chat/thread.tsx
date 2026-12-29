@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { ArrowLeft } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
+import { page, scrollers } from "../../app/pages";
 import { leave } from "../../lib/back";
 import { setHandover } from "../../lib/handover";
 import { leftAt, onLeave } from "../../lib/left";
@@ -18,7 +19,6 @@ import { Menu, MoreButton } from "../../ui/menu";
 import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
 import { DetailHeader } from "../../ui/sidebar";
-import { page, scrollers } from "../shell/pages";
 import { Failed } from "./bubbles";
 import { loadBackTo } from "./cache";
 import { Composer, type Failure } from "./composer";

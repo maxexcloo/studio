@@ -1,6 +1,7 @@
 import { createMemo, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import { dataOf } from "../../app/library-data";
 import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { useDeleteItem, useSaveItem } from "../../queries/library";
@@ -11,7 +12,6 @@ import { Menu } from "../../ui/menu";
 import { useInstalls } from "../civitai/civitai-actions";
 import { useCivitaiInstall } from "../civitai/queries";
 import { fillDetails } from "./fill-details";
-import { dataOf } from "./parts";
 import { MarkReviewed } from "./review";
 import { BulkButton } from "./selection";
 import { NO_FAMILY } from "./type-groups";

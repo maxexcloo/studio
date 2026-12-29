@@ -3,6 +3,9 @@ import { ArrowLeft, GitBranch, Pencil, Shuffle } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { page, scrollers } from "../../app/pages";
+import { listing, newTrailPath, trail, trailAt, trailPath } from "../../app/trails";
+import { useOpenViewer } from "../../app/viewer-link";
 import { leave } from "../../lib/back";
 import {
   documentScroller,
@@ -22,15 +25,12 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { NewPill } from "../../ui/new-pill";
 import { DetailHeader } from "../../ui/sidebar";
+import { editPrompt, pending, setLatest, settleTrail, varyPrompt, writer } from "../composer/trail";
 import { useItemActions } from "../gallery/actions";
-import { page, scrollers } from "../shell/pages";
-import { useOpenViewer } from "../viewer/link";
 import { useDiscard } from "./discard";
 import type { Step } from "./join";
-import { listing, newTrailPath, trail, trailAt, trailPath } from "./shown";
 import { ABOUT, StepView } from "./step-view";
 import { useSteps } from "./steps";
-import { editPrompt, pending, setLatest, settleTrail, varyPrompt, writer } from "./trail";
 import { NewTrail, TrailList, useOpenTrail, useTrailMenu } from "./trail-list";
 
 /** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */

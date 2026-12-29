@@ -1,11 +1,11 @@
 import { Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import { dataOf } from "../../app/library-data";
 import { useRadianceAction, useSaveItem } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { turnedOn, useTurnModels } from "./model-list";
 import { type Card } from "./model-view";
-import { dataOf } from "./parts";
 import { MarkReviewed } from "./review";
 import { BulkButton } from "./selection";
 

@@ -2,8 +2,26 @@ import { Check, SquareCheck, SquareCheckBig, Trash2, X } from "lucide";
 import { createEffect, createMemo, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import {
+  choices,
+  choose,
+  clearFilters,
+  columnsOf,
+  filtersChanged,
+  useTypedSearch,
+} from "../../app/gallery-state";
+import {
+  clearSelection,
+  selecting,
+  selection,
+  setSelecting,
+  setSelection,
+  setSelectionMenu,
+} from "../../app/selected";
+import { useOpenViewer } from "../../app/viewer-link";
 import { documentScroller } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
+import { useAcceptDiscard, useDeleteDiscards } from "../../queries/dream-projects";
 import { useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { usePreferences } from "../../queries/settings";
@@ -18,29 +36,11 @@ import { SelectionBar } from "../../ui/selection-bar";
 import { SwitchRow } from "../../ui/switch";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
 import { FilterChips } from "../gallery/filter-chips";
+import { FilterBody } from "../gallery/filter-preload";
 import { listFilter, narrowed } from "../gallery/filters";
 import { Grid } from "../gallery/grid";
 import { CLOSE, type Cell } from "../gallery/layout";
-import {
-  clearSelection,
-  selecting,
-  selection,
-  setSelecting,
-  setSelection,
-  setSelectionMenu,
-} from "../gallery/selection-state";
-import {
-  choices,
-  choose,
-  clearFilters,
-  columnsOf,
-  filtersChanged,
-  useTypedSearch,
-} from "../gallery/state";
-import { FilterBody } from "../gallery/toolbar";
 import { DisplayMenu, galleryShow } from "../gallery/view-menu";
-import { useOpenViewer } from "../viewer/link";
-import { useAcceptDiscard, useDeleteDiscards } from "./project-queries";
 import { type Reason, REASONS } from "./state";
 
 const KINDS = [

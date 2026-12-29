@@ -1,20 +1,11 @@
-// The character being made or edited. It outlives its sheet, so its pictures keep coming while
-// the sheet is closed; Cancel and saving end it.
 import { createSignal } from "solid-js";
 
 import type { StoreCharacter } from "../../api/types.gen";
-import type { From } from "./open";
+import { type From, ROLES, type Role } from "../../app/characters";
+// The character being made or edited. It outlives its sheet, so its pictures keep coming while
+// the sheet is closed; Cancel and saving end it.
+import { onAccountReset } from "../../lib/account-reset";
 
-/** The pictures by role; each `stage` is made from those of the stages before it. */
-export const ROLES = [
-  { role: "face", label: "Face", stage: 0 },
-  { role: "body", label: "Full Body", stage: 1 },
-  { role: "turnaround", label: "Turnaround", stage: 1 },
-  { role: "angle", label: "Three-Quarter", stage: 2 },
-  { role: "expressions", label: "Expressions", stage: 2 },
-  { role: "scene", label: "Scene", stage: 2 },
-] as const;
-export type Role = (typeof ROLES)[number]["role"];
 export type Step = "start" | "details" | "pictures";
 
 export type Making = {
@@ -49,6 +40,7 @@ export type Making = {
 
 const [making, setMaking] = createSignal<Making>();
 export { making };
+onAccountReset(() => setMaking(undefined));
 export const change = (patch: Partial<Making>) => setMaking((m) => m && { ...m, ...patch });
 /** Puts a picture in its place, keeping what it replaced, and its job is over; 0 empties it. */
 export const place = (role: Role, id: number) =>

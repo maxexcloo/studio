@@ -1,6 +1,7 @@
 import { type Accessor, createMemo } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import { dataOf } from "../../app/library-data";
 import { whole } from "../../lib/format";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
@@ -22,7 +23,6 @@ import {
   type ModelSort,
   statusOf,
 } from "./model-view";
-import { dataOf } from "./parts";
 import { reviewMark } from "./review";
 import { NO_FAMILY, typeOrder } from "./type-groups";
 

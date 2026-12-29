@@ -2,6 +2,7 @@ import { Check, Download, Library, ThumbsUp, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
+import { civitaiPage, civitaiVersion } from "../../app/civitai-link";
 import { bytes, compact, count, dayLabel } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
@@ -29,7 +30,6 @@ import { FactSection, TitleSection } from "../viewer/detail-parts";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
 import { useInstall } from "./civitai-install";
-import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
 import { mediaFirst, mediaImports, modelOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";

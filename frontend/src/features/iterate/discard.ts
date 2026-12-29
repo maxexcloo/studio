@@ -2,16 +2,16 @@ import { useNavigate } from "@solidjs/router";
 
 import { api, StudioError } from "../../api/client";
 import type { StoreJob } from "../../api/types.gen";
+import { listing, newTrailPath, trail } from "../../app/trails";
 import { keys, queries } from "../../data/core";
 import { count } from "../../lib/format";
 import { noop, queryClient, reportError } from "../../queries/client";
 import { useCancel } from "../../queries/jobs";
 import { useBulk, useDelete } from "../../queries/media";
 import { confirmAction } from "../../ui/dialogs";
+import { dropStep, leaveTrail } from "../composer/trail";
 import type { Step } from "./join";
-import { listing, newTrailPath, trail } from "./shown";
 import type { Trail } from "./steps";
-import { dropStep, leaveTrail } from "./trail";
 
 /** The most items one bulk request takes. */
 const BULK = 100;

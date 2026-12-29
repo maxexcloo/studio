@@ -2,6 +2,8 @@ import { Plus, RotateCcw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import { dataOf } from "../../app/library-data";
+import { openEditor } from "../../app/record-editor";
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -28,10 +30,9 @@ import { ItemButtons } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Switch } from "../../ui/switch";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
-import { blank, openEditor } from "./editor";
+import { blank } from "./editor";
 import { TYPES } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf } from "./parts";
 import { MarkReviewed, reviewFacet, reviewMark, reviewMatches } from "./review";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
 

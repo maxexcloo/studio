@@ -3,13 +3,13 @@ import { flush, For, Show, snapshot } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
+import { ROLES } from "../../app/characters";
 import { matches } from "../../lib/search";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL, ROUND } from "../../ui/tile-corners";
-import { ROLES } from "../characters/making";
 import { joined, parted, picturesOf } from "./character-prompt";
 import { composer, draft, switchKind, updateDraft } from "./draft";
 import { SCROLLS } from "./picker";

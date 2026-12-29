@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
-import { mediaLoraNames } from "../viewer/facts";
+import { mediaLoraNames } from "../gallery/facts";
 import { firstSentence, mediaCaption, ownLabel, sideLabel, titleOf } from "./caption";
 
 describe("a card's words", () => {

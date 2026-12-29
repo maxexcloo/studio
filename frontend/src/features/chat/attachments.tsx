@@ -3,13 +3,13 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatFile, ChatMessage } from "../../api/types.gen";
+import { useOpenViewer } from "../../app/viewer-link";
 import { follow } from "../../lib/link";
 import { useUpload } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { toast } from "../../ui/toast";
-import { useOpenViewer } from "../viewer/link";
 import { uploadChatFile } from "./queries";
 
 /**

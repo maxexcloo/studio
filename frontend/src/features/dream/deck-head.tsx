@@ -2,6 +2,14 @@ import { Show } from "solid-js";
 
 import type { DreamCard } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
+import {
+  isDecided,
+  sendUndo,
+  useDeckFacets,
+  useDeckPage,
+  useDreamCount,
+  type DeckView,
+} from "../../queries/dream";
 import { useLoraTitles } from "../../queries/library";
 import { useCloudModels, useFamilyName, useModelName, useModels } from "../../queries/models";
 import { useProjects } from "../../queries/projects";
@@ -15,14 +23,6 @@ import { SHOW_TRIGGER } from "../../ui/toolbar";
 import { LENGTHS } from "../gallery/filters";
 import { readyOf } from "./deck-empty";
 import { prefs, randomSeed, savePrefs } from "./deck-prefs";
-import {
-  isDecided,
-  sendUndo,
-  useDeckFacets,
-  useDeckPage,
-  useDreamCount,
-  type DeckView,
-} from "./queries";
 import {
   activeFilters,
   bringBack,

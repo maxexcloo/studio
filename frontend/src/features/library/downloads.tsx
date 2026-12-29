@@ -3,6 +3,7 @@ import { Upload } from "lucide";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_LINK } from "../../api/types.gen";
+import { civitaiLink, civitaiVersion } from "../../app/civitai-link";
 import { bytes } from "../../lib/format";
 import { createSearch } from "../../lib/search";
 import { ready } from "../../queries/client";
@@ -17,7 +18,6 @@ import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { fileTitle, FOLDERS } from "../activity/transfers";
-import { civitaiLink, civitaiVersion } from "../civitai/civitai-link";
 import { useMine } from "../civitai/civitai-mine";
 import { installable } from "../civitai/civitai-options";
 import { civitaiQueries } from "../civitai/queries";

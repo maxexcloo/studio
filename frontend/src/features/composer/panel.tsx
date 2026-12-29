@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { ArrowUp, AudioLines, Film, Image } from "lucide";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
+import { GALLERIES } from "../../app/gallery-state";
 import { useFirstFrame } from "../../lib/reveal";
 import { keyName } from "../../lib/shortcuts";
 import { desktop, touchOnly } from "../../lib/viewport";
@@ -14,9 +15,6 @@ import { Icon } from "../../ui/icon";
 import { CompactChips } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
-import { GALLERIES } from "../gallery/state";
-import { iterating, leaveModes } from "../iterate/trail";
-import { WriterChip } from "../iterate/writer";
 import { AssistantChip } from "./assistant";
 import { Instructions, VoiceChip } from "./audio";
 import { DraftCharactersChip } from "./characters-chip";
@@ -44,7 +42,9 @@ import {
   useCount,
   useGenerate,
 } from "./submit";
+import { iterating, leaveModes } from "./trail";
 import { ClearUndoButton } from "./undo";
+import { WriterChip } from "./writer";
 
 /**
  * The expanded composer under the prompt: one shared chip layout across Image, Video and Audio

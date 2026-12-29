@@ -1,14 +1,11 @@
-import { WandSparkles } from "lucide";
 import { lazy } from "solid-js";
 
-import type { PluginUI } from "../../data/plugins/define";
+import type { PluginScreen } from "../../data/plugins/define";
 import { queryClient } from "../../queries/client";
+import { dreamQueries } from "../../queries/dream";
 import { prefs } from "./deck-prefs";
-import { dreamQueries } from "./queries";
 
 export default {
-  id: "dream",
-  tab: { icon: WandSparkles, label: "Dream" },
   screen: lazy(() => import("./dream")),
   preload: () => {
     void queryClient.prefetchQuery(dreamQueries.cards(prefs));
@@ -17,4 +14,4 @@ export default {
     void queryClient.prefetchQuery(dreamQueries.state());
     void queryClient.prefetchQuery(dreamQueries.projects());
   },
-} satisfies PluginUI;
+} satisfies PluginScreen;

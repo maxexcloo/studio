@@ -11,6 +11,8 @@ import {
 } from "lucide";
 
 import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "../../api/types.gen";
+import { stripLoraTags } from "../../app/browse-prompt";
+import { civitaiPage } from "../../app/civitai-link";
 import { queryClient } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -18,10 +20,8 @@ import { toast } from "../../ui/toast";
 import type { ExternalAction } from "../browse/external-viewer";
 import type { Hides } from "../browse/hides";
 import { actionRow, type Hideable, type Offer } from "../browse/offer";
-import { stripLoraTags } from "../browse/prompt";
 import { USES, type Use } from "../browse/use";
 import type { Handoff } from "./civitai-actions";
-import { civitaiPage } from "./civitai-link";
 import type { Ref, Saved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, mature, showOnly, type Tab } from "./civitai-options";

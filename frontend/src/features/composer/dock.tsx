@@ -13,6 +13,13 @@ import {
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { choices, galleryPage, kindAt } from "../../app/gallery-state";
+import { composing, masking, setComposing, setMasking, useOverViewer } from "../../app/over";
+import { barPage, front, page, setPage } from "../../app/pages";
+import { selecting } from "../../app/selected";
+import { listing } from "../../app/trails";
+import { viewerPath } from "../../app/viewer-link";
+import { ahead } from "../../app/warm";
 import { departing, leave } from "../../lib/back";
 import { desktop } from "../../lib/viewport";
 import { reportError } from "../../queries/client";
@@ -26,14 +33,6 @@ import { DropHint, Spinner } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
-import { selecting } from "../gallery/selection-state";
-import { choices, galleryPage, kindAt } from "../gallery/state";
-import { listing } from "../iterate/shown";
-import { iterating } from "../iterate/trail";
-import { WriterChip } from "../iterate/writer";
-import { barPage, front, page, setPage } from "../shell/pages";
-import { ahead } from "../shell/warm";
-import { viewerPath } from "../viewer/link";
 import {
   addReference,
   composer,
@@ -48,7 +47,6 @@ import {
 } from "./draft";
 import { ComposerDrawer, ModelsGuard, ModelsLoading } from "./drawer";
 import { ModelChip } from "./model-chip";
-import { composing, masking, setComposing, setMasking, useOverViewer } from "./over";
 import { clipSlots, slots } from "./profile";
 import {
   AssistStatus,
@@ -63,7 +61,9 @@ import { recentKey, RecentChip } from "./recent";
 import { Send } from "./send";
 import { useSharedImage } from "./share";
 import { CurrentModel, readCurrent, useCurrent, usePromptText } from "./submit";
+import { iterating } from "./trail";
 import { undoKey } from "./undo";
+import { WriterChip } from "./writer";
 
 const Panel = lazy(() => import("./panel"));
 const MaskDialog = lazy(() => import("./mask-dialog"));

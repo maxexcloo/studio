@@ -16,6 +16,7 @@ import { createMemo, createSignal, Show, untrack } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { viewerPath } from "../../app/viewer-link";
 import { named } from "../../data/core";
 import { dayLabel, duration, elapsed, timeLabel } from "../../lib/format";
 import { ownControls } from "../../lib/link";
@@ -35,12 +36,12 @@ import {
   usePictureRetry,
 } from "../../ui/tile-media";
 import { reveal, type TileShow } from "../../ui/tile-view";
-import { viewerPath } from "../viewer/link";
 import { captionLoras, type Part } from "./differences";
 import { LINE, type Box } from "./layout";
 import { highlighted } from "./reveal";
 import { useSkim } from "./skim";
-import { comparisonOf, PILE, Skim, StackCount, stacked, togglePile } from "./stack";
+import { PILE, Skim, StackCount, stacked, togglePile } from "./stack";
+import { comparisonOf } from "./stands-for";
 import { TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {

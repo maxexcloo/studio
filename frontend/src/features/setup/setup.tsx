@@ -3,6 +3,7 @@ import { Dynamic } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
+import { beneath } from "../../app/pages";
 import { leave, pushEntry } from "../../lib/back";
 import { useShortcuts } from "../../lib/shortcuts";
 import { reportError } from "../../queries/client";
@@ -15,7 +16,6 @@ import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Progress } from "../../ui/progress";
 import { closeScreen, Screen } from "../../ui/screen";
-import { beneath } from "../shell/pages";
 import { AccountStep, ModelsStep, PluginsStep } from "./choices";
 import { PictureStep } from "./picture";
 import { RadianceStep } from "./radiance";

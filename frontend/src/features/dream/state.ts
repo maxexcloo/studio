@@ -1,8 +1,9 @@
 import { createSignal } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput } from "../../api/types.gen";
+import { onAccountReset } from "../../lib/account-reset";
+import type { DeckView } from "../../queries/dream";
 import { prefs } from "./deck-prefs";
-import type { DeckView } from "./queries";
 
 export type Verdict = "accept" | "dislike" | "like";
 /** Not My Taste teaches Dream; Too Similar and Glitch only discard. */
@@ -152,6 +153,15 @@ export const letGo = (id: number) => setRevived((all) => all.filter((c) => c.id 
 /** The undone card's view, taken by the deck when the card comes back on top. */
 let undone: Judgement | undefined;
 export const reviveLater = (j: Judgement) => (undone = j);
+onAccountReset(() => {
+  undone = undefined;
+  setFronts({});
+  setJudged([]);
+  setMemberReasons({});
+  setMembers({});
+  setOff(new Set<number>());
+  setRevived([]);
+});
 export const revive = (id: number) => {
   const j = undone && deckId(undone.card, undone.media) === id ? undone : undefined;
   undone = undefined;

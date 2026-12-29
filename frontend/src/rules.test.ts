@@ -55,6 +55,23 @@ test("Settings' and Administration's sections go A–Z within each group and the
     );
 });
 
+test("no two features import each other", () => {
+  // The lint rule `studio/feature-layers` keeps them in one order; this holds whatever that order is.
+  const pairs = new Set(
+    sources.flatMap(([path, text]) => {
+      const [, from] = /^\.\/features\/([^/]+)\//.exec(path) ?? [];
+      if (!from) return [];
+      return [...text.matchAll(/(?:\bfrom|\bimport\(|\bimport)\s*"(\.[^"]+)"/g)].flatMap((m) => {
+        const [, to] =
+          /^\/features\/([^/]+)\//.exec(new URL(m[1]!, `file:///${path}`).pathname) ?? [];
+        return to && to !== from ? [`${from} > ${to}`] : [];
+      });
+    }),
+  );
+  expect(pairs.size).toBeGreaterThan(50);
+  expect([...pairs].filter((p) => pairs.has(p.split(" > ").reverse().join(" > ")))).toEqual([]);
+});
+
 test("motion.ts times its animations by the theme's durations", () => {
   const css = readFileSync(new URL("./theme/tokens.css", import.meta.url), "utf8");
   const [, motion] = sources.find(([path]) => path === "./theme/motion.ts")!;

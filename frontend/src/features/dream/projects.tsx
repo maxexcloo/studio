@@ -4,12 +4,20 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
+import { SuggestionsButton } from "../../app/suggestions-button";
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { ready } from "../../queries/client";
+import {
+  useDeletedProjects,
+  useDeleteProject,
+  useEditProject,
+  useProposals,
+  useRestoreProject,
+} from "../../queries/dream-projects";
 import { useProjects } from "../../queries/projects";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
@@ -24,18 +32,10 @@ import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { showResults } from "../gallery/show-results";
-import { SuggestionsButton } from "../settings/suggestions-button";
 import { savePrefs } from "./deck-prefs";
 import { limitBadges, NO_MODEL } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
-import {
-  useDeletedProjects,
-  useDeleteProject,
-  useEditProject,
-  useProposals,
-  useRestoreProject,
-} from "./project-queries";
 import { projectStats, ProjectSheet, RestoreButton } from "./project-sheet";
 import { bringsProject } from "./proposal-diff";
 import { NO_FILTERS } from "./state";

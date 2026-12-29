@@ -2,6 +2,7 @@ import { ArrowUpRight, Ellipsis, Info, RotateCcw, Trophy, Volume2, VolumeX } fro
 import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useOpenViewer } from "../../app/viewer-link";
 import { saveSound, sound } from "../../lib/sound";
 import { ready } from "../../queries/client";
 import { usePreviews, useQueueJobs } from "../../queries/jobs";
@@ -14,10 +15,9 @@ import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { divide, useItemActions } from "../gallery/actions";
+import type { Side as SideOf } from "../viewer/compare-sides";
+import { Fitted, LABEL, SideFacts } from "../viewer/compare-split";
 import { Details } from "../viewer/details";
-import { useOpenViewer } from "../viewer/link";
-import type { Side as SideOf } from "./sides";
-import { Fitted, LABEL, SideFacts } from "./split";
 
 /** One side: the result or its progress or failure, named above it. A tap selects it; a tap on the selected side opens it. */
 export function Side(props: {

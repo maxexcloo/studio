@@ -1,20 +1,11 @@
-import { createSignal, untrack } from "solid-js";
+import { createSignal } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
-import { byName } from "../../lib/sort";
-import {
-  type ChatModel,
-  useChatFamily,
-  useChatModels,
-  useTextModel,
-} from "../../queries/assistant";
-import { offered } from "../../queries/models";
-import { GroupedPicker } from "../../ui/grouped-picker";
-import { familyOrder } from "../../ui/menu-items";
-import { Choice, PickerChip } from "../../ui/picker-chip";
+import { type Preset, presetId, thinkingOf } from "../../app/chat-presets";
+import { useChatModels, useTextModel } from "../../queries/assistant";
+import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
-import { chatPrefs } from "./current";
-import { type Preset, presetId, presetSubtitle, thinkingOf } from "./presets";
+import { ChatModelList } from "../composer/chat-model-list";
 
 /** The model a chat answers on: its own, a new one's as picked for it alone, else the account's text model, else the first listed. Where that is a preset, `model` is its model and `preset` its ID, which a new chat starts as. */
 export function useChatModel(
@@ -34,58 +25,6 @@ export function useChatModel(
   const readsImages = () => !!chosen()?.images;
   const readsDocuments = () => !!chosen()?.documents;
   return { models, model, preset, readsImages, readsDocuments };
-}
-
-/** Chat models to pick from: a search, the current and recent models, then families A–Z, Other and
- * Cloud, each by name with its presets among them. Picking a preset gives its ID. */
-export function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
-  const models = useChatModels(),
-    family = useChatFamily();
-  // Snapshot Recent on open so picking a model never jumps or grows the list while it closes.
-  const opened = untrack(() => [props.model, ...chatPrefs.recent]);
-  const groups = (q: string): (readonly [string, ChatModel[]])[] => {
-    // A model no administrator has reviewed lists only while it is the one chosen.
-    const all = offered(models.data ?? [], props.model);
-    const find = q.trim().toLowerCase();
-    const byId = new Map(all.map((m) => [m.id, m]));
-    const recent = new Set(find ? [] : opened);
-    // Recent repeats its models under their families, so each family stays whole; a preset lists once.
-    const recentList = [...recent]
-      .flatMap((id) => byId.get(id) ?? [])
-      .filter((m) => !m.member && !m.preset);
-    const families = new Map<string, ChatModel[]>();
-    for (const m of all.toSorted(byName))
-      if (
-        !m.member &&
-        `${m.name} ${m.preset?.name ?? ""} ${family(m)}`.toLowerCase().includes(find)
-      )
-        families.set(family(m), [...(families.get(family(m)) ?? []), m]);
-    return [
-      ["Recent", recentList] as const,
-      ...[...families].sort(([a], [b]) => familyOrder(a, b)),
-    ].filter(([, list]) => list.length);
-  };
-  return (
-    <GroupedPicker
-      label="Search Models"
-      groups={groups}
-      id={(m) => m.id}
-      loading={models.isPending}
-      loadingLabel="Loading Models"
-      empty={models.data?.length ? "No Matches" : "No Models"}
-    >
-      {(m) => (
-        <Choice
-          on={props.model === m().id}
-          description={presetSubtitle(m().name, m().preset?.name)}
-          hint={m().preset?.everyone && "Everyone"}
-          onClick={() => props.onPick(m().id)}
-        >
-          <span class="block truncate">{m().name}</span>
-        </Choice>
-      )}
-    </GroupedPicker>
-  );
 }
 
 type Thinking = "off" | "low" | "medium" | "high";

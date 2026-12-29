@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { createSignal, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
+import { dataOf } from "../../app/library-data";
 import { modelState } from "../../data/models";
 import { byName } from "../../lib/sort";
 import { noop } from "../../queries/client";
@@ -16,7 +17,6 @@ import { Select } from "../../ui/select";
 import { TextArea } from "../../ui/text-field";
 import { strengthSweep } from "../composer/compare";
 import { switchKind, updateDraft } from "../composer/draft";
-import { dataOf } from "./parts";
 
 /** Test a LoRA: compares its strengths on a local image model, at once or set up in the composer. */
 export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: () => void }) {

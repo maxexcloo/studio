@@ -10,6 +10,7 @@ import {
   useContext,
 } from "solid-js";
 
+import { useReviewFirst } from "../../app/review-first";
 import { firstReady } from "../../data/models";
 import { ready } from "../../queries/client";
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
@@ -19,15 +20,6 @@ import { likeSources } from "../../queries/media";
 import { type MediaModel, rereadModels, useMediaModels } from "../../queries/models";
 import { type ClassKind, isClass, useModelClasses, useWorkDefaults } from "../../queries/work";
 import { toast } from "../../ui/toast";
-import {
-  editingPrompt,
-  iterating,
-  leaveModes,
-  sendStep,
-  varyingPrompt,
-  writingStep,
-} from "../iterate/trail";
-import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraVariants, variantCount } from "./compare";
 import {
   chooseModel,
@@ -54,6 +46,14 @@ import {
 } from "./profile";
 import { busy, previewed, settleProposal } from "./proposal";
 import { request } from "./request";
+import {
+  editingPrompt,
+  iterating,
+  leaveModes,
+  sendStep,
+  varyingPrompt,
+  writingStep,
+} from "./trail";
 import { useUpscaleAfter } from "./upscale-after";
 
 /** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */

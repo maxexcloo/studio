@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
 import type { CompareComparison } from "../../api/types.gen.ts";
+import { distinct, sidesOf, strengthOf } from "../viewer/compare-sides.ts";
 import { fit, matrixOf } from "./grid.ts";
-import { distinct, sidesOf, strengthOf } from "./sides.ts";
 
 test("The grid takes the columns that show its cells largest, and scrolls once they would be too small", () => {
   // Two square sides sit side by side on a wide screen and stack on a tall one.

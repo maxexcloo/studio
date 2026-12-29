@@ -6,9 +6,9 @@ import type {
   StoreCharacter,
   StoreJobInputInput,
 } from "../../api/types.gen";
+import { isLora, matchInstalledLora, stripLoraTags } from "../../app/browse-prompt";
 import { askAssistant } from "../../queries/composer";
 import type { MediaModel } from "../../queries/models";
-import { isLora, matchInstalledLora, stripLoraTags } from "../browse/prompt";
 import { referencesOf, withCharacter } from "../composer/character-prompt";
 import { OFF } from "../composer/enhance";
 import { aspectOf, dimensions, slots, usualPixels } from "../composer/profile";

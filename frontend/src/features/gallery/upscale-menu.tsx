@@ -1,6 +1,15 @@
 import { Shuffle, SlidersHorizontal } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useItemChoices } from "../../app/item-choices";
+import {
+  edgeLabel,
+  imageSizes,
+  resultSize,
+  sizeKey,
+  strengths,
+  videoFits,
+} from "../../app/upscale-sizes";
 import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
 import { byName } from "../../lib/sort";
 import { ready } from "../../queries/client";
@@ -9,9 +18,8 @@ import { chooseModels } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { type Batch, choice, each, forSeveral, group, shared } from "../../ui/menu-items";
-import { useUpscaleVersions } from "../viewer/upscales";
-import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { edgeLabel, imageSizes, resultSize, sizeKey, strengths, videoFits } from "./upscale-sizes";
+import { type useItemJobs } from "./item-jobs";
+import { useUpscaleVersions } from "./upscales";
 
 /**
  * An item's Upscale menu: a model that upscales at once, or Choose… for several; the size

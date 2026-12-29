@@ -301,8 +301,12 @@ test("A long chat opens on its newest messages and reads earlier ones on the way
       return log(page).getByText("Start of 1.", { exact: true }).count();
     })
     .toBe(1);
-  expect(asked).toHaveLength(3);
   expect(asked[0]).toBe("0");
+  // The newest are read again if the last turn was still ending as the page opened; each page
+  // before them is read once.
+  const earlier = asked.filter((before) => before !== "0");
+  expect(earlier).toHaveLength(2);
+  expect(new Set(earlier).size).toBe(2);
 });
 
 test("A running reply stops and keeps what it had, marked Stopped", async ({ page, request }) => {

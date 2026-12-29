@@ -1,10 +1,18 @@
 import { createEffect, onSettled } from "solid-js";
 
+import {
+  choose,
+  floors,
+  narrowedWithEntry,
+  riding,
+  unnarrow,
+  transient,
+  type Kind,
+} from "../../app/gallery-state";
 import { leave, pushEntry, skipEntry } from "../../lib/back";
 import { documentScroller, programmaticScroll } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop, ios } from "../../lib/viewport";
-import { choose, floors, narrowedWithEntry, riding, unnarrow, transient, type Kind } from "./state";
 
 const depth = (): number => history.state?._depth ?? 0;
 

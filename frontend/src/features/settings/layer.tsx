@@ -2,6 +2,8 @@ import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
+import { browsing } from "../../app/browsing";
+import { beneath, setLayerTitle } from "../../app/pages";
 import { leave } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
 import { persisted } from "../../lib/persisted";
@@ -16,8 +18,6 @@ import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
 import { SectionHeading, SectionTitle, Toolbar } from "../../ui/toolbar";
-import { browsing } from "../browse/open";
-import { beneath, setLayerTitle } from "../shell/pages";
 import { MOVED, useMoved } from "./moved";
 import type { Section } from "./sections";
 

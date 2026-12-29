@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import type { StoreCharacter } from "../../api/types.gen";
-import { CharactersChip } from "../characters/chip";
+import { CharactersChip } from "./character-chip";
 import { referencesOf } from "./character-prompt";
 import { composer, draft, updateDraft } from "./draft";
 import { useDraftCharacters } from "./draft-characters";

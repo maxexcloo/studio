@@ -1,12 +1,12 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Loading, Show } from "solid-js";
 
+import { page } from "../../app/pages";
 import { leave } from "../../lib/back";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { closeScreen, Screen } from "../../ui/screen";
-import { page } from "../shell/pages";
 import { Board } from "./board";
 import { Storyboards } from "./list";
 import { useStoryboard } from "./queries";

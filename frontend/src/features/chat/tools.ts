@@ -1,4 +1,5 @@
 import type { StoreMedia } from "../../api/types.gen";
+import { onAccountReset } from "../../lib/account-reset";
 import { isRecord } from "../../lib/is-record";
 
 /**
@@ -29,6 +30,7 @@ const mostly = (kinds: unknown) => {
 const EMPTY_OUTCOME: ToolOutcome = { media: [], more: false, jobs: [] };
 // Bounded cache so Messages, Tools and Tool never JSON.parse the same tool payload repeatedly.
 const outcomeCache = new Map<string, ToolOutcome>();
+onAccountReset(() => outcomeCache.clear());
 
 /**
  * Reads a tool message's JSON: Studio's tools return media as `{ media, file, thumbnail }` links

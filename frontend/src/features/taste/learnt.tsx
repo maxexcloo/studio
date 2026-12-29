@@ -3,14 +3,14 @@ import { Ban, Check, Trash2 } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import type { StudioResponse, TasteProfile, TasteRef } from "../../api/types.gen";
+import { ThumbStrip } from "../../app/strip-row";
+import { useDismissAsk } from "../../queries/taste";
 import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Row } from "../../ui/row";
-import { ThumbStrip } from "../viewer/strip-row";
 import { type Entry, learntOf } from "./leanings";
 import { KIND, useRefName } from "./names";
-import { useDismissAsk } from "./queries";
 
 type Add = (side: "likes" | "dislikes", ref: TasteRef) => void;
 type LikeRatesData = StudioResponse<"GET /api/plugins/dream/like-rates">;

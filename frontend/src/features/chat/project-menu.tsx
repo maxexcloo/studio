@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUpRight, FolderKanban, Plus } from "lucide";
 
+import { openNewProject, plainDraft, type Written } from "../../app/new-project";
 import { queryClient } from "../../queries/client";
 import {
   briefFrom,
@@ -13,7 +14,6 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
-import { openNewProject, plainDraft, type Written } from "../browse/new-project";
 import { readWhole } from "./cache";
 
 /** A new project's brief from what was asked for in a chat, its latest requests first. */

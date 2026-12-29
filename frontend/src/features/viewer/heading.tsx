@@ -6,7 +6,7 @@ import { useLoraTitles } from "../../queries/library";
 import type { Model } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { NameOrId } from "../../ui/stored-id";
-import { headingParts, mediaLoraNames, plainModelName } from "./facts";
+import { headingParts, mediaLoraNames, plainModelName } from "../gallery/facts";
 
 /**
  * The header's first line and up to two fainter ones, each cut short where it doesn't fit: the

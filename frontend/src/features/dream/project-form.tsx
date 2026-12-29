@@ -12,8 +12,11 @@ import type {
   DreamProposal,
   LibraryTemplate,
 } from "../../api/types.gen";
+import type { Written } from "../../app/new-project";
+import { looseTemplates, templateFolders } from "../../app/template-menu";
 import { reportError } from "../../queries/client";
 import { useTemplates } from "../../queries/composer";
+import { nameProject, saveProject, writeBrief } from "../../queries/dream-projects";
 import { useWrites } from "../../queries/projects";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
@@ -25,11 +28,8 @@ import { Sheet } from "../../ui/sheet";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { WrittenArea } from "../../ui/written-area";
-import type { Written } from "../browse/new-project";
-import { looseTemplates, templateFolders } from "../gallery/template-menu";
 import { ProjectCast } from "./project-cast";
 import { ProjectLimits } from "./project-limits";
-import { nameProject, saveProject, writeBrief } from "./project-queries";
 import { acceptLabel } from "./proposal-diff";
 
 type Form = {

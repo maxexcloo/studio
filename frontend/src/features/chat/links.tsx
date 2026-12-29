@@ -1,9 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 
+import { openLink } from "../../app/browsing";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { openLink } from "../browse/open";
 import { toolLinks } from "./tools";
 
 /** A call's records as buttons that open them. */

@@ -2,17 +2,17 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { page, type Page } from "../../app/pages";
 import { reportError } from "../../queries/client";
+import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
 import { useLoraTitles } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
 import { setReviewDrop, setReviewTop, setReviewUndo } from "../gallery/deck-undo";
-import { page, type Page } from "../shell/pages";
-import { mediaLoraNames, plainModelName } from "../viewer/facts";
+import { mediaLoraNames, plainModelName } from "../gallery/facts";
 import { ReviewDetails } from "../viewer/review-details";
 import { mediaCaption, titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
 import { useDeckMenus } from "./menus";
-import { isDecided, sendReview, type ReviewAction } from "./queries";
 
 /** What Undo takes back: one verdict, or the rest marked viewed in one go. */
 type Done =

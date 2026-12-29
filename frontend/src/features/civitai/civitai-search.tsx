@@ -1,8 +1,8 @@
 import { createEffect, createSignal, untrack } from "solid-js";
 
+import { civitaiLink, type CivitaiLink } from "../../app/civitai-link";
 import { desktop } from "../../lib/viewport";
 import { SearchField as Field } from "../../ui/text-field";
-import { civitaiLink, type CivitaiLink } from "./civitai-link";
 import { setView, TABS, view } from "./civitai-options";
 
 /** The search: names on Models, what the pages read say on Images and Videos, and what was saved; a pasted Civitai link opens what it names. */

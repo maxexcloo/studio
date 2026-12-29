@@ -1,6 +1,15 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
+import {
+  asked,
+  civitaiKind,
+  setAsked,
+  setCivitaiKind,
+  setPlace,
+  useOpened,
+} from "../../app/browsing";
+import { civitaiLink, civitaiVersion, type CivitaiLink } from "../../app/civitai-link";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { count } from "../../lib/format";
 import { pick } from "../../lib/pick";
@@ -12,7 +21,6 @@ import { toast } from "../../ui/toast";
 import { BackButton, Frame, Pending, Step } from "../browse/frame";
 import { useHides } from "../browse/hides";
 import { hideItem, menuOf } from "../browse/offer";
-import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace, useOpened } from "../browse/open";
 import { PlaceMenu } from "../browse/place-menu";
 import { useHandoff, useInstalls } from "./civitai-actions";
 import { ActiveChips, Filters, ListingSort, viewItems } from "./civitai-bar";
@@ -21,7 +29,6 @@ import { CivitaiModel, type Opened } from "./civitai-detail";
 import { found, matches, NoMatches, searchedSoFar, tagged, useScan } from "./civitai-find";
 import { Grid } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
-import { civitaiLink, civitaiVersion, type CivitaiLink } from "./civitai-link";
 import { useSaved } from "./civitai-lists";
 import {
   mediaEntry,

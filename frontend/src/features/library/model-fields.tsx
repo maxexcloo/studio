@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch } from "solid-js";
 
+import { type RecordData } from "../../app/library-data";
 import { desktop } from "../../lib/viewport";
 import { useModels } from "../../queries/models";
 import { SPEEDS } from "../../ui/menu-items";
@@ -7,7 +8,6 @@ import { Select } from "../../ui/select";
 import { TextArea, TextField } from "../../ui/text-field";
 import { rebalanceLabel } from "../composer/profile";
 import { ModelCard } from "./model-card";
-import { type RecordData } from "./parts";
 
 type Defaults = Record<string, string | number | boolean | undefined>;
 const FORMATS = [

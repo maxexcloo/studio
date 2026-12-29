@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import type { HttpapiRadianceTestResult } from "../../api/types.gen";
+import { confirmRestart, movesTo } from "../../app/restart";
 import { settingsQueries } from "../../data/core";
 import { count } from "../../lib/format";
 import { lockReason } from "../../lib/locked";
@@ -18,7 +19,6 @@ import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
 import { TextField } from "../../ui/text-field";
 import { TextLink } from "../../ui/text-link";
-import { confirmRestart, movesTo } from "../shell/restart";
 import { Step, type StepProps } from "./step";
 
 /** Where Radiance runs, tested live before saving, starting from an auto-detected address when available. */

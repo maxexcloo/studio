@@ -12,25 +12,25 @@ import {
 } from "lucide";
 
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
+import { narrow, openNarrowed } from "../../app/gallery-state";
+import { useOpenComposer } from "../../app/over";
 import { canRun } from "../../data/models";
 import { noop, reportError } from "../../queries/client";
-import { type MediaModel, offered, useMediaModels } from "../../queries/models";
-import { askText } from "../../ui/dialogs";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { byHeading } from "../../ui/menu-items";
-import { recreate } from "../composer/draft";
-import { useOpenComposer } from "../composer/over";
-import { ABOUT } from "../gallery/about";
-import { narrow, openNarrowed } from "../gallery/state";
-import { comparisonDraft } from "./draft";
 import {
   comparisonTemplate,
   useAddVariants,
   useArchiveComparison,
   useCompareAgain,
   useRenameComparison,
-} from "./queries";
+} from "../../queries/compare";
+import { type MediaModel, offered, useMediaModels } from "../../queries/models";
+import { askText } from "../../ui/dialogs";
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
+import { byHeading } from "../../ui/menu-items";
+import { recreate } from "../composer/draft";
+import { ABOUT } from "../gallery/about";
+import { comparisonDraft } from "./draft";
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 

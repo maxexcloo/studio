@@ -1,12 +1,12 @@
 import { For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { originOf } from "../../app/origins";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import type { Part } from "./differences";
-import { originOf } from "./origins";
 
 const ACTIONS: Record<string, string> = { edit: "Edit", upscale: "Upscale" };
 const VERDICTS: Record<string, string> = { hide: "Disliked", star: "Liked" };

@@ -1,7 +1,5 @@
 // The gallery's filter labels, its choices as list query parameters, and saved views' stored form.
 import type { StoreGalleryFilterInput, StoreMedia, StoreView } from "../../api/types.gen";
-import type { MediaFilter } from "../../data/core";
-import { chatOf, comparisonOf, ofChats } from "./stack";
 import {
   choices,
   choose,
@@ -20,7 +18,9 @@ import {
   type Length,
   type Scope,
   type Transient,
-} from "./state";
+} from "../../app/gallery-state";
+import type { MediaFilter } from "../../data/core";
+import { chatOf, comparisonOf, ofChats } from "./stands-for";
 
 export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: number }> = {
   today: { label: "Past Day", days: 1 },

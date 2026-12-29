@@ -3,6 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
+import { useOpenViewer } from "../../app/viewer-link";
 import { duration } from "../../lib/format";
 import { useAskChat } from "../../lib/handover";
 import { useAppNavigate } from "../../lib/navigate";
@@ -24,7 +25,6 @@ import { createReorder, type Drag, Grip, type MoveActions, MoveButtons } from ".
 import { Poster } from "../../ui/tile-media";
 import { Toolbar } from "../../ui/toolbar";
 import { ratio } from "../composer/profile";
-import { useOpenViewer } from "../viewer/link";
 import { type StoryboardDraft, StoryboardForm } from "./form";
 import { Header, lengthOf } from "./header";
 import { nameOf, useDeleteItem, useShotItems } from "./menu";

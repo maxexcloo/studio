@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { PluginAppSetting } from "../../../api/types.gen";
+import { presetName } from "../../../app/chat-presets";
 import { settingsQueries } from "../../../data/core";
 import { lockReason } from "../../../lib/locked";
 import { useRevealed } from "../../../lib/reveal";
@@ -18,9 +19,8 @@ import { type Stat, Stats } from "../../../ui/stat-table";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { TextLink } from "../../../ui/text-link";
-import { presetName } from "../../chat/presets";
+import { ModelSelect } from "../../composer/model-select";
 import { keyTitle as title } from "../form";
-import { ModelSelect } from "../model-select";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
 import { HoursSelect } from "./hours-select";

@@ -3,6 +3,10 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderUrl } from "../../api/media";
 import type { StoreMedia, StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
+import { openReport } from "../../app/report";
+import { useOpenViewer } from "../../app/viewer-link";
+import { warmImages } from "../../app/warm-images";
+import { onAccountReset } from "../../lib/account-reset";
 import { duration } from "../../lib/format";
 import { useRating, useShownItems } from "../../queries/media";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -13,11 +17,8 @@ import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
 import type { Fling } from "../../ui/deck-swipe";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { warmImages } from "../browse/warm";
 import { DeckUndo } from "../gallery/deck-undo";
-import { plainModelName } from "../viewer/facts";
-import { useOpenViewer } from "../viewer/link";
-import { openReport } from "../viewer/report";
+import { plainModelName } from "../gallery/facts";
 import { ReviewDetails } from "../viewer/review-details";
 import { Header } from "./header";
 import { nameOf } from "./menu";
@@ -34,6 +35,7 @@ type Card = { id: number; shot: StoryboardShot; media: StoreMedia };
 
 /** Each storyboard's order dealt, so coming back from the viewer finds the same card on top. */
 const dealt = new Map<number, number[]>();
+onAccountReset(() => dealt.clear());
 
 const deckMedia = (m: StoreMedia): DeckMedia => ({
   kind: m.kind,

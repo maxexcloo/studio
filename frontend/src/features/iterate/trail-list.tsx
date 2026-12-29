@@ -3,6 +3,8 @@ import { Images, Link, Pencil, Pin, PinOff, Plus, SquareCheck, Trash2 } from "lu
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
+import { TABS } from "../../app/pages";
+import { newTrailPath, trail, trailPath } from "../../app/trails";
 import { useDismiss } from "../../lib/back";
 import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
@@ -25,11 +27,9 @@ import { SelectionBar, Tick } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
 import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
-import { TABS } from "../shell/pages";
+import { pending } from "../composer/trail";
 import { useDiscard } from "./discard";
-import { newTrailPath, trail, trailPath } from "./shown";
 import type { Trail } from "./steps";
-import { pending } from "./trail";
 
 /** The trails ticked in the list, by ref. */
 const { selecting, setSelecting, selected, setSelected, exitSelecting, toggleSelected } = ticked();

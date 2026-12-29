@@ -2,15 +2,16 @@
 // them, else a picture from the description alone.
 import { createEffect } from "solid-js";
 
+import { ROLES, type Role } from "../../app/characters";
+import { useItemChoices } from "../../app/item-choices";
+import { automaticEditor } from "../../app/item-models";
 import { canRun, firstReady } from "../../data/models";
 import { makePicture } from "../../queries/characters";
 import { reportError } from "../../queries/client";
 import { useJobs } from "../../queries/job-batch";
 import { useMediaModels, type MediaModel } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/work";
-import { useItemChoices } from "../gallery/item-jobs";
-import { automaticEditor } from "../gallery/item-models";
-import { change, making, nextUp, place, ROLES, track, type Making, type Role } from "./making";
+import { change, making, nextUp, place, track, type Making } from "./making";
 
 const takesPictures = (m: MediaModel) => !!m.caps.edit || (m.caps.references ?? 0) > 0;
 /** Whether there is a picture of them to make the others from. */

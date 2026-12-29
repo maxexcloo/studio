@@ -1,18 +1,6 @@
 import { ArrowLeft } from "lucide";
 import { For, Show } from "solid-js";
 
-import { leave } from "../../lib/back";
-import { ios } from "../../lib/viewport";
-import { ready } from "../../queries/client";
-import { runTitle, useThreadRuns } from "../../queries/runs";
-import { ActiveFilters, FilterChip } from "../../ui/active-filters";
-import { Button } from "../../ui/button";
-import { RATINGS } from "../../ui/filter-popup";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { TITLES, useFacetName, useShownFacets } from "./facets";
-import { COMPARISONS, LENGTHS, RANGES, ratingOf, VIEWED } from "./filters";
-import { joined } from "./joined";
 import {
   arrived,
   choices,
@@ -25,7 +13,19 @@ import {
   viewIsOrigin,
   type Facet,
   type Scope,
-} from "./state";
+} from "../../app/gallery-state";
+import { leave } from "../../lib/back";
+import { ios } from "../../lib/viewport";
+import { ready } from "../../queries/client";
+import { runTitle, useThreadRuns } from "../../queries/runs";
+import { ActiveFilters, FilterChip } from "../../ui/active-filters";
+import { Button } from "../../ui/button";
+import { RATINGS } from "../../ui/filter-popup";
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
+import { TITLES, useFacetName, useShownFacets } from "./facets";
+import { COMPARISONS, LENGTHS, RANGES, ratingOf, VIEWED } from "./filters";
+import { joined } from "./joined";
 
 const threadName = (t: { origin: string[]; ref: string }) =>
   t.ref.startsWith("trail:") ? "Session" : t.origin.includes("dream") ? "Project" : "Chat";

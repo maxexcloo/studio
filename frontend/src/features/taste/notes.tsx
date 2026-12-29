@@ -2,13 +2,13 @@ import { Pencil, Trash2 } from "lucide";
 
 import type { TasteNote } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
+import { useRemoveNote, useSaveNote } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
 import { Group, Preview } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Row } from "../../ui/row";
-import { useRemoveNote, useSaveNote } from "./queries";
 
 /** Notes on your taste, written here or by Chat, which Dream draws on, each with a menu to edit or remove it. */
 export function Notes(props: { notes: TasteNote[] }) {

@@ -1,21 +1,17 @@
-import { MessageSquare } from "lucide";
 import { lazy } from "solid-js";
 
 import { assistantQueries } from "../../data/core";
-import type { PluginUI } from "../../data/plugins/define";
+import type { PluginScreen } from "../../data/plugins/define";
 import { queryClient } from "../../queries/client";
 import { chatQueries } from "./cache";
 import { current } from "./current";
 
 export default {
-  id: "chat",
-  tab: { icon: MessageSquare, label: "Chat" },
   screen: lazy(() => import("./chat")),
-  preload: () => {
+  preload: (path) => {
     void queryClient.prefetchQuery(assistantQueries.models());
     void queryClient.prefetchInfiniteQuery(chatQueries.conversations());
-    const id = current();
+    const id = path ? /^\/chat\/([^/]+)/.exec(path)?.[1] : current();
     if (id && id !== "new") void queryClient.prefetchQuery(chatQueries.conversation(id));
   },
-  shortcuts: "Chat",
-} satisfies PluginUI;
+} satisfies PluginScreen;

@@ -245,7 +245,7 @@ test("Select takes effect before its bar's code arrives @shared", async ({ page,
   const [id] = (await generate(request, { prompt })).results;
   let arrive = () => {};
   const held = new Promise<void>((resolve) => (arrive = resolve));
-  await page.route("**/assets/selection-*", async (route) => {
+  await page.route(/\/assets\/selection-[\w-]{8}\.js$/, async (route) => {
     await held;
     await route.continue();
   });

@@ -1,6 +1,9 @@
 import { Clapperboard, FileCog, PenLine, SlidersHorizontal, Timer } from "lucide";
 
 import type { AssistantAnimateInputInput, StoreMedia } from "../../api/types.gen";
+import { useItemChoices } from "../../app/item-choices";
+import { useReviewFirst } from "../../app/review-first";
+import { joining, suits, templateGroups, toggled } from "../../app/template-menu";
 import { ready } from "../../queries/client";
 import { useTemplates } from "../../queries/composer";
 import { offered, useMediaModels } from "../../queries/models";
@@ -9,12 +12,10 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { type Batch, byHeading, byLabel, choice, shared } from "../../ui/menu-items";
 import { lengths } from "../composer/profile";
-import { useReviewFirst } from "../viewer/change";
 import { ideaSections, reviewRow } from "./idea-sections";
-import { useItemChoices, type useItemJobs } from "./item-jobs";
+import { type useItemJobs } from "./item-jobs";
 import { reviewPrompt } from "./review-prompt";
 import type { useSuggestions } from "./suggestions";
-import { joining, suits, templateGroups, toggled } from "./template-menu";
 
 const MAX_MODIFIERS = 3;
 

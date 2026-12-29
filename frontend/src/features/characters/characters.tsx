@@ -13,6 +13,9 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
+import { openCharacter } from "../../app/characters";
+import { openNewProject, plainDraft } from "../../app/new-project";
+import { setDrafting } from "../../app/storyboard-draft";
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { useAskChat } from "../../lib/handover";
@@ -29,13 +32,10 @@ import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
-import { openNewProject, plainDraft } from "../browse/new-project";
 import { picturesOf } from "../composer/character-prompt";
 import { composeWith } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
 import { showCharacter } from "../gallery/show-results";
-import { setDrafting } from "../storyboard/open";
-import { openCharacter } from "./open";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [

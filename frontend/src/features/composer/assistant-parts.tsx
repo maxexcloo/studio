@@ -2,6 +2,7 @@ import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
 import type { AssistantInputInput, LibraryTemplate, QueueCapabilities } from "../../api/types.gen";
+import { allows, looseTemplates, templateFolders, templateLine } from "../../app/template-menu";
 import { reportError } from "../../queries/client";
 import {
   askAssistant,
@@ -17,7 +18,6 @@ import { PickerHeading } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
-import { allows, looseTemplates, templateFolders, templateLine } from "../gallery/template-menu";
 import { composer, draft } from "./draft";
 import { sentPictures } from "./profile";
 import { setBusy, stoppable } from "./proposal";

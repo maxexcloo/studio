@@ -2,9 +2,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import { dreamKeys, dreamQueries } from "../features/dream/queries";
 import { byName } from "../lib/sort";
 import { useAssistantModel } from "./composer";
+import { dreamKeys, dreamQueries } from "./dream";
 import { useMe } from "./settings";
 
 export const useProjects = (on: () => boolean = () => true) =>

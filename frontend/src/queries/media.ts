@@ -1,5 +1,3 @@
-// Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
-// list, item and family in place as media events arrive.
 import { hashKey, type InfiniteData } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, flush, merge, onCleanup, untrack } from "solid-js";
@@ -31,6 +29,9 @@ import {
   verdictMutation,
   type MediaFilter,
 } from "../data/core";
+// Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
+// list, item and family in place as media events arrive.
+import { onAccountReset } from "../lib/account-reset";
 import { batched } from "./batch";
 import { noop, optimistic, queryClient, shared, useRollback } from "./client";
 import { onEvent } from "./events";
@@ -474,3 +475,8 @@ export const [deleted, setDeleted] = createSignal<ReadonlySet<number>>(new Set()
 const gone = (ids: number[]) => setDeleted((all) => new Set([...all, ...ids]));
 onEvent("media.deleted", ({ id }) => gone([id]));
 onEvent("gallery.purged", ({ ids }) => gone(ids ?? []));
+onAccountReset(() => {
+  setLastCreated(undefined);
+  setLastDeleted(undefined);
+  setDeleted(new Set<number>());
+});

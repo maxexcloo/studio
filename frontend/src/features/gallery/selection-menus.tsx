@@ -7,10 +7,13 @@ import type {
   StoreCollection,
   StoreMedia,
 } from "../../api/types.gen";
+import { choices, type Kind } from "../../app/gallery-state";
+import { selection, setSelection } from "../../app/selected";
 import { chatAbout, useAskChat } from "../../lib/handover";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { noop, reportError } from "../../queries/client";
+import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
   markHolding,
@@ -23,12 +26,9 @@ import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { type Batch, forSeveral, shared } from "../../ui/menu-items";
-import { useCompareMedia } from "../compare/queries";
 import { ABOUT } from "./about";
 import type { useItemActions } from "./actions";
 import { JOIN_MOST, openJoin } from "./dialogs";
-import { selection, setSelection } from "./selection-state";
-import { choices, type Kind } from "./state";
 
 /** The selected items, the item menus their rows come from, and what keeps those that failed selected. */
 type Selected = {

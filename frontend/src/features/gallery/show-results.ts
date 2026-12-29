@@ -2,9 +2,15 @@ import { useNavigate } from "@solidjs/router";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
+import {
+  GALLERIES,
+  type Kind,
+  openNarrowed,
+  showFacet,
+  showSimilar,
+} from "../../app/gallery-state";
 import type { MediaFilter } from "../../data/core";
 import { toast } from "../../ui/toast";
-import { GALLERIES, type Kind, openNarrowed, showFacet, showSimilar } from "./state";
 
 /** The newest item a filter keeps. */
 const first = (query: MediaFilter): Promise<StoreMedia | undefined> =>

@@ -1,0 +1,62 @@
+import { untrack } from "solid-js";
+
+import { chatPrefs } from "../../app/chat-prefs";
+import { presetSubtitle } from "../../app/chat-presets";
+import { byName } from "../../lib/sort";
+import { type ChatModel, useChatFamily, useChatModels } from "../../queries/assistant";
+import { offered } from "../../queries/models";
+import { GroupedPicker } from "../../ui/grouped-picker";
+import { familyOrder } from "../../ui/menu-items";
+import { Choice } from "../../ui/picker-chip";
+
+/** Chat models to pick from: a search, the current and recent models, then families A–Z, Other and
+ * Cloud, each by name with its presets among them. Picking a preset gives its ID. */
+export function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
+  const models = useChatModels(),
+    family = useChatFamily();
+  // Snapshot Recent on open so picking a model never jumps or grows the list while it closes.
+  const opened = untrack(() => [props.model, ...chatPrefs.recent]);
+  const groups = (q: string): (readonly [string, ChatModel[]])[] => {
+    // A model no administrator has reviewed lists only while it is the one chosen.
+    const all = offered(models.data ?? [], props.model);
+    const find = q.trim().toLowerCase();
+    const byId = new Map(all.map((m) => [m.id, m]));
+    const recent = new Set(find ? [] : opened);
+    // Recent repeats its models under their families, so each family stays whole; a preset lists once.
+    const recentList = [...recent]
+      .flatMap((id) => byId.get(id) ?? [])
+      .filter((m) => !m.member && !m.preset);
+    const families = new Map<string, ChatModel[]>();
+    for (const m of all.toSorted(byName))
+      if (
+        !m.member &&
+        `${m.name} ${m.preset?.name ?? ""} ${family(m)}`.toLowerCase().includes(find)
+      )
+        families.set(family(m), [...(families.get(family(m)) ?? []), m]);
+    return [
+      ["Recent", recentList] as const,
+      ...[...families].sort(([a], [b]) => familyOrder(a, b)),
+    ].filter(([, list]) => list.length);
+  };
+  return (
+    <GroupedPicker
+      label="Search Models"
+      groups={groups}
+      id={(m) => m.id}
+      loading={models.isPending}
+      loadingLabel="Loading Models"
+      empty={models.data?.length ? "No Matches" : "No Models"}
+    >
+      {(m) => (
+        <Choice
+          on={props.model === m().id}
+          description={presetSubtitle(m().name, m().preset?.name)}
+          hint={m().preset?.everyone && "Everyone"}
+          onClick={() => props.onPick(m().id)}
+        >
+          <span class="block truncate">{m().name}</span>
+        </Choice>
+      )}
+    </GroupedPicker>
+  );
+}

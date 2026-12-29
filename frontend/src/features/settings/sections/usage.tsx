@@ -1,6 +1,7 @@
 import { ChartColumn } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
+import { originName } from "../../../app/origins";
 import { persisted } from "../../../lib/persisted";
 import { byName, collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useUsage } from "../../../queries/admin";
@@ -13,7 +14,6 @@ import { Group } from "../../../ui/group";
 import { type SortChoice, SortMenu } from "../../../ui/sort-menu";
 import { StatTable } from "../../../ui/stat-table";
 import { ShowMenu, Toolbar } from "../../../ui/toolbar";
-import { originName } from "../../gallery/origins";
 import { wholeOver } from "./measures";
 
 type Sort = "failed" | "name" | "results" | "time";

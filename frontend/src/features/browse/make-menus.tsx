@@ -1,11 +1,11 @@
 // Animate's, Edit's and Recreate's choices for a browsed picture or clip: the gallery's own menus, built for
 // the item as Studio would import it, which import it only once a row is chosen.
 import type { StoreLoRA, StoreMedia } from "../../api/types.gen";
+import { playing } from "../../app/browsing";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useItemMenus } from "../gallery/action-menus";
 import { useItemJobs } from "../gallery/item-jobs";
-import { playing } from "./open";
 
 /** What Studio will hold of a browsed item once imported: its kind, prompt and size, and the model and LoRAs it runs on here. */
 type Browsed = {
