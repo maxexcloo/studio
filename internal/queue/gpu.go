@@ -43,7 +43,9 @@ func (q *Queue) sideBySide(job store.Job) bool {
 }
 
 // members are a pool's one-card and two-card members, both empty unless model is a pool with one
-// of each; q.mu is held.
+// of each that a request may name in its place: Radiance fills in a pool's request defaults only for a
+// request naming the pool, so one whose defaults differ from either member's is left to Radiance to
+// route. q.mu is held.
 func (q *Queue) members(model string) (one, two string) {
 	if q.view == nil || time.Since(q.view.at) > fleetStale {
 		return "", ""
@@ -58,7 +60,8 @@ func (q *Queue) members(model string) (one, two string) {
 			two = cmp.Or(two, id)
 		}
 	}
-	if one == "" || two == "" {
+	pool := q.view.cards[model]
+	if one == "" || two == "" || !pool.SharesDefaults(q.view.cards[one]) || !pool.SharesDefaults(q.view.cards[two]) {
 		return "", ""
 	}
 	return one, two
@@ -494,7 +497,8 @@ func (q *Queue) Preload(ctx context.Context, model string) {
 	}
 	target := model
 	if card := q.view.cards[model]; card.Virtual && len(card.Pool) > 0 {
-		// The member its next job will name, so that job finds it loaded.
+		// The member its next job will name, or else the one Radiance would route it to, so that job
+		// finds it loaded.
 		next := store.Job{Kind: "image", Model: model}
 		if card.Capabilities.Video {
 			next.Kind = "video"
@@ -503,7 +507,7 @@ func (q *Queue) Preload(ctx context.Context, model string) {
 			next.Origin = store.UpgradeOrigin.Kind
 		}
 		member, _ := q.member(next, 1, typicalImage)
-		target = cmp.Or(member, q.fitting(model), card.Pool[0])
+		target = cmp.Or(member, card.RoutesTo, q.fitting(model), card.Pool[0])
 	}
 	if time.Since(q.preloaded[target]) < preloadCooldown {
 		q.mu.Unlock()

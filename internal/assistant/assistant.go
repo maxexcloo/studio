@@ -139,7 +139,7 @@ const (
 var assistantInstructions = map[string]string{
 	"rewrite": prompts.Lines("Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for, translating any other language into English.",
 		prompts.Craft, prompts.JSON(`{"text": "<the rewritten prompt>"}`)),
-	"adapt": prompts.Lines("Adapt a finished visual generation prompt (the user message) to the form the model it runs on responds to best, as the prompting guide below says. Keep exactly the same scene: every subject and how many there are, each one's appearance, clothing and action, the place, props, light, mood, style, camera, framing and quoted text stay as specific as they are, translated into English where they aren't quoted. Add nothing, drop nothing and change no fact, even where the guide suggests more to describe. Change only the form: syntax, structure, order, length, formatting and emphasis, leaving behind any labels, tags or weights meant for another model. Where the guide wants a shorter prompt, tighten the wording and never the content. A prompt that already has the guide's form comes back as it is.",
+	"adapt": prompts.Lines("Adapt a finished visual generation prompt (the user message) to the form the model it runs on responds to best, as the prompting guide below says. Keep exactly the same scene: every subject and how many there are, each one's age, appearance, clothing and action, the place, props, light, mood, style, camera, framing and quoted text stay as specific as they are, translated into English where they aren't quoted. Add nothing, drop nothing and change no fact, even where the guide suggests more to describe. Never invent an age, outfit, prop, location, room or background the prompt doesn't state; leave a setting it doesn't name unnamed. Change only the form: syntax, structure, order, length, formatting and emphasis, leaving behind any labels, tags or weights meant for another model. Where the guide wants a shorter prompt, tighten the wording and never the content. A prompt that already has the guide's form comes back as it is.",
 		prompts.JSON(`{"text": "<the adapted prompt>"}`)),
 	"negative": prompts.Lines("Write a negative prompt for the supplied visual generation prompt: "+prompts.NegativeTraits+". Never list anything the prompt asks for.",
 		prompts.JSON(`{"text": "<the negative prompt>"}`)),
@@ -401,12 +401,17 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 					return Draft{Text: input.Prompt}, nil
 				}
 			}
-			if adapting {
-				loras, err := s.loraGuides(ctx, a, input.LoRAs)
+			if guides {
+				loras, texts, err := s.loraGuides(ctx, a, input.LoRAs)
 				if err != nil {
 					return Draft{}, err
 				}
-				extra += loras
+				if len(loras) > 0 {
+					extra += "\nPrompting guides of the LoRAs it runs with; follow them in form only, adding no subject they name:"
+				}
+				for i, name := range loras {
+					extra += "\n- " + MenuText(name, 80) + ": " + texts[i]
+				}
 			}
 		}
 	case "fix":

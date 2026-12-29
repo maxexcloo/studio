@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -658,6 +659,23 @@ func (m Model) DefaultLoRAs() []DefaultLoRA {
 	var loras []DefaultLoRA
 	_ = json.Unmarshal(m.RequestDefaults["loras"], &loras)
 	return loras
+}
+
+// SharesDefaults reports whether Radiance fills the same fields into a request naming m as into one
+// naming other, as their cards state them.
+func (m Model) SharesDefaults(other Model) bool {
+	return reflect.DeepEqual(m.filled(), other.filled())
+}
+
+// filled is the card's request defaults as values, so how their JSON is written doesn't count.
+func (m Model) filled() map[string]any {
+	out := make(map[string]any, len(m.RequestDefaults))
+	for field, raw := range m.RequestDefaults {
+		var value any
+		_ = json.Unmarshal(raw, &value)
+		out[field] = value
+	}
+	return out
 }
 
 // LoRAFits reports whether adapters apply to a model together, each exactly within its adapter

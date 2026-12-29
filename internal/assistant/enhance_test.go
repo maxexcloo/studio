@@ -3,6 +3,8 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -72,5 +74,80 @@ func TestOnlyACloudWriterRewritesSideBySide(t *testing.T) {
 	a.Access.Features["cloudModels"] = false
 	if got := s.rewriters(t.Context(), a); got != 1 {
 		t.Errorf("a Radiance writer rewrites %d at once, want 1", got)
+	}
+}
+
+// A comparison's sides share one rewrite whatever their LoRAs and strengths, unless the Library says
+// how to prompt one of them, which its writer is told.
+func TestAComparisonsLoRAsShareARewriteUnlessTheyGuideIt(t *testing.T) {
+	t.Parallel()
+	s, a := partsService(t)
+	s.Assistant.Model = "cloud/talker"
+	if err := library.Import(t.Context(), s.Store, []library.Entry{
+		{Kind: "guides", ID: "sdxl", Name: "Tags", Data: []byte(`{"instruction":"Write tags."}`)},
+		{Kind: "loras", ID: "grain", Name: "Grain", Data: []byte(`{}`)},
+		{Kind: "loras", ID: "ink", Name: "Ink", Data: []byte(`{"guidance":"Name the paper."}`)},
+		{Kind: "loras", ID: "ink-2", Name: "Ink 2", Data: []byte(`{"guidance":"Name the paper."}`)},
+		{Kind: "loras", ID: "wash", Name: "Wash", Data: []byte(`{"triggers":["w4sh"]}`)},
+		{Kind: "loras", ID: "clay", Name: "Clay", Data: []byte(`{}`)},
+		{Kind: "guides", ID: "clay", Name: "Clay", Data: []byte(`{"instruction":"Name the glaze."}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var systems []string
+	s.Cloud.Converse = func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		systems = append(systems, messages[0].Content)
+		return radiance.ChatMessage{Role: "assistant", Content: fmt.Sprintf(`{"text":"gum tree %d"}`, len(systems))}, nil
+	}
+	group := int64(0)
+	for _, style := range []string{tidyStyle, store.EnhanceGuides} {
+		for name, c := range map[string]struct {
+			sides []string
+			want  int
+			told  string
+		}{
+			"no guidance":      {sides: []string{`[]`, `["grain:0.5"]`, `["grain:1"]`, `["unknown:1"]`, `["wash:1"]`}, want: 1},
+			"one's guidance":   {sides: []string{`["grain:1"]`, `["ink:0.5"]`, `["ink:1","grain:1"]`}, want: 2, told: "Name the paper."},
+			"alike guidance":   {sides: []string{`["ink:1"]`, `["ink-2:1"]`}, want: 1, told: "Name the paper."},
+			"a guide":          {sides: []string{`["grain:1"]`, `["clay:1"]`}, want: 2, told: "Name the glaze."},
+			"unlike guidances": {sides: []string{`["ink:1"]`, `["clay:1"]`}, want: 2, told: "Name the paper."},
+		} {
+			group++
+			systems = nil
+			sent := map[string]bool{}
+			for i, loras := range c.sides {
+				job := store.Job{ID: group*10 + int64(i), GroupID: group, Origin: "compare", Kind: "image", Model: radiancefake.ImageModel, Enhance: style}
+				params := map[string]json.RawMessage{"prompt": json.RawMessage(`"a gum tree at dusk"`), "loras": json.RawMessage(loras)}
+				if _, err := s.Enhance(t.Context(), a, &job, params); err != nil {
+					t.Fatalf("%s, %s: %v", style, name, err)
+				}
+				sent[string(params["prompt"])] = true
+			}
+			if len(systems) != c.want || len(sent) != c.want {
+				t.Errorf("%s, %s: %d rewrites sent %d prompts, want %d", style, name, len(systems), len(sent), c.want)
+			}
+			all := strings.Join(systems, "\n")
+			if !strings.Contains(all, c.told) {
+				t.Errorf("%s, %s: the writer wasn't told %q", style, name, c.told)
+			}
+			for _, unguided := range []string{"grain", "unknown", "wash", "w4sh"} {
+				if strings.Contains(all, unguided) {
+					t.Errorf("%s, %s: the shared rewrite names %s", style, name, unguided)
+				}
+			}
+		}
+	}
+}
+
+// Adapting a prompt changes its form, never where it is set or who is in it.
+func TestAdaptingInventsNoSetting(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{"each one's age, appearance, clothing", "Never invent an age, outfit, prop, location, room or background the prompt doesn't state"} {
+		if !strings.Contains(assistantInstructions["adapt"], want) {
+			t.Errorf("the adapt instruction doesn't say %q", want)
+		}
 	}
 }
