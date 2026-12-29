@@ -172,6 +172,7 @@ export function SideBar(props: {
             label={m().verdict === "star" ? "Undo Like" : "Like"}
             on={m().verdict === "star"}
             mark
+            disabled={rating.held(m())}
             onClick={() => rating.star(m())}
           >
             <Icon of={LIKE} class={{ "pop fill-star text-star": m().verdict === "star" }} />
@@ -180,6 +181,7 @@ export function SideBar(props: {
             label={m().verdict === "hide" ? "Undo Dislike" : "Dislike"}
             on={m().verdict === "hide"}
             mark
+            disabled={rating.held(m())}
             onClick={() => rating.hide(m())}
           >
             <Icon of={DISLIKE} class={{ "pop fill-danger text-danger": m().verdict === "hide" }} />

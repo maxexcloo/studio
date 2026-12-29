@@ -6,6 +6,8 @@ export type Drag = { axis: Axis; x: number; y: number; vx: number; vy: number };
 export const HOLD_MS = 400;
 /** Movement before a drag picks its axis; anything less stays a tap. */
 const SLOP = 8;
+/** The same for a press on a bar's button, which a thumb drifts on: about as far as a phone still sends its click. */
+export const PRESS_SLOP = 16;
 /** Release speed in px/ms that counts as a flick. */
 const FLICK = 0.35;
 /** How many times further a drag held to one axis goes along it than across, so a slanted scroll isn't one. */
@@ -31,6 +33,8 @@ export function drag(
   h: {
     /** Whether a press may start a drag. */
     start?: (e: PointerEvent) => boolean;
+    /** How far a press on `target` moves before it picks its axis, in place of the usual few pixels. */
+    slop?: (target: Element) => number | undefined;
     /** Only take drags along this axis; motion on the other axis aborts without capturing the pointer. */
     axis?: Axis;
     /** Whether a drag that has picked its axis may go on, asked once; otherwise the press is left alone. */
@@ -46,6 +50,7 @@ export function drag(
     id = -1,
     x0 = 0,
     y0 = 0,
+    slop = SLOP,
     frame = 0,
     samples: { t: number; x: number; y: number }[] = [],
     press: AbortController | undefined;
@@ -67,6 +72,7 @@ export function drag(
     id = e.pointerId;
     x0 = e.clientX;
     y0 = e.clientY;
+    slop = h.slop?.(e.target as Element) ?? SLOP;
     Object.assign(d, { x: 0, y: 0, vx: 0, vy: 0 });
     samples = [{ t: e.timeStamp, x: 0, y: 0 }];
     // The window hears the press until capture takes it, as a mouse can leave `el` before then.
@@ -85,7 +91,7 @@ export function drag(
     while (samples.length > 2 && e.timeStamp - samples[0].t > RECENT) samples.shift();
     if (state === "pending") {
       if (taken === id) return void stop();
-      if (Math.hypot(d.x, d.y) < SLOP) return;
+      if (Math.hypot(d.x, d.y) < slop) return;
       const along = Math.abs(d.x),
         across = Math.abs(d.y);
       d.axis = along > across ? "x" : "y";
@@ -148,6 +154,9 @@ export function speedometer() {
 const PAN_SLOP = 8;
 /** How many times further than down a touch goes sideways to be a swipe, so a slanted scroll isn't one. */
 const PAN_LEAD = 1.05;
+/** A bar's buttons, where a thumb's drift is a tap rather than a swipe. */
+const BAR_BUTTON =
+  "button[data-page-swipe], :is(.page-bar, [data-page-swipe], [role=toolbar]) button";
 
 type PanHandlers = {
   /** A finger is down: `false` leaves it alone, "caught" takes it at once, as when it stops a page mid-slide. */
@@ -179,6 +188,7 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     x0 = 0,
     y0 = 0,
     x = 0,
+    slop = PAN_SLOP,
     frame = 0,
     startTarget: Element | null = null;
   const speed = speedometer();
@@ -240,7 +250,7 @@ export function pan(el: HTMLElement, h: PanHandlers) {
       if (!e.cancelable) return drop();
       const dx = Math.abs(x - x0),
         dy = Math.abs(t.clientY - y0);
-      if (Math.hypot(dx, dy) < PAN_SLOP) return;
+      if (Math.hypot(dx, dy) < slop) return;
       if (dx < dy * PAN_LEAD || !startTarget || !h.take(x - x0, startTarget)) return drop();
       taken = true;
       // Moves from here, so the page doesn't jump by the slop and velocity reflects the real drag.
@@ -277,6 +287,7 @@ export function pan(el: HTMLElement, h: PanHandlers) {
       x = x0 = t.clientX;
       y0 = t.clientY;
       startTarget = e.target as Element | null;
+      slop = startTarget?.closest(BAR_BUTTON) ? PRESS_SLOP : PAN_SLOP;
       speed.reset();
       speed.add(e.timeStamp, x);
       if (start === "caught") taken = true;
