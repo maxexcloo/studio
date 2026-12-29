@@ -3,7 +3,6 @@ package dream
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"embed"
 	"errors"
 	"io/fs"
@@ -13,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -74,8 +74,6 @@ type service struct {
 	unwritten sync.Map
 	// library reads Library's model records; nil reads the store's.
 	library func(context.Context) ([]store.DreamModel, error)
-	// picks reads the winners picked in Compare, which Dream learns from; nil while Compare is off.
-	picks picker
 	// phases are the accounts' runs of cards Dream writes before making them (writesRun).
 	phasesMu sync.Mutex
 	phases   map[int64]writePhase
@@ -114,11 +112,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	proposals, quality := newScheduler(), newScheduler()
 	s := &service{Services: deps, settings: cfg, hours: radiance.Window{From: from, To: to, Location: deps.Switches.Location}, scheduler: newScheduler(), proposals: &proposals, quality: &quality}
-	if deps.Enabled("compare") {
-		s.picks = func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.Pick, error) {
-			return deps.Compare.Picks(ctx, tx, account, limit)
-		}
-	}
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker, s.shutdown}
 	if deps.Switches.DreamProposals {
@@ -127,13 +120,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if deps.Switches.DreamReviews {
 		tasks = append(tasks, func(ctx context.Context) { s.quality.run(ctx, s.qualityStartup, s.qualityStep) })
 	}
-	offers := &plugin.Dream{Brief: s.brief, Origin: s.origin, Discarded: s.discarded}
-	if deps.Switches.DreamReviews {
-		offers.Unreviewed = s.unreviewed
-	}
 	return plugin.Contribution{
-		Dream: offers,
-		Tools: s.tools(),
+		Offers: domains.Offers{Dream: offered{s}},
+		Tools:  s.tools(),
 		Init: func(context.Context) error {
 			deps.Queue.SetQuiet(cfg.idle())
 			deps.Queue.SetUpgradeHold(s.holdsUpgrades)

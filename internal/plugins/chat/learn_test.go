@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -39,7 +40,7 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	if err := s.Store.MigratePlugin(ctx, "taste", tastes.Migrations); err != nil {
 		t.Fatal(err)
 	}
-	s.Enabled, s.Taste = func(id string) bool { return id == "taste" }, tastes.Taste
+	s.Enabled, s.Core = func(id string) bool { return id == "taste" }, domains.New(tastes.Offers)
 	changes := make(chan string, 8)
 	publish := s.Publish
 	s.Publish = func(account int64, kind string, value any) error {
@@ -95,7 +96,7 @@ func TestChatTasteCarriesNotesWhereOn(t *testing.T) {
 	if err := s.Store.MigratePlugin(ctx, "taste", tastes.Migrations); err != nil {
 		t.Fatal(err)
 	}
-	s.Enabled, s.Taste = func(id string) bool { return id == "taste" }, tastes.Taste
+	s.Enabled, s.Core = func(id string) bool { return id == "taste" }, domains.New(tastes.Offers)
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec("INSERT INTO taste_notes(account_id,text,created_at) VALUES (?,'Prefers denim in a quiet laundromat',0)", a.ID)
 		return err

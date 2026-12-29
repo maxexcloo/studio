@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -79,7 +81,7 @@ func TestChatDrawsLikedWordsForEachReply(t *testing.T) {
 	steering.Always.Refs = []taste.Ref{{Kind: "words", ID: "linen", Always: true}}
 	steering.Never.Refs = []taste.Ref{{Kind: "words", ID: "hats", Never: true}}
 	s.Enabled = func(id string) bool { return id == "taste" }
-	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) { return steering, nil }}
+	s.Core = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: steering}})
 	say(t, s, a, turns, "Hello")
 	first := <-asked
 	say(t, s, a, turns, "And now?")

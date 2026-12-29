@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -165,8 +166,8 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	files, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations{files}, Tools: s.tools(),
-		Chats: &plugin.Chats{Conversations: conversations, RecentConversations: recentConversations, Thread: thread, Said: said, Origin: s.chatOrigin},
-		Tasks: tasks,
+		Offers: domains.Offers{Chats: offered{s}},
+		Tasks:  tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/conversations", Handler: handle(200, s.listConversations)},
 			{Method: "POST", Path: "/conversations", Handler: handle(201, s.createConversation)},

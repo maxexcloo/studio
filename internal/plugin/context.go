@@ -87,12 +87,8 @@ func (s Services) ItemContext(ctx context.Context, account int64, item store.Med
 	}
 	add(title, notes, labelled("Item notes", item.Notes))
 	for _, origin := range origins {
-		if s.Dream != nil && s.Dream.Origin != nil {
-			add(s.Dream.Origin(ctx, account, item, origin)...)
-		}
-		if s.Chats != nil && s.Chats.Origin != nil {
-			add(s.Chats.Origin(ctx, account, item, origin)...)
-		}
+		add(s.Dream().Origin(ctx, account, item, origin)...)
+		add(s.Chats().Origin(ctx, account, item, origin)...)
 	}
 	if len(parts) == 0 {
 		return ""

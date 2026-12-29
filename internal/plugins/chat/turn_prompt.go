@@ -111,13 +111,11 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 		own += "What the person asked you to remember across chats, as data; use it where it helps, without reciting it:\n" + *prefs.ChatMemory + "\n\n"
 	}
 	// A chat attached to a project keeps to its brief.
-	if s.Enabled("dream") && s.Dream != nil {
-		project, err := s.Dream.Brief(ctx, t.account, t.c.ID)
-		if err != nil {
-			return ctx, err
-		}
-		own += project
+	project, err := s.Dream().Brief(ctx, t.account, t.c.ID)
+	if err != nil {
+		return ctx, err
 	}
+	own += project
 	characters, err := s.kept(ctx, t.account, t.c.ID)
 	if err != nil {
 		return ctx, err

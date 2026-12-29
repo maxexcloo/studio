@@ -37,7 +37,7 @@ func Typed(ctx context.Context) bool {
 // wanted refuses prompts naming what the account's Taste never includes, and whole prompts (not a
 // part added or swapped in) lacking what it always includes, so a chat rewrites them.
 func (s Service) wanted(ctx context.Context, a store.Account, whole bool, prompts ...string) error {
-	if s.Taste == nil || s.Taste.Broken == nil || Typed(ctx) {
+	if Typed(ctx) {
 		return nil
 	}
 	// One refusal names every word broken in every prompt, with prompt numbers for batches so one
@@ -45,7 +45,7 @@ func (s Service) wanted(ctx context.Context, a store.Account, whole bool, prompt
 	var nevers, missings []string
 	var neverAt, missingAt []string
 	for i, prompt := range prompts {
-		never, missing, err := s.Taste.Broken(ctx, a.ID, prompt)
+		never, missing, err := s.Taste().Broken(ctx, a.ID, prompt)
 		if err != nil {
 			return err
 		}
@@ -86,7 +86,7 @@ func (s Service) wanted(ctx context.Context, a store.Account, whole bool, prompt
 }
 
 func (s Service) wantedReuse(ctx context.Context, a store.Account, ids []int64, kind, model string, overrides store.Settings) error {
-	if s.Taste == nil || s.Taste.Steering == nil {
+	if !s.On("taste") {
 		return nil
 	}
 	if len(ids) == 0 {
@@ -133,15 +133,12 @@ func (s Service) wantedReuse(ctx context.Context, a store.Account, ids []int64, 
 
 // never is what the account's Taste marks never, with the facts that say what it covers.
 func (s Service) never(ctx context.Context, a store.Account) (never taste.Side, facts taste.Facts, err error) {
-	if s.Taste == nil || s.Taste.Steering == nil {
-		return never, facts, nil
-	}
-	steering, err := s.Taste.Steering(ctx, a.ID, "")
+	steering, err := s.Taste().Steering(ctx, a.ID, "")
 	if err != nil {
 		return never, facts, err
 	}
-	if len(steering.Never.Refs) > 0 && s.Taste.Facts != nil {
-		facts, err = s.Taste.Facts(ctx)
+	if len(steering.Never.Refs) > 0 {
+		facts, err = s.Taste().Facts(ctx)
 	}
 	return steering.Never, facts, err
 }

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -557,13 +558,13 @@ func (s *service) writeDrafts(ctx context.Context, a store.Account) ([]proposal,
 			if err != nil {
 				return err
 			}
-			chats, err := s.Chats.Conversations(ctx, tx, a.ID, candidates)
+			chats, err := s.Chats().Conversations(ctx, tx, a.ID, candidates)
 			if err != nil {
 				return err
 			}
 			// A deleted chat's results keep its ID; the first candidate still a chat is the latest.
 			for _, id := range candidates {
-				if i := slices.IndexFunc(chats, func(c plugin.Conversation) bool { return c.ID == id }); i >= 0 {
+				if i := slices.IndexFunc(chats, func(c domains.Conversation) bool { return c.ID == id }); i >= 0 {
 					chat.id, chat.title, chat.instructions = id, chats[i].Title, chats[i].Instructions
 					break
 				}
@@ -771,7 +772,7 @@ func askDraft[T any](ctx context.Context, s *service, a store.Account, instructi
 	if s.Assistant == nil || s.Radiance == nil {
 		return *new(T), radiance.ErrNoModel
 	}
-	steering, err := s.Taste.Steering(ctx, a.ID, "dream")
+	steering, err := s.Taste().Steering(ctx, a.ID, "dream")
 	if err != nil {
 		return *new(T), err
 	}

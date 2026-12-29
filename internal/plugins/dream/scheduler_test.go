@@ -56,7 +56,7 @@ func TestFailedCardDoesNotHaltAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
+	s := service{Store: db, Core: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
 		ImageLimit: 10, UnseenLimit: 1000, library: dreaming("fixture"), scheduler: newScheduler()}
 	if err := s.step(ctx, a.ID); err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestCardWithAnyResultIsReadyButAComparisonNeedsBothSides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }}
+	s := service{Store: db, Core: tasted(db, nil), Publish: func(int64, string, any) error { return nil }}
 	if err := s.reconcile(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
+	s := service{Store: db, Core: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
 		ImageLimit: 10, UnseenLimit: 1000, library: dreaming("fixture"), scheduler: newScheduler()}
 	settled := make(chan error, 1)
 	finished := make(chan struct{})
@@ -230,7 +230,7 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 	}
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s := service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+	s := service{Store: db, Core: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
 		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10, library: dreaming("missing"), scheduler: newScheduler()}
 	status := func() string {
 		var status string
@@ -298,7 +298,7 @@ func TestDreamLoadsNothingWhilePeoplesWorkRuns(t *testing.T) {
 	}
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s := service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+	s := service{Store: db, Core: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
 		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10,
 		library: dreaming(radiancefake.ColdModel), scheduler: newScheduler()}
 	if err := s.step(ctx, a.ID); err != nil {
@@ -335,7 +335,7 @@ func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
 	}
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s := service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+	s := service{Store: db, Core: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
 		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10,
 		library: dreaming(radiancefake.ColdModel), scheduler: newScheduler()}
 	if err := s.step(ctx, a.ID); err != nil {
@@ -437,7 +437,7 @@ func TestModelsRestAfterThreeFailuresInARow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := service{Store: db, Taste: tasted(db, nil)}
+	s := service{Store: db, Core: tasted(db, nil)}
 	resting, err := s.resting(ctx, a.ID, "image", now)
 	if err != nil {
 		t.Fatal(err)
@@ -485,7 +485,7 @@ func TestSeveralCardsGenerateAtOnceBesideOwnWork(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	client := radiance.New(upstream.URL, "fixture")
-	s := service{Store: db, Taste: tasted(db, client), Radiance: client, Publish: func(int64, string, any) error { return nil },
+	s := service{Store: db, Core: tasted(db, client), Radiance: client, Publish: func(int64, string, any) error { return nil },
 		Queue: queue.New(ctx, db, nil, events.New(), queue.RadianceProviders(client, 20*time.Millisecond)), Enabled: func(string) bool { return false }, ImageLimit: 10,
 		library: dreaming(radiancefake.ImageModel), scheduler: newScheduler()}
 	generating := func() int {
@@ -555,7 +555,7 @@ func TestPendingLoveCardsLeaveRoomForTheMix(t *testing.T) {
 	}
 	revisit, plain := add("image", "revisit", "pending"), add("video", "taste", "pending")
 	animate := add("video", "animate", "pending")
-	s := service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }}
+	s := service{Store: db, Core: tasted(db, nil), Enabled: func(string) bool { return false }}
 	read := func() snapshot {
 		t.Helper()
 		v, err := s.read(ctx, a)
@@ -614,7 +614,7 @@ func TestDreamShowsWhenItResumes(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler()}
+	s := service{Store: db, Core: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler()}
 	resumes := func() (at int64) {
 		t.Helper()
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
@@ -743,7 +743,7 @@ func TestLovedTakesSayWhenTheyAreNotWritten(t *testing.T) {
 			}))
 			t.Cleanup(upstream.Close)
 			client := radiance.New(upstream.URL, "fixture")
-			s := service{Store: db, Taste: tasted(db, client), Radiance: client, Assistant: test.assistant, Publish: func(int64, string, any) error { return nil },
+			s := service{Store: db, Core: tasted(db, client), Radiance: client, Assistant: test.assistant, Publish: func(int64, string, any) error { return nil },
 				Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10, UnseenLimit: 1000,
 				library: dreaming(radiancefake.ImageModel), scheduler: newScheduler()}
 			// The first step without a model lets others go ahead; with none to make, the second waits.
@@ -791,7 +791,7 @@ func TestStepWhileDreamIsPausedForEveryone(t *testing.T) {
 	if err := db.SetDreamHold(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	s := service{Store: db, Context: ctx, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
+	s := service{Store: db, Context: ctx, Core: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
 		ImageLimit: 10, UnseenLimit: 1000, library: dreaming("fixture"), scheduler: newScheduler()}
 	if err := s.step(ctx, a.ID); err != nil {
 		t.Fatal(err)

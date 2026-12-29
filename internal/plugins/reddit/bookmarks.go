@@ -223,7 +223,7 @@ func (s *service) unsave(ctx context.Context, a store.Account, in place) (plugin
 
 func (s *service) bookmarked(account int64, action string, at place) {
 	bookmarksChanged.Publish(s.Publish, account, bookmarkChange{Action: action, Kind: at.Kind, ID: at.ID, List: at.List})
-	if at.Kind == "post" && s.Enabled("taste") && s.Taste.Judged != nil {
+	if at.Kind == "post" && s.On("taste") {
 		plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: "asks"})
 	}
 }

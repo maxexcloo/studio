@@ -37,7 +37,7 @@ func (s services) adminTools() map[string]plugin.Tool {
 	hasBenchmarks := s.admin().Benchmarks != nil
 	hasUpdater := s.admin().CheckUpdate != nil
 	connectionsDesc := "connections checks Radiance and connections"
-	if s.enabled("cloud") {
+	if s.On("cloud") {
 		connectionsDesc = "connections checks Radiance, cloud and connections"
 	}
 	actionDesc := "status (default): service health, fleet state, Upkeep (what waits, last and next runs), unfinished/failed/paused work; usage/performance: per-model stats (performance: retryRate is the share of a text job's calls that took a second try, reasons why its model was chosen); " + connectionsDesc + "; pause_service/resume_service/stop_service: control a Radiance service; resume_model: unpause a model; describe_gallery: run Upkeep's waiting work now, before Dream's; restart: restart Studio"
@@ -299,8 +299,8 @@ func (s services) shownSettings(listed []plugin.AppSetting, keys []string) []plu
 		case keys != nil && !slices.Contains(keys, row.Key):
 		case len(parts) == 3 && parts[0] == "plugins" && parts[2] == "enabled":
 			out = append(out, row)
-		case len(parts) > 1 && parts[0] == "plugins" && !s.enabled(parts[1]) && !row.Required:
-		case row.Needs != "" && !s.enabled(row.Needs):
+		case len(parts) > 1 && parts[0] == "plugins" && !s.On(parts[1]) && !row.Required:
+		case row.Needs != "" && !s.On(row.Needs):
 		default:
 			out = append(out, row)
 		}

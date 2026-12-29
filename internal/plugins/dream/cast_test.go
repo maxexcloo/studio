@@ -42,7 +42,7 @@ func TestProjectKeepsItsCastThroughEditsAndDeletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, Taste: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Core: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
 	mara := castCharacter(t, db, a.ID, store.Character{Name: "Mara", Appearance: "a tall sailor with a grey braid"})
 	theirs := castCharacter(t, db, other.ID, store.Character{Name: "Tom", Appearance: "a baker with round glasses"})
 	in := projectInput{Name: "Reef", Enabled: true, Brief: brief{Description: "a moonlit reef"}, Cast: cast{Characters: []int64{mara.ID}}}
@@ -139,7 +139,7 @@ func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, Taste: tasted(db, nil)}
+	s := &service{Store: db, Core: tasted(db, nil)}
 	face, sheet, second := castPicture(t, db, a.ID), castPicture(t, db, a.ID), castPicture(t, db, a.ID)
 	mara := castCharacter(t, db, a.ID, store.Character{Name: "Mara", Appearance: "a sailor", Face: face, Turnaround: sheet})
 	ines := castCharacter(t, db, a.ID, store.Character{Name: "Ines", Appearance: "a potter", Face: second})

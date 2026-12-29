@@ -148,7 +148,7 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 		io.WriteString(w, "data: "+string(chunk)+"\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(upstream.Close)
-	return &service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "")), Radiance: radiance.New(upstream.URL, ""), Assistant: &radiance.Assistant{}}, a, &sent
+	return &service{Store: db, Core: tasted(db, radiance.New(upstream.URL, "")), Radiance: radiance.New(upstream.URL, ""), Assistant: &radiance.Assistant{}}, a, &sent
 }
 
 // The prompt is written from the named idea least like recent work and what they passed on, none that
@@ -492,7 +492,7 @@ func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
 				return err
 			}
 		}
-		return builder{s: &service{Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, steering: taste.Steering{On: true}}.history(&w)
+		return builder{s: &service{Core: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, steering: taste.Steering{On: true}}.history(&w)
 	})
 	if err != nil {
 		t.Fatal(err)

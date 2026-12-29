@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/assistant"
-	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -731,8 +731,8 @@ func (s *service) resume(ctx context.Context) {
 	}
 }
 
-// conversations reads the account's chats ids name for plugin.Chats, most recently updated first.
-func conversations(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]plugin.Conversation, error) {
+// conversations reads the account's chats ids name for domains.Chats, most recently updated first.
+func conversations(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]domains.Conversation, error) {
 	list, err := json.Marshal(ids)
 	if err != nil {
 		return nil, err
@@ -745,9 +745,9 @@ func conversations(ctx context.Context, tx *sql.Tx, account int64, ids []string)
 	return store.Collect(rows, scanNamed)
 }
 
-// recentConversations reads the account's latest chats for plugin.Chats, leaving out any without a
+// recentConversations reads the account's latest chats for domains.Chats, leaving out any without a
 // message the person sent.
-func recentConversations(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]plugin.Conversation, error) {
+func recentConversations(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]domains.Conversation, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id,title,instructions FROM chat_conversations c WHERE account_id=? AND updated_at>=? AND head<>0
 		AND EXISTS(SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id AND m.role='user' AND m.queue='' AND trim(m.content)<>'')
 		ORDER BY updated_at DESC,id LIMIT ?`, account, since, limit)
@@ -757,6 +757,6 @@ func recentConversations(ctx context.Context, tx *sql.Tx, account, since int64, 
 	return store.Collect(rows, scanNamed)
 }
 
-func scanNamed(rows *sql.Rows) (c plugin.Conversation, err error) {
+func scanNamed(rows *sql.Rows) (c domains.Conversation, err error) {
 	return c, rows.Scan(&c.ID, &c.Title, &c.Instructions)
 }

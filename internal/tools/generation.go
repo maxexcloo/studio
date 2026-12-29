@@ -77,7 +77,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
 	modelsDesc := "List available Radiance models"
 	source := ""
-	if s.enabled("cloud") {
+	if s.On("cloud") {
 		modelsDesc, source = "List available Radiance and cloud models", "source (local or cloud), "
 	}
 	modelsDesc += " with capabilities, " + source + "family (models of one share LoRAs and a prompting guide), tier (fast or quality), account defaults, and used and lastUsedAt: how many of the account's gallery items each made and when it last did, so finding unused models needs no search. Models the user's taste never uses are left out, as generate refuses them. generate adapts prompts to each model's prompting guide by itself, so ask for guides only to read them."

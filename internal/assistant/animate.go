@@ -242,21 +242,21 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 
 // steerMotion gives a brief the person's taste, where Never doesn't cover the words in own.
 func (s *Service) steerMotion(ctx context.Context, a store.Account, brief *motion.Brief, own ...string) error {
-	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
+	if !s.On("taste") {
 		return nil
 	}
-	steering, err := s.Taste.Steering(ctx, a.ID, "writing")
+	steering, err := s.Taste().Steering(ctx, a.ID, "writing")
 	if err != nil {
 		return err
 	}
 	steering = steering.Allowing(own...)
 	brief.Taste = steering.Sampled(Seeded(), SampledTaste).Lines()
 	brief.Never, brief.Avoided = steering.Phrases(), append(steering.Avoided(), steering.Dislikes.Text)
-	if !steering.On || s.Taste.Notes == nil {
+	if !steering.On {
 		return nil
 	}
 	return s.Store.Read(ctx, func(tx *sql.Tx) error {
-		notes, err := s.Taste.Notes(ctx, tx, a.ID, 5)
+		notes, err := s.Taste().Notes(ctx, tx, a.ID, 5)
 		for _, n := range notes {
 			brief.Taste = append(brief.Taste, "Their note: "+n.Text)
 		}
@@ -384,10 +384,10 @@ func (s *Service) writeMotion(ctx context.Context, a store.Account, b animateBri
 
 // wantedMotion refuses a motion prompt an assistant wrote that names what Taste never includes.
 func (s *Service) wantedMotion(ctx context.Context, a store.Account, prompt string) error {
-	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Broken == nil || prompt == "" || tools.Typed(ctx) {
+	if !s.On("taste") || prompt == "" || tools.Typed(ctx) {
 		return nil
 	}
-	never, _, err := s.Taste.Broken(ctx, a.ID, h3.Descriptive(prompt))
+	never, _, err := s.Taste().Broken(ctx, a.ID, h3.Descriptive(prompt))
 	if err != nil {
 		return err
 	}

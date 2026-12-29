@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/motion"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -22,19 +22,19 @@ For each shot write:
 - "characters": the names of the people listed below that it shows, or [].
 Also give the whole a "title" of at most six words in Title Case.`
 
-// Shots writes a storyboard's shots for plugin.Writer, as the account's text model.
-func (s *Service) Shots(ctx context.Context, a store.Account, brief plugin.ShotBrief) (plugin.ShotList, error) {
+// Shots writes a storyboard's shots for domains.Writer, as the account's text model.
+func (s *Service) Shots(ctx context.Context, a store.Account, brief domains.ShotBrief) (domains.ShotList, error) {
 	list, err := s.writeShots(ctx, a, brief)
 	return list, Answer(err)
 }
 
-func (s *Service) writeShots(ctx context.Context, a store.Account, brief plugin.ShotBrief) (plugin.ShotList, error) {
+func (s *Service) writeShots(ctx context.Context, a store.Account, brief domains.ShotBrief) (domains.ShotList, error) {
 	if !a.Access.Features["promptAssistant"] {
-		return plugin.ShotList{}, store.FeatureError("promptAssistant")
+		return domains.ShotList{}, store.FeatureError("promptAssistant")
 	}
 	model, err := s.Writer(ctx, a, "")
 	if err != nil {
-		return plugin.ShotList{}, err
+		return domains.ShotList{}, err
 	}
 	people := ""
 	if len(brief.Characters) > 0 {
@@ -43,27 +43,27 @@ func (s *Service) writeShots(ctx context.Context, a store.Account, brief plugin.
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	steering, unwanted, err := s.Writing(ctx, a.ID, "writing", brief.Brief, Described(brief.Characters))
 	if err != nil {
-		return plugin.ShotList{}, err
+		return domains.ShotList{}, err
 	}
 	telling, err := s.IdeasBrief(ctx, a, "writing", "video", brief.Brief, Described(brief.Characters))
 	if err != nil {
-		return plugin.ShotList{}, err
+		return domains.ShotList{}, err
 	}
 	telling.Request, telling.Context, telling.Whole = brief.Brief, people, true
 	telling.Goal = fmt.Sprintf("Each idea is one way to tell the whole story in a video of %d shot(s): what happens from start to finish, where it turns and how it is seen. It keeps every event, person and place the request gives and adds only what the request leaves open.", brief.Count)
 	plan, err := s.IdeasBy(ctx, a, model).Choose(ctx, telling, 1)
 	if err != nil {
-		return plugin.ShotList{}, err
+		return domains.ShotList{}, err
 	}
 	models, err := s.shotModels(ctx, a, brief)
 	if err != nil {
-		return plugin.ShotList{}, err
+		return domains.ShotList{}, err
 	}
 	instruction := prompts.Lines(fmt.Sprintf(shotInstruction, brief.Count), "Tell it this way, as data, where it leaves the story as given: "+plan.Ideas[0], prompts.Craft, models, steering, people,
 		prompts.Data("the story and the people"), prompts.JSON(`{"title": "<title>", "shots": [{"prompt": "<prompt>", "camera": "<camera>", "seconds": 5, "characters": ["<name>"]}]}`))
 	ctx = radiance.WithJob(ctx, "storyboard")
 	ctx = radiance.WithPrompts(ctx, brief.Count)
-	list, err := WriteAs(ctx, s, a, model, Written(a, instruction, brief.Brief), func(list *plugin.ShotList) string {
+	list, err := WriteAs(ctx, s, a, model, Written(a, instruction, brief.Brief), func(list *domains.ShotList) string {
 		if len(list.Shots) != brief.Count {
 			return fmt.Sprintf("Your reply had %d shots, not %d.", len(list.Shots), brief.Count)
 		}
@@ -86,7 +86,7 @@ func (s *Service) writeShots(ctx context.Context, a store.Account, brief plugin.
 
 // shotModels is what a storyboard's writer is told of the models that make its stills and clips. A
 // model that takes a format of its own gets each clip put into it as it is filmed (Clip).
-func (s *Service) shotModels(ctx context.Context, a store.Account, brief plugin.ShotBrief) (string, error) {
+func (s *Service) shotModels(ctx context.Context, a store.Account, brief domains.ShotBrief) (string, error) {
 	models := s.known(ctx, a)
 	named := func(kind, choice string) string {
 		if choice != "" && !store.IsSpeed(choice) {
@@ -111,9 +111,9 @@ func (s *Service) shotModels(ctx context.Context, a store.Account, brief plugin.
 		still, clip), nil
 }
 
-// Clip puts a storyboard's shot in its video model's own format for plugin.Writer, as Animate does a
+// Clip puts a storyboard's shot in its video model's own format for domains.Writer, as Animate does a
 // prose prompt: one already in it, or for a model that takes prose, stays as it is.
-func (s *Service) Clip(ctx context.Context, a store.Account, clip plugin.ClipBrief) (prompt, writer string, err error) {
+func (s *Service) Clip(ctx context.Context, a store.Account, clip domains.ClipBrief) (prompt, writer string, err error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", "", err

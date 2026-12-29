@@ -187,7 +187,7 @@ func (s *service) buildMorning(ctx context.Context, account, since int64) (built
 // lessons are what comparisons answered since a time preferred, then what was liked clearly more or
 // less often than the rest, the clearest first.
 func (s *service) lessons(ctx context.Context, tx *sql.Tx, account, since int64) ([]lesson, error) {
-	scores, err := axisScores(ctx, tx, account, s.picks, since)
+	scores, err := axisScores(ctx, tx, account, s.Compare(), since)
 	if err != nil {
 		return nil, err
 	}

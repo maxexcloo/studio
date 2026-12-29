@@ -22,7 +22,7 @@ func TestMorningPicks(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	g := gallery.New(db, nil, nil, nil, events.New(), config.Models{Embedding: "e"}, config.Background{Embeddings: true}, nil)
-	s := &service{Services: plugin.Services{Store: db, Taste: tasted(db, nil), Gallery: g, Enabled: func(string) bool { return false }, Radiance: radiance.New("", "")}}
+	s := &service{Services: plugin.Services{Store: db, Core: tasted(db, nil), Gallery: g, Enabled: func(string) bool { return false }, Radiance: radiance.New("", "")}}
 	now := time.Now().UnixMilli()
 	n := 0
 	add := func(tx *sql.Tx, status, choice, verdict, model string, made int64, vector []float32) int64 {

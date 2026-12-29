@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -47,7 +48,7 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.Chats = &plugin.Chats{Origin: s.chatOrigin}
+	s.Core = domains.New(domains.Offers{Chats: offered{s}})
 	got := s.ItemContext(ctx, a.ID, store.Media{
 		ID:        99,
 		Origin:    "chat",

@@ -1,6 +1,6 @@
 // Package taste is what plugins share of a person's taste: the references they like and dislike,
 // the steering a writer receives, and what models and LoRAs are known by. The Taste plugin fills
-// it in; others read it through plugin.Taste.
+// it in; others read it through domains.Taste.
 package taste
 
 import (

@@ -194,7 +194,7 @@ func (s *service) tasteLines(ctx context.Context, a store.Account) string {
 	if !s.Enabled("taste") {
 		return ""
 	}
-	steering, err := s.Taste.Steering(ctx, a.ID, "")
+	steering, err := s.Taste().Steering(ctx, a.ID, "")
 	if err != nil {
 		slog.Error("read taste for MCP instructions", "error", err)
 		return ""

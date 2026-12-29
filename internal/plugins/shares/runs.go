@@ -18,6 +18,13 @@ import (
 // runLife is how long a run's link opens its page.
 const runLife = 7 * 24 * time.Hour
 
+// offered is what Shares offers the rest of Studio (domains.Shares).
+type offered struct{ s *service }
+
+func (o offered) Run(ctx context.Context, account, group int64) (string, error) {
+	return o.s.runLink(ctx, account, group)
+}
+
 // runLink makes a public link to the page of what a group of the account's jobs has made so far,
 // and clears links that have run out.
 func (s *service) runLink(ctx context.Context, account, group int64) (string, error) {

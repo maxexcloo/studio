@@ -7,12 +7,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// thread reads a chat's title and the messages on the branch it shows, for plugin.Chats.
-func thread(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []plugin.ThreadMessage, err error) {
+// thread reads a chat's title and the messages on the branch it shows, for domains.Chats.
+func thread(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []domains.ThreadMessage, err error) {
 	if err = tx.QueryRowContext(ctx, `SELECT title FROM chat_conversations WHERE id=? AND account_id=?`, chat, account).Scan(&title); err != nil {
 		return "", nil, err
 	}
@@ -26,7 +26,7 @@ func thread(ctx context.Context, tx *sql.Tx, account int64, chat string) (title 
 	}
 	making := map[string]bool{}
 	for _, m := range records {
-		message := plugin.ThreadMessage{ID: m.ID, Media: m.Images}
+		message := domains.ThreadMessage{ID: m.ID, Media: m.Images}
 		for _, call := range m.Calls {
 			making[call.ID] = makes[call.Function.Name]
 		}
@@ -47,9 +47,9 @@ var makes = map[string]bool{"animate": true, "edit": true, "generate": true, "mo
 // inlineMedia is one of Studio's own images in a reply's Markdown, which needs a sign-in to load.
 var inlineMedia = regexp.MustCompile(`!\[([^\]]*)\]\(/api/media/[^)]*\)`)
 
-// said reads what a chat's messages show the person, for plugin.Chats: never reasoning, arguments
+// said reads what a chat's messages show the person, for domains.Chats: never reasoning, arguments
 // but a question's, results as the model reads them or attached files.
-func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []plugin.ThreadMessage) ([]plugin.Said, error) {
+func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []domains.ThreadMessage) ([]domains.Said, error) {
 	ids, media := make([]int64, len(messages)), map[int64][]int64{}
 	for i, m := range messages {
 		ids[i], media[m.ID] = m.ID, m.Media
@@ -68,11 +68,11 @@ func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages 
 	if err != nil {
 		return nil, err
 	}
-	out := []plugin.Said{}
+	out := []domains.Said{}
 	for _, m := range records {
 		switch m.Role {
 		case "user":
-			out = append(out, plugin.Said{Role: m.Role, Text: m.Content, Media: media[m.ID]})
+			out = append(out, domains.Said{Role: m.Role, Text: m.Content, Media: media[m.ID]})
 		case "assistant":
 			// A question shows under the reply's text, as the next message answers it.
 			text := m.Content
@@ -82,11 +82,11 @@ func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages 
 					text += "\n\n" + args.Question
 				}
 			}
-			out = append(out, plugin.Said{Role: m.Role, Text: inlineMedia.ReplaceAllString(text, "$1")})
+			out = append(out, domains.Said{Role: m.Role, Text: inlineMedia.ReplaceAllString(text, "$1")})
 		case "tool":
 			// messages may name a result without the reply that asked for it.
 			if len(out) == 0 || out[len(out)-1].Role != "assistant" {
-				out = append(out, plugin.Said{Role: "assistant"})
+				out = append(out, domains.Said{Role: "assistant"})
 			}
 			last := &out[len(out)-1]
 			last.Media = append(last.Media, media[m.ID]...)

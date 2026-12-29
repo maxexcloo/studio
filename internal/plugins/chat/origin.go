@@ -51,7 +51,7 @@ func madeAt(ctx context.Context, tx *sql.Tx, account int64, chat string, media i
 }
 
 // chatOrigin is what Chat knows of an item whose origin is a chat or an Iterate trail, for
-// plugin.Chats.
+// domains.Chats.
 func (s *service) chatOrigin(ctx context.Context, account int64, item, origin store.Media) []string {
 	var parts []string
 	var err error

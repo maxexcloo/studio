@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	plugintaste "github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -55,7 +56,7 @@ func TestVerdictFollowsDreamTasteArea(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
-	s := &service{Store: db, Taste: tasted(db, nil)}
+	s := &service{Store: db, Core: tasted(db, nil)}
 	hidden := func(areas string) (n int) {
 		err := db.Write(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_profiles VALUES (?,?)", a.ID, `{"areas":`+areas+`}`); err != nil {
@@ -85,7 +86,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
-	s := &service{Store: db, Taste: tasted(db, nil)}
+	s := &service{Store: db, Core: tasted(db, nil)}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO taste_profiles VALUES (?,?)", a.ID, `{"areas":["dream"]}`); err != nil {
 			return err
@@ -136,7 +137,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 				return err
 			}
 		}
-		scores, err = axisScores(ctx, tx, a.ID, nil, 0)
+		scores, err = axisScores(ctx, tx, a.ID, domains.NoCompare{}, 0)
 		return err
 	})
 	if err != nil {
@@ -149,7 +150,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 
 // tasted is the Taste plugin's slot over db, for a service a test builds, reading models from
 // client, or from no Radiance when nil.
-func tasted(db *store.Store, client *radiance.Client) *plugin.Taste {
+func tasted(db *store.Store, client *radiance.Client) *domains.Core {
 	if client == nil {
 		client = radiance.New("", "")
 	}
@@ -157,5 +158,5 @@ func tasted(db *store.Store, client *radiance.Client) *plugin.Taste {
 	if err != nil {
 		panic(err)
 	}
-	return tastes.Taste
+	return domains.New(tastes.Offers)
 }

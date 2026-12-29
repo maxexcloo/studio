@@ -339,7 +339,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		return err
 	}
 	plugin.AddProviders(providers, enabled)
-	if dream := enabled["dream"].Dream; dream != nil && described != nil {
+	if dream := enabled["dream"].Dream; dream != nil && described != nil && services.Switches.DreamReviews {
 		described.Unreviewed = dream.Unreviewed
 	}
 	gateway := enabled["cloud"].Cloud

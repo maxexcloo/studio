@@ -41,7 +41,7 @@ func (s *service) fromBrowsing(ctx context.Context, a store.Account, names, take
 		if len(learn) == 0 {
 			return nil
 		}
-		browsed, err = s.Taste.Browsed(ctx, tx, a.ID, learn, browsedRead)
+		browsed, err = s.Taste().Browsed(ctx, tx, a.ID, learn, browsedRead)
 		return err
 	})
 	if err != nil || len(browsed) < browsedLeast {

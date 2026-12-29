@@ -1,15 +1,14 @@
 package taste
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // variedSubjects are a made-up account's subjects, each with what changes from one like to the next.
@@ -61,9 +60,8 @@ func TestIdeasAreShownVariedLikes(t *testing.T) {
 	t.Parallel()
 	s, a := tasteStore(t)
 	likeSubjects(t, s, a.ID)
-	s.Taste = &plugin.Taste{Steering: s.steering, Inspiration: func(ctx context.Context, f taste.Facts, account int64, area string) ([]taste.Liked, error) {
-		return Inspiration(ctx, s.Store, f, account, area)
-	}}
+	s.Radiance = radiance.New("", "")
+	s.Core = domains.New(domains.Offers{Taste: offered{s}})
 	brief, err := s.IdeasBrief(t.Context(), a, "suggestions", "image")
 	if err != nil {
 		t.Fatal(err)

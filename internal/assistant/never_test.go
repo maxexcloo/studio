@@ -1,25 +1,23 @@
 package assistant
 
 import (
-	"context"
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var noHats = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
-	return taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "hats", Never: true}}}}, nil
-}}
+var noHats = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "hats", Never: true}}}}}})
 
 // neverHats is a service whose account never wants hats, with its writer's replies.
 func neverHats(t *testing.T, replies ...string) (*Service, store.Account, func() []string) {
 	s, a, asked := replying(t, replies...)
 	s.Enabled = func(id string) bool { return id == "taste" }
-	s.Taste = noHats
+	s.Core = noHats
 	// said is the last message of each request to the writer.
 	return s, a, func() (said []string) {
 		for _, messages := range *asked {
@@ -114,7 +112,7 @@ func TestIdeasKeepToNever(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s, a, asked := compiling(t, []string{"in a wide hat on a sunlit harbor wall", "hauling an orange net through heavy rain"}, func(idea string) string { return "a sailor " + idea })
-			s.Enabled, s.Taste = func(id string) bool { return id == "taste" }, noHats
+			s.Enabled, s.Core = func(id string) bool { return id == "taste" }, noHats
 			got, err := c.write(t, s, a, c.prompt)
 			if err != nil || !strings.Contains(got, "orange net") || strings.Contains(got, "wide hat") != c.stands {
 				t.Fatalf("wrote %q: %v", got, err)

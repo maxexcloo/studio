@@ -21,7 +21,7 @@ func TestSourcesJoinTheProject(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
-	s := &service{Store: db, Enabled: func(string) bool { return true }, Taste: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Enabled: func(string) bool { return true }, Core: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestSourcesWaitWithTryingOff(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
-	s := &service{Store: db, Enabled: func(string) bool { return true }, Taste: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Enabled: func(string) bool { return true }, Core: tasted(db, nil), scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
 	var p project
 	err := db.Write(ctx, func(tx *sql.Tx) (err error) {
 		input := projectInput{Name: "Reef", Enabled: true, TryOff: true, Brief: brief{Description: "a moonlit reef"}}

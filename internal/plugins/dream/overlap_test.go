@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 )
@@ -105,7 +106,7 @@ func TestSavedBrowsingSuggestsAProject(t *testing.T) {
 	for i := range saved {
 		saved[i] = taste.Browsed{Site: "civitai", Phrases: []string{"mountain hut", "snow"}}
 	}
-	s.Taste = &plugin.Taste{Steering: tasted(s.Store, nil).Steering, Browsed: func(context.Context, *sql.Tx, int64, []string, int) ([]taste.Browsed, error) { return saved, nil }}
+	s.Core = domains.New(domains.Offers{Taste: browsing{tasted(s.Store, nil).Taste(), saved}})
 	got, err := s.fromBrowsing(ctx, a, nil, nil)
 	if err != nil || len(got) != 1 || got[0].Title != "Alpine Huts" || len(got[0].Examples) != 5 || got[0].key != "browse:alpine huts" {
 		t.Fatalf("suggested = %+v, %v", got, err)
@@ -119,4 +120,14 @@ func TestSavedBrowsingSuggestsAProject(t *testing.T) {
 	if got, err := s.fromBrowsing(ctx, a, nil, nil); err != nil || len(got) != 0 {
 		t.Fatalf("browsing off still suggested %+v, %v", got, err)
 	}
+}
+
+// browsing is Taste where the account saved items on other sites.
+type browsing struct {
+	domains.Taste
+	saved []taste.Browsed
+}
+
+func (b browsing) Browsed(context.Context, *sql.Tx, int64, []string, int) ([]taste.Browsed, error) {
+	return b.saved, nil
 }

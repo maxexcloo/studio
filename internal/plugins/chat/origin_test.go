@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -63,7 +64,7 @@ func storied(t *testing.T, s *service, a store.Account) store.Media {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.Chats = &plugin.Chats{Origin: s.chatOrigin}
+	s.Core = domains.New(domains.Offers{Chats: offered{s}})
 	item, err := s.Store.Media(ctx, a.ID, made)
 	if err != nil {
 		t.Fatal(err)

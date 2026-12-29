@@ -23,7 +23,7 @@ func TestDreamKeepsToItsHours(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	at := time.Duration(now.Hour()) * time.Hour
-	s := service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
+	s := service{Store: db, Core: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
 		ImageLimit: 10, UnseenLimit: 1000, scheduler: newScheduler(),
 		Radiance: radiance.New("http://127.0.0.1:1", "")}
 	status := func(hours radiance.Window) (message string, resumes int64) {
@@ -54,7 +54,7 @@ func TestEstimateFitsRunsIntoTheHours(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	a.Role = store.Administrator
-	s := service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }, Switches: config.Background{From: time.Hour, To: 7 * time.Hour},
+	s := service{Store: db, Core: tasted(db, nil), Enabled: func(string) bool { return false }, Switches: config.Background{From: time.Hour, To: 7 * time.Hour},
 		ImageLimit: 200, VideoLimit: 100, UnseenLimit: 1000, scheduler: newScheduler()}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO dream_accounts(account_id,paused,status,settings) VALUES (?,0,'exploring','{}')", a.ID)

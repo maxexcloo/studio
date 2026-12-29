@@ -83,7 +83,7 @@ func (s services) accountTools() map[string]plugin.Tool {
 	if !s.SingleUser {
 		var featureKeys []string
 		for _, f := range store.Features {
-			if f.Needs == "" || s.enabled(f.Needs) {
+			if f.Needs == "" || s.On(f.Needs) {
 				featureKeys = append(featureKeys, f.Key)
 			}
 		}
