@@ -12,37 +12,19 @@ func TestWorkDefaultsForAccount(t *testing.T) {
 	}
 }
 
-// An uncensored model stands in its own slot's place alone, and only where it runs.
-func TestUncensoredModelsGoFirst(t *testing.T) {
+// An uncensored version stands in its own model's place alone, wherever it runs, and one nobody names a
+// version for keeps its place: an account's own standard choice is never Studio's to change.
+func TestUncensoredVersionsTakeTheirModelsPlace(t *testing.T) {
 	t.Parallel()
-	own := "own-fast"
-	work := WorkDefaults{ImageModel: "a", ImageModelFast: "b", VideoModel: "v", TextModel: "t",
-		ImageModelFastUncensored: "studio-fast", VideoModelUncensored: "gone", TextModelUncensored: "preset:everyone:Open"}.
-		For(Preferences{WorkOverrides: WorkOverrides{ImageModelFastUncensored: &own}})
-	runs := func(_, model string) bool { return model != "gone" }
-	if got := work.Prefer(runs); got.ImageModel != "a" || got.ImageModelFast != "own-fast" || got.VideoModel != "v" || got.TextModel != "preset:everyone:Open" {
-		t.Errorf("got %+v", got)
+	own := "mine"
+	work := WorkDefaults{ImageModelFast: "a", ImageModelQuality: "b", VideoModelFast: "v", TextModel: "t"}.
+		For(Preferences{WorkOverrides: WorkOverrides{ImageModel: &own}})
+	versions := map[string]string{"a": "a-open", "v": "gone", "t": "t-open"}
+	got := work.Prefer(versions, func(_, model string) bool { return model != "gone" })
+	if want := (WorkDefaults{ImageModel: "mine", ImageModelFast: "a-open", ImageModelQuality: "b", VideoModelFast: "v", TextModel: "t-open"}); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
-	if got := (Account{}).ShownWork(work).Prefer(runs); got != (WorkDefaults{ImageModel: "a", ImageModelFast: "b", VideoModel: "v", TextModel: "t"}) {
-		t.Errorf("without access got %+v", got)
-	}
-}
-
-func TestUncensoredModelsAreCheckedAsTheOthersAre(t *testing.T) {
-	t.Parallel()
-	for name, c := range map[string]struct {
-		work          WorkDefaults
-		valid, shared bool
-	}{
-		"a class as the default":  {WorkDefaults{ImageModelUncensored: SpeedFast, VideoModelUncensored: SpeedQuality}, true, true},
-		"a class as Fast":         {WorkDefaults{ImageModelFastUncensored: SpeedQuality}, false, true},
-		"a class as Quality":      {WorkDefaults{VideoModelQualityUncensored: SpeedFast}, false, true},
-		"an untrimmed text model": {WorkDefaults{TextModelUncensored: " t"}, false, true},
-		"a preset for everyone":   {WorkDefaults{TextModelUncensored: "preset:everyone:Open"}, true, true},
-		"an account's own preset": {WorkDefaults{TextModelUncensored: "preset:own:Open"}, true, false},
-	} {
-		if c.work.Valid() != c.valid || c.work.Shared() != c.shared {
-			t.Errorf("%s: valid %v, shared %v", name, c.work.Valid(), c.work.Shared())
-		}
+	if got := work.Prefer(nil, func(string, string) bool { return true }); got != work {
+		t.Errorf("with no versions got %+v", got)
 	}
 }

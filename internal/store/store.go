@@ -33,6 +33,8 @@ type Store struct {
 	// RankBest orders an account's items, given newest first, for the best sort; nil leaves them so.
 	RankBest func(ctx context.Context, account int64, ids []int64) ([]int64, error)
 	facets   *recent[revised[GalleryFacets]]
+	// models are Studio's for each role (SetModels); nil until set.
+	models atomic.Pointer[Models]
 	// names counts rebuilds of library_names, which facets group by.
 	names atomic.Int64
 	// samples holds how requests ran until KeepSamples writes them.

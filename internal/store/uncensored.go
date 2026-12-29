@@ -84,3 +84,53 @@ func (s *Store) RestrictedModel(ctx context.Context, model string) (bool, error)
 	err := s.read.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM restricted_models WHERE model=?)", model).Scan(&marked)
 	return marked, err
 }
+
+// UncensoredVersions is the uncensored version each model's Library record names, by the model, for
+// an account that prefers them (WorkOverrides.PreferUncensored) and may use them. It is nil for any other, and
+// leaves out versions turned off. Whether one can run is its caller's to check.
+func (s *Store) UncensoredVersions(ctx context.Context, a Account) (map[string]string, error) {
+	if !a.Access.Features["uncensoredModels"] {
+		return nil, nil
+	}
+	prefs, err := s.Preferences(ctx, a.ID)
+	if err != nil || !prefs.prefersUncensored() {
+		return nil, err
+	}
+	rows, err := s.read.QueryContext(ctx, `SELECT m.id,m.data->>'$.uncensoredVersion' FROM library_items m
+		WHERE m.owner_id=0 AND m.kind='models' AND m.data->>'$.uncensoredVersion'<>'' AND NOT EXISTS (SELECT 1 FROM library_items v
+			WHERE v.owner_id=0 AND v.kind='models' AND v.id=m.data->>'$.uncensoredVersion' AND v.data->>'$.enabled'=0)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	versions := map[string]string{}
+	for rows.Next() {
+		var model, version string
+		if err := rows.Scan(&model, &version); err != nil {
+			return nil, err
+		}
+		versions[model] = version
+	}
+	return versions, rows.Err()
+}
+
+// DreamFlags is Use in Dream as Library's model records set it, by model; a record that leaves it out
+// isn't there.
+func (s *Store) DreamFlags(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT id,data->>'$.dream' FROM library_items
+		WHERE owner_id=0 AND kind='models' AND json_type(data,'$.dream') IN ('true','false')`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	flags := map[string]bool{}
+	for rows.Next() {
+		var model string
+		var on bool
+		if err := rows.Scan(&model, &on); err != nil {
+			return nil, err
+		}
+		flags[model] = on
+	}
+	return flags, rows.Err()
+}

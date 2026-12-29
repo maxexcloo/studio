@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -21,7 +20,7 @@ func (Provider) Choices() []Provider {
 }
 
 // SpeedFast and SpeedQuality are the classes people choose image and video models by
-// (queue.Capabilities.Speed). A default model or an Edit Model may name one in place of a model.
+// (queue.Capabilities.Speed). An account's image, edit or video model may name one in place of a model.
 const (
 	SpeedFast    = "fast"
 	SpeedQuality = "quality"
@@ -30,73 +29,57 @@ const (
 // IsSpeed reports whether a model choice names a class rather than a model.
 func IsSpeed(model string) bool { return model == SpeedFast || model == SpeedQuality }
 
-// WorkDefaults are Settings › Models: each kind's default model, the model each class of a kind
-// comes to, the starting image count (0 for one) and the starting video length, Dream's too (0 for
-// each model's own). Blank models leave the choice to the client; a class's leaves it to Studio.
-// The uncensored ones go before the others for accounts with Uncensored Models, which alone see
-// them (Account.ShownWork).
-type WorkDefaults struct {
-	ImageModel                  string `json:"imageModel"`
-	ImageModelFast              string `json:"imageModelFast"`
-	ImageModelQuality           string `json:"imageModelQuality"`
-	VideoModel                  string `json:"videoModel"`
-	VideoModelFast              string `json:"videoModelFast"`
-	VideoModelQuality           string `json:"videoModelQuality"`
-	TextModel                   string `json:"textModel"`
-	ImageModelUncensored        string `json:"imageModelUncensored"`
-	ImageModelFastUncensored    string `json:"imageModelFastUncensored"`
-	ImageModelQualityUncensored string `json:"imageModelQualityUncensored"`
-	VideoModelUncensored        string `json:"videoModelUncensored"`
-	VideoModelFastUncensored    string `json:"videoModelFastUncensored"`
-	VideoModelQualityUncensored string `json:"videoModelQualityUncensored"`
-	TextModelUncensored         string `json:"textModelUncensored"`
-	ImageCount                  int    `json:"imageCount"`
-	VideoSeconds                int    `json:"videoSeconds"`
+// Models are Studio's model for each role, Administration › Models: config.Models as it stands now.
+// Its fields match config.Models's, so one converts to the other.
+type Models struct {
+	ImageFast, ImageQuality, VideoFast, VideoQuality string
+	Text, BackgroundText                             string
+	Vision, Embedding, Mask                          string
 }
 
-// uncensored are the uncensored models alone, each in its standard one's place.
-func (w WorkDefaults) uncensored() WorkDefaults {
-	return WorkDefaults{
-		ImageModel: w.ImageModelUncensored, ImageModelFast: w.ImageModelFastUncensored, ImageModelQuality: w.ImageModelQualityUncensored,
-		VideoModel: w.VideoModelUncensored, VideoModelFast: w.VideoModelFastUncensored, VideoModelQuality: w.VideoModelQualityUncensored,
-		TextModel: w.TextModelUncensored,
+// SetModels sets Studio's models as it starts and as an administrator changes them.
+func (s *Store) SetModels(m Models) { s.models.Store(&m) }
+
+// Models are Studio's models now; ok is false where nothing has set them.
+func (s *Store) Models() (m Models, ok bool) {
+	if set := s.models.Load(); set != nil {
+		return *set, true
 	}
+	return m, false
 }
 
-// withUncensored is these defaults with another's uncensored models.
-func (w WorkDefaults) withUncensored(from WorkDefaults) WorkDefaults {
-	w.ImageModelUncensored, w.ImageModelFastUncensored, w.ImageModelQualityUncensored = from.ImageModelUncensored, from.ImageModelFastUncensored, from.ImageModelQualityUncensored
-	w.VideoModelUncensored, w.VideoModelFastUncensored, w.VideoModelQualityUncensored = from.VideoModelUncensored, from.VideoModelFastUncensored, from.VideoModelQualityUncensored
-	w.TextModelUncensored = from.TextModelUncensored
-	return w
+// WorkDefaults are what new work starts with: Studio's models, which Administration › Models holds
+// (Models), and its starting image count (0 for one) and video length, Dream's too (0 for each
+// model's own), which Administration › Generation does. An account's own go over them (For). A blank
+// image or video model is Fast's, and a blank class's leaves the choice to Studio.
+type WorkDefaults struct {
+	ImageModel        string `json:"-"`
+	ImageModelFast    string `json:"imageModelFast"`
+	ImageModelQuality string `json:"imageModelQuality"`
+	VideoModel        string `json:"-"`
+	VideoModelFast    string `json:"videoModelFast"`
+	VideoModelQuality string `json:"videoModelQuality"`
+	TextModel         string `json:"textModel"`
+	ImageCount        int    `json:"imageCount"`
+	VideoSeconds      int    `json:"videoSeconds"`
 }
 
-// Prefer is these defaults with each uncensored model that runs in its standard one's place. runs is
-// asked of a kind (image, video or chat) and what is chosen for it, which may be a class or a preset.
-func (w WorkDefaults) Prefer(runs func(kind, model string) bool) WorkDefaults {
-	own := w.uncensored()
+// Prefer is these defaults with each model's uncensored version (UncensoredVersions) in its place
+// where that one runs. runs is asked of a kind (image, video or chat) and the version.
+func (w WorkDefaults) Prefer(versions map[string]string, runs func(kind, model string) bool) WorkDefaults {
 	for _, slot := range []struct {
-		kind, model string
-		standard    *string
+		kind  string
+		model *string
 	}{
-		{"image", own.ImageModel, &w.ImageModel}, {"image", own.ImageModelFast, &w.ImageModelFast}, {"image", own.ImageModelQuality, &w.ImageModelQuality},
-		{"video", own.VideoModel, &w.VideoModel}, {"video", own.VideoModelFast, &w.VideoModelFast}, {"video", own.VideoModelQuality, &w.VideoModelQuality},
-		{"chat", own.TextModel, &w.TextModel},
+		{"image", &w.ImageModel}, {"image", &w.ImageModelFast}, {"image", &w.ImageModelQuality},
+		{"video", &w.VideoModel}, {"video", &w.VideoModelFast}, {"video", &w.VideoModelQuality},
+		{"chat", &w.TextModel},
 	} {
-		if slot.model != "" && runs(slot.kind, slot.model) {
-			*slot.standard = slot.model
+		if version := versions[*slot.model]; version != "" && runs(slot.kind, version) {
+			*slot.model = version
 		}
 	}
 	return w
-}
-
-// ShownWork is defaults as the account may see and use them: without the uncensored models unless it
-// has Uncensored Models.
-func (a Account) ShownWork(w WorkDefaults) WorkDefaults {
-	if a.Access.Features["uncensoredModels"] {
-		return w
-	}
-	return w.withUncensored(WorkDefaults{})
 }
 
 // OfSpeed is the model chosen for a class of a kind, empty where none is.
@@ -107,38 +90,52 @@ func (w WorkDefaults) OfSpeed(kind, speed string) string {
 	}[kind+speed]
 }
 
-// SavedWork is Settings › Models as an administrator saved it, with the version a later save names.
+// SavedWork is what new work starts with as saved, with the version a later save names.
 type SavedWork struct {
 	Work    WorkDefaults `json:"work"`
 	Version int64        `json:"version"`
 }
 
-// SaveWork saves Settings › Models for an administrator. One without Uncensored Models, who isn't
-// shown the uncensored models, can't set them and leaves them as they are.
-func (s *Store) SaveWork(ctx context.Context, a Account, work WorkDefaults, version *int64) error {
-	if !a.Access.Features["uncensoredModels"] {
-		if work.uncensored() != (WorkDefaults{}) {
-			return FeatureError("uncensoredModels")
-		}
-		saved, current, err := s.Work(ctx)
-		if err != nil {
-			return err
-		}
-		work = work.withUncensored(saved)
-		if version == nil {
-			version = &current
+// ShownWork is defaults as the account may see them: without the models it may not use.
+func (s *Store) ShownWork(ctx context.Context, a Account, w WorkDefaults) (WorkDefaults, error) {
+	if a.Access.Features["uncensoredModels"] {
+		return w, nil
+	}
+	restricted, err := s.RestrictedModels(ctx)
+	if err != nil {
+		return WorkDefaults{}, err
+	}
+	for _, model := range []*string{&w.ImageModelFast, &w.ImageModelQuality, &w.VideoModelFast, &w.VideoModelQuality, &w.TextModel} {
+		if restricted.Has(*model) {
+			*model = ""
 		}
 	}
-	return s.SaveSetting(ctx, a.ID, "work", work, version)
+	return w, nil
 }
 
-// PublishWork tells every account of saved Settings › Models, each as it may see them.
+// savedWork is what the "work" setting holds: the defaults that aren't models.
+type savedWork struct {
+	ImageCount   int `json:"imageCount"`
+	VideoSeconds int `json:"videoSeconds"`
+}
+
+// SaveWork saves the starting image count and video length for an administrator. The models are
+// Administration › Models' settings.
+func (s *Store) SaveWork(ctx context.Context, a Account, work WorkDefaults, version *int64) error {
+	return s.SaveSetting(ctx, a.ID, "work", savedWork{work.ImageCount, work.VideoSeconds}, version)
+}
+
+// PublishWork tells every account of changed defaults, each as it may see them.
 func (s *Store) PublishWork(ctx context.Context, publish func(int64, string, any) error, saved SavedWork) error {
 	ids, err := s.AccessRecipients(ctx, 0, "*")
 	for _, id := range ids {
 		// An account that can't be read has no access, so it is sent none of the uncensored models.
 		a, _ := s.EnabledAccount(ctx, id)
-		WorkSaved.Publish(publish, id, SavedWork{Work: a.ShownWork(saved.Work), Version: saved.Version})
+		work, werr := s.ShownWork(ctx, a, saved.Work)
+		if werr != nil {
+			return werr
+		}
+		WorkSaved.Publish(publish, id, SavedWork{Work: work, Version: saved.Version})
 	}
 	return err
 }
@@ -149,18 +146,23 @@ const MaxImageCount = 100
 // MaxVideoSeconds bounds a chosen video length; the model's card says which lengths it makes.
 const MaxVideoSeconds = 60
 
-// ErrWorkDefaults explains what Settings › Models accepts.
-var ErrWorkDefaults = fmt.Errorf("Choose model IDs, a text model or a preset offered to everyone, an image count of 0 to %d, and a video length of 0 to %d seconds", MaxImageCount, MaxVideoSeconds)
+// ErrWorkDefaults explains what the starting count and length accept.
+var ErrWorkDefaults = fmt.Errorf("Choose an image count of 0 to %d and a video length of 0 to %d seconds", MaxImageCount, MaxVideoSeconds)
 
-// Work reads Settings › Models and its version.
+// Work reads what new work starts with, and the version of what "work" saves of it.
 func (s *Store) Work(ctx context.Context) (WorkDefaults, int64, error) {
-	var work WorkDefaults
-	version, err := s.Setting(ctx, "work", &work)
-	return work, version, err
+	var saved savedWork
+	version, err := s.Setting(ctx, "work", &saved)
+	models, _ := s.Models()
+	return WorkDefaults{
+		ImageModelFast: models.ImageFast, ImageModelQuality: models.ImageQuality,
+		VideoModelFast: models.VideoFast, VideoModelQuality: models.VideoQuality,
+		TextModel: models.Text, ImageCount: saved.ImageCount, VideoSeconds: saved.VideoSeconds,
+	}, version, err
 }
 
 // ImageCount is how many images a request that names no count makes for the account: its
-// Settings › Models count, else one.
+// own count, else Studio's, else one.
 func (s *Store) ImageCount(ctx context.Context, account int64) (int, error) {
 	work, _, err := s.Work(ctx)
 	if err != nil {
@@ -173,59 +175,35 @@ func (s *Store) ImageCount(ctx context.Context, account int64) (int, error) {
 	return max(1, work.For(prefs).ImageCount), nil
 }
 
-// WorkOverrides are an account's own values for the fields of WorkDefaults that suit one
-// account, and the Edit menu's own model; unset, blank or 0 takes Settings › Models.
+// WorkOverrides are an account's own Settings › Models: the models a person picks, over Studio's
+// roles, and the count and length new work starts with. Unset, blank or 0 takes Studio's.
 type WorkOverrides struct {
-	EditModel         *string `json:"editModel,omitempty" tool:"Own model ID for image edits, as the Edit menu picks it, or fast or quality; empty suits each image."`
-	ImageCount        *int    `json:"imageCount,omitempty" tool:"Own starting image count; 0 takes Studio's."`
-	ImageModel        *string `json:"imageModel,omitempty" tool:"Own default image model ID, or fast or quality."`
-	ImageModelFast    *string `json:"imageModelFast,omitempty" tool:"Own image model ID that fast comes to."`
-	ImageModelQuality *string `json:"imageModelQuality,omitempty" tool:"Own image model ID that quality comes to."`
-	TextModel         *string `json:"textModel,omitempty" tool:"Own default text model ID, or a preset's ID from chat_presets, for new chats and prompt writing."`
-	VideoModel        *string `json:"videoModel,omitempty" tool:"Own default video model ID, or fast or quality."`
-	VideoModelFast    *string `json:"videoModelFast,omitempty" tool:"Own video model ID that fast comes to."`
-	VideoModelQuality *string `json:"videoModelQuality,omitempty" tool:"Own video model ID that quality comes to."`
-	VideoSeconds      *int    `json:"videoSeconds,omitempty" tool:"Own starting video length in seconds; 0 takes Studio's."`
-	// The uncensored ones go before the others, Studio's uncensored ones before the account's standard
-	// ones too, and need Uncensored Models.
-	ImageModelUncensored        *string `json:"imageModelUncensored,omitempty" tool:"Own uncensored image model ID, or fast or quality, tried before imageModel. This and the other uncensored ones need access to uncensored models; empty takes Studio's uncensored one, which also goes before the standard one."`
-	ImageModelFastUncensored    *string `json:"imageModelFastUncensored,omitempty" tool:"Own uncensored image model ID that fast comes to first."`
-	ImageModelQualityUncensored *string `json:"imageModelQualityUncensored,omitempty" tool:"Own uncensored image model ID that quality comes to first."`
-	TextModelUncensored         *string `json:"textModelUncensored,omitempty" tool:"Own uncensored text model ID, or a preset's ID from chat_presets, tried before textModel."`
-	VideoModelUncensored        *string `json:"videoModelUncensored,omitempty" tool:"Own uncensored video model ID, or fast or quality, tried before videoModel."`
-	VideoModelFastUncensored    *string `json:"videoModelFastUncensored,omitempty" tool:"Own uncensored video model ID that fast comes to first."`
-	VideoModelQualityUncensored *string `json:"videoModelQualityUncensored,omitempty" tool:"Own uncensored video model ID that quality comes to first."`
+	EditModel  *string `json:"editModel,omitempty" tool:"Own model ID for image edits, as the Edit menu picks it, or fast or quality; empty suits each image."`
+	ImageCount *int    `json:"imageCount,omitempty" tool:"Own starting image count; 0 takes Studio's."`
+	ImageModel *string `json:"imageModel,omitempty" tool:"Own default image model ID, or fast or quality; empty is fast."`
+	// PreferUncensored has each default run on its model's Uncensored Version (Library) where it names
+	// one. It needs Uncensored Models, and a model named for one run, chat or project keeps its place.
+	PreferUncensored *bool   `json:"preferUncensored,omitempty" tool:"Run default models as their uncensored versions, where Library names one. Needs access to uncensored models; a model named for a run or chat is kept."`
+	TextModel        *string `json:"textModel,omitempty" tool:"Own default text model ID, or a preset's ID from chat_presets, for new chats and prompt writing."`
+	// UpscaleEngine is the upscaler the Upscale menu starts on; unset takes the first.
+	UpscaleEngine *string `json:"upscaleEngine,omitempty" tool:"Own upscaler's model ID; empty takes the first."`
+	VideoModel    *string `json:"videoModel,omitempty" tool:"Own default video model ID, or fast or quality; empty is fast."`
+	VideoSeconds  *int    `json:"videoSeconds,omitempty" tool:"Own starting video length in seconds; 0 takes Studio's."`
 }
 
-// AccountWork is an account's overrides as an administrator sees them. Uncensored says both may use
-// uncensored models, so those can be set too.
+// AccountWork is an account's overrides as an administrator sees them. Uncensored says the account
+// may use uncensored models, so it can prefer them.
 type AccountWork struct {
 	WorkOverrides
 	Uncensored bool `json:"uncensored"`
 }
 
-// namesUncensored reports whether an uncensored model is set.
-func (o WorkOverrides) namesUncensored() bool {
-	return WorkDefaults{}.For(Preferences{WorkOverrides: o}).uncensored() != (WorkDefaults{})
-}
-
-// withoutUncensored is the overrides without the uncensored models.
-func (o WorkOverrides) withoutUncensored() WorkOverrides {
-	o.ImageModelUncensored, o.ImageModelFastUncensored, o.ImageModelQualityUncensored = nil, nil, nil
-	o.VideoModelUncensored, o.VideoModelFastUncensored, o.VideoModelQualityUncensored = nil, nil, nil
-	o.TextModelUncensored = nil
-	return o
-}
+// prefersUncensored reports whether Prefer Uncensored is on.
+func (o WorkOverrides) prefersUncensored() bool { return deref(o.PreferUncensored) }
 
 // For is the defaults an account sees: its own overrides over these.
 func (w WorkDefaults) For(p Preferences) WorkDefaults {
-	for _, own := range []struct{ mine, studio *string }{
-		{p.ImageModel, &w.ImageModel}, {p.ImageModelFast, &w.ImageModelFast}, {p.ImageModelQuality, &w.ImageModelQuality}, {p.TextModel, &w.TextModel},
-		{p.VideoModel, &w.VideoModel}, {p.VideoModelFast, &w.VideoModelFast}, {p.VideoModelQuality, &w.VideoModelQuality},
-		{p.ImageModelUncensored, &w.ImageModelUncensored}, {p.ImageModelFastUncensored, &w.ImageModelFastUncensored}, {p.ImageModelQualityUncensored, &w.ImageModelQualityUncensored},
-		{p.VideoModelUncensored, &w.VideoModelUncensored}, {p.VideoModelFastUncensored, &w.VideoModelFastUncensored}, {p.VideoModelQualityUncensored, &w.VideoModelQualityUncensored},
-		{p.TextModelUncensored, &w.TextModelUncensored},
-	} {
+	for _, own := range []struct{ mine, studio *string }{{p.ImageModel, &w.ImageModel}, {p.TextModel, &w.TextModel}, {p.VideoModel, &w.VideoModel}} {
 		if own.mine != nil && *own.mine != "" {
 			*own.studio = *own.mine
 		}
@@ -240,7 +218,12 @@ func (w WorkDefaults) For(p Preferences) WorkDefaults {
 
 // Valid reports whether the overrides name trimmed model IDs and a known count and length.
 func (o WorkOverrides) Valid() bool {
-	return validModel(deref(o.EditModel)) && WorkDefaults{}.For(Preferences{WorkOverrides: o}).Valid()
+	for _, model := range []*string{o.EditModel, o.ImageModel, o.TextModel, o.UpscaleEngine, o.VideoModel} {
+		if !validModel(deref(model)) {
+			return false
+		}
+	}
+	return WorkDefaults{ImageCount: deref(o.ImageCount), VideoSeconds: deref(o.VideoSeconds)}.Valid()
 }
 
 func validModel(m string) bool { return len(m) <= 256 && strings.TrimSpace(m) == m }
@@ -252,20 +235,7 @@ func deref[T any](p *T) (v T) {
 	return v
 }
 
-// Shared reports whether the defaults suit every account, as Studio's own must: none names an
-// account's own preset.
-func (w WorkDefaults) Shared() bool {
-	return !IsOwnPreset(w.TextModel) && !IsOwnPreset(w.TextModelUncensored)
-}
-
-// Valid reports whether the defaults name trimmed model IDs, each class's a model rather than a class, a count of 0 to MaxImageCount and a length of 0 to MaxVideoSeconds.
+// Valid reports whether the defaults hold a count of 0 to MaxImageCount and a length of 0 to MaxVideoSeconds.
 func (w WorkDefaults) Valid() bool {
-	return w.valid() && w.uncensored().valid()
-}
-
-func (w WorkDefaults) valid() bool {
-	classes := []string{w.ImageModelFast, w.ImageModelQuality, w.VideoModelFast, w.VideoModelQuality}
-	models := append([]string{w.ImageModel, w.VideoModel, w.TextModel}, classes...)
-	return !slices.ContainsFunc(classes, IsSpeed) && !slices.ContainsFunc(models, func(m string) bool { return !validModel(m) }) &&
-		w.ImageCount >= 0 && w.ImageCount <= MaxImageCount && w.VideoSeconds >= 0 && w.VideoSeconds <= MaxVideoSeconds
+	return w.ImageCount >= 0 && w.ImageCount <= MaxImageCount && w.VideoSeconds >= 0 && w.VideoSeconds <= MaxVideoSeconds
 }
