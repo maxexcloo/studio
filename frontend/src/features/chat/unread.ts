@@ -2,11 +2,11 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import { page } from "../../app/pages";
 import { onAccountReset } from "../../lib/account-reset";
-import { queryClient } from "../../queries/client";
+import { noop, queryClient } from "../../queries/client";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
-import { loadBackTo } from "./cache";
-import type { Thread } from "./queries";
-import { type Reads, readSaver } from "./read-saver";
+import { loadBackTo, type Reads } from "./cache";
+import { type Thread, useReads, useSaveRead } from "./queries";
+import { isUnread, readSaver } from "./read-saver";
 import { isSending } from "./sending";
 
 /** What has been read and is yet to be saved, which every list shows as read meanwhile. */
@@ -19,10 +19,11 @@ onAccountReset(() => setUnsaved({}));
  */
 export function useIsUnread() {
   const prefs = usePreferences();
-  return (c: { id: string; updatedAt: number }) => {
-    const since = (unsaved()[c.id] ?? prefs.data?.chatRead?.[c.id])?.at ?? prefs.data?.chatReadFrom;
-    return since !== undefined && c.updatedAt > since;
-  };
+  const reads = useReads();
+  // Until the reads are in, every chat read since tracking began would show as unread.
+  return (c: { id: string; updatedAt: number }) =>
+    reads.isSuccess &&
+    isUnread(c.updatedAt, unsaved()[c.id] ?? reads.data[c.id], prefs.data?.chatReadFrom);
 }
 
 /**
@@ -32,9 +33,11 @@ export function useIsUnread() {
 export function useUnread(id: () => string, thread: () => Thread | undefined) {
   const prefs = usePreferences();
   const save = useSavePreferences();
+  const saved = useReads();
+  const saveRead = useSaveRead();
   const saver = readSaver((reads) => {
-    save.mutate({ chatRead: reads });
-    // The preferences say so from here on, or as before if the save fails.
+    for (const [id, read] of Object.entries(reads)) void saveRead.mutate({ id, read }).catch(noop);
+    // The saved reads say so from here on, or as before if the save fails.
     setUnsaved((all) =>
       Object.fromEntries(Object.entries(all).filter(([chat, read]) => reads[chat] !== read)),
     );
@@ -62,7 +65,7 @@ export function useUnread(id: () => string, thread: () => Thread | undefined) {
   createEffect(
     () => {
       const t = thread();
-      const viewing = page() === "chat" && id() !== "new" && t !== undefined && prefs.isSuccess;
+      const viewing = page() === "chat" && id() !== "new" && t !== undefined && saved.isSuccess;
       return [
         viewing ? id() : "",
         t?.conversation.updatedAt,
@@ -79,7 +82,7 @@ export function useUnread(id: () => string, thread: () => Thread | undefined) {
       }
       const messages = thread()!.messages ?? [];
       const last = messages.findLast((m) => !isSending(m))?.id ?? 0;
-      const read = unsaved()[chat] ?? prefs.data!.chatRead?.[chat];
+      const read = unsaved()[chat] ?? saved.data![chat];
       if (viewed !== chat) {
         viewed = chat;
         from = read?.message;

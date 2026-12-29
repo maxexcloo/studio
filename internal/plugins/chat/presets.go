@@ -265,13 +265,14 @@ func (s *service) saveOwn(ctx context.Context, a store.Account, presets []store.
 	if !store.PresetsValid(presets) {
 		return errPresets
 	}
-	prefs, err := s.Store.PatchPreferences(ctx, a.ID, store.Preferences{ChatPresets: &presets})
+	patch := store.Preferences{ChatPresets: &presets}
+	prefs, err := s.Store.PatchPreferences(ctx, a.ID, patch)
 	if errors.Is(err, store.ErrPreferences) || errors.Is(err, store.ErrPresetHidden) {
 		return plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
 		return err
 	}
-	store.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
+	store.PreferencesPatched.Publish(s.Publish, a.ID, prefs.Only(patch))
 	return nil
 }

@@ -227,14 +227,22 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "preferences.changed": {
       const before = client.getQueryData<StorePreferences>(keys.preferences);
       client.setQueryData(keys.preferences, event.payload);
-      // The models name the account's defaults, and the text ones list its presets too.
-      const text = (p?: StorePreferences) =>
-        JSON.stringify([p?.chatPresets, p?.preferUncensored, p?.textModel]);
-      if (text(before) !== text(event.payload))
-        invalidate(client, { queryKey: assistantKeys.models });
-      const media = (p?: StorePreferences) =>
-        JSON.stringify([p?.editModel, p?.imageModel, p?.preferUncensored, p?.videoModel]);
-      if (media(before) !== media(event.payload)) invalidate(client, { queryKey: keys.models });
+      preferencesMoved(client, before, event.payload);
+      break;
+    }
+    case "preferences.patched": {
+      const before = client.getQueryData<StorePreferences>(keys.preferences);
+      // Each setting comes whole, Appearance included. Alone they are not all the preferences, so a
+      // cache without any takes them from the read under way, which may predate them.
+      const apply = () =>
+        client.setQueryData<StorePreferences>(
+          keys.preferences,
+          (p) => p && { ...p, ...event.payload },
+        );
+      apply();
+      const query = client.getQueryCache().find({ exact: true, queryKey: keys.preferences });
+      if (query?.state.fetchStatus === "fetching") void query.fetch().then(apply, () => {});
+      preferencesMoved(client, before, { ...before, ...event.payload });
       break;
     }
     case "account.changed":
@@ -260,6 +268,20 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       );
       break;
   }
+}
+
+/** Reads again the models, which name the account's defaults, and the text ones its presets too. */
+function preferencesMoved(
+  client: QueryClient,
+  before: StorePreferences | undefined,
+  after: StorePreferences,
+) {
+  const text = (p?: StorePreferences) =>
+    JSON.stringify([p?.chatPresets, p?.preferUncensored, p?.textModel]);
+  if (text(before) !== text(after)) invalidate(client, { queryKey: assistantKeys.models });
+  const media = (p?: StorePreferences) =>
+    JSON.stringify([p?.editModel, p?.imageModel, p?.preferUncensored, p?.videoModel]);
+  if (media(before) !== media(after)) invalidate(client, { queryKey: keys.models });
 }
 
 /** Reads the queue's counts after a clear, however old a read under way is, and settles the list by them. */

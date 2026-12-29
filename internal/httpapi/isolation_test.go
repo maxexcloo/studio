@@ -33,6 +33,7 @@ var itemBodies = map[string]string{
 	"PUT /api/media/{id}/verdict":                                            `{"verdict":"star"}`,
 	"PUT /api/plugins/chat/conversations/{id}":                               `{"title":"Taken"}`,
 	"PUT /api/plugins/chat/conversations/{id}/draft":                         `{"unsent":"Taken"}`,
+	"PUT /api/plugins/chat/conversations/{id}/read":                          `{"at":1,"message":1}`,
 	"POST /api/plugins/chat/conversations/{id}/fork":                         `{"messageId":1}`,
 	"POST /api/plugins/chat/conversations/{id}/messages":                     `{"content":"Hello"}`,
 	"PUT /api/plugins/chat/conversations/{id}/messages/{messageId}":          `{"content":"Hello"}`,

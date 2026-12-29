@@ -1065,6 +1065,14 @@ export interface StudioRoutes {
     response: Array<StoreChatPreset> | null;
     transport: "json";
   };
+  "GET /api/plugins/chat/reads": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Record<string, ChatRead> | null;
+    transport: "json";
+  };
   "GET /api/plugins/chat/tools": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -1837,7 +1845,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: StorePreferencesInput;
+    request: HttpapiPreferencesEditInput;
     response: StorePreferences;
     transport: "json";
   };
@@ -3041,6 +3049,14 @@ export interface StudioRoutes {
     response: ChatConversation;
     transport: "json";
   };
+  "PUT /api/plugins/chat/conversations/{id}/read": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: ChatReadFormInput;
+    response: void;
+    transport: "json";
+  };
   "PUT /api/plugins/chat/presets": {
     params: Record<string, never>;
     query: { "name"?: string; };
@@ -3274,6 +3290,7 @@ export interface StudioEventMap {
   "chat.messages.deleted": ChatDeletedMessages;
   "chat.messages.removed": ChatRemovedAfter;
   "chat.presets.changed": Record<string, never>;
+  "chat.read": ChatConversationRead;
   "chat.thinking": ChatStreamedText;
   "chat.turn": PluginChatTurn;
   "civitai.bookmark.changed": Record<string, never>;
@@ -3326,6 +3343,7 @@ export interface StudioEventMap {
   "model.waiting": StoreModelWaiting;
   "models.paused": QueuePausedModels;
   "preferences.changed": StorePreferences;
+  "preferences.patched": StorePreferences;
   "prompt.changed": StorePromptRecord;
   "prompt.removed": StorePromptRemoved;
   "queue.cleared": StoreCleared;
@@ -3365,6 +3383,7 @@ export const STUDIO_EVENT_NAMES = [
   "chat.messages.deleted",
   "chat.messages.removed",
   "chat.presets.changed",
+  "chat.read",
   "chat.thinking",
   "chat.turn",
   "civitai.bookmark.changed",
@@ -3417,6 +3436,7 @@ export const STUDIO_EVENT_NAMES = [
   "model.waiting",
   "models.paused",
   "preferences.changed",
+  "preferences.patched",
   "prompt.changed",
   "prompt.removed",
   "queue.cleared",
@@ -3567,6 +3587,8 @@ export type ChatConversationFacets = { "hasMedia": boolean; "hasPinned": boolean
 
 export type ChatConversationPage = { "facets"?: ChatConversationFacets; "items": Array<ChatConversation> | null; "nextAfter": string; };
 
+export type ChatConversationRead = { "at": number; "conversationId": string; "message": number; };
+
 export type ChatDeletedMessages = { "conversationId": string; "ids": Array<number> | null; };
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
@@ -3592,6 +3614,10 @@ export type ChatNewMessageInput = { "content": string; "files"?: Array<number> |
 export type ChatOpeningMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "timeZone"?: string; };
 
 export type ChatPresetFormInput = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
+
+export type ChatRead = { "at": number; "message": number; };
+
+export type ChatReadFormInput = { "at": number; "message": number; };
 
 export type ChatRegenerateRequestInput = { "continue"?: boolean; "messageId"?: number; "model"?: string; };
 
@@ -3979,6 +4005,8 @@ export type HttpapiPictureFormInput = { "angle"?: number; "appearance": string; 
 
 export type HttpapiPong = { "status": string; };
 
+export type HttpapiPreferencesEditInput = { "appearance"?: StoreAppearanceInput | null; "chatDraft"?: string | null; "chatInstructions"?: string | null; "chatMemory"?: string | null; "chatPresets"?: Array<StoreChatPresetInput> | null; "chatRead"?: JSONValue; "chatReadFrom"?: number; "compactDays"?: boolean | null; "draftBulkImages"?: StoreDraftMode | null; "draftBulkMin"?: number | null; "editModel"?: string | null; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean | null; "imageCount"?: number | null; "imageModel"?: string | null; "modifiers"?: Array<string> | null; "preferUncensored"?: boolean | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "seenAudio"?: number | null; "seenImages"?: number | null; "seenVideos"?: number | null; "textModel"?: string | null; "tileActions"?: StoreTileShow | null; "tileBadges"?: StoreTileShow | null; "tileCaptions"?: StoreTileShow | null; "tileDifferences"?: StoreTileShow | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "upscaleStrength"?: number | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
+
 export type HttpapiPromptLikeInput = { "prompt": string; };
 
 export type HttpapiPromptPinInput = { "pinned": boolean; };
@@ -4349,10 +4377,6 @@ export type StoreChatPreset = { "fallbackModel"?: string; "instructions"?: strin
 
 export type StoreChatPresetInput = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
 
-export type StoreChatRead = { "at": number; "message": number; };
-
-export type StoreChatReadInput = { "at": number; "message": number; };
-
 export type StoreCleared = { "cleared": number; };
 
 export type StoreCollection = { "count": number; "id": string; "kinds": Record<string, number> | null; "name": string; };
@@ -4413,9 +4437,7 @@ export type StoreMotion = "fast" | "off" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 
-export type StorePreferences = { "appearance"?: StoreAppearance; "chatDraft"?: string; "chatInstructions"?: string; "chatMemory"?: string; "chatPresets"?: Array<StoreChatPreset> | null; "chatRead"?: Record<string, StoreChatRead>; "chatReadFrom"?: number; "compactDays"?: boolean; "draftBulkImages"?: StoreDraftMode; "draftBulkMin"?: number; "editModel"?: string; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean; "imageCount"?: number; "imageModel"?: string; "modifiers"?: Array<string> | null; "preferUncensored"?: boolean; "promptHistory"?: boolean; "reviewFirst"?: boolean; "seenAudio"?: number; "seenImages"?: number; "seenVideos"?: number; "textModel"?: string; "tileActions"?: StoreTileShow; "tileBadges"?: StoreTileShow; "tileCaptions"?: StoreTileShow; "tileDifferences"?: StoreTileShow; "upscaleEngine"?: string; "upscaleSize"?: string; "upscaleStrength"?: number; "videoModel"?: string; "videoSeconds"?: number; };
-
-export type StorePreferencesInput = { "appearance"?: StoreAppearanceInput | null; "chatDraft"?: string | null; "chatInstructions"?: string | null; "chatMemory"?: string | null; "chatPresets"?: Array<StoreChatPresetInput> | null; "chatRead"?: Record<string, StoreChatReadInput> | null; "chatReadFrom"?: number; "compactDays"?: boolean | null; "draftBulkImages"?: StoreDraftMode | null; "draftBulkMin"?: number | null; "editModel"?: string | null; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean | null; "imageCount"?: number | null; "imageModel"?: string | null; "modifiers"?: Array<string> | null; "preferUncensored"?: boolean | null; "promptHistory"?: boolean | null; "reviewFirst"?: boolean | null; "seenAudio"?: number | null; "seenImages"?: number | null; "seenVideos"?: number | null; "textModel"?: string | null; "tileActions"?: StoreTileShow | null; "tileBadges"?: StoreTileShow | null; "tileCaptions"?: StoreTileShow | null; "tileDifferences"?: StoreTileShow | null; "upscaleEngine"?: string | null; "upscaleSize"?: string | null; "upscaleStrength"?: number | null; "videoModel"?: string | null; "videoSeconds"?: number | null; };
+export type StorePreferences = { "appearance"?: StoreAppearance; "chatDraft"?: string; "chatInstructions"?: string; "chatMemory"?: string; "chatPresets"?: Array<StoreChatPreset> | null; "chatReadFrom"?: number; "compactDays"?: boolean; "draftBulkImages"?: StoreDraftMode; "draftBulkMin"?: number; "editModel"?: string; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "enterToGenerate"?: boolean; "imageCount"?: number; "imageModel"?: string; "modifiers"?: Array<string> | null; "preferUncensored"?: boolean; "promptHistory"?: boolean; "reviewFirst"?: boolean; "seenAudio"?: number; "seenImages"?: number; "seenVideos"?: number; "textModel"?: string; "tileActions"?: StoreTileShow; "tileBadges"?: StoreTileShow; "tileCaptions"?: StoreTileShow; "tileDifferences"?: StoreTileShow; "upscaleEngine"?: string; "upscaleSize"?: string; "upscaleStrength"?: number; "videoModel"?: string; "videoSeconds"?: number; };
 
 export type StorePreset = "bloom" | "darkroom" | "deepsea" | "studio";
 

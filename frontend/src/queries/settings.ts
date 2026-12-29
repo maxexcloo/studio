@@ -4,7 +4,7 @@ import { api, ProxySignedOut, StudioError } from "../api/client";
 import type {
   PluginAppSetting,
   StorePreferences,
-  StorePreferencesInput,
+  StudioRequest,
   StudioResponse,
 } from "../api/types.gen";
 import {
@@ -21,6 +21,7 @@ import { appPath } from "../lib/link";
 import { noop, optimistic, queryClient, reportError, shared } from "./client";
 
 type Me = StudioResponse<"GET /api/me">;
+type PreferencesPatch = StudioRequest<"PATCH /api/preferences">;
 
 const SIGN_IN = "sign-in";
 /** Where this tab was before single sign-on, which returns to the app's root. */
@@ -145,8 +146,7 @@ export function patchCached<T>(key: readonly unknown[], apply: (value: T) => T) 
 /** A switch that applies at once and rolls back if Studio refuses it. */
 export const useSavePreferences = () => {
   const save = useMutation(() => ({
-    mutationFn: (patch: StorePreferencesInput) =>
-      api.request("PATCH /api/preferences", { body: patch }),
+    mutationFn: (patch: PreferencesPatch) => api.request("PATCH /api/preferences", { body: patch }),
     // The models name the account's defaults, and the text ones list its presets too.
     onSuccess: (_, patch) => {
       const prefers = patch.preferUncensored !== undefined;
@@ -169,11 +169,10 @@ export const useSavePreferences = () => {
             ({
               ...p,
               // As it is sent: a field left undefined changes nothing.
-              ...(JSON.parse(JSON.stringify(patch)) as StorePreferencesInput),
+              ...(JSON.parse(JSON.stringify(patch)) as PreferencesPatch),
               ...(patch.appearance && {
                 appearance: { ...p.appearance, ...patch.appearance },
               }),
-              ...(patch.chatRead && { chatRead: { ...p.chatRead, ...patch.chatRead } }),
             }) as StorePreferences,
         ).rollBack,
     ),

@@ -332,7 +332,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"appearance":{"density":null,"preset":"bloom"}}`, nil, 200).Body.Close()
 	want := `"appearance":{"accent":"teal","density":"compact","preset":"bloom"}`
 	apitest.Until(t, events, func(ev apitest.Event) bool {
-		return ev.Kind == "preferences.changed" && strings.Contains(string(ev.Data), want)
+		return ev.Kind == "preferences.patched" && strings.Contains(string(ev.Data), want)
 	})
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"private prompt"}}`, radiancefake.ImageModel), nil, 202).Body.Close()
 	history = apitest.ReadJSON[[]store.PromptRecord](t, apitest.Request(t, f, "GET", "/api/prompts", "", nil, 200))
