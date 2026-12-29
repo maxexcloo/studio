@@ -2,6 +2,7 @@ import { Layers } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { StoreLoRA, StoreMedia } from "../../api/types.gen";
+import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLoras, useLoraTitle } from "../../queries/library";
 import { Icon } from "../../ui/icon";
@@ -16,7 +17,7 @@ export type LoraRow = MenuItem & { run?: StoreLoRA };
 
 /**
  * The one list of LoRAs an item's menus offer for a model: those the item was made with first, then
- * the rest in the pickers' order, those not reviewed under a heading of their own. `press` says what
+ * the rest, those not reviewed under a heading of their own, each group A–Z. `press` says what
  * a row does with a LoRA. `open` asks for a model's LoRAs as its list is about to open.
  */
 export function useLoraRows() {
@@ -44,7 +45,9 @@ export function useLoraRows() {
     const all = asked() === model ? ready(fits) : undefined;
     if (!all) return [shared({ label: "Loading…", disabled: true })];
     const titleOf = (name: string) => names?.[name] ?? title(name);
-    const own = lead.filter((l) => all.find((x) => x.name === l.name)?.role !== "speed");
+    const own = lead
+      .filter((l) => all.find((x) => x.name === l.name)?.role !== "speed")
+      .sort((a, b) => collate(titleOf(a.name), titleOf(b.name)));
     const rest = inOrder(all, titleOf, editing).filter((l) => !own.some((o) => o.name === l.name));
     // Rows are told apart by their names, so a second LoRA of one name is numbered.
     const seen = new Map<string, number>();

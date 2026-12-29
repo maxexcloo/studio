@@ -175,12 +175,12 @@ test("Recreate tries a LoRA, then a model, in three presses and keeps an edit's 
     await page.getByRole("menu").last().getByRole("menuitem", { name: choice }).first().click();
     return (await sent).postDataJSON();
   };
-  expect(await run("Try a LoRA", /^fixture-adapter/)).toMatchObject({
+  expect(await run("Try LoRA", /^fixture-adapter/)).toMatchObject({
     model: "fixture-image",
     parentId: made,
     request: { prompt, seed: 4242, references, loras: [{ name: "fixture-adapter" }] },
   });
-  const other = await run("Try a Model", /^Fixture Inpaint/);
+  const other = await run("Try Model", /^Fixture Inpaint/);
   expect(other).toMatchObject({
     model: "fixture-inpaint",
     parentId: made,

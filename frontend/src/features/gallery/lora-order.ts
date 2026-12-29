@@ -5,7 +5,7 @@ import type { Lora } from "../../queries/library";
 
 type Offered = Pick<
   Lora,
-  "hidden" | "name" | "range" | "rating" | "role" | "slider" | "strength" | "unreviewed" | "uses"
+  "hidden" | "name" | "range" | "role" | "slider" | "strength" | "unreviewed"
 >;
 
 /**
@@ -30,11 +30,9 @@ export function tried(l: Pick<Offered, "name" | "range" | "slider" | "strength">
   };
 }
 
-const liked = (l: Offered) => Number(l.rating === "star") - Number(l.rating === "hide");
-
 /**
- * The LoRAs to offer: liked and most used first, then A–Z, those no administrator has reviewed last
- * of all. Hidden and speed ones, and one for edits outside an edit, are left out.
+ * The LoRAs to offer A–Z by title, those no administrator has reviewed last, A–Z too. Hidden and
+ * speed ones, and one for edits outside an edit, are left out.
  */
 export const inOrder = <T extends Offered>(
   list: T[],
@@ -46,8 +44,6 @@ export const inOrder = <T extends Offered>(
     .sort(
       (a, b) =>
         Number(!!a.unreviewed) - Number(!!b.unreviewed) ||
-        liked(b) - liked(a) ||
-        b.uses - a.uses ||
         collate(titleOf(a.name), titleOf(b.name)),
     );
 

@@ -6,19 +6,21 @@ import { inOrder, toggledLora, tried } from "./lora-order";
 const lora = (name: string, more: Partial<Lora> = {}) =>
   ({ name, rating: "", strength: 0.8, uses: 0, ...more }) as Lora;
 
-test("LoRAs go liked, most used, A–Z, then those not reviewed", () => {
+test("LoRAs go A–Z by title whatever their use or rating, then those not reviewed A–Z", () => {
   const list = [
     lora("b"),
     lora("a"),
     lora("new", { unreviewed: true, uses: 50 }),
+    lora("file-9", { unreviewed: true }),
     lora("used", { uses: 9 }),
     lora("liked", { rating: "star" }),
     lora("gone", { hidden: true }),
     lora("fast", { role: "speed" }),
     lora("fixer", { role: "edit" }),
   ];
-  const names = (editing: boolean) => inOrder(list, (n) => n, editing).map((l) => l.name);
-  expect(names(false)).toEqual(["liked", "used", "a", "b", "new"]);
+  const names = (editing: boolean) =>
+    inOrder(list, (n) => (n === "file-9" ? "Early" : n), editing).map((l) => l.name);
+  expect(names(false)).toEqual(["a", "b", "liked", "used", "file-9", "new"]);
   expect(names(true)).toContain("fixer");
 });
 
