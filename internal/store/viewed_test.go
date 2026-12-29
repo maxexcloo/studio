@@ -39,6 +39,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"ALTER TABLE model_samples DROP COLUMN first_answer_ms",
 		"ALTER TABLE model_samples DROP COLUMN reason",
 		"ALTER TABLE model_samples DROP COLUMN retries",
+		"ALTER TABLE library_names DROP COLUMN base",
 		"DROP TABLE deleted_accounts",
 		"DROP TABLE media_search_vocab",
 		"ALTER TABLE sets DROP COLUMN pinned",

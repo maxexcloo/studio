@@ -163,7 +163,7 @@ func TestSearchFindsNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceLibraryNames(ctx, []LibraryName{{"model", "krea-dev", "krea-dev", "Krea 2"}, {"lora", "wc.safetensors", "wc", "Watercolour Wash"}}); err != nil {
+	if err := s.ReplaceLibraryNames(ctx, []LibraryName{{Kind: "model", Alias: "krea-dev", ID: "krea-dev", Name: "Krea 2"}, {Kind: "lora", Alias: "wc.safetensors", ID: "wc", Name: "Watercolour Wash"}}); err != nil {
 		t.Fatal(err)
 	}
 	err = s.Write(ctx, func(tx *sql.Tx) error {

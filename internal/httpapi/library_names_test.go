@@ -1,6 +1,9 @@
 package httpapi_test
 
 import (
+	"database/sql"
+	"fmt"
+	"maps"
 	"net/http/httptest"
 	"slices"
 	"testing"
@@ -15,7 +18,7 @@ import (
 // its record (a former profile ID behind "custom:", a LoRA's file name in any case, a former ID and
 // another precision) and a cloud model as the old app spelt it, that a pool member is named by its
 // pool, so Filters list each once, that what doesn't map to one thing stays as stored, and that
-// LoRAs sharing a name are told apart by their base.
+// LoRAs sharing a name are told apart by their base there and go by their name alone on an item.
 func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
@@ -49,5 +52,15 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 		{Value: "grok-imagine-video-1.5-lite", Count: 1, Label: "Grok Imagine Video 1.5 Lite"},
 	}) {
 		t.Fatalf("facets: %+v %+v", facets.Models, facets.LoRAs)
+	}
+	var id int64
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT max(id) FROM media").Scan(&id)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", id), "", nil, 200))
+	if !maps.Equal(item.LoRANames, map[string]string{"film-grain": "Film Grain", "film-grain-qwen": "Film Grain"}) {
+		t.Fatalf("an item's LoRAs: %v", item.LoRANames)
 	}
 }
