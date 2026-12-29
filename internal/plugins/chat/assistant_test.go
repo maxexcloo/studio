@@ -114,7 +114,8 @@ func TestChatOriginReadsTheTurnsThatMadeAPicture(t *testing.T) {
 	for _, item := range []store.Media{made, edited} {
 		item.Origin, item.OriginRef = "chat", "c"
 		got := strings.Join(s.chatOrigin(ctx, a.ID, item, item), "\n")
-		want := "Source chat: Talk\nUser request in chat: Harbours at dawn\nUser request in chat: Add a red boat\nAssistant context in chat: Queued the red boat."
+		want := "Source chat: Talk\nUser request in chat: Harbours at dawn\nUser request in chat: Add a red boat\nAssistant context in chat: Queued the red boat.\n" +
+			plugin.ChatFollowed + "Now a desert"
 		if got != want {
 			t.Errorf("the picture's context = %q, want %q", got, want)
 		}

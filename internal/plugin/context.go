@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -15,7 +16,31 @@ const (
 	contextOrigins = 3
 	// contextLine bounds how far back an item's line is followed.
 	contextLine = 50
+	// ledRunes is how much one request says before it holds a direction of its own (ChatLed).
+	ledRunes = 200
 )
+
+// Labels of the lines of an item's context that hold what the person said in its chat, on the way
+// to it and after it was made.
+const (
+	ChatAsked    = "User request in chat: "
+	ChatFollowed = "Said in the chat after it was made, about it or what comes next: "
+)
+
+// ChatLed reports whether an item's context holds enough of a chat to say what happens next:
+// anything said after the item was made, several requests on the way to it or a long one.
+func ChatLed(context string) bool {
+	asked, length := 0, 0
+	for line := range strings.Lines(context) {
+		if strings.HasPrefix(line, ChatFollowed) {
+			return true
+		}
+		if text, ok := strings.CutPrefix(line, ChatAsked); ok {
+			asked, length = asked+1, length+utf8.RuneCountInString(text)
+		}
+	}
+	return asked > 1 || length >= ledRunes
+}
 
 // ItemContext is what an item's writers are told of where it came from: its set and notes, and the
 // chat, Dream project or Iterate trail it and the items it was made from came from, nearest first

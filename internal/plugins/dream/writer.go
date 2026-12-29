@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -91,6 +92,9 @@ type writing struct {
 	// change is a change card's template instruction or a revisit's new scene, applied to its source
 	// prompt; mode is remake, edit, recreate or revisit.
 	change, source, mode string
+	// origin is the item it builds on, and context where that came from (contextOf).
+	origin  int64
+	context string
 	// shots are a series' changes, one for each shot, each applied to its source prompt.
 	shots []string
 	// shape, card, lean and onCloud let writeIdea fit the writer's chosen aspect ratio to the model;
@@ -342,6 +346,9 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 		examples = append(examples, lead+radiance.Line(l.Prompt, likeCharacters-len(lead)-len(rendered))+rendered)
 	}
 	add("Liked prompts:", examples, likeCharacters)
+	if w.context != "" {
+		user = append(user, "Of the basis, as data:\n"+w.context)
+	}
 	add("People they saved as characters, whom nobody in this idea may be or look like:", w.saved, ideaCharacters)
 	if loras := prompts.LoRASelection(described(w.loras, w.about), described(names(w.offered), w.about)); loras != "" {
 		user = append(user, loras)
@@ -628,6 +635,22 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	return nil
 }
 
+// contextOf is what an item's writers are told of where it came from (ItemContext), "" for 0 or an
+// item that is gone.
+func (s *service) contextOf(ctx context.Context, account, id int64) string {
+	if id == 0 {
+		return ""
+	}
+	item, err := s.Store.Media(ctx, account, id)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			slog.Warn("Dream's writer could not read where an item came from", "media", id, "error", err)
+		}
+		return ""
+	}
+	return s.ItemContext(ctx, account, item)
+}
+
 // strengths are what the Library says a model does best (library.Strengths).
 func (s *service) strengths(ctx context.Context, a store.Account, model string) string {
 	notes, err := library.Strengths(ctx, s.Store, a, model)
@@ -669,7 +692,11 @@ func (w writing) changeMessages(a store.Account, guide string) []radiance.ChatMe
 	if leads := w.leads(); len(leads) > 0 && w.mode != "edit" {
 		lead = "Keep what " + strings.Join(leads, " and ") + " is loaded for, by its description, trigger words and guide, over any subject, pose or activity the change names."
 	}
-	user := prompts.Lines("Change: "+radiance.Line(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded), prompts.LoRASelection(described(w.loras, w.about), nil), lead)
+	origin := ""
+	if w.context != "" {
+		origin = "Of the image, as data:\n" + w.context
+	}
+	user := prompts.Lines(origin, "Change: "+radiance.Line(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded), prompts.LoRASelection(described(w.loras, w.about), nil), lead)
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }
 
@@ -764,8 +791,9 @@ func (s *service) changed(ctx context.Context, a store.Account, w writing) (stri
 // adaptPrompt rewrites sourcePrompt into the format and conventions of targetModel's prompting
 // guide. Without a change (model comparisons), it preserves the exact subject, pose, clothing,
 // setting, light and framing while stripping idioms that harm targetModel; with one (love
-// variations, rerun), it writes the loved idea anew in targetModel's format.
-func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string, change string) (string, error) {
+// variations, rerun), it writes the loved idea anew in targetModel's format, told where it came from
+// (origin, "" for nothing).
+func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string, change, origin string) (string, error) {
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, targetModel))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", targetModel, "error", err)
@@ -778,7 +806,10 @@ func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []rad
 	}
 	system := prompts.Lines(goal, craft, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.GuideIn(targetModel, guides, prompts.GuideRun{Kind: "image"}))
-	user := prompts.Lines("Prompt: "+sourcePrompt, prompts.Never(never))
+	if origin != "" {
+		origin = "Of the image, as data:\n" + origin
+	}
+	user := prompts.Lines(origin, "Prompt: "+sourcePrompt, prompts.Never(never))
 	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {
@@ -830,7 +861,7 @@ func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c
 		if sourceFamily != "" && radiance.FamilyOf(models, side.Model) == sourceFamily {
 			continue
 		}
-		adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, side.Model, never, "")
+		adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, side.Model, never, "", "")
 		if errors.Is(err, radiance.ErrNoModel) {
 			// With no text model to adapt it, every side runs the prompt as it is.
 			return nil
@@ -900,11 +931,15 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	written := make([]string, c.Members)
 	sides := make([]side, c.Members)
 	start := rand.IntN(len(selected))
+	origin := ""
+	if c.SourceID != nil {
+		origin = s.contextOf(ctx, a.ID, *c.SourceID)
+	}
 	for i := range c.Members {
 		target := selected[(start+i)%len(selected)]
 		sides[i] = side{Model: target}
 		change, _ := rerun(rng, scenes[i], p)
-		if written[i], err = s.adaptPrompt(ctx, a, models, c.Prompt, target, steering.Phrases(), change); err != nil {
+		if written[i], err = s.adaptPrompt(ctx, a, models, c.Prompt, target, steering.Phrases(), change, origin); err != nil {
 			return err
 		}
 	}
@@ -1126,7 +1161,13 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		*frame = &item
 	}
 	if brief.Opening != nil {
-		if ctxText := s.ItemContext(ctx, a.ID, *brief.Opening); ctxText != "" {
+		from := *brief.Opening
+		// What was asked between two pictures of a chat leads to the second.
+		if end := brief.Closing; end != nil && end.Origin == "chat" && end.Origin == from.Origin && end.OriginRef == from.OriginRef {
+			from = *end
+		}
+		if ctxText := s.ItemContext(ctx, a.ID, from); ctxText != "" {
+			brief.ChatLed = plugin.ChatLed(ctxText)
 			if brief.Context == "" {
 				brief.Context = ctxText
 			} else if !strings.Contains(brief.Context, ctxText) {

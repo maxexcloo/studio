@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -23,6 +24,10 @@ const (
 	attachedText = 4000
 	// turnedDown is how many of a chat's latest disliked results writers are told of.
 	turnedDown = 8
+	// followUps and followUpRunes bound the messages after a result its writers read, the first ones
+	// after it, and how much of each.
+	followUps     = 4
+	followUpRunes = 400
 )
 
 // upTo lists, as SQL for a message's ID in ?1, it and the messages before it on its branch, for
@@ -63,12 +68,12 @@ func (s *service) chatOrigin(ctx context.Context, account int64, item, origin st
 }
 
 // chatContext is a chat's direction for a writer: its instructions, its characters, what was asked
-// on the way to made, a result of the chat, or to now for 0, the reply that made it and the results
-// the person turned down but item.
+// on the way to made, a result of the chat, or to now for 0, the reply that made it, what the person
+// said next and the results they turned down but item.
 func (s *service) chatContext(ctx context.Context, account int64, chat string, item, made int64) ([]string, error) {
 	var title, instructions, summary, reply string
 	var summaryTo int64
-	var asked []Message
+	var asked, followed []Message
 	var refused []string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT title,instructions,summary,summary_to FROM chat_conversations WHERE account_id=? AND id=?`,
@@ -96,6 +101,15 @@ func (s *service) chatContext(ctx context.Context, account int64, chat string, i
 				`SELECT content FROM chat_messages WHERE conversation_id=?2 AND queue='' AND role='assistant' AND trim(content)<>''
 				 AND (id IN branch OR id>?1 AND turn=?3) ORDER BY id>?1 DESC, abs(id-?1) LIMIT 1`, end, chat, turn).Scan(&reply)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			// A result on a version of the chat no longer shown has nothing after it.
+			rows, err = tx.QueryContext(ctx, branch+"SELECT "+messageFields+` FROM chat_messages WHERE id IN branch AND ?2 IN branch
+				AND id>?2 AND role='user' AND queue='' ORDER BY id LIMIT ?3`, chat, end, followUps)
+			if err != nil {
+				return err
+			}
+			if followed, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil {
 				return err
 			}
 		}
@@ -149,14 +163,17 @@ func (s *service) chatContext(ctx context.Context, account int64, chat string, i
 	default:
 		// The request that opened the chat often holds its brief, so it outlasts those after it.
 		if room := contextRoomRunes - utf8.RuneCountInString(requests[0]); room >= contextRoomRunes/2 {
-			add("User request in chat: ", requests[0])
+			add(plugin.ChatAsked, requests[0])
 			first = 1 + recentRequests(requests[1:], room)
 		}
 	}
 	for _, text := range requests[first:] {
-		add("User request in chat: ", text)
+		add(plugin.ChatAsked, text)
 	}
 	add(assistant.ChatReply, strings.Join(strings.Fields(reply), " "))
+	for _, m := range followed {
+		add(plugin.ChatFollowed, radiance.Line(s.request(ctx, account, m), followUpRunes))
+	}
 	add("Turned down in the chat:\n", strings.Join(refused, "\n"))
 	return parts, nil
 }
