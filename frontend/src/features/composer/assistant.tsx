@@ -143,11 +143,8 @@ function Tools() {
               fallback={
                 <Ideas
                   model={model()}
-                  pick={(idea, label) => {
-                    propose(idea, {
-                      summary: label,
-                      made: { step: "written", detail: label },
-                    });
+                  pick={({ label, steps, text }) => {
+                    propose(text, { summary: label, history: steps });
                     close();
                   }}
                 />

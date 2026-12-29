@@ -68,7 +68,7 @@ func TestAnItemKeepsTheStepsItsPromptTook(t *testing.T) {
 	check("a prompt sent as typed", made(body(`"prompt":"a gum tree","enhance":"off","enhanceAddOns":[]`, "")))
 	const typed = `fixture:reply {"text":"a tall gum tree"}`
 	enhanced := made(body(`"prompt":`+strconv.Quote(typed)+`,"enhance":"improve:tidy","enhanceAddOns":["guides"]`, ""))
-	check("an enhanced prompt", enhanced, "typed", "enhanced|*", "guide|SDXL", "sent|*")
+	check("an enhanced prompt", enhanced, "typed", "enhanced|*", "guide|SDXL (version 1)", "sent|*")
 	if h := enhanced.History; len(h) == 4 && (h[0].Prompt != typed || h[1].Prompt != "a tall gum tree" || h[1].ModelName == "" || h[1].Negative != "" || h[2].Negative != "watermark" || h[3].Changed) {
 		t.Errorf("each step should hold the words after it: %+v", h)
 	}

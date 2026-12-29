@@ -4,11 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -92,11 +90,6 @@ func told(t *testing.T, name, text string, want, no []string) {
 	}
 }
 
-// drawnIdeas are the lines Studio's own draws put to a motion writer.
-func drawnIdeas() []string {
-	return slices.Concat(motion.Stories, motion.ImageStories, motion.Tones, motion.Cameras, motion.Speeches)
-}
-
 func TestOpenAnimateTemplatesFollowThePictureNotADraw(t *testing.T) {
 	t.Parallel()
 	for theme, fresh := range map[string]bool{"animate:best-fit": false, "animate:surprise-me": true} {
@@ -106,9 +99,14 @@ func TestOpenAnimateTemplatesFollowThePictureNotADraw(t *testing.T) {
 		if err != nil || res.Prompts[0].Error != "" {
 			t.Fatalf("%s: %+v %v", theme, res, err)
 		}
-		ask := (*asked)[0]
+		// The first call names ideas, which the picture leads too.
+		naming, ask := (*asked)[0], (*asked)[len(*asked)-1]
+		told(t, theme+" ideas", naming[0].Content+naming[1].Content, []string{"House guide: name the lens first.", "Shipyards at night", calmCaption}, nil)
+		if steps := res.Prompts[0].Steps; len(steps) != 2 || steps[0].Step != store.StepIdea || !strings.Contains(ask[0].Content+ask[1].Content, steps[0].Prompt) {
+			t.Errorf("%s: the clip should be written from its idea: %+v", theme, steps)
+		}
 		want := []string{"First read what is really in it", "as calm or as wild as it is", "House guide: name the lens first.", "Shipyards at night", "Knotted rope textures", "kn0t", "The camera is handheld"}
-		no := append(drawnIdeas(), "\n- Chase: ", "spilled, chased, broken", "Choose the one approach below")
+		no := []string{"\n- Chase: ", "spilled, chased, broken", "Choose the one approach below"}
 		if fresh {
 			want = append(want, "sails over the lighthouse")
 		} else {
@@ -151,19 +149,6 @@ func TestOpenChangeTemplatesRewriteFromThePicture(t *testing.T) {
 				t.Errorf("%s: directed with %q", name, ask[1].Content)
 			}
 		}
-	}
-}
-
-// Several clips of one picture at once are told apart, as nothing drawn does it.
-func TestOpenClipsOfOnePictureDiffer(t *testing.T) {
-	t.Parallel()
-	b := animateBrief{open: true}
-	seen := map[string]bool{}
-	for i := range 3 {
-		seen[b.take(i, 3)] = true
-	}
-	if len(seen) != 3 || seen[""] || b.take(0, 1) != "" || (animateBrief{}).take(1, 3) != "" {
-		t.Errorf("takes: %v", seen)
 	}
 }
 

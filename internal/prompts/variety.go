@@ -1,100 +1,12 @@
 package prompts
 
 import (
-	"fmt"
 	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
 	"unicode"
 )
-
-// An Axis is one open visual choice Studio draws in code, so the writer doesn't settle on its
-// favourites.
-type Axis struct {
-	Name   string
-	Values []string
-}
-
-// The axes new prompts draw from; every person in one is an adult. Dream learns how each value keeps, so a value's words stay as
-// they are once used.
-var (
-	// Expressions are a face and a small gesture with it, balanced across neutral, quiet, intense
-	// and restrained warm registers.
-	Expressions = Axis{"expression", []string{
-		"a calm, unsmiling gaze", "a neutral, relaxed face at rest", "a quiet, absorbed look of concentration",
-		"a cool, guarded expression", "a tired, heavy-lidded stillness", "a serious, steady look",
-		"a slightly parted-lip pause mid-thought", "a distant, unreadable expression", "a tense, watchful look",
-		"a composed, poised expression", "a wistful, subdued look", "a candid, caught-off-guard neutrality",
-		"a determined look, jaw set", "a curious head tilt, eyes narrowed with interest",
-		"a relieved exhale, eyes briefly closed", "a startled look, caught off guard",
-		"a dreamy, faraway look, chin resting on a hand", "a thoughtful look, brow lightly knitted", "a confident look, chin slightly raised",
-		"a soft, tender look at something held", "a quiet, private half-smile", "a brief amused glance",
-		"eyes crinkled in an unforced laugh", "a warm, relaxed expression", "a wry smirk", "a subtle satisfied look",
-	}}
-	// Gazes are where a person looks, which decides how the picture meets whoever sees it.
-	Gazes = Axis{"gaze", []string{
-		"looking straight into the camera", "glancing back at the camera over a shoulder", "meeting the camera's eye mid-action",
-		"looking at someone just out of frame", "eyes on what their hands are doing", "looking off into the distance",
-		"eyes closed", "looking up toward the light",
-	}}
-	Lighting = Axis{"lighting", []string{
-		"golden-hour sunlight", "blue-hour twilight", "neon light at night", "soft overcast daylight",
-		"hard midday sun with crisp shadows", "candlelight or firelight", "strong rim light that outlines the subject",
-		"direct on-camera flash at night", "dappled light through leaves", "a single bare bulb overhead", "low winter sun through a window",
-		"the glow of a screen in a dark room", "fog-diffused streetlights", "fluorescent tubes with a green cast",
-		"storm light under dark clouds", "light bouncing up off water",
-	}}
-	Media = Axis{"lens or medium", []string{
-		"a photograph", "a cinematic film still", "a black-and-white photograph", "a fine-art analog photograph with film grain",
-		"an oil or acrylic painting", "a watercolor or gouache illustration", "a 3D render", "an anime illustration",
-		"a screen-print or risograph poster", "a linocut or woodcut print", "a paper-cut diorama",
-		"a needle-felted or clay miniature", "isometric pixel art", "late-1980s hand-drawn cel animation", "a mixed-media collage",
-	}}
-	Palettes = Axis{"palette", []string{
-		"a two-color palette", "muted, faded analog tones", "a saturated complementary color pair", "monochrome with one accent color",
-	}}
-	// A mood's name says how it is used, as writers otherwise copy its words into the prompt.
-	Moods = Axis{"mood, shown rather than named", []string{
-		"quiet and tender", "warm and unguarded", "tense, about to happen", "restrained and still", "melancholy and still",
-		"eerie and uncanny", "cozy and intimate", "dreamlike", "gritty and urgent",
-	}}
-	Compositions = Axis{"composition", []string{
-		"a wide view that sets the subject in its surroundings", "a close-up", "an overhead view", "a low angle looking up",
-		"a silhouette against the light", "an off-center subject with generous negative space", "a medium shot at eye level",
-		"a view through a foreground frame, such as a doorway, window or foliage", "a full-length view from across the room or street",
-		"a tight crop on the hands and what they hold", "a view from behind, over the subject's shoulder", "a reflection in a mirror, window or puddle",
-		"a profile view against a plain background", "a high angle looking down from a balcony or stairs",
-		"a subject small in a large space", "a tilted, off-balance frame caught in motion",
-	}}
-)
-
-// Cues are a line of drawn choices for each of n prompts: each axis gives every prompt a
-// different value while any are left.
-func Cues(rng *rand.Rand, n int, axes ...Axis) []string {
-	orders := make([][]int, len(axes))
-	for i, axis := range axes {
-		orders[i] = rng.Perm(len(axis.Values))
-	}
-	out := make([]string, n)
-	for i := range n {
-		parts := make([]string, len(axes))
-		for j, axis := range axes {
-			parts[j] = axis.Name + ": " + axis.Values[orders[j][i%len(orders[j])]]
-		}
-		out[i] = strings.Join(parts, "; ")
-	}
-	return out
-}
-
-// Numbered is lines as a numbered list, for a writer that gives each line one prompt.
-func Numbered(lines []string) string {
-	out := make([]string, len(lines))
-	for i, line := range lines {
-		out[i] = fmt.Sprintf("%d. %s", i+1, line)
-	}
-	return strings.Join(out, "\n")
-}
 
 // Sample is up to n of items drawn at random, in their order, so a long list rotates.
 func Sample[T any](rng *rand.Rand, items []T, n int) []T {
@@ -114,9 +26,26 @@ func Sample[T any](rng *rand.Rand, items []T, n int) []T {
 	return out
 }
 
-// Plan asks a writer to pick distinct concepts before writing their prompts.
-func Plan(n int) string {
-	return fmt.Sprintf(`First plan: in "plan", name %d concepts in a few words each, every one a clearly different subject or role, setting, action, camera distance, lighting and opening structure from the others. Then write a prompt for each concept, in order.`, n)
+// Unlike is up to n of texts, each after the first the least like those before it, in the order given
+// where several are.
+func Unlike(texts []string, n int) []string {
+	var out []string
+	nearest := make([]float64, len(texts))
+	for len(out) < min(n, len(texts)) {
+		best := -1
+		for i := range texts {
+			if nearest[i] <= 1 && (best < 0 || nearest[i] < nearest[best]) {
+				best = i
+			}
+		}
+		out = append(out, texts[best])
+		for i := range texts {
+			nearest[i] = max(nearest[i], Likeness(texts[i], texts[best], ""))
+		}
+		// Taken.
+		nearest[best] = 2
+	}
+	return out
 }
 
 // Overlap is how alike two prompts are, as the Jaccard similarity of their content words other
@@ -176,38 +105,29 @@ func TakesUp(prompt, idea, request string) bool {
 	return sharedWords(telling, contentWords(prompt))*8 >= len(telling)
 }
 
-// LeastAlike are the positions, in order, of the n ideas of what request asks for that share the
-// fewest telling words with any one of recent and any one of each other, the earlier of two that tie.
-func LeastAlike(ideas, recent []string, request string, n int) []int {
-	made := make([]map[string]bool, len(recent))
-	for i, text := range recent {
-		made[i] = contentWords(text)
+// Likeness is how alike two ideas of what request asks for are, from 0 to 1: the share of the shorter
+// one's telling words the other has in any form. Words of the request count for neither.
+func Likeness(a, b, request string) float64 {
+	x, y := tellingWords(a, request), tellingWords(b, request)
+	if len(x) > len(y) {
+		x, y = y, x
 	}
-	// Against recent work the request's own words don't count, as any idea of it has them. Between
-	// ideas they do, so of a cat, a dog and another cat asked for by name the dog is kept.
-	words, before, beside := make([]map[string]bool, len(ideas)), make([]int, len(ideas)), make([]int, len(ideas))
-	for i, idea := range ideas {
-		words[i] = tellingWords(idea, "")
-		telling := tellingWords(idea, request)
-		for _, other := range made {
-			before[i] = max(before[i], sharedWords(telling, other))
+	if len(x) == 0 {
+		return 0
+	}
+	return float64(sharedWords(x, y)) / float64(len(x))
+}
+
+// Recurring are the telling words, in order, that at least half of texts share but request doesn't have.
+func Recurring(texts []string, request string) []string {
+	seen := map[string]int{}
+	for _, text := range texts {
+		for word := range tellingWords(text, request) {
+			seen[word]++
 		}
 	}
-	var picked []int
-	for len(picked) < min(n, len(ideas)) {
-		best := -1
-		for i := range ideas {
-			if !slices.Contains(picked, i) && (best < 0 || before[i]+beside[i] < before[best]+beside[best]) {
-				best = i
-			}
-		}
-		picked = append(picked, best)
-		for i := range ideas {
-			beside[i] = max(beside[i], sharedWords(words[i], words[best]))
-		}
-	}
-	slices.Sort(picked)
-	return picked
+	maps.DeleteFunc(seen, func(_ string, n int) bool { return n < 2 || 2*n < len(texts) })
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // tellingWords are the content words of an idea that say what it shows and that request doesn't have

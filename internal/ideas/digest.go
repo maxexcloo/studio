@@ -1,0 +1,155 @@
+package ideas
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
+)
+
+// Recent work is summed up once there are leastRecent prompts, as fewer show no habit, and again after
+// digestEvery new ones, so a run of requests shares one digest.
+const (
+	leastRecent  = 8
+	digestEvery  = 10
+	mostOverused = 8
+)
+
+var digestInstruction = prompts.Lines(`Below are a person's latest generation prompts, newest first. Name what they overuse, so the next ones can go elsewhere: up to 8 short phrases, most repeated first, each a setting, action, prop, light, framing, mood, look or way of opening that at least three of them share. Name only what is really there, by what it is rather than by quoting, and none where nothing recurs.`,
+	prompts.Data("the prompts"), prompts.JSON(`{"overused": ["<phrase>"]}`))
+
+// digest is what an account's recent work of one kind overuses, as of its newest prompt.
+type digest struct {
+	turn     chan struct{}
+	newest   string
+	overused []string
+}
+
+type digestKey struct {
+	account int64
+	kind    string
+}
+
+// keptVectors bounds the embeddings kept, which recent work asks for again and again.
+const keptVectors = 512
+
+type vectorKey struct{ model, text string }
+
+// Memory keeps digests and embeddings between calls, until Studio restarts. A nil one keeps nothing.
+type Memory struct {
+	mu      sync.Mutex
+	digests map[digestKey]*digest
+	vectors map[vectorKey][]float32
+	order   []vectorKey
+	// out is until when the embedding model isn't asked, as it lately didn't answer.
+	out time.Time
+}
+
+func NewMemory() *Memory {
+	return &Memory{digests: map[digestKey]*digest{}, vectors: map[vectorKey][]float32{}}
+}
+
+func (m *Memory) vector(model, text string) []float32 {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.vectors[vectorKey{model, text}]
+}
+
+func (m *Memory) keep(model, text string, vector []float32) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := vectorKey{model, text}
+	if m.vectors[key] == nil {
+		m.order = append(m.order, key)
+	}
+	m.vectors[key] = vector
+	for len(m.order) > keptVectors {
+		delete(m.vectors, m.order[0])
+		m.order = m.order[1:]
+	}
+}
+
+// resting reports whether the embedding model lately didn't answer, so one that is out or never gets its
+// turn is waited for once rather than at every step.
+func (m *Memory) resting() bool {
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return time.Now().Before(m.out)
+}
+
+func (m *Memory) rest() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.out = time.Now().Add(embedRest)
+}
+
+func (m *Memory) digest(key digestKey) *digest {
+	if m == nil {
+		return &digest{turn: make(chan struct{}, 1)}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.digests[key] == nil {
+		m.digests[key] = &digest{turn: make(chan struct{}, 1)}
+	}
+	return m.digests[key]
+}
+
+// Overused is what the brief's recent work overuses, for ideas or for a writer that adds detail of its
+// own to a prompt, and what to note in Prompt History where it couldn't be summed up.
+func (c Compiler) Overused(ctx context.Context, b Brief) (phrases []string, lost string) {
+	if c.Ask == nil || len(b.Recent) < leastRecent {
+		return nil, ""
+	}
+	const missed = "Recent work couldn't be summed up, so nothing was steered from it"
+	d := c.Memory.digest(digestKey{b.Account, b.Kind})
+	// Calls made at once share one digest.
+	select {
+	case d.turn <- struct{}{}:
+	case <-ctx.Done():
+		return nil, missed
+	}
+	defer func() { <-d.turn }()
+	if at := slices.Index(b.Recent, d.newest); d.newest != "" && at >= 0 && at < digestEvery {
+		return d.overused, ""
+	}
+	var shown []string
+	for _, prompt := range b.Recent[:min(shownRecent, len(b.Recent))] {
+		shown = append(shown, "- "+radiance.Line(prompt, gist))
+	}
+	reply, err := radiance.Write(radiance.WithJob(ctx, "ideas-digest"), []radiance.ChatMessage{{Role: "system", Content: digestInstruction}, {Role: "user", Content: strings.Join(shown, "\n")}},
+		c.Ask, func(reply *struct{ Overused []string }) string {
+			if reply.Overused == nil {
+				return `Your reply had no "overused" list.`
+			}
+			return ""
+		})
+	if err != nil {
+		slog.Warn("Studio could not sum up what recent work overuses", "error", err)
+		return nil, missed
+	}
+	for _, phrase := range reply.Overused {
+		if phrase = radiance.Line(phrase, 80); phrase != "" && len(phrases) < mostOverused {
+			phrases = append(phrases, phrase)
+		}
+	}
+	d.newest, d.overused = b.Recent[0], phrases
+	return phrases, ""
+}

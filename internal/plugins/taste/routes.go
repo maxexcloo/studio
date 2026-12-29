@@ -3,19 +3,17 @@ package taste
 import (
 	"cmp"
 	"context"
-	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
+	"log/slog"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -87,20 +85,8 @@ type promptIdea struct {
 	Label  string `json:"label"`
 	Brief  string `json:"brief,omitempty"`
 	Prompt string `json:"prompt"`
-}
-
-var promptIdeasInstruction = prompts.Lines("Propose four distinct, ready-to-run visual generation prompts. Steer toward what the person enjoys while strictly honoring every exclusion. Never copy or paraphrase an example prompt; vary the setting, subject or action, light and framing across the four ideas to fit each concept naturally. If a starting prompt is provided, keep its subject and intent and take it four different ways.",
-	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish,
-	prompts.JSON(`{"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}`))
-
-// ideasInstruction is the Prompt Ideas instruction for a draft that makes kind with references
-// reference images, moving away from the labels already offered.
-func ideasInstruction(kind string, references int, offered []string) string {
-	instruction := prompts.Lines(promptIdeasInstruction, prompts.Output(kind))
-	if references > 0 {
-		instruction += fmt.Sprintf("\nThe generation also uses %d reference image(s), attached when you can see images; build every idea around them, and a prompt may refer to them as reference image 1 and so on.", references)
-	}
-	return instruction + prompts.Offered(offered)
+	// Steps are those from the idea to its prompt, for Prompt History.
+	Steps store.PromptHistory `json:"steps,omitempty"`
 }
 
 // draftKind is what the draft's generation model makes, image or video, or "" when it names
@@ -139,7 +125,6 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 	if !a.Access.Features["promptAssistant"] {
 		return promptIdeas{}, store.FeatureError("promptAssistant")
 	}
-	ctx = radiance.WithJob(ctx, "taste-ideas")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ctx = radiance.WithAccount(ctx, a)
 	var preset *radiance.Preset
@@ -193,60 +178,23 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 		}
 		reads = reads || local
 	}
-	steering, err := s.steering(ctx, a.ID, "suggestions")
+	brief, err := s.IdeasBrief(ctx, a, "suggestions", kind, in.Prompt)
 	if err != nil {
 		return promptIdeas{}, err
 	}
-	var raw []sample
-	p := defaultPreferences()
-	if steering.On {
-		if raw, p, err = s.samples(ctx, a.ID); err != nil {
-			return promptIdeas{}, err
-		}
+	brief.Request, brief.Beside = in.Prompt, in.Offered
+	if in.Prompt != "" {
+		brief.Goal = "The request is a starting prompt: each idea keeps its subject and intent and takes it a way of its own."
 	}
-	facts, err := ReadFacts(ctx, s.Services)
+	if len(references) > 0 {
+		brief.Goal += fmt.Sprintf(" The generation also uses %d reference image(s), attached when you can see images: build every idea around them, and a prompt may refer to them as reference image 1 and so on.", len(references))
+	}
+	guide, err := s.ideasGuide(ctx, a, &brief, in.GenerationModel)
 	if err != nil {
 		return promptIdeas{}, err
-	}
-	training := slices.Clone(raw)
-	steer(training, p, facts)
-	liked, disliked := traits(training, p)
-	open := func(t trait) bool { return owned(p, t) }
-	liked = slices.DeleteFunc(liked, open)
-	disliked = slices.DeleteFunc(disliked, open)
-	likedPrompts := examples(training, 5)
-	for i, prompt := range likedPrompts {
-		likedPrompts[i] = radiance.Truncate(prompt, 360)
-	}
-	// An idea naming what they never include is dropped, unless their own prompt names it.
-	never := slices.DeleteFunc(steering.Phrases(), func(e string) bool { return taste.Mentions(in.Prompt, e) })
-	avoidCues := slices.Clone(never)
-	if steering.On {
-		avoidCues = append(avoidCues, steering.Dislikes.IDs("words")...)
-		avoidCues = append(avoidCues, steering.Dislikes.IDs("tags")...)
-	}
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	var recent []string
-	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		recent, err = store.RecentPrompts(ctx, tx, a.ID)
-		return err
-	}); err != nil {
-		return promptIdeas{}, err
-	}
-	scenes := prompts.Scenes(rng, 4, recent, func(v string) bool {
-		return slices.ContainsFunc(avoidCues, func(e string) bool { return taste.Mentions(v, e) })
-	})
-	data, _ := json.Marshal(map[string]any{"startingPrompt": in.Prompt, "likedTraits": liked,
-		"dislikedTraits": disliked, "likedExamples": likedPrompts, "taste": steering.Lines()})
-	messages := []radiance.ChatMessage{
-		{Role: "system", Content: ideasInstruction(kind, len(references), in.Offered) +
-			"\nChoices drawn for the four ideas, one line each, in order; use each where the starting prompt and their taste leave it open:\n" +
-			prompts.Numbered(prompts.SceneCues(rng, scenes,
-				filterAxis(prompts.Lighting, avoidCues), filterAxis(prompts.Compositions, avoidCues)))},
-		{Role: "user", Content: string(data)},
 	}
 	if reads {
-		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, references); err != nil {
+		if brief.Images, err = s.ImageURLs(ctx, a.ID, references); err != nil {
 			return promptIdeas{}, err
 		}
 	}
@@ -299,62 +247,40 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 		}
 		return local(radiance.LoadLimit, false)
 	}
-	var kept []promptIdea
-	_, err = radiance.Write(ctx, messages, ask, func(parsed *struct{ Ideas []promptIdea }) string {
-		kept = []promptIdea{}
-		seen := map[string]bool{}
-		var reason string
-		for _, idea := range parsed.Ideas {
-			idea = promptIdea{
-				Label:  radiance.Line(idea.Label, 40),
-				Brief:  radiance.Line(idea.Brief, 60),
-				Prompt: strings.TrimSpace(idea.Prompt),
-			}
-			key := prompts.MenuKey(idea.Label)
-			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] {
-				continue
-			}
-			if i := slices.IndexFunc(never, func(e string) bool {
-				return taste.Mentions(idea.Label+" "+idea.Brief+" "+idea.Prompt, e)
-			}); i >= 0 {
-				if reason == "" {
-					reason = `Your ideas included "` + never[i] + `", which the person never wants; rewrite without it.`
-				}
-				continue
-			}
-			if found := prompts.RefersBack(idea.Prompt); found != "" {
-				if reason == "" {
-					reason = `Your prompt referred to another prompt (` + found + `); write each idea to stand on its own.`
-				}
-				continue
-			}
-			seen[key] = true
-			kept = append(kept, idea)
-			if len(kept) == 4 {
-				break
-			}
-		}
-		if len(kept) == 0 {
-			return cmp.Or(reason, "Your reply held no usable ideas.")
-		}
-		return ""
-	})
+	made, _, err := s.Compiler(ask, false).Compile(ctx, brief, 4, guide)
 	if err != nil {
+		slog.Warn("Studio could not write prompt ideas", "account", a.ID, "error", err)
 		return promptIdeas{}, errProvider
 	}
-	return promptIdeas{kept}, nil
+	out := promptIdeas{Ideas: []promptIdea{}}
+	for _, idea := range made {
+		out.Ideas = append(out.Ideas, promptIdea{Label: cmp.Or(idea.Title, radiance.Line(idea.Idea, 40)), Brief: idea.Brief, Prompt: idea.Prompt, Steps: idea.Steps})
+	}
+	return out, nil
 }
 
-// filterAxis removes values matching any avoided phrase, falling back to axis if none remain.
-func filterAxis(axis prompts.Axis, avoid []string) prompts.Axis {
-	if len(avoid) == 0 {
-		return axis
+// ideasGuide adds what the Library says of the draft's generation model to a brief, and returns its
+// prompting guide's name and version.
+func (s *service) ideasGuide(ctx context.Context, a store.Account, b *ideas.Brief, model string) (string, error) {
+	if model == "" {
+		return "", nil
 	}
-	kept := slices.DeleteFunc(slices.Clone(axis.Values), func(v string) bool {
-		return slices.ContainsFunc(avoid, func(e string) bool { return taste.Mentions(v, e) })
-	})
-	if len(kept) == 0 {
-		return axis
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return "", err
 	}
-	return prompts.Axis{Name: axis.Name, Values: kept}
+	kin := radiance.Kin(models, model)
+	guides, err := library.GuideTexts(ctx, s.Store, a, kin)
+	if err != nil {
+		return "", err
+	}
+	strengths, err := library.Strengths(ctx, s.Store, a, model)
+	if err != nil {
+		return "", err
+	}
+	b.Model, b.About, b.Guide = model, prompts.Strengths(model, strengths), prompts.GuideIn(model, guides, prompts.GuideRun{Kind: b.Kind})
+	if family := radiance.FamilyOf(models, model); b.Kind == "video" && motion.Structured(family) {
+		b.Check = ideas.Checks(b.Unwanted, func(prompt string) string { return motion.FormProblem(prompt, family) })
+	}
+	return library.GuideName(ctx, s.Store, a, kin)
 }

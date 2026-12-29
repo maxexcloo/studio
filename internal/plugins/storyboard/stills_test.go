@@ -130,7 +130,7 @@ func TestAFailedRedoKeepsTheStill(t *testing.T) {
 	}
 }
 
-// A still's Prompt History tells how its words came about: written, edited, then given a character.
+// A still's Prompt History tells how its words came about: chosen as an idea, written, edited, then given a character.
 func TestAStillKeepsHowItsPromptCameAbout(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir())
@@ -144,8 +144,8 @@ func TestAStillKeepsHowItsPromptCameAbout(t *testing.T) {
 	send(t, f, "POST", path+"/stills", `{}`, 200)
 	b := drawn(t, f, path)
 	for i, want := range [][]store.PromptStepKind{
-		{store.StepWritten, store.StepEdited, store.StepCharacters},
-		{store.StepWritten},
+		{store.StepIdea, store.StepWritten, store.StepEdited, store.StepCharacters},
+		{store.StepIdea, store.StepWritten},
 	} {
 		history, err := f.DB.MediaPromptHistory(t.Context(), 1, b.Shots[i].Still.ID)
 		if err != nil {

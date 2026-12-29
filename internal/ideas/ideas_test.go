@@ -1,0 +1,290 @@
+package ideas
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// meaning embeds a text by which of a few subjects it names, so texts of one subject are alike
+// whatever their words.
+func meaning(_ context.Context, texts []string) ([][]float64, error) {
+	subjects := [][]string{{"harbor", "pier", "dock"}, {"forest", "woods"}, {"kitchen", "baker"}, {"desert", "dune"}}
+	out := make([][]float64, len(texts))
+	for i, text := range texts {
+		out[i] = make([]float64, len(subjects)+1)
+		out[i][len(subjects)] = 0.1
+		for at, words := range subjects {
+			if slices.ContainsFunc(words, func(word string) bool { return strings.Contains(text, word) }) {
+				out[i][at] = 1
+			}
+		}
+	}
+	return out, nil
+}
+
+// writer answers a compiler's calls: list for ideas, prompt for an idea's prompt, and overused for the
+// digest, keeping what each was sent.
+type writer struct {
+	mu       sync.Mutex
+	list     func(try int) string
+	prompt   func(idea string) string
+	overused string
+
+	named, digested int
+	asked           []radiance.ChatMessage
+}
+
+func (w *writer) ask(_ context.Context, messages []radiance.ChatMessage) (string, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	system, user := messages[0].Content, messages[1].Content
+	if strings.Contains(system, `{"overused": `) {
+		w.digested++
+		if w.overused == "" {
+			return "", errors.New("out")
+		}
+		return w.overused, nil
+	}
+	if reply, ok := ideastest.Reply(system); ok {
+		w.asked = messages
+		w.named++
+		if w.list != nil {
+			reply = w.list(w.named)
+		}
+		return reply, nil
+	}
+	_, idea, _ := strings.Cut(user, "The idea: ")
+	prompt := "In warm light, " + idea
+	if w.prompt != nil {
+		prompt = w.prompt(idea)
+	}
+	if prompt == "" {
+		return "", errors.New("out")
+	}
+	return fmt.Sprintf(`{"label":"One","brief":"A brief","prompt":%q}`, prompt), nil
+}
+
+func recent(n int) (out []string) {
+	for i := range n {
+		out = append(out, fmt.Sprintf("a fisher%d mends nets%d on a pier%d", i, i, i))
+	}
+	return out
+}
+
+func TestSelectKeepsWhatIsFurthestFromRecentWorkAndTheRest(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name       string
+		brief      Brief
+		candidates []string
+		n          int
+		words      bool
+		want       []int
+	}{
+		{"one made lately goes", Brief{Recent: []string{"a gull on the dock"}}, []string{"boats at the harbor", "a fox in the woods"}, 1, false, []int{1}},
+		{"one like another goes", Brief{}, []string{"boats at the harbor", "fog over a pier", "a fox in the woods"}, 2, false, []int{0, 2}},
+		{"one like those beside it goes", Brief{Beside: []string{"deer in a forest"}}, []string{"a fox in the woods", "boats at the harbor"}, 1, false, []int{1}},
+		{"taste settles a tie", Brief{Likes: []string{"a dune at noon"}}, []string{"boats at the harbor", "a camel in the desert"}, 1, false, []int{1}},
+		{"distance outweighs taste", Brief{Likes: []string{"a dune at noon"}, Recent: []string{"tracks across a dune"}}, []string{"a camel in the desert", "boats at the harbor"}, 1, false, []int{1}},
+		{"the earlier of a tie stays", Brief{}, []string{"boats at the harbor", "a fox in the woods"}, 1, false, []int{0}},
+		{"all stay where no more are wanted", Brief{}, []string{"a pier", "a dock"}, 2, false, []int{0, 1}},
+		{"by words, one made lately goes", Brief{Recent: []string{"rowing boats moored in fog"}}, []string{"rowing boats moored at dusk", "a fox asleep among ferns"}, 1, true, []int{1}},
+		{"by words, the request tells ideas apart from one another", Brief{Request: "a cat, a dog and another cat"}, []string{"a cat", "another cat", "a dog"}, 2, true, []int{0, 2}},
+	} {
+		compiler := Compiler{Embed: meaning, Embedder: "embed"}
+		if c.words {
+			compiler = Compiler{}
+		}
+		got, compared, lost := compiler.Select(t.Context(), c.brief, c.candidates, c.n)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: kept %v, want %v", c.name, got, c.want)
+		}
+		if c.n < len(c.candidates) && (compared == "") != c.words || (lost != "") != c.words {
+			t.Errorf("%s: compared by %q, lost %q", c.name, compared, lost)
+		}
+	}
+}
+
+// Ideas are compared by words where embeddings can't be had, and the plan says why.
+func TestWordsStandInForEmbeddings(t *testing.T) {
+	t.Parallel()
+	asked := 0
+	for name, c := range map[string]struct {
+		embed func(context.Context, []string) ([][]float64, error)
+		want  string
+	}{
+		"none is set": {nil, "No embedding model is set"},
+		"it is out": {func(context.Context, []string) ([][]float64, error) {
+			asked++
+			return nil, errors.New("out")
+		}, "The embedding model didn't answer"},
+		"it answers too few": {func(context.Context, []string) ([][]float64, error) { return [][]float64{{1}}, nil }, "The embedding model didn't answer"},
+		"it finds all alike": {func(_ context.Context, texts []string) ([][]float64, error) {
+			return slices.Repeat([][]float64{{1, 0}}, len(texts)), nil
+		}, "The embedding model couldn't tell them apart"},
+	} {
+		w := &writer{}
+		compiler := Compiler{Ask: w.ask, Embed: c.embed, Embedder: "embed", Memory: NewMemory()}
+		for range 2 {
+			plan, err := compiler.Choose(t.Context(), Brief{}, 2)
+			if err != nil || len(plan.Ideas) != 2 || plan.Compared != "" || !strings.Contains(plan.Detail(), c.want+", so ideas were compared by words") ||
+				!strings.Contains(plan.Detail(), "Kept 2 of 6 ideas, compared by words") {
+				t.Errorf("%s: %+v, %v", name, plan, err)
+			}
+		}
+	}
+	if asked != 1 {
+		t.Errorf("an embedding model that is out was asked %d times in a row", asked)
+	}
+}
+
+func TestEmbeddingsAreKeptBetweenCalls(t *testing.T) {
+	t.Parallel()
+	embedded := 0
+	compiler := Compiler{Embedder: "embed", Memory: NewMemory(), Embed: func(ctx context.Context, texts []string) ([][]float64, error) {
+		embedded += len(texts)
+		return meaning(ctx, texts)
+	}}
+	b := Brief{Recent: []string{"a gull on the dock"}}
+	for range 2 {
+		compiler.Select(t.Context(), b, []string{"a pier", "the woods"}, 1)
+	}
+	if embedded != 3 {
+		t.Errorf("embedded %d texts, want 3", embedded)
+	}
+}
+
+func TestChooseCountsWhatTheRequestSettles(t *testing.T) {
+	t.Parallel()
+	never := func(text string) string {
+		if strings.Contains(text, "clown") {
+			return `Leave out "clown".`
+		}
+		return ""
+	}
+	for _, c := range []struct {
+		name   string
+		brief  Brief
+		list   func(int) string
+		n      int
+		ideas  int
+		calls  int
+		detail string
+	}{
+		{"a request's own list is kept whole", Brief{Most: 10}, func(int) string { return `{"listed":true,"ideas":["a cat","a dog","an owl"]}` }, 1, 3, 1, "As the request listed them"},
+		{"a longer list is cut and said so", Brief{Most: 2}, func(int) string { return `{"listed":true,"ideas":["a cat","a dog","an owl"]}` }, 1, 2, 1, "The first 2 of the 3 the request lists"},
+		{"a whole request is never a list", Brief{Whole: true}, func(int) string { return `{"listed":true,"ideas":["a cat","a dog","an owl"]}` }, 1, 1, 1, "Kept 1 of 3 ideas"},
+		{"a request's own count is met", Brief{Most: 10}, func(int) string { return `{"count":2,"ideas":["a cat","a dog","an owl"]}` }, 1, 2, 1, "Kept 2 of 3 ideas"},
+		{"a second try adds to the first", Brief{}, func(try int) string { return ideastest.Ideas(fmt.Sprintf("a cat number %d", try)) }, 2, 2, 2, ""},
+		{"too few are used and said so", Brief{}, func(int) string { return ideastest.Ideas("a cat", "A Cat") }, 2, 1, 2, "Only 1 of 2 ideas could be used"},
+		{"what taste never includes goes", Brief{Unwanted: never}, func(int) string { return ideastest.Ideas("a clown", "a cat") }, 1, 1, 1, ""},
+	} {
+		w := &writer{list: c.list}
+		plan, err := Compiler{Ask: w.ask}.Choose(t.Context(), c.brief, c.n)
+		if err != nil || len(plan.Ideas) != c.ideas || w.named != c.calls || !strings.Contains(plan.Detail(), c.detail) || slices.Contains(plan.Ideas, "a clown") {
+			t.Errorf("%s: %d calls gave %+v (%s), %v", c.name, w.named, plan, plan.Detail(), err)
+		}
+	}
+	w := &writer{list: func(int) string { return ideastest.Ideas("a clown") }}
+	if plan, err := (Compiler{Ask: w.ask}).Choose(t.Context(), Brief{Unwanted: never}, 1); err == nil {
+		t.Errorf("ideas that can't be used became %+v", plan)
+	}
+	if _, err := (Compiler{}).Choose(t.Context(), Brief{}, 1); !errors.Is(err, radiance.ErrNoModel) {
+		t.Errorf("no text model gave %v", err)
+	}
+}
+
+// What recent work overuses is summed up once for a run of calls, again after enough new work, and
+// a digest that fails is said.
+func TestIdeasAreSteeredFromWhatRecentWorkOveruses(t *testing.T) {
+	t.Parallel()
+	w := &writer{overused: `{"overused":["mending nets on a pier"]}`}
+	compiler := Compiler{Ask: w.ask, Memory: NewMemory()}
+	choose := func(work []string) Plan {
+		t.Helper()
+		plan, err := compiler.Choose(t.Context(), Brief{Recent: work}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan
+	}
+	if choose(recent(leastRecent - 1)); w.digested != 0 {
+		t.Error("too little work was summed up")
+	}
+	work := recent(20)
+	for _, c := range []struct{ from, digests int }{{12, 1}, {6, 1}, {0, 2}} {
+		if plan := choose(work[c.from:]); w.digested != c.digests || len(plan.Overused) != 1 {
+			t.Errorf("work from %d: %d digests, %+v", c.from, w.digested, plan.Overused)
+		}
+	}
+	if !strings.Contains(w.asked[1].Content, "- mending nets on a pier") {
+		t.Errorf("ideas weren't steered from it: %s", w.asked[1].Content)
+	}
+	out := &writer{}
+	if plan, err := (Compiler{Ask: out.ask}).Choose(t.Context(), Brief{Recent: work}, 1); err != nil || !strings.Contains(plan.Detail(), "Recent work couldn't be summed up") {
+		t.Errorf("a digest that failed: %+v, %v", plan, err)
+	}
+}
+
+func TestCompileKeepsEachStepAndWhatWasLost(t *testing.T) {
+	t.Parallel()
+	guided := Brief{Guide: "GUIDE", Rules: "RULES"}
+	w := &writer{}
+	made, _, err := Compiler{Ask: w.ask}.Compile(t.Context(), guided, 2, "Model (version 3)")
+	if err != nil || len(made) != 2 {
+		t.Fatalf("%+v, %v", made, err)
+	}
+	for _, idea := range made {
+		if len(idea.Steps) != 2 || idea.Steps[0].Step != store.StepIdea || idea.Steps[0].Prompt != idea.Idea || !strings.Contains(idea.Steps[0].Detail, "Kept 2 of 6 ideas") ||
+			idea.Steps[1].Step != store.StepWritten || idea.Steps[1].Detail != "Model (version 3)" || idea.Steps[1].Prompt != idea.Prompt {
+			t.Errorf("steps: %+v", idea.Steps)
+		}
+	}
+	if strings.Contains(w.asked[0].Content, "GUIDE") {
+		t.Error("ideas for a picture were asked for with its prompt's format")
+	}
+
+	for name, c := range map[string]struct {
+		brief  Brief
+		prompt func(string) string
+		n      int
+		detail string
+	}{
+		"one that can't be written is left out": {Brief{}, func(idea string) string {
+			if strings.Contains(idea, "potter0") {
+				return ""
+			}
+			return "In warm light, " + idea
+		}, 1, "1 of 2 ideas couldn't be written"},
+		"a copy is left out": {Brief{}, func(string) string { return "potter0 potter1 potter2" }, 1, "1 nearly copied another or recent work"},
+		"a copy of its source is too": {Brief{Source: "a tree"}, func(idea string) string {
+			return "a tree" + strings.TrimPrefix(idea, "a potter0 shapes a bowl0 in a barn0")
+		}, 1, "1 nearly copied"},
+		"one that would better change": {Brief{Prefer: func(string) string { return "Shorter." }}, nil, 2, ""},
+	} {
+		w := &writer{prompt: c.prompt, list: func(int) string {
+			return ideastest.Ideas("a potter0 shapes a bowl0 in a barn0", "a potter1 shapes a bowl1 in a barn1")
+		}}
+		made, plan, err := Compiler{Ask: w.ask}.Compile(t.Context(), c.brief, 2, "")
+		if err != nil || len(made) != c.n || !strings.Contains(plan.Detail(), c.detail) || !strings.Contains(made[0].Steps[0].Detail, c.detail) {
+			t.Errorf("%s: %+v, %s, %v", name, made, plan.Detail(), err)
+			continue
+		}
+		if used := strings.Contains(made[0].Steps[1].Detail, "Used although its check asked for another try"); used != (c.brief.Prefer != nil) {
+			t.Errorf("%s: %+v", name, made[0].Steps)
+		}
+	}
+	out := &writer{prompt: func(string) string { return "" }}
+	if made, _, err := (Compiler{Ask: out.ask}).Compile(t.Context(), Brief{}, 2, ""); err == nil {
+		t.Errorf("prompts that can't be written became %+v", made)
+	}
+}

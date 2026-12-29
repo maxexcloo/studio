@@ -124,28 +124,23 @@ func TestExperimentsVaryHowAModelRuns(t *testing.T) {
 	}
 }
 
-// A LoRA the Library describes as a subject, pose or motion leads the idea it is loaded for, in place of
-// a drawn face and framing; a style explored leads the look; others leave the draw alone.
+// A LoRA the Library describes as a subject, pose or motion or a
+// style explored, leads the idea it is loaded for.
 func TestLoadedLoRAsLeadTheIdea(t *testing.T) {
 	t.Parallel()
 	known := library.LoRAs{"leap": {Role: library.RoleMotion, Description: "Leaping over things"}, "ink": {Role: library.RoleStyle, Description: "Ink wash"},
 		"glow": {Role: library.RoleEnhancer, Description: "Soft light"}, "blank": {Role: library.RoleConcept}}
-	drawn := look{Expression: "a wry smile", Framing: "a close-up", Medium: "a 3D render", Lighting: "candlelight"}
 	for name, c := range map[string]struct {
 		lora, aim string
-		want      look
 		leads     bool
 	}{
-		"motion":         {"leap", "", look{Medium: "a 3D render", Lighting: "candlelight"}, true},
-		"explored style": {"ink", "the ink LoRA", look{Expression: "a wry smile", Framing: "a close-up", Lighting: "candlelight"}, true},
-		"style":          {"ink", "", drawn, false},
-		"enhancer":       {"glow", "", drawn, false},
-		"undescribed":    {"blank", "the blank LoRA", drawn, false},
+		"motion":         {"leap", "", true},
+		"explored style": {"ink", "the ink LoRA", true},
+		"style":          {"ink", "", false},
+		"enhancer":       {"glow", "", false},
+		"undescribed":    {"blank", "the blank LoRA", false},
 	} {
-		w := writing{kind: "image", model: "m", loras: []string{c.lora}, aim: c.aim, known: known, look: drawn}
-		if w.yield(); w.look != c.want {
-			t.Errorf("%s: the look is %+v, want %+v", name, w.look, c.want)
-		}
+		w := writing{kind: "image", model: "m", loras: []string{c.lora}, aim: c.aim, known: known}
 		if user := w.messages(store.Account{}, "")[1].Content; strings.Contains(user, "This is made to show what "+c.lora+" can do") != c.leads {
 			t.Errorf("%s: whether the LoRA leads should be %v:\n%s", name, c.leads, user)
 		}
@@ -156,8 +151,8 @@ func TestLoadedLoRAsLeadTheIdea(t *testing.T) {
 	}
 }
 
-// Dream's writers read what the Library says the model does best, and a clip's loaded motion LoRA takes
-// the drawn story's place.
+// Dream's writers read what the Library says the model does best, and a clip what its loaded motion
+// LoRA is for.
 func TestWritersDesignAroundLibraryNotes(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -189,8 +184,8 @@ func TestWritersDesignAroundLibraryNotes(t *testing.T) {
 	}
 	var in inputs
 	_ = json.Unmarshal(clip.Inputs, &in)
-	if in.Motion == nil || in.Motion.Story != "" {
-		t.Errorf("the LoRA's motion should take the drawn story's place: %+v", in.Motion)
+	if len(in.Ideas) != 1 || !strings.Contains((*sent)[len(*sent)-1], in.Ideas[0].Prompt) {
+		t.Errorf("the clip should be written from its idea: %+v", in.Ideas)
 	}
 }
 

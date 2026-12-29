@@ -18,6 +18,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
@@ -103,6 +104,10 @@ var dreamIdeas atomic.Int64
 // they turn repeats away, and finds no other chat.
 func dreamWriter(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	if reply, ok := ideastest.Reply(string(body)); ok {
+		apitest.ChatReply(w, reply)
+		return
+	}
 	if !dreamWrites(body) && !strings.Contains(string(body), "This continues an existing clip") {
 		http.NotFound(w, r)
 		return
@@ -143,6 +148,11 @@ func dreamEmbeddings(w http.ResponseWriter, r *http.Request) {
 		rows[i] = map[string]any{"index": i, "embedding": []float64{1, 0}}
 	}
 	json.NewEncoder(w).Encode(map[string]any{"data": rows})
+}
+
+// dreamFleet has the embedding model loaded, so background work gets its turn at once.
+func dreamFleet(w http.ResponseWriter) {
+	io.WriteString(w, `{"models":[{"id":"fixture-embed","state":"resident"},{"id":"fixture-chat","state":"resident"}]}`)
 }
 
 func dreamImage(w http.ResponseWriter) {
@@ -199,6 +209,8 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/models":
 			dreamModels(w)
+		case "/admin/fleet":
+			dreamFleet(w)
 		case "/v1/images/generations":
 			var input struct{ Model, Prompt string }
 			if json.NewDecoder(r.Body).Decode(&input) != nil || !strings.HasPrefix(input.Model, "fixture-image-") || input.Prompt == "" {
@@ -291,6 +303,8 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	arrived, release := make(chan struct{}), make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "GET /admin/fleet":
+			dreamFleet(w)
 		case "GET /v1/models":
 			if offline.Load() {
 				http.Error(w, "offline", 503)
@@ -364,6 +378,8 @@ func TestDreamPauseCancelsWaitingJobsAndResumeRunsTheirCards(t *testing.T) {
 	var generations atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "GET /admin/fleet":
+			dreamFleet(w)
 		case "GET /v1/models":
 			dreamModels(w)
 		case "POST /v1/images/generations":
@@ -404,6 +420,8 @@ func TestDreamRunsATemporarilyFailedMemberOnceMore(t *testing.T) {
 	var generations atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "GET /admin/fleet":
+			dreamFleet(w)
 		case "GET /v1/models":
 			dreamModels(w)
 		case "POST /v1/images/generations":
@@ -444,7 +462,7 @@ func TestDreamRunsAMemberWhoseModelCouldNotLoadOnAnotherModel(t *testing.T) {
 		case "GET /v1/models":
 			dreamModels(w)
 		case "GET /admin/fleet":
-			io.WriteString(w, `{"models":[]}`)
+			dreamFleet(w)
 		case "POST /v1/images/generations":
 			var sent struct{ Model string }
 			_ = json.NewDecoder(r.Body).Decode(&sent)
@@ -493,7 +511,7 @@ func TestDreamMovesAMemberThatFailsTwiceToAnotherModel(t *testing.T) {
 				case "GET /v1/models":
 					dreamModels(w)
 				case "GET /admin/fleet":
-					io.WriteString(w, `{"models":[]}`)
+					dreamFleet(w)
 				case "POST /v1/images/generations":
 					var sent struct{ Model, Prompt string }
 					_ = json.NewDecoder(r.Body).Decode(&sent)
@@ -543,6 +561,8 @@ func TestDreamMovesAMemberThatFailsTwiceToAnotherModel(t *testing.T) {
 func clipUpstream(started func(pictured bool)) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "GET /admin/fleet":
+			dreamFleet(w)
 		case "GET /v1/models":
 			dreamModels(w)
 		case "POST /v1/videos":

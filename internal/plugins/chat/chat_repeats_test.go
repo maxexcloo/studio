@@ -119,13 +119,13 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	}
 }
 
-// A batch of open scenes is written one prompt at a time, each with its own drawn choices and
+// A batch of open scenes is written one prompt at a time, each from an idea of its own and
 // without the others in view.
 func TestChatWritesEachSceneAlone(t *testing.T) {
 	t.Parallel()
 	fake := radiancefake.New()
 	var mu sync.Mutex
-	var drawn, queued []string
+	var shown, queued []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		var body map[string]json.RawMessage
@@ -135,16 +135,15 @@ func TestChatWritesEachSceneAlone(t *testing.T) {
 			var messages []map[string]string
 			_ = json.Unmarshal(body["messages"], &messages)
 			if system := messages[0]["content"]; strings.Contains(system, "for one picture or clip") {
-				_, line, _ := strings.Cut(messages[1]["content"], "\nDrawn choices for this picture: ")
-				line, _, _ = strings.Cut(line, "\n")
+				_, idea, _ := strings.Cut(messages[1]["content"], "\nWhat this picture shows, which the prompt is written from: ")
 				mu.Lock()
-				drawn = append(drawn, line)
-				n := len(drawn)
+				shown = append(shown, idea)
+				n := len(shown)
 				mu.Unlock()
 				if !strings.HasPrefix(messages[1]["content"], "What the person asks for, all of which the prompt keeps: A fox in a watercolor wood.\n") {
 					t.Errorf("a scene's writer saw %q", messages[len(messages)-1]["content"])
 				}
-				reply, _ := json.Marshal(map[string]string{"prompt": "A fox in a watercolor wood, scene " + strconv.Itoa(n) + "."})
+				reply, _ := json.Marshal(map[string]string{"prompt": "A fox in a watercolor wood, scene " + strconv.Itoa(n) + ": " + idea + "."})
 				messages[len(messages)-1]["content"] = "fixture:reply " + string(reply)
 				body["messages"], _ = json.Marshal(messages)
 				data, _ = json.Marshal(body)
@@ -186,10 +185,12 @@ func TestChatWritesEachSceneAlone(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	slices.Sort(queued)
-	if want := []string{"A fox in a watercolor wood, scene 1.", "A fox in a watercolor wood, scene 2.", "A fox in a watercolor wood, scene 3."}; !slices.Equal(queued, want) {
-		t.Fatalf("queued %q, want %q", queued, want)
+	for i, prompt := range queued {
+		if !strings.HasPrefix(prompt, "A fox in a watercolor wood, scene "+strconv.Itoa(i+1)+": ") {
+			t.Fatalf("queued %q", queued)
+		}
 	}
-	if slices.Sort(drawn); len(slices.Compact(drawn)) != 3 || drawn[0] == "" {
-		t.Fatalf("each scene's drawn choices: %q", drawn)
+	if slices.Sort(shown); len(shown) != 3 || len(slices.Compact(shown)) != 3 || shown[0] == "" {
+		t.Fatalf("each scene's idea: %q", shown)
 	}
 }

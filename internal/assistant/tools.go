@@ -38,6 +38,12 @@ func (s *Service) tools() map[string]plugin.Tool {
 		"moodboard": {Title: "Moodboard", Call: s.MoodboardTool, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":3,"maxItems":10,"description":"Gallery image IDs."}`, `"ids"`),
 			Description: "Find the look 3 to 10 gallery images share: a name, brief and style, with the model, size, LoRAs and a new prompt that make more like them. Pass those to generate, or to a Dream project; queues nothing. search takes the same IDs as similar."},
+		"ideas": {Title: "Ideas", Description: "Come up with new pictures or clips for the user: Studio names several times as many ideas as asked for from the request and the user's taste, keeps those furthest from their recent work and one another, and writes each a finished prompt in the generation model's own form. Returns the prompts with how they were chosen; queues nothing, so pass the ones wanted to generate.", InputSchema: plugin.Schema(
+			writerProperty+`,"prompt":{"type":"string","description":"What the ideas are for, in the user's words; omit to go by their taste alone."},
+"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(maxIdeas)+`,"description":"How many to return; omit for four."},
+"kind":{"enum":["image","video"],"description":"What they make, where generation_model doesn't say; image when omitted."},
+"generation_model":{"type":"string","description":"The model the prompts are for, whose prompting guide they follow."},
+"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs the ideas start from."}`, ""), Call: s.ideasTool},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, or six ways to animate a gallery image, each with a label and a request in words. Applies and queues nothing; animate takes a motion's request as its instruction.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"animate":{"type":"integer","description":"A gallery image to suggest motion for, instead of a prompt; asking again brings others."}`, ""), Call: s.writingTool("suggest")},
 		"animate": {Title: "Animate & Extend", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,

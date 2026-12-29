@@ -54,40 +54,39 @@ func TestFreshVariationsEnforcesVariety(t *testing.T) {
 const moreFox = "A slender young red fox with a narrow muzzle, bright amber eyes, black-tipped ears, a torn left ear, a white chest patch shaped like a crescent, " +
 	"dark stockings on all four legs, a thick russet brush with a snowy tip, a faded blue canvas collar, a small brass bell and one silver whisker"
 
-// More runs what a writer gets right over its two replies, and what is freshest of what it doesn't.
+// More runs what a writer gets right, leaving out copies, and one it can't get fresh in two tries as its
+// history says.
 func TestMoreRunsWhatTheWriterGetsRight(t *testing.T) {
 	t.Parallel()
 	source := moreFox + ". It stands on a mossy stone bridge over a misty stream at golden hour."
-	scenes := []string{
-		moreFox + ". It rides a wooden rowing boat across an alpine lake at sunrise, wide view from the shore, pale tones.",
-		moreFox + ". It digs through flour in a rustic farmhouse kitchen, close view from above, golden lamplight.",
-		moreFox + ". It waits alone on a rainy train platform at midnight, low angle, neon reflections across wet concrete.",
-		moreFox + ". It climbs a sandstone canyon trail under harsh noon sun, seen from behind, dramatic cliffs towering ahead.",
+	ideas := []string{
+		"It rides a wooden rowing boat across an alpine lake at sunrise, wide view from the shore, pale tones.",
+		"It digs through flour in a rustic farmhouse kitchen, close view from above, golden lamplight.",
+		"It waits alone on a rainy train platform at midnight, low angle, neon reflections across wet concrete.",
+		"It climbs a sandstone canyon trail under harsh noon sun, seen from behind, dramatic cliffs towering ahead.",
 	}
-	copies := []string{source + " Warm glow.", source + " Soft warm evening glow.", source + " Warm.", source + " Glow."}
+	scenes := make([]string, len(ideas))
+	for i, idea := range ideas {
+		scenes[i] = moreFox + ". " + idea
+	}
+	written := func(idea string) string { return moreFox + ". " + idea }
 	for name, c := range map[string]struct {
-		replies [][]string
-		want    []string
-		calls   int
+		ideas []string
+		write func(idea string) string
+		want  []string
+		noted bool
 	}{
-		"four scenes of one subject":              {[][]string{scenes}, scenes, 1},
-		"a second reply fills in for copies":      {[][]string{{scenes[0], copies[0], scenes[1], copies[1]}, {scenes[2], scenes[3]}}, scenes, 2},
-		"two short replies run what they have":    {[][]string{{scenes[0], copies[0]}, {copies[1], scenes[1]}}, scenes[:2], 2},
-		"only copies run the freshest":            {[][]string{copies, copies}, copies[1:2], 2},
-		"a broken first reply doesn't waste more": {[][]string{nil, {scenes[0], copies[0]}}, scenes[:1], 2},
-		"the source itself never runs":            {[][]string{{source}, {source}}, nil, 2},
+		"four scenes of one subject":      {ideas, written, scenes, false},
+		"two ideas run what they have":    {ideas[:2], written, scenes[:2], false},
+		"copies of one another run once":  {ideas[:2], func(string) string { return scenes[0] }, scenes[:1], false},
+		"one too close is used and noted": {ideas[:1], func(string) string { return source + " Warm glow." }, []string{source + " Warm glow."}, true},
+		"the source itself never runs":    {ideas[:1], func(string) string { return source }, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			calls := 0
-			s, a := testService(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
-				reply := c.replies[calls]
-				calls++
-				if reply == nil {
-					return radiance.ChatMessage{Role: "assistant", Content: "Here are some ideas."}, nil
-				}
-				data, _ := json.Marshal(map[string]any{"prompts": reply})
-				return radiance.ChatMessage{Role: "assistant", Content: string(data)}, nil
+			s, a, _ := compiling(t, c.ideas, func(idea string) string {
+				idea, _, _ = strings.Cut(idea, "\n")
+				return c.write(idea)
 			})
 			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
 			hub := events.New()
@@ -116,9 +115,13 @@ func TestMoreRunsWhatTheWriterGetsRight(t *testing.T) {
 					t.Fatal(err)
 				}
 				got = append(got, request.Prompt)
+				noted := slices.ContainsFunc(job.History, func(step store.PromptStep) bool { return strings.Contains(step.Detail, "asked for another try") })
+				if job.History[len(job.History)-1].Step != store.StepVaried || noted != c.noted {
+					t.Errorf("history = %+v", job.History)
+				}
 			}
-			if err != nil || !slices.Equal(got, c.want) || calls != c.calls {
-				t.Fatalf("queued %q after %d replies: %v", got, calls, err)
+			if err != nil || !slices.Equal(got, c.want) {
+				t.Fatalf("queued %q: %v", got, err)
 			}
 		})
 	}

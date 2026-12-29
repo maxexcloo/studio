@@ -202,6 +202,14 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 		t.Fatalf("variations queued %q", prompts)
 	}
 
+	outfits := ask("trail:outfits", map[string]any{"change": `fixture:reply {"vary":true,"count":2,"ideas":["in red","in moss"]}`})
+	if prompts := queued(outfits, outfits.Change); !outfits.Varied || !slices.Equal(prompts, []string{"a blue apple in red", "a blue apple in moss"}) {
+		t.Fatalf("a change that asks to vary: %+v queued %q", outfits, prompts)
+	}
+	if got := led(outfits); len(got) != 3 || got[1] != "idea|Writer" || !strings.HasPrefix(got[2], "varied|Writer|") {
+		t.Fatalf("a variation took %q", got)
+	}
+
 	unusable := ask("trail:three", map[string]any{"change": "Add a long tail"})
 	if unusable.Error != "The text model returned an unusable reply" || len(unusable.JobIDs) != 0 {
 		t.Fatalf("an unusable reply: %+v", unusable)

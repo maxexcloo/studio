@@ -19,6 +19,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -57,14 +58,14 @@ type script struct {
 	// reword rewords a prompt that repeats an earlier one.
 	reword func(prompt string, end <-chan struct{}) string
 
-	// plan is the reply naming an idea for each of several scenes, none unless a test gives it.
+	// plan is the reply naming ideas for the scenes, any (ideastest.Reply) unless a test gives it.
 	plan func(system, request string, end <-chan struct{}) string
 
 	mu             sync.Mutex
 	rounds, scenes int
 	names          int
-	// drawn are the choices each scene was given, and guides the test guides its writer read.
-	drawn, guides []string
+	// guides are the test guides each scene's writer read.
+	guides []string
 	// planned are the instructions each plan was asked with, and shows the idea each scene was given.
 	planned, shows []string
 	// written are the messages each scene's writer was sent, on asked, the model it was asked as.
@@ -168,11 +169,11 @@ func (s *script) serve(t *testing.T) string {
 		case strings.Contains(system, "nearly copy earlier ones"):
 			reply, _ := json.Marshal(map[string][]string{"prompts": {s.reword(body.Messages[1].Content, r.Context().Done())}})
 			apitest.ChatReply(w, string(reply))
-		case strings.Contains(system, "ideas for pictures or clips"):
+		case strings.Contains(system, "ideas for what the person asks for"):
 			s.mu.Lock()
 			s.planned = append(s.planned, system)
 			s.mu.Unlock()
-			reply := `{"ideas":[]}`
+			reply, _ := ideastest.Reply(system)
 			if s.plan != nil {
 				reply = s.plan(system, body.Messages[1].Content, r.Context().Done())
 			}
@@ -186,6 +187,11 @@ func (s *script) serve(t *testing.T) string {
 				s.mu.Lock()
 				s.again = append(s.again, body.Messages[3].Content)
 				s.mu.Unlock()
+				// A scene written without its idea in mind stands.
+				if s.show == nil {
+					apitest.ChatReply(w, body.Messages[2].Content)
+					return
+				}
 				reply, _ := json.Marshal(map[string]string{"prompt": s.show(shows, again)})
 				apitest.ChatReply(w, string(reply))
 				return
@@ -195,9 +201,7 @@ func (s *script) serve(t *testing.T) string {
 			s.written, s.asked = append(s.written, body.Messages), append(s.asked, r.Header.Get("Authorization")+" "+body.Model)
 			n := s.scenes
 			s.scenes++
-			_, drawn, _ := strings.Cut(asked, "Drawn choices for this picture: ")
-			drawn, _, _ = strings.Cut(drawn, "\n")
-			s.drawn, s.guides = append(s.drawn, drawn), append(s.guides, strings.Join(testGuide.FindAllString(system, -1), " "))
+			s.guides = append(s.guides, strings.Join(testGuide.FindAllString(system, -1), " "))
 			s.mu.Unlock()
 			var prompt string
 			if s.show != nil && shows != "" {
@@ -384,9 +388,9 @@ func TestChatQueuesEachSceneAsItIsWritten(t *testing.T) {
 	}
 }
 
-// An open picture, alone or in a batch, is written by itself with a scene drawn for it; described ones
-// queue as the chat's model wrote them, which is given no drawn scene.
-func TestChatDrawsASceneForEachOpenPicture(t *testing.T) {
+// An open picture, alone or in a batch, is written by itself from an idea of its own; described ones
+// queue as the chat's model wrote them.
+func TestChatWritesEachOpenPictureFromAnIdea(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		call   map[string]any
@@ -415,7 +419,7 @@ func TestChatDrawsASceneForEachOpenPicture(t *testing.T) {
 			}
 			f := batchStudio(t, t.TempDir(), s.serve(t))
 			settled(t, f, ask(t, f))
-			if got := <-asked; !strings.Contains(got, "even for one picture, call generate with scenes") || strings.Contains(got, "; activity: ") {
+			if got := <-asked; !strings.Contains(got, "even for one picture, call generate with scenes") {
 				t.Errorf("the chat's model was sent %s", got)
 			}
 			queued := slices.Sorted(slices.Values(promptsOf(jobsOf(t, f))))
@@ -424,77 +428,9 @@ func TestChatDrawsASceneForEachOpenPicture(t *testing.T) {
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			drawn := slices.Compact(slices.Sorted(slices.Values(s.drawn)))
-			if len(s.drawn) != test.scenes || len(drawn) != test.scenes ||
-				slices.ContainsFunc(drawn, func(line string) bool {
-					return !strings.HasPrefix(line, "place: ") || !strings.Contains(line, "; activity: ")
-				}) {
-				t.Errorf("the scenes drawn: %q", s.drawn)
-			}
-		})
-	}
-}
-
-// What the plan and each writer are sent for a request: drawn places and activities only where they suit
-// it, always as hints, and otherwise word to name what does.
-func TestChatOffersOnlyChoicesThatSuitARequest(t *testing.T) {
-	t.Parallel()
-	const hint = "is only a hint: use it only where what is asked for would really happen"
-	const spot, where, moment = "one particular spot in the place asked for", "a particular one where what is asked for really happens", "one particular moment of what is asked for"
-	for request, test := range map[string]struct {
-		scenes int
-		// place and activity are what a writer is told where none is offered.
-		place, activity string
-	}{
-		"Six different people at work":              {6, where, moment},
-		"Someone cooking":                           {4, where, moment},
-		"Friends playing sport":                     {4, where, moment},
-		"Portraits on a beach":                      {4, spot, ""},
-		"Dogs":                                      {6, where, moment},
-		"A football match":                          {1, where, moment},
-		"A football match, as the person asks":      {2, where, moment},
-		"A portrait of a person":                    {4, "", ""},
-		"A person, as a black and white photograph": {1, "", ""},
-	} {
-		t.Run(request, func(t *testing.T) {
-			t.Parallel()
-			s := &script{
-				scene: func(n int, _ <-chan struct{}) string { return pictures[n] },
-				reply: func(round int, _ []said, st *stream) {
-					if round > 0 {
-						st.text("Queued.")
-						return
-					}
-					st.call("one", generateArgs(map[string]any{"prompt": request, "scenes": test.scenes}))
-					st.end()
-				},
-			}
-			f := batchStudio(t, t.TempDir(), s.serve(t))
-			settled(t, f, ask(t, f))
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			if len(s.drawn) != test.scenes || len(s.planned) != min(1, test.scenes-1) {
-				t.Fatalf("planned %d times, drew %q", len(s.planned), s.drawn)
-			}
-			for _, system := range s.planned {
-				if !strings.Contains(system, hint) || !strings.Contains(system, "Set each where that really happens.") ||
-					!strings.Contains(system, "Only where it is for people") || !strings.Contains(system, "add nobody who isn't part of it") ||
-					strings.Contains(system, "place: ") != (test.place == "") || strings.Contains(system, "activity: ") != (test.activity == "") {
-					t.Errorf("the plan was asked with %s", system)
-				}
-			}
-			for i, line := range s.drawn {
-				// A writer told to keep "the same subject" can open with "the same woman".
-				if !strings.Contains(s.written[i][0].Content, hint) || strings.Contains(s.written[i][0].Content, "the same subject") {
-					t.Errorf("a writer was instructed %s", s.written[i][0].Content)
-				}
-				place, rest, _ := strings.Cut(strings.TrimPrefix(line, "place: "), "; activity: ")
-				activity, _, _ := strings.Cut(rest, "; lighting: ")
-				for _, part := range []struct{ got, own string }{{place, test.place}, {activity, test.activity}} {
-					if part.own != "" && part.got != part.own || part.own == "" && strings.Count(part.got, ", or ") != 2 {
-						t.Errorf("the writer was told %q", line)
-					}
-				}
+			shown := slices.Compact(slices.Sorted(slices.Values(s.shows)))
+			if len(s.shows) != test.scenes || len(shown) != test.scenes || slices.Contains(shown, "") || len(s.planned) != min(1, test.scenes) {
+				t.Errorf("planned %d times, showing %q", len(s.planned), s.shows)
 			}
 		})
 	}
@@ -545,46 +481,44 @@ func TestChatTakesThePersonsWordsWhereScenesHaveNoPrompt(t *testing.T) {
 	}
 }
 
-// Several scenes are each written from an idea of their own, named together in one call that sees what
-// was drawn; one without its idea keeps its drawn choices. A lone scene and a chat at low Variety
-// make no such call.
-func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
+// Scenes are each written from an idea of their own, chosen together from more than are needed, apart
+// from recent work. Those of a request that lists its own share them out, and without any the chat's
+// model hears so. A chat at low Variety makes no such call.
+func TestChatNamesAnIdeaForEachScene(t *testing.T) {
 	t.Parallel()
-	ideas := []string{"a welder of 60 mends a trawler's hull in a dry dock", "a baker of 25 scores loaves in a cellar bakery", "a surveyor of 40 levels a tripod on a dam"}
-	reply := func(ideas ...string) string {
-		out, _ := json.Marshal(map[string][]string{"ideas": ideas})
-		return string(out)
-	}
+	reply := func(ideas ...string) string { return ideastest.Ideas(ideas...) }
 	for name, test := range map[string]struct {
 		scenes, plans int
 		variety, plan string
 		shows         []string
 	}{
-		"an idea each": {3, 1, "", reply(ideas...), ideas},
-		"high variety": {3, 1, "high", reply(ideas...), ideas},
-		"a spare one":  {2, 1, "", reply(ideas...), ideas[:2]},
-		// One made lately, and one like another, make way for the spares.
-		"like others":     {3, 1, "", reply("a glassblower turns a vase at noon", ideas[0], "a welder mends a trawler's hull at sea", ideas[1], ideas[2]), ideas},
-		"too few":         {3, 1, "", reply(ideas[:2]...), append([]string{""}, ideas[:2]...)},
-		"one given twice": {3, 1, "", reply(ideas[0], ideas[0], ideas[1]), append([]string{""}, ideas[:2]...)},
-		"none":            {3, 1, "", reply(), []string{"", "", ""}},
-		"no usable reply": {3, 2, "", "I can't.", []string{"", "", ""}},
-		"a lone scene":    {1, 0, "", reply(ideas...), []string{""}},
-		"a low variety":   {3, 0, "low", reply(ideas...), []string{"", "", ""}},
+		"an idea each": {3, 1, "", reply(workIdeas...), workIdeas},
+		"high variety": {3, 1, "high", reply(workIdeas...), workIdeas},
+		// One made lately, and one like another, make way for the others.
+		"like others":     {3, 1, "", reply("a glassblower turns a vase at noon", workIdeas[0], "a welder mends a trawler's hull at sea", workIdeas[1], workIdeas[2]), workIdeas},
+		"as listed":       {3, 1, "", `{"listed":true,"ideas":["a red door","a blue door"]}`, []string{"a red door", "a blue door", "a red door"}},
+		"none":            {3, 2, "", reply(), nil},
+		"no usable reply": {3, 2, "", "I can't.", nil},
+		"a lone scene":    {1, 1, "", reply(workIdeas[0], workIdeas[0], ""), workIdeas[:1]},
+		"a low variety":   {3, 0, "low", reply(workIdeas...), []string{"", "", ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			heard := make(chan string, 1)
 			s := &script{
 				plan: func(_, request string, _ <-chan struct{}) string {
-					if request != "People at work" {
+					if !strings.Contains(request, "The request: People at work") {
 						t.Errorf("the plan was asked for %q", request)
 					}
 					return test.plan
 				},
 				scene: func(n int, _ <-chan struct{}) string { return pictures[n] },
 				show:  func(idea string, _ bool) string { return "Seen up close, " + idea + "." },
-				reply: func(round int, _ []said, st *stream) {
+				// Only pictures that share a listed idea can repeat one another.
+				reword: func(string, <-chan struct{}) string { return "Rain beads on a red door's brass knocker after dark." },
+				reply: func(round int, messages []said, st *stream) {
 					if round > 0 {
+						tell(st, heard, lastResult(messages))
 						st.text("Queued.")
 						return
 					}
@@ -593,7 +527,7 @@ func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
 				},
 			}
 			f := batchStudio(t, t.TempDir(), s.serve(t))
-			apitest.Exec(t, f, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,settings,title,created_at) VALUES (1,'image','a',1,1,0,'image/png','','m','{}','Glassblower at Noon',1)`)
+			apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,prompt,request,status,created_at,updated_at) VALUES (1,'image','m','A glassblower turns a vase at noon.','{}','failed',1,1)`)
 			base := "/api/plugins/chat/conversations"
 			path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 			if test.variety != "" {
@@ -601,8 +535,11 @@ func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
 			}
 			apitest.Request(t, f, "POST", path+"/messages", `{"content":"Pictures of people at work"}`, nil, 202).Body.Close()
 			settled(t, f, path)
-			if queued := jobsOf(t, f); len(queued) != test.scenes {
+			if queued := jobsOf(t, f); len(queued) != len(test.shows) {
 				t.Fatalf("queued %+v", queued)
+			}
+			if got := hears(t, heard); (test.shows == nil) != strings.Contains(got, "could not write these scenes") {
+				t.Errorf("the model heard %q", got)
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
@@ -613,18 +550,12 @@ func TestChatNamesAnIdeaForEachOfSeveralScenes(t *testing.T) {
 				t.Fatalf("planned %d times, want %d", len(s.planned), test.plans)
 			}
 			for _, system := range s.planned {
-				if !strings.Contains(system, "\n1. lighting: ") || strings.Contains(system, "Glassblower") ||
-					!strings.Contains(system, fmt.Sprintf("Name %d ideas", test.scenes+2)) || !strings.Contains(system, "Anyone shown is an adult unless they ask otherwise.") {
+				if strings.Contains(strings.ToLower(system), "glassblower") || !strings.Contains(system, fmt.Sprintf("Name %d ideas", 3*test.scenes)) || !strings.Contains(system, "Anyone shown is an adult unless") {
 					t.Errorf("the plan was asked with %s", system)
 				}
 			}
 			if got, want := slices.Sorted(slices.Values(s.shows)), slices.Sorted(slices.Values(test.shows)); !slices.Equal(got, want) {
 				t.Errorf("the scenes show %q, want %q", got, want)
-			}
-			for i, line := range s.drawn {
-				if own := strings.Contains(line, "one particular moment"); own != (s.shows[i] == "" && test.variety != "low") || test.variety != "low" && !strings.Contains(line, "lighting: ") {
-					t.Errorf("the writer of %q was told %q", s.shows[i], line)
-				}
 			}
 		})
 	}

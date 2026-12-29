@@ -40,7 +40,7 @@ const (
 	StepDream    PromptStepKind = "dream"
 	StepIterate  PromptStepKind = "iterate"
 	StepTemplate PromptStepKind = "template"
-	// StepIdea is what one picture of several made from a request was to show.
+	// StepIdea is what the picture or clip was to show, as the idea was chosen before its prompt.
 	StepIdea    PromptStepKind = "idea"
 	StepWritten PromptStepKind = "written"
 	// What changed them.
@@ -71,7 +71,7 @@ func (PromptStepKind) Choices() []PromptStepKind {
 }
 
 // ownSteps are the steps made on a screen, which it sends with the prompt they led to.
-var ownSteps = []PromptStepKind{StepTyped, StepAsked, StepIterate, StepTemplate, StepWritten, StepChanged, StepVaried, StepEnhanced, StepFixed,
+var ownSteps = []PromptStepKind{StepTyped, StepAsked, StepIterate, StepTemplate, StepIdea, StepWritten, StepChanged, StepVaried, StepEnhanced, StepFixed,
 	StepNegative, StepCharacters, StepEdited}
 
 // maxPromptSteps caps the steps kept before a run, dropping those after the first.
@@ -112,7 +112,7 @@ func (h PromptHistory) Finished(prompt string) bool {
 		switch step.Step {
 		case StepWritten, StepEnhanced, StepAdapted:
 			return true
-		case StepChanged, StepVaried, StepReworded, StepFixed, StepNegative, StepGuide, StepDefaults, StepTaste, StepLoRAs,
+		case StepIdea, StepChanged, StepVaried, StepReworded, StepFixed, StepNegative, StepGuide, StepDefaults, StepTaste, StepLoRAs,
 			StepCharacters, StepTriggers, StepSwitched, StepSent:
 		default:
 			return false

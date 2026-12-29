@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -28,26 +29,18 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// sampledTaste is how many liked words and tags each idea's writer sees, drawn afresh each time
-// so ideas don't all lean on the same few.
-const sampledTaste = 12
-
 // The idea writer's bounds: how much history it reads and shows, and how long it may take.
 const (
 	recentIdeas    = 100
-	recentTitles   = 12
 	recentDisliked = 10
-	repeatedMotifs = 7
-	namedConcepts  = 6
 	shownNotes     = 2
 	shownSaved     = 12
-	motifImages    = 12
-	motifRepeats   = 4
 	projectIdeas   = 8
 	ideaCharacters = 320
 	likeCharacters = 600
 	loraCharacters = 1200
-	writerWait     = 2 * time.Minute
+	// writerWait bounds a card's ideas and its prompts together.
+	writerWait = 3 * time.Minute
 	// similarPause is how long a Too Similar pass keeps its subject out of new ideas.
 	similarPause = 14 * 24 * time.Hour
 )
@@ -76,29 +69,24 @@ type writing struct {
 	offered []lora
 	about   map[string]string
 	known   library.LoRAs
-	// look is the few cues drawn for what this idea's concept leaves open (drawLook), and far an idea
-	// asked to go well beyond what they usually make.
-	look look
-	far  bool
+	// far is an idea asked to go well beyond what they usually make.
+	far bool
 	// saved are the saved characters, whom a taste idea's people are unlike.
 	saved []string
 	// characters are the saved characters a project's idea shows people from.
 	characters []store.Character
 	// recent are the account's latest idea prompts, which the written one must not repeat.
 	recent []string
-	// titles are those of the latest ideas and the project's own, disliked those of what they lately
-	// passed on, and motifs the tags the latest images repeat. The idea's concept is chosen apart from
-	// them (choose); the writer never sees them, as one shown recent work to avoid copies it.
-	titles, disliked, motifs []string
-	sources                  []string
-	// change is a change card's template instruction or a revisit's new scene, applied to its source
-	// prompt; mode is remake, edit, recreate or revisit.
+	// disliked are the titles of what they lately passed on, which the idea is chosen apart from; the
+	// writer never sees them, as one shown such work copies it.
+	disliked []string
+	sources  []string
+	// change is a change card's template instruction, applied to its source prompt, or a revisit's or
+	// series' new moment (moments); mode is remake, edit, recreate or revisit.
 	change, source, mode string
 	// origin is the item it builds on, and context where that came from (contextOf).
 	origin  int64
 	context string
-	// shots are a series' changes, one for each shot, each applied to its source prompt.
-	shots []string
 	// shape, card, lean and onCloud let writeIdea fit the writer's chosen aspect ratio to the model;
 	// sized is an idea that keeps its basis's size instead.
 	shape   shape
@@ -119,7 +107,7 @@ func softDislikes(steering taste.Steering) []string {
 func clipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note) []string {
 	sampled := steering
 	if rng != nil {
-		sampled = steering.Sampled(rng, sampledTaste)
+		sampled = steering.Sampled(rng, plugin.SampledTaste)
 	}
 	lines := sampled.Lines()
 	for _, n := range notes {
@@ -130,7 +118,7 @@ func clipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note)
 
 // history fills in what the writer learns from the account's taste and Dream's latest work.
 func (b builder) history(w *writing) error {
-	w.steering, w.excluded, w.avoided = b.steering.Sampled(b.rng, sampledTaste).Lines(), b.steering.Phrases(), softDislikes(b.steering)
+	w.steering, w.excluded, w.avoided = b.steering.Sampled(b.rng, plugin.SampledTaste).Lines(), b.steering.Phrases(), softDislikes(b.steering)
 	if b.steering.On {
 		notes, err := b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
 		if err != nil {
@@ -143,14 +131,6 @@ func (b builder) history(w *writing) error {
 	var err error
 	if w.kind == "image" || w.kind == "video" {
 		w.far = w.aim != "" && b.settings.Exploration == "exploratory"
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, len(b.prompts) > 0, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
-			return err
-		}
-		w.yield()
-		if w.kind == "video" {
-			// Video models make moving footage, not static print/craft media.
-			w.look.Medium = ""
-		}
 		if w.basis != "" {
 			if w.saved, err = column(b.ctx, b.tx, "SELECT appearance FROM characters WHERE account_id=? AND trim(appearance)<>'' ORDER BY id DESC LIMIT ?", b.account.ID, shownSaved); err != nil {
 				return err
@@ -161,17 +141,14 @@ func (b builder) history(w *writing) error {
 		AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, recentIdeas); err != nil {
 		return err
 	}
-	const titled = `SELECT inputs->>'title' FROM dream_cards WHERE account_id=? AND source IN ('explore','taste','project','steer')
-		AND status!='withdrawn' AND inputs->>'title'!=''`
-	if w.titles, err = column(b.ctx, b.tx, titled+" ORDER BY id DESC LIMIT ?", b.account.ID, recentTitles); err != nil {
-		return err
-	}
 	if w.project != nil {
-		own, err := column(b.ctx, b.tx, titled+" AND project_id=? ORDER BY id DESC LIMIT ?", b.account.ID, w.project.ID, projectIdeas)
+		// The project's own come first, as ideas are kept furthest from the latest shown.
+		own, err := column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND project_id=? AND source IN ('explore','taste','project','steer')
+			AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, w.project.ID, projectIdeas)
 		if err != nil {
 			return err
 		}
-		w.titles = append(w.titles, own...)
+		w.recent = distinct(append(own, w.recent...), recentIdeas)
 		if w.sources, err = sourceLines(b.ctx, b.tx, b.account.ID, w.project.ID); err != nil {
 			return err
 		}
@@ -192,42 +169,6 @@ func (b builder) history(w *writing) error {
 		return err
 	}
 	w.disliked = distinct(disliked, recentDisliked)
-	rows, err := b.tx.QueryContext(b.ctx, `SELECT x.tags FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id
-		JOIN media x ON x.job_id=d.job_id WHERE c.account_id=?1 AND c.source!='character' AND x.account_id=?1 AND x.deleted_at IS NULL AND x.kind='image'
-		ORDER BY x.id DESC LIMIT ?2`, b.account.ID, motifImages)
-	if err != nil {
-		return err
-	}
-	tags := map[string]int{}
-	for rows.Next() {
-		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
-			rows.Close()
-			return err
-		}
-		var list []string
-		_ = json.Unmarshal(raw, &list)
-		for _, tag := range list {
-			tags[strings.ToLower(strings.TrimSpace(tag))]++
-		}
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return err
-	}
-	// Suppress over-repeated motifs across both taste and explore ideas, exempting only traits
-	// explicitly pinned in Taste's Always rules.
-	for _, ref := range b.steering.Always.Refs {
-		if id := strings.ToLower(strings.TrimSpace(ref.ID)); id != "" {
-			delete(tags, id)
-		}
-	}
-	for tag, n := range tags {
-		if tag != "" && n >= motifRepeats {
-			w.motifs = append(w.motifs, tag)
-		}
-	}
-	slices.SortFunc(w.motifs, func(x, y string) int { return cmp.Or(tags[y]-tags[x], strings.Compare(x, y)) })
-	w.motifs = w.motifs[:min(len(w.motifs), repeatedMotifs)]
 	return nil
 }
 
@@ -243,21 +184,37 @@ func (w writing) leads() []string {
 // exploresLoRA reports whether the idea is there to try the LoRA it loads.
 func (w writing) exploresLoRA() bool { return w.aim != "" && len(w.loras) > 0 }
 
-// yield drops from the drawn look what a leading LoRA decides: the face and framing for
-// one that says what happens, and the medium and palette for a style.
-func (w *writing) yield() {
-	for _, name := range w.leads() {
-		switch l := w.known.Of(name); {
-		case l.Leads():
-			w.look.Framing, w.look.Expression, w.look.Gaze = "", "", ""
-		case l.Role == library.RoleStyle:
-			w.look.Medium, w.look.Palette = "", ""
-		}
+// aims are what this idea alone is asked for, for whoever names it and whoever writes it.
+func (w writing) aims() (idea []string) {
+	switch {
+	case w.basis != "":
+		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its medium and look, and move them into a genuinely different setting, activity, lighting and composition of your own, drawn from the rest of what they like; never copy, lightly reword, or reuse the basis's location or pose.")
+	case w.project == nil:
+		idea = append(idea, "Explore fresh ground: a situation, genre, setting, era, interaction or composition unlike their liked prompts, linked to their taste only loosely, such as by the kind of people or the visual look they like.")
+	default:
+		idea = append(idea, "The idea is for one of their projects, and the brief comes first: the prompt must show what the brief describes, keep its rules, use its styles and never include anything it says to avoid. Where the brief offers several subjects or styles, choose one or a combination. Taste and liked prompts only fill in what the brief leaves open.")
 	}
+	if w.basis != "" {
+		idea = append(idea, "Where the idea shows a person, make up someone new, with a face, hair and build of their own inside what their taste and the basis say of people, never the basis's own person.")
+	}
+	if len(w.characters) > 0 {
+		idea = append(idea, `Where the idea shows a person, make them one or more of the project's saved characters, whichever suit it. The model knows no one by name, so describe each with the age, face, hair, build and marks given, never changing them; clothing may suit the scene. Open the prompt with the moment rather than their appearance.`)
+	}
+	if w.project != nil {
+		idea = append(idea, "Any place, activity or light the brief names stays.")
+	}
+	if w.aim != "" {
+		idea = append(idea, "This idea explores "+radiance.Line(w.aim, ideaCharacters)+".")
+	}
+	if w.far {
+		idea = append(idea, "They asked Dream to explore boldly, so go well outside the subjects, places and situations they usually make.")
+	}
+	idea = append(idea, slices.DeleteFunc([]string{w.approach, prompts.LeadLoRAs(w.leads())}, func(line string) bool { return line == "" })...)
+	return idea
 }
 
-// messages are the writer's instruction and what it is given, all bounded, but for what it is asked
-// for (naming, then writes), which ends the last one so both calls share the rest.
+// messages are the writer's instruction and what it is given, all bounded, but for the idea to write
+// (writes), which ends the last one.
 func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage {
 	// What never changes comes first and what changes with each idea last, so providers' prefix
 	// caches hold the start of every writer call.
@@ -290,22 +247,6 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 		system = append(system, guide)
 	} else if guide != "" {
 		system = append(system, "Reference prompting guide for "+w.model+" (visual and motion strengths only — keep plain prose without section labels or shot markers):\n"+guide+"\nWrite plain descriptive prose only.")
-	}
-	// What this idea alone is asked for follows what they are shown.
-	var idea []string
-	switch {
-	case w.basis != "":
-		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its medium and look, and move them into a genuinely different setting, activity, lighting and composition of your own, drawn from the rest of what they like; never copy, lightly reword, or reuse the basis's location or pose.")
-	case w.project == nil:
-		idea = append(idea, "Explore fresh ground: a situation, genre, setting, era, interaction or composition unlike their liked prompts, linked to their taste only loosely, such as by the kind of people or the visual look they like.")
-	default:
-		idea = append(idea, "The idea is for one of their projects, and the brief comes first: the prompt must show what the brief describes, keep its rules, use its styles and never include anything it says to avoid. Where the brief offers several subjects or styles, choose one or a combination. Taste and liked prompts only fill in what the brief leaves open.")
-	}
-	if w.basis != "" {
-		idea = append(idea, "Where the idea shows a person, make up someone new, with a face, hair and build of their own inside what their taste and the basis say of people, never the basis's own person.")
-	}
-	if len(w.characters) > 0 {
-		idea = append(idea, `Where the idea shows a person, make them one or more of the project's saved characters, whichever suit it, and list their names in "characters". The model knows no one by name, so describe each with the age, face, hair, build and marks given, never changing them; clothing may suit the scene. Open the prompt with the moment rather than their appearance.`)
 	}
 	var user []string
 	add := func(heading string, lines []string, limit int) {
@@ -350,36 +291,48 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	if len(w.loras) > 0 {
 		user = append(user, "Frame and dress the shot so what each loaded LoRA changes stays clearly visible.")
 	}
-	if w.project != nil {
-		idea = append(idea, "Any place, activity or light the brief names stays.")
-	}
-	if w.aim != "" {
-		idea = append(idea, "This idea explores "+radiance.Line(w.aim, ideaCharacters)+".")
-	}
-	if w.far {
-		idea = append(idea, "They asked Dream to explore boldly, so go well outside the subjects, places and situations they usually make.")
-	}
-	idea = append(idea, slices.DeleteFunc([]string{w.approach, prompts.LeadLoRAs(w.leads())}, func(line string) bool { return line == "" })...)
-	user = append(user, idea...)
+	user = append(user, w.aims()...)
 	return []radiance.ChatMessage{{Role: "system", Content: prompts.Lines(system...)}, {Role: "user", Content: strings.Join(user, "\n")}}
 }
 
-// naming asks for the concepts Studio chooses the idea from (choose).
-var naming = prompts.Lines(fmt.Sprintf("Don't write the prompt yet. First name %d candidate concepts for it, the strongest first. Start each from a different part of what they like, their notes, what is asked for above or what the model does best, and set aside the first answers that come to mind for ones only this person would be given. In at most 20 words each, say who or what it shows, what they are doing and where. Make them as different from one another as what is asked for allows; where a brief offers several subjects or styles, spread them over the concepts.", namedConcepts),
-	prompts.JSON(`{"concepts": ["<concept>"]}`))
-
-// choose is the concept least like the latest ideas, what they lately passed on and the motifs that
-// keep coming back, the earlier of two that tie; none their taste rules out, and "" without any left.
-func (w writing) choose(concepts []string) string {
-	concepts = slices.DeleteFunc(concepts, func(concept string) bool { return strings.TrimSpace(concept) == "" || w.unwanted(concept) != "" })
-	for _, i := range prompts.LeastAlike(concepts, slices.Concat(w.titles, w.disliked, []string{strings.Join(w.motifs, " ")}), "", 1) {
-		return radiance.Line(concepts[i], ideaCharacters)
+// brief asks for the one idea the card is made of (ideas.Compiler), from what the writer is given.
+func (w writing) brief(b ideas.Brief, guide string) ideas.Brief {
+	b.Kind, b.Model, b.Guide, b.Unwanted = w.kind, w.model, guide, w.unwanted
+	b.Goal = strings.Join(append([]string{"Each idea is one new " + w.kind + " for this person."}, w.aims()...), " ")
+	b.About = prompts.Lines(prompts.LoRASelection(described(w.loras, w.about), described(names(w.offered), w.about)), prompts.Strengths(w.model, w.strengths))
+	b.Taste = slices.Clone(w.steering)
+	for _, note := range w.notes {
+		b.Taste = append(b.Taste, "Their note: "+note)
 	}
-	return ""
+	var given []string
+	liked := w.liked
+	if w.basis != "" {
+		given, liked = append(given, "Basis: "+w.basis), liked[min(1, len(liked)):]
+		if w.context != "" {
+			given = append(given, "Of the basis: "+w.context)
+		}
+	}
+	b.Likes = nil
+	for _, l := range liked {
+		b.Likes = append(b.Likes, cmp.Or(l.Caption, l.Prompt))
+	}
+	if p := w.project; p != nil {
+		given = append(given, p.context())
+		if len(w.characters) > 0 {
+			given = append(given, "The project's saved characters:\n"+strings.Join(describe(w.characters), "\n"))
+		}
+		if len(w.sources) > 0 {
+			given = append(given, "Added to the project to start from:\n"+strings.Join(w.sources, "\n"))
+		}
+	}
+	b.Context = strings.Join(given, "\n")
+	b.Recent = distinct(append(slices.Clone(w.recent), b.Recent...), recentIdeas)
+	b.Beside = append(slices.Clone(w.disliked), b.Beside...)
+	return b
 }
 
-// writes asks for the prompt of the chosen concept, or of the writer's own without one.
-func (w writing) writes(concept string) string {
+// writes asks for the prompt of the chosen idea.
+func (w writing) writes(idea string) string {
 	shape := `{"hook": "<what makes someone stop on it>", "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"`
 	if len(w.offered) > 0 {
 		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
@@ -387,17 +340,10 @@ func (w writing) writes(concept string) string {
 	if len(w.characters) > 0 {
 		shape += `, "characters": ["<the name of each saved character the prompt shows>"]`
 	}
-	if concept != "" {
-		concept = "Write the prompt of exactly this idea, keeping its subject, action and place: " + concept
-	}
-	cues := w.look.cues()
-	if cues != "" {
-		cues = "Loose cues, only for what the idea leaves open; pass over any that doesn't suit it, the brief or what the medium allows: " + cues + "."
-	}
 	return prompts.Lines(`In "hook", say briefly what makes someone stop on the idea (action, tension, surprise, humor, tenderness, or a compelling quiet detail).`,
 		`In "title", name the idea in two to five Title Case words, without medium, camera or style.`,
 		`In "aspect", choose a w:h aspect ratio suited to the composition (favoring any shape in their taste profile).`,
-		concept, cues, prompts.JSON(shape+"}"))
+		"Write the prompt of exactly this idea, keeping its subject, action and place: "+idea, prompts.JSON(shape+"}"))
 }
 
 // label is a format's section label, such as "integrated_multimodal_description:".
@@ -503,7 +449,7 @@ func opening(text string) string {
 }
 
 // writeIdea replaces a new idea's template with one a chat model writes, off the GPU path
-// (writerReply), from the concept Studio chooses of those it names first. An unusable reply is
+// (writerReply), of the idea Studio chooses first (brief). An unusable reply is
 // rewritten once; it fails without a chat model, or with a second one.
 func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w writing) error {
 	if s.Assistant == nil || s.Radiance == nil {
@@ -522,26 +468,28 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	}
 	w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, append(names(w.offered), w.loras...))
 	w.strengths = s.strengths(ctx, a, w.model)
-	messages := w.messages(a, prompts.GuideIn(w.model, guides, w.run()))
-	asked := func(ask string) []radiance.ChatMessage {
-		return []radiance.ChatMessage{messages[0], {Role: "user", Content: messages[1].Content + "\n" + ask}}
+	named, err := library.GuideName(ctx, s.Store, a, radiance.Kin(models, w.model))
+	if err != nil {
+		return err
 	}
-	named, err := write(ctx, s, a, models, asked(naming), func(*struct{ Concepts []string }) string { return "" })
-	// A refusal is final, and unusable too.
-	if err != nil && (!errors.Is(err, radiance.ErrUnusable) || errors.Is(err, radiance.ErrRefused)) {
+	guide := prompts.GuideIn(w.model, guides, w.run())
+	b, err := s.ideasBrief(ctx, a, w.kind, w.excluded)
+	if err != nil {
+		return err
+	}
+	b = w.brief(b, guide)
+	steps, err := s.choose(ctx, a, models, b, 1)
+	if err != nil {
 		if !errors.Is(err, radiance.ErrNoModel) {
 			slog.Warn("Dream's idea writer failed", "error", err)
 		}
 		return err
 	}
-	retry := "Choose a different concept, changing subject or subject role, scene, action and composition; do not paraphrase the rejected idea."
-	if w.basis != "" {
-		retry = "Keep the basis's kind of subject and its medium and look, and choose a different scene, action and composition; do not paraphrase the rejected idea."
-	}
-	if w.project != nil {
-		retry = "Keep what the brief describes and its styles and choose a different scene, action and composition; do not paraphrase the rejected idea."
-	}
-	written, err := write(ctx, s, a, models, asked(w.writes(w.choose(named.Concepts))), func(written *struct {
+	messages := w.messages(a, guide)
+	messages[1].Content += "\n" + w.writes(steps[0].Prompt)
+	lost := ""
+	retry := "Keep the idea and play it out differently, in its action, setting details and composition; do not paraphrase the rejected prompt."
+	written, err := write(ctx, s, a, models, messages, func(written *struct {
 		Prompt string
 		Title  string
 		Aspect string
@@ -552,6 +500,13 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		if wrong := w.problem(written.Prompt); wrong != "" {
 			return wrong + " " + retry
+		}
+		if written.Prompt == "" {
+			return ""
+		}
+		var copies []int
+		if copies, lost = s.compiler(a, models).Copies(ctx, b, []string{written.Prompt}); len(copies) > 0 {
+			return "You repeated a recent idea. " + retry
 		}
 		return ""
 	})
@@ -567,7 +522,10 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	for _, l := range w.liked {
 		in.Likes = append(in.Likes, l.Prompt)
 	}
-	in.look = w.look.took(c.Prompt)
+	if lost != "" && !strings.Contains(steps[0].Detail, lost) {
+		steps[0].Detail = strings.TrimPrefix(steps[0].Detail+" · "+lost, " · ")
+	}
+	in.Ideas, in.Guides = steps, []string{named}
 	for _, x := range w.characters {
 		if slices.ContainsFunc(written.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), x.Name) }) {
 			in.Characters = append(in.Characters, x.ID)
@@ -695,20 +653,43 @@ func (s *service) writeWording(ctx context.Context, a store.Account, c *card, w 
 	return nil
 }
 
-// writeSeries replaces each series shot's prompt with its source prompt as the writer moves it to
-// the shot's place; a series with a shot it can't write isn't made.
+// writeSeries writes a series' source prompt anew for each moment of one outing; a series with a
+// moment it can't write isn't made.
 func (s *service) writeSeries(ctx context.Context, a store.Account, c *card, w writing) error {
+	return s.writeMoments(ctx, a, c, w, outingGoal, outingLead, seriesLength)
+}
+
+// writeMoments chooses n new moments of a card's source and writes its prompt for each.
+func (s *service) writeMoments(ctx context.Context, a store.Account, c *card, w writing, goal, lead string, n int) error {
 	var in inputs
 	if err := json.Unmarshal(c.Inputs, &in); err != nil {
 		return err
 	}
-	for i, shot := range w.shots {
-		w.change = shot
-		prompt, err := s.changed(ctx, a, w)
-		if err != nil {
+	if s.Assistant == nil || s.Radiance == nil {
+		return radiance.ErrNoModel
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return err
+	}
+	choosing, cancel := context.WithTimeout(ctx, writerWait)
+	defer cancel()
+	if in.Ideas, err = s.moments(choosing, a, models, w, goal, n); err != nil {
+		return err
+	}
+	guide, err := library.GuideName(ctx, s.Store, a, radiance.Kin(models, w.model))
+	if err != nil {
+		return err
+	}
+	in.Guides, in.Prompts = []string{guide}, make([]string, n)
+	for i, idea := range in.Ideas {
+		w.change = lead + idea.Prompt + w.project.within()
+		if in.Prompts[i], err = s.changed(ctx, a, w); err != nil {
 			return err
 		}
-		in.Prompts[i] = prompt
+	}
+	if n == 1 {
+		c.Prompt, in.Prompts = in.Prompts[0], nil
 	}
 	*c = withInputs(*c, in)
 	return nil
@@ -844,8 +825,7 @@ func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c
 	return nil
 }
 
-// savePending persists a pending card's updated inputs and reason, so retries keep adapted prompts and
-// recentClips reads love-clip motion plans.
+// savePending persists a pending card's updated inputs and reason, so retries keep its ideas and prompts.
 func (s *service) savePending(ctx context.Context, account int64, c *card) error {
 	if c.ID == 0 {
 		return nil
@@ -857,7 +837,7 @@ func (s *service) savePending(ctx context.Context, account int64, c *card) error
 	})
 }
 
-// writeLovePrompts writes a pending love card's members anew (rerun), each for a model its project allows,
+// writeLovePrompts writes a pending love card's members anew, each a moment of its own (moments) for a model its project allows,
 // before makeJobs runs, or says why the writer couldn't.
 func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card, selected []string, steering taste.Steering) error {
 	if s.Assistant == nil || s.Radiance == nil || c.Kind != "image" || len(selected) == 0 {
@@ -874,14 +854,9 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	if err != nil {
 		return err
 	}
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	var scenes []prompts.Scene
 	var p *project
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		if p, err = (builder{s: s, tx: tx, ctx: ctx, account: a}).project(c.ProjectID); err != nil {
-			return err
-		}
-		scenes, err = newScenes(ctx, tx, a.ID, c.Members, steering.Avoided(), rng)
+		p, err = (builder{s: s, tx: tx, ctx: ctx, account: a}).project(c.ProjectID)
 		return err
 	}); err != nil {
 		return err
@@ -901,15 +876,22 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	if c.SourceID != nil {
 		origin = s.contextOf(ctx, a.ID, *c.SourceID)
 	}
+	guides := make([]string, c.Members)
+	if in.Ideas, err = s.moments(ctx, a, models, writing{kind: c.Kind, source: c.Prompt, project: p, excluded: steering.Phrases(), context: origin}, freshGoal, c.Members); err != nil {
+		return err
+	}
 	for i := range c.Members {
 		target := selected[(start+i)%len(selected)]
 		sides[i] = side{Model: target}
-		change, _ := rerun(rng, scenes[i], p)
+		if guides[i], err = library.GuideName(ctx, s.Store, a, radiance.Kin(models, target)); err != nil {
+			return err
+		}
+		change := freshLead + in.Ideas[i].Prompt + p.within()
 		if written[i], err = s.adaptPrompt(ctx, a, models, c.Prompt, target, steering.Phrases(), change, origin); err != nil {
 			return err
 		}
 	}
-	in.Sides = sides
+	in.Sides, in.Guides = sides, guides
 	in.Prompts = written
 	in.Writer = writers.Last()
 	*c = withInputs(*c, in)
@@ -994,8 +976,8 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 	_ = json.Unmarshal(take.Inputs, &written)
 	in.Sides = []side{{Label: "Another Seed"}, {Label: "Second Seed"}}
 	c.Reason = "Growing a clip you liked on two more seeds"
-	if written.Motion != nil {
-		in.Motion = written.Motion
+	if len(written.Ideas) > 0 {
+		in.Ideas, in.Guides = []store.PromptStep{{}, written.Ideas[0]}, append([]string{""}, written.Guides...)
 		in.Prompts = []string{first.Prompt, take.Prompt}
 		in.Writer = writers.Last()
 		in.Sides[1].Label = "New Take"
@@ -1141,12 +1123,25 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 			}
 		}
 	}
-	// The plan varies the clip from Dream's latest in every part its theme leaves open.
-	plans, err := s.recentClips(ctx, a.ID)
+	guide, err := library.GuideName(ctx, s.Store, a, radiance.Kin(models, in.Model))
 	if err != nil {
-		slog.Warn("Dream's motion writer could not read its recent clips", "error", err)
+		resetLong()
+		return err
 	}
-	brief.Direct(plans, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+	brief.Fresh = true
+	if len(in.Ideas) == 0 {
+		// A new idea's clip opens on the idea it was chosen for already.
+		base, err := s.ideasBrief(ctx, a, "video", w.excluded)
+		if err == nil {
+			in.Ideas, err = s.choose(ctx, a, models, brief.Ideas(base), 1)
+		}
+		if err != nil {
+			slog.Warn("Dream could not come up with what the clip shows", "source", c.Source, "error", err)
+			resetLong()
+			return err
+		}
+	}
+	brief.Concept, in.Guides = in.Ideas[0].Prompt, []string{guide}
 	// A slow vision model leaves the text writer half the wait, and once it fails the text writer
 	// takes the rest of the tries, so the clip still gets its motion.
 	seeing := true
@@ -1199,14 +1194,8 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		return err
 	}
 	c.Prompt = trimPrompt(written.Prompt)
-	changed := false
-	if brief.Plan != nil {
-		in.Motion = brief.Plan
-		changed = true
-	}
 	if stack := chosen(w.offered, known, written.LoRAs, written.Prompt); len(stack) > 0 {
 		in.Params["loras"] = stack
-		changed = true
 		if c.Source == "animate" {
 			with := " with the " + known.Name(stack[0].Name) + " LoRA"
 			if len(stack) == 2 {
@@ -1217,9 +1206,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 			c.Reason = reason + with
 		}
 	}
-	if changed {
-		c.Inputs, _ = json.Marshal(in)
-	}
+	c.Inputs, _ = json.Marshal(in)
 	return nil
 }
 
@@ -1264,30 +1251,6 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 	}
 	c.Prompt = trimPrompt(written.Prompt)
 	return nil
-}
-
-// recentClips are the plans of Dream's latest clips, newest first.
-func (s *service) recentClips(ctx context.Context, account int64) (plans []motion.Plan, err error) {
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT coalesce(inputs->'motion','') FROM dream_cards WHERE account_id=? AND kind='video'
-			AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, account, motion.PlanHistory)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var raw string
-			if err := rows.Scan(&raw); err != nil {
-				return err
-			}
-			var plan motion.Plan
-			if json.Unmarshal([]byte(raw), &plan) == nil {
-				plans = append(plans, plan)
-			}
-		}
-		return rows.Err()
-	})
-	return plans, err
 }
 
 // seeingReply has a model that reads images write the clip while looking at the picture it opens on:

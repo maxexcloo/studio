@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -16,7 +17,7 @@ import (
 type guide struct{ Instruction, Negative string }
 
 // guideFor is the prompting guide filed under the first of kin that has one (kin from
-// radiance.Kin) and its name, skipping an uncensored guide the account may not use.
+// radiance.Kin) and its name and version, skipping an uncensored guide the account may not use.
 func guideFor(ctx context.Context, db *store.Store, a store.Account, kin []string) (guide, string, error) {
 	for _, key := range kin {
 		e, err := get(ctx, db, 0, "guides", key)
@@ -28,13 +29,14 @@ func guideFor(ctx context.Context, db *store.Store, a store.Account, kin []strin
 		}
 		var g guide
 		if json.Unmarshal(e.Data, &g) == nil && g.Instruction != "" {
-			return g, cmp.Or(e.Name, e.ID), nil
+			return g, fmt.Sprintf("%s (version %d)", cmp.Or(e.Name, e.ID), e.Version), nil
 		}
 	}
 	return guide{}, "", nil
 }
 
-// GuideName is the name of a model's prompting guide, empty where it has none.
+// GuideName is the name and version of a model's prompting guide, which Prompt History keeps, empty
+// where it has none.
 func GuideName(ctx context.Context, db *store.Store, a store.Account, kin []string) (string, error) {
 	_, name, err := guideFor(ctx, db, a, kin)
 	return name, err

@@ -6,97 +6,13 @@ import (
 	"math/rand/v2"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// A direction is one kind of change a menu of suggestions can take; inPlace says an edit that
-// keeps the viewpoint and the place can make it.
-type direction struct {
-	text    string
-	inPlace bool
-}
-
-// changeDirections are the kinds of change Studio draws for a menu's four ideas, so a writer left
-// to itself doesn't offer light, outfit, weather and style every time.
-var changeDirections = []direction{
-	{"what the subject is doing: another action, caught partway through", true},
-	{"what the hands hold or touch: one object that changes what is going on", true},
-	{"where they are looking and what their face is doing about it", true},
-	{"one light source, named, moved or replaced, with its shadows", true},
-	{"the hour, with the light that hour brings", true},
-	{"the weather, and what it does to surfaces, hair, and clothing", true},
-	{"what they wear, chosen for this place", true},
-	{"hair, makeup, or one worn detail such as glasses, a hat, or jewelry", true},
-	{"a second adult or an animal sharing the frame, doing something of their own", true},
-	{"a trace of what happened just before: something spilled, dropped, opened, or left behind", true},
-	{"two named colors that the clothing and surroundings now share", true},
-	{"what is behind the subject: the far wall, window, or horizon", true},
-	{"the medium the picture is made in: one named photographic look (a phone snapshot, a studio portrait, a film still, black and white), film stock or craft", true},
-	{"the season or the decade, shown in clothing, objects, and light", true},
-	{"the place: somewhere this subject has not been shown, with what is found there", false},
-	{"where the camera stands: its height, distance, and what is in front of the lens", false},
-	{"how much is in frame: far closer on one detail, or far wider on the surroundings", false},
-	{"the mess or order of the place: far more lived-in, or stripped bare", false},
-	{"who else is there: a crowd of adults, a queue, or an audience behind the subject", false},
-}
-
-// freshDirections is how many of a recreation's ideas take the picture somewhere an edit can't.
-const freshDirections = 2
-
-// directions are the kinds of change drawn for a menu's four ideas, as a block for its writer;
-// an edit's are only those it can make in place, and at least freshDirections of a recreation's are
-// ones an edit can't.
-func directions(rng *rand.Rand, mode ChangeAction) string {
-	offered := changeDirections
-	if mode == ActionEdit {
-		offered = slices.DeleteFunc(slices.Clone(offered), func(d direction) bool { return !d.inPlace })
-	}
-	drawn := rng.Perm(len(offered))
-	if mode == ActionRecreate {
-		away := slices.DeleteFunc(slices.Clone(drawn), func(i int) bool { return offered[i].inPlace })[:freshDirections]
-		drawn = append(away, slices.DeleteFunc(drawn, func(i int) bool { return slices.Contains(away, i) })...)
-	}
-	drawn = drawn[:maxSuggestions]
-	rng.Shuffle(len(drawn), func(i, j int) { drawn[i], drawn[j] = drawn[j], drawn[i] })
-	lines := make([]string, 0, maxSuggestions)
-	for _, i := range drawn {
-		lines = append(lines, offered[i].text)
-	}
-	return "\nKinds of change drawn for this set, one idea each, in order; where one cannot apply here, take another kind of your own that no other idea uses:\n" + prompts.Numbered(lines)
-}
-
 // Seeded is a source of randomness for drawing a writer's choices.
 func Seeded() *rand.Rand {
 	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-}
-
-// scenes draws a place and activity for each of n pictures, apart from the account's latest work
-// and what Taste avoids.
-func (s *Service) scenes(ctx context.Context, account int64, rng *rand.Rand, n int) ([]prompts.Scene, error) {
-	recent, avoid, err := s.KeptApart(ctx, account)
-	if err != nil {
-		return nil, err
-	}
-	return prompts.Scenes(rng, n, recent, avoid), nil
-}
-
-// KeptApart are the prompts of the account's latest work, and whether Taste avoids a choice, which
-// drawn places and activities keep apart from.
-func (s *Service) KeptApart(ctx context.Context, account int64) (recent []string, avoid func(string) bool, err error) {
-	var steering taste.Steering
-	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
-		if steering, err = s.Taste.Steering(ctx, account, "writing"); err != nil {
-			return nil, nil, err
-		}
-	}
-	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		recent, err = store.RecentPrompts(ctx, tx, account)
-		return err
-	})
-	return recent, steering.Avoids(), err
 }
 
 // recentChanged is how many of an account's latest prompts Surprise Me's change keeps apart from.

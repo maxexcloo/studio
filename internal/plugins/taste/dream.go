@@ -8,9 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -75,40 +73,6 @@ func bestLiked(samples []sample) []sample {
 	best = slices.DeleteFunc(best, func(item sample) bool { return total[item.prompt] <= 0 })
 	slices.SortStableFunc(best, func(x, y sample) int { return cmp.Compare(y.weight, x.weight) })
 	return best
-}
-
-// examples picks up to n prompts to show a writer: the best liked first, then each time the one
-// whose weight, times the share of its words no picked prompt has, is highest. One run or subject
-// so can't fill the list while others are liked, and a prompt adding no word is never picked.
-func examples(samples []sample, n int) []string {
-	best := bestLiked(samples)
-	texts, words := make([]string, len(best)), make([]int, len(best))
-	for i, item := range best {
-		texts[i] = h3.Descriptive(item.prompt)
-		words[i] = prompts.Added(texts[i], "")
-	}
-	picked, shown := []string{}, ""
-	for len(picked) < n {
-		next, most := -1, 0.0
-		for i, item := range best {
-			// Best first, so no later one can score higher.
-			if item.weight <= most {
-				break
-			}
-			if words[i] == 0 {
-				continue
-			}
-			if score := item.weight * float64(prompts.Added(texts[i], shown)) / float64(words[i]); score > most {
-				next, most = i, score
-			}
-		}
-		if next < 0 {
-			break
-		}
-		picked = append(picked, best[next].prompt)
-		shown += "\n" + texts[next]
-	}
-	return picked
 }
 
 // Applies reports whether an account's taste is on for an area, reading only its preferences.

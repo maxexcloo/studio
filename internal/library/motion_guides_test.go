@@ -3,7 +3,6 @@ package library
 import (
 	"database/sql"
 	"encoding/json"
-	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -40,19 +39,6 @@ func TestAnimateTemplatesKeepClipsMoving(t *testing.T) {
 		}
 		if !strings.Contains(s.Video, "real-time speed") {
 			t.Errorf("%s has no speed in its fallback: %s", s.ID, s.Video)
-		}
-		// A brisk one is never drawn a quiet plan, and any other may be drawn either.
-		quiet, bold := false, false
-		rng := rand.New(rand.NewPCG(1, 2))
-		var plans []motion.Plan
-		for range 40 {
-			drawn := motion.Brief{Seconds: 5, Theme: s.Instruction, Opening: &store.Media{Kind: "image"}}
-			drawn.Direct(plans, rng)
-			plans = append([]motion.Plan{*drawn.Plan}, plans...)
-			quiet, bold = quiet || strings.HasPrefix(drawn.Plan.Energy, "calm:"), bold || strings.HasPrefix(drawn.Plan.Energy, "high:")
-		}
-		if !s.open && (!bold || quiet == slices.Contains(brisk, strings.TrimPrefix(s.ID, "animate:"))) {
-			t.Errorf("%s was drawn quiet %v and bold %v plans", s.ID, quiet, bold)
 		}
 		// The template's own words mustn't switch on what only a request may ask for.
 		b := motion.Brief{Model: "M", Audio: true, Seconds: 8, Theme: s.Instruction, Opening: &store.Media{Kind: "image"}}

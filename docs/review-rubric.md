@@ -4,7 +4,7 @@ Answer each question for every change to prompts, Dream, Taste, models or settin
 
 ## Prompts & Variety
 
-1. **Content lists.** Does the change add, extend or swap entries in a compiled list of places, activities, subjects, moods, stories, looks or camera moves? **Fail.** Variety comes from the person's Taste, history and request, and from what the model does well. Library records people can edit are fine.
+1. **Content lists.** Does the change add, extend or swap entries in a compiled list of places, activities, subjects, moods, stories, looks or camera moves? **Fail.** Variety comes from the person's Taste, history and request, and from what the model does well; new ideas go through `internal/ideas`. Library records people can edit are fine.
 2. **Blind rolls.** Is a random value put to a writer before it has named ideas from the brief, picture, notes and Taste? **Fail.** Chance may choose which of a person's own context is shown, or offer a loose cue after an idea is chosen.
 3. **Slots.** Is an instruction built from one sentence per drawn value ("Set it in…", "Light it with…")? **Fail.**
 4. **Examples.** Does an instruction hold a scene, person, garment, title or spoken line a writer could copy? **Fail.** Use placeholders such as `<title>` or `{shot size}`.

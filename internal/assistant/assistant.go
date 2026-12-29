@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -78,61 +79,17 @@ func variationCount(n int) int {
 	return min(n, maxVariations)
 }
 
-// variationRules shape the prompts of every set of variations.
-const variationRules = `Rewrite each variation as a complete standalone prompt, preserving subject identity and everything not being varied. ` + distinctVariations
-
-// editVariationRules are variationRules for a model that is given the picture.
-const editVariationRules = `Write each variation as an edit instruction of its own, in the form above. ` + distinctVariations
-
-const distinctVariations = `Make one distinct, concrete visual choice per variation, never rewordings of one idea or abstract requests ("a random outfit", "varied lighting").`
-
-// sameVariation is the overlap of what two variations change past which they are one idea.
-const sameVariation = 0.7
-
-// variations are a reply's usable prompts, without near-duplicates and those unwanted, or why fewer
-// than two are.
-func variations(change, before string, reply []string, unwanted func(prompt string) string) ([]string, string) {
-	kept, seen, problem := []string{}, map[string]bool{}, ""
-	for _, prompt := range reply {
-		prompt = strings.TrimSpace(prompt)
-		key := strings.ToLower(prompt)
-		if prompt == "" || len(prompt) > 16384 || seen[key] {
-			continue
-		}
-		if why := unwanted(prompt); why != "" {
-			problem = why
-			continue
-		}
-		if phrase := cmp.Or(copiedComparative(change, before, prompt), copiedMeta(before, prompt)); phrase != "" {
-			problem = fmt.Sprintf("Your variations used the phrase %q; state a concrete, standalone visual choice in each instead.", phrase)
-			continue
-		}
-		if slices.ContainsFunc(kept, func(other string) bool { return prompts.Overlap(prompt, other, before) >= sameVariation }) {
-			problem = "Your variations repeated one idea in other words; make each a clearly different choice."
-			continue
-		}
-		seen[key] = true
-		kept = append(kept, prompt)
-	}
-	if len(kept) < 2 {
-		return nil, cmp.Or(problem, `Your reply's "variations" held fewer than two distinct prompts.`)
-	}
-	return kept[:min(maxVariations, len(kept))], ""
-}
-
 // specificChanges grounds suggested changes in the picture.
-const specificChanges = `Ground every suggestion in what is depicted here and any context below. Make each change clearly visible at a glance in concrete visual nouns—never minor polish or vague mood words—and have each of the four change something different.`
+const specificChanges = `Ground every suggestion in what is depicted here and any context below. Make each change clearly visible at a glance in concrete visual nouns—never minor polish or vague mood words—and have each change something different in kind, not only in detail: ideas anyone would be given for any picture are the ones to leave out. Studio shows the person the four that differ most.`
 
 // menuItems shapes the menus of suggestions and next steps.
 var menuItems = prompts.Data("the supplied text") + " " + prompts.Menu
 
-// maxSuggestions caps the ideas and steps a reply offers so menus stay tight and scannable.
-const maxSuggestions = 4
-
-// nextStepsCount caps a next-steps menu of changes to four high-signal options, and
-// nextStepsBudget bounds writing them in the background.
+// nextStepsCount caps a menu of changes to four high-signal options, chosen from the changesAsked its
+// writer names, and nextStepsBudget bounds writing next steps in the background.
 const (
 	nextStepsCount  = 4
+	changesAsked    = 3 * nextStepsCount
 	nextStepsBudget = 2 * time.Minute
 )
 
@@ -153,7 +110,7 @@ var assistantInstructions = map[string]string{
 		prompts.JSON(`{"text": "<the list>"}`)),
 	"name": prompts.Lines("Name the visual project the supplied brief describes in two to four words, in Title Case and Australian English spelling.",
 		prompts.JSON(`{"text": "<the name>"}`)),
-	"suggest": prompts.Lines(`Suggest four concrete changes the person could apply to the supplied draft prompt; do not apply them. `+specificChanges+` Respect every explicit constraint in the draft and go furthest in what it leaves open.`,
+	"suggest": prompts.Lines(`Suggest twelve concrete changes the person could apply to the supplied draft prompt; do not apply them. `+specificChanges+` Respect every explicit constraint in the draft and go furthest in what it leaves open.`,
 		menuItems+" Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes.",
 		prompts.JSON(`{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`)),
 }
@@ -221,8 +178,6 @@ type NextStep struct {
 	Label   string `json:"label"`
 	Brief   string `json:"brief,omitempty"`
 	Request string `json:"request"`
-	// kind is a motion idea's kind, which the item's next set leaves out.
-	kind string
 }
 
 type LoraPick struct {
@@ -254,7 +209,10 @@ type Draft struct {
 	Motion []NextStep `json:"motion,omitempty"`
 	// Variations are the prompts vary wrote, or ask-change for a request to vary.
 	Variations []string `json:"variations,omitempty"`
-	// Writer is the text model that wrote the draft, and Guide the prompting guide a rewrite followed.
+	// VariationSteps are the steps each of vary's prompts took from its idea, for Prompt History.
+	VariationSteps []store.PromptHistory `json:"-"`
+	// Writer is the text model that wrote the draft, and Guide the prompting guide a rewrite followed
+	// and what was lost on the way, for Prompt History.
 	Writer string `json:"writer,omitempty"`
 	Guide  string `json:"guide,omitempty"`
 }
@@ -376,7 +334,7 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 			return s.askChange(ctx, a, input, models, capabilities)
 		default:
 			input.Context = s.sourceContext(ctx, a.ID, input)
-			return s.vary(ctx, a, input, models, capabilities)
+			return s.vary(ctx, a, input, models, capabilities, nil)
 		}
 	case "rewrite":
 		writeNegative = writeNegative && input.GenerationModel != ""
@@ -447,6 +405,20 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 	if steering != "" && input.Action == "rewrite" && !limited {
 		steering = "\nWhere the style lets you add details, lean toward the person's taste." + steering
 	}
+	var lost string
+	if input.Action == "rewrite" && !limited {
+		brief := ideas.Brief{Account: a.ID}
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+			brief.Recent, err = store.RecentPrompts(ctx, tx, a.ID)
+			return err
+		}); err != nil {
+			return Draft{}, err
+		}
+		var overused []string
+		if overused, lost = s.IdeasBy(ctx, a, input.Model).Overused(ctx, brief); len(overused) > 0 {
+			steering += "\nThe person's recent work overuses these, so choose other details wherever their prompt leaves them open, without mentioning them: " + strings.Join(overused, "; ") + "."
+		}
+	}
 	switch {
 	case input.Action == "rewrite" && input.Negative != "":
 		rule := extendNegative
@@ -462,7 +434,7 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 	}
 	if input.Action == "suggest" {
 		input.Context = s.sourceContext(ctx, a.ID, input)
-		extra += directions(Seeded(), "") + prompts.Offered(input.Offered)
+		extra += prompts.Offered(input.Offered)
 		if input.GenerationModel != "" {
 			if c, err := s.Generation(ctx, models, input.GenerationModel); err == nil {
 				extra += "\n" + prompts.Output(c.Kind)
@@ -482,6 +454,7 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 			return Draft{}, err
 		}
 	}
+	draft.Guide = strings.TrimPrefix(strings.TrimSuffix(draft.Guide+" · "+lost, " · "), " · ")
 	_, err = WriteAs(ctx, s, a, input.Model, messages, func(reply *struct {
 		Text     string
 		Negative string
@@ -507,6 +480,14 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 		}
 		return ""
 	})
+	if err != nil || input.Action != "suggest" {
+		return draft, err
+	}
+	offered := make([]NextStep, len(input.Offered))
+	for i, label := range input.Offered {
+		offered[i].Label = label
+	}
+	draft.Steps, err = s.spread(ctx, a, area, "", input.Prompt, draft.Steps, offered, nextStepsCount, false)
 	return draft, err
 }
 
@@ -551,12 +532,12 @@ func draftContext(input Input) string {
 	return context
 }
 
-// menu keeps the items clean reads with a label, one per label, up to maxSuggestions.
+// menu keeps the items clean reads with a label, one per label, up to changesAsked.
 func menu[T any](items []T, clean func(T) (T, string)) []T {
 	kept, seen := []T{}, map[string]bool{}
 	for _, item := range items {
 		item, key := clean(item)
-		if key != "" && !seen[key] && len(kept) < maxSuggestions {
+		if key != "" && !seen[key] && len(kept) < changesAsked {
 			seen[key] = true
 			kept = append(kept, item)
 		}
@@ -951,51 +932,49 @@ var actionGuides = map[ChangeAction]func(kind string) string{
 	},
 }
 
-// vary writes distinct prompts from one, varying what the change names or, without one, whatever suits it.
-func (s *Service) vary(ctx context.Context, a store.Account, input Input, models []radiance.Model, capabilities queue.Capabilities) (Draft, error) {
-	change, n := cmp.Or(strings.TrimSpace(input.Change), "Surprise me"), variationCount(input.Variants)
-	what := "Vary only what the person names, and keep everything else as it is."
-	var cues string
-	if strings.TrimSpace(input.Change) == "" {
-		what = "Take each in its own creative direction."
-		rng := Seeded()
-		scenes, err := s.scenes(ctx, a.ID, rng, n)
-		if err != nil {
-			return Draft{}, err
+// vary writes distinct prompts from one, each from an idea of its own (package ideas): one of what the
+// change names or, without one, of whatever suits the prompt. An edit's are each an instruction for the
+// picture that prompt made. images are the picture, for a writer that sees it.
+func (s *Service) vary(ctx context.Context, a store.Account, input Input, models []radiance.Model, capabilities queue.Capabilities, images []string) (Draft, error) {
+	change := strings.TrimSpace(input.Change)
+	brief, err := s.IdeasBrief(ctx, a, "writing", capabilities.Kind, input.Prompt, change, input.Context)
+	if err != nil {
+		return Draft{}, err
+	}
+	brief.Request, brief.Source, brief.Context = change, input.Prompt, input.Context
+	brief.Most = maxVariations
+	brief.Goal = "Each idea is a variation of the prompt to vary: one distinct, concrete visual choice for what the person names, never the same choice in other words. Everything they don't name stays as it is."
+	if change == "" {
+		brief.Goal = "Each idea takes the prompt to vary in a direction of its own and says what changes, keeping who or what it shows. " + likesLead
+	}
+	brief.Rules = "Rewrite the prompt to vary so that it carries the idea out, preserving subject identity and everything the idea doesn't change."
+	brief.Images = images
+	run := prompts.GuideRun{Kind: capabilities.Kind}
+	if input.Mode == ActionEdit {
+		// Edits say alike what stays, so they don't compare as rewrites of the picture's prompt.
+		brief.Source, brief.Context = "", strings.TrimSpace(input.Context+"\nThe prompt that made the picture: "+input.Prompt)
+		brief.Goal = "Each idea is one distinct, concrete change to the picture they have, for what the person names, never the same choice in other words. Everything they don't name stays as it is."
+		brief.Rules = "The prompt is the instruction for the edit that carries the idea out. " + prompts.Edit
+		if capabilities.Kind == "image" {
+			run.Kind = "edit"
 		}
-		cues = "Loose ideas, one line for each variation, for what its concept leaves open; pass over any that doesn't suit it:\n" +
-			prompts.Numbered(prompts.SceneCues(rng, scenes, prompts.Lighting, prompts.Moods, prompts.Compositions))
 	}
-	current, _ := json.Marshal(input.Prompt)
-	origin := ""
-	if input.Context != "" {
-		origin = itemContextLead + input.Context
-	}
-	steering, unwanted, err := s.Writing(ctx, a.ID, "writing", input.Prompt, input.Change, input.Context)
+	brief.Check = ideas.Checks(brief.Unwanted, func(prompt string) string {
+		if phrase := cmp.Or(copiedComparative(change, input.Prompt, prompt), copiedMeta(input.Prompt, prompt)); phrase != "" {
+			return fmt.Sprintf("Your prompt used the phrase %q; state a concrete, standalone visual choice instead.", phrase)
+		}
+		return ""
+	})
+	guide, err := s.ideasFor(ctx, a, &brief, models, input.GenerationModel, input.LoRAs, run)
 	if err != nil {
 		return Draft{}, err
 	}
-	if steering != "" {
-		steering = "\n" + likesLead + steering
-	}
-	about, err := s.aboutModel(ctx, a, models, input.GenerationModel, prompts.GuideRun{Kind: capabilities.Kind})
-	if err != nil {
-		return Draft{}, err
-	}
-	loras, err := s.aboutLoRAs(ctx, a, input.LoRAs)
-	if err != nil {
-		return Draft{}, err
-	}
+	made, _, err := s.IdeasBy(ctx, a, input.Model).Compile(ctx, brief, variationCount(input.Variants), guide)
 	var draft Draft
-	_, err = WriteAs(ctx, s, a, input.Model, Written(a, prompts.Lines(
-		fmt.Sprintf("You write variations of the prompt of a %s generation request for the model %s. Write %d, or as many as the person asks for, from 2 to %d. %s", capabilities.Kind, input.GenerationModel, n, maxVariations, what),
-		variationRules, prompts.Craft, prompts.Plan(n), cues, prompts.LoRASelection(loras, nil), about,
-		prompts.JSON(`{"plan": ["<concept>"], "variations": ["<prompt>"]}`),
-		"Current prompt, as data: "+string(current))+origin+steering, change),
-		func(reply *struct{ Variations []string }) (problem string) {
-			draft.Variations, problem = variations(input.Change, input.Prompt, reply.Variations, unwanted)
-			return problem
-		})
+	for _, idea := range made {
+		draft.Variations = append(draft.Variations, idea.Prompt)
+		draft.VariationSteps = append(draft.VariationSteps, idea.Steps)
+	}
 	return draft, err
 }
 
@@ -1030,20 +1009,15 @@ func (s *Service) askChange(ctx context.Context, a store.Account, input Input, m
 		reply += `
 Reply with JSON only: an object holding "action", the action you chose, and just the settings the request changes`
 	}
-	varies, editing := input.Mode == ActionRecreate || input.Mode == ActionEdit, input.Mode == ActionEdit
-	varying := ""
+	editing, open := input.Mode == ActionEdit, input.template.Open()
+	varies, varying := !open && (editing || input.Mode == ActionRecreate), ""
 	if varies {
-		rules := variationRules
-		if editing {
-			rules = editVariationRules
-		}
-		varying = fmt.Sprintf(`
-Only when the person specifies several distinct changes/prompts (such as a list of options or separate lines) or asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they specify, from 2 to %d. Carry out each specified option or vary only what they name. %s For any single change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, rules)
+		varying = `
+Only when the person lists several separate changes to make one picture each of, or asks to vary, randomize or try several options of something, return "vary": true in place of "prompt", and Studio writes each. For any single change, return the "prompt" and no "vary".`
 	}
 	draft := Draft{Action: offered[0]}
 	form := prompts.Lines(`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied.`,
 		prompts.InPlace, prompts.Craft)
-	open := input.template.Open()
 	switch {
 	case editing:
 		form = prompts.Lines(`Return "prompt": the instruction for the edit.`, prompts.Edit)
@@ -1175,21 +1149,17 @@ Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages
 	}
+	vary := false
 	patch, err := WriteAs(ctx, s, a, input.Model, messages, func(patch *map[string]json.RawMessage) string {
 		if len(offered) > 1 && (json.Unmarshal((*patch)["action"], &draft.Action) != nil || !slices.Contains(offered, draft.Action)) {
 			return `Your reply's "action" is none of those offered.`
 		}
-		draft.Variations = nil
-		if raw := (*patch)["variations"]; varies && raw != nil {
-			var reply []string
-			if json.Unmarshal(raw, &reply) != nil {
-				return `Your reply's "variations" is not a list of prompts.`
-			}
-			if len(reply) > 0 {
-				var problem string
-				draft.Variations, problem = variations(input.Change, input.Prompt, reply, unwanted)
-				return problem
-			}
+		vary = false
+		if raw := (*patch)["vary"]; varies && raw != nil && json.Unmarshal(raw, &vary) != nil {
+			return `Your reply's "vary" is neither true nor false.`
+		}
+		if vary {
+			return ""
 		}
 		var prompt string
 		if json.Unmarshal((*patch)["prompt"], &prompt) != nil {
@@ -1212,10 +1182,16 @@ Current settings, as data: `+string(current), input.Change)
 	}
 	delete(patch, "summary")
 	if varies {
-		delete(patch, "variations")
+		delete(patch, "vary")
 	}
-	if len(draft.Variations) > 0 {
+	if vary {
 		delete(patch, "prompt")
+		input.Context = combined
+		written, err := s.vary(ctx, a, input, models, capabilities, visionImages)
+		if err != nil {
+			return Draft{}, err
+		}
+		draft.Variations, draft.VariationSteps = written.Variations, written.VariationSteps
 	}
 	draft.Patch, draft.Ignored = capabilities.Patch(patch)
 	return draft, nil
@@ -1312,19 +1288,20 @@ func (s *Service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		}
 		return out
 	}
-	offered, drawn := before.Steps, ""
+	offered, count := before.Steps, nextStepsCount
 	var motion *motionAsk
 	if key.mode == ActionAnimate {
 		motion = s.motionAsk(ctx, a, key)
-		offered = motion.shown
-	} else if item.Kind == "image" {
-		drawn = directions(Seeded(), key.mode)
+		offered, count = motion.shown, motionIdeasCount
 	}
 	build := func(seeing bool) string {
-		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + drawn + prompts.Offered(labels(offered)) + steering
+		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + prompts.Offered(labels(offered)) + steering
 	}
 	list, err := s.suggestNext(ctx, a, local, build, unwanted, text, image, motion, cloudOnly)
 	if err != nil {
+		return Draft{}, err
+	}
+	if list, err = s.spread(ctx, a, "suggestions", item.Kind, item.Prompt, list, offered, count, cloudOnly); err != nil {
 		return Draft{}, err
 	}
 	var draft Draft
@@ -1337,8 +1314,8 @@ func (s *Service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	return draft, nil
 }
 
-// suggestNext asks the assistant model for one menu's next steps: motion ideas, asked for once more
-// when a slot is left unfilled, or changes where motion is nil. When an image is available it prefers a
+// suggestNext asks the assistant model for the ideas one menu's next steps are chosen from (spread):
+// motion ideas, asked for once more when they are too few to fill it, or changes where motion is nil. When an image is available it prefers a
 // vision-capable model so suggestions follow what actually rendered. While the cloud model is out,
 // or when its replies are unusable, local's Radiance model writes them unless cloudOnly is true.
 func (s *Service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, unwanted func(string) string, text, image string, motion *motionAsk, cloudOnly bool) ([]NextStep, error) {
@@ -1350,15 +1327,13 @@ func (s *Service) suggestNext(ctx context.Context, a store.Account, local func()
 		Motion []motionIdea
 	}) string {
 		if motion != nil {
-			var used []string
 			ideas = append(ideas, slices.DeleteFunc(parsed.Motion, func(i motionIdea) bool { return unwanted(i.step().Request) != "" })...)
-			if list, used = motion.keep(ideas); len(list) < motionIdeasCount && !asked {
+			if list = motion.keep(ideas); len(list) < motionIdeasCount && !asked {
 				asked = true
-				return motion.more(used)
+				return motion.more(len(list))
 			}
 		} else {
 			list = steps(parsed.Steps, unwanted)
-			list = list[:min(nextStepsCount, len(list))]
 		}
 		if len(list) == 0 {
 			return "Your reply held no usable ideas."
@@ -1632,14 +1607,14 @@ func nextStepsInstruction(item store.Media, mode ChangeAction, motion *motionAsk
 	case motion != nil:
 		// The motion ideas below are the whole reply.
 	case item.Kind == "video":
-		add("Suggest four genuinely contrasting ways to remake this clip—each shifting a different creative axis (physical action, story turn, camera perspective, natural character speech when two or more people are visibly in frame together, or surrounding atmosphere and light). Build each organically from what is already in the clip, preserving its emotional register rather than forcing cheerfulness or a theatrical energy, and keep the same people, outfits, and setting. Never suggest idle micro-motions on their own.")
+		add("Suggest twelve genuinely contrasting ways to remake this clip; Studio shows the person the four that differ most. Build each organically from what is already in the clip, preserving its emotional register rather than forcing cheerfulness or a theatrical energy, and keep the same people, outfits, and setting. Never suggest idle micro-motions on their own.")
 	default:
-		add("Suggest four distinct changes the person will want to click at once. Keep the subject's identity. " + specificChanges)
+		add("Suggest twelve distinct changes the person will want to click at once. Keep the subject's identity. " + specificChanges)
 		switch mode {
 		case ActionEdit:
-			add("Every idea is an in-place edit of this exact image that preserves the viewpoint, framing, subject identity, and core setting. Tailor all four to what is visible in this picture and change four different things in it. Leave reframing and new locations to Recreate.")
+			add("Every idea is an in-place edit of this exact image that preserves the viewpoint, framing, subject identity, and core setting. Tailor each to what is visible in this picture. Leave reframing and new locations to Recreate.")
 		case ActionRecreate:
-			add("Every idea is a fresh recreation keeping the recognizable subject while taking the picture somewhere distinctly different. Make the four differ in kind, not only in detail.")
+			add("Every idea is a fresh recreation keeping the recognizable subject while taking the picture somewhere distinctly different. ")
 		default:
 			add("Mix grounded edits that keep the composition with fresh recreations that reimagine the scene, each tailored specifically to this picture.")
 		}
@@ -1647,7 +1622,7 @@ func nextStepsInstruction(item store.Media, mode ChangeAction, motion *motionAsk
 	format := `{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`
 	if motion != nil {
 		add(menuItems + "\n" + motion.instruction())
-		format = `{"motion": [{"approach": "<kind>", "label": "<label>", "brief": "<short brief>", "beats": ["<what happens>", "<what that causes>"], "camera": "<camera move>"}]}`
+		format = `{"motion": [{"label": "<label>", "brief": "<short brief>", "beats": ["<what happens>", "<what that causes>"], "camera": "<camera move>"}]}`
 	} else {
 		add(menuItems + " Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes; Studio writes the full prompt when the person chooses one.")
 	}
@@ -1702,32 +1677,14 @@ func (s *Service) style(ctx context.Context, a store.Account, kind, id string) (
 	return library.FindTemplate(ctx, s.Store, a, kind, id)
 }
 
-// storedStep is a next step as media_suggestions keeps it, with the kind its menu never shows.
-type storedStep struct {
-	NextStep
-	Kind string `json:"kind,omitempty"`
-}
-
 func storeSteps(list []NextStep) string {
-	out := make([]storedStep, len(list))
-	for i, step := range list {
-		out[i] = storedStep{step, step.kind}
-	}
-	data, _ := json.Marshal(out)
+	data, _ := json.Marshal(slices.Concat([]NextStep{}, list))
 	return string(data)
 }
 
-func readSteps(data string) ([]NextStep, error) {
-	var list []storedStep
-	if err := json.Unmarshal([]byte(data), &list); err != nil {
-		return nil, err
-	}
-	var out []NextStep
-	for _, step := range list {
-		step.NextStep.kind = step.Kind
-		out = append(out, step.NextStep)
-	}
-	return out, nil
+func readSteps(data string) (list []NextStep, err error) {
+	err = json.Unmarshal([]byte(data), &list)
+	return list, err
 }
 
 // recall brings the next steps saved with key's item back to memory, unless it holds them. Ones that

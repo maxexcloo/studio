@@ -97,8 +97,8 @@ func TestSuggestionsOutliveARestartAndGoWithTheirItem(t *testing.T) {
 	}
 	key := savedKey{account: a.ID, media: item.ID, mode: ActionAnimate}
 	was, _ := s.saved.get(key)
-	if is, _ := again.saved.get(key); is.Motion[0].kind == "" || !reflect.DeepEqual(is, was) {
-		t.Errorf("the next set would not know its kinds: %+v, want %+v", is, was)
+	if is, _ := again.saved.get(key); !reflect.DeepEqual(is, was) {
+		t.Errorf("the saved set changed over a restart: %+v, want %+v", is, was)
 	}
 
 	// Its chat's direction changing has them written again.

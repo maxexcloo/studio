@@ -9,6 +9,7 @@ import type {
   AssistantTrailStepInputInput,
   CompareRunInputInput,
   StorePromptRecord,
+  StorePromptStep,
   StudioRequest,
 } from "../api/types.gen";
 import { libraryQueries } from "../data/cache/library";
@@ -101,10 +102,17 @@ export const askAssistant = (input: AssistantInputInput, signal?: AbortSignal) =
 /** Has Studio write an Iterate step and queue it; its `assistant.trail-step` event brings the outcome. */
 export const askTrailStep = (input: AssistantTrailStepInputInput) =>
   api.request("POST /api/assistant/trail-step", { body: input });
+/** A change or prompt a menu offers, with the steps that led to a prompt for its Prompt History. */
+export type PromptChoice = {
+  label: string;
+  brief?: string;
+  text: string;
+  steps?: StorePromptStep[];
+};
 /** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, with why. */
 export const useChoices = (
   key: () => readonly unknown[],
-  load: () => Promise<{ label: string; brief?: string; text: string }[]>,
+  load: () => Promise<PromptChoice[]>,
   enabled: () => boolean = () => true,
 ) =>
   useQuery(() => ({

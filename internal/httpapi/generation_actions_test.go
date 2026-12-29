@@ -220,10 +220,10 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("a clip's edit queued the wrong job: %+v", clipEdit)
 	}
 
-	varied := generated(t, f, `fixture:reply {"prompts":["a gum tree at dawn","a gum tree at dusk","a third"]}`)
+	varied := generated(t, f, "a gum tree at dawn")
 	more := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/assistant/more",
 		fmt.Sprintf(`{"id":%d,"count":2,"model":"fixture-chat"}`, varied.ID), nil, 202))
-	if len(more) != 2 || more[0].Prompt != "a gum tree at dawn" || more[1].Prompt != "a gum tree at dusk" || *more[0].ParentID != varied.ID {
+	if len(more) != 2 || more[0].Prompt != "a gum tree at dawn in red" || more[1].Prompt != "a gum tree at dawn in blue" || *more[0].ParentID != varied.ID {
 		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
 	}
 	// Another model of the item's kind stands in for one no longer offered.
@@ -759,7 +759,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	mu.Lock()
 	menus := []string{}
 	for _, call := range calls {
-		if call.model != "cloud/fixture-text" || call.effort != "none" || call.tokens < 1 || call.tokens > 2000 {
+		if call.model != "cloud/fixture-text" || call.effort != "none" || call.tokens < 1 || call.tokens > 4500 {
 			t.Errorf("asked the gateway %+v, want the cloud model with a short reply and no reasoning", call)
 		}
 		menus = append(menus, call.menu)

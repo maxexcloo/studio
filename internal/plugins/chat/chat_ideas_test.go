@@ -40,7 +40,7 @@ func ideasScript(show func(idea string, again bool) string) *script {
 }
 
 // Through the cloud gateway, each picture's writer is sent the instructions they all share, and in the
-// user message the request, then its own drawn choices and idea, last.
+// user message the request, then its own idea, last.
 func TestChatsWritersAreSentTheirIdeaWithTheRequest(t *testing.T) {
 	t.Setenv("STUDIO_TEST_CLOUD", "gateway-key")
 	s := ideasScript(func(idea string, _ bool) string { return "Seen up close, " + idea + "." })
@@ -66,14 +66,14 @@ func TestChatsWritersAreSentTheirIdeaWithTheRequest(t *testing.T) {
 		if len(sent) != 2 || sent[0].Role != "system" || sent[1].Role != "user" {
 			t.Fatalf("a writer was sent %+v", sent)
 		}
-		if sent[0].Content != s.written[0][0].Content || strings.Contains(sent[0].Content, "lighting: ") {
+		if sent[0].Content != s.written[0][0].Content {
 			t.Errorf("the instructions hold something of one picture's own: %s", sent[0].Content)
 		}
 		lines := strings.Split(sent[1].Content, "\n")
-		if len(lines) != 3 || !strings.HasSuffix(lines[0], ": People at work") || !strings.HasPrefix(lines[1], "Drawn choices for this picture: lighting: ") {
+		if len(lines) != 2 || !strings.HasSuffix(lines[0], ": People at work") {
 			t.Fatalf("a writer was asked %q", sent[1].Content)
 		}
-		_, idea, _ := strings.Cut(lines[2], ": ")
+		_, idea, _ := strings.Cut(lines[1], ": ")
 		shown = append(shown, idea)
 	}
 	if slices.Sort(shown); !slices.Equal(shown, slices.Sorted(slices.Values(workIdeas))) {

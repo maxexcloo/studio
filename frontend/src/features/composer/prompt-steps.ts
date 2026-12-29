@@ -19,7 +19,7 @@ export const askedFor = (prompt: string, negative = ""): PromptSteps | undefined
 
 /** The steps that write a prompt in full, and those that only change one. */
 const WRITES = ["written", "enhanced", "adapted"];
-const KEEPS = ["changed", "varied", "fixed", "negative", "characters"];
+const KEEPS = ["idea", "changed", "varied", "fixed", "negative", "characters"];
 
 /** Whether an assistant wrote the draft's prompt in full and nobody has edited it since, as Studio judges it. */
 export function finished(from: Pick<Holder, "history" | "prompt">) {

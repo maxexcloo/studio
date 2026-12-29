@@ -53,6 +53,17 @@ test("emptying the prompt, or loading another over it, forgets its steps", () =>
   expect(steps()).toBeUndefined();
 });
 
+test("a suggested prompt keeps the steps from its idea", () => {
+  propose("a fox in deep snow", {
+    history: [
+      { step: "idea", prompt: "a fox in snow", detail: "Kept 4 of 12 ideas" },
+      { step: "written", prompt: "a fox in deep snow" },
+    ],
+  });
+  flush();
+  expect(steps()).toEqual(["idea", "written"]);
+});
+
 test("a recreated item's prompt starts from what was asked for", () => {
   recreate({ id: 1, kind: "image", model: "m", prompt: "a leaf", settings: {} } as never);
   flush();

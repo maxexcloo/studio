@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -146,9 +145,9 @@ func TestImageWritersAreToldOfTheChat(t *testing.T) {
 		card  card
 		draft writing
 	}{
-		"revisit": {card{Source: "revisit"}, writing{change: "Another moment.", mode: "revisit"}},
+		"revisit": {card{Source: "revisit"}, writing{mode: "revisit"}},
 		"change":  {card{Source: "change"}, writing{change: "Another time of day.", mode: "edit"}},
-		"series":  {withInputs(card{Source: "series"}, inputs{Prompts: []string{"first"}}), writing{shots: []string{"Move to a pier."}, mode: "recreate"}},
+		"series":  {card{Source: "series"}, writing{mode: "recreate"}},
 		"taste":   {card{Source: "taste"}, writing{template: "a lantern", basis: "a lantern"}},
 		"steer":   {card{Source: "steer"}, writing{template: "a lantern", basis: "a lantern"}},
 		"love":    {card{Source: "love"}, writing{}},
@@ -159,6 +158,7 @@ func TestImageWritersAreToldOfTheChat(t *testing.T) {
 			chatOrigin(s)
 			g := shelf{t, s.Store, a}
 			id := g.image("a lantern", inChat("c", nil))
+			c.card.Inputs = json.RawMessage(`{}`)
 			c.card.Kind, c.card.Prompt, c.card.Members, c.card.SourceID = "image", "a lantern", 1, &id
 			c.draft.kind, c.draft.model, c.draft.source, c.draft.origin = "image", "m", "a lantern", id
 			var err error
@@ -196,7 +196,8 @@ func TestDraftsNameWhatTheyBuildOn(t *testing.T) {
 	})
 }
 
-func TestAChatsDirectionReplacesTheDrawnStory(t *testing.T) {
+// A clip opening on a chat's item is a next moment of that chat.
+func TestAChatLeadsItsClips(t *testing.T) {
 	t.Parallel()
 	for name, origin := range map[string]string{"a chat": "chat", "no chat": "composer"} {
 		s, a, sent := fakeChat(t, "resident", h3Reply)
@@ -211,11 +212,8 @@ func TestAChatsDirectionReplacesTheDrawnStory(t *testing.T) {
 		if err := s.writeClip(t.Context(), a, &c, cards, 8, "off"); err != nil {
 			t.Fatal(name, err)
 		}
-		var in struct{ Motion motion.Plan }
-		_ = json.Unmarshal(c.Inputs, &in)
-		led := origin == "chat"
-		if (in.Motion.Story == "") != led || strings.Contains((*sent)[0], "leads this clip") != led || in.Motion.Energy == "" {
-			t.Errorf("%s: plan %+v", name, in.Motion)
+		if led := origin == "chat"; strings.Contains((*sent)[0], "leads this clip") != led {
+			t.Errorf("%s: whether the chat leads should be %v", name, led)
 		}
 	}
 }

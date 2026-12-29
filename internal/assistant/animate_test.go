@@ -20,15 +20,8 @@ import (
 func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	replies := []string{
-		`{"prompt":"A sailor in a wide hat walks down a sunlit pier."}`,
-		`{"prompt":"A sailor walks down a sunlit pier as waves roll in."}`,
-	}
-	var asked [][]radiance.ChatMessage
-	s, a := testService(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		asked = append(asked, messages)
-		return radiance.ChatMessage{Role: "assistant", Content: replies[min(len(asked), len(replies))-1]}, nil
-	})
+	s, a, asked := replying(t, `{"prompt":"A sailor in a wide hat walks down a sunlit pier."}`,
+		`{"prompt":"A sailor walks down a sunlit pier as waves roll in."}`)
 	a.Role = store.Administrator
 	a.Access.AllModels = true
 	a.Access.Features["promptAssistant"] = true
@@ -92,9 +85,11 @@ func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(asked) != 2 || !strings.Contains(asked[0][0].Content, "Their note: Prefer steady handheld motion") ||
-		!strings.Contains(asked[1][len(asked[1])-1].Content, `"hats"`) || res.Prompts[0].Error != "" ||
+	// The first call names what the clip could show.
+	calls := *asked
+	if len(calls) != 3 || !strings.Contains(calls[0][1].Content, "Their note: Prefer steady handheld motion") || !strings.Contains(calls[1][0].Content, "Their note: Prefer steady handheld motion") ||
+		!strings.Contains(calls[2][len(calls[2])-1].Content, `"hats"`) || res.Prompts[0].Error != "" ||
 		res.Prompts[0].Prompt != "A sailor walks down a sunlit pier as waves roll in." {
-		t.Fatalf("Animate writer should pass notes and rewrite on Never: asked=%d res=%+v", len(asked), res)
+		t.Fatalf("Animate writer should pass notes and rewrite on Never: asked=%d res=%+v", len(calls), res)
 	}
 }

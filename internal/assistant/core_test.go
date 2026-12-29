@@ -94,7 +94,7 @@ func TestTheAssistantWorksWithChatOff(t *testing.T) {
 	}](t, apitest.Request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, headers, 200)).Result.Tools {
 		offered[tool.Name] = true
 	}
-	for _, name := range []string{"animate", "draft_guide", "edit", "inspect_image", "moodboard", "more_like_this", "rewrite_prompt", "suggest_loras", "suggest_negative", "suggest_prompt"} {
+	for _, name := range []string{"animate", "draft_guide", "edit", "ideas", "inspect_image", "moodboard", "more_like_this", "rewrite_prompt", "suggest_loras", "suggest_negative", "suggest_prompt"} {
 		if !offered[name] {
 			t.Errorf("MCP doesn't offer %s", name)
 		}

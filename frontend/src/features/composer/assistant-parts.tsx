@@ -3,7 +3,13 @@ import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
 import type { AssistantInputInput, LibraryTemplate, QueueCapabilities } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
-import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
+import {
+  askAssistant,
+  askIdeas,
+  type PromptChoice,
+  useChoices,
+  useTemplates,
+} from "../../queries/composer";
 import type { MediaModel } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
@@ -199,7 +205,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
 }
 
 /** Prompt Ideas for an empty prompt, drawn from Taste and written for what the draft makes and its references, with Refresh. */
-export function Ideas(props: { model: string; pick: (prompt: string, label: string) => void }) {
+export function Ideas(props: { model: string; pick: (idea: PromptChoice) => void }) {
   const me = useMe();
   const { current } = useCurrent();
   const [round, setRound] = createSignal(0);
@@ -221,6 +227,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
         label: i.label,
         brief: i.brief,
         text: i.prompt,
+        steps: i.steps,
       })),
     on,
   );
@@ -239,7 +246,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
         >
           <For each={byLabel(ideas.data?.list ?? [])}>
             {(i) => (
-              <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(i.text, i.label)}>
+              <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(i)}>
                 <span class="block truncate">{i.label}</span>
                 <Show when={i.brief}>
                   <span class="block truncate text-xs text-muted">{i.brief}</span>

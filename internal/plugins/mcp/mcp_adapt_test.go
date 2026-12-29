@@ -143,7 +143,7 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 			t.Errorf("a picture's writer should read only the guide's rules for one: %s", system)
 		}
 	}
-	if !slices.Contains(steps[radiancefake.InpaintModel], "adapted Prose") {
+	if !slices.Contains(steps[radiancefake.InpaintModel], "adapted Prose (version 1)") {
 		t.Errorf("the items' steps: %q", steps)
 	}
 

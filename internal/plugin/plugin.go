@@ -40,6 +40,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -101,6 +102,8 @@ type Services struct {
 	Dream   *Dream
 	Chats   *Chats
 	Compare *Compare
+	// Ideas keeps what the ideas every surface comes up with are steered and compared by (Compiler).
+	Ideas *ideas.Memory
 	// Assistant chooses the chat model that writes next steps.
 	Assistant *radiance.Assistant
 	// Gallery describes and compares media; nil without gallery models.
@@ -336,6 +339,8 @@ type ShotBrief struct {
 type ShotList struct {
 	Title string `json:"title"`
 	Shots []Shot `json:"shots"`
+	// Idea is how the story was chosen to be told, as each shot's Prompt History says it.
+	Idea store.PromptStep `json:"-"`
 }
 
 // Shot is one shot as the text model wrote it, naming the characters it shows.

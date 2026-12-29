@@ -126,7 +126,7 @@ func TestProjectIdeasShowItsCharacters(t *testing.T) {
 	if !slices.Equal(in.Characters, []int64{7}) || len(*sent) != 1 {
 		t.Fatalf("the card should keep who it shows: %v after %d calls", in.Characters, len(*sent))
 	}
-	w.project, w.characters, w.look = nil, nil, look{}
+	w.project, w.characters = nil, nil
 	if strings.Contains(w.writes(""), `"characters"`) {
 		t.Error("an idea without a cast should be asked for no characters")
 	}

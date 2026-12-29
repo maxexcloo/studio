@@ -119,7 +119,11 @@ func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		change = template.Name
 	}
 	steps := func(kind store.PromptStepKind, prompt string) store.PromptHistory {
-		return made.LedTo(item.Prompt, item.Settings.Negative).With(store.PromptStep{Step: kind, Model: writers.Last(), Detail: change, Prompt: prompt, Negative: item.Settings.Negative})
+		var wrote store.PromptHistory
+		if i := slices.Index(draft.Variations, prompt); i >= 0 {
+			wrote = draft.VariationSteps[i]
+		}
+		return variedFrom(made.LedTo(item.Prompt, item.Settings.Negative), wrote, store.PromptStep{Step: kind, Model: writers.Last(), Detail: change, Prompt: prompt, Negative: item.Settings.Negative})
 	}
 	shape := store.Settings{Size: draft.Size, Aspect: draft.Aspect}
 	if len(draft.Variations) > 0 {

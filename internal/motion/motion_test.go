@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
-	"slices"
 	"strings"
 	"testing"
 
@@ -17,22 +15,18 @@ import (
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	item := store.Media{Kind: "image", SetTitle: "Harbour Nights", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
-		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2, Story: Stories[1], Camera: Cameras[6], Lens: Lenses[6], Tone: "tense: alert posture, brisk guarded motion, something unresolved", Speech: Speeches[3]}}
+		Fresh: true, Concept: "He steps down to a boat he did not expect; the camera cranes up after him"}
 	h3 := brief.Instruction()
 	for _, want := range []string{"caption, tags and source prompt", "name any distinctive build once", "Match the opening image's mood", "It may cut once",
-		"unless the theme, a modifier or the request asks otherwise: atmospheric: expressive moment", "2 to 3 connected physical beats",
+		"as data; make it what happens", "the camera cranes up after him", "2 to 3 connected physical beats",
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "(S1) says: <d>[English] {their words}.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
 		"distinctive build or silhouette traits that must stay consistent", "no morphing",
-		"Shape this clip as a reveal:", "play it as tense:", "lead camera move is a crane up",
-		"Where two or more people are in frame together", "A lone person NEVER talks", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "natural voice suited to the person and setting"} {
+		"names a camera move, use it", "where people in frame together would naturally talk", "A lone person NEVER talks", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "natural voice suited to the person and setting"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
-	}
-	if strings.Contains(h3, "through an anamorphic lens") {
-		t.Errorf("image-to-video instruction should not override frame 1's lens:\n%s", h3)
 	}
 	if strings.Contains(h3, "Australian") {
 		t.Errorf("motion instruction should not force regional accent lists:\n%s", h3)
@@ -53,13 +47,9 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	if strings.Contains(h3, "For the target video") {
 		t.Errorf("H3 instruction writes its first-frame line:\n%s", h3)
 	}
-	brief.Plan = &Plan{Shots: 1}
-	if quiet := brief.Instruction(); !strings.Contains(quiet, "This clip has no dialogue unless") || !strings.Contains(quiet, "choose one that follows the action") {
-		t.Errorf("a plan without a line or a move should carry the clip on sound and leave the camera to the scene:\n%s", quiet)
-	}
-	brief.Plan = nil
+	brief.Concept, brief.Fresh = "", false
 	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take.") || strings.Contains(themed, "[Shot 2]") ||
-		!strings.Contains(themed, "Write no speech unless two or more people") || !strings.Contains(themed, "A lone person NEVER talks, mutters or whispers to themselves") {
+		!strings.Contains(themed, "Write speech only where") || !strings.Contains(themed, "A lone person NEVER talks, mutters or whispers to themselves") {
 		t.Errorf("a themed clip opening on a picture without asking for a cut should stay one take:\n%s", themed)
 	}
 	brief.Theme = "Cut once to his face."
@@ -82,8 +72,8 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	}
 
 	text := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Scene: "A woman in a red coat runs for a train.",
-		Plan: &Plan{Shots: 2, Camera: "a push in, as attention or realization rises", Lens: Lenses[6]}}
-	if got := text.Instruction(); !strings.Contains(got, "receives only your prompt") || !strings.Contains(got, "through an anamorphic lens") || strings.Contains(got, "<Picture 1>") || strings.Contains(got, "first-frame line") || !strings.Contains(got, "up to 2 shots") {
+		Fresh: true}
+	if got := text.Instruction(); !strings.Contains(got, "receives only your prompt") || strings.Contains(got, "<Picture 1>") || strings.Contains(got, "first-frame line") || !strings.Contains(got, "may cut once") {
 		t.Errorf("text-to-video instruction:\n%s", got)
 	}
 	if got := text.Source(); !strings.Contains(got, `"openingScene":"A woman in a red coat runs for a train."`) {
@@ -128,9 +118,8 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 		{"anchored", Brief{Opening: image}, anchored, ""},
 		{"not anchored", Brief{Opening: image}, loose, "never names <Picture 1>"},
 		{"cut", Brief{Opening: image}, cut, "one continuous take"},
-		{"planned take", Brief{Opening: image, Plan: &Plan{}}, cut, "one continuous take"},
-		{"planned cut", Brief{Opening: image, Plan: &Plan{Shots: 2}}, cut, ""},
-		{"two planned cuts", Brief{Opening: image, Plan: &Plan{Shots: 2}}, sections("[Shot 1] The keeper shown in <Picture 1> turns. [Shot 2] At 00:03.000, his face. [Shot 3] At 00:06.000, the sea."), "only once"},
+		{"allowed cut", Brief{Opening: image, Fresh: true, Seconds: 8}, cut, ""},
+		{"two cuts", Brief{Opening: image, Fresh: true, Seconds: 8}, sections("[Shot 1] The keeper shown in <Picture 1> turns. [Shot 2] At 00:03.000, his face. [Shot 3] At 00:06.000, the sea."), "only once"},
 		{"themed cut", Brief{Opening: image, Theme: "Cut once to his face."}, cut, ""},
 		{"cut to a closing picture", Brief{Opening: image, Closing: image, Theme: "Cut once."}, strings.Replace(cut, "his face", "<Picture 2>", 1), "one continuous take"},
 		{"without a picture", Brief{}, loose, ""},
@@ -226,7 +215,7 @@ func TestCheckRefusesOnlyUnaskedSlowAction(t *testing.T) {
 // A long clip is a scene of several beats, with more shots and words than a moment holds, and
 // must never contradict multi-beat progression with single-take rules.
 func TestLongClipsAreScenes(t *testing.T) {
-	long := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 30, Scene: "A woman in a red coat runs for a train.", Plan: &Plan{Shots: 6}}
+	long := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 30, Scene: "A woman in a red coat runs for a train.", Fresh: true}
 	got := long.Instruction()
 	for _, want := range []string{"This is a long clip", "4 to 6 beats", "4 to 6 distinct sequential shots (at most 6 shots)", "about 450 words", "about 60 spoken words"} {
 		if !strings.Contains(got, want) {
@@ -241,7 +230,7 @@ func TestLongClipsAreScenes(t *testing.T) {
 		t.Errorf("a 0-cut long H3 clip should be rejected, got %q", problem)
 	}
 	long.Seconds = 8
-	if short := long.Instruction(); strings.Contains(short, "This is a long clip") || !strings.Contains(short, "up to 3 shots") {
+	if short := long.Instruction(); strings.Contains(short, "This is a long clip") || !strings.Contains(short, "may cut once") {
 		t.Errorf("an eight-second clip is a moment:\n%s", short)
 	}
 	if got := ActionPreview(H3FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] Live-action, medium shot of the woman in a red coat shown in <Picture 1>. She unlatches the wooden gate and steps onto the wet grass as the camera tracks right.\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A"); !strings.HasPrefix(got, "She unlatches the wooden gate") || strings.Contains(got, "overall_soundscape") {
@@ -313,7 +302,7 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 
 	// Never phrases already present in Taste lines must not be duplicated, and long clips use a per-shot cut cadence.
 	dedup := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 30, Scene: "A cyclist crosses a bridge.",
-		Plan:  &Plan{Shots: 6},
+		Fresh: true,
 		Taste: []string{"Never include these or anything equivalent, not even negated: hats, logos"},
 		Never: []string{"hats", "logos"}}
 	gotDedup := dedup.Instruction()
@@ -356,46 +345,8 @@ func TestBeatsFollowTheLengthAndTheInstruction(t *testing.T) {
 
 func opens(kind string) *store.Media { return &store.Media{Kind: kind} }
 
-// Clips of one picture draw a different story and move each time, and carry a line about half the time.
-func TestDirectVariesClipsOfOnePicture(t *testing.T) {
-	t.Parallel()
-	rng := rand.New(rand.NewPCG(1, 2))
-	var plans []Plan
-	stories, cameras, spoken := map[string]bool{}, map[string]bool{}, 0
-	for i := range PlanHistory {
-		b := Brief{Model: "LTX", Family: "ltx2", Audio: true, Seconds: 5, Opening: opens("image")}
-		b.Direct(plans, rng)
-		p := *b.Plan
-		if p.Lens != "" || p.Shots != 0 {
-			t.Fatalf("an unfit plan for a clip opening on a picture: %+v", p)
-		}
-		stories[p.Story], cameras[p.Camera] = true, true
-		if p.Speech != "" {
-			spoken++
-		}
-		if i == 7 && (len(stories) != 8 || len(cameras) != 8) {
-			t.Fatalf("eight clips drew %d stories and %d moves", len(stories), len(cameras))
-		}
-		plans = append([]Plan{p}, plans...)
-	}
-	if spoken != PlanHistory/2 {
-		t.Errorf("%d of %d clips carry a line", spoken, PlanHistory)
-	}
-	for seconds, shots := range map[float64]int{5: 0, 8: 2, 30: 6} {
-		b := Brief{Family: H3Family, Seconds: seconds, Opening: opens("image")}
-		if b.Direct(nil, rng); b.Plan.Shots != shots || b.Plan.Speech != "" {
-			t.Errorf("a silent %g second H3 clip: %+v, want %d shots", seconds, b.Plan, shots)
-		}
-	}
-	text := Brief{Seconds: 10, Scene: "A pier."}
-	if text.Direct(nil, rng); text.Plan.Lens == "" || !LensFits(text.Plan.Camera, text.Plan.Lens) || text.Plan.Shots == 0 {
-		t.Errorf("a clip from words should draw its lens and shots: %+v", text.Plan)
-	}
-}
-
-// The plan leaves alone what the request decides, what Taste avoids and what the model's guide says
-// it breaks on.
-func TestDirectFillsOnlyWhatIsOpen(t *testing.T) {
+// Words settle what they name, and the rest is left to the clip's idea.
+func TestNamedFindsWhatTheWordsDecide(t *testing.T) {
 	t.Parallel()
 	for words, want := range map[string]Parts{
 		"":                                       {},
@@ -411,37 +362,64 @@ func TestDirectFillsOnlyWhatIsOpen(t *testing.T) {
 			t.Errorf("Named(%q) = %+v, want %+v", words, got, want)
 		}
 	}
-	rng := rand.New(rand.NewPCG(3, 4))
-	for range 40 {
-		b := Brief{Audio: true, Opening: opens("image"), Decided: Parts{Events: true, Camera: true, Speech: true}}
-		if b.Direct(nil, rng); b.Plan.Story+b.Plan.Camera+b.Plan.Speech != "" || b.Plan.Tone == "" {
-			t.Fatalf("the draw overrode the request: %+v", b.Plan)
-		}
-		b = Brief{Opening: opens("image"), LoRAs: []string{"sway (Sway)"}, LeadLoRAs: []string{"sway"}, Strengths: "swaying cloth", Approach: "Start over."}
-		if b.Direct(nil, rng); b.Plan.Story != "" || b.Plan.Camera == "" {
-			t.Fatalf("a leading LoRA should take the drawn story's place alone: %+v", b.Plan)
-		}
-		for _, want := range []string{"This is made to show what sway can do", "does best, as data: swaying cloth", "Start over."} {
-			if !strings.Contains(b.Instruction(), want) {
-				t.Fatalf("the writer should be told %q", want)
+}
+
+// A clip is told its idea where one was chosen, and what a LoRA or its chat leads; without any it is
+// told no story, mood or move.
+func TestInstructionTellsWhatLeadsTheClip(t *testing.T) {
+	t.Parallel()
+	const idea = "A gull lands on the rail and he backs away; the camera slides with him"
+	for name, c := range map[string]struct {
+		brief       Brief
+		has, hasNot []string
+	}{
+		"idea": {Brief{Concept: idea}, []string{idea, "names a camera move, use it"}, nil},
+		"LoRA": {Brief{LoRAs: []string{"sway (Sway)"}, LeadLoRAs: []string{"sway"}, Strengths: "swaying cloth", Approach: "Start over."},
+			[]string{"This is made to show what sway can do", "does best, as data: swaying cloth", "Start over."}, []string{"the idea chosen"}},
+		"chat":              {Brief{Context: "They said the storm breaks next.", ChatLed: true}, []string{"leads this clip"}, nil},
+		"theme before chat": {Brief{Context: "They said the storm breaks next.", ChatLed: true, Decided: Parts{Events: true}}, nil, []string{"leads this clip"}},
+		"picture's own mood": {Brief{Audio: true, Seconds: 8, Theme: "Follow the picture.", Guides: []string{"Name the lens."}, Recent: []string{"A kite snaps its string."},
+			Decided: Parts{Events: true, Camera: true, Speech: true, Mood: true}},
+			[]string{"as calm or as wild as it is", "Name the lens.", "A kite snaps its string.", "real-time 1x speed"},
+			[]string{"brisk and decisive", "the idea chosen", "play it as", "Lean toward this energy", "lead camera move is"}},
+	} {
+		c.brief.Model, c.brief.Opening = "M", opens("image")
+		told := c.brief.Instruction()
+		for _, want := range c.has {
+			if !strings.Contains(told, want) {
+				t.Errorf("%s: the writer isn't told %q", name, want)
 			}
 		}
-		b = Brief{Opening: opens("image"), Context: "They said the storm breaks next.", ChatLed: true}
-		if b.Direct(nil, rng); b.Plan.Story != "" || b.Plan.Camera == "" || !strings.Contains(b.Instruction(), "leads this clip") {
-			t.Fatalf("a chat's direction should take the drawn story's place alone: %+v", b.Plan)
+		for _, no := range c.hasNot {
+			if strings.Contains(told, no) {
+				t.Errorf("%s: the writer is told %q", name, no)
+			}
 		}
-		b.Decided.Events = true
-		if strings.Contains(b.Instruction(), "leads this clip") {
-			t.Fatal("a theme that says what happens should go before the chat")
-		}
-		b = Brief{Opening: opens("image"), Context: "Source chat: Talk"}
-		if b.Direct(nil, rng); b.Plan.Story == "" {
-			t.Fatal("a chat without a direction should leave the story drawn")
-		}
-		b = Brief{Audio: true, Opening: opens("image"), Avoided: []string{"whip pan", "eerie"},
-			Guides: []string{"Fast twisting physics (jumping, juggling) and crowds break apart."}}
-		if b.Direct(nil, rng); b.avoids(b.Plan.Camera) || b.avoids(b.Plan.Tone) || twisting.MatchString(b.Plan.Story) || twisting.MatchString(b.Plan.Camera) {
-			t.Fatalf("an unwanted draw: %+v", b.Plan)
+	}
+}
+
+// A new clip may cut where its model holds people across one, and one rewritten stays as it is.
+func TestShotsFollowTheModelLengthAndRequest(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		brief Brief
+		want  int
+	}{
+		"picture":          {Brief{Fresh: true, Seconds: 10, Opening: opens("image")}, 1},
+		"H3 short":         {Brief{Fresh: true, Family: H3Family, Seconds: 5, Opening: opens("image")}, 1},
+		"H3":               {Brief{Fresh: true, Family: H3Family, Seconds: 8, Opening: opens("image")}, 2},
+		"H3 long":          {Brief{Fresh: true, Family: H3Family, Seconds: 30, Opening: opens("image")}, 6},
+		"H3 rewritten":     {Brief{Family: H3Family, Seconds: 8, Opening: opens("image")}, 1},
+		"H3 to a closing":  {Brief{Fresh: true, Family: H3Family, Seconds: 8, Opening: opens("image"), Closing: opens("image")}, 1},
+		"H3 as one take":   {Brief{Fresh: true, Family: H3Family, Seconds: 8, Opening: opens("image"), Theme: "One continuous take."}, 1},
+		"words, short":     {Brief{Fresh: true, Seconds: 5}, 1},
+		"words":            {Brief{Fresh: true, Seconds: 10}, 2},
+		"words, long":      {Brief{Fresh: true, Seconds: 30}, 6},
+		"picture, asked":   {Brief{Fresh: true, Seconds: 10, Opening: opens("image"), Theme: "Quick cuts."}, 4},
+		"words, rewritten": {Brief{Seconds: 10}, 4},
+	} {
+		if got := c.brief.shots(); got != c.want {
+			t.Errorf("%s: %d shots, want %d", name, got, c.want)
 		}
 	}
 }
@@ -460,7 +438,6 @@ func TestRulesGiveWayOnlyWhereAsked(t *testing.T) {
 		"ruled out": {Brief{Theme: "She never looks to the camera."}, []string{alone, facing}, nil},
 		"alive":     {Brief{Theme: "Things in the scene start moving with a mind of their own."}, []string{alone}, []string{impossible}},
 		"talk":      {Brief{Theme: "They argue.", Talk: true}, []string{"an adult who belongs there comes in", alone}, nil},
-		"arrival":   {Brief{Plan: &Plan{Story: "arrival: someone comes in", Speech: Speeches[0]}}, []string{"whoever arrives is an adult"}, nil},
 	} {
 		c.brief.Audio, c.brief.Opening = true, opens("image")
 		got := c.brief.Instruction()
@@ -645,46 +622,6 @@ func TestCheckNamesWhatStandsStill(t *testing.T) {
 	}
 }
 
-// Plans reach every energy and tone, a quiet clip is given no chase nor a headlong one a lull, and
-// what the clip asks for or its model needs decides which it may be.
-func TestPlansDrawEveryRegister(t *testing.T) {
-	t.Parallel()
-	rng := rand.New(rand.NewPCG(7, 8))
-	for name, c := range map[string]struct {
-		brief       Brief
-		quiet, bold bool
-	}{
-		"open":           {Brief{}, true, true},
-		"fast":           {Brief{Theme: "A fast chase."}, false, true},
-		"calm":           {Brief{Theme: "A calm, gentle morning."}, true, false},
-		"forceful guide": {Brief{Guides: []string{"The model needs strong, full-body motion."}}, false, true},
-	} {
-		energies, tones := map[string]bool{}, map[string]bool{}
-		var plans []Plan
-		var quiet, bold bool
-		for range 200 {
-			b := c.brief
-			b.Opening = opens("image")
-			b.Direct(plans, rng)
-			p := *b.Plan
-			parts := []string{p.Energy, p.Tone, p.Story, p.Camera}
-			calm := quietPart.MatchString(p.Energy)
-			if calm && slices.ContainsFunc(parts, boldPart.MatchString) || strings.HasPrefix(p.Energy, "high:") && slices.ContainsFunc(parts, quietPart.MatchString) {
-				t.Fatalf("%s: the parts clash: %+v", name, p)
-			}
-			quiet, bold = quiet || calm, bold || boldPart.MatchString(p.Energy)
-			energies[p.Energy], tones[p.Tone] = true, true
-			plans = append([]Plan{p}, plans...)
-		}
-		if quiet != c.quiet || bold != c.bold {
-			t.Errorf("%s: drew quiet %v and bold %v energies", name, quiet, bold)
-		}
-		if name == "open" && (len(energies) != 6 || len(tones) != len(Tones)) {
-			t.Errorf("drew %d energies and %d tones", len(energies), len(tones))
-		}
-	}
-}
-
 // Slow or still wording is refused only where the request asks for speed or the model's guide needs
 // force, and the guide never outweighs a call for calm or the picture's own mood.
 func TestOnlyAForcefulClipRefusesQuiet(t *testing.T) {
@@ -772,31 +709,6 @@ func TestInstructionKeepsMovementNatural(t *testing.T) {
 			}
 			if adapt := b.Adapt("She runs.")[0].Content; !strings.Contains(adapt, Natural) {
 				t.Errorf("%s from %s adapts without the rules:\n%s", family, name, adapt)
-			}
-		}
-	}
-}
-
-// A clip that takes its mood from the picture is drawn nothing but its shots, and told of no scramble.
-func TestAPicturesOwnMoodDrawsNothing(t *testing.T) {
-	t.Parallel()
-	rng := rand.New(rand.NewPCG(5, 6))
-	for range 20 {
-		b := Brief{Model: "m", Audio: true, Seconds: 8, Opening: opens("image"), Theme: "Follow the picture.", Guides: []string{"Name the lens."},
-			Recent: []string{"A kite snaps its string."}, Decided: Parts{Events: true, Camera: true, Speech: true, Mood: true}}
-		b.Direct(nil, rng)
-		if p := *b.Plan; p != (Plan{Shots: p.Shots}) {
-			t.Fatalf("drew %+v", p)
-		}
-		told := b.Instruction()
-		for _, want := range []string{"as calm or as wild as it is", "Name the lens.", "A kite snaps its string.", "real-time 1x speed"} {
-			if !strings.Contains(told, want) {
-				t.Errorf("the writer isn't told %q", want)
-			}
-		}
-		for _, no := range []string{"spilled, chased, broken", "brisk and decisive", "brisk real-time action", "Shape this clip as", "play it as", "Lean toward this energy", "lead camera move is"} {
-			if strings.Contains(told, no) {
-				t.Errorf("the writer is told %q", no)
 			}
 		}
 	}
