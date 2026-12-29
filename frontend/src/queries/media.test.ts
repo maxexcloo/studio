@@ -106,6 +106,74 @@ test("a list waits for its first page, then keeps it, marked as such, while a ch
   dispose();
 });
 
+test.each(["first", "last"])(
+  "a view changed while its first page loads shows the new one's items, landing %s",
+  async (order) => {
+    const {
+      createEffect,
+      createMemo,
+      createComponent,
+      Loading,
+      createRenderEffect,
+      createRoot,
+      createSignal,
+      flush,
+      useMediaList,
+    } = await load();
+    const requests = held();
+    const shown: (number[] | string)[] = [];
+    const [q, setQ] = createSignal(`early ${order}`);
+    // As the gallery reads it: within its Loading, keeping its items while another list is on its way.
+    const dispose = createRoot((dispose) => {
+      const View = () => {
+        const list = useMediaList(() => ({ kind: "image", q: q() }));
+        const items = createMemo<ReturnType<typeof list.items>>((was) =>
+          was && list.isPlaceholderData ? was : list.items(),
+        );
+        const cells = createMemo(() => [q(), ...items().map((m) => m.id)].join());
+        createEffect(cells, () => {});
+        return cells as never;
+      };
+      const view = createComponent(Loading, {
+        fallback: "loading",
+        get children() {
+          return createComponent(View, {});
+        },
+      });
+      createRenderEffect(
+        () => {
+          let at: unknown = view;
+          while (typeof at === "function") at = (at as () => unknown)();
+          return at as string;
+        },
+        (at) => void shown.push(at),
+      );
+      return dispose;
+    });
+    flush();
+    await turn();
+    setQ(`late ${order}`);
+    flush();
+    await turn();
+    expect(requests).toHaveLength(2);
+    const late = async () => {
+      requests[1]!.answer(200, { items: [media(2)] });
+      await turn();
+      flush();
+    };
+    if (order === "first") {
+      await late();
+      expect(shown.at(-1)).toBe("late first,2");
+    }
+    requests[0]!.answer(200, { items: [media(1)] });
+    await turn();
+    flush();
+    if (order === "last") await late();
+    expect(shown.at(-1)).toBe(`late ${order},2`);
+    dispose();
+  },
+);
+
 test("a next page starting to load leaves the items as they are", async () => {
   const { createEffect, createRoot, flush, keys, queryClient, useMediaList } = await load();
   const requests = held();

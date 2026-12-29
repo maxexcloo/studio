@@ -1,8 +1,8 @@
 // Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
-import type { InfiniteData } from "@tanstack/query-core";
+import { hashKey, type InfiniteData } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, flush, merge, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, merge, onCleanup, untrack } from "solid-js";
 
 import { api } from "../api/client";
 import type {
@@ -53,21 +53,50 @@ const NONE: HttpapiMediaPage[] = [];
  * first page only, and fails into `Errored`; everything else answers at once.
  */
 export function useMediaList(filter: () => MediaFilter) {
-  const list = useObservedPages(() => ({
-    ...queries.media(filter()),
-    placeholderData: keepPreviousData,
-    select: whole,
-  }));
-  // What a reader without items waits on: the first page, whoever asked for it.
+  const [late, setLate] = createSignal(false);
+  const list = useObservedPages(() => {
+    late();
+    return {
+      ...queries.media(filter()),
+      placeholderData: keepPreviousData,
+      select: whole,
+    };
+  });
+  // Effects first run once their `<Loading>` shows, and the observer takes that run's options for
+  // those it was made with. A filter changed before then is given to it again.
+  const asked = createMemo(() => hashKey(queries.media(filter()).queryKey));
+  const made = untrack(asked);
+  let heard = false;
+  createEffect(asked, (key) => {
+    if (!heard && key !== made) setLate(true);
+    heard = true;
+  });
+  // While a reader waits for the first page, a changed filter reaches the observer only once the
+  // wait ends. So the page wanted now is asked for here, and read from the cache as it lands.
+  const [landed, setLanded] = createSignal(0, { ownedWrite: true });
+  const wanted = () => queries.media(filter());
+  const waits = createMemo(() => {
+    landed();
+    if (!list.isPending) return false;
+    const state = queryClient.getQueryState(wanted().queryKey);
+    if (state && state.status !== "pending") return false;
+    const land = () => void setLanded((n) => n + 1);
+    void queryClient.fetchInfiniteQuery(wanted()).then(land, land);
+    return true;
+  });
   const first = createMemo(
     () => {
-      if (list.isPending) return queryClient.fetchInfiniteQuery(queries.media(filter())).then(noop);
-      if (!list.data && list.error) throw list.error;
+      if (waits()) return new Promise<void>(noop);
+      const error = list.error ?? queryClient.getQueryState(wanted().queryKey)?.error;
+      if (!list.data && error) throw error;
     },
     { lazy: true },
   );
   // Kept apart from the paging state, so a page starting to load lays nothing out again.
-  const held = createMemo(() => list.data?.());
+  const held = createMemo(() => {
+    landed();
+    return list.data?.() ?? queryClient.getQueryData<MediaPages>(wanted().queryKey);
+  });
   const data = () => {
     const now = held();
     if (!now) first();
