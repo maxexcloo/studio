@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"database/sql"
+	"io/fs"
 	"net/http/httptest"
 	"testing"
 
@@ -14,8 +15,17 @@ import (
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-// newStore is a store with the Library's tables.
-var newStore = testsqlite.Template(library.Migrate)
+// newStore is a store with the Library's and the assistant's tables.
+var newStore = testsqlite.Template(func(ctx context.Context, db *store.Store) error {
+	if err := library.Migrate(ctx, db); err != nil {
+		return err
+	}
+	migrations, err := fs.Sub(embedded, "migrations")
+	if err != nil {
+		return err
+	}
+	return db.MigratePlugin(ctx, "assistant", migrations)
+})
 
 // testService is a service with one account, whose cloud model "cloud/talker" converse answers.
 func testService(t *testing.T, converse func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error)) (*Service, store.Account) {

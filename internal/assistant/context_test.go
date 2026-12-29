@@ -118,7 +118,7 @@ func TestSavedIdeasFollowTheirContext(t *testing.T) {
 	})
 	sum := func() uint64 { return steadyContext(s.ItemContext(t.Context(), a.ID, item)) }
 	key := savedKey{account: a.ID, media: item.ID}
-	s.saved.put(key, Draft{Steps: []NextStep{{Label: "Dusk"}}}, s.saved.bump(key), sum())
+	s.saved.put(key, Draft{Steps: []NextStep{{Label: "Dusk"}}}, s.saved.restart(key), sum())
 	title, reply = "The Keeper", "Queued a lantern."
 	if _, ok := s.saved.current(key, sum); !ok {
 		t.Error("naming the chat or a new reply wrote its pictures' ideas again")

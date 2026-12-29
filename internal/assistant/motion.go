@@ -137,6 +137,7 @@ func newMotionAsk(rng *rand.Rand, last []string, seconds float64, sound bool) *m
 // from the menu's last ones.
 func (s *Service) motionAsk(ctx context.Context, a store.Account, key savedKey) *motionAsk {
 	var last []string
+	s.recall(ctx, key)
 	before, _ := s.saved.get(key)
 	for _, step := range before.Motion {
 		last = append(last, step.kind)
