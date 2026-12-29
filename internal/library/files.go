@@ -46,6 +46,9 @@ type titledDownload struct {
 	Title string `json:"title,omitempty"`
 }
 
+// Last reports whether the download has ended, however it did.
+func (d titledDownload) Last() bool { return !d.Active() }
+
 // titled names downloads by their Library records, else by what their sources called them.
 func (l library) titled(ctx context.Context, downloads []agent.Download) []titledDownload {
 	out := make([]titledDownload, len(downloads))

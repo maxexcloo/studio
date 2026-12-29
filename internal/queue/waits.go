@@ -28,6 +28,9 @@ type hold struct {
 	why   string
 }
 
+// runs reports whether h is another model's run, whose time left a waiting job shows (showWait).
+func (h hold) runs(job store.Job) bool { return h.model != "" && h.model != job.Model && !h.loads }
+
 // company is the waiting work the database holds that a job gives way to: people's, a video's
 // images and that of the model holding its turn; quiet is whether people were here too recently, and
 // models what each account's work waits for (waitingModels).
@@ -38,7 +41,54 @@ type company struct {
 
 // companyOf reads the waiting work that job gives way to even once sent. Callers must not hold q.mu.
 func (q *Queue) companyOf(job store.Job) company {
-	return company{own: job.Background() && q.ownWorkWaitsDB(), images: job.Untaken() && q.imagesWaitDB(job)}
+	return company{own: job.Background() && q.ownWorkWaitsDB(), images: job.Untaken() && q.imagesWaitDB(job, q.waitingModels())}
+}
+
+// companies is what companyOf and waitingModels read, kept while nothing a job gives way to can have
+// changed: until a job starts or arrives.
+type companies struct {
+	arrived int64
+	own     *bool
+	models  []store.WaitingModel
+	turns   map[turnWait]bool
+}
+
+type turnWait struct {
+	model string
+	own   bool
+}
+
+// company reads the waiting work that job gives way to, reusing what kept already read. Callers must
+// not hold q.mu.
+func (q *Queue) company(job store.Job, kept *companies) company {
+	if arrived := q.arrived.Load(); kept.turns == nil || kept.arrived != arrived {
+		*kept = companies{arrived: arrived, turns: map[turnWait]bool{}}
+	}
+	// None while no load is deferred, which this pass may yet do.
+	if kept.models == nil {
+		kept.models = q.waitingModels()
+	}
+	others := company{models: kept.models, images: job.Untaken() && q.imagesWaitDB(job, kept.models)}
+	if job.Background() {
+		if kept.own == nil {
+			kept.own = new(q.ownWorkWaitsDB())
+		}
+		others.own = *kept.own
+	}
+	others.quiet = job.Background() && !others.own && q.quietHolds(job)
+	// Another model holding its turn keeps it while its own waiting work remains, even between its jobs.
+	q.mu.Lock()
+	holder := q.turn.model
+	held := holder != job.Model && q.hasTurn(holder)
+	q.mu.Unlock()
+	if held {
+		wait := turnWait{holder, ownWork(job)}
+		if _, known := kept.turns[wait]; !known {
+			kept.turns[wait] = q.modelWaitsDB(wait.model, wait.own)
+		}
+		others.turn = kept.turns[wait]
+	}
+	return others
 }
 
 // givesWay is the work job lets go first, waiting or sent but not started: Dream's lets people's
@@ -53,11 +103,10 @@ func (q *Queue) givesWay(job store.Job, others company) *hold {
 	return nil
 }
 
-// waitsFor is why a waiting job can't be sent now, nil when it can: Studio's storage; its
-// model's pause; then, for a cloud, upscale or audio job, its route's limit; for an image or video, its rewrite, the jobs
-// ahead of it, its model's run, the work it gives way to, another model's turn and last its own
-// model's load. q.mu is held.
-func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
+// waitsAlone is why a waiting job can't be sent now whatever else waits, nil when only that is left to
+// ask: Studio's storage; its model's pause; then, for a cloud, upscale or audio job, its route's
+// limit; and for an image or video, its rewrite, begun here. q.mu is held.
+func (q *Queue) waitsAlone(job store.Job) *hold {
 	if q.storage != nil {
 		return &hold{why: WaitingForStorage}
 	}
@@ -82,6 +131,16 @@ func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
 			return &hold{model: e.loading, loads: true, why: e.why}
 		}
 		return &hold{why: PreparingPrompt}
+	}
+	return nil
+}
+
+// waitsFor is why a waiting job can't be sent now, nil when it can: what waitsAlone says, then for an
+// image or video the jobs ahead of it, its model's run, the work it gives way to, another model's
+// turn and last its own model's load. q.mu is held.
+func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
+	if h := q.waitsAlone(job); h != nil || !paced(job) {
+		return h
 	}
 	for _, id := range ahead {
 		if q.expansions[id] != nil && !q.rewriting(id) {

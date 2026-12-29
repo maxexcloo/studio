@@ -110,9 +110,14 @@ type Queue struct {
 
 	creating  sync.Mutex
 	releasing sync.Mutex
-	mu        sync.Mutex
-	draining  bool
-	active    map[int64]*run
+	// again holds one signal while a release pass is still to begin, which every releaseNext before it
+	// leaves to that pass. arrived counts the jobs that arrived or started, after which what a pass read
+	// of other waiting work is read again.
+	again    chan struct{}
+	arrived  atomic.Int64
+	mu       sync.Mutex
+	draining bool
+	active   map[int64]*run
 	// expansions are the waiting Radiance jobs' rewritten requests by job, and rewrites each run's
 	// still to finish; q.mu guards both.
 	expansions map[int64]*expansion
@@ -209,7 +214,7 @@ var deadlines = map[string]time.Duration{
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
 		expansions: map[int64]*expansion{}, rewrites: map[rewriteRun]*rewrites{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{}, upgradeTried: map[int64]time.Time{},
-		streaks: map[string]int{}, paused: map[string]time.Time{}, failedAt: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}),
+		streaks: map[string]int{}, paused: map[string]time.Time{}, failedAt: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}), again: make(chan struct{}, 1),
 		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}
 }
 
@@ -434,20 +439,43 @@ func (q *Queue) Running() []int64 {
 // and launch returns what holds it, empty where that is decided again soon. ahead are the jobs before it in this pass
 // that were still being rewritten: one that is ready by now goes first.
 func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
+	active, h := q.try(job, &companies{}, ahead)
+	if active == nil {
+		q.showHold(job, h)
+	}
+	return active, h
+}
+
+// showHold shows what holds a job that try left waiting. Callers hold q.creating and not q.mu.
+func (q *Queue) showHold(job store.Job, h hold) {
+	switch {
+	case h == hold{}:
+	case h.runs(job):
+		q.showWait(job, h)
+	default:
+		q.showWaits([]store.Job{job}, h)
+	}
+}
+
+// try is launch without showing what holds a job left waiting, which a pass does for many at once;
+// kept is what the pass has read of the other waiting work.
+func (q *Queue) try(job store.Job, kept *companies, ahead []int64) (*run, hold) {
 	waits := job.Status == "queued" && job.RadianceID == ""
 	var side bool
 	var others company
 	if waits && paced(job) {
 		job, side = q.place(job)
-		others = q.companyOf(job)
-		others.quiet = job.Background() && !others.own && q.quietHolds(job)
-		// Another model holding its turn keeps it while its own waiting work remains, even between its jobs.
+		// One whose request is still being rewritten waits whatever else does, so nothing else is read.
 		q.mu.Lock()
-		holder := q.turn.model
-		held := holder != job.Model && q.hasTurn(holder)
+		var h *hold
+		if !q.draining {
+			h = q.waitsAlone(job)
+		}
 		q.mu.Unlock()
-		others.turn = held && q.modelWaitsDB(holder, ownWork(job))
-		others.models = q.waitingModels()
+		if h != nil {
+			return nil, *h
+		}
+		others = q.company(job, kept)
 	}
 	q.mu.Lock()
 	if q.draining {
@@ -457,13 +485,8 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
 	if waits {
 		if h := q.waitsFor(job, others, ahead); h != nil {
 			q.mu.Unlock()
-			switch {
-			case h.soon:
+			if h.soon {
 				return nil, hold{}
-			case h.model != "" && h.model != job.Model && !h.loads:
-				q.showWait(job, *h)
-			default:
-				q.showWaits([]store.Job{job}, *h)
 			}
 			return nil, *h
 		}
@@ -483,6 +506,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
 		q.side, q.placed = side, time.Now()
 	}
 	q.active[job.ID] = active
+	q.arrived.Add(1)
 	q.mu.Unlock()
 	if active.paced {
 		q.invalidateFleet()
@@ -791,10 +815,10 @@ func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
 
 // imagesWaitDB reports whether an image waits unheld in the database that a video starts after,
 // Dream's counting only for Dream's video and none its account placed after it. None does for a
-// video whose load is due or whose model holds its turn, as the images wait for that model. Callers
+// video whose load is due or whose model holds its turn, as the images wait for that model; models
+// is what waitingModels read. Callers
 // must not hold q.mu. When the queue can't be read, the video waits for a later release.
-func (q *Queue) imagesWaitDB(video store.Job) bool {
-	models := q.waitingModels()
+func (q *Queue) imagesWaitDB(video store.Job, models []store.WaitingModel) bool {
 	q.mu.Lock()
 	first := q.due(video.ID, models) || q.hasTurn(video.Model)
 	q.mu.Unlock()
@@ -954,15 +978,25 @@ func (q *Queue) freeModel(active *run) {
 	}
 }
 
-// releaseNext starts the waiting jobs whose model is now free, the account's own work first.
+// releaseNext starts the waiting jobs whose model is now free, the account's own work first. While a
+// pass is yet to begin, as another runs, the rest leave what freed them to it, so many jobs or
+// rewrites ending together take one pass.
 func (q *Queue) releaseNext() {
+	select {
+	case q.again <- struct{}{}:
+	default:
+		return
+	}
+	q.releasing.Lock()
+	defer q.releasing.Unlock()
+	<-q.again
 	q.mu.Lock()
 	draining := q.draining
 	q.mu.Unlock()
 	if draining {
 		return
 	}
-	if err := q.releaseJobs(q.ctx, 0, q.db.ReleasableAll); err != nil && q.ctx.Err() == nil {
+	if err := q.releaseWaiting(q.ctx, 0, q.db.ReleasableAll); err != nil && q.ctx.Err() == nil {
 		slog.Error("start the next waiting job", "error", err)
 	}
 }

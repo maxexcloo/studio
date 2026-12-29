@@ -27,6 +27,7 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 	if err != nil {
 		slog.Error("read queue hold; the job stays queued", "job", job.ID, "error", err)
 	}
+	q.arrived.Add(1)
 	store.JobQueued.Publish(q.hub.Publish, job.AccountID, job)
 	if !held && err == nil {
 		q.launch(job)
@@ -43,6 +44,11 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
 	q.releasing.Lock()
 	defer q.releasing.Unlock()
+	return q.releaseWaiting(ctx, account, list)
+}
+
+// releaseWaiting is releaseJobs with q.releasing held.
+func (q *Queue) releaseWaiting(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
 	q.mu.Lock()
 	q.passed = map[string]bool{}
 	q.mu.Unlock()
@@ -56,7 +62,7 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	if err != nil {
 		return err
 	}
-	// passed are the jobs this pass goes by without trying to launch them, by what holds them.
+	// passed are the jobs this pass leaves waiting, by what holds them, shown together.
 	passed := map[hold][]store.Job{{}: held}
 	show := func() {
 		q.creating.Lock()
@@ -81,6 +87,7 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 	waiting := map[lane]hold{}
 	// rewriting are each lane's jobs passed over while their requests were being rewritten.
 	rewriting := map[lane][]int64{}
+	kept := companies{}
 	for _, job := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -97,6 +104,19 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			if h != (hold{}) {
 				passed[h] = append(passed[h], job)
 			}
+			continue
+		}
+		// One still being rewritten waits whatever the database says of it.
+		q.mu.Lock()
+		var preparing *hold
+		if q.rewriting(job.ID) {
+			preparing = q.waitsAlone(job)
+		}
+		q.mu.Unlock()
+		if preparing != nil {
+			its := lane{job.Model, job.Background(), paced(job)}
+			rewriting[its] = append(rewriting[its], job.ID)
+			passed[*preparing] = append(passed[*preparing], job)
 			continue
 		}
 		q.creating.Lock()
@@ -120,8 +140,13 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 		case !held && current.Status == "queued" && q.providers[current.Route()] != nil:
 			its := lane{current.Model, current.Background(), paced(current)}
 			var h hold
-			active, h = q.launch(current, rewriting[its]...)
+			active, h = q.try(current, &kept, rewriting[its])
 			if active == nil {
+				if h.runs(current) {
+					q.showWait(current, h)
+				} else if h != (hold{}) {
+					passed[h] = append(passed[h], current)
+				}
 				if q.expanding(current.ID) {
 					rewriting[its] = append(rewriting[its], current.ID)
 				} else {
@@ -582,11 +607,17 @@ func (q *Queue) StopAll(ctx context.Context, account store.Account) ([]store.Job
 		}
 	}
 	stopped := []store.Job{}
-	for _, job := range append(waiting, sent...) {
-		cancelled, err := q.cancelEach(ctx, job.AccountID, []store.Job{job}, false)
-		stopped = append(stopped, cancelled...)
-		if err != nil {
-			return stopped, err
+	for _, list := range [][]store.Job{waiting, sent} {
+		accounts := map[int64][]store.Job{}
+		for _, job := range list {
+			accounts[job.AccountID] = append(accounts[job.AccountID], job)
+		}
+		for _, account := range slices.Sorted(maps.Keys(accounts)) {
+			cancelled, err := q.cancelEach(ctx, account, accounts[account], false)
+			stopped = append(stopped, cancelled...)
+			if err != nil {
+				return stopped, err
+			}
 		}
 	}
 	return stopped, nil
@@ -601,9 +632,19 @@ func (q *Queue) CancelEach(ctx context.Context, account int64, ids []int64) ([]s
 	return q.cancelEach(ctx, account, list, false)
 }
 
+// cancelEach stops the account's jobs in list: those waiting together, so none starts in the place
+// another leaves, then the rest one by one.
 func (q *Queue) cancelEach(ctx context.Context, account int64, list []store.Job, waitingOnly bool) ([]store.Job, error) {
+	waited, err := q.cancelWaiting(account, list)
+	if err != nil {
+		return nil, err
+	}
 	cancelled := []store.Job{}
 	for _, job := range list {
+		if stopped, ok := waited[job.ID]; ok {
+			cancelled = append(cancelled, stopped)
+			continue
+		}
 		job, err := q.cancel(ctx, account, job.ID, waitingOnly)
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, ErrFinishing) {
 			continue
@@ -614,6 +655,55 @@ func (q *Queue) cancelEach(ctx context.Context, account int64, list []store.Job,
 		if job.Status == "cancelled" || job.Status == "cancelling" {
 			cancelled = append(cancelled, job)
 		}
+	}
+	return cancelled, nil
+}
+
+// cancelWaiting cancels those of the account's jobs in list that wait unsent, in one write, and
+// returns them by ID. Screens hear of them in one event, and in one of each run, comparison or chat
+// that asked for them, as a stream holds few; observers hear of each.
+func (q *Queue) cancelWaiting(account int64, list []store.Job) (map[int64]store.Job, error) {
+	q.creating.Lock()
+	defer q.creating.Unlock()
+	ids := make([]int64, 0, len(list))
+	for _, job := range list {
+		if q.activeRun(job.ID) == nil {
+			ids = append(ids, job.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	// A client that leaves doesn't stop halfway what it asked for.
+	jobs, err := q.db.CancelWaiting(context.WithoutCancel(q.ctx), account, ids)
+	if err != nil {
+		return nil, err
+	}
+	cancelled := make(map[int64]store.Job, len(jobs))
+	q.mu.Lock()
+	for _, job := range jobs {
+		cancelled[job.ID] = job
+		delete(q.expansions, job.ID)
+		delete(q.deferred, job.ID)
+		delete(q.runWaits, job.ID)
+	}
+	q.mu.Unlock()
+	if shown := slices.DeleteFunc(slices.Clone(jobs), store.Job.Unseen); len(shown) > 1 {
+		store.QueueMoved.Publish(q.hub.Publish, account, shown)
+	}
+	told, groups := map[store.Origin]bool{}, map[int64]bool{}
+	for _, job := range jobs {
+		from := store.Origin{Kind: job.Origin, Ref: job.OriginRef}
+		publish := q.hub.Tell
+		if !told[from] {
+			publish = q.hub.Publish
+		}
+		told[from] = true
+		store.JobCancelled.Publish(publish, account, job)
+		if !groups[job.GroupID] {
+			q.settled(job)
+		}
+		groups[job.GroupID] = true
 	}
 	return cancelled, nil
 }

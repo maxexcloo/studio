@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -265,21 +266,82 @@ type JobRequestSummary struct {
 	References     []int64  `json:"references,omitempty"`
 }
 
-// jobFields are a job's columns but its request and Studio's settings for running it.
-var jobFields = `id, account_id, kind, provider, model, parent_id, status, progress, error, radiance_id,
-	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id AND deleted_at IS NULL), created_at, updated_at, set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), ` + jobLineAt + `, jobs.lane IS NOT NULL,
+// jobSets joins each job of a read to its set, whose columns it names apart from the job's own. A
+// write's RETURNING can't join, so there ofSet reads the set instead.
+const jobSets = ` LEFT JOIN (SELECT id AS set_key, staged AS set_staged, title AS set_title, notes AS set_notes FROM sets) ON set_key = jobs.set_id `
+
+func ofSet(column string) string {
+	return "(SELECT " + column + " FROM sets WHERE id = jobs.set_id)"
+}
+
+// jobFields are a job's columns but its request and Studio's settings for running it, with where its
+// place in line and its set's columns are read from.
+func jobFields(line, staged, title, notes string) string {
+	return `id, account_id, kind, provider, model, parent_id, status, progress, error, radiance_id,
+	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id AND deleted_at IS NULL), created_at, updated_at, set_id, coalesce(` + staged + `, 0), ` + line + `, jobs.lane IS NOT NULL,
 	status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role, 'muted', json(iif(muted, 'true', 'false'))) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, coalesce(started_at, 0), coalesce(retry_of, 0),
-	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), ''), speed, error_code, characters`
-var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, upscale_strength, enhance, enhance_add_ons, result_title, draft, prompt_history"
+	coalesce(` + title + `, ''), coalesce(` + notes + `, ''), speed, error_code, characters`
+}
 
-// releaseColumns leave out a job's place in line, which costs a count per queued job, for
-// what doesn't read it, such as releasing, or numbers the line itself, as Waiting does.
-var releaseColumns = strings.Replace(jobColumns, jobLineAt, "0", 1)
-var jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', NULL, '', NULL, result_title, draft, '[]'"
+// The columns after jobFields: all of a job, or without its request, which a list leaves out.
+const (
+	jobDetails = ", request, lora_triggers, upscale_after, upscale_model, upscale_size, upscale_strength, enhance, enhance_add_ons, result_title, draft, prompt_history"
+	jobSummary = ", 'null', '{}', 0, '', '', NULL, '', NULL, result_title, draft, '[]'"
+)
+
+var (
+	// jobColumns and jobSummaryColumns read one job, counting its place in line. jobsColumns and
+	// jobsSummaryColumns read many beside jobSets and leave their places 0, for lineUp to number at once.
+	jobColumns         = jobFields(jobLineAt, ofSet("staged"), ofSet("title"), ofSet("notes")) + jobDetails
+	jobSummaryColumns  = jobFields(jobLineAt, ofSet("staged"), ofSet("title"), ofSet("notes")) + jobSummary
+	jobsColumns        = jobFields("0", "set_staged", "set_title", "set_notes") + jobDetails
+	jobsSummaryColumns = jobFields("0", "set_staged", "set_title", "set_notes") + jobSummary
+	// unlinedColumns are what a write to many jobs returns, their places in line left for lineUp too.
+	unlinedColumns = jobFields("0", ofSet("staged"), ofSet("title"), ofSet("notes")) + jobSummary
+)
+
+// lineUp numbers the places in line of the jobs that wait, reading each account's line once: jobLineAt
+// counts it again for every job.
+func lineUp(ctx context.Context, db querier, jobs []Job) error {
+	accounts := map[int64]bool{}
+	for _, job := range jobs {
+		if job.Status == "queued" {
+			accounts[job.AccountID] = true
+		}
+	}
+	if len(accounts) == 0 {
+		return nil
+	}
+	wanted, err := json.Marshal(slices.Collect(maps.Keys(accounts)))
+	if err != nil {
+		return err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id, row_number() OVER (PARTITION BY account_id ORDER BY `+jobLine+`) FROM jobs
+		WHERE status='queued' AND account_id IN (SELECT value FROM json_each(?))`, string(wanted))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	lines := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var line int
+		if err := rows.Scan(&id, &line); err != nil {
+			return err
+		}
+		lines[id] = line
+	}
+	for i := range jobs {
+		if jobs[i].Status == "queued" {
+			jobs[i].Line = lines[jobs[i].ID]
+		}
+	}
+	return rows.Err()
+}
 
 func scanJob(row scanner) (Job, error) {
 	var j Job
@@ -403,6 +465,9 @@ func (s *Store) createJobs(ctx context.Context, jobs []Job, admit func(context.C
 			}
 			saved = append(saved, result)
 		}
+		if err := lineUp(ctx, tx, saved); err != nil {
+			return err
+		}
 		if record == nil {
 			return nil
 		}
@@ -411,7 +476,8 @@ func (s *Store) createJobs(ctx context.Context, jobs []Job, admit func(context.C
 	return saved, err
 }
 
-// insertJob saves a queued job with its references, unless its parent is gone.
+// insertJob saves a queued job with its references, unless its parent is gone. Its place in line is
+// left for lineUp, once every job of its batch is saved.
 func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error) {
 	now := j.CreatedAt
 	if now == 0 {
@@ -481,7 +547,7 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	if err := groupJob(ctx, tx, id); err != nil {
 		return j, err
 	}
-	return scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE id = ?", id))
+	return scanJob(tx.QueryRowContext(ctx, "SELECT "+jobsColumns+" FROM jobs"+jobSets+"WHERE id = ?", id))
 }
 
 // groupJob places a new Radiance image or video beside its lane's waiting jobs on the same model,
@@ -579,7 +645,7 @@ func (s *Store) ListJobs(ctx context.Context, account, group, before int64, limi
 	if !ok {
 		return []Job{}, nil
 	}
-	return s.jobs(ctx, jobSummaryColumns, filter, args...)
+	return s.jobs(ctx, jobsSummaryColumns, filter, args...)
 }
 
 // JobsFrom lists an account's unarchived jobs that one origin asked for, such as a conversation,
@@ -589,7 +655,7 @@ func (s *Store) JobsFrom(ctx context.Context, account int64, from Origin, limit 
 	if err != nil {
 		return nil, err
 	}
-	return s.jobs(ctx, jobSummaryColumns, `WHERE account_id = ? AND origin = ? AND origin_ref = ? AND archived_at IS NULL
+	return s.jobs(ctx, jobsSummaryColumns, `WHERE account_id = ? AND origin = ? AND origin_ref = ? AND archived_at IS NULL
 		AND (json_array_length(?) = 0 OR status IN (SELECT value FROM json_each(?))) ORDER BY id DESC LIMIT ?`,
 		account, from.Kind, from.Ref, string(wanted), string(wanted), limit)
 }
@@ -604,23 +670,34 @@ func (s *Store) JobsByID(ctx context.Context, account int64, ids []int64) ([]Job
 	if err != nil {
 		return nil, err
 	}
-	return s.jobs(ctx, jobSummaryColumns, `WHERE account_id = ?1 AND (id IN (SELECT value FROM json_each(?2))
+	return s.jobs(ctx, jobsSummaryColumns, `WHERE account_id = ?1 AND (id IN (SELECT value FROM json_each(?2))
 		OR retry_of IN (SELECT value FROM json_each(?2))) ORDER BY id`, account, string(wanted))
 }
 
 // Unfinished lists every account's jobs that haven't settled, without their places in line.
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, releaseColumns, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
+	return s.unlined(ctx, jobsColumns, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
 }
 
 // Stoppable lists the account's queued and running jobs, or every account's for 0,
 // without their places in line.
 func (s *Store) Stoppable(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, releaseColumns, "WHERE status IN ('queued', 'running') AND (?1 = 0 OR account_id = ?1) ORDER BY id", account)
+	return s.unlined(ctx, jobsColumns, "WHERE status IN ('queued', 'running') AND (?1 = 0 OR account_id = ?1) ORDER BY id", account)
 }
 
+// jobs lists jobs with their places in line.
 func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) ([]Job, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT "+columns+" FROM jobs "+filter, args...)
+	jobs, err := s.unlined(ctx, columns, filter, args...)
+	if err != nil {
+		return nil, err
+	}
+	return jobs, lineUp(ctx, s.read, jobs)
+}
+
+// unlined is jobs without their places in line, for what doesn't read them, such as releasing, or
+// numbers the line itself, as Waiting does.
+func (s *Store) unlined(ctx context.Context, columns, filter string, args ...any) ([]Job, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT "+columns+" FROM jobs"+jobSets+filter, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -731,7 +808,7 @@ func (s *Store) SetRetry(ctx context.Context, id, at int64, attempts int) error 
 
 // RetryingJobs are the failed jobs whose automatic retry is waiting.
 func (s *Store) RetryingJobs(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobSummaryColumns, "WHERE status = 'failed' AND retry_at > 0 AND archived_at IS NULL")
+	return s.jobs(ctx, jobsSummaryColumns, "WHERE status = 'failed' AND retry_at > 0 AND archived_at IS NULL")
 }
 
 // RetargetJob moves a running job to another provider, kind, model, request, enhancement and

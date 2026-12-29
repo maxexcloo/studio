@@ -16,8 +16,15 @@ var (
 const replayCount = 128
 
 // liveOnly are frequent progress events that later saved events supersede, so they reach open
-// streams without crowding the replay a reconnecting stream resumes from.
-var liveOnly = map[string]bool{"job.step": true, "job.partial": true}
+// streams without crowding the replay a reconnecting stream resumes from. One whose payload says it
+// is the Last is replayed all the same, so what missed it doesn't show progress for good.
+var liveOnly = map[string]bool{"chat.delta": true, "chat.thinking": true, "descriptions.progress": true, "job.partial": true,
+	"job.step": true, "library.download": true, "model.loading": true, "model.waiting": true}
+
+func live(kind string, value any) bool {
+	ends, ok := value.(interface{ Last() bool })
+	return liveOnly[kind] && !(ok && ends.Last())
+}
 
 type Event struct {
 	ID   string
@@ -99,15 +106,9 @@ func (h *Hub) Observe(kind string, notify func(int64, any)) {
 // goes to observers alone.
 func (h *Hub) Publish(account int64, kind string, value any) error {
 	if hidden, ok := value.(interface{ Unseen() bool }); ok && hidden.Unseen() {
-		h.mu.Lock()
-		notify := h.observers[kind]
-		h.mu.Unlock()
-		for _, observer := range notify {
-			observer(account, value)
-		}
-		return nil
+		return h.Tell(account, kind, value)
 	}
-	if liveOnly[kind] {
+	if live(kind, value) {
 		h.mu.Lock()
 		f := h.feeds[account]
 		hasConn := f != nil && len(f.connections) > 0
@@ -166,6 +167,17 @@ func (h *Hub) Publish(account int64, kind string, value any) error {
 			f.disconnect(id)
 		}
 	}
+	notify := h.observers[kind]
+	h.mu.Unlock()
+	for _, observer := range notify {
+		observer(account, value)
+	}
+	return nil
+}
+
+// Tell sends an event to observers alone, for one whose change screens learn from another event.
+func (h *Hub) Tell(account int64, kind string, value any) error {
+	h.mu.Lock()
 	notify := h.observers[kind]
 	h.mu.Unlock()
 	for _, observer := range notify {

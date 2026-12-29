@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -258,7 +257,7 @@ var dispatchOrder = ` ORDER BY ` + jobLine
 
 // Waiting lists the account's queued jobs in dispatch order.
 func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
-	jobs, err := s.jobs(ctx, releaseColumns, `WHERE account_id=? AND status='queued'`+dispatchOrder, account)
+	jobs, err := s.unlined(ctx, jobsColumns, `WHERE account_id=? AND status='queued'`+dispatchOrder, account)
 	// The whole line in order gives each job its place.
 	for i := range jobs {
 		jobs[i].Line = i + 1
@@ -270,20 +269,20 @@ func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
 // order, the accounts taking turns within each step of it, the account served least recently
 // first. Positions are per account, so one account's backlog never holds back another's.
 func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, releaseColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+laneOf("jobs")+`,
+	return s.unlined(ctx, jobsColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+laneOf("jobs")+`,
 		row_number() OVER (PARTITION BY account_id, `+laneOf("jobs")+` ORDER BY `+jobLine+`),
 		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id AND served.started_at IS NOT NULL) NULLS FIRST, `+jobLine)
 }
 
 // Releasable lists the account's queued jobs that no pause or hold keeps waiting, in dispatch order.
 func (s *Store) Releasable(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, releaseColumns, `WHERE account_id=? AND status='queued' AND NOT `+heldJob+dispatchOrder, account)
+	return s.unlined(ctx, jobsColumns, `WHERE account_id=? AND status='queued' AND NOT `+heldJob+dispatchOrder, account)
 }
 
 // HeldWaiting lists the queued jobs a pause or hold keeps waiting that still show why they waited
 // before it: the account's, or every account's when account is 0.
 func (s *Store) HeldWaiting(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, releaseColumns, `WHERE status='queued' AND waiting<>'' AND (?1=0 OR account_id=?1) AND `+heldJob, account)
+	return s.unlined(ctx, jobsColumns, `WHERE status='queued' AND waiting<>'' AND (?1=0 OR account_id=?1) AND `+heldJob, account)
 }
 
 // SetWaiting records why queued jobs that haven't been sent wait, returning those it changed.
@@ -293,7 +292,7 @@ func (s *Store) SetWaiting(ctx context.Context, ids []int64, why string) ([]Job,
 		return nil, err
 	}
 	rows, err := s.write.QueryContext(ctx, `UPDATE jobs SET waiting=?1,updated_at=?2 WHERE id IN (SELECT value FROM json_each(?3))
-		AND status='queued' AND radiance_id='' AND waiting<>?1 RETURNING `+strings.Replace(jobSummaryColumns, jobLineAt, "0", 1),
+		AND status='queued' AND radiance_id='' AND waiting<>?1 RETURNING `+unlinedColumns,
 		why, time.Now().UnixMilli(), string(wanted))
 	if err != nil {
 		return nil, err
@@ -302,26 +301,7 @@ func (s *Store) SetWaiting(ctx context.Context, ids []int64, why string) ([]Job,
 	if err != nil || len(jobs) == 0 {
 		return nil, err
 	}
-	// Numbering each line once is far cheaper on a long queue than jobLineAt, which counts it for each job.
-	rows, err = s.read.QueryContext(ctx, `SELECT id, row_number() OVER (PARTITION BY account_id ORDER BY `+jobLine+`) FROM jobs
-		WHERE status='queued' AND account_id IN (SELECT account_id FROM jobs WHERE id IN (SELECT value FROM json_each(?)))`, string(wanted))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	lines := map[int64]int{}
-	for rows.Next() {
-		var id int64
-		var line int
-		if err := rows.Scan(&id, &line); err != nil {
-			return nil, err
-		}
-		lines[id] = line
-	}
-	for i := range jobs {
-		jobs[i].Line = lines[jobs[i].ID]
-	}
-	return jobs, rows.Err()
+	return jobs, lineUp(ctx, s.read, jobs)
 }
 
 // GroupJobs lists one group's jobs with the given statuses, oldest first.
@@ -330,13 +310,13 @@ func (s *Store) GroupJobs(ctx context.Context, account, group int64, statuses ..
 	if err != nil {
 		return nil, err
 	}
-	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND coalesce(group_id,id)=? AND archived_at IS NULL
+	return s.jobs(ctx, jobsColumns, `WHERE account_id=? AND coalesce(group_id,id)=? AND archived_at IS NULL
 		AND status IN (SELECT value FROM json_each(?)) ORDER BY `+jobLine, account, group, string(wanted))
 }
 
 // FailedJobs lists the account's unarchived failed jobs, oldest first.
 func (s *Store) FailedJobs(ctx context.Context, account int64) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='failed' AND archived_at IS NULL AND NOT `+UpgradeJobSQL+` ORDER BY id`, account)
+	return s.jobs(ctx, jobsColumns, `WHERE account_id=? AND status='failed' AND archived_at IS NULL AND NOT `+UpgradeJobSQL+` ORDER BY id`, account)
 }
 
 // MoveWaiting moves the account's waiting jobs ids, keeping their order, to position among its other
@@ -396,11 +376,15 @@ func (s *Store) MoveWaiting(ctx context.Context, account int64, ids []int64, pos
 				return err
 			}
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT `+jobSummaryColumns+` FROM jobs WHERE account_id=? AND status='queued' ORDER BY `+jobLine, account)
+		rows, err = tx.QueryContext(ctx, `SELECT `+jobsSummaryColumns+` FROM jobs`+jobSets+`WHERE account_id=? AND status='queued' ORDER BY `+jobLine, account)
 		if err != nil {
 			return err
 		}
 		moved, err = Collect(rows, func(rows *sql.Rows) (Job, error) { return scanJob(rows) })
+		// The whole line in order gives each job its place.
+		for i := range moved {
+			moved[i].Line = i + 1
+		}
 		return err
 	})
 	return moved, err
@@ -436,19 +420,14 @@ func (s *Store) SetGroupSpeed(ctx context.Context, account, group int64, speed s
 	var jobs []Job
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `UPDATE jobs SET speed=?,updated_at=? WHERE account_id=? AND coalesce(group_id,id)=?
-			AND status='queued' AND radiance_id='' AND archived_at IS NULL RETURNING `+jobSummaryColumns, speed, time.Now().UnixMilli(), account, group)
+			AND status='queued' AND radiance_id='' AND archived_at IS NULL RETURNING `+unlinedColumns, speed, time.Now().UnixMilli(), account, group)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			job, err := scanJob(rows)
-			if err != nil {
-				return err
-			}
-			jobs = append(jobs, job)
+		if jobs, err = Collect(rows, func(rows *sql.Rows) (Job, error) { return scanJob(rows) }); err != nil {
+			return err
 		}
-		return rows.Err()
+		return lineUp(ctx, tx, jobs)
 	})
 	return jobs, err
 }
@@ -474,6 +453,21 @@ func (s *Store) ClaimRetry(ctx context.Context, account, id int64) (bool, error)
 func (s *Store) Unarchive(ctx context.Context, account, id int64) error {
 	_, err := s.write.ExecContext(ctx, `UPDATE jobs SET archived_at=NULL WHERE id=? AND account_id=?`, id, account)
 	return err
+}
+
+// CancelWaiting cancels those of the account's jobs ids that still wait unsent, in one write, and
+// returns them. Callers make sure none has a run.
+func (s *Store) CancelWaiting(ctx context.Context, account int64, ids []int64) ([]Job, error) {
+	wanted, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.write.QueryContext(ctx, `UPDATE jobs SET status='cancelled',waiting='',updated_at=? WHERE account_id=?
+		AND status='queued' AND id IN (SELECT value FROM json_each(?)) RETURNING `+unlinedColumns, time.Now().UnixMilli(), account, string(wanted))
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (Job, error) { return scanJob(rows) })
 }
 
 // ClearGroupHold drops a group's pause and held models once none of its jobs waits or runs, so a later retry into
