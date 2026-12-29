@@ -15,7 +15,7 @@ import { familyOrder } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { chatPrefs } from "./current";
-import { type Preset, presetId, thinkingOf } from "./presets";
+import { type Preset, presetId, presetSubtitle, thinkingOf } from "./presets";
 
 /** The model a chat answers on: its own, else the account's last picked (this browser's until it loads), else Studio's text model, else the first listed. Where that is a preset, `model` is its model and `preset` its ID, which a new chat starts as. */
 export function useChatModel(conversation: () => ChatConversation | undefined) {
@@ -77,7 +77,7 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
       {(m) => (
         <Choice
           on={props.model === m().id}
-          description={m().preset?.name}
+          description={presetSubtitle(m().name, m().preset?.name)}
           hint={m().preset?.everyone && "Everyone"}
           onClick={() => props.onPick(m().id)}
         >
