@@ -3,10 +3,10 @@ import { Check, ChevronDown } from "lucide";
 import { createContext, Show, useContext } from "solid-js";
 
 import { Button } from "./button";
-import { CheckBox } from "./check-box";
 import { Icon } from "./icon";
 import { Popup } from "./popup";
 import { UseDefault } from "./section";
+import { CheckBox } from "./selection-marks";
 export { UseDefault };
 
 type ChipProps = {

@@ -8,8 +8,7 @@ import { ready } from "../../queries/client";
 import { useDetail } from "../../queries/media";
 import { CopyButton } from "../../ui/copy-button";
 import { DetailSection } from "../../ui/detail-section";
-import { LongText } from "../../ui/long-text";
-import { Words } from "../../ui/words";
+import { LongText, Words } from "../../ui/long-text";
 import { promptSteps } from "./prompt-steps";
 
 const COPY =

@@ -13,10 +13,10 @@ import {
 import { useModelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
+import { Reveal } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
 import { createReorder, Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
-import { Reveal } from "../../ui/reveal";
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";

@@ -4,8 +4,8 @@ import { createSignal, Show, untrack } from "solid-js";
 
 import { fluid } from "../theme/motion";
 import { CopyButton } from "./copy-button";
+import { Reveal } from "./group";
 import { Icon } from "./icon";
-import { Reveal } from "./reveal";
 
 /** A titled card of an item's details, with Copy for its text, or its own action, at the right of its heading. */
 export function DetailSection(props: {

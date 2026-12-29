@@ -11,7 +11,7 @@ import { NamedAction } from "../../ui/action-bar";
 import { DeckActions } from "../../ui/deck-actions";
 import { CardFace, type DeckMedia, FullScreen } from "../../ui/deck-card";
 import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
-import type { Fling } from "../../ui/deck-release";
+import type { Fling } from "../../ui/deck-swipe";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { warmImages } from "../browse/warm";

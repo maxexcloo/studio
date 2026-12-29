@@ -5,8 +5,8 @@ import { useDismiss } from "../lib/back";
 import { burst } from "../lib/taps";
 import { pinch, pullDetails } from "./deck-gestures";
 import { DeckKeys, type Keys } from "./deck-keys";
-import type { Fling } from "./deck-release";
 import { DEPTH, Stack, type Role, type StackControl } from "./deck-stack";
+import type { Fling } from "./deck-swipe";
 import { NoticeSlot } from "./notice-slot";
 
 type Dealt = { id: string | number };

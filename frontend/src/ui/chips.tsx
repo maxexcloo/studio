@@ -3,9 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { Check } from "lucide";
 import { For, Show } from "solid-js";
 
-import { Button } from "./button";
+import { Button, RemoveButton } from "./button";
 import { Icon } from "./icon";
-import { RemoveButton } from "./remove-button";
 
 const TONES = {
   default: "text-default-foreground",

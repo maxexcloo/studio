@@ -2,11 +2,10 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { For, Show } from "solid-js";
 
-import { Button } from "./button";
+import { Button, RemoveButton } from "./button";
 import type { FilterFacet } from "./filter-facets";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
-import { RemoveButton } from "./remove-button";
 
 /** One active filter, which its ✕ removes; with a `menu`, its label opens the filter's choices. */
 export function FilterChip(props: { label: string; onRemove: () => void; menu?: MenuItem[] }) {

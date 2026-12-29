@@ -2,8 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Lightbulb } from "lucide";
 import { Show } from "solid-js";
 
-import { Button } from "../../ui/button";
-import { CountBadge } from "../../ui/count-badge";
+import { Button, CountBadge } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 
 /** Opens Suggestions from where some of them belong, with how many of those wait. */

@@ -10,10 +10,9 @@ import { Empty, LoadingState } from "../../../ui/empty";
 import { type FilterFacet, FilterFacets } from "../../../ui/filter-facets";
 import { FilterPopup } from "../../../ui/filter-popup";
 import { Group } from "../../../ui/group";
-import { ShowMenu } from "../../../ui/show-menu";
 import { type SortChoice, SortMenu } from "../../../ui/sort-menu";
 import { StatTable } from "../../../ui/stat-table";
-import { Toolbar } from "../../../ui/toolbar";
+import { ShowMenu, Toolbar } from "../../../ui/toolbar";
 import { originName } from "../../gallery/origins";
 import { wholeOver } from "./measures";
 

@@ -9,11 +9,10 @@ import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../que
 import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { PickerHeading } from "../../ui/grouped-picker";
+import { highlight, options, PickerHeading, pickerKeys } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Choice, PickerChip } from "../../ui/picker-chip";
-import { highlight, options, pickerKeys } from "../../ui/picker-keys";
 import { SearchField } from "../../ui/text-field";
 import { composer, draft, shelf, swapDraft, updateDraft } from "./draft";
 import { propose } from "./proposal";

@@ -11,7 +11,7 @@
     "eslint/max-lines": [
       "error",
       {
-        "max": 600
+        "max": 900
       }
     ],
     "eslint/no-console": "error",

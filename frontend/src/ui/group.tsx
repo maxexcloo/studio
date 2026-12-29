@@ -11,8 +11,14 @@ import { Chip } from "./chips";
 import { Empty } from "./empty";
 import { Icon } from "./icon";
 import { Menu, type MenuItem, MoreButton } from "./menu";
-import { Reveal } from "./reveal";
 export { Section } from "./section";
+
+/** What a switch or choice reveals, growing open and shut (`.expand`); it stays mounted while shut. */
+export const Reveal = (props: { when: boolean; class?: string; children: JSX.Element }) => (
+  <div class={["expand", props.class]} hidden={!props.when}>
+    {props.children}
+  </div>
+);
 
 /** A box's header row: its name with any count beside it, then any other note and its one action at the right. */
 export const GroupHeader = (props: {

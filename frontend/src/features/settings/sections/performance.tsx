@@ -12,10 +12,9 @@ import { FacetChips } from "../../../ui/active-filters";
 import { type FilterFacet, FilterFacets } from "../../../ui/filter-facets";
 import { FilterPopup } from "../../../ui/filter-popup";
 import { Group } from "../../../ui/group";
-import { ShowMenu } from "../../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
 import { StatTable, type StatRow } from "../../../ui/stat-table";
-import { Toolbar } from "../../../ui/toolbar";
+import { ShowMenu, Toolbar } from "../../../ui/toolbar";
 import {
   BenchmarkResults,
   RunBenchmark,

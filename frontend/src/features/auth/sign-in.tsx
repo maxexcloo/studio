@@ -5,10 +5,10 @@ import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 import { appPath } from "../../lib/link";
 import { queryClient } from "../../queries/client";
 import { DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
+import { Mark } from "../../ui/brand-marks";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
-import { Mark } from "../../ui/mark";
 import { TextField } from "../../ui/text-field";
 
 // What went wrong, as Studio's single sign-on callback reports it in `sign-in`; any outcome, a
