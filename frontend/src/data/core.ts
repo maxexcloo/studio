@@ -16,6 +16,7 @@ export { cachedMedia, cachedVersions } from "./cache/media.ts";
 export { cachedJob, finished, upsertJob, type Preview } from "./cache/jobs.ts";
 export {
   cancelMutation,
+  likeMedia,
   marksMutation,
   reportMutation,
   submitMutation,

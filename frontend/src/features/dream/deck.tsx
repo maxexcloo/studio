@@ -122,8 +122,15 @@ export function Deck(props: {
   onShown?: (media: StoreMedia) => void;
   /** Verdicts wait, as while a new version of the card is being made. */
   hold?: boolean;
-  /** Hands back Accept for the top card, as taking its result to the composer does, and whether it is marked liked. */
-  control?: (c: { accept: () => void; liked: () => boolean }) => void;
+  /**
+   * Hands back Accept for the top card, as taking its result to the composer does, whether it is
+   * marked liked, and the mark for pictures liked elsewhere, as animating them does.
+   */
+  control?: (c: {
+    accept: () => void;
+    liked: () => boolean;
+    like: (items: StoreMedia[]) => void;
+  }) => void;
 }) {
   const openViewer = useOpenViewer();
   const rating = useRating();
@@ -172,11 +179,19 @@ export function Deck(props: {
     const liked = deck.fly(FLINGS[action]);
     props.onJudge(c, action, { liked, reason });
   };
+  /** Marks the top card, or its original, liked in place. */
+  const like = (items: StoreMedia[]) => {
+    const has = (m?: StoreMedia) => !!m && items.some((x) => x.id === m.id);
+    const p = parent();
+    if (p && has(p)) setParentVerdicts((all) => ({ ...all, [p.id]: "star" }));
+    if (has(media())) deck.setLiked(true);
+  };
   onSettled(
     () =>
       void props.control?.({
         accept: () => !showingOriginal() && judge("accept"),
         liked: deck.liked,
+        like,
       }),
   );
   /** A picture zooms in the viewer, which opens over the deck. */

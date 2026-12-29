@@ -15,6 +15,7 @@ import { ready } from "../../queries/client";
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
+import { likeSources } from "../../queries/media";
 import { type MediaModel, rereadModels, useMediaModels } from "../../queries/models";
 import { type ClassKind, isClass, useModelClasses, useWorkDefaults } from "../../queries/work";
 import { toast } from "../../ui/toast";
@@ -353,13 +354,17 @@ export function useGenerate() {
         (d.compare?.axis === "prompt" || d.compare?.axis === "matrix") && d.compare.values[0]
           ? { ...asked, request: { ...asked.request, prompt: d.compare.values[0] } }
           : asked;
+    const like = () => likeSources(body.kind, body.request.references);
     try {
+      // A comparison's pictures wait for its check.
+      if (!d.compare) like();
       if (d.compare) {
         const problems = (await checkJob(body)).problems ?? [];
         if (problems.length) {
           setError(problems.map((p) => p.message).join(" "));
           return false;
         }
+        like();
         const { axis, values } = d.compare;
         const base = {
           kind: body.kind,

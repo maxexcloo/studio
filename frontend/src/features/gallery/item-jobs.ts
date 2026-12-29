@@ -19,6 +19,7 @@ import { noop, ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
+import { likeAnimated } from "../../queries/media";
 import {
   type MediaModel,
   offered,
@@ -238,6 +239,8 @@ export type Options = {
   keys?: "gallery" | "viewer";
   /** What a character just given the item offers, in place of using them in the composer. */
   onCharacter?: (c: StoreCharacter) => { label: string; onClick: () => void } | undefined;
+  /** Called with the pictures Animate likes as it starts, for a deck's own mark. */
+  onLike?: (items: StoreMedia[]) => void;
   /** Called as an action takes the item to the composer. */
   onCompose?: () => void;
   /** Accepts an item the page a viewer opened over holds back, as Dream does its discards; none for any other. */
@@ -332,8 +335,14 @@ export function useItemJobs(options: Options) {
         loras: choices.loras(m, "edit"),
       }),
     });
-  const local = (m: StoreMedia, prompt: string) =>
-    run({
+  /** Animating a picture likes it at once, in place: nothing closes or moves on. */
+  const like = (items: StoreMedia[]) => {
+    likeAnimated(items);
+    options.onLike?.(items.filter((m) => m.kind === "image"));
+  };
+  const local = (m: StoreMedia, prompt: string) => {
+    like([m]);
+    return run({
       kind: "video",
       model: choices.videoModel(m),
       provider: provider(choices.videoModel(m)),
@@ -346,6 +355,7 @@ export function useItemJobs(options: Options) {
         seconds: choices.length() || undefined,
       }),
     });
+  };
   const animateBody = (m: StoreMedia, extra: Partial<AssistantAnimateInputInput>) => ({
     context: itemContext(m.id) || undefined,
     generationModel: choices.videoModel(m)!,
@@ -365,6 +375,7 @@ export function useItemJobs(options: Options) {
   const animateWith = (ms: StoreMedia[], extra: Partial<AssistantAnimateInputInput>) => {
     const fresh = ms.filter((m) => !writingMotion().has(m.id));
     if (!fresh[0]) return Promise.resolve([]);
+    like(fresh);
     // Those on one model and its LoRAs go together.
     const groups = new Map<string, StoreMedia[]>();
     for (const m of fresh) {
@@ -414,10 +425,12 @@ export function useItemJobs(options: Options) {
       },
     }));
   /** Queues a reviewed motion prompt as it stands; the caller shows a failure. */
-  const animatePrompt = (m: StoreMedia, prompt: string, steps?: PromptSteps) =>
-    animateOne("/animate", animateBody(m, { prompt, steps })).then(
+  const animatePrompt = (m: StoreMedia, prompt: string, steps?: PromptSteps) => {
+    like([m]);
+    return animateOne("/animate", animateBody(m, { prompt, steps })).then(
       (r) => void (r.jobs?.[0] && options.onJob?.(r.jobs[0])),
     );
+  };
   /**
    * Upscales an item. A clip takes the size its upscaler can make of it (the largest when the size
    * asked for doesn't fit), on the upscaler asked for if it makes one, else the first that does; an

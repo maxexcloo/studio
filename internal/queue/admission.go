@@ -171,7 +171,8 @@ func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, cre
 
 // likeAnimated stars the source image when a user animates it, unless it is already liked. Running a
 // job again likes nothing, as the picture may have been disliked since.
-// Dream's own background video jobs are excluded so Dream never manufactures user verdicts.
+// Dream's own background video jobs are excluded so Dream never manufactures user verdicts, and so is
+// the hidden last frame an extended clip continues from, which nobody sees or chose.
 func (q *Queue) likeAnimated(ctx context.Context, a store.Account, jobs []store.Job, refs [][]store.Reference) {
 	seen := map[int64]bool{}
 	star := "star"
@@ -194,7 +195,7 @@ func (q *Queue) likeAnimated(ctx context.Context, a store.Account, jobs []store.
 			}
 			seen[id] = true
 			item, err := q.db.Media(ctx, a.ID, id)
-			if err != nil || item.Kind != "image" || item.Verdict == "star" {
+			if err != nil || item.Kind != "image" || item.Verdict == "star" || item.Hidden && item.Action == "frame" {
 				continue
 			}
 			_, _, _ = q.Rate(ctx, a, id, &star)
