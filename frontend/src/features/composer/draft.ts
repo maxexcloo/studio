@@ -16,14 +16,7 @@ import { fetchItem } from "../../queries/media";
 import type { MediaModel } from "../../queries/models";
 import { toast } from "../../ui/toast";
 import { type DraftCharacter, pickedOf, shownIn } from "./character-prompt";
-import {
-  aspectOf as nearestAspect,
-  composerKind,
-  dimensions,
-  ownSize,
-  usualPixels,
-  type VideoMode,
-} from "./profile";
+import { aspectOf as nearestAspect, composerKind, sizeOn, type VideoMode } from "./profile";
 import { askedFor, type PromptSteps } from "./prompt-steps";
 import { readSaved, shareDrafts } from "./saved-draft";
 
@@ -301,21 +294,12 @@ export function swapDraft(d: Draft) {
 
 /**
  * Picks a model, keeping the prompt, references and LoRAs; its own defaults replace the settings,
- * but a chosen size keeps its shape at the model's usual resolution.
+ * but a chosen size keeps its shape at the model's usual resolution, a draft's on Fast. With
+ * `drafting`, one picked by name drafts too.
  */
-export const chooseModel = (p: MediaModel) => updateDraft(onModel(p));
+export const chooseModel = (p: MediaModel, drafting = false) => updateDraft(onModel(p, drafting));
 
-function onModel(p: MediaModel) {
-  const [w = 0, h = 0] = draft().size.split("x").map(Number);
-  const own = ownSize(p.caps);
-  const d =
-    w && h
-      ? dimensions(
-          nearestAspect(w, h),
-          usualPixels(p.caps.kind === "video" ? "video" : "image", p.caps),
-          p.caps,
-        )
-      : undefined;
+function onModel(p: MediaModel, drafting = false) {
   return {
     model: p.id,
     steps: undefined,
@@ -325,7 +309,7 @@ function onModel(p: MediaModel) {
     rebalance: undefined,
     strength: undefined,
     feather: undefined,
-    size: d && !(own && d.w === own.w && d.h === own.h) ? `${d.w}x${d.h}` : "",
+    size: sizeOn(p, draft().size, drafting),
     seconds: 0,
     quality: p.qualities?.[0],
     resolution: undefined,

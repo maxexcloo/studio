@@ -114,9 +114,9 @@ var (
 // generateSchema is generate's arguments. Its prompts come last, after how many images they make: a
 // model writes arguments in this order, and Chat queues each prompt as it is written.
 var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":"Output kind; defaults to image."},
-"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt). Omit for account default, tier, or LoRA-matched model."},
+"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt, at its stock resolution unless sized). Omit for account default, tier, or LoRA-matched model."},
 ` + recipeSchema + `,
-"tier":{` + plugin.Enum(queue.Speeds...) + `,"description":"Run the user's Fast or Quality model without naming one; ignored when models is set."},
+"tier":{` + plugin.Enum(queue.Speeds...) + `,"description":"Run the user's Fast or Quality model without naming one: for images fast is Draft (about 1K) and quality is Quality (the model's stock resolution). Omit for the account default, else Draft; ignored when models is set."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
 "title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
@@ -135,7 +135,7 @@ var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":
 "aspect":{"type":"string","description":"Aspect ratio such as 16:9."},
 "resolution":{` + plugin.Enum(slices.Concat(clipResolutions, imageTiers)...) + `,"description":"Native video scale or higher image resolution (where supported)."},
 "dry_run":{"type":"boolean","description":"Validate and preview what would queue without queueing."},
-"size":{"type":"string","description":"Exact WIDTHxHEIGHT (overrides aspect and resolution; within model maxPixels and sizeMultiple; a video gets the nearest size its model makes)."},
+"size":{"type":"string","description":"Exact WIDTHxHEIGHT (overrides aspect, resolution and Draft's 1K; within model maxPixels and sizeMultiple; a video gets the nearest size its model makes)."},
 "seconds":{"type":"number","minimum":0,"description":"Video or audio duration in seconds."},
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
 "steps":{"type":"integer","minimum":1,"description":"Sampling steps; omit for model default."},
@@ -326,6 +326,13 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	slices.SortStableFunc(order, func(i, j int) int {
 		return cmp.Compare(slices.Index(subjects, subjects[i]), slices.Index(subjects, subjects[j]))
 	})
+	draft := false
+	if len(args.Models) == 0 && args.Kind == "image" {
+		var err error
+		if draft, err = s.drafts(ctx, a, args, len(pictures) > 0); err != nil {
+			return nil, err
+		}
+	}
 	models, switched := args.Models, false
 	if batch.Batch != nil && batch.models != nil {
 		models, switched = slices.Clone(batch.models), batch.switched
@@ -408,6 +415,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, err
 		}
 		settings.References = withPictures(args.Kind, settings.References, pictures, cards[model])
+		if draft {
+			settings.Size = draftSize(args, settings, cards[model])
+		}
 		if err := s.wantedSettings(ctx, a, model, settings, cards[model]); err != nil {
 			return nil, err
 		}
@@ -616,11 +626,15 @@ func (s services) unnamedModel(ctx context.Context, a store.Account, args genera
 	if kind == "image" && (len(args.References) > 0 || pictured) {
 		kind = "edit"
 	}
-	model, moved, err := s.pickModel(ctx, a, kind, args.Tier)
+	pick := s.pickModel
+	if args.Tier == "" && args.Kind == "image" {
+		pick = s.startModel
+	}
+	model, moved, err := pick(ctx, a, kind, args.Tier)
 	// Without a model that takes their pictures, characters keep to their appearance in words.
 	if err != nil && kind == "edit" && len(args.References) == 0 {
 		kind = "image"
-		model, moved, err = s.pickModel(ctx, a, kind, args.Tier)
+		model, moved, err = pick(ctx, a, kind, args.Tier)
 	}
 	var names []string
 	for _, l := range args.LoRAs {
@@ -635,6 +649,57 @@ func (s services) unnamedModel(ctx context.Context, a store.Account, args genera
 		model, err = s.loraModel(ctx, a, kind, args.Tier, model, names)
 	}
 	return model, moved, err
+}
+
+// drafts reports whether an image call that names no model makes drafts: it asks for Fast, or for no
+// tier while the account's default (an edit's its Edit Model) is Fast or unset. A model chosen by name,
+// in the call or as the default, runs at its stock size.
+func (s services) drafts(ctx context.Context, a store.Account, args generateArgs, pictured bool) (bool, error) {
+	if args.Tier != "" {
+		return queue.SpeedOf(args.Tier) == store.SpeedFast, nil
+	}
+	kind := "image"
+	if len(args.References) > 0 || pictured {
+		kind = "edit"
+	}
+	defaults, err := s.defaults(ctx, a)
+	return cmp.Or(defaults.of(kind), store.SpeedFast) == store.SpeedFast, err
+}
+
+// startModel is pickModel for new images: with no default chosen they start on Fast, and a class with
+// no model that fits, as an edit's may have none, gives way to the other, then to Studio's own pick.
+func (s services) startModel(ctx context.Context, a store.Account, kind, tier string) (string, bool, error) {
+	defaults, err := s.defaults(ctx, a)
+	if err != nil {
+		return "", false, err
+	}
+	chosen := cmp.Or(defaults.of(kind), store.SpeedFast)
+	if !store.IsSpeed(chosen) {
+		return s.pickModel(ctx, a, kind, tier)
+	}
+	for _, speed := range slices.Concat([]string{chosen}, queue.Speeds) {
+		if model, switched, err := s.pickClass(ctx, a, kind, speed, defaults); err == nil {
+			return model, switched, nil
+		}
+	}
+	return s.pickFrom(ctx, a, kind, "")
+}
+
+// draftSize is the size a draft runs at on a model: about 1K where it is Fast and the call sizes nothing
+// itself. An edit in no named shape keeps its picture's.
+func draftSize(args generateArgs, settings store.Settings, card queue.Capabilities) string {
+	if card.Speed != store.SpeedFast || args.Size != "" || args.Resolution != "" || args.Settings.Size != "" || args.Settings.Resolution != "" {
+		return settings.Size
+	}
+	if args.Aspect != "" {
+		// requestSettings has refused one that doesn't read.
+		ratio, _ := queue.Ratio(shapeOf(args.Aspect))
+		return card.Draft(ratio)
+	}
+	if len(settings.References) > 0 || settings.Aspect != "" {
+		return settings.Size
+	}
+	return card.Draft(0)
 }
 
 // GenerateModel is the ID of the model a generate call with these arguments runs on, the first

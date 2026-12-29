@@ -13,6 +13,8 @@ import {
   aspectsFor,
   customSize,
   dimensions,
+  draftPixels,
+  draftSize,
   ownSize,
   resolutionLabel,
   resolutions,
@@ -50,23 +52,28 @@ const parse = (size: string) => {
 
 /** The sizes a model offers: each aspect at each tier, its own size standing for its own aspect at its usual tier. */
 function useSizes() {
-  const { current, settled } = useCurrent();
+  const { current, settled, drafting } = useCurrent();
   // Size & Aspect shows for pictures, never audio.
   const kind = () => (composer.kind === "video" ? "video" : "image");
   const caps = () => current()?.caps ?? { kind: kind() };
   const own = () => ownSize(caps());
   const offered = () => (current()?.cloud ? [] : tiers(kind(), caps()));
-  const usual = () => usualPixels(kind(), caps());
-  const usualTier = () =>
-    offered().find((t) => t.pixels >= usual() * 0.95)?.name ?? offered().at(-1)?.name;
+  const usual = () => (drafting() ? draftPixels(caps()) : usualPixels(kind(), caps()));
+  const tierOf = (pixels: number) =>
+    offered().find((t) => t.pixels >= pixels * 0.95)?.name ?? offered().at(-1)?.name;
+  const usualTier = () => tierOf(usual());
   const at = (aspect: string, tier?: string) => {
     const o = own();
-    if (o && tier === usualTier() && aspect === aspectOf(o.w, o.h)) return `${o.w}x${o.h}`;
+    if (o && tier === tierOf(o.pixels) && aspect === aspectOf(o.w, o.h)) return `${o.w}x${o.h}`;
     const pixels = offered().find((t) => t.name === tier)?.pixels ?? usual();
     const d = dimensions(aspect, pixels, caps());
     return `${d.w}x${d.h}`;
   };
-  const standard = () => (own() ? `${own()!.w}x${own()!.h}` : "");
+  // What an unset size gives: a draft's on Fast, else the model's own.
+  const standard = () => {
+    const d = drafting() ? draftSize(caps()) : own();
+    return d ? `${d.w}x${d.h}` : "";
+  };
   const size = () => draft().size || standard();
   // With no size, Radiance frames a video like its first frame and an edit like its last picture.
   const framing = () => {
@@ -87,7 +94,7 @@ function useSizes() {
       const m = framing() ? ready(picture) : undefined;
       return m?.width && m.height ? aspectOf(m.width, m.height) : undefined;
     },
-    /** The size a run makes: the draft's, else the model's own where its card names one. */
+    /** The size a run makes: the draft's, else what an unset one gives where the card names one. */
     size,
     standard,
     tiers: offered,
@@ -99,7 +106,7 @@ function useSizes() {
   };
 }
 
-/** Size & Aspect: a resolution tier, then its aspects with their sizes, or a custom size; unset, the model draws its own. */
+/** Size & Aspect: a resolution tier, then its aspects with their sizes, or a custom size; unset, Fast drafts at about 1K and any other model draws its own. */
 export function SizeChip() {
   const sizes = useSizes();
   // A cloud model with its own resolutions takes one instead of a size; unset, it picks its own.

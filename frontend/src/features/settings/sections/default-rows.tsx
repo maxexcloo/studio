@@ -46,8 +46,8 @@ type ModelProps = {
 /**
  * What new work starts with, A–Z, under the same names for Studio and for one account: the
  * models, Radiance's and the cloud's as the composer lists them, and the counts and lengths. An
- * account's unset value follows Studio's; Studio's means the first ready model, one image and the
- * model's own length. Image, Edit and Video Model may be Fast or Quality, which the rows of those
+ * account's unset value follows Studio's; Studio's means Fast for images, the first ready video
+ * model, one image and the model's own length. Image, Edit and Video Model may be Fast or Quality, which the rows of those
  * names choose a model for. Only an account has an Edit Model, which Automatic picks to suit each picture.
  */
 export function DefaultRows(props: ModelProps) {
@@ -101,10 +101,12 @@ export function DefaultRows(props: ModelProps) {
         {...props}
         name="imageModel"
         label="Image Model"
-        hint="New images start on this model."
+        hint="New images start on this model: Fast as ~1K drafts, others at full size."
         models={media.known("image")}
         classes={classes.rows("image", chosen())}
-        automatic={firstReady(media.known("image"))?.id}
+        automatic={
+          classes.rows("image", chosen())[0]?.comesTo ?? firstReady(media.known("image"))?.id
+        }
       />
       <ClassRows {...props} kind="image" />
       {props.afterImages}

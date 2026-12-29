@@ -35,7 +35,7 @@ const autoLength = -1
 func defaults() personal {
 	return personal{
 		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30,
-		Characters: true, TargetLength: autoLength, LongClips: "sometimes", UpscaleKept: "auto", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
+		Characters: true, TargetLength: autoLength, LongClips: "sometimes", UpscaleKept: "off", Exploration: "balanced", LearnCivitai: true, LearnReddit: true,
 	}
 }
 

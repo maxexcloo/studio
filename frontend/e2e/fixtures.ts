@@ -82,7 +82,7 @@ export async function ownAppearance(page: Page, appearance: object = {}) {
   await page.route("**/api/preferences", (route) => {
     if (route.request().method() === "PATCH")
       appearance = { ...appearance, ...route.request().postDataJSON().appearance };
-    return route.fulfill({ json: { appearance, enhance: "off" } });
+    return route.fulfill({ json: { appearance, enhance: "off", imageModel: "fixture-image" } });
   });
 }
 
@@ -215,8 +215,11 @@ export async function chatRuns(api: APIRequestContext, title: string, prompts: s
 export async function seed(api: APIRequestContext): Promise<Seeded> {
   // A Studio in use, so no spec meets the setup steps but their own.
   await api.post("/api/admin/setup");
-  // Prompts run as typed, so results and titles stay what the specs asked for.
-  await json(api.patch("/api/preferences", { data: { enhance: "off" } }));
+  // Prompts run as typed, so results and titles stay what the specs asked for, and images start on a
+  // model that takes references, not as drafts, which model-speeds covers.
+  await json(
+    api.patch("/api/preferences", { data: { enhance: "off", imageModel: "fixture-image" } }),
+  );
   for (const [path, data] of [
     ["models/fixture-image", { name: "Fixture Image", data: { kind: "image" } }],
     [

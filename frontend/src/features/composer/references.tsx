@@ -60,7 +60,7 @@ type Media = { pictures: string[]; clips: string[]; sounds: string[]; song: stri
  * that does.
  */
 export function ReferencesChip() {
-  const { current } = useCurrent();
+  const { editor } = useCurrent();
   // A phone's sheet shows the slots or the choices.
   const [adding, setAdding] = createSignal(false, { ownedWrite: true });
   // What the picker browses outlives its popup, so reopening it keeps the tab, search, filters and
@@ -73,7 +73,7 @@ export function ReferencesChip() {
     target: [target, setTarget],
     tops: new Map(),
   };
-  const caps = () => current()?.caps ?? { kind: composer.kind };
+  const caps = () => editor()?.caps ?? { kind: composer.kind };
   const roles = () => slots(caps(), draft().videoMode);
   const media = () => clipSlots(caps(), draft().videoMode);
   const takes = useTakesReferences();

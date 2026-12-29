@@ -70,7 +70,7 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
 
-	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10,"draftBulkImages":"upscale"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10}`, nil, 200).Body.Close()
 
 	// A bulk image run meeting the threshold (count >= 10) drafts down to ~1K.
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","count":10,"size":"1536x1536"}}`, nil, 202).Body.Close()
@@ -93,6 +93,16 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 	if err != nil || single.Settings.Size != "1536x1536" {
 		t.Fatalf("run below threshold should keep full size: %+v %v", single.Settings.Size, err)
 	}
+
+	// A liked draft stays as made while no upgrade is chosen, by default or as off.
+	rate(t, f, draft.ID, "star")
+	for _, mode := range []string{`{}`, `{"draftBulkImages":"off"}`} {
+		apitest.Request(t, f, "PATCH", "/api/preferences", mode, nil, 200).Body.Close()
+		if up := upgrade(t, f); up.ID != 0 {
+			t.Fatalf("a liked draft was upgraded with upgrades %s: %+v", mode, up)
+		}
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkImages":"upscale"}`, nil, 200).Body.Close()
 
 	// Liking a bulk draft queues nothing. Studio upscales it once idle, telling nobody.
 	rate(t, f, draft.ID, "star")
@@ -363,7 +373,7 @@ func TestEveryLikeUpgradesABulkDraft(t *testing.T) {
 			t.Fatalf("%s: liked draft %d but upscaled %+v", how, id, up)
 		}
 	}
-	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10,"draftBulkImages":"upscale"}`, nil, 200).Body.Close()
 
 	// Five images of a request for forty, each prompt with a title and so a group of its own.
 	call("generate", `{"prompts":["a gum tree","a wattle","a banksia","a grevillea","a waratah"],"titles":["Gum","Wattle","Banksia","Grevillea","Waratah"],

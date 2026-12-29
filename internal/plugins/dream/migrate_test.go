@@ -157,3 +157,38 @@ func TestUnreadNotesGo(t *testing.T) {
 		t.Errorf("kept %q: %v", state, err)
 	}
 }
+
+// Automatic upscaling turns off for accounts saved with it, and one that chose a scale keeps it.
+func TestAutomaticUpscalingTurnsOff(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a, sub := migratedBefore(t, "163")
+	b, err := db.SignIn(ctx, "fixture-other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"upscaleKept":"auto","mixNew":70}'),(?,'{"upscaleKept":"4x"}')`, a.ID, b.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigratePlugin(ctx, "dream", sub); err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db, Enabled: func(string) bool { return false }}
+	for _, want := range []struct {
+		account store.Account
+		upscale string
+	}{{a, "off"}, {b, "4x"}} {
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			state, err := s.readState(ctx, tx, want.account)
+			if err == nil && (state.Settings.UpscaleKept != want.upscale || state.Defaults.UpscaleKept != "off") {
+				t.Errorf("Upscale is %q, default %q; want %q, off", state.Settings.UpscaleKept, state.Defaults.UpscaleKept, want.upscale)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

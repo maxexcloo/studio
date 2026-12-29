@@ -16,7 +16,7 @@ import { checkJob, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
 import { type MediaModel, rereadModels, useMediaModels } from "../../queries/models";
-import { useModelClasses, useWorkDefaults } from "../../queries/work";
+import { type ClassKind, isClass, useModelClasses, useWorkDefaults } from "../../queries/work";
 import { toast } from "../../ui/toast";
 import {
   editingPrompt,
@@ -39,7 +39,17 @@ import {
 } from "./draft";
 import { useDraftCharacters } from "./draft-characters";
 import { GUIDES, OFF, useEnhance, useEnhanceReview } from "./enhance";
-import { clipReferences, clipSlots, lengths, sentPictures, slots, stateOf } from "./profile";
+import {
+  clipReferences,
+  clipSlots,
+  draftSize,
+  isDraftSize,
+  lengths,
+  ownSize,
+  sentPictures,
+  slots,
+  stateOf,
+} from "./profile";
 import { busy, previewed, settleProposal } from "./proposal";
 import { request } from "./request";
 import { useUpscaleAfter } from "./upscale-after";
@@ -80,8 +90,19 @@ export function readCurrent(wait = true) {
   const models = useMediaModels();
   const work = useWorkDefaults(),
     classes = useModelClasses();
+  // What the run is asked for: the draft's model or class, else an image's default, which is Fast
+  // until Settings chooses another.
+  const choice = () =>
+    draft().model || (composer.kind === "image" ? defaults()?.imageChoice : undefined);
+  // An image class with a picture to work from is one that edits: Quality's where Fast has none.
+  const classKind = (pictured = draft().references.some(Boolean)): ClassKind =>
+    composer.kind === "video" ? "video" : pictured ? "edit" : "image";
+  const comesTo = (kind: ClassKind) =>
+    kind === "video"
+      ? classes.resolve(kind, choice())
+      : (classes.start(kind, choice()) ?? classes.start("image", choice()));
   // The draft's own model; Fast and Quality are the one each comes to.
-  const asked = () => classes.resolve(composer.kind as "image" | "video", draft().model);
+  const asked = () => (composer.kind === "audio" ? draft().model : comesTo(classKind()));
   const list = createMemo(() => models[wait ? "list" : "loaded"](composer.kind));
   const defaults = () => (wait ? work.data : ready(work));
   // Studio's default model for the output; audio has none.
@@ -106,7 +127,44 @@ export function readCurrent(wait = true) {
   };
   /** Whether `current` can be read without waiting, as another query's options must. */
   const settled = () => models.settled() && work.isSuccess;
-  return { list, current, missing, settled };
+  // Fast, the class, drafts at about 1K; a model picked by name starts at its own size. A comparison
+  // of models runs each at its own.
+  const drafting = () => {
+    const axis = draft().compare?.axis;
+    return (
+      composer.kind === "image" &&
+      choice() === "fast" &&
+      current()?.caps.speed === "fast" &&
+      !current()!.cloud &&
+      axis !== "model" &&
+      axis !== "matrix"
+    );
+  };
+  /** Draft, a Fast model at about 1K, or Quality, a Quality one; empty for neither. */
+  const mode = (): "" | "draft" | "quality" => {
+    const p = current();
+    if (composer.kind !== "image" || !p || p.cloud) return "";
+    if (p.caps.speed !== "fast") return "quality";
+    const [w = 0, h = 0] = draft().size.split("x").map(Number);
+    const pixels = w * h || (drafting() ? 0 : (ownSize(p.caps)?.pixels ?? 0));
+    return isDraftSize(pixels, p.caps) ? "draft" : "";
+  };
+  /** The size the run is sent: the draft's, else a draft's own unless it edits a picture, whose shape it keeps. */
+  const size = () => {
+    const d = draft(),
+      caps = current()?.caps;
+    if (d.size || !caps || !drafting()) return d.size;
+    if (d.references.slice(0, slots(caps).length).some(Boolean)) return "";
+    const { w, h } = draftSize(caps);
+    return `${w}x${h}`;
+  };
+  /** The model the run would use given a picture: `current`, unless its class moves to one that edits. */
+  const editor = () => {
+    const p = current();
+    if (composer.kind !== "image" || !isClass(choice()) || p?.caps.references) return p;
+    return list().find((m) => m.id === comesTo("edit")) ?? p;
+  };
+  return { list, current, missing, settled, drafting, mode, size, editor, classKind };
 }
 
 /** One reading of `readCurrent` for the whole composer, which its chips share. */
@@ -115,9 +173,9 @@ export const useCurrent = () => useContext(CurrentModel) ?? readCurrent();
 
 /** Whether the draft's model takes a reference of any kind: the References chip shows, and Reference in Composer runs, only then. */
 export function useTakesReferences() {
-  const { current } = useCurrent();
+  const { editor } = useCurrent();
   return () => {
-    const caps = current()?.caps ?? { kind: composer.kind };
+    const caps = editor()?.caps ?? { kind: composer.kind };
     const mode = draft().videoMode;
     return (
       slots(caps, mode).length > 0 || Object.values(clipSlots(caps, mode)).some((m) => m.length)
@@ -237,7 +295,7 @@ export function useGenerate() {
   const navigate = useNavigate();
   const submit = useSubmit(),
     compare = useCompareRun();
-  const { current, list, missing, settled } = useCurrent();
+  const { current, list, missing, settled, size } = useCurrent();
   const count = useCount();
   const length = useLength(current);
   const characters = useDraftCharacters(current);
@@ -269,6 +327,7 @@ export function useGenerate() {
       fit = ready(fits);
     return {
       ...d,
+      size: size(),
       loras: fit ? d.loras.filter((l) => fit.includes(l.name)) : d.loras,
       upscaleModel: upscale.engine(),
       upscaleSize: upscale.size(),

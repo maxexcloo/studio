@@ -41,16 +41,23 @@ func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]js
 }
 
 // resize fits the size of an image job moving to another model to that model's card: one larger than
-// it makes takes the most it makes, at the same shape. A clip keeps its size, which Radiance fits to
-// the model's own (radiance.StartVideo).
+// it makes takes the most it makes, at the same shape, and one under its MinPixels those. A clip keeps
+// its size, which Radiance fits to the model's own (radiance.StartVideo).
 func resize(card radiance.Model, params map[string]json.RawMessage) {
 	var size string
 	if json.Unmarshal(params["size"], &size) != nil {
 		return
 	}
 	width, height := radiance.Size(size)
-	if c := ModelCapabilities(card); width > 0 && height > 0 && c.Kind == "image" && c.MaxPixels > 0 && width*height > c.MaxPixels {
-		params["size"], _ = json.Marshal(c.Fit(float64(width)/float64(height), c.MaxPixels))
+	c := ModelCapabilities(card)
+	if width <= 0 || height <= 0 || c.Kind != "image" {
+		return
+	}
+	switch ratio := float64(width) / float64(height); {
+	case c.MaxPixels > 0 && width*height > c.MaxPixels:
+		params["size"], _ = json.Marshal(c.Fit(ratio, c.MaxPixels))
+	case width*height < c.MinPixels:
+		params["size"], _ = json.Marshal(c.Draft(ratio))
 	}
 }
 

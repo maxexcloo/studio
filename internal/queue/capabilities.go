@@ -40,8 +40,9 @@ type Capabilities struct {
 	Strength bool `json:"strength,omitempty"`
 	Feather  bool `json:"feather,omitempty"`
 	// MaxPixels bounds an image's width × height and SizeMultiple divides each side, once the card
-	// says.
+	// says; MinPixels is the fewest it draws well at, where the fleet file states one.
 	MaxPixels    int `json:"maxPixels,omitempty"`
+	MinPixels    int `json:"minPixels,omitempty"`
 	SizeMultiple int `json:"sizeMultiple,omitempty"`
 	// DefaultSize is the "WxH" an image or video model makes when a request names none, once the
 	// card says.
@@ -191,6 +192,38 @@ func (c Capabilities) Fit(ratio float64, area int) string {
 	return fmt.Sprintf("%dx%d", side(w), side(h))
 }
 
+// Draft is the size a draft is made at in a width:height ratio, or for 0 in the shape of the card's
+// default size: about StandardPixels, less where the model's own size is smaller, and never under its
+// MinPixels.
+func (c Capabilities) Draft(ratio float64) string {
+	width, height := radiance.Size(c.DefaultSize)
+	own := width * height
+	if ratio == 0 {
+		if own > 0 && own <= draftThreshold && own >= c.MinPixels {
+			return c.DefaultSize
+		}
+		ratio = 1
+		if own > 0 {
+			ratio = float64(width) / float64(height)
+		}
+	}
+	size := c.Fit(ratio, max(min(c.Area(), StandardPixels), c.MinPixels))
+	w, h := radiance.Size(size)
+	multiple := cmp.Or(c.SizeMultiple, 16)
+	// Fit rounds each side down, so the shorter side, then the longer, takes a step back up.
+	for w*h < c.MinPixels {
+		if w*h > 0 && float64(w)/float64(h) > ratio {
+			h += multiple
+		} else {
+			w += multiple
+		}
+		if c.MaxPixels > 0 && w*h > c.MaxPixels {
+			return size
+		}
+	}
+	return fmt.Sprintf("%dx%d", w, h)
+}
+
 // Ratio reads a width:height aspect such as 16:9, refusing one past 4:1 either way.
 func Ratio(aspect string) (float64, bool) {
 	w, h, ok := strings.Cut(aspect, ":")
@@ -222,7 +255,7 @@ func cardCapabilities(m radiance.Model) Capabilities {
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
 			Strength: c.ImageEditStrength, Feather: inpaints(m) && c.ImageMaskFeather,
-			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, DefaultSize: c.ImageDefaultSize, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
+			MaxPixels: c.ImageMaxPixels, MinPixels: m.Metadata.MinPixels, SizeMultiple: c.ImageSizeMultiple, DefaultSize: c.ImageDefaultSize, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), c.ImageDefaultSteps),
 			StepRange: c.ImageRecommendedSteps, GuidanceRange: c.ImageRecommendedGuidance, LoRARank: c.MaxLoRARank, DefaultLoRAs: defaultLoRAs(m), Transparent: c.ImageTransparent,
 			Rebalance: c.ImageRebalance}

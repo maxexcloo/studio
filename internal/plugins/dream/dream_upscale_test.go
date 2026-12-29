@@ -94,6 +94,7 @@ func TestLikedDraftsWaitForDreamsHours(t *testing.T) {
 		}
 		return n
 	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkImages":"upscale"}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	if n := upgrades(); n != 0 {
 		t.Fatalf("%d upgrades began outside Dream's hours", n)
