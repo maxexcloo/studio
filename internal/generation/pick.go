@@ -1,0 +1,242 @@
+package generation
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// pickClass is the model Studio chooses for a class of a kind while it can run, else
+// Studio's pick among the class's, telling whether it switched from the one chosen.
+func (s Service) pickClass(ctx context.Context, a store.Account, kind, speed string, defaults defaultModels) (string, bool, error) {
+	output := kind
+	if kind == "edit" {
+		output = "image"
+	}
+	entries, err := s.catalogue(ctx, a, output)
+	if err != nil {
+		return "", false, err
+	}
+	chosen := defaults.ofSpeed(kind, speed)
+	switched := false
+	if chosen != "" {
+		if s.Queue.ProviderOf(output, chosen) == store.ProviderCloud {
+			if s.cloudAllowed(ctx, a, output, chosen) && (kind != "edit" || s.cardOf(entries, chosen).Edit) {
+				return chosen, false, nil
+			}
+			switched = true
+		} else if s.served(ctx, a, entries, output, []string{chosen}) != nil {
+			switched = true
+		} else if i := slices.IndexFunc(entries, func(e ModelEntry) bool { return e.ID == chosen }); kind != "edit" || i >= 0 && entries[i].Edits {
+			return chosen, false, nil
+		}
+	}
+	model, err := s.pickSpeed(ctx, entries, kind, speed)
+	if err == nil && model == "" {
+		err = Unavailable{Message: fmt.Sprintf("No %s %s model fits; name one from models", speed, output)}
+	}
+	return model, switched, err
+}
+
+// pickSpeed is Studio's own pick among entries of a kind (image, edit or video) and class, as
+// firstFit prefers, empty where there is none.
+func (s Service) pickSpeed(ctx context.Context, entries []ModelEntry, kind, speed string) (string, error) {
+	output, edit := kind, kind == "edit"
+	if edit {
+		output = "image"
+	}
+	withheld, err := s.Store.Withheld(ctx, "models")
+	if err != nil {
+		return "", err
+	}
+	ranks := []string{"fast", "turbo"}
+	if speed == store.SpeedQuality {
+		ranks = []string{"quality", "standard"}
+	}
+	proven, err := s.Store.Proven(ctx, output)
+	if err != nil {
+		return "", err
+	}
+	model, _ := firstFit(ranked(entries, ranks, func(m ModelEntry) bool {
+		return m.Capabilities.Kind == output && !withheld[m.ID] && (!edit || m.Edits)
+	}), proven)
+	return model, nil
+}
+
+// ranked are the entries that fit, in the order of their finer tiers.
+func ranked(entries []ModelEntry, ranks []string, fits func(ModelEntry) bool) (out []ModelEntry) {
+	for _, rank := range ranks {
+		for _, m := range entries {
+			if m.rank == rank && fits(m) {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
+// cloudAllowed reports whether the account may run a cloud model of a kind here.
+func (s Service) cloudAllowed(ctx context.Context, a store.Account, kind, model string) bool {
+	allowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
+		(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
+	if allowed && !a.Access.Features["uncensoredModels"] {
+		if restricted, err := s.Store.RestrictedModel(ctx, model); err != nil || restricted {
+			return false
+		}
+	}
+	return allowed
+}
+
+// presetRuns reports whether the account may write as a preset with its model, or its fallback, there.
+func (s Service) presetRuns(ctx context.Context, a store.Account, id string) bool {
+	p, err := s.Store.Preset(ctx, a, id)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc([]string{p.Model, p.FallbackModel}, func(model string) bool {
+		if model == "" || radiance.CloudModel(model) {
+			return model != "" && s.cloudAllowed(ctx, a, "chat", model)
+		}
+		models, err := s.catalogue(ctx, a, "chat")
+		return err == nil && s.served(ctx, a, models, "chat", []string{model}) == nil
+	})
+}
+
+// pickFrom is the model of a kind the default given comes to: a model or preset, or none. One that
+// can't run gives way to the best ready one: for text, a cloud Text model of Studio's, else the
+// assistant's local pick, else the first; otherwise the fastest sensible one (fast, turbo, standard,
+// then quality), one a job recently finished on before one none has, as a new model may not work
+// yet, and a loaded one before the rest. It also tells whether it switched from a default Radiance no
+// longer serves.
+func (s Service) pickFrom(ctx context.Context, a store.Account, kind, chosen string) (string, bool, error) {
+	edit := kind == "edit"
+	if edit {
+		kind = "image"
+	}
+	if kind == "chat" && store.IsPreset(chosen) {
+		if s.presetRuns(ctx, a, chosen) {
+			return chosen, false, nil
+		}
+		chosen = ""
+	}
+	switchedCloud := false
+	if chosen != "" && (radiance.CloudModel(chosen) || s.Queue.ProviderOf(kind, chosen) == store.ProviderCloud) {
+		if s.cloudAllowed(ctx, a, kind, chosen) {
+			return chosen, false, nil
+		}
+		chosen, switchedCloud = "", kind != "chat"
+	}
+	models, err := s.catalogue(ctx, a, kind)
+	if err != nil {
+		return "", false, err
+	}
+	// A default Radiance no longer serves, such as a renamed model, gives way to the nearest it
+	// does, as a failed job's switch would (queue.Nearest).
+	if chosen != "" && s.served(ctx, a, models, kind, []string{chosen}) == nil {
+		return chosen, false, nil
+	}
+	// Studio's own pick never lands on a model turned off or that no administrator has reviewed.
+	withheld, err := s.Store.Withheld(ctx, "models")
+	if err != nil {
+		return "", false, err
+	}
+	models = slices.DeleteFunc(models, func(m ModelEntry) bool { return withheld[m.ID] || edit && !m.Edits })
+	if chosen != "" && kind != "chat" {
+		for _, id := range s.Queue.Nearest(ctx, kind, chosen) {
+			if slices.ContainsFunc(models, func(m ModelEntry) bool { return m.ID == id }) {
+				return id, true, nil
+			}
+		}
+	}
+	if kind == "chat" {
+		// A model that failed to load would fail again.
+		models = slices.DeleteFunc(models, func(m ModelEntry) bool { return m.state == "failed" })
+		// Then Studio's own Text model while the cloud answers it, else as the assistant picks
+		// a local model (radiance.Assistant.Local), else any other.
+		assistant := cmp.Or(s.Assistant, &radiance.Assistant{})
+		ctx = radiance.WithAccount(ctx, a)
+		set, usual := assistant.Default(ctx)
+		if radiance.CloudModel(usual) && !assistant.CloudOut(ctx) && a.Access.Features["cloudModels"] &&
+			s.Cloud != nil && s.Cloud.Converse != nil {
+			blocked := false
+			if !a.Access.Features["uncensoredModels"] {
+				if restricted, err := s.Store.RestrictedModel(ctx, usual); err != nil || restricted {
+					blocked = true
+				}
+			}
+			if !blocked {
+				return set, false, nil
+			}
+		}
+		listed := make([]radiance.Model, len(models))
+		for i, m := range models {
+			listed[i].ID, listed[i].State, listed[i].Capabilities.Chat = m.ID, m.state, true
+		}
+		if model, ok := assistant.Local(ctx, listed, "", true); ok {
+			return assistant.Named(ctx, model), false, nil
+		}
+		if len(models) > 0 {
+			return models[0].ID, false, nil
+		}
+	}
+	fits := ranked(models, []string{"fast", "turbo", "standard", "quality"}, func(ModelEntry) bool { return true })
+	proven, err := s.Store.Proven(ctx, kind)
+	if err != nil {
+		return "", false, err
+	}
+	if model, ok := firstFit(fits, proven); ok {
+		return model, switchedCloud, nil
+	}
+	return "", false, Unavailable{Message: fmt.Sprintf("No %s model fits; name one from models", kind)}
+}
+
+// firstFit is the first of models, in order, that a job recently finished on (proven), a loaded one
+// first, else the first loaded one, else the first.
+func firstFit(models []ModelEntry, proven map[string]bool) (string, bool) {
+	for _, ok := range []func(m ModelEntry) bool{
+		func(m ModelEntry) bool { return proven[m.ID] && m.state == "resident" },
+		func(m ModelEntry) bool { return proven[m.ID] },
+		func(m ModelEntry) bool { return m.state == "resident" },
+		func(ModelEntry) bool { return true },
+	} {
+		if i := slices.IndexFunc(models, ok); i >= 0 {
+			return models[i].ID, true
+		}
+	}
+	return "", false
+}
+
+// MaskModel is the image model a masked edit of an item runs on: the account's edit model where it
+// takes a mask, else the item's own, else the one Studio would pick among those that do.
+func (s Service) MaskModel(ctx context.Context, a store.Account, item store.Media) (string, error) {
+	entries, err := s.catalogue(ctx, a, "image")
+	if err != nil {
+		return "", err
+	}
+	withheld, err := s.Store.Withheld(ctx, "models")
+	if err != nil {
+		return "", err
+	}
+	entries = slices.DeleteFunc(entries, func(m ModelEntry) bool { return !m.Capabilities.Inpaint || withheld[m.ID] })
+	edit, err := s.ResolveModel(ctx, a, RoleEdit, "")
+	if err != nil {
+		return "", err
+	}
+	for _, own := range []string{edit.Model, item.Model} {
+		if own != "" && slices.ContainsFunc(entries, func(m ModelEntry) bool { return m.ID == own }) {
+			return own, nil
+		}
+	}
+	proven, err := s.Store.Proven(ctx, "image")
+	if err != nil {
+		return "", err
+	}
+	if model, ok := firstFit(entries, proven); ok {
+		return model, nil
+	}
+	return "", Unavailable{Message: "No model here edits only part of an image"}
+}

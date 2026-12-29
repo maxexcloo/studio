@@ -1,4 +1,4 @@
-package tools
+package generation
 
 import (
 	"cmp"
@@ -29,8 +29,7 @@ const clipWriters = 4
 // Shots are the jobs that make each shot in the aspect, unqueued: all stills or all clips, on the
 // model, or without one on the account's default, an edit model where a still's characters have
 // pictures to follow. A clip's prompt is put in the format its model takes (plugin.Writer.Clip). For Chat and MCP they keep to Taste's Always and Never rules, as generate does.
-func Shots(ctx context.Context, deps plugin.Services, a store.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
-	s := services{deps}
+func (s Service) Shots(ctx context.Context, a store.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
 	kind := "image"
 	if len(shots) > 0 && shots[0].Still != 0 {
 		kind = "video"
@@ -78,7 +77,7 @@ func Shots(ctx context.Context, deps plugin.Services, a store.Account, model, as
 			on.card = s.cardOf(entries, on.model)
 			picked[use] = on
 		}
-		size, err := sizeFor(generateArgs{Kind: kind, Aspect: aspect}, on.card)
+		size, err := sizeFor(Request{Kind: kind, Aspect: aspect}, on.card)
 		if err != nil {
 			return nil, err
 		}
@@ -101,7 +100,7 @@ func Shots(ctx context.Context, deps plugin.Services, a store.Account, model, as
 		}
 		settings.References = withPictures(kind, settings.References, pictures, on.card)
 		if assistant {
-			if err := s.wantedSettings(ctx, a, on.model, settings, on.card); err != nil {
+			if err := s.WantedSettings(ctx, a, on.model, settings, on.card); err != nil {
 				return nil, err
 			}
 		}
@@ -152,8 +151,7 @@ func Shots(ctx context.Context, deps plugin.Services, a store.Account, model, as
 
 // ClipLength is the lengths made by the model Shots makes clips on: the one named, or without one the
 // account's default. It is nil while that isn't known, as when Radiance doesn't answer.
-func ClipLength(ctx context.Context, deps plugin.Services, a store.Account, model string) *queue.VideoLength {
-	s := services{deps}
+func (s Service) ClipLength(ctx context.Context, a store.Account, model string) *queue.VideoLength {
 	entries, err := s.catalogue(ctx, a, "video")
 	if err != nil {
 		return nil
@@ -167,7 +165,7 @@ func ClipLength(ctx context.Context, deps plugin.Services, a store.Account, mode
 
 // shotModel is the model named, or its class (fast or quality), once Radiance serves it, else the account's for the kind (image,
 // edit or video), and whether that switched from a default no longer served.
-func (s services) shotModel(ctx context.Context, a store.Account, entries []modelEntry, kind, named string) (string, bool, error) {
+func (s Service) shotModel(ctx context.Context, a store.Account, entries []ModelEntry, kind, named string) (string, bool, error) {
 	if named != "" && !store.IsSpeed(named) {
 		output := kind
 		if kind == "edit" {
@@ -187,22 +185,10 @@ func (s services) shotModel(ctx context.Context, a store.Account, entries []mode
 	case err == nil && kind == "video":
 		// A default that only makes video from words gives way to one that starts from the still.
 		if card := s.cardOf(entries, model); card.Kind != "" && !card.StartFrame {
-			if i := slices.IndexFunc(entries, func(e modelEntry) bool { return e.Capabilities.StartFrame }); i >= 0 {
+			if i := slices.IndexFunc(entries, func(e ModelEntry) bool { return e.Capabilities.StartFrame }); i >= 0 {
 				return entries[i].ID, true, nil
 			}
 		}
 	}
 	return model, switched, err
-}
-
-// cardOf is what a model of the entries, or of the cloud's, can do.
-func (s services) cardOf(entries []modelEntry, model string) queue.Capabilities {
-	if i := slices.IndexFunc(entries, func(e modelEntry) bool { return e.ID == model }); i >= 0 {
-		return entries[i].Capabilities
-	}
-	if s.Cloud != nil && s.Cloud.Generation != nil {
-		card, _ := s.Cloud.Generation(model)
-		return card
-	}
-	return queue.Capabilities{}
 }

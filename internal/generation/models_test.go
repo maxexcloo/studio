@@ -1,4 +1,4 @@
-package tools
+package generation
 
 import (
 	"context"
@@ -54,7 +54,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 	}
 	const cloud = "grok-imagine-image"
 	var never []taste.Ref
-	s := services{plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, ""), Enabled: func(string) bool { return true },
+	s := Service{plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, ""), Enabled: func(string) bool { return true },
 		Cloud: &plugin.Cloud{
 			GenerationModels: func(context.Context) ([]string, error) { return []string{cloud}, nil },
 			Generation:       func(string) (queue.Capabilities, bool) { return queue.Capabilities{Kind: "image"}, true },
@@ -67,21 +67,21 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 				return taste.Facts{Families: map[string]string{radiancefake.ImageModel: "sdxl"}}, nil
 			},
 		}}}
-	list := func(arguments string) (map[string]modelEntry, string) {
+	list := func(kind string, guides bool) (map[string]ModelEntry, string) {
 		t.Helper()
-		out, err := s.models(ctx, a, json.RawMessage(arguments))
+		out, err := s.ListModels(ctx, a, kind, guides)
 		if err != nil {
 			t.Fatal(err)
 		}
 		raw, _ := json.Marshal(out)
-		listed := map[string]modelEntry{}
-		for _, m := range out.([]modelEntry) {
+		listed := map[string]ModelEntry{}
+		for _, m := range out {
 			listed[m.ID] = m
 		}
 		return listed, string(raw)
 	}
 
-	models, raw := list(`{"kind":"image"}`)
+	models, raw := list("image", false)
 	if strings.Contains(raw, guide) || strings.Contains(raw, `"guides"`) {
 		t.Errorf("models gave guides unasked: %s", raw)
 	}
@@ -95,7 +95,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 		t.Errorf("an unused model doesn't say so: %s", raw)
 	}
 	// A guide two models follow is written out once.
-	if _, raw := list(`{"kind":"image","guides":true}`); strings.Count(raw, guide) != 1 || !strings.Contains(raw, "Same as ") {
+	if _, raw := list("image", true); strings.Count(raw, guide) != 1 || !strings.Contains(raw, "Same as ") {
 		t.Errorf("models asked for guides gave %s", raw)
 	}
 
@@ -109,7 +109,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 		"no LoRAs": {taste.Ref{Kind: "traits", ID: "no-loras"}, nil},
 	} {
 		never = []taste.Ref{c.never}
-		left, _ := list(`{"kind":"image"}`)
+		left, _ := list("image", false)
 		for id := range models {
 			if _, listed := left[id]; listed == slices.Contains(c.gone, id) {
 				t.Errorf("never %s: %s listed %v", name, id, listed)
@@ -117,13 +117,13 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 		}
 		// What models leaves out is what generate refuses.
 		for _, id := range c.gone {
-			if s.wantedSettings(ctx, a, id, store.Settings{}, queue.Capabilities{}) == nil {
+			if s.WantedSettings(ctx, a, id, store.Settings{}, queue.Capabilities{}) == nil {
 				t.Errorf("never %s: generate takes %s", name, id)
 			}
 		}
 	}
 	never = []taste.Ref{{Kind: "traits", ID: "local"}}
-	if chat, _ := list(`{"kind":"chat"}`); len(chat) == 0 {
+	if chat, _ := list("chat", false); len(chat) == 0 {
 		t.Error("a rule on generated results left out the chat models")
 	}
 }

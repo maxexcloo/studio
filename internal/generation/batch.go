@@ -1,4 +1,4 @@
-package tools
+package generation
 
 import (
 	"context"
