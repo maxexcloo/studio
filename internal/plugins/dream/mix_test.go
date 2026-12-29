@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"maps"
@@ -8,6 +9,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 )
@@ -24,15 +26,16 @@ func draws(n int, pick func(*rand.Rand) string) map[string]int {
 
 func TestMixWeighsLikeRateSpreadAndTheLastClip(t *testing.T) {
 	t.Parallel()
-	m := mix{judged: map[string]tally{"model:a": {9, 10}, "model:b": {0, 5}}, used: map[string]int{"model:a": 18, "lora:ink": 4}, images: 20}
-	if got := m.weight("model:a"); math.Abs(got-10.0/12*10.0/12*spreadFloor) > 1e-9 {
+	m := mix{judged: map[string]tally{"model:a": {9, 10}, "model:b": {0, 5}}, used: map[string]int{"model:a": 18, "lora:ink": 4}, made: 20,
+		runs: map[string]int{"a": 99, "b": 99}}
+	if got := m.weight("a"); math.Abs(got-10.0/12*10.0/12*spreadFloor) > 1e-9 {
 		t.Errorf("a model making most of the latest images keeps the floor of its weight: %v", got)
 	}
-	if got := m.weight("lora:ink"); math.Abs(got-.25*.8) > 1e-9 {
-		t.Errorf("an untried LoRA starts at one half (squared), less its share of the latest images: %v", got)
+	if got := m.spread("lora:ink"); got != .2 {
+		t.Errorf("a LoRA should rest harder the more of the latest results loaded it: %v", got)
 	}
 	m.used = nil
-	m.images = 0
+	m.made = 0
 	plain := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, nil, rng) })
 	if plain["a"] < 10*plain["b"] || plain["b"] == 0 {
 		t.Errorf("a model that keeps well should be drawn far more, leaving the other some turns: %v", plain)
@@ -72,8 +75,11 @@ func TestTasteSteersTheMix(t *testing.T) {
 	if got := m.untried([]string{"grit"}, seeded()); got != "" {
 		t.Errorf("exploring should not try a LoRA marked never: %q", got)
 	}
-	if got := m.favourite([]string{"plain", "ink"}, func(string) float64 { return 1 }); got != "ink" {
-		t.Errorf("a liked LoRA should be the favourite: %q", got)
+	loras := draws(1000, func(rng *rand.Rand) string {
+		return m.drawLoRA([]string{"plain", "ink", "grit"}, func(string) float64 { return 1 }, rng)
+	})
+	if loras["grit"] != 0 || loras["ink"] <= loras["plain"] || loras["plain"] == 0 {
+		t.Errorf("a liked LoRA should lead without winning every time, and one marked never stay out: %v", loras)
 	}
 	params := map[string]any{"loras": []any{map[string]any{"name": "grit", "weight": 1.0}, "ink:0.6"}}
 	withoutUnwanted(params, lean)
@@ -82,27 +88,133 @@ func TestTasteSteersTheMix(t *testing.T) {
 	}
 }
 
-func TestExploringSkipsPoorModelsAndFavoursTheLeastRun(t *testing.T) {
+func TestExploringFavoursNewLittleRunAndLessLikedModels(t *testing.T) {
 	t.Parallel()
-	m := mix{judged: map[string]tally{"model:poor": {5, 20}, "model:early": {0, 3}, "lora:tried": {1, 1}}, runs: map[string]int{"often": 40, "early": 3}}
-	picks := draws(1000, func(rng *rand.Rand) string {
-		return m.explore([]string{"chosen", "often", "poor", "early", "new"}, "chosen", rng)
+	m := mix{kind: "image", judged: map[string]tally{"model:often": {18, 20}, "model:meh": {8, 20}, "lora:tried": {1, 1}},
+		runs: map[string]int{"often": 99, "meh": 99, "old": 0, "new": 0}, added: map[string]int64{"new": time.Now().UnixMilli(), "old": 1}}
+	picks := draws(2000, func(rng *rand.Rand) string {
+		return m.explore([]string{"chosen", "often", "meh", "old", "new"}, "chosen", "balanced", rng)
 	})
-	if picks["chosen"]+picks["poor"] > 0 {
-		t.Errorf("exploring should leave out the chosen model and one keeping under 30%%: %v", picks)
-	}
-	if picks["early"] == 0 {
-		t.Errorf("a model with too few judged results to call poor should still be explored: %v", picks)
-	}
-	if picks["new"] < picks["often"]*3/2 {
-		t.Errorf("the least-run model should count double: %v", picks)
-	}
-	if got := m.explore([]string{"chosen", "poor"}, "chosen", seeded()); got != "" {
-		t.Errorf("with nothing else to explore there is no model: %q", got)
+	if picks["chosen"] != 0 || picks["new"] < 2*picks["old"] || picks["old"] < 2*picks["meh"] || picks["meh"] < picks["often"]*3/2 || picks["often"] == 0 {
+		t.Errorf("exploring should try the new, then the little run, then the less liked: %v", picks)
 	}
 	if got := m.untried([]string{"tried", "fresh"}, seeded()); got != "fresh" {
 		t.Errorf("only an untried LoRA is explored: %q", got)
 	}
+}
+
+// A model liked poorly is experimented with for a share that follows Exploration, rests while the latest
+// results hold one of its own, and never comes up against Taste.
+func TestPoorModelsGetBoundedExperiments(t *testing.T) {
+	t.Parallel()
+	m := mix{kind: "video", judged: map[string]tally{"model:poor": {1, 20}, "model:banned": {1, 20}}, runs: map[string]int{"fine": 99, "poor": 99},
+		lean: leaning{steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "models", ID: "banned", Never: true}}}}}}
+	models := []string{"chosen", "fine", "poor", "banned"}
+	for exploration, share := range experimentShare {
+		picks := draws(4000, func(rng *rand.Rand) string { return m.explore(models, "chosen", exploration, rng) })
+		if got := float64(picks["poor"]) / 4000; math.Abs(got-share) > .04 || picks["banned"] != 0 {
+			t.Errorf("%s: a poor model took %.2f of draws, want %.2f: %v", exploration, got, share, picks)
+		}
+	}
+	m.used, m.made = map[string]int{"model:poor": 1}, 10
+	if picks := draws(500, func(rng *rand.Rand) string { return m.explore(models, "chosen", "exploratory", rng) }); picks["poor"] != 0 {
+		t.Errorf("a poor model just tried should rest: %v", picks)
+	}
+	if got := m.explore([]string{"chosen", "poor", "banned"}, "chosen", "exploratory", seeded()); got != "" {
+		t.Errorf("with nothing else to explore there is no model: %q", got)
+	}
+}
+
+// Dream tests a new or little run model first, whatever its favourites, until it makes half of the latest
+// results or has been tried out.
+func TestTheMixTestsNewAndLittleRunModelsFirst(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"image", "video"} {
+		m := mix{kind: kind, judged: map[string]tally{"model:favourite": {19, 20}}, runs: map[string]int{"favourite": 99, "old": testRuns[kind] - 1}, added: map[string]int64{"new": time.Now().UnixMilli()}}
+		models := []string{"favourite", "old", "new"}
+		draw := func() map[string]int {
+			return draws(2000, func(rng *rand.Rand) string { return m.model(models, nil, rng) })
+		}
+		if picks := draw(); picks["new"] < picks["favourite"] || picks["favourite"] == 0 {
+			t.Errorf("%s: the new model should go first: %v", kind, picks)
+		}
+		m.used, m.made = map[string]int{"model:new": 6}, 10
+		if picks := draw(); picks["new"] > picks["favourite"] {
+			t.Errorf("%s: a new model making most of the latest results should give way: %v", kind, picks)
+		}
+		m.used, m.made, m.runs["new"], m.runs["old"] = nil, 0, 2*testRuns[kind], testRuns[kind]
+		if picks := draw(); picks["favourite"] < picks["new"]+picks["old"] {
+			t.Errorf("%s: a model tried out should compete on its likes: %v", kind, picks)
+		}
+		m.lean = leaning{steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "models", ID: "new", Never: true}}}}}
+		m.runs["new"] = 0
+		if picks := draw(); picks["new"] != 0 {
+			t.Errorf("%s: a new model marked never should stay out: %v", kind, picks)
+		}
+	}
+}
+
+// Drawn LoRAs go round: a favourite leads but rests once a card in the deck or the latest results load it.
+func TestLoRAsRotate(t *testing.T) {
+	t.Parallel()
+	catalogue := []string{"top", "fine", "fresh"}
+	k := learnt{scores: map[string]float64{"lora:top": 3}}
+	m := mix{judged: map[string]tally{"lora:top": {18, 20}, "lora:fine": {6, 10}}}
+	draw := func() map[string]int {
+		return draws(1000, func(rng *rand.Rand) string {
+			params := map[string]any{}
+			prefer(params, "m", catalogue, k, 0, m, rng)
+			return names(stackOf(params["loras"]))[0]
+		})
+	}
+	fresh := draw()
+	if fresh["top"] <= fresh["fine"] || fresh["top"] > 700 || fresh["fine"] == 0 || fresh["fresh"] == 0 {
+		t.Errorf("the favourite should lead without winning every time: %v", fresh)
+	}
+	m.inDeck = map[string]bool{"top": true}
+	waiting := draw()
+	if waiting["top"] > fresh["top"]/2 {
+		t.Errorf("a LoRA waiting in the deck should rest: %v, before %v", waiting, fresh)
+	}
+	m.inDeck, m.used, m.made = nil, map[string]int{"lora:top": 5}, 10
+	if used := draw(); used["top"] > fresh["top"]/2 {
+		t.Errorf("a LoRA the latest results load should rest: %v, before %v", used, fresh)
+	}
+	if !m.overused("top") || m.overused("fine") {
+		t.Error("only a LoRA the latest results load often is overused")
+	}
+	b := builder{mix: m, learnt: k, rng: seeded()}
+	b.mix.used = nil
+	firsts := map[string]int{}
+	for range 200 {
+		offered := names(b.offer("m", append([]string{"other", "last"}, catalogue...), nil))
+		if len(offered) != offeredLoRAs || !slices.ContainsFunc(offered, func(name string) bool { return m.judged["lora:"+name].total == 0 }) {
+			t.Fatalf("an offer should hold %d LoRAs, an untried one among them: %v", offeredLoRAs, offered)
+		}
+		firsts[offered[0]]++
+	}
+	if len(firsts) != 5 {
+		t.Errorf("no LoRA should be pinned first: %v", firsts)
+	}
+}
+
+// Clips spread models and LoRAs as images do, and a waiting comparison's sides hold LoRAs of the deck.
+func TestReadMixSpreadsClipsAndReadsComparisonSides(t *testing.T) {
+	t.Parallel()
+	g := newShelf(t)
+	job := g.add("jobs", map[string]any{"kind": "video", "model": "v", "request": `{"loras":[{"name":"sway","weight":1}]}`, "status": "done", "created_at": time.Now().Add(-48 * time.Hour).UnixMilli(), "updated_at": 0})
+	g.exec("INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", g.card("video", "animate", "decided", nil), job)
+	g.card("video", "comparison", "pending", map[string]any{"inputs": `{"sides":[{"label":"a","params":{"loras":[{"name":"drift","weight":1}]}},{"label":"b"}]}`})
+	g.read(func(ctx context.Context, tx *sql.Tx) error {
+		m, err := readMix(ctx, tx, g.a.ID, "video")
+		if m.made != 1 || m.used["model:v"] != 1 || m.used["lora:sway"] != 1 || m.last != "v" {
+			t.Errorf("clips should count towards the spread: %+v", m)
+		}
+		if !m.inDeck["drift"] || len(m.inDeck) != 1 {
+			t.Errorf("a waiting comparison's LoRAs are in the deck: %v", m.inDeck)
+		}
+		return err
+	})
 }
 
 func TestComparisonsDrawTheOtherModel(t *testing.T) {
@@ -176,7 +288,7 @@ func TestReadMixCountsOrdinaryVerdictsAndTheLastClip(t *testing.T) {
 	if got := m.judged["model:a"]; got != (tally{1, 3}) {
 		t.Errorf("only ordinary likes and passes should count, one too similar among them, and an accept for neither: %+v", got)
 	}
-	if m.images != 5 || m.used["lora:ink"] != 5 || m.runs["a"] != 5 || m.explored != 1 {
+	if m.made != 5 || m.used["lora:ink"] != 5 || m.runs["a"] != 5 || m.explored != 1 {
 		t.Errorf("every Dream image of the day counts towards the spread: %+v", m)
 	}
 }
@@ -255,12 +367,12 @@ func TestMixWeighsLikesByGPUTime(t *testing.T) {
 	if want := map[string]float64{"quick": 1.5, "middle": 1, "slow": paceFloor}; !maps.Equal(m.pace, want) {
 		t.Errorf("only models Dream has run enough on the GPU should have a pace: %v, want %v", m.pace, want)
 	}
-	if quick, fresh := m.weight("model:quick"), m.weight("model:new"); math.Abs(quick-1.5*fresh) > 1e-9 {
+	if quick, fresh := m.weight("quick"), m.weight("new"); math.Abs(quick-1.5*fresh) > 1e-9 {
 		t.Errorf("a model half as long again on each like should weigh less: %v and %v", quick, fresh)
 	}
 	// However slow, a model liked far more still leads.
 	m.judged = map[string]tally{"model:slow": {18, 20}, "model:quick": {7, 20}}
-	if slow, quick := m.weight("model:slow"), m.weight("model:quick"); slow <= quick {
+	if slow, quick := m.weight("slow"), m.weight("quick"); slow <= quick {
 		t.Errorf("likes should count before time: %v and %v", slow, quick)
 	}
 	if got := paces(map[string]float64{"only": 9}); got != nil {

@@ -20,8 +20,8 @@ const (
 	recordVersion = `"version":{"type":"integer","minimum":0,"description":"The version you read; 0 creates a record."}`
 	recordFields  = recordID + `,
 "name":{"type":"string","description":"Its display name."},
-"description":{"type":"string","description":"What it is for."},
-"data":{"type":"object","description":"Its settings, as library returns them. A model's speed (fast or quality) classes it over its card, and enabled false turns it off."},
+"description":{"type":"string","description":"What it is for. Dream designs ideas around what a model's or LoRA's says it does best."},
+"data":{"type":"object","description":"Its settings, as library returns them. A model's speed (fast or quality) classes it over its card, and enabled false turns it off. A LoRA's role is character, concept, edit, enhancer, motion, pose, speed or style; its triggers and guidance say how to prompt it."},
 ` + recordVersion
 	queryField = `"query":{"type":"string","description":"Words to search for."}`
 	userKinds  = `"models","styles","guides","loras"`

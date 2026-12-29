@@ -543,7 +543,7 @@ func TestPendingLoveCardsLeaveRoomForTheMix(t *testing.T) {
 	for range 25 {
 		add("image", "love", "pending")
 	}
-	revisit, explore := add("image", "revisit", "pending"), add("video", "explore", "pending")
+	revisit, plain := add("image", "revisit", "pending"), add("video", "taste", "pending")
 	animate := add("video", "animate", "pending")
 	s := service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }}
 	read := func() snapshot {
@@ -561,8 +561,8 @@ func TestPendingLoveCardsLeaveRoomForTheMix(t *testing.T) {
 			others = append(others, c.ID)
 		}
 	}
-	if !slices.Equal(others, []int64{revisit, animate, explore}) || v.loved["image"] {
-		t.Fatalf("read %v beside the love cards, want %v; loved %v", others, []int64{revisit, animate, explore}, v.loved)
+	if !slices.Equal(others, []int64{revisit, animate, plain}) || v.loved["image"] {
+		t.Fatalf("read %v beside the love cards, want %v; loved %v", others, []int64{revisit, animate, plain}, v.loved)
 	}
 	add("image", "love", "ready")
 	for range loveEvery - 1 {

@@ -1,9 +1,10 @@
 import { ArrowUpRight, Flag, Pencil } from "lucide";
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamCard, DreamProject, StoreCharacter, StoreMedia } from "../../api/types.gen";
 import { follow } from "../../lib/link";
+import { useLoraTitles } from "../../queries/library";
 import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { DetailSection as Section } from "../../ui/detail-section";
@@ -15,7 +16,7 @@ import { Sheet } from "../../ui/sheet";
 import { openCharacter } from "../characters/open";
 import { useOpenViewer } from "../viewer/link";
 import { Shown } from "../viewer/review-details";
-import { modelOf, sourceLabel } from "./card";
+import { hasSides, modelOf, sideDetail, sideLabels, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
 import { mediaOf } from "./queries";
 
@@ -32,6 +33,17 @@ export function Details(props: {
 }) {
   const openViewer = useOpenViewer();
   const modelName = useModelName();
+  const loraTitle = useLoraTitles();
+  /** Each result of a card told apart by labels, with what else it was made with. */
+  const sides = () => {
+    if (!hasSides(props.card)) return [];
+    const labels = sideLabels(props.card, modelName, loraTitle);
+    return mediaOf(props.card).map((m, i) => ({
+      id: m.id,
+      label: labels[i]!,
+      detail: sideDetail(props.card, m, labels[i]!, modelName, loraTitle),
+    }));
+  };
   const me = useMe();
   const asks = useCardAsks();
   const inputs = () => props.card.inputs as { likes?: string[]; styles?: string } | null;
@@ -162,6 +174,25 @@ export function Details(props: {
             )}
           </Show>
         </Section>
+        <Show when={sides().length}>
+          <Section title="What Differs">
+            <ul class="space-y-2 text-sm">
+              <For each={sides()} keyed={(side) => side.id}>
+                {(side) => (
+                  <li aria-current={side().id === props.media?.id ? "true" : undefined}>
+                    <p class="wrap-break-word">
+                      {side().label}
+                      <Show when={side().id === props.media?.id}>
+                        <span class="text-muted"> · Showing</span>
+                      </Show>
+                    </p>
+                    <p class="text-xs wrap-break-word text-muted">{side().detail}</p>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Section>
+        </Show>
         <Show
           when={props.media}
           fallback={

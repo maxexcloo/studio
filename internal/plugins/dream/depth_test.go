@@ -357,7 +357,7 @@ func TestPreferencesFromComparisons(t *testing.T) {
 	}
 	scores["lora:ink"] = .5
 	params = map[string]any{}
-	prefer(params, "a", []string{"glow", "ink"}, learnt{scores: scores}, 0, mix{used: map[string]int{"lora:glow": 20}, images: 20}, seeded())
+	prefer(params, "a", []string{"glow", "ink"}, learnt{scores: scores}, 0, mix{used: map[string]int{"lora:glow": 20}, made: 20}, seeded())
 	if got := names(stackOf(params["loras"])); len(got) != 1 || got[0] != "ink" {
 		t.Fatalf("a favoured LoRA making most of the latest images should give way: %v", got)
 	}

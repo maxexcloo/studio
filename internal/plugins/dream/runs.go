@@ -10,26 +10,28 @@ import (
 )
 
 // Dream makes its Radiance cards of a kind in runs on one model, long enough that loading it takes
-// at most a third as long as making them, between shortestRun and longestRun cards. Until Radiance
+// at most a third as long as making them, between shortestRun and longestRun cards; a clip takes so
+// long that one may be a run of its own. Until Radiance
 // has loaded the model, or Studio has timed enough of its jobs, a load is taken as usualLoad, an
 // image as usualImage and a clip as usualVideo.
 const (
-	shortestRun = 2
-	longestRun  = 16
-	usualLoad   = 25 * time.Second
-	usualImage  = 10 * time.Second
-	usualVideo  = 20 * time.Minute
+	shortestRun     = 2
+	shortestClipRun = 1
+	longestRun      = 16
+	usualLoad       = 25 * time.Second
+	usualImage      = 10 * time.Second
+	usualVideo      = 20 * time.Minute
 )
 
 // runLength is how many cards of a kind make a run on a model that takes load to load and each to
 // make one, zero for unknown.
 func runLength(kind string, load, each time.Duration) int {
-	usual := usualImage
+	usual, shortest := usualImage, shortestRun
 	if kind == "video" {
-		usual = usualVideo
+		usual, shortest = usualVideo, shortestClipRun
 	}
 	n := math.Ceil(3 * float64(cmp.Or(load, usualLoad)) / float64(cmp.Or(each, usual)))
-	return int(min(max(n, shortestRun), longestRun))
+	return int(min(max(n, float64(shortest)), longestRun))
 }
 
 // runLength is how many cards of a kind make a run on model, as measured.
@@ -82,8 +84,8 @@ func (s *service) endPhase(account int64) {
 	}
 }
 
-// run is Dream's latest Radiance cards of one kind in a row: their kind, the newest one's model,
-// how many, and how many make a whole run on that model.
+// run is Dream's latest Radiance cards of one kind on one model in a row: their kind and model, how
+// many, and how many make a whole run on that model.
 type run struct {
 	kind, model   string
 	length, whole int
@@ -122,7 +124,7 @@ func (s *service) readRun(ctx context.Context, tx *sql.Tx, account int64) (run, 
 		if err := rows.Scan(&kind, &model, &job); err != nil {
 			return r, err
 		}
-		if r.length > 0 && kind != r.kind {
+		if r.length > 0 && (kind != r.kind || model != r.model) {
 			break
 		}
 		if r.length == 0 {

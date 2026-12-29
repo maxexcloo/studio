@@ -86,7 +86,7 @@ func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
 		items = append(items, soft, checked{model: "sharp", marks: marks{9, 9, 9, 9, 9, 9, 9}}, checked{model: "fair", marks: marks{8, 8, 8, 8, 8, 8, 8}})
 	}
 	m := mix{judged: map[string]tally{}, quality: qualityWeights(items)}
-	if poor, fine := m.weight("model:soft"), m.weight("model:sharp"); poor != fine*qualityFloor {
+	if poor, fine := m.weight("soft"), m.weight("sharp"); poor != fine*qualityFloor {
 		t.Fatalf("a poorly marked model should keep %v of its weight: %v against %v", qualityFloor, poor, fine)
 	}
 	if m.quality["fair"] != 1 {

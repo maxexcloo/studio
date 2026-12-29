@@ -5,6 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strconv"
+	"strings"
 )
 
 // ownLoads is how many of the latest LoRA loads in the account's own work Dream reads.
@@ -63,6 +65,32 @@ func ownLoRAs(ctx context.Context, tx *sql.Tx, account int64) (map[string]loraUs
 // own work, else its Library record's, else full strength, held to the record's range.
 func (k learnt) recorded(name string) lora {
 	return lora{Name: name, Weight: within(k.loras, name, cmp.Or(k.own[name].strength, k.loras.Of(name).Strength, 1))}
+}
+
+// favoured is a LoRA at the strength the account's comparisons favour, else as recorded.
+func (k learnt) favoured(name string) lora {
+	l := k.recorded(name)
+	if strength, _ := k.best("strength:" + name + "@"); strength != "" {
+		l.Weight, _ = strconv.ParseFloat(strength, 64)
+		l.Weight = within(k.loras, name, l.Weight)
+	}
+	return l
+}
+
+// best is what the account's comparisons prefer most of what starts with prefix, and by how much.
+func (k learnt) best(prefix string) (name string, top float64) {
+	for attr, score := range k.scores {
+		if rest, ok := strings.CutPrefix(attr, prefix); ok && score > top {
+			name, top = rest, score
+		}
+	}
+	return name, top
+}
+
+// suits weighs a LoRA on a model by what the account's comparisons taught of it and where its own work
+// loads it (paired).
+func (k learnt) suits(name, model string) float64 {
+	return min(max(scoreFloor, 1+k.scores["lora:"+name]), scoreCeiling) * k.paired(name, model)
 }
 
 // paired weighs a LoRA on a model by the share of the account's own loads of it made on that

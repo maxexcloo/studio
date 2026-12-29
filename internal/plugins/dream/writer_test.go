@@ -673,7 +673,7 @@ func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 		if got, _ := json.Marshal(in.Params["loras"]); string(got) != want {
 			t.Errorf("%s: loras %s, want %s", reply, got, want)
 		}
-		if !strings.Contains((*sent)[0], "ink (Ink: line drawing;") || !strings.Contains((*sent)[0], "most ideas need none") {
+		if !strings.Contains((*sent)[0], "ink (Ink: line drawing;") || !strings.Contains((*sent)[0], "none where none fits") {
 			t.Errorf("the writer should be offered the LoRAs with what they do: %s", (*sent)[0])
 		}
 	}
@@ -776,7 +776,7 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 
 	clipCard := card{ID: clipCardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipMediaID, Prompt: "the lantern sways", Inputs: readInputs(clipCardID)}
 	cards := map[string]queue.Capabilities{"h3": {Kind: "video"}}
-	if err := s.writeLoveClip(ctx, a, &clipCard, []string{"h3"}, cards, 5, "never", taste.Steering{}); err != nil {
+	if err := s.writeLoveClip(ctx, a, &clipCard, []string{"h3"}, cards, 5, "never", leaning{}); err != nil {
 		t.Fatal(err)
 	}
 	callsAfterClip := len(*sent)
@@ -784,7 +784,7 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 		t.Fatalf("writeLoveClip sent %d calls, want 1", callsAfterClip-callsAfterFirst)
 	}
 	clipReloaded := card{ID: clipCardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipMediaID, Prompt: "the lantern sways", Inputs: readInputs(clipCardID)}
-	if err := s.writeLoveClip(ctx, a, &clipReloaded, []string{"h3"}, cards, 5, "never", taste.Steering{}); err != nil {
+	if err := s.writeLoveClip(ctx, a, &clipReloaded, []string{"h3"}, cards, 5, "never", leaning{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(*sent) != callsAfterClip {
@@ -981,7 +981,7 @@ func TestWriteClipResetsLongSecondsOnFallbackAndIsolatesLoveTake2(t *testing.T) 
 	sawLong := false
 	for range 40 {
 		loveCard := card{ID: cardID, Kind: "video", Members: 2, Source: "love", SourceID: &clipID, Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
-		if err := s.writeLoveClip(ctx, a, &loveCard, []string{"h3"}, singleWindowLong, 8, "often", taste.Steering{}); err != nil {
+		if err := s.writeLoveClip(ctx, a, &loveCard, []string{"h3"}, singleWindowLong, 8, "often", leaning{}); err != nil {
 			t.Fatal(err)
 		}
 		var loveIn inputs

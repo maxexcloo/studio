@@ -30,6 +30,9 @@ const (
 	reworded   = "Describe the same picture in new words: keep every subject, action, setting, light and framing, and change only the wording and structure, as the model's prompting guide prefers."
 )
 
+// poorCompared is how often a model the account likes poorly is compared, against another.
+const poorCompared = .35
+
 // tripleEvery: one comparison in this many compares three sides, where the base and allowance allow.
 const tripleEvery = 4
 
@@ -377,6 +380,25 @@ type axis struct {
 	weight                  float64
 }
 
+// why is why a comparison varies the axis on what it starts from ("a clip you liked"), in one line.
+func (x axis) why(on string, k library.LoRAs) string {
+	_, id, _ := strings.Cut(x.subject, ":")
+	switch x.name {
+	case "model":
+		return "Comparing models on " + on
+	case "lora":
+		if slices.ContainsFunc(x.sides, func(s side) bool { return strings.HasPrefix(s.Label, "Without ") }) {
+			return "Seeing what " + k.Name(id) + " adds to " + on
+		}
+		return "Comparing LoRAs on " + on
+	case "strength":
+		return "Finding the best strength of " + k.Name(id) + " on " + on
+	case "cfg":
+		return "Comparing guidance on " + on
+	}
+	return "Comparing two wordings of " + on
+}
+
 // learnt is what past comparisons and the Library tell the planner, with the family of each
 // model that takes LoRAs.
 type learnt struct {
@@ -395,7 +417,8 @@ type learnt struct {
 	// and guidance is each model's default guidance, as its card states.
 	distilled map[string]bool
 	guidance  map[string]float64
-	// poor reports whether the account keeps a model's results too seldom to compare it; nil for none.
+	// poor reports whether the account likes a model's results too seldom to compare it as often as
+	// others (poorCompared); nil for none.
 	poor func(model string) bool
 	// reword is true where a chat model can reword a prompt for a wording comparison.
 	reword bool
@@ -407,7 +430,7 @@ type learnt struct {
 // one way only. A settled subject is left out, and the rest weigh by how often their comparisons showed a
 // preference.
 func comparisonAxes(b base, models []string, catalogue map[string][]string, p *project, k learnt, rng *rand.Rand) []axis {
-	params := carried(b.params)
+	params, title := carried(b.params), k.loras.Name
 	same := func(label string, model string, change map[string]any) side {
 		out := map[string]any{}
 		maps.Copy(out, params)
@@ -437,7 +460,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	var out []axis
 	// Another model takes the same LoRAs, so it is compared only where it offers them all.
 	others := slices.DeleteFunc(slices.Clone(models), func(m string) bool {
-		if m == b.model || !open(modelSubject(b.model, m)) || k.poor != nil && k.poor(m) {
+		if m == b.model || !open(modelSubject(b.model, m)) {
 			return true
 		}
 		for _, l := range stack {
@@ -459,7 +482,11 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		if k.distilled[m] != k.distilled[b.model] {
 			far++
 		}
-		return k.subjects[modelSubject(b.model, m)].priority() * float64(1+k.spread["model"]*far)
+		weight := k.subjects[modelSubject(b.model, m)].priority() * float64(1+k.spread["model"]*far)
+		if k.poor != nil && k.poor(m) {
+			weight *= poorCompared
+		}
+		return weight
 	}
 	if len(others) > 0 {
 		// Each model runs at its own default guidance so CFG-3 and CFG-1 models never bleed into one another.
@@ -513,26 +540,26 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	if len(toggled) > 0 {
 		first := toggled[0]
 		x := axis{name: "lora", question: "Which LoRA?", subject: "lora:" + first.Name, sides: []side{
-			same("With "+first.Name, b.model, map[string]any{"loras": mix(nil, first)}),
-			same("Without "+first.Name, b.model, map[string]any{"loras": mix([]string{first.Name})}),
+			same("With "+title(first.Name), b.model, map[string]any{"loras": mix(nil, first)}),
+			same("Without "+title(first.Name), b.model, map[string]any{"loras": mix([]string{first.Name})}),
 		}}
 		// One in place of a LoRA doing its job is compared with that LoRA.
 		if rival := k.loras.Rival(names(stack), first.Name); rival != "" {
-			x.sides[1] = same("With "+rival, b.model, nil)
+			x.sides[1] = same("With "+title(rival), b.model, nil)
 		}
 		// An on/off LoRA is only ever compared with and without it. Two LoRAs doing one job never
 		// stack, so they are compared one against the other.
 		if len(toggled) > 1 && !k.loras.Of(first.Name).OnOff && !k.loras.Of(toggled[1].Name).OnOff && rng.IntN(3) != 2 {
 			second := toggled[1]
 			if k.loras.Rival([]string{first.Name}, second.Name) != "" {
-				x.sides = []side{x.sides[0], same("With "+second.Name, b.model, map[string]any{"loras": mix(nil, second)})}
+				x.sides = []side{x.sides[0], same("With "+title(second.Name), b.model, map[string]any{"loras": mix(nil, second)})}
 			} else {
-				third := same("With "+second.Name, b.model, map[string]any{"loras": mix([]string{first.Name}, second)})
-				both := same(first.Name+" + "+second.Name, b.model, map[string]any{"loras": mix(nil, first, second)})
+				third := same("With "+title(second.Name), b.model, map[string]any{"loras": mix([]string{first.Name}, second)})
+				both := same(title(first.Name)+" + "+title(second.Name), b.model, map[string]any{"loras": mix(nil, first, second)})
 				// A mix Radiance hasn't confirmed stays a comparison with and without the first.
 				if confirmed(both) {
 					x = axis{name: "lora", question: "Which LoRA mix?", subject: x.subject, wide: true, third: &third, sides: []side{
-						same("With "+first.Name, b.model, map[string]any{"loras": mix([]string{second.Name}, first)}), both,
+						same("With "+title(first.Name), b.model, map[string]any{"loras": mix([]string{second.Name}, first)}), both,
 					}}
 				}
 			}
@@ -550,7 +577,7 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 			}
 		}
 		slices.SortStableFunc(changed, func(x, y float64) int { return cmpFloat(math.Abs(y-target.Weight), math.Abs(x-target.Weight)) })
-		label := func(w float64) string { return target.Name + " " + strconv.FormatFloat(w, 'f', -1, 64) }
+		label := func(w float64) string { return title(target.Name) + " " + strconv.FormatFloat(w, 'f', -1, 64) }
 		at := func(w float64) side {
 			return same(label(w), b.model, map[string]any{"loras": mix(nil, lora{Name: target.Name, Weight: w})})
 		}
@@ -953,57 +980,19 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fit
 // loraShare is how often a learnt idea loads a LoRA the account's comparisons or Taste favour.
 const loraShare = .4
 
-// prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured
-// strength for loraShare of ideas, one making much of the latest images weighing less and one the
-// account loads on the model more, else one the person likes or stars, else—once untried LoRAs are
-// exhausted—one drawn from the catalogue weighted by its mix weight, and the model's favoured
-// guidance.
+// prefer steers a new idea's request by what comparisons taught: for loraShare of ideas a LoRA drawn
+// (drawLoRA) from the catalogue at its favoured strength, and the model's favoured guidance.
 func prefer(params map[string]any, model string, catalogue []string, k learnt, roll float64, m mix, rng *rand.Rand) {
-	best := func(prefix string) (string, float64) {
-		var name string
-		top := 0.0
-		for attr, score := range k.scores {
-			if !strings.HasPrefix(attr, prefix) {
-				continue
-			}
-			if prefix == "lora:" {
-				if !slices.Contains(catalogue, strings.TrimPrefix(attr, prefix)) {
-					continue
-				}
-				score *= m.spread(attr) * k.paired(strings.TrimPrefix(attr, prefix), model)
-			}
-			if score > top {
-				name, top = strings.TrimPrefix(attr, prefix), score
-			}
-		}
-		return name, top
-	}
 	if _, set := params["loras"]; !set && roll < loraShare {
-		if rng == nil {
-			rng = rand.New(rand.NewPCG(1, 2))
-		}
-		paired := func(name string) float64 { return k.paired(name, model) }
-		name, _ := best("lora:")
-		if name == "" {
-			name = m.favourite(catalogue, paired)
-		}
-		if name == "" && m.untried(catalogue, rng) == "" {
-			name = m.drawLoRA(catalogue, paired, rng)
-		}
-		if name != "" {
-			l := k.recorded(name)
-			if strength, _ := best("strength:" + name + "@"); strength != "" {
-				l.Weight, _ = strconv.ParseFloat(strength, 64)
-				l.Weight = within(k.loras, name, l.Weight)
-			}
-			params["loras"] = []lora{l}
+		if name := m.drawLoRA(catalogue, func(name string) float64 { return k.suits(name, model) }, rng); name != "" {
+			params["loras"] = []lora{k.favoured(name)}
 		}
 	}
 	// A distilled model keeps the guidance it was trained for, whatever comparisons taught.
 	if k.distilled[model] {
 		return
 	}
-	if cfg, _ := best("cfg:" + model + ":"); cfg != "" {
+	if cfg, _ := k.best("cfg:" + model + ":"); cfg != "" {
 		params["guidance_scale"], _ = strconv.ParseFloat(cfg, 64)
 	}
 }

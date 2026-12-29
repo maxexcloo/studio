@@ -58,10 +58,13 @@ type writing struct {
 	// aim is what an exploring idea explores ("a new concept"); basis is the liked prompt a taste
 	// idea builds on.
 	aim, basis string
-	loras      []string
-	liked      []taste.Liked
-	project    *project
-	steering   []string
+	// approach is how to treat a model whose results have been liked less, and strengths what the
+	// Library says the model does best.
+	approach, strengths string
+	loras               []string
+	liked               []taste.Liked
+	project             *project
+	steering            []string
 	// notes are the latest things the person told Chat about their taste.
 	notes    []string
 	excluded []string
@@ -145,6 +148,7 @@ func (b builder) history(w *writing) error {
 		if w.project.active() {
 			w.look.Action = ""
 		}
+		w.yield()
 		if w.kind == "video" {
 			// Video models make moving footage, not static print/craft media.
 			w.look.Medium = ""
@@ -229,6 +233,31 @@ func (b builder) history(w *writing) error {
 	return nil
 }
 
+// leads are the loaded LoRAs whose purpose decides what the idea shows (library.LoRA.Leads), and any
+// the Library describes that the idea explores.
+func (w writing) leads() []string {
+	return slices.DeleteFunc(slices.Clone(w.loras), func(name string) bool {
+		l := w.known.Of(name)
+		return !l.Leads() && !(w.exploresLoRA() && l.Known())
+	})
+}
+
+// exploresLoRA reports whether the idea is there to try the LoRA it loads.
+func (w writing) exploresLoRA() bool { return w.aim != "" && len(w.loras) > 0 }
+
+// yield drops from the drawn look what a leading LoRA decides: the subject, action, face and framing for
+// one that says what happens, and the medium and palette for a style.
+func (w *writing) yield() {
+	for _, name := range w.leads() {
+		switch l := w.known.Of(name); {
+		case l.Leads():
+			w.look.Action, w.look.Subject, w.look.Framing, w.look.Expression, w.look.Gaze = "", "", "", "", ""
+		case l.Role == library.RoleStyle:
+			w.look.Medium, w.look.Palette = "", ""
+		}
+	}
+}
+
 // messages are the writer's instruction and what it is given, all bounded, but for what it is asked
 // for (naming, then writes), which ends the last one so both calls share the rest.
 func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage {
@@ -258,7 +287,7 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 			prompts.Footage)
 	}
 	system = append(system, prompts.AmericanEnglish, prompts.Content(a.Access.Features["uncensoredModels"]))
-	system = append(system, "Write for the "+w.kind+" model "+w.model+".")
+	system = append(system, "Write for the "+w.kind+" model "+w.model+".", prompts.Strengths(w.model, w.strengths))
 	if w.kind != "video" {
 		system = append(system, guide)
 	} else if guide != "" {
@@ -314,7 +343,7 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	}
 	add("Liked prompts:", examples, likeCharacters)
 	add("People they saved as characters, whom nobody in this idea may be or look like:", w.saved, ideaCharacters)
-	if loras := prompts.LoRASelection(described(w.loras, w.about), described(names(w.offered), w.about), "ideas"); loras != "" {
+	if loras := prompts.LoRASelection(described(w.loras, w.about), described(names(w.offered), w.about)); loras != "" {
 		user = append(user, loras)
 	}
 	if len(w.loras) > 0 {
@@ -327,6 +356,7 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	if w.aim != "" {
 		idea = append(idea, "This idea explores "+radiance.Line(w.aim, ideaCharacters)+".")
 	}
+	idea = append(idea, slices.DeleteFunc([]string{w.approach, prompts.LeadLoRAs(w.leads())}, func(line string) bool { return line == "" })...)
 	if l.Medium != "" {
 		idea = append(idea, "Make it "+l.Medium+", unless what they avoid or the model's guide rules that out.")
 	}
@@ -518,6 +548,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		slog.Warn("Dream's idea writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
 	w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, append(names(w.offered), w.loras...))
+	w.strengths = s.strengths(ctx, a, w.model)
 	messages := w.messages(a, prompts.GuideIn(w.model, guides, w.run()))
 	asked := func(ask string) []radiance.ChatMessage {
 		return []radiance.ChatMessage{messages[0], {Role: "user", Content: messages[1].Content + "\n" + ask}}
@@ -597,6 +628,15 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	return nil
 }
 
+// strengths are what the Library says a model does best (library.Strengths).
+func (s *service) strengths(ctx context.Context, a store.Account, model string) string {
+	notes, err := library.Strengths(ctx, s.Store, a, model)
+	if err != nil {
+		slog.Warn("Dream's writer could not read what the model does best", "model", model, "error", err)
+	}
+	return notes
+}
+
 // run is the kind of run the model's guide is read for, so one that covers images, edits and videos
 // gives only its rules for this one.
 func (w writing) run() prompts.GuideRun {
@@ -625,7 +665,11 @@ func (w writing) changeMessages(a store.Account, guide string) []radiance.ChatMe
 		prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,
 	)
-	user := prompts.Lines("Change: "+radiance.Line(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded), prompts.LoRASelection(described(w.loras, w.about), nil, "changes"))
+	lead := ""
+	if leads := w.leads(); len(leads) > 0 && w.mode != "edit" {
+		lead = "Keep what " + strings.Join(leads, " and ") + " is loaded for, by its description, trigger words and guide, over any subject, pose or activity the change names."
+	}
+	user := prompts.Lines("Change: "+radiance.Line(w.change, 2000), "Prompt: "+w.source, prompts.Never(w.excluded), prompts.LoRASelection(described(w.loras, w.about), nil), lead)
 	return []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}
 }
 
@@ -693,7 +737,7 @@ func (s *service) changed(ctx context.Context, a store.Account, w writing) (stri
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
-	_, w.about = s.hydrateLoRAAbout(ctx, a, w.known, w.loras)
+	w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, w.loras)
 	written, err := write(ctx, s, a, models, w.changeMessages(a, prompts.GuideIn(w.model, guides, w.run())), func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {
@@ -803,15 +847,15 @@ func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c
 	return nil
 }
 
-// savePendingInputs persists updated inputs on a pending card so retries keep adapted prompts and
+// savePending persists a pending card's updated inputs and reason, so retries keep adapted prompts and
 // recentClips reads love-clip motion plans.
-func (s *service) savePendingInputs(ctx context.Context, account, cardID int64, raw json.RawMessage) error {
-	if cardID == 0 {
+func (s *service) savePending(ctx context.Context, account int64, c *card) error {
+	if c.ID == 0 {
 		return nil
 	}
 	return s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET inputs=? WHERE id=? AND account_id=? AND status='pending'`,
-			string(raw), cardID, account)
+		_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET inputs=?,reason=coalesce(nullif(?,''),reason) WHERE id=? AND account_id=? AND status='pending'`,
+			string(c.Inputs), c.Reason, c.ID, account)
 		return err
 	})
 }
@@ -868,72 +912,112 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	in.Prompts = written
 	in.Writer = writers.Last()
 	*c = withInputs(*c, in)
-	return s.savePendingInputs(ctx, a.ID, c.ID, c.Inputs)
+	return s.savePending(ctx, a.ID, c)
 }
 
 // writeLoveClip starts a pending love pair of clips where the clip they liked did, on its pictures,
-// model, LoRAs and size (on another model only its pictures carry over), and has the motion writer
-// write the second take anew from the opening picture, so the takes differ by more than their seed,
-// or says why it couldn't.
-func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, selected []string, cards map[string]queue.Capabilities, seconds int, longClips string, steering taste.Steering) error {
+// model, LoRAs and size, and has the motion writer write the second take anew from the opening picture,
+// so the takes differ by more than their seed, or says why it couldn't. Where the liked clip's model
+// can't run now only its pictures carry over: another is drawn and the first take's prompt adapted to it.
+// Each take is labelled by what sets it apart, and the card's reason says why there are two.
+func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, selected []string, cards map[string]queue.Capabilities, seconds int, longClips string, lean leaning) error {
 	var in inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	if c.SourceID == nil || len(in.Prompts) >= c.Members {
 		return nil
 	}
+	steering, rng := lean.steering, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	var liked base
 	var notes []taste.Note
+	var p *project
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		liked, err = baseOf(ctx, tx, a.ID, *c.SourceID, "video")
-		if err == nil && steering.On {
+		if liked, err = baseOf(ctx, tx, a.ID, *c.SourceID, "video"); err != nil {
+			return err
+		}
+		if steering.On {
 			notes, _ = s.Taste.Notes(ctx, tx, a.ID, shownNotes)
 		}
+		if p, err = (builder{s: s, tx: tx, ctx: ctx, account: a}).project(c.ProjectID); err != nil {
+			return err
+		}
+		models := selected
+		if p != nil && len(p.Constraints.Models) > 0 {
+			models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
+		}
+		if len(liked.references) > 0 {
+			models = framed(models, cards, liked.roles)
+		}
+		if slices.Contains(models, liked.model) {
+			in.Model, in.Params = liked.model, carried(liked.params)
+			return nil
+		}
+		if in.Model, in.Params = "", nil; len(models) == 0 {
+			return nil
+		}
+		m, err := readMix(ctx, tx, a.ID, "video")
+		m.lean = lean
+		in.Model = m.model(models, nil, rng)
 		return err
 	}); err != nil {
 		return err
 	}
 	in.References, in.Roles, in.Muted = liked.references, liked.roles, liked.muted
-	if slices.Contains(selected, liked.model) {
-		in.Model, in.Params = liked.model, carried(liked.params)
+	if *c = withInputs(*c, in); in.Model == "" {
+		// makeJobs refuses the card, as no model can run it.
+		return nil
 	}
-	*c = withInputs(*c, in)
+	ctx, writers := radiance.WithWriters(ctx)
+	first := *c
+	if in.Model != liked.model {
+		if err := s.writeRemasterPrompt(ctx, a, &first, liked.model, steering.Phrases()); err != nil {
+			return err
+		}
+	}
 	// Write take 2 on a copy of the inputs so rolling a long clip never leaks seconds onto take 1.
-	take := *c
 	takeIn := in
 	takeIn.Params = maps.Clone(in.Params)
-	take = withInputs(take, takeIn)
+	take := withInputs(*c, takeIn)
 	take.clip = clipWriting{
 		excluded: steering.Phrases(),
-		taste:    clipTasteLines(steering, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), notes),
+		taste:    clipTasteLines(steering, rng, notes),
 		avoided:  softDislikes(steering),
+		context:  p.context(),
 	}
 	if len(in.References) > 0 {
 		take.clip.opening = in.References[0]
 	}
-	// A clip on another model than the liked one's has none to write for until its jobs choose it, so
-	// both takes keep the liked clip's prompt.
-	ctx, writers := radiance.WithWriters(ctx)
-	if err := s.writeClip(ctx, a, &take, cards, seconds, longClips); err != nil && in.Model != "" && s.Assistant != nil && s.Radiance != nil {
+	if err := s.writeClip(ctx, a, &take, cards, seconds, longClips); err != nil && s.Assistant != nil && s.Radiance != nil {
 		return err
 	}
 	var written inputs
 	_ = json.Unmarshal(take.Inputs, &written)
+	in.Sides = []side{{Label: "Another Seed"}, {Label: "Second Seed"}}
+	c.Reason = "Growing a clip you liked on two more seeds"
 	if written.Motion != nil {
 		in.Motion = written.Motion
-		in.Prompts = []string{c.Prompt, take.Prompt}
+		in.Prompts = []string{first.Prompt, take.Prompt}
 		in.Writer = writers.Last()
-		if take2Sec, ok := written.Params["seconds"]; ok {
-			var take1Params map[string]any
-			if likedSec, ok := liked.params["seconds"]; ok {
-				if sec, ok := number(likedSec); ok && sec > 0 {
-					take1Params = map[string]any{"seconds": likedSec}
+		in.Sides[1].Label = "New Take"
+		c.Reason = "Growing a clip you liked: another seed and a new take"
+		if length, ok := number(written.Params["seconds"]); ok {
+			in.Sides[1].Params = map[string]any{"seconds": written.Params["seconds"]}
+			if had, ok := number(liked.params["seconds"]); ok && had > 0 {
+				in.Sides[0].Params = map[string]any{"seconds": liked.params["seconds"]}
+				if length != had {
+					in.Sides[1].Label = fmt.Sprintf("New Take · %gs", length)
+				}
+				if length > had {
+					in.Sides[1].Label = fmt.Sprintf("Longer Take · %gs", length)
+					c.Reason = "Growing a clip you liked: another seed and a longer take"
 				}
 			}
-			in.Sides = []side{{Params: take1Params}, {Params: map[string]any{"seconds": take2Sec}}}
 		}
-		*c = withInputs(*c, in)
 	}
-	return s.savePendingInputs(ctx, a.ID, c.ID, c.Inputs)
+	if in.Model != liked.model {
+		c.Reason += ", on " + radiance.NameOfModel(ctx, s.Store, in.Model)
+	}
+	*c = withInputs(*c, in)
+	return s.savePending(ctx, a.ID, c)
 }
 
 // clipWriting is what a video card's motion writer is given: the pictures its clip opens and ends
@@ -955,6 +1039,8 @@ type clipWriting struct {
 	avoided  []string
 	offered  []lora
 	known    library.LoRAs
+	// approach is how to treat a model whose results have been liked less.
+	approach string
 }
 
 // writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
@@ -997,6 +1083,14 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	loaded := names(stackOf(in.Params["loras"]))
 	known, about := s.hydrateLoRAAbout(ctx, a, w.known, append(slices.Clone(loaded), names(w.offered)...))
 	brief.LoRAs, brief.OfferedLoRAs = described(loaded, about), described(names(w.offered), about)
+	brief.Approach, brief.Strengths = w.approach, s.strengths(ctx, a, in.Model)
+	for _, name := range loaded {
+		if l := known.Of(name); l.Leads() {
+			brief.LeadLoRAs = append(brief.LeadLoRAs, name)
+			// One made for a camera move settles the clip's.
+			brief.Decided.Camera = brief.Decided.Camera || motion.Named(l.Description+". "+l.Guidance).Camera
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
@@ -1107,10 +1201,11 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		in.Params["loras"] = stack
 		changed = true
 		if c.Source == "animate" {
-			c.Reason += " with the " + known.Name(stack[0].Name) + " LoRA"
+			with := " with the " + known.Name(stack[0].Name) + " LoRA"
 			if len(stack) == 2 {
-				c.Reason += " with the " + known.Name(stack[0].Name) + " and " + known.Name(stack[1].Name) + " LoRAs"
+				with = " with the " + known.Name(stack[0].Name) + " and " + known.Name(stack[1].Name) + " LoRAs"
 			}
+			c.Reason += with
 		}
 	}
 	if changed {
@@ -1121,23 +1216,23 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 
 // writeRemasterPrompt adapts a remastered clip's prompt when it crosses video model families (for
 // example LTX or Grok prose moving onto MiniMax H3, or H3 sections moving onto LTX).
-func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *card, sourceModel string, never []string) {
+func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *card, sourceModel string, never []string) error {
 	if s.Assistant == nil || s.Radiance == nil {
-		return
+		return nil
 	}
 	var in inputs
 	if json.Unmarshal(c.Inputs, &in) != nil || in.Model == "" {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return
+		return err
 	}
 	targetFamily, sourceFamily := radiance.FamilyOf(models, in.Model), radiance.FamilyOf(models, sourceModel)
 	if motion.Adapted(c.Prompt, targetFamily) && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
-		return
+		return nil
 	}
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model))
 	if err != nil {
@@ -1154,11 +1249,12 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 	written, err := write(ctx, s, a, models, brief.Adapt(c.Prompt), brief.CheckAdapted)
 	if err != nil {
 		if !errors.Is(err, radiance.ErrNoModel) {
-			slog.Warn("Dream's remaster adapter failed; keeping original prompt", "model", in.Model, "error", err)
+			slog.Warn("Dream's remaster adapter failed", "model", in.Model, "error", err)
 		}
-		return
+		return err
 	}
 	c.Prompt = trimPrompt(written.Prompt)
+	return nil
 }
 
 // recentClips are the plans of Dream's latest clips, newest first.

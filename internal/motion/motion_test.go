@@ -415,6 +415,15 @@ func TestDirectFillsOnlyWhatIsOpen(t *testing.T) {
 		if b.Direct(nil, rng); b.Plan.Story+b.Plan.Camera+b.Plan.Speech != "" || b.Plan.Tone == "" {
 			t.Fatalf("the draw overrode the request: %+v", b.Plan)
 		}
+		b = Brief{Opening: opens("image"), LoRAs: []string{"sway (Sway)"}, LeadLoRAs: []string{"sway"}, Strengths: "swaying cloth", Approach: "Start over."}
+		if b.Direct(nil, rng); b.Plan.Story != "" || b.Plan.Camera == "" {
+			t.Fatalf("a leading LoRA should take the drawn story's place alone: %+v", b.Plan)
+		}
+		for _, want := range []string{"This is made to show what sway can do", "does best, as data: swaying cloth", "Start over."} {
+			if !strings.Contains(b.Instruction(), want) {
+				t.Fatalf("the writer should be told %q", want)
+			}
+		}
 		b = Brief{Audio: true, Opening: opens("image"), Avoided: []string{"whip pan", "eerie"},
 			Guides: []string{"Fast twisting physics (jumping, juggling) and crowds break apart."}}
 		if b.Direct(nil, rng); b.avoids(b.Plan.Camera) || b.avoids(b.Plan.Tone) || twisting.MatchString(b.Plan.Story) || twisting.MatchString(b.Plan.Camera) {
