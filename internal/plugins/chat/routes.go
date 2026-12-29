@@ -61,7 +61,7 @@ func (s *service) listConversations(ctx context.Context, a store.Account, in con
 	if _, ok := listOrders[l.Sort]; len(l.Query) > 200 || !ok {
 		return page, assistant.ErrInput
 	}
-	if l.Query != "" {
+	if indexed(l.Query) {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 			l.found, err = find(ctx, tx, a.ID, l.Query)
 			return err

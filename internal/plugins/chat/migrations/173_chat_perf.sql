@@ -68,9 +68,8 @@ BEGIN
     WHERE id = old.conversation_id;
 END;
 
--- What people and their models say, for search. Trigrams find any part of a word, as LIKE did. Only
--- which messages hold each is kept, as where in them makes the index several times slower to write.
-CREATE VIRTUAL TABLE chat_search USING fts5(content, content='chat_messages', content_rowid='id', tokenize='trigram', detail=none, columnsize=0);
+-- What people and their models say, for search, by its words as media_search is.
+CREATE VIRTUAL TABLE chat_search USING fts5(content, content='chat_messages', content_rowid='id');
 INSERT INTO chat_search(rowid, content)
 SELECT id, content FROM chat_messages WHERE role IN ('user', 'assistant') AND content <> '';
 CREATE TRIGGER chat_search_insert AFTER INSERT ON chat_messages WHEN new.role IN ('user', 'assistant') AND new.content <> ''

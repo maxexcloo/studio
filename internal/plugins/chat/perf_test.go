@@ -309,7 +309,7 @@ func TestPreviewFollowsTheThread(t *testing.T) {
 	want("First")
 }
 
-// Search finds part of a word in the account's own chats, naming the match on show over a newer one
+// Search finds words and their beginnings in the account's own chats, naming the match on show over a newer one
 // on another version, and forgets what is edited or deleted.
 func TestSearchReadsTheIndex(t *testing.T) {
 	t.Parallel()
@@ -321,7 +321,7 @@ func TestSearchReadsTheIndex(t *testing.T) {
 		('a',1,'A','m','idle','','t',3),('b',1,'B','m','idle','','t',2),('q',1,'Q','m','idle','','t',1),('other',2,'O','m','idle','','t',1)`)
 	exec(`INSERT INTO chat_messages(id,conversation_id,turn,role,content,value,parent,queue) VALUES
 		(1,'a','t','user','A lighthouse','{}',0,''),(2,'a','t','assistant','Say "light" or 50%','{}',1,''),(3,'a','t','assistant','No lighthouses','{}',1,''),
-		(4,'b','t','user','Hello','{}',0,''),(5,'b','t','assistant','Old lighthouse','{}',4,''),(6,'b','t','assistant','New','{}',4,''),
+		(4,'b','t','user','Hello','{}',0,''),(5,'b','t','assistant','Old lighthouse','{}',4,''),(6,'b','t','assistant','New 明日は晴れる','{}',4,''),
 		(7,'q','t','user','Hi','{}',0,''),(8,'q','t','user','Lighthouse','{}',0,'next'),(9,'other','t','user','Lighthouse','{}',0,'')`)
 	exec(`UPDATE chat_conversations SET head=CASE id WHEN 'a' THEN 2 WHEN 'b' THEN 6 WHEN 'q' THEN 7 ELSE 9 END`)
 	s := &service{Service: assistant.New(plugin.Services{Store: db})}
@@ -342,14 +342,21 @@ func TestSearchReadsTheIndex(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	for query, want := range map[string]string{
-		"ghthou":      "a1 b5 q-",
+		"light":       "a2 b5 q-",
 		"LIGHTHOUSES": "a3",
+		"old light":   "b5",
+		"light old":   "",
 		`"light"`:     "a2",
 		"50%":         "a2",
 		"0%":          "a2",
 		"hi":          "q7",
+		"gh":          "a2 b5 q-",
 		"light OR":    "",
+		"\" OR":       "a2",
 		"nowhere":     "",
+		"---":         "",
+		"明日":          "b6",
+		"晴れる":         "b6",
 	} {
 		if got := search(query); got != want {
 			t.Errorf("%q found %q, want %q", query, got, want)
@@ -362,7 +369,7 @@ func TestSearchReadsTheIndex(t *testing.T) {
 	}
 	exec(`DELETE FROM chat_conversations WHERE id='a'`)
 	exec(`INSERT INTO chat_search(chat_search, rank) VALUES ('integrity-check', 0)`)
-	if got := readString(t, db, `SELECT json_group_array(rowid) FROM chat_search WHERE chat_search MATCH '"lig"'`); got != "[8,9]" {
+	if got := readString(t, db, `SELECT json_group_array(rowid) FROM chat_search WHERE chat_search MATCH 'light*'`); got != "[8,9]" {
 		t.Errorf("the index still holds %s", got)
 	}
 }
