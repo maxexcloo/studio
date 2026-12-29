@@ -94,10 +94,9 @@
 #   video-fast: video-model
 #   # Makes videos when Quality is picked. (app)
 #   video-quality: quality-video-model
-#   # Starts chats and writes prompts: a model, or a preset offered to everyone. (app)
+#   # Starts chats and writes prompts; a model or shared preset. (app)
 #   text: cloud/text-model
-#   # Writes suggestions, titles and Dream's prompts: a model, or a preset offered to everyone.
-#   # (app)
+#   # Writes suggestions, titles and Dream's prompts. (app)
 #   background-text: text-chat
 #   # Reads images; captions and reviews need one chosen. (app)
 #   vision: vision-chat
