@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"reflect"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/gallery"
@@ -109,104 +108,97 @@ func mediaQueryOf(values url.Values) mediaQuery {
 	return q
 }
 
-func (a API) parseGallery(ctx context.Context, account int64, q filterQuery) (store.GalleryFilter, error) {
-	f := store.GalleryFilter{Kind: q.Kind, Models: q.Models, Families: q.Families, Verdict: q.Verdict,
+// read parses a value an address gives, or gives nil for none; err keeps what couldn't be read.
+func read[T any](value string, parse func(string) (T, error), err *error) *T {
+	if value == "" {
+		return nil
+	}
+	out, bad := parse(value)
+	if bad != nil {
+		*err = bad
+		return nil
+	}
+	return &out
+}
+
+// moment reads milliseconds, a time or a day in UTC as milliseconds.
+func moment(value string) (int64, error) {
+	if ms, err := strconv.ParseInt(value, 10, 64); err == nil {
+		return ms, nil
+	}
+	t, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		t, err = time.Parse(time.DateOnly, value)
+	}
+	return t.UnixMilli(), err
+}
+
+// parse reads an address's filter as a query that names no items.
+func (q filterQuery) parse() (gallery.Query, error) {
+	var err error
+	on := func(value string) bool {
+		b := read(value, strconv.ParseBool, &err)
+		return b != nil && *b
+	}
+	id := func(value string) (n int64) {
+		if given := read(value, positive, &err); given != nil {
+			n = *given
+		}
+		return n
+	}
+	seconds := func(value string) (float64, error) { return strconv.ParseFloat(value, 64) }
+	return gallery.Query{Discards: on(q.Discards), Filter: store.GalleryFilter{Kind: q.Kind, Models: q.Models, Families: q.Families, Verdict: q.Verdict,
 		Search: q.Search, Sort: q.Sort, Seed: q.Seed,
 		OriginRef: q.OriginRef, OriginRefPrefix: q.OriginRefPrefix, Review: q.Review, Collection: q.Collection,
 		LoRAs: q.LoRAs, Tags: q.Tags, Characters: q.Characters, Sizes: q.Sizes, Aspects: q.Aspects, Origins: q.Origins,
-		Comparison: q.Comparison}
-	for out, v := range map[*int64]string{&f.ComparisonID: q.ComparisonID, &f.Set: q.Set} {
-		if v != "" {
-			n, err := positive(v)
-			if err != nil {
-				return f, err
-			}
-			*out = n
-		}
-	}
-	for out, v := range map[**int64]string{&f.From: q.From, &f.Until: q.Until} {
-		if v != "" {
-			n, err := strconv.ParseInt(v, 10, 64)
-			if err != nil {
-				t, err := time.Parse(time.RFC3339, v)
-				if err != nil {
-					t, err = time.Parse(time.DateOnly, v)
-				}
-				if err != nil {
-					return f, err
-				}
-				n = t.UnixMilli()
-			}
-			*out = &n
-		}
-	}
-	for out, v := range map[**float64]string{&f.MinDuration: q.MinDuration, &f.MaxDuration: q.MaxDuration} {
-		if v != "" {
-			n, err := strconv.ParseFloat(v, 64)
-			if err != nil {
-				return f, err
-			}
-			*out = &n
-		}
-	}
-	for out, v := range map[**bool]string{&f.Video: q.HasVideo, &f.Viewed: q.Viewed} {
-		if v != "" {
-			b, err := strconv.ParseBool(v)
-			if err != nil {
-				return f, err
-			}
-			*out = &b
-		}
-	}
-	var discards bool
-	for out, v := range map[*bool]string{&discards: q.Discards, &f.Originals: q.Originals, &f.Imported: q.Imported, &f.Uploads: q.Uploads, &f.Upscales: q.Upscales,
-		&f.Folded: q.Folded, &f.Chats: q.Chats, &f.Comparisons: q.Comparisons} {
-		if v != "" {
-			b, err := strconv.ParseBool(v)
-			if err != nil {
-				return f, err
-			}
-			*out = b
-		}
-	}
-	return f, a.actions().Resolve(ctx, account, &f, discards)
+		Comparison: q.Comparison, ComparisonID: id(q.ComparisonID), Set: id(q.Set),
+		From: read(q.From, moment, &err), Until: read(q.Until, moment, &err),
+		MinDuration: read(q.MinDuration, seconds, &err), MaxDuration: read(q.MaxDuration, seconds, &err),
+		Video: read(q.HasVideo, strconv.ParseBool, &err), Viewed: read(q.Viewed, strconv.ParseBool, &err),
+		Originals: on(q.Originals), Imported: on(q.Imported), Uploads: on(q.Uploads), Upscales: on(q.Upscales),
+		Folded: on(q.Folded), Chats: on(q.Chats), Comparisons: on(q.Comparisons)}}, err
 }
 
-// listing reads a listing's filter from its query; empty is true when similar finds nothing alike,
-// which lists nothing rather than everything, and pending when that is because its item has no vector yet.
-func (a API) listing(ctx context.Context, owner int64, q mediaQuery) (f store.GalleryFilter, empty, pending bool, err error) {
-	f, err = a.parseGallery(ctx, owner, q.filterQuery)
-	if err != nil || f.Sort == "shuffle" && f.Seed == "" {
-		return f, false, false, plugin.ToolError{Message: "Invalid gallery filter; shuffle sort needs a seed"}
-	}
-	for _, raw := range q.IDs {
-		id, err := positive(raw)
-		if err != nil {
-			return f, false, false, plugin.ToolError{Message: "Invalid item ID"}
-		}
-		f.IDs = append(f.IDs, id)
-	}
-	// Similar's ranking narrows the gallery, so only IDs asked for by name are chosen.
-	f.Chosen = len(f.IDs) > 0
-	if len(q.Similar) == 0 {
-		// Items asked for by ID keep their order, as Similar's do.
-		f.Ranked = len(q.IDs) == 0 && store.Ranks(f.Search)
-		return f, false, false, nil
-	}
-	to := make([]int64, 0, len(q.Similar))
-	for _, raw := range q.Similar {
-		id, err := positive(raw)
-		if err != nil {
-			return f, false, false, plugin.ToolError{Message: "Invalid item ID"}
-		}
-		to = append(to, id)
-	}
-	pending, err = a.actions().Alike(ctx, owner, &f, to, q.Strictness)
+// parseGallery reads an address's filter, readied to query.
+func (a API) parseGallery(ctx context.Context, account int64, in filterQuery) (store.GalleryFilter, error) {
+	q, err := in.parse()
 	if err != nil {
-		return f, false, false, galleryError(err)
+		return q.Filter, err
 	}
-	empty = len(f.IDs) == 0
-	return f, empty, empty && pending, nil
+	err = a.actions().Resolve(ctx, account, &q.Filter, q.Discards)
+	return q.Filter, err
+}
+
+// parse reads a listing's address.
+func (q mediaQuery) parse() (gallery.Query, error) {
+	out, err := q.filterQuery.parse()
+	if err != nil || q.Sort == "shuffle" && q.Seed == "" {
+		return out, errListing
+	}
+	for _, list := range []struct {
+		from []string
+		to   *[]int64
+	}{{q.IDs, &out.IDs}, {q.Similar, &out.Similar}} {
+		for _, raw := range list.from {
+			id, err := positive(raw)
+			if err != nil {
+				return out, plugin.ToolError{Message: "Invalid item ID"}
+			}
+			*list.to = append(*list.to, id)
+		}
+	}
+	out.Strictness = q.Strictness
+	return out, nil
+}
+
+var errListing = plugin.ToolError{Message: "Invalid gallery filter; shuffle sort needs a seed"}
+
+// listingError is galleryError for a listing, whose filter is refused in words of its own.
+func listingError(err error) error {
+	if errors.Is(err, gallery.ErrFilter) || errors.Is(err, gallery.ErrNoDiscards) {
+		return errListing
+	}
+	return galleryError(err)
 }
 
 type mediaListing struct {
@@ -230,16 +222,21 @@ type mediaPage struct {
 }
 
 func (a API) listMedia(ctx context.Context, account store.Account, in mediaListing) (mediaPage, error) {
-	f, empty, pending, err := a.listing(ctx, account.ID, in.mediaQuery)
+	query, err := in.parse()
 	if err != nil {
 		return mediaPage{}, err
 	}
+	listing, err := a.actions().Listing(ctx, account.ID, query)
+	if err != nil {
+		return mediaPage{}, listingError(err)
+	}
+	f := listing.Filter
 	limit, err := in.limit()
 	if err != nil {
 		return mediaPage{}, err
 	}
-	result := mediaPage{Items: []store.Media{}, Pending: pending}
-	if empty {
+	result := mediaPage{Items: []store.Media{}, Pending: listing.Empty && listing.Pending}
+	if listing.Empty {
 		return result, nil
 	}
 	if in.All == "true" {
@@ -357,11 +354,6 @@ type setForm struct {
 }
 
 func (a API) updateSet(ctx context.Context, account store.Account, in setForm) (store.GallerySet, error) {
-	for _, words := range []*string{in.Title, in.Notes} {
-		if words != nil {
-			*words = strings.TrimSpace(*words)
-		}
-	}
 	set, err := a.actions().UpdateSet(ctx, account.ID, in.Set, in.Title, in.Notes, in.Pinned)
 	return set, galleryError(err)
 }
