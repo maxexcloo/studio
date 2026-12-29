@@ -50,6 +50,7 @@ const (
 	ErrBulk            Refusal = "Choose a bulk action"
 	ErrCollection      Refusal = "Provide a collection name and up to 100 unique media IDs"
 	ErrCursor          Refusal = "Invalid cursor"
+	ErrDay             Refusal = "Give dates as YYYY-MM-DD"
 	ErrEdit            Refusal = "Unknown video edit"
 	ErrFilter          Refusal = "Invalid gallery filter"
 	ErrKind            Refusal = "Choose image, video or audio"
@@ -59,10 +60,12 @@ const (
 	ErrNotImage        Refusal = "Choose an image as a reference"
 	ErrNotVideo        Refusal = "Choose an available video"
 	ErrNothingSelected Refusal = "Nothing matches the selection"
+	ErrOpens           Refusal = "Save only filters the gallery can open"
 	ErrReview          Refusal = "Supply a valid review state"
 	ErrSelection       Refusal = "Choose up to 100 unique media IDs"
 	ErrSetNotes        Refusal = "Keep the set notes within their length limit"
 	ErrSetTitle        Refusal = "Keep the set title within its length limit"
+	ErrShow            Refusal = "Choose original or upscale"
 	ErrStrictness      Refusal = "Choose a strictness of close, similar or loose"
 	ErrTimeline        Refusal = "Choose a gallery filter sorted by date, a time zone and a day, month or year period"
 	ErrTooManySimilar  Refusal = "Too many items to find similar ones to"
@@ -102,6 +105,9 @@ func (a Actions) Item(ctx context.Context, account, id int64) (store.Media, erro
 
 // Shown is an item, or with show "original" or "upscale" that copy in its place.
 func (a Actions) Shown(ctx context.Context, account, id int64, show string) (store.Media, error) {
+	if show != "" && show != "original" && show != "upscale" {
+		return store.Media{}, ErrShow
+	}
 	item, err := a.DB.Media(ctx, account, id)
 	switch {
 	case err != nil:
@@ -116,6 +122,74 @@ func (a Actions) Shown(ctx context.Context, account, id int64, show string) (sto
 		}
 	}
 	return item, err
+}
+
+// Names are the records an account's items are named by.
+type Names struct {
+	Collections []store.Collection
+	Characters  []store.Character
+}
+
+// Names reads what Detail names an item's places by.
+func (a Actions) Names(ctx context.Context, account int64) (names Names, err error) {
+	if names.Collections, err = a.DB.Collections(ctx, account); err != nil {
+		return names, err
+	}
+	names.Characters, err = a.DB.Characters(ctx, account)
+	return names, err
+}
+
+// Detail is an item with the names of the collections it is in and the saved characters it shows,
+// and how its prompt came to be.
+type Detail struct {
+	Media       store.Media
+	Collections []string
+	Characters  []string
+	History     store.PromptHistory
+}
+
+// Detail is an item as Shown gives it, with where it stands in the gallery.
+func (a Actions) Detail(ctx context.Context, account int64, names Names, id int64, show string) (Detail, error) {
+	d := Detail{Collections: []string{}, Characters: []string{}}
+	var err error
+	if d.Media, err = a.Shown(ctx, account, id, show); err != nil {
+		return d, err
+	}
+	held, err := a.DB.CollectionsHolding(ctx, account, []int64{d.Media.ID})
+	if err != nil {
+		return d, err
+	}
+	for _, c := range names.Collections {
+		if slices.Contains(held, c.ID) {
+			d.Collections = append(d.Collections, c.Name)
+		}
+	}
+	for _, c := range names.Characters {
+		if slices.Contains(d.Media.Characters, c.ID) {
+			d.Characters = append(d.Characters, c.Name)
+		}
+	}
+	d.History, err = a.DB.MediaPromptHistory(ctx, account, d.Media.ID)
+	return d, err
+}
+
+// Lineage is what an item came from and led to: its versions, what took it as a reference and its
+// upscaled copies.
+type Lineage struct {
+	Versions, ReferencedBy []store.Media
+	Upscales               []store.Upscale
+}
+
+// Lineage reads an item's lineage.
+func (a Actions) Lineage(ctx context.Context, account, id int64) (l Lineage, err error) {
+	if l.Versions, err = a.Versions(ctx, account, id); err != nil {
+		return l, err
+	}
+	if l.ReferencedBy, err = a.DB.Derived(ctx, account, id); err != nil {
+		return l, err
+	}
+	l.Upscales, err = a.Upscales(ctx, account, id)
+	return l, err
 }
 
 // Versions lists an item's lineage, oldest first.

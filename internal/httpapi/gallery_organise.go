@@ -119,19 +119,17 @@ func (a API) selected(ctx context.Context, owner int64, s mediaSelection, allowE
 		}
 		return s.IDs, nil
 	}
-	query, err := url.ParseQuery(s.Query)
+	values, err := url.ParseQuery(s.Query)
 	if err != nil {
 		return nil, galleryError(gallery.ErrFilter)
 	}
-	f, empty, _, err := a.listing(ctx, owner, mediaQueryOf(query))
+	query, err := mediaQueryOf(values).parse()
 	if err != nil {
 		return nil, err
 	}
-	var ids []int64
-	if !empty {
-		if ids, err = a.actions().Matching(ctx, owner, f, s.UpTo, s.Except); err != nil {
-			return nil, galleryError(err)
-		}
+	ids, err := a.actions().Select(ctx, owner, query, s.UpTo, s.Except)
+	if err != nil {
+		return nil, listingError(err)
 	}
 	if len(ids) == 0 && !allowEmpty {
 		return nil, galleryError(gallery.ErrNothingSelected)

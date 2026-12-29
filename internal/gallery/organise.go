@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -51,6 +52,18 @@ func (a Actions) SaveCollection(ctx context.Context, account int64, id, name str
 		store.CollectionSaved.Publish(a.Publish, account, saved)
 	}
 	return saved, err
+}
+
+// Collect adds items to the collection with a name in any case, or to a new one.
+func (a Actions) Collect(ctx context.Context, account int64, name string, ids []int64) (store.Collection, error) {
+	found, err := a.FindCollection(ctx, account, name)
+	if _, unnamed := errors.AsType[NameError](err); unnamed {
+		return a.SaveCollection(ctx, account, "", name, &ids)
+	}
+	if err != nil {
+		return store.Collection{}, err
+	}
+	return a.ChangeCollection(ctx, account, found.ID, ids, true)
 }
 
 // ChangeCollection adds items to a collection, or takes them out.
@@ -110,6 +123,28 @@ func (a Actions) SaveView(ctx context.Context, account int64, id, name string, f
 	return view, nil
 }
 
+// SaveSearch saves the filter a search describes as the view with a name, replacing one of that name
+// in any case. It refuses a filter the gallery can't open.
+func (a Actions) SaveSearch(ctx context.Context, account int64, name string, s Search) (store.View, error) {
+	views, err := a.DB.Views(ctx, account)
+	if err != nil {
+		return store.View{}, err
+	}
+	collections, err := a.DB.Collections(ctx, account)
+	if err != nil {
+		return store.View{}, err
+	}
+	f, err := a.Filter(s, views, collections)
+	if err != nil {
+		return store.View{}, err
+	}
+	if !Opens(f) {
+		return store.View{}, ErrOpens
+	}
+	replaced, _ := ViewNamed(views, strings.TrimSpace(name))
+	return a.SaveView(ctx, account, replaced.ID, name, f)
+}
+
 // RenameView gives a saved view a new name.
 func (a Actions) RenameView(ctx context.Context, account int64, view store.View, name string) (store.View, error) {
 	name = strings.TrimSpace(name)
@@ -145,8 +180,9 @@ func Opens(f store.GalleryFilter) bool {
 	return f.Set == 0 && f.From == nil && f.Until == nil && (f.Review == "" || f.Review == "archived") && places <= 1
 }
 
-// UpdateSet names, notes or pins a result set, leaving a nil field as it is.
+// UpdateSet names, notes or pins a result set, leaving a nil field as it is and trimming the others.
 func (a Actions) UpdateSet(ctx context.Context, account, id int64, title, notes *string, pinned *bool) (store.GallerySet, error) {
+	title, notes = trimmed(title), trimmed(notes)
 	if title != nil && len(*title) > store.MaxTitle {
 		return store.GallerySet{}, ErrSetTitle
 	}
@@ -162,4 +198,12 @@ func (a Actions) UpdateSet(ctx context.Context, account, id int64, title, notes 
 	}
 	store.SetUpdated.Publish(a.Publish, account, sets[0])
 	return sets[0], nil
+}
+
+func trimmed(words *string) *string {
+	if words == nil {
+		return nil
+	}
+	short := strings.TrimSpace(*words)
+	return &short
 }

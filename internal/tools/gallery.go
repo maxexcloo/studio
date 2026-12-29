@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/library"
@@ -130,11 +129,14 @@ func (s services) actions() gallery.Actions {
 var argumentWords = map[gallery.Refusal]string{
 	gallery.ErrCollection:     "keep the collection name within 120 characters",
 	gallery.ErrCursor:         "pass the nextCursor the previous page returned",
+	gallery.ErrDay:            "give dates as YYYY-MM-DD",
 	gallery.ErrFilter:         "use the listed filter values; comparison needs the Compare plugin",
 	gallery.ErrNoDiscards:     "discards need the Dream plugin",
+	gallery.ErrOpens:          "save what the gallery can open: no set, from or until (use days), no review but archived, and only one of collection, archived, imported and uploads",
 	gallery.ErrReview:         "choose pending or reviewed",
 	gallery.ErrSetNotes:       store.ErrDetails.Error(),
 	gallery.ErrSetTitle:       store.ErrDetails.Error(),
+	gallery.ErrShow:           "show original or upscale",
 	gallery.ErrStrictness:     "choose a strictness of close, similar or loose",
 	gallery.ErrTooManySimilar: "give up to 10 items as similar",
 	gallery.ErrView:           "give the new name within 80 characters",
@@ -144,6 +146,12 @@ var argumentWords = map[gallery.Refusal]string{
 func refusal(err error) error {
 	if errors.Is(err, store.ErrDetails) || errors.Is(err, store.ErrIssue) {
 		return invalid(err.Error())
+	}
+	if unnamed, ok := errors.AsType[gallery.NameError](err); ok {
+		return invalid(unnamed.Error() + "; search lists the " + unnamed.Kind + "s")
+	}
+	if view, ok := errors.AsType[gallery.ViewError](err); ok {
+		return invalid(view.Error())
 	}
 	refused, ok := errors.AsType[gallery.Refusal](err)
 	if !ok {
@@ -257,16 +265,17 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	filter, err := s.filter(ctx, a, args, views, collections)
+	search, err := s.named(ctx, a, args)
 	if err != nil {
 		return nil, err
 	}
 	actions := s.actions()
+	filter, err := actions.Filter(search, views, collections)
+	if err != nil {
+		return nil, refusal(err)
+	}
 	if args.Discards && actions.Discarded != nil && (args.Sets || len(args.Similar) > 0) {
 		return nil, invalid("search discards apart from sets and similar")
-	}
-	if err := actions.Resolve(ctx, a.ID, &filter, args.Discards); err != nil {
-		return nil, refusal(err)
 	}
 	names := make([]string, 0, len(views))
 	for _, view := range views {
@@ -282,6 +291,9 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		if !store.ValidSetSort(filter.Sort) {
 			filter.Sort = ""
 		}
+		if err := actions.Resolve(ctx, a.ID, &filter, args.Discards); err != nil {
+			return nil, refusal(err)
+		}
 		sets, next, err := actions.Sets(ctx, a.ID, filter, args.Cursor, args.Limit)
 		if err != nil {
 			return nil, refusal(err)
@@ -292,27 +304,24 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		result["items"] = sets
 		return result, nil
 	}
-	if len(args.Similar) > 0 {
-		pending, err := actions.Alike(ctx, a.ID, &filter, args.Similar, args.Strictness)
-		if err != nil {
-			return nil, refusal(err)
-		}
-		if pending {
-			result["note"] = "Studio hasn't read that item yet; try again shortly."
-		}
-		if len(filter.IDs) == 0 {
-			return result, nil
-		}
+	listing, err := actions.Listing(ctx, a.ID, gallery.Query{Filter: filter, Discards: args.Discards, Similar: args.Similar, Strictness: args.Strictness})
+	if err != nil {
+		return nil, refusal(err)
 	}
-	filter.Ranked = len(args.Similar) == 0 && store.Ranks(filter.Search)
-	items, next, err := actions.Page(ctx, a.ID, filter, args.Cursor, args.Limit)
+	if listing.Pending {
+		result["note"] = "Studio hasn't read that item yet; try again shortly."
+	}
+	if listing.Empty {
+		return result, nil
+	}
+	items, next, err := actions.Page(ctx, a.ID, listing.Filter, args.Cursor, args.Limit)
 	if err != nil {
 		return nil, refusal(err)
 	}
 	if next != "" {
 		result["nextCursor"] = next
 	}
-	if result["total"], err = s.Store.CountGallery(ctx, a.ID, filter); err != nil {
+	if result["total"], err = s.Store.CountGallery(ctx, a.ID, listing.Filter); err != nil {
 		return nil, err
 	}
 	for _, m := range items {
@@ -322,103 +331,32 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	return result, nil
 }
 
-// filter is the gallery filter search's arguments name, on top of the saved view they name.
-func (s services) filter(ctx context.Context, a store.Account, args searchArgs, views []store.View, collections []store.Collection) (store.GalleryFilter, error) {
-	filter := store.GalleryFilter{}
-	if args.View != "" {
-		view, found := gallery.ViewNamed(views, args.View)
-		if !found || json.Unmarshal(view.Filters, &filter) != nil {
-			return filter, invalid("no saved view is named " + args.View + "; search lists the saved views")
-		}
-	}
-	text := func(target *string, value string) {
-		if value != "" {
-			*target = value
-		}
-	}
-	text(&filter.Search, args.Query)
-	text(&filter.Kind, args.Kind)
-	if args.Verdict != "" {
-		filter.Verdict = verdicts[args.Verdict]
-		if args.Verdict == "like" || args.Verdict == "dislike" || filter.Verdict == "" {
-			return filter, invalid("verdict is liked, disliked or unrated")
-		}
-	}
-	text(&filter.Review, args.Review)
-	if args.Set > 0 {
-		filter.Set = args.Set
-	}
-	if args.Collection != "" {
-		c, err := collectionNamed(collections, args.Collection)
-		if err != nil {
-			return filter, err
-		}
-		filter.Collection = c.ID
-	}
+// named is the search its arguments describe, with verdicts and characters as the gallery stores them.
+func (s services) named(ctx context.Context, a store.Account, args searchArgs) (gallery.Search, error) {
+	search := gallery.Search{View: args.View, Collection: args.Collection, From: args.From, Until: args.Until, Zone: s.Zone(ctx),
+		Filter: store.GalleryFilter{Search: args.Query, Kind: args.Kind, Review: args.Review, Viewed: args.Viewed, Set: max(args.Set, 0),
+			Models: args.Models, Families: args.Families, LoRAs: args.LoRAs, Tags: args.Tags, Sizes: args.Sizes, Aspects: args.Aspects, Origins: args.Origins,
+			Sort: args.Sort, Seed: args.Seed, Comparison: args.Comparison, Originals: args.Originals, Imported: args.Imported, Uploads: args.Uploads,
+			Days: max(args.Days, 0), MinDuration: args.MinSeconds, MaxDuration: args.MaxSeconds}}
+	filter := &search.Filter
 	if args.Sort == "liked" {
-		args.Sort = "starred"
+		filter.Sort = "starred"
 	}
-	text(&filter.Sort, args.Sort)
-	text(&filter.Seed, args.Seed)
-	text(&filter.Comparison, args.Comparison)
-	filter.Originals = filter.Originals || args.Originals
-	filter.Imported = filter.Imported || args.Imported
-	filter.Uploads = filter.Uploads || args.Uploads
-	for _, list := range []struct{ from, to *[]string }{{&args.Models, &filter.Models}, {&args.Families, &filter.Families}, {&args.LoRAs, &filter.LoRAs},
-		{&args.Tags, &filter.Tags}, {&args.Sizes, &filter.Sizes}, {&args.Aspects, &filter.Aspects}, {&args.Origins, &filter.Origins}} {
-		if len(*list.from) > 0 {
-			*list.to = *list.from
-		}
+	switch args.Verdict {
+	case "":
+	case "liked", "disliked", "unrated":
+		filter.Verdict = verdicts[args.Verdict]
+	default:
+		return search, invalid("verdict is liked, disliked or unrated")
 	}
-	if len(args.Characters) > 0 {
-		characters, err := s.cast(ctx, a, args.Characters)
-		if err != nil {
-			return filter, err
-		}
-		filter.Characters = nil
-		for _, id := range store.CharacterIDs(characters) {
-			filter.Characters = append(filter.Characters, strconv.FormatInt(id, 10))
-		}
+	characters, err := s.cast(ctx, a, args.Characters)
+	if err != nil {
+		return search, err
 	}
-	if args.Viewed != nil {
-		filter.Viewed = args.Viewed
+	for _, id := range store.CharacterIDs(characters) {
+		filter.Characters = append(filter.Characters, strconv.FormatInt(id, 10))
 	}
-	if args.Days > 0 {
-		filter.Days = args.Days
-	}
-	if args.MinSeconds != nil {
-		filter.MinDuration = args.MinSeconds
-	}
-	if args.MaxSeconds != nil {
-		filter.MaxDuration = args.MaxSeconds
-	}
-	// Until runs to the end of its day, the next one's start.
-	for i, value := range []string{args.From, args.Until} {
-		if value == "" {
-			continue
-		}
-		day, err := time.ParseInLocation(time.DateOnly, value, s.Zone(ctx))
-		if err != nil {
-			return filter, invalid("give dates as YYYY-MM-DD")
-		}
-		ms := day.AddDate(0, 0, i).UnixMilli()
-		*[]**int64{&filter.From, &filter.Until}[i] = &ms
-	}
-	if filter.Collection != "" && !slices.ContainsFunc(collections, func(c store.Collection) bool { return c.ID == filter.Collection }) {
-		return filter, invalid("the collection " + args.View + " was saved in is deleted")
-	}
-	if !s.actions().Valid(filter) {
-		return filter, invalid("use the listed filter values; comparison needs the Compare plugin")
-	}
-	return filter, nil
-}
-
-func collectionNamed(collections []store.Collection, name string) (store.Collection, error) {
-	c, ok := gallery.CollectionNamed(collections, name)
-	if !ok {
-		return c, invalid("no collection is named " + name + "; search lists the collections")
-	}
-	return c, nil
+	return search, nil
 }
 
 // brief is an item as a search lists it, with its links: enough to tell it from the others and to
@@ -510,15 +448,10 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 		if len(args.IDs) != 1 {
 			return nil, invalid("give versions one item")
 		}
-		versions, err := s.actions().Versions(ctx, a.ID, args.IDs[0])
+		lineage, err := s.actions().Lineage(ctx, a.ID, args.IDs[0])
 		if err != nil {
 			return nil, err
 		}
-		derived, err := s.Store.Derived(ctx, a.ID, args.IDs[0])
-		if err != nil {
-			return nil, err
-		}
-		upscales, err := s.Store.Upscales(ctx, a.ID, args.IDs[0])
 		links := func(items []store.Media) []any {
 			out := make([]any, 0, len(items))
 			for _, v := range items {
@@ -526,48 +459,24 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 			}
 			return out
 		}
-		return map[string]any{"versions": links(versions), "referencedBy": links(derived), "upscales": upscales}, err
+		return map[string]any{"versions": links(lineage.Versions), "referencedBy": links(lineage.ReferencedBy), "upscales": lineage.Upscales}, nil
 	case "get":
-		if args.Show != "" && args.Show != "original" && args.Show != "upscale" {
-			return nil, invalid("show original or upscale")
-		}
-		collections, err := s.Store.Collections(ctx, a.ID)
-		if err != nil {
-			return nil, err
-		}
-		characters, err := s.Store.Characters(ctx, a.ID)
+		actions := s.actions()
+		names, err := actions.Names(ctx, a.ID)
 		if err != nil {
 			return nil, err
 		}
 		return each(args.IDs, func(id int64) (any, error) {
-			item, err := s.actions().Shown(ctx, a.ID, id, args.Show)
+			item, err := actions.Detail(ctx, a.ID, names, id, args.Show)
 			if err != nil {
 				return nil, err
 			}
-			held, err := s.Store.CollectionsHolding(ctx, a.ID, []int64{item.ID})
-			names := []string{}
-			for _, c := range collections {
-				if slices.Contains(held, c.ID) {
-					names = append(names, c.Name)
-				}
-			}
-			out := plugin.MediaLinks(item)
-			out["collections"] = names
-			if err != nil {
-				return nil, err
-			}
-			shown := []string{}
-			for _, c := range characters {
-				if slices.Contains(item.Characters, c.ID) {
-					shown = append(shown, c.Name)
-				}
-			}
-			out["characters"] = shown
-			steps, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
-			if taken := s.promptHistory(ctx, steps); len(taken) > 0 {
+			out := plugin.MediaLinks(item.Media)
+			out["collections"], out["characters"] = item.Collections, item.Characters
+			if taken := s.promptHistory(ctx, item.History); len(taken) > 0 {
 				out["promptHistory"] = taken
 			}
-			return out, err
+			return out, nil
 		})
 	}
 	return nil, plugin.Choose(resultActions)
@@ -748,29 +657,26 @@ func (s services) organise(ctx context.Context, a store.Account, args galleryArg
 	if name == "" {
 		return nil, invalid("name the collection")
 	}
-	collections, err := s.Store.Collections(ctx, a.ID)
-	if err != nil {
-		return nil, err
-	}
-	found, err := collectionNamed(collections, name)
 	actions := s.actions()
 	var saved store.Collection
-	switch {
-	case args.Action == "collect" && err != nil:
-		saved, err = actions.SaveCollection(ctx, a.ID, "", name, &args.IDs)
-	case err != nil:
-		return nil, err
-	case args.Action == "collect" || args.Action == "uncollect":
-		saved, err = actions.ChangeCollection(ctx, a.ID, found.ID, args.IDs, args.Action == "collect")
-	case args.Action == "rename_collection":
-		if saved, err = actions.SaveCollection(ctx, a.ID, found.ID, args.Name, nil); errors.Is(err, gallery.ErrCollection) {
-			return nil, invalid("give the new name within 120 characters")
+	var err error
+	if args.Action == "collect" {
+		saved, err = actions.Collect(ctx, a.ID, name, args.IDs)
+	} else {
+		found, missing := actions.FindCollection(ctx, a.ID, name)
+		if missing != nil {
+			return nil, refusal(missing)
 		}
-	default:
-		if err := actions.DeleteCollection(ctx, a.ID, found.ID); err != nil {
-			return nil, err
+		switch args.Action {
+		case "uncollect":
+			saved, err = actions.ChangeCollection(ctx, a.ID, found.ID, args.IDs, false)
+		case "rename_collection":
+			if saved, err = actions.SaveCollection(ctx, a.ID, found.ID, args.Name, nil); errors.Is(err, gallery.ErrCollection) {
+				return nil, invalid("give the new name within 120 characters")
+			}
+		default:
+			return map[string]any{"deleted": found.Name}, actions.DeleteCollection(ctx, a.ID, found.ID)
 		}
-		return map[string]any{"deleted": found.Name}, nil
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, plugin.ToolError{Message: "Name visible items of your own"}
@@ -787,49 +693,35 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	if name == "" || len(name) > gallery.MaxViewName {
 		return nil, invalid("name the view within 80 characters")
 	}
-	views, err := s.Store.Views(ctx, a.ID)
-	if err != nil {
-		return nil, err
-	}
-	view, found := gallery.ViewNamed(views, name)
-	if args.Action != "save_view" && !found {
-		return nil, invalid("no saved view is named " + name + "; search lists the saved views")
-	}
 	actions := s.actions()
-	switch args.Action {
-	case "rename_view":
+	if args.Action != "save_view" {
+		view, err := actions.FindView(ctx, a.ID, name)
+		if err != nil {
+			return nil, refusal(err)
+		}
+		if args.Action == "delete_view" {
+			return map[string]any{"deleted": name}, actions.DeleteView(ctx, a.ID, view.ID)
+		}
 		renamed, err := actions.RenameView(ctx, a.ID, view, args.Name)
 		if err != nil {
 			return nil, refusal(err)
 		}
 		return map[string]any{"name": renamed.Name}, nil
-	case "delete_view":
-		if err := actions.DeleteView(ctx, a.ID, view.ID); err != nil {
-			return nil, err
-		}
-		return map[string]any{"deleted": name}, nil
 	}
-	var search searchArgs
+	var filters searchArgs
 	if len(args.Filters) > 0 {
-		if err := plugin.Arguments(args.Filters, &search); err != nil {
+		if err := plugin.Arguments(args.Filters, &filters); err != nil {
 			return nil, err
 		}
 	}
-	if search.View != "" || len(search.Similar) > 0 || search.Sets || search.Discards || search.Cursor != "" {
+	if filters.View != "" || len(filters.Similar) > 0 || filters.Sets || filters.Discards || filters.Cursor != "" {
 		return nil, invalid("save filters only, without view, similar, sets, discards or cursor")
 	}
-	collections, err := s.Store.Collections(ctx, a.ID)
+	search, err := s.named(ctx, a, filters)
 	if err != nil {
 		return nil, err
 	}
-	filter, err := s.filter(ctx, a, search, views, collections)
-	if err != nil {
-		return nil, err
-	}
-	if !gallery.Opens(filter) {
-		return nil, invalid("save what the gallery can open: no set, from or until (use days), no review but archived, and only one of collection, archived, imported and uploads")
-	}
-	saved, err := actions.SaveView(ctx, a.ID, view.ID, name, filter)
+	saved, err := actions.SaveSearch(ctx, a.ID, name, search)
 	if err != nil {
 		return nil, refusal(err)
 	}

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -163,6 +164,13 @@ func TestDatesAreThePersonsDays(t *testing.T) {
 	t.Parallel()
 	upkeep := services{plugin.Services{Switches: config.Background{Timezone: "Australia/Sydney"}, Enabled: func(string) bool { return true }}}
 	browser := services{plugin.Services{Switches: config.Background{Timezone: "UTC"}, Enabled: func(string) bool { return true }}}
+	filter := func(s services, ctx context.Context, args searchArgs) (store.GalleryFilter, error) {
+		search, err := s.named(ctx, store.Account{}, args)
+		if err != nil {
+			return store.GalleryFilter{}, err
+		}
+		return s.actions().Filter(search, nil, nil)
+	}
 	for _, test := range []struct {
 		from, until string
 		start, end  time.Time
@@ -173,11 +181,11 @@ func TestDatesAreThePersonsDays(t *testing.T) {
 		{"2026-04-05", "2026-04-06", time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC), time.Date(2026, 4, 6, 14, 0, 0, 0, time.UTC)},
 	} {
 		args := searchArgs{From: test.from, Until: test.until}
-		mcp, err := upkeep.filter(t.Context(), store.Account{}, args, nil, nil)
+		mcp, err := filter(upkeep, t.Context(), args)
 		if err != nil {
 			t.Fatal(err)
 		}
-		chat, err := browser.filter(plugin.WithZone(t.Context(), "Australia/Sydney"), store.Account{}, args, nil, nil)
+		chat, err := filter(browser, plugin.WithZone(t.Context(), "Australia/Sydney"), args)
 		if err != nil {
 			t.Fatal(err)
 		}
