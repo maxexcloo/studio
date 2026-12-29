@@ -4491,7 +4491,7 @@ export type TasteAsk = { "count": number; "id": number; "kind": string; "phrase"
 
 export type TasteChange = { "dislikes": TasteSideChange; "forget"?: Array<TastePattern>; "likes": TasteSideChange; };
 
-export type TasteLearnt = { "creations": number; "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; };
+export type TasteLearnt = { "creations": number; "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "lost"?: string; "samples": number; };
 
 export type TasteNote = { "createdAt": number; "id": number; "text": string; };
 

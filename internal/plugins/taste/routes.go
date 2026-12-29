@@ -30,6 +30,8 @@ type learnt struct {
 	Samples  int     `json:"samples"`
 	// Creations counts the unrated results the person made that teach too.
 	Creations int `json:"creations"`
+	// Lost is why the work isn't grouped into themes, or what of that fell back, "" when it all is.
+	Lost string `json:"lost,omitempty"`
 }
 
 // explanation is cached per account until Taste's observed events say its inputs changed.
@@ -45,7 +47,10 @@ func (s *service) explanation(ctx context.Context, account int64) (learnt, error
 	if err != nil {
 		return learnt{}, err
 	}
-	liked, disliked := traits(samples, p)
+	liked, disliked, lost, err := s.learned(ctx, account, samples, p, traitLimits)
+	if err != nil {
+		return learnt{}, err
+	}
 	open := func(t trait) bool { return owned(p, t) }
 	// A result can be both starred and rated in Dream; it counts once.
 	rated, made := map[int64]bool{}, 0
@@ -56,7 +61,7 @@ func (s *service) explanation(ctx context.Context, account int64) (learnt, error
 			rated[item.id] = true
 		}
 	}
-	out = learnt{slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(rated), made}
+	out = learnt{slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(rated), made, lost}
 	for _, side := range [][]trait{out.Liked, out.Disliked} {
 		for i, t := range side {
 			if t.Kind == "models" {

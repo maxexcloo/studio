@@ -42,10 +42,19 @@ func (s *service) worker(ctx context.Context) {
 	}
 }
 
-// cycle reads the new requests, then looks for tidy-ups once nothing else is to do.
+// cycle reads the new requests, then groups work by theme, then looks for tidy-ups once nothing else
+// is to do.
 func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
 	if heard, err := s.hear(ctx); heard || err != nil {
 		return heard, time.Time{}, err
 	}
-	return s.tidyNext(ctx)
+	grouped, themes, err := s.themesNext(ctx)
+	if grouped || err != nil {
+		return grouped, time.Time{}, err
+	}
+	tidied, next, err := s.tidyNext(ctx)
+	if next.IsZero() || !themes.IsZero() && themes.Before(next) {
+		next = themes
+	}
+	return tidied, next, err
 }

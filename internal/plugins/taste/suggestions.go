@@ -76,7 +76,8 @@ func (s *service) tidy(ctx context.Context, account int64) error {
 			phrases = append(phrases, r.ID)
 		}
 	}
-	if t.vectors, err = s.phraseVectors(ctx, account, phrases); err != nil {
+	// Without embeddings, phrases are compared by their words alone.
+	if t.vectors, _, err = s.phraseVectors(ctx, account, phrases); err != nil {
 		return err
 	}
 	if err := s.aliasAsks(ctx, account, t.p, t.vectors); err != nil {

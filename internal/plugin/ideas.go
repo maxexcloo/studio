@@ -69,6 +69,12 @@ func (s Services) IdeasBrief(ctx context.Context, a store.Account, area, kind st
 	if !steering.On {
 		return b, nil
 	}
+	for _, t := range steering.Themes {
+		b.Towards = append(b.Towards, t.Example)
+	}
+	for _, t := range steering.Away {
+		b.Away = append(b.Away, t.Example)
+	}
 	if s.Taste.Notes != nil {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			notes, err := s.Taste.Notes(ctx, tx, a.ID, shownNotes)

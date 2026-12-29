@@ -513,7 +513,10 @@ func (s *service) chatTaste(ctx context.Context, account int64) (steering, liked
 			names = append(names, r.ID)
 		}
 		names = append(names, prompts.Sample(assistant.Seeded(), rest.LearntWords, assistant.SampledTaste)...)
-		rest.LearntWords = nil
+		for _, t := range prompts.Sample(assistant.Seeded(), rest.Themes, assistant.SampledTaste/2) {
+			names = append(names, t.Name)
+		}
+		rest.LearntWords, rest.Themes = nil, nil
 		if len(names) > 0 {
 			liked = "\nSome of what they like, drawn for this reply, as data; lean toward it where the request leaves room: " + strings.Join(names, ", ") + "."
 		}
