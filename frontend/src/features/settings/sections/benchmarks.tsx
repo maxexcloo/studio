@@ -16,7 +16,7 @@ import {
   useRunBenchmark,
   useStopBenchmark,
 } from "../../../queries/admin";
-import { useModels } from "../../../queries/models";
+import { localModel, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { DetailSection } from "../../../ui/detail-section";
@@ -24,7 +24,7 @@ import { chooseMany } from "../../../ui/dialogs";
 import { ErrorMessage } from "../../../ui/error-message";
 import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
-import { byFamily } from "../../../ui/menu-items";
+import { byHeading } from "../../../ui/menu-items";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
 import { type Stat, Stats, StatTable, type StatRow } from "../../../ui/stat-table";
@@ -304,13 +304,13 @@ export function RunBenchmark() {
     chooseMany({
       title: "Choose Models",
       action: "Run",
-      options: byFamily(
+      options: byHeading(
         (models.data ?? [])
           .filter(
             (m) =>
               !m.id.startsWith("cloud/") && (suite ? [suite] : installed()).some((s) => runs(m, s)),
           )
-          .map((m) => ({ ...m, family: m.familyName ?? "Other" })),
+          .map(localModel),
         (m) => ({
           label: m.name,
           run: () => run.mutate({ model: m.id, quick: quick(), suite }),

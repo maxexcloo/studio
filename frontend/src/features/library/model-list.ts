@@ -8,7 +8,9 @@ import { awaiting } from "../../queries/client";
 import { useLibraryItems, useLibraryModels } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
+import { SPEEDS } from "../../ui/menu-items";
 import type { Stat } from "../../ui/stat-table";
+import { turnedOn } from "./model-switch";
 import {
   FACETS,
   kindOf,
@@ -100,7 +102,8 @@ export function useModelList(
     Family: named(m.id)?.familyName ?? NO_FAMILY,
     Guide: guideOf(m.id) ?? "No Guide",
     Reviewed: reviewMark(savedOf(m.id)) || "Reviewed",
-    Status: statusOf(m),
+    Speed: SPEEDS[named(m.id)?.capabilities.speed ?? ""] ?? "",
+    Status: turnedOn(savedOf(m.id)) ? statusOf(m) : "Disabled",
   });
   const typeOf = (m: Card) => kindOf(m) ?? "Other";
   // Each pool lists once, without its members.

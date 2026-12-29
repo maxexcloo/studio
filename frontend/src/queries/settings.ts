@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
-import { createMemo } from "solid-js";
 
 import { api, ProxySignedOut, StudioError } from "../api/client";
 import type {
@@ -91,29 +90,6 @@ export const useAppSettings = () =>
 export const useDeployment = () => useQuery(() => queries.deployment());
 /** Settings › Models as an administrator saved it, for everyone. */
 export const useStudioDefaults = () => useQuery(() => composerQueries.work());
-const OVERRIDES = ["imageCount", "imageModel", "textModel", "videoModel", "videoSeconds"] as const;
-/** The defaults new work starts with: the account's own choices over Studio's. */
-export function useWorkDefaults() {
-  const preferences = usePreferences(),
-    work = useStudioDefaults();
-  // Merged here, as a query's `select` that reads another query has Solid build its component twice.
-  const data = createMemo(() => {
-    const merged = { ...work.data };
-    for (const key of OVERRIDES) {
-      const own = preferences.data?.[key];
-      if (own) Object.assign(merged, { [key]: own });
-    }
-    return merged;
-  });
-  return {
-    get data() {
-      return data();
-    },
-    get isSuccess() {
-      return work.isSuccess && preferences.isSuccess;
-    },
-  };
-}
 export const useSignInInfo = () => useQuery(() => ({ ...queries.signIn(), retry: false }));
 
 /** Applies a patch to a cached value at once and puts it back if Studio refuses. */

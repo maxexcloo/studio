@@ -7,7 +7,7 @@ import { makePicture } from "../../queries/characters";
 import { reportError } from "../../queries/client";
 import { useJobs } from "../../queries/job-batch";
 import { useMediaModels, type MediaModel } from "../../queries/models";
-import { useWorkDefaults } from "../../queries/settings";
+import { useWorkDefaults } from "../../queries/work";
 import { useItemChoices } from "../gallery/item-jobs";
 import { automaticEditor } from "../gallery/item-models";
 import { change, making, nextUp, place, ROLES, track, type Making, type Role } from "./making";

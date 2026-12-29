@@ -4,13 +4,18 @@ import { Show } from "solid-js";
 import { sortedBy } from "../lib/sort";
 import { Button } from "./button";
 import { GroupedPicker } from "./grouped-picker";
-import { familyOrder } from "./menu-items";
+import { familyOrder, headingOf } from "./menu-items";
 import { Choice } from "./picker-chip";
 
-/** A model or LoRA as a picker lists it, under its family. */
-export type FamilyItem = { id: string; name: string; family: string };
+/** A model or LoRA as a picker lists it: a model under its class, else its family. */
+export type FamilyItem = {
+  id: string;
+  name: string;
+  family: string;
+  caps?: { speed?: string };
+};
 
-/** Those a search finds, A–Z under their families, as every model and LoRA picker lists them. */
+/** Those a search finds, A–Z under their headings (`headingOf`), as every model and LoRA picker lists them. */
 export const familyGroups = (
   items: FamilyItem[],
   q: string,
@@ -18,8 +23,8 @@ export const familyGroups = (
   const find = q.trim().toLowerCase();
   const out = new Map<string, FamilyItem[]>();
   for (const x of sortedBy(items, (x) => x.name))
-    if (`${x.name} ${x.family}`.toLowerCase().includes(find))
-      out.set(x.family, [...(out.get(x.family) ?? []), x]);
+    if (`${x.name} ${x.family} ${headingOf(x)}`.toLowerCase().includes(find))
+      out.set(headingOf(x), [...(out.get(headingOf(x)) ?? []), x]);
   return [...out].sort(([a], [b]) => familyOrder(a, b));
 };
 

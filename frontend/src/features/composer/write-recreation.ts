@@ -11,7 +11,8 @@ import { firstReady } from "../../data/models";
 import { chatQueries, type Recreation } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
 import { useMediaModels } from "../../queries/models";
-import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/settings";
+import { useModelClasses, useWorkDefaults } from "../../queries/work";
 import { notice, toast } from "../../ui/toast";
 import { composer, referenceOf, stageRecreation } from "./draft";
 import { useOpenComposer } from "./over";
@@ -47,12 +48,13 @@ export function useRecreateWithAI() {
   const openComposer = useOpenComposer();
   const me = useMe();
   const work = useWorkDefaults();
-  const models = useMediaModels();
+  const models = useMediaModels(),
+    classes = useModelClasses();
   // The model the composer would run: the draft's, else Studio's default, else the first ready.
   const model = (kind: "image" | "video" = "image") =>
-    kind === "video"
-      ? composer.video.model || work.data?.videoModel || firstReady(models.list("video"))?.id
-      : composer.image.model || work.data?.imageModel || firstReady(models.list("image"))?.id;
+    classes.resolve(kind, composer[kind].model) ||
+    work.data[`${kind}Model`] ||
+    firstReady(models.list(kind))?.id;
   return {
     /** Whether Studio writes recreations for this account and kind: Chat on, the prompt assistant allowed and a model to write for. */
     available: (kind: "image" | "video" = "image") =>

@@ -3,7 +3,7 @@ import { flush } from "solid-js";
 import type { LibraryEntry } from "../../api/types.gen";
 import { canRun, firstReady, loraStrength } from "../../data/models";
 import { offered, useMediaModels, useModels } from "../../queries/models";
-import { useWorkDefaults } from "../../queries/settings";
+import { useModelClasses, useWorkDefaults } from "../../queries/work";
 import {
   chooseModel,
   composer,
@@ -36,13 +36,14 @@ export function useLoraInComposer() {
   const kindOf = useLoraKind(),
     local = useModels(),
     models = useMediaModels(),
-    work = useWorkDefaults();
+    work = useWorkDefaults(),
+    classes = useModelClasses();
   return (e: LibraryEntry) => {
     const kind = kindOf(e);
     if (kind) {
       const { family } = dataOf(e);
       const usual = work.isSuccess ? work.data[`${kind}Model`] : undefined;
-      const own = composer[kind].model || usual;
+      const own = classes.resolve(kind, composer[kind].model) || usual;
       const takers = offered(models.loaded(kind), own).filter(
         (m) => m.caps.loras && local.data?.find((x) => x.id === m.id)?.family === family,
       );

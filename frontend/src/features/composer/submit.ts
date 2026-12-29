@@ -16,7 +16,7 @@ import { checkJob, uploading, useCompareRun } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { useLoraNames } from "../../queries/library";
 import { type MediaModel, rereadModels, useMediaModels } from "../../queries/models";
-import { useWorkDefaults } from "../../queries/settings";
+import { useModelClasses, useWorkDefaults } from "../../queries/work";
 import { toast } from "../../ui/toast";
 import {
   editingPrompt,
@@ -78,7 +78,10 @@ export function useCount() {
 /** The models for the current output and the one the run uses; without `wait`, from what has loaded so far, never failing as they do. */
 export function readCurrent(wait = true) {
   const models = useMediaModels();
-  const work = useWorkDefaults();
+  const work = useWorkDefaults(),
+    classes = useModelClasses();
+  // The draft's own model; Fast and Quality are the one each comes to.
+  const asked = () => classes.resolve(composer.kind as "image" | "video", draft().model);
   const list = createMemo(() => models[wait ? "list" : "loaded"](composer.kind));
   const defaults = () => (wait ? work.data : ready(work));
   // Studio's default model for the output; audio has none.
@@ -90,7 +93,7 @@ export function readCurrent(wait = true) {
   const picked = createMemo(() => {
     const chosen = defaultModel();
     return (
-      list().find((p) => p.id === draft().model) ??
+      list().find((p) => p.id === asked()) ??
       list().find((p) => p.id === chosen) ??
       firstReady(list())
     );
@@ -98,7 +101,7 @@ export function readCurrent(wait = true) {
   const current = picked;
   // The model asked for, by the draft or Studio's default, when Radiance has no such card to run.
   const missing = () => {
-    const wanted = draft().model || defaultModel();
+    const wanted = asked() || defaultModel();
     return wanted && picked() && picked()!.id !== wanted ? wanted : "";
   };
   /** Whether `current` can be read without waiting, as another query's options must. */

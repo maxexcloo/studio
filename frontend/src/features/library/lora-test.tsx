@@ -7,10 +7,10 @@ import { byName } from "../../lib/sort";
 import { noop } from "../../queries/client";
 import { useCompareRun } from "../../queries/composer";
 import { useLoraActivation, useLoraInfo, wordsOf } from "../../queries/library";
-import { makes, useModels } from "../../queries/models";
+import { localModel, makes, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Labelled } from "../../ui/group";
-import { byFamily } from "../../ui/menu-items";
+import { byHeading } from "../../ui/menu-items";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextArea } from "../../ui/text-field";
@@ -108,10 +108,10 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
             hideLabel
             label="Model"
             value={chosen()}
-            options={byFamily(
-              images().map((m) => ({ ...m, family: m.familyName ?? "Other" })),
-              (m) => ({ value: m.id, label: `${m.name} · ${modelState(m.state)[0]}` }),
-            )}
+            options={byHeading(images().map(localModel), (m) => ({
+              value: m.id,
+              label: `${m.name} · ${modelState(m.state)[0]}`,
+            }))}
             onChange={setModel}
           />
           <Show when={info.data}>

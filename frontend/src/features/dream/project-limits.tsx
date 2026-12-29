@@ -5,7 +5,13 @@ import { For, Show } from "solid-js";
 import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
 import { useCharacters } from "../../queries/characters";
 import { useLibraryItems, useRecipes } from "../../queries/library";
-import { pictureModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
+import {
+  localModel,
+  pictureModels,
+  useFamilyName,
+  useModelNameOrId,
+  useModels,
+} from "../../queries/models";
 import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip, Chips } from "../../ui/chips";
@@ -125,12 +131,8 @@ export function ProjectLimits(props: {
   const set = (patch: Partial<DreamConstraints>) => props.onChange({ ...c(), ...patch });
   // The limit covers a project's clips too, so video models are offered beside image ones.
   const offered = () => pictureModels(models.data ?? [], c().models);
-  /** Models A–Z under their families, as every model picker lists them. */
-  const modelGroups = (q: string) =>
-    familyGroups(
-      offered().map((m) => ({ id: m.id, name: m.name, family: m.familyName ?? "Other" })),
-      q,
-    );
+  /** Models A–Z under Fast and Quality, as every model picker lists them. */
+  const modelGroups = (q: string) => familyGroups(offered().map(localModel), q);
   /** LoRAs A–Z under their base models' families; an unreviewed one only while it is chosen. */
   const loraGroups = (chosen: string[]) => (q: string) =>
     familyGroups(

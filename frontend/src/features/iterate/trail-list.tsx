@@ -206,13 +206,15 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
     return [...found.filter((t) => t.pinned), ...found.filter((t) => !t.pinned)];
   });
   const modelChoices = () =>
-    [...new Set(props.trails.flatMap((t) => t.models))].map((id) => ({
-      id,
-      name: modelName(id),
-      family: id.startsWith("cloud/")
-        ? "Cloud"
-        : (models.data?.find((m) => m.id === id)?.familyName ?? "Other"),
-    }));
+    [...new Set(props.trails.flatMap((t) => t.models))].map((id) => {
+      const m = models.data?.find((m) => m.id === id);
+      return {
+        id,
+        name: modelName(id),
+        family: id.startsWith("cloud/") ? "Cloud" : (m?.familyName ?? "Other"),
+        caps: m?.capabilities,
+      };
+    });
   const showModels = () => modelChoices().length > 1 || !!shown.model;
   const toggleFacets = () => [
     ...((props.trails.some((t) => t.pinned) && props.trails.some((t) => !t.pinned)) || shown.pinned

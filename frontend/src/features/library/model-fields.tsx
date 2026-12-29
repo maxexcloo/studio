@@ -2,6 +2,7 @@ import { For, Match, Show, Switch } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { useModels } from "../../queries/models";
+import { SPEEDS } from "../../ui/menu-items";
 import { Select } from "../../ui/select";
 import { TextArea, TextField } from "../../ui/text-field";
 import { rebalanceLabel } from "../composer/profile";
@@ -83,6 +84,16 @@ export function ModelFields(props: {
       label: rebalanceLabel(v),
     })),
   ];
+  // Unset, it is what the card or its steps say, which a saved one hides.
+  const speeds = () => [
+    {
+      value: "",
+      label: ["Default", !props.data.speed && SPEEDS[caps()?.speed ?? ""]]
+        .filter(Boolean)
+        .join(" · "),
+    },
+    ...Object.entries(SPEEDS).map(([value, label]) => ({ value, label })),
+  ];
   const music = () => caps()?.audioKind === "music";
   const grid = () => ["grid gap-3", desktop() && "grid-cols-2"];
   return (
@@ -132,6 +143,12 @@ export function ModelFields(props: {
           </div>
         </Match>
         <Match when={true}>
+          <Select
+            label="Speed"
+            value={props.data.speed ?? ""}
+            options={speeds()}
+            onChange={(speed) => props.set({ speed: speed || undefined })}
+          />
           <div class="space-y-3" onFocusOut={trim}>
             <p class="label">Generation Defaults</p>
             <div class={grid()}>

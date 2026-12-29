@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../api/types.gen";
 import type { MenuItem } from "./menu";
-import { each, forSeveral, onEach, redLast, shared, useSubmenu } from "./menu-items";
+import { byHeading, each, forSeveral, onEach, redLast, shared, useSubmenu } from "./menu-items";
 
 test("A section's red rows go to its foot, and what opened the section still does", () => {
   const rows = redLast([
@@ -19,6 +19,28 @@ test("A section's red rows go to its foot, and what opened the section still doe
     ["Revoke", undefined, false],
     ["Report", undefined, true],
     ["Discard", undefined, false],
+  ]);
+});
+
+test("Models list under Fast, Quality, the families of those with no class, then Cloud, A–Z within each", () => {
+  const rows = byHeading(
+    [
+      { name: "Paid", family: "Cloud" },
+      { name: "Voice", family: "Other" },
+      { name: "Slow B", family: "Flux", caps: { speed: "quality" } },
+      { name: "Words", family: "Qwen" },
+      { name: "Quick", family: "Wan", caps: { speed: "fast" } },
+      { name: "Slow A", family: "Wan", caps: { speed: "quality" } },
+    ],
+    (m) => ({ label: m.name }),
+  );
+  expect(rows.map((r) => [r.label, r.section])).toEqual([
+    ["Quick", "Fast"],
+    ["Slow A", "Quality"],
+    ["Slow B", undefined],
+    ["Words", "Qwen"],
+    ["Voice", "Other"],
+    ["Paid", "Cloud"],
   ]);
 });
 
