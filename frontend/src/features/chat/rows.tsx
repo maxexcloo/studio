@@ -20,6 +20,7 @@ import { copy } from "../../lib/clipboard";
 import { dayLabel, timeLabel } from "../../lib/format";
 import { setHandover } from "../../lib/handover";
 import { follow } from "../../lib/link";
+import { desktop } from "../../lib/viewport";
 import { chatItems, updateChat, useChats } from "../../queries/chat";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
@@ -153,7 +154,8 @@ const firstLine = (text = "") =>
 
 /**
  * The rows, under Pinned, then Today, Yesterday, Previous 7 Days and Earlier when latest change
- * first; a row's menu opens from its ⋯, a right-click or a hold. `filtered` says filters are in use.
+ * first; a row's menu opens from a right-click, a hold or, but on phones, its ⋯. `filtered` says
+ * filters are in use.
  */
 export function Rows(props: { view: ChatView; filtered?: boolean }) {
   const navigate = useNavigate();
@@ -262,7 +264,7 @@ export function Rows(props: { view: ChatView; filtered?: boolean }) {
 /**
  * A chat's row: its newest picture (or a chat mark, so every title starts on one line), title, last
  * line (or the line a search matched) and time, then its menu, which a mouse finds in the time's
- * place on hover.
+ * place on hover. A phone's row has no ⋯, as holding it opens the menu.
  */
 function Row(props: {
   chat: ChatConversation;
@@ -323,7 +325,7 @@ function Row(props: {
                 "shrink-0 text-base text-muted tabular-nums md:text-sm",
                 {
                   "pointer-fine:group-focus-within:opacity-0 pointer-fine:group-hover:opacity-0 pointer-fine:group-has-aria-expanded:opacity-0":
-                    !selecting(),
+                    desktop() && !selecting(),
                 },
               ]}
             >
@@ -343,7 +345,7 @@ function Row(props: {
           <Tick inline on={selected().has(c().id)} />
         </Show>
       </a>
-      <Show when={!selecting()}>
+      <Show when={desktop() && !selecting()}>
         <span class="text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:has-aria-expanded:opacity-100">
           <Menu
             label="More"

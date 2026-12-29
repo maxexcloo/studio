@@ -249,8 +249,8 @@ export function StepView(props: {
 
 /**
  * A result: its thumbnail over its ThumbHash, fading in once loaded; a clip shows its length and, like
- * the gallery's, plays on hover with a mouse, and a picture has an Animate menu over it. The
- * page's handlers open it or its own menu.
+ * the gallery's, plays on hover with a mouse, and a picture has an Animate menu bottom
+ * right, where a tile's buttons sit. The page's handlers open it or its own menu.
  */
 function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href: string }) {
   const [loaded, setLoaded] = createSignal(false);
@@ -315,7 +315,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href:
         >
           <Menu
             label="Animate"
-            placement="top-start"
+            placement="top-end"
             items={() => props.actions.menus.animate(props.item)}
             trigger={(p) => (
               <Button
@@ -323,7 +323,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href:
                 variant="tertiary"
                 size="sm"
                 label="Animate"
-                class="absolute bottom-(--tile-inset) left-(--tile-inset) rounded-full text-on-media [--button-bg-hover:var(--color-scrim)] [--button-bg:var(--color-scrim)]"
+                class="absolute right-(--tile-inset) bottom-(--tile-inset) rounded-full text-on-media [--button-bg-hover:var(--color-scrim)] [--button-bg:var(--color-scrim)]"
               >
                 <Icon of={Clapperboard} />
               </Button>

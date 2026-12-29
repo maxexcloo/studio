@@ -13,7 +13,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 - A label, button, chip, tab or status stays on one line; where text must split, each line holds one thing (`Default` over the value it comes to).
 - Nothing is said twice: no title over a dropdown that names the same thing, no model named twice in a row, no group name repeated on its rows.
 - `Default` and `Automatic` show what they come to: `Automatic · Flux 2`, never `Not Set`, and bare only while it depends on the work at hand.
-- Menu subtitles and hints are one short line, only where the label doesn't explain itself; hints for a field go in its placeholder.
+- Menu subtitles and hints are one short line, only where the label doesn't explain itself; hints for a field go in its placeholder. A setting's hint may take up to two lines at phone width, where one line would lose its meaning.
 - A time beside a title is the title's size, faded, and apart from any icon.
 - No raw text on everyday screens: models by name, never an ID, slug, path, provider or raw error (`Flux 2`, not `flux-2-dev`).
 - Inside a label, articles, conjunctions and prepositions of three letters or fewer stay lower case (`Save to List`, `Recreate in Composer`) and longer ones are capitalised (`Remove From Library`, `Made With This`). One thing keeps one word everywhere: a job is `Waiting`, then `Stopped` by `Stop` (never Queued or Cancelled; `Cancel` only closes a dialog), a cap is a `Limit`, and every `⋯` button is named `More`, or `More for X` on a row.
@@ -147,7 +147,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 - A click always shows something happened, in place (the row's state changes; an Upkeep run says what it found).
 - Empty and loading states are one short Title Case line, centred both ways (`No Projects`), with no box or button, but for Dream's empty deck: it says when more come once today's limit is reached and offers the other kind while that has some (`Show 85 Videos`).
 - Errors are short, show for 5 s and are prevented where possible; failed work retries and switches model by itself, shown only in Activity.
-- Media is as large as it can be, between the bars and never covered or cropped; opening it is instant.
+- Media is as large as it can be, between the bars and never covered or cropped; opening it is instant. The one exception is a deck's card (Dream, Review, Storyboard, Browse's Review), which on purpose crops up to 15% off a picture's sides, centred, to fill the card (`FILL_CROP` in `ui/deck-card.tsx`); a shape further from the card's fits whole.
 - The gallery shows finished work only, newest first unless sorted otherwise, and folding runs or chats never reorders it.
 - The viewer's Full Screen and hiding its bars are one mode, its thumbnail strip starts hidden, and its items never wrap from last to first.
 - Dream's video cards show their length, as the gallery's tiles do.
