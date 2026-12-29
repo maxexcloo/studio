@@ -295,7 +295,7 @@ test.describe(() => {
     await page.getByRole("menuitem", { name: "Move Up", exact: true }).click();
     await expect.poll(() => moves.at(-1)).toEqual({ ids: [11], position: 0 });
   });
-  test("Stop All asks first and stops Dream's work too @shared", async ({ page }) => {
+  test("Stop All stops at once, Dream's work too @shared", async ({ page }) => {
     const job = (id: number, origin: string) => ({
       createdAt: id,
       groupId: id,
@@ -322,9 +322,6 @@ test.describe(() => {
     });
     const queue = await openActivity(page);
     await queue.getByRole("button", { name: "Stop All", exact: true }).click();
-    const confirm = page.getByRole("dialog", { name: "Stop All Generations" });
-    await expect(confirm.getByText(/including Dream's/)).toBeVisible();
-    await confirm.getByRole("button", { name: "Stop All", exact: true }).click();
     await expect.poll(() => stopped).toBe(true);
   });
 
@@ -546,7 +543,7 @@ test("Generate on a phone greys out before the composer closes", async ({ page }
   await expect(sheet).toHaveCount(0);
 });
 
-test("A waiting row gives its reason, not its model again, whole once opened", async ({ page }) => {
+test("A waiting row names its model, then its reason, whole once opened", async ({ page }) => {
   const reason = "Waiting for Fixture Video Long Name to finish";
   await page.route("**/api/jobs?*", (route) =>
     route.fulfill({
@@ -576,7 +573,7 @@ test("A waiting row gives its reason, not its model again, whole once opened", a
   );
   const queue = await openActivity(page);
   const line = queue.getByText(reason);
-  await expect(line).toHaveText(`${reason} · Composer`);
+  await expect(line).toHaveText(`Fixture Image · ${reason} · Composer`);
   await queue.getByRole("button", { name: /^Harbour at dusk/ }).click();
   // Wrapped onto a second line where it doesn't fit, never cut short with an ellipsis.
   expect(

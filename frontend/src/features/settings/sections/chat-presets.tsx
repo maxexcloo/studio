@@ -3,11 +3,12 @@ import { createSignal, Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/sort";
+import { undoable } from "../../../lib/undo";
 import { useChatModels } from "../../../queries/assistant";
 import { ready } from "../../../queries/client";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { confirmAction, taken } from "../../../ui/dialogs";
+import { taken } from "../../../ui/dialogs";
 import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
@@ -69,15 +70,13 @@ export function EveryonesPresets() {
       presets={list()}
       names={list()}
       onSave={(preset, saved) => save.mutate({ preset, saved })}
-      onDelete={(name) =>
-        confirmAction({
-          title: "Delete Preset",
-          action: "Delete",
-          body: `Nobody can pick ${name} any more. Chats set up with it stay as they are.`,
-          danger: true,
-          run: () => void remove.mutate(name).catch(() => {}),
-        })
-      }
+      onDelete={(name) => {
+        const preset = list().find((p) => p.name === name)!;
+        void remove.mutate(name).then(
+          () => undoable(`Deleted ${name}`, () => void save.mutate({ preset }).catch(() => {})),
+          () => {},
+        );
+      }}
     />
   );
 }

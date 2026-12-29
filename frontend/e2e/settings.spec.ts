@@ -474,7 +474,7 @@ test("Administration › Models holds a model for each role, and an old address 
   const roles = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Default Models", exact: true }),
   });
-  await expect(roles.locator('[data-slot="label"]')).toHaveText([
+  for (const role of [
     "Background Text",
     "Embedding",
     "Image Fast",
@@ -484,9 +484,10 @@ test("Administration › Models holds a model for each role, and an old address 
     "Video Fast",
     "Video Quality",
     "Vision",
-  ]);
+  ])
+    await expect(roles.getByText(role, { exact: true }).first()).toBeVisible();
   // A search lists only Radiance's models.
-  await page.getByRole("searchbox").first().fill("Fixture");
+  await page.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture");
   await expect(roles).toHaveCount(0);
 });
 
@@ -499,7 +500,7 @@ test("Dream's page leads to the models it may use, whose records say so @shared"
     .getByRole("link", { name: "Models", exact: true })
     .last()
     .click();
-  await page.getByRole("button", { name: "Fixture Image", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Fixture Image( |$)/ }).click();
   await expect(page.getByRole("switch", { name: "Use in Dream", exact: true })).toBeChecked();
 });
 

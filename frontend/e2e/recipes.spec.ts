@@ -55,13 +55,8 @@ test("The model picker saves the draft as a recipe and applies one around its pr
   await choose("Fixture Inpaint");
   await openRecipes();
   const gone = item(page, new RegExp(`^${lost}`));
-  await expect(gone).toHaveAccessibleDescription(/^No longer available/);
+  await expect(gone).toHaveAccessibleDescription(/^Closest: /);
   await gone.click();
-  const replace = page.getByRole("dialog", { name: "Use the Closest Replacement?" });
-  await expect(replace).toContainText(
-    "Retired Image is no longer available. The closest replacement uses",
-  );
-  await replace.getByRole("button", { name: "Use Closest", exact: true }).click();
   await expect(chip(page)).not.toContainText("Fixture Inpaint");
   await expect(prompt).toHaveValue("a lighthouse at dusk");
 });

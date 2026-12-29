@@ -13,8 +13,6 @@ test("Share makes a public page of a chat, and Revoke Link takes it down", async
   await openChat(page, chat);
   const more = headerMore(page, chat.title);
   await more.click();
-  await pick(page, "Share…");
-  await expect(page.getByRole("dialog")).toContainText("Anyone with the link can read this chat");
   const linkOf = async () => {
     const list = await (await request.get("/api/plugins/shares/chats")).json();
     return (list as { chatId: string }[]).find((l) => l.chatId === chat.id);
@@ -23,7 +21,7 @@ test("Share makes a public page of a chat, and Revoke Link takes it down", async
   const made = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith(`/shares/chats/${chat.id}`),
   );
-  await page.getByRole("dialog").getByRole("button", { name: "Share", exact: true }).click();
+  await pick(page, "Share");
   const { url } = (await (await made).json()) as { url: string };
   const path = new URL(url).pathname;
 
@@ -42,6 +40,6 @@ test("Share makes a public page of a chat, and Revoke Link takes it down", async
   await expect.poll(linkOf).toBeUndefined();
   expect((await shared.goto(path))!.status()).toBe(404);
   await more.click();
-  await expect(page.getByRole("menuitem", { name: "Share…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Share", exact: true })).toBeVisible();
   await visitor.close();
 });

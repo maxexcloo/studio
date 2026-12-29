@@ -225,10 +225,6 @@ test("Review's Mark Viewed menu marks older items viewed and leaves the current 
 
   await page.getByRole("button", { name: "Mark Viewed", exact: true }).click();
   await page.getByRole("menuitem", { name: "Older Than Current Card", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Mark Older Viewed", exact: true })
-    .getByRole("button", { name: "Mark Viewed", exact: true })
-    .click();
   await expect(left).toHaveText(/\D1 Left$/);
 
   const stateOf = async (id: number) =>
@@ -242,10 +238,6 @@ test("Review's Mark Viewed menu marks older items viewed and leaves the current 
 
   await page.getByRole("button", { name: "Mark Viewed", exact: true }).click();
   await page.getByRole("menuitem", { name: "Mark All Viewed", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Mark All Viewed", exact: true })
-    .getByRole("button", { name: "Mark Viewed", exact: true })
-    .click();
   await expect(page.getByText("All Caught Up", { exact: true })).toBeVisible();
   await expect.poll(async () => (await stateOf(newer)).review).toBe("reviewed");
 });

@@ -16,7 +16,7 @@ const model = (name: string, kind: string, speed?: string, cloud = false): Media
 const titles = (list: MediaModel[]) =>
   modelGroups(list).map(([title, models]) => [title, models.map((m) => m.name)]);
 
-test("A list of images and videos groups each kind by class, then the cloud's", () => {
+test("A list of images and videos groups each kind by class and family, then the cloud's", () => {
   expect(
     titles([
       model("Paid", "image", undefined, true),
@@ -27,18 +27,18 @@ test("A list of images and videos groups each kind by class, then the cloud's", 
       model("Words", "chat"),
     ]),
   ).toEqual([
-    ["Fast Images", ["Quick"]],
-    ["Quality Images", ["A", "B"]],
+    ["Fast Images · Flux", ["Quick"]],
+    ["Quality Images · Flux", ["A", "B"]],
     ["Cloud Images", ["Paid"]],
-    ["Fast Videos", ["Clip"]],
+    ["Fast Videos · Flux", ["Clip"]],
     ["Text", ["Words"]],
   ]);
 });
 
-test("A list of one kind goes by class alone, and one with no classes by family", () => {
+test("A list of one kind goes by class and family, and one with no classes by family", () => {
   expect(titles([model("B", "image", "quality"), model("A", "image", "fast")])).toEqual([
-    ["Fast", ["A"]],
-    ["Quality", ["B"]],
+    ["Fast · Flux", ["A"]],
+    ["Quality · Flux", ["B"]],
   ]);
   expect(titles([model("Words", "chat")])).toEqual([["Flux", ["Words"]]]);
 });

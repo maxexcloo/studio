@@ -21,7 +21,7 @@ Everything Studio does, organised by what you want to do. Optional capabilities 
 
 The composer sits under the gallery pages — and can also open over the viewer — for generating images, videos and audio. It shows only the controls, LoRAs and references the chosen model supports, and keeps separate drafts for Image, Video and Audio across reloads.
 
-- **Fast & Quality:** every image and video model list is headed `Fast`, `Quality` and `Cloud`. Pick `Fast` or `Quality` itself to run the model it names, chosen in **Administration › Models** or by Studio.
+- **Fast & Quality:** every image and video model list is headed by speed and family (`Fast · Krea 2`, `Quality · MiniMax H3`), then `Cloud`. Pick `Fast` or `Quality` itself to run the model it names, chosen in **Administration › Models** or by Studio.
 - **Draft & Quality:** new images start as a **Draft**, on your Fast model at about 1K. One press of **Quality** beside the prompt's model runs your Quality model at its full size instead. A size you choose always wins, a model you pick by name starts at its own size, and an edit keeps its picture's. Set **Image Model** in **Settings › Models** to start on something else. Chat and MCP follow the same rules. For a model that draws poorly at 1K, state the fewest pixels it needs as `min_pixels` under its `metadata` in Radiance's fleet file.
 - **References:** attach gallery items or uploaded files as pictures to edit from, a video's start and end frames, source video clips, sounds or a song.
 - **LoRAs:** stack LoRAs with individual strengths, automatic trigger words, and **Suggest LoRAs** to pick ones that fit your prompt. **Recipes** beside it, and beside the models, saves the model, LoRAs and settings under a name to use again and offers the combinations you like most often; **LoRAs Only** takes a recipe's LoRAs and leaves the rest. **Test…** in Library makes one image at each of a LoRA's strengths and, once you pick a winner, an administrator can **Save Default Strength** from it.
@@ -115,7 +115,7 @@ Chat connects a text model to Studio's tools so it can write prompts, generate, 
 - **Projects:** attach a chat to a Dream project so its replies follow that project's brief.
 - **Outside MCP Tools:** with the `mcp` plugin enabled, add external Streamable HTTP MCP servers in **Settings › Chat**, choose which tools each server exposes, tick defaults for new chats, and (as an administrator) offer shared servers to everyone. Chat asks for your approval before calling any outside tool that may modify data unless you always allow that tool.
 
-Chats can be searched, pinned, renamed and exported as Markdown. **Share…** in a chat's menu creates a read-only public snapshot — title, messages so far, and attached or generated media — leaving out your account name, file names, reasoning, tool calls and alternate versions. New messages are added only when you choose **Update Link**, and **Revoke Link** takes the page down. Chat never exposes tools that delete work for good.
+Chats can be searched, pinned, renamed and exported as Markdown. **Share** in a chat's menu creates a read-only public snapshot — title, messages so far, and attached or generated media — leaving out your account name, file names, reasoning, tool calls and alternate versions. New messages are added only when you choose **Update Link**, and **Revoke Link** takes the page down. Chat never exposes tools that delete work for good.
 
 ## Let Studio Work While You're Away
 

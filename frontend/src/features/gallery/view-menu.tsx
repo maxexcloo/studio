@@ -5,6 +5,7 @@ import { Show } from "solid-js";
 import { api } from "../../api/client";
 import type { StoreCollection, StorePreferences } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
+import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
 import { ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
@@ -386,17 +387,16 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
             icon: <Icon of={Trash2} />,
             danger: true,
             onSelect: () => {
-              const { id, name } = saved()!;
-              confirmAction({
-                title: "Delete View",
-                action: "Delete",
-                body: `${name} is deleted; the gallery keeps its current filters.`,
-                danger: true,
-                run: () => {
-                  void deleteView.mutate(id);
-                  choose(props.kind, { saved: undefined });
-                },
-              });
+              const { id, name, filters } = saved()!;
+              choose(props.kind, { saved: undefined });
+              void deleteView.mutate(id).then(
+                () =>
+                  undoable(
+                    `Deleted ${name}`,
+                    () => void saveView.mutate({ name, filters: filters as never }),
+                  ),
+                () => {},
+              );
             },
           },
         ]

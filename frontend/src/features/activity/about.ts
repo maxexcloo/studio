@@ -6,3 +6,6 @@ export const pauseDream = (held: boolean | undefined) =>
   held ? "Resumes Dream for every account." : "Pauses Dream for every account.";
 export const pauseRun = (held: boolean) =>
   held ? "Starts its waiting work again." : "Pauses its waiting work.";
+/** What Activity's Stop All reaches, which it stops without asking. */
+export const stopEverything = (everyone: boolean, dream: boolean) =>
+  `Stops ${everyone ? "every account's" : "your"} waiting and running work${dream ? ", Dream's included" : ""}.`;

@@ -9,7 +9,7 @@ const chip = (page: Page, name: RegExp) =>
     .getByRole("button", { name })
     .first();
 
-test("The model picker heads models Fast, Quality, then Cloud, and Fast runs the model it names @shared", async ({
+test("The model picker heads models by class and family, then Cloud, and Fast runs the model it names @shared", async ({
   page,
 }) => {
   let asked = "";
@@ -23,8 +23,8 @@ test("The model picker heads models Fast, Quality, then Cloud, and Fast runs the
   await expect(
     picker(page)
       .locator("p")
-      .filter({ hasText: /^(Fast|Quality|Cloud)$/ }),
-  ).toHaveText(["Fast", "Quality", "Cloud"]);
+      .filter({ hasText: /^(Fast|Quality|Cloud)( · .+)?$/ }),
+  ).toHaveText(["Fast · Other", "Quality · SDXL", "Quality · Other", "Cloud"]);
   await picker(page).getByRole("button", { name: "Fast · Fixture Cold", exact: true }).click();
   await expect(chip(page, /^Fixture Cold$/)).toBeVisible();
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("A pier at low tide");

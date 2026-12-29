@@ -12,6 +12,7 @@ import {
   origin,
   placedBlock,
   runJobTitle,
+  runModels,
   runs,
   runState,
   runTitle,
@@ -29,6 +30,17 @@ const job = (id: number, groupId: number, status: string, more: Partial<StoreJob
     origin: "composer",
     ...more,
   }) as StoreJob;
+
+test("a run names its model, and a comparison those its listed jobs use, counted past two", () => {
+  const named = (group: number, ...models: string[]) =>
+    runModels(
+      entries(models.map((model, i) => job(group + i, group, "queued", { model })))[0]!,
+      (id) => id.toUpperCase(),
+    );
+  expect(named(9100, "a", "a")).toBe("A");
+  expect(named(9200, "a", "b", "a")).toBe("A, B");
+  expect(named(9300, "a", "b", "c")).toBe("3 Models");
+});
 
 test("runs keep their running and waiting jobs together, failures apart and newest first", () => {
   const ids = (jobs: StoreJob[]) => runs(jobs).map((run) => run.map((j) => j.id));

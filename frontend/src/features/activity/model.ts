@@ -129,6 +129,13 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
   });
 }
 
+/** The models a run's row names: its own or, comparing several, those its listed jobs use, counted past two. */
+export function runModels(e: Entry, named: (model: string) => string) {
+  if (!e.comparison) return named(e.model);
+  const models = [...new Set(e.jobs.map((j) => named(j.model)))];
+  return models.length > 2 ? count(models.length, "Model") : models.join(", ");
+}
+
 /** Each waiting job's place in line, counting from 1. */
 export const linePositions = (jobs: StoreJob[]) =>
   new Map(
