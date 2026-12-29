@@ -87,7 +87,7 @@ func (s services) accountTools() map[string]plugin.Tool {
 				featureKeys = append(featureKeys, f.Key)
 			}
 		}
-		workFields := "imageModel, imageModelFast, imageModelQuality, videoModel, videoModelFast, videoModelQuality, textModel, editModel, imageCount, videoSeconds, and for an account allowed uncensored models each model but editModel with Uncensored after it, such as imageModelFastUncensored, which goes before the standard one"
+		workFields := "imageModel, editModel, videoModel, textModel, upscaleEngine, preferUncensored for an account allowed uncensored models, imageCount, videoSeconds"
 		out["accounts"] = plugin.Tool{Title: "Accounts", Admin: true, Mutates: true, Asks: asksFor("save_group", "set_default", "set_user"), Call: s.accounts, InputSchema: plugin.Schema(`
 "action":{`+plugin.Enum(accountActions...)+`,"description":"list reads users, groups and the default group; work reads an account's own default models and counts; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{

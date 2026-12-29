@@ -28,8 +28,6 @@ import { ZoneSelect } from "./zone-select";
 
 /** Labels that say more than a setting's key. */
 const LABELS: Record<string, string> = {
-  "assistant.model": "While You're Here",
-  "assistant.away-model": "While You're Away",
   "auth.password-sign-in": "Password Sign-In",
   "background.captions-window": "Hours",
   "background.dream-proposals": "Suggestions",
@@ -41,6 +39,7 @@ const LABELS: Record<string, string> = {
   "benchmarks.betterbench": "BetterBench",
   "benchmarks.microbenchmark": "microBenchmark",
   "benchmarks.qualitybench": "QualityBench",
+  "models.background-text": "Background Text",
   "plugins.cloud.api-key-env": "Media Gateway Key Variable",
   "plugins.cloud.chat.api-key-env": "Text & Embedding Gateway Key Variable",
   "plugins.cloud.chat.metrics-header": "Gateway Metrics Header",
@@ -62,6 +61,7 @@ const BLOCKS: Record<string, string> = {
   auth: "Sign-In",
   background: "Schedule",
   benchmarks: "Benchmarks",
+  models: "Default Models",
   server: "Server",
 };
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
@@ -95,7 +95,6 @@ const NONE = "unset";
 /** The Administration page each block's settings show on; a plugin's only while it runs. */
 const HOMES: Record<string, string> = {
   agent: "connections",
-  assistant: "assistant",
   auth: "upkeep",
   background: "upkeep",
   benchmarks: "upkeep",
@@ -105,7 +104,7 @@ const HOMES: Record<string, string> = {
   gallery: "upkeep",
   generation: "generation",
   mcp: "connections",
-  models: "assistant",
+  models: "models",
   radiance: "generation",
   reddit: "connections",
   safety: "upkeep",
@@ -274,9 +273,6 @@ function Settings(props: {
                   />
                 )}
               </For>
-              <Show when={props.section === "assistant"}>
-                <AssistantNow />
-              </Show>
               {untrack(() => props.trail?.[g().group]?.())}
             </Group>
           </Show>
@@ -390,13 +386,6 @@ function Setting(props: {
       </>
     );
   const value = () => s().value ?? s().default;
-  // A list with choices names how many it holds, unset a model list holding every local model.
-  const shown = () => {
-    if (s().kind !== "list" || !props.choices) return effective(s(), !!props.agent);
-    const set = Array.isArray(s().value) ? (s().value as string[]) : [];
-    const chosen = set.length || (props.models?.filter((m) => !m.cloud).length ?? 0);
-    return `${chosen} of ${props.choices.length}`;
-  };
   // A value set here that differs from the default; read-only file values and required off-plugin fields keep theirs.
   const diverged = () =>
     (s().source === "app" || (s().source === "file" && !!s().writable)) &&
@@ -431,7 +420,7 @@ function Setting(props: {
                   when={props.choices && s().kind === "text"}
                   fallback={
                     <>
-                      <RowValue text={shown()} />
+                      <RowValue text={effective(s(), !!props.agent)} />
                       <Button
                         size="sm"
                         variant="secondary"
@@ -492,11 +481,7 @@ function Setting(props: {
                         models={models()}
                         value={typeof s().value === "string" ? (s().value as string) : undefined}
                         unset={
-                          typeof s().default === "string" && s().default
-                            ? `Default · ${named(models(), s().default as string)}`
-                            : s().effective
-                              ? `Default · ${named(models(), s().effective!)}`
-                              : "None"
+                          s().effective ? `Automatic · ${named(models(), s().effective!)}` : "None"
                         }
                         disabled={locked()}
                         onChange={(id) => set(id ?? null)}
@@ -541,8 +526,6 @@ function Setting(props: {
             open={editing()}
             setting={s()}
             label={label()}
-            choices={props.choices}
-            models={props.models}
             onClose={() => setEditing(false)}
           />
         )}
@@ -552,7 +535,7 @@ function Setting(props: {
 }
 
 /** Whether anyone is here, and the model Studio's background work uses now. */
-function AssistantNow() {
+export function AssistantNow() {
   const status = useQuery(() => ({ ...settingsQueries.assistant(), refetchInterval: 60_000 }));
   const modelName = useModelNameOrId();
   const facts = (): Stat[] => {

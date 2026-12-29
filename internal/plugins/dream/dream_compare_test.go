@@ -129,11 +129,11 @@ func TestComparePickWinnerTeachesDream(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"compare": {Enabled: true},
-		"dream":   {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}}},
+		"dream":   {Enabled: true, Settings: map[string]any{}},
 		"taste":   {Enabled: true},
-	})
+	}), radiancefake.ImageModel)
 	events := apitest.Stream(t, f, "")
 	input := fmt.Sprintf(`{"prompt":"a lighthouse","variants":[
 		{"kind":"image","model":%[1]q,"settings":{"seed":7,"guidance":3}},
@@ -195,12 +195,12 @@ func TestDreamMakesCloudCardsWithinTheQuota(t *testing.T) {
 	}))
 	defer upstream.Close()
 	for _, models := range [][]string{{"grok-imagine-image"}, {radiancefake.ImageModel, "grok-imagine-image"}} {
-		f := apitest.PluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		f := apitest.UseInDream(t, apitest.PluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 			"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD",
 				"grok-usage": map[string]any{"url": upstream.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
-			"dream": {Enabled: true, Settings: map[string]any{"models": models, "daily-limit-images": 1}},
+			"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 1}},
 			"taste": {Enabled: true},
-		})
+		}), models...)
 		now := time.Now().UnixMilli()
 		apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,origin,status,created_at,updated_at) VALUES (1,'image','x','{}','composer','done',?,?)`, now, now)
 		apitest.Exec(t, f, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,provider,source) VALUES (1,'single','image','pending','a reef','x',?,'radiance','explore')`, now)
@@ -233,11 +233,11 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
 	defer radiance.Close()
-	f := apitest.PluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD"}},
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "daily-limit-images": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 1}},
 		"taste": {Enabled: true},
-	})
+	}), radiancefake.ImageModel, "grok-imagine-image")
 	if _, err := f.DB.SetPersonalFeatures(t.Context(), 1, map[string]bool{"cloudModels": true}); err != nil {
 		t.Fatal(err)
 	}
@@ -254,11 +254,11 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"compare": compare.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"compare": {Enabled: true},
-		"dream":   {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "daily-limit-images": 2}},
+		"dream":   {Enabled: true, Settings: map[string]any{"daily-limit-images": 2}},
 		"taste":   {Enabled: true},
-	})
+	}), radiancefake.ImageModel)
 	type inboxItem struct {
 		ID        int64
 		Status    string

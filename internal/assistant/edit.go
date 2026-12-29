@@ -66,14 +66,8 @@ func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		}
 	}
 	if input.GenerationModel == "" && input.Mode == "edit" && item.Kind == "image" {
-		prefs, err := s.Store.Preferences(ctx, a.ID)
-		if err != nil {
+		if input.GenerationModel, err = tools.EditModel(ctx, s.Services, a); err != nil {
 			return editResult{}, err
-		}
-		if prefs.EditModel != nil {
-			if input.GenerationModel, err = tools.ResolveModel(ctx, s.Services, a, "edit", *prefs.EditModel); err != nil {
-				return editResult{}, err
-			}
 		}
 	}
 	if input.GenerationModel == "" {

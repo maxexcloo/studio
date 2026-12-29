@@ -57,7 +57,7 @@ func TestMediaBenchMeasuresAndScores(t *testing.T) {
 		t.Fatalf("quick, without a vision model: %+v, made %d", plain, made.Load())
 	}
 
-	runner.Vision = radiancefake.ChatModel
+	runner.Vision = func() string { return radiancefake.ChatModel }
 	image := measure(radiancefake.ImageModel, false)
 	if image.Score == nil || *image.Score != 7.25 || len(image.Tasks) != 4 || image.Tasks["Prompt Match"] != 9 || made.Load() != int64(1+len(imagePrompts)) {
 		t.Fatalf("image: %+v, made %d", image, made.Load())
@@ -68,7 +68,7 @@ func TestMediaBenchMeasuresAndScores(t *testing.T) {
 	}
 
 	// A vision model that fails costs the score alone.
-	runner.Vision = "missing"
+	runner.Vision = func() string { return "missing" }
 	if failed := measure(radiancefake.ImageModel, true); failed.Score != nil || failed.Metrics.Seconds == nil {
 		t.Fatalf("with the vision model failing: %+v", failed)
 	}

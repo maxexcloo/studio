@@ -1,6 +1,7 @@
 package radiance
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"slices"
@@ -14,11 +15,26 @@ const uncensoredSuffix = "-uncensored"
 
 type preferredKey struct{}
 
-// WithPreferred has the assistant's calls made with ctx try model first, the account's
-// uncensored one (Prefers).
+// WithPreferred has the assistant's calls made with ctx try model first, the account's own (Prefers).
 func WithPreferred(ctx context.Context, model Model) context.Context {
 	return context.WithValue(ctx, preferredKey{}, model)
 }
+
+type versionsKey struct{}
+
+// WithVersions has the Vision model read images made with ctx as its uncensored version
+// (store.UncensoredVersions), where that is on Radiance.
+func WithVersions(ctx context.Context, versions map[string]string) context.Context {
+	return context.WithValue(ctx, versionsKey{}, versions)
+}
+
+func versionOf(ctx context.Context, model string) string {
+	versions, _ := ctx.Value(versionsKey{}).(map[string]string)
+	return versions[model]
+}
+
+// why is why the account's writer is this model.
+func (m Model) why() store.ModelReason { return cmp.Or(m.Why, store.ReasonUncensored) }
 
 // Preferred is the model WithPreferred named, unless it is out or is Radiance's and the call is
 // background work while someone is here.
@@ -30,17 +46,20 @@ func (a *Assistant) Preferred(ctx context.Context) Model {
 	return model
 }
 
-// localPreferred is the model WithPreferred named where it is one of models, open on Radiance.
+// localPreferred is the model WithPreferred named where it is one of models, open on Radiance, or
+// loaded for a person who waits.
 func (a *Assistant) localPreferred(ctx context.Context, models []Model, waiting bool) (Model, bool) {
 	own, _ := ctx.Value(preferredKey{}).(Model)
 	if own.ID == "" || !waiting && a.here(ctx) {
 		return Model{}, false
 	}
-	i := slices.IndexFunc(models, func(m Model) bool { return m.ID == own.ID && m.State == "resident" })
+	i := slices.IndexFunc(models, func(m Model) bool { return m.ID == own.ID && (waiting || m.State == "resident") })
 	if i < 0 {
 		return Model{}, false
 	}
-	return models[i], true
+	m := models[i]
+	m.Why = own.Why
+	return m, true
 }
 
 func (a *Assistant) resting(model string) bool {
@@ -91,40 +110,59 @@ func (a *Assistant) listed(ctx context.Context, model string) Model {
 	return Model{}
 }
 
-// Prefers is the account's uncensored text model, its own over Studio's, while it is ready to write:
-// a cloud one that isn't out, or one open on Radiance. A preset's fallback stands in for its model,
-// set up the same. It is empty where none is chosen or ready, or without Uncensored Models.
+// Prefers is the text model an account's writing goes to before Studio's, with why: for a person, the
+// account's own Text, and for an account that prefers uncensored models the uncensored version of that
+// or of Studio's, which is all background work takes from it. A cloud one is ready while it isn't out,
+// and one on Radiance while it is open or can load for a person. A preset's fallback
+// stands in for its model, set up the same. It is empty where Studio's own writes.
 func (a *Assistant) Prefers(ctx context.Context, client Catalogue, db *store.Store, account store.Account) Model {
-	if a == nil || !account.Access.Features["uncensoredModels"] {
-		return Model{}
-	}
-	work, _, err := db.Work(ctx)
-	if err != nil {
-		slog.Warn("Studio could not read its uncensored text model", "error", err)
+	if a == nil {
 		return Model{}
 	}
 	prefs, err := db.Preferences(ctx, account.ID)
 	if err != nil {
-		slog.Warn("Studio could not read an account's uncensored text model", "error", err)
+		slog.Warn("Studio could not read an account's text model", "error", err)
 		return Model{}
 	}
-	id, preset := a.chosen(WithAccount(ctx, account), work.For(prefs).TextModelUncensored)
-	if m := a.ready(ctx, client, db, account, id); m.ID != "" {
-		m.Preset = preset
+	versions, err := db.UncensoredVersions(ctx, account)
+	if err != nil {
+		slog.Warn("Studio could not read the uncensored versions of its text models", "error", err)
+	}
+	ctx = WithAccount(ctx, account)
+	person := ctx.Value(backgroundKey{}) == nil && !steady(ctx)
+	version := func(model string) Model {
+		m := a.ready(ctx, client, db, account, versions[model], person)
+		m.Why = store.ReasonUncensored
 		return m
 	}
-	if preset == nil {
+	if prefs.TextModel != nil && person {
+		id, preset := a.chosen(ctx, *prefs.TextModel)
+		if m := version(id); m.ID != "" && preset == nil {
+			return m
+		}
+		m := a.ready(ctx, client, db, account, id, true)
+		if m.ID == "" && preset != nil {
+			id, preset = preset.FallbackModel, preset.Backup()
+			m = a.ready(ctx, client, db, account, id, true)
+		}
+		if m.ID != "" {
+			m.Preset, m.Why = preset, store.ReasonAccount
+			return m
+		}
+	}
+	usual, preset, _ := a.pick(ctx)
+	if preset != nil {
 		return Model{}
 	}
-	m := a.ready(ctx, client, db, account, preset.FallbackModel)
-	if m.ID != "" {
-		m.Preset = preset.Backup()
+	if m := version(usual); m.ID != "" {
+		return m
 	}
-	return m
+	return Model{}
 }
 
-// ready is the text model an ID names where it can write for the account now, or empty.
-func (a *Assistant) ready(ctx context.Context, client Catalogue, db *store.Store, account store.Account, id string) Model {
+// ready is the text model an ID names where it can write for the account now, or empty. One on
+// Radiance is ready while open, or with loads whenever it is listed.
+func (a *Assistant) ready(ctx context.Context, client Catalogue, db *store.Store, account store.Account, id string, loads bool) Model {
 	switch {
 	case id == "":
 	case CloudModel(id):
@@ -136,7 +174,7 @@ func (a *Assistant) ready(ctx context.Context, client Catalogue, db *store.Store
 		if err != nil {
 			slog.Warn("Studio could not list Radiance's text models", "error", err)
 		}
-		if i := slices.IndexFunc(models, func(m Model) bool { return m.ID == id && m.Capabilities.Chat && m.State == "resident" }); i >= 0 {
+		if i := slices.IndexFunc(models, func(m Model) bool { return m.ID == id && m.Capabilities.Chat && (loads || m.State == "resident") }); i >= 0 {
 			return models[i]
 		}
 	}

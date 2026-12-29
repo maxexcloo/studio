@@ -8,6 +8,7 @@ import type {
   StudioEventMap,
   StudioEventName,
 } from "../../api/types.gen.ts";
+import { assistantKeys } from "./assistant.ts";
 import { libraryKeys, withDownload } from "./library-keys.ts";
 import { invalidate, refreshSoon } from "./lists.ts";
 import { keys } from "./queries.ts";
@@ -17,6 +18,15 @@ const refresh = (_payload: unknown, client: QueryClient) =>
 
 // A finished run or a removed result changes how often each LoRA was used.
 const used = (_payload: unknown, client: QueryClient) => refreshSoon(client, libraryKeys.loraUsage);
+
+// A model's record carries its name, its Uncensored flag and its Uncensored Version, which the
+// pickers' listings and the defaults they name read.
+const recordChanged = (payload: { kind: string }, client: QueryClient) => {
+  refresh(payload, client);
+  if (payload.kind !== "models") return;
+  invalidate(client, { queryKey: keys.models });
+  invalidate(client, { queryKey: assistantKeys.models });
+};
 
 const handlers: {
   [K in StudioEventName]?: (payload: StudioEventMap[K], client: QueryClient) => void;
@@ -39,12 +49,8 @@ const handlers: {
     refresh(payload, client);
     invalidate(client, { queryKey: keys.models });
   },
-  "library.item.deleted": refresh,
-  // A model's record carries its name and its Uncensored flag, which the pickers' listing reads.
-  "library.item.saved": (payload, client) => {
-    refresh(payload, client);
-    if (payload.kind === "models") invalidate(client, { queryKey: keys.models });
-  },
+  "library.item.deleted": (payload, client) => recordChanged(payload, client),
+  "library.item.saved": (payload, client) => recordChanged(payload, client),
   "media.deleted": used,
   "recipes.changed": (_payload, client) => invalidate(client, { queryKey: libraryKeys.recipes }),
 };

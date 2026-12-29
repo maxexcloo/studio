@@ -62,7 +62,7 @@ func (s *service) estimate(ctx context.Context, a store.Account, in estimateQuer
 	var work float64
 	for kind, limit := range limits {
 		// The cloud's work takes none of the cards' time.
-		if limit == 0 || !s.runs(kind, store.ProviderRadiance) {
+		if limit == 0 || !s.runs(ctx, kind, store.ProviderRadiance) {
 			continue
 		}
 		seconds, err := s.runSeconds(ctx, kind)
@@ -83,7 +83,7 @@ func (s *service) estimate(ctx context.Context, a store.Account, in estimateQuer
 		share = min(1, spanOf(hours).Seconds()/work)
 	}
 	makes := func(kind string) int {
-		if !s.runs(kind, store.ProviderRadiance) {
+		if !s.runs(ctx, kind, store.ProviderRadiance) {
 			return limits[kind]
 		}
 		return int(math.Round(share * float64(limits[kind])))
@@ -122,7 +122,7 @@ func (s *service) dailyLimits(ctx context.Context) (map[string]int, int, error) 
 			}
 			accounts++
 			for _, kind := range []string{"image", "video"} {
-				if !state.makes(s.settings, kind) || !s.runs(kind, s.home(state, kind)) {
+				if !state.makes(s.settings, kind) || !s.runs(ctx, kind, s.home(ctx, state, kind)) {
 					continue
 				}
 				q, err := s.ownAllowance(ctx, tx, id, kind, time.Now())

@@ -4,7 +4,6 @@ import type { PluginAppSetting } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
 import { lockReason } from "../../lib/locked";
 import { useRenameMe } from "../../queries/account";
-import { useSaveWorkDefaults } from "../../queries/admin";
 import { noop, reportError } from "../../queries/client";
 import { useModels } from "../../queries/models";
 import {
@@ -13,7 +12,6 @@ import {
   useDeployment,
   useMe,
   useSaveSetting,
-  useStudioDefaults,
 } from "../../queries/settings";
 import { useApplySettings } from "../../queries/setup";
 import { Button } from "../../ui/button";
@@ -23,7 +21,6 @@ import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { NothingYet } from "../gallery/nothing-yet";
 import { useSettingChoices } from "../settings/sections/config-choices";
-import { DefaultRows } from "../settings/sections/default-rows";
 import { Placed } from "../settings/sections/plugins";
 import { confirmRestart, movesTo } from "../shell/restart";
 import { Step, type StepProps } from "./step";
@@ -301,8 +298,6 @@ const PICKED = ["models.embedding", "models.vision"];
 export function ModelsStep(props: StepProps) {
   const me = useMe();
   const models = useModels();
-  const work = useStudioDefaults();
-  const saveWork = useSaveWorkDefaults();
   const settings = useAppSettings();
   const save = useSaveSetting();
   const choices = useSettingChoices(() => settings.data ?? []);
@@ -334,26 +329,15 @@ export function ModelsStep(props: StepProps) {
       onAction={() => void next().catch(noop)}
     >
       <Show when={models.isSuccess && models.data?.length} fallback={<NothingYet label="Models" />}>
-        <Show when={work.data}>
-          {(w) => (
-            <Group title="New Work" note="Composer & Chat defaults">
-              <DefaultRows
-                modelsOnly
-                value={w()}
-                onChange={(patch) => saveWork.mutate({ ...w(), ...patch })}
-              />
-            </Group>
-          )}
-        </Show>
         <div class="space-y-2">
           <p class="px-1 text-xs text-muted">
-            Optional helpers unlock prompt rewriting{hasPlugin(me, "chat") ? " and Chat" : ""}{" "}
-            (Writing), automatic titles, tags{hasPlugin(me, "dream") ? " and Dream reviews" : ""}{" "}
-            (Vision), and Similar search{hasPlugin(me, "taste") ? " and Taste" : ""} (Embedding).
+            Each is optional. Text writes prompts{hasPlugin(me, "chat") ? " and chats" : ""}; the
+            helpers unlock automatic titles, tags
+            {hasPlugin(me, "dream") ? " and Dream reviews" : ""} (Vision), and Similar search
+            {hasPlugin(me, "taste") ? " and Taste" : ""} (Embedding).
           </p>
           <Placed
-            section="assistant"
-            groupOf={() => "Assistant"}
+            section="models"
             held={{
               values: held(),
               set: (key, value) => setChanged((c) => ({ ...c, [key]: value })),

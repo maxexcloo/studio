@@ -51,14 +51,25 @@ func (a API) setAccountWork(ctx context.Context, account store.Account, in accou
 
 func (a API) workDefaults(ctx context.Context, account store.Account, _ plugin.None) (store.WorkDefaults, error) {
 	work, _, err := a.DB.Work(ctx)
-	return account.ShownWork(work), err
+	if err != nil {
+		return work, err
+	}
+	return a.DB.ShownWork(ctx, account, work)
 }
 
-func (a API) saveWorkDefaults(ctx context.Context, account store.Account, in store.WorkDefaults) (store.WorkDefaults, error) {
-	if !in.Valid() || !in.Shared() {
+// workForm is what Administration › Generation starts new work with; its models are
+// Administration › Models' settings.
+type workForm struct {
+	ImageCount   int `json:"imageCount"`
+	VideoSeconds int `json:"videoSeconds"`
+}
+
+func (a API) saveWorkDefaults(ctx context.Context, account store.Account, in workForm) (store.WorkDefaults, error) {
+	form := store.WorkDefaults{ImageCount: in.ImageCount, VideoSeconds: in.VideoSeconds}
+	if !form.Valid() {
 		return store.WorkDefaults{}, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
 	}
-	err := a.DB.SaveWork(ctx, account, in, nil)
+	err := a.DB.SaveWork(ctx, account, form, nil)
 	if errors.Is(err, store.ErrStale) {
 		return store.WorkDefaults{}, plugin.ToolError{Message: err.Error()}
 	}
@@ -73,5 +84,5 @@ func (a API) saveWorkDefaults(ctx context.Context, account store.Account, in sto
 	if err := a.DB.PublishWork(ctx, a.Events.Publish, store.SavedWork{Work: work, Version: version}); err != nil {
 		slog.Error("find access event recipients", "error", err)
 	}
-	return account.ShownWork(work), nil
+	return a.DB.ShownWork(ctx, account, work)
 }

@@ -305,6 +305,9 @@ type reference struct {
 // finished leaves jobs still to run on what they were asked to run on.
 const finished = "status NOT IN ('queued','running','cancelling')"
 
+// rolesSaved are Administration › Models' settings.
+const rolesSaved = "key GLOB 'models.*' AND value->>'$' NOT GLOB 'preset:*'"
+
 // references are every stored reference to the catalogue.
 var references = []reference{
 	{kind: "model", table: "media", column: "model"},
@@ -316,36 +319,12 @@ var references = []reference{
 	{kind: "model", table: "prompt_history", column: "model"},
 	{kind: "model", table: "restricted_models", column: "model", merged: true},
 	{kind: "model", table: "account_groups", column: "models", array: "$"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.imageModel", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.imageModelFast", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.imageModelQuality", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.videoModel", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.videoModelFast", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.videoModelQuality", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.textModel", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.imageModelUncensored", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.imageModelFastUncensored", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.imageModelQualityUncensored", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.videoModelUncensored", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.videoModelFastUncensored", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.videoModelQualityUncensored", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.textModelUncensored", where: "key='work'"},
+	{kind: "model", table: "studio_settings", column: "value", key: "$", where: rolesSaved},
+	{kind: "model", table: "library_items", column: "data", key: "$.uncensoredVersion", where: "owner_id=0 AND kind='models'"},
 	{kind: "model", table: "account_preferences", column: "value", key: "$.imageModel"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.imageModelFast"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.imageModelQuality"},
 	{kind: "model", table: "account_preferences", column: "value", key: "$.videoModel"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.videoModelFast"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.videoModelQuality"},
 	{kind: "model", table: "account_preferences", column: "value", key: "$.editModel"},
 	{kind: "model", table: "account_preferences", column: "value", key: "$.textModel"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.imageModelUncensored"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.imageModelFastUncensored"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.imageModelQualityUncensored"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.videoModelUncensored"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.videoModelFastUncensored"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.videoModelQualityUncensored"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.textModelUncensored"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.chatModel"},
 	{kind: "model", table: "account_preferences", column: "value", key: "$.upscaleEngine"},
 	{kind: "template", table: "account_preferences", column: "value", key: "$.enhance"},
 	{kind: "model", table: "recipes", column: "model"},
@@ -508,6 +487,9 @@ func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normal
 			return nil
 		}); err != nil {
 			return normalisation{}, err
+		}
+		if r.where == rolesSaved {
+			l.Store.RenameModels(mapped)
 		}
 	}
 	out := normalisation{Mapped: []remap{}, Orphaned: []remap{}, Applied: apply}

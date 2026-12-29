@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"database/sql/driver"
 	"strings"
 	"unicode"
@@ -83,4 +84,50 @@ func (s *Store) RestrictedModel(ctx context.Context, model string) (bool, error)
 	var marked bool
 	err := s.read.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM restricted_models WHERE model=?)", model).Scan(&marked)
 	return marked, err
+}
+
+// UncensoredVersions is the uncensored version each model's Library record names, by the model, for
+// an account that prefers them (WorkOverrides.PreferUncensored) and may use them. It is nil for any other, and
+// leaves out versions turned off. Whether one can run is its caller's to check.
+func (s *Store) UncensoredVersions(ctx context.Context, a Account) (map[string]string, error) {
+	if !a.Access.Features["uncensoredModels"] {
+		return nil, nil
+	}
+	prefs, err := s.Preferences(ctx, a.ID)
+	if err != nil || !prefs.prefersUncensored() {
+		return nil, err
+	}
+	rows, err := s.read.QueryContext(ctx, `SELECT m.id,m.data->>'$.uncensoredVersion' FROM library_items m
+		WHERE m.owner_id=0 AND m.kind='models' AND m.data->>'$.uncensoredVersion'<>'' AND NOT EXISTS (SELECT 1 FROM library_items v
+			WHERE v.owner_id=0 AND v.kind='models' AND v.id=m.data->>'$.uncensoredVersion' AND v.data->>'$.enabled'=0)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	versions := map[string]string{}
+	for rows.Next() {
+		var model, version string
+		if err := rows.Scan(&model, &version); err != nil {
+			return nil, err
+		}
+		versions[model] = version
+	}
+	return versions, rows.Err()
+}
+
+// DreamModel is a model's Library record as Dream reads it. On is its Use in Dream, nil where the
+// record leaves it to Studio: a local model joins Dream then, and a cloud one doesn't.
+type DreamModel struct {
+	ID, Kind string
+	On       *bool
+}
+
+// DreamModels are Library's records of the models that aren't turned off.
+func (s *Store) DreamModels(ctx context.Context) ([]DreamModel, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT id,coalesce(data->>'$.kind',''),iif(json_type(data,'$.dream') IN ('true','false'),data->>'$.dream',NULL)
+		FROM library_items WHERE owner_id=0 AND kind='models' AND coalesce(data->>'$.enabled',1)<>0 ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (m DreamModel, err error) { return m, rows.Scan(&m.ID, &m.Kind, &m.On) })
 }

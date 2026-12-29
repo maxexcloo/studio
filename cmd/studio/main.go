@@ -177,6 +177,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		}
 		settings.Running = settings.File.Values(settings.List, stored)
 	}
+	db.SetModels(store.Models(cfg.Models))
 	words, err := safety.Read(cfg.Safety.WordsFile)
 	if err != nil {
 		return err
@@ -266,8 +267,15 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
 		SingleUser: accounts.SingleUser(),
-		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Away: cfg.Assistant.AwayModel,
-			Presets: db.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended}, Admin: &plugin.Admin{}}
+		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Models.Text, Away: cfg.Models.BackgroundText, Vision: cfg.Models.Vision,
+			Presets: db.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended,
+			Restricted: func(ctx context.Context, model string) bool {
+				restricted, err := db.RestrictedModel(ctx, model)
+				return err != nil || restricted
+			},
+			LocalModels: func(ctx context.Context, a store.Account) ([]radiance.Model, error) {
+				return client.Catalogue(ctx, db, a)
+			}}, Admin: &plugin.Admin{}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
 	} else if a != nil && a.ModelDir != "" && a.LoRADir != "" {
@@ -286,7 +294,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	benchmarks := benchmark.NewRunner(ctx, db, client, textURL, textKey,
 		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteMicroBenchmark: cfg.Benchmarks.MicroBenchmark, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
-	benchmarks.Vision = cfg.Models.Vision
+	benchmarks.Vision = func() string { return services.StudioModels().Vision }
 	api := httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Version: version,
@@ -316,10 +324,17 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		slog.Warn("Studio starting without a plugin", "plugin", id, "reason", waiting[id])
 	}
 	cfg = without(cfg, waiting)
-	services.Assistant.Model = cfg.Assistant.Model
-	services.Assistant.SetAway(cfg.Assistant.AwayModel)
+	useModels := func(m config.Models) {
+		db.SetModels(store.Models(m))
+		services.Assistant.SetModels(m.Text, m.BackgroundText, m.Vision)
+		client.SetMaskModel(m.Mask)
+	}
+	useModels(cfg.Models)
 	enabled, err := plugin.Load(ctx, withCore(cfg), cfg.Plugins, services, hub, tools.Studio)
 	if err != nil {
+		return err
+	}
+	if err := takeModels(ctx, db, settings); err != nil {
 		return err
 	}
 	plugin.AddProviders(providers, enabled)
@@ -349,8 +364,10 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		settings.Apply = func(c config.Config) {
 			c = without(c, waiting)
 			jobs.SetGPUUse(c.Radiance.GPUUse)
-			services.Assistant.SetAway(c.Assistant.AwayModel)
-			client.SetMaskModel(c.Models.Mask)
+			// Embedding takes a restart, as everything is embedded again.
+			c.Models.Embedding = cfg.Models.Embedding
+			useModels(c.Models)
+			publishWork(ctx, db, hub)
 			if upd != nil {
 				upd.SetMode(c.Updates.Mode)
 			}
@@ -453,6 +470,31 @@ func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string
 	return checkPlugins(cfg, plugin.Services{PublicURL: cfg.Server.PublicURL})
 }
 
+// takeModels moves the model settings from before the roles onto Library's records, and names those
+// studio.yaml or the environment still holds.
+func takeModels(ctx context.Context, db *store.Store, settings *httpapi.Settings) error {
+	var dreams []string
+	var listed bool
+	if settings != nil {
+		dreams, listed = settings.File.OldDreamModels()
+		for _, key := range settings.File.Retired() {
+			slog.Warn("Studio read a setting Administration › Models or Library replaced; take it out", "setting", key)
+		}
+	}
+	return library.TakeModels(ctx, db, config.DreamModels, dreams, listed)
+}
+
+// publishWork tells everyone new work starts on other models.
+func publishWork(ctx context.Context, db *store.Store, hub *events.Hub) {
+	work, version, err := db.Work(ctx)
+	if err == nil {
+		err = db.PublishWork(ctx, hub.Publish, store.SavedWork{Work: work, Version: version})
+	}
+	if err != nil {
+		slog.Error("Studio could not say its models changed", "error", err)
+	}
+}
+
 // checkPlugins configures cfg's enabled plugins as Studio's start does and checks the assistant.
 func checkPlugins(cfg config.Config, services plugin.Services) error {
 	services.PublicURL, services.Models = cfg.Server.PublicURL, cfg.Models
@@ -471,14 +513,10 @@ func without(cfg config.Config, waiting map[string]string) config.Config {
 		cfg.Plugins[id] = config.Plugin{}
 	}
 	if waiting["cloud"] != "" {
-		if radiance.CloudModel(cfg.Assistant.Model) {
-			cfg.Assistant.Model = ""
-		}
-		if radiance.CloudModel(cfg.Assistant.AwayModel) {
-			cfg.Assistant.AwayModel = ""
-		}
-		if radiance.CloudModel(cfg.Models.Embedding) {
-			cfg.Models.Embedding = ""
+		for _, model := range []*string{&cfg.Models.Text, &cfg.Models.BackgroundText, &cfg.Models.Embedding} {
+			if radiance.CloudModel(*model) {
+				*model = ""
+			}
 		}
 	}
 	return cfg
@@ -494,8 +532,8 @@ func withCore(cfg config.Config) map[string]plugin.Plugin {
 
 // assistantCloud checks a cloud assistant or embedding model has the Cloud plugin's chat gateway.
 func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
-	if (radiance.CloudModel(cfg.Assistant.Model) || radiance.CloudModel(cfg.Assistant.AwayModel)) && gateway == nil {
-		return errors.New("assistant.model and assistant.away-model: a cloud model needs plugins.cloud.chat")
+	if (radiance.CloudModel(cfg.Models.Text) || radiance.CloudModel(cfg.Models.BackgroundText)) && gateway == nil {
+		return errors.New("models.text and models.background-text: a cloud model needs plugins.cloud.chat")
 	}
 	if radiance.CloudModel(cfg.Models.Embedding) && (gateway == nil || gateway.Gateway == nil) {
 		return errors.New("models.embedding: a cloud model needs plugins.cloud.chat")

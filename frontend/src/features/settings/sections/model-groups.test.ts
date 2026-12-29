@@ -13,26 +13,23 @@ const model = (name: string, kind: string, speed?: string, cloud = false): Media
   family: cloud ? "Cloud" : "Flux",
   caps: { kind, speed },
 });
-const titles = (list: MediaModel[], noQuota = false) =>
-  modelGroups(list, noQuota).map(([title, models]) => [title, models.map((m) => m.name)]);
+const titles = (list: MediaModel[]) =>
+  modelGroups(list).map(([title, models]) => [title, models.map((m) => m.name)]);
 
 test("A list of images and videos groups each kind by class and family, then the cloud's", () => {
   expect(
-    titles(
-      [
-        model("Paid", "image", undefined, true),
-        model("Clip", "video", "fast"),
-        model("B", "image", "quality"),
-        model("A", "image", "quality"),
-        model("Quick", "image", "fast"),
-        model("Words", "chat"),
-      ],
-      true,
-    ),
+    titles([
+      model("Paid", "image", undefined, true),
+      model("Clip", "video", "fast"),
+      model("B", "image", "quality"),
+      model("A", "image", "quality"),
+      model("Quick", "image", "fast"),
+      model("Words", "chat"),
+    ]),
   ).toEqual([
     ["Fast Images · Flux", ["Quick"]],
     ["Quality Images · Flux", ["A", "B"]],
-    ["Cloud Images · No Quota Reported", ["Paid"]],
+    ["Cloud Images", ["Paid"]],
     ["Fast Videos · Flux", ["Clip"]],
     ["Text", ["Words"]],
   ]);

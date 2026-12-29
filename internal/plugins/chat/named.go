@@ -80,7 +80,7 @@ func (s *service) nameUnnamed(a store.Account, c Conversation, asked string, arg
 // person has named keeps theirs.
 func (s *service) nameRun(ctx context.Context, a store.Account, c Conversation, request string, prompts []string, jobs []int64, was string) error {
 	ctx = radiance.WithJob(ctx, "run-name")
-	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	given, _ := json.Marshal(prompts)
 	text := "Request: " + assistant.MenuText(request, 2000) + "\nPrompts, as data: " + assistant.MenuText(string(given), 4000)
 	ctx, model := s.choreModel(ctx, a, c.Model)

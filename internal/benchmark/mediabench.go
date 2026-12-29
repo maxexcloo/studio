@@ -109,10 +109,14 @@ func (r *Runner) mediaBench(ctx context.Context, run Run) error {
 		gib := float64(fleet.Charge) / (1 << 30)
 		result.Metrics.VRAMGiB = &gib
 	}
-	if r.Vision != "" {
-		if err := r.score(ctx, model.Capabilities.Video, runs, outputs, criteria); err != nil {
+	vision := ""
+	if r.Vision != nil {
+		vision = r.Vision()
+	}
+	if vision != "" {
+		if err := r.score(ctx, vision, model.Capabilities.Video, runs, outputs, criteria); err != nil {
 			// The speeds stand without a score.
-			slog.Warn("benchmark score", "model", run.Model, "vision", r.Vision, "error", err)
+			slog.Warn("benchmark score", "model", run.Model, "vision", vision, "error", err)
 		} else {
 			result.Score, result.Tasks = averages(runs, criteria)
 		}
@@ -121,7 +125,7 @@ func (r *Runner) mediaBench(ctx context.Context, run Run) error {
 		return ctx.Err()
 	}
 	var err error
-	if result.Details, err = json.Marshal(map[string]any{"vision": r.Vision, "runs": runs}); err != nil {
+	if result.Details, err = json.Marshal(map[string]any{"vision": vision, "runs": runs}); err != nil {
 		return err
 	}
 	_, err = r.db.AddBenchmark(ctx, result)
@@ -151,7 +155,7 @@ func setup(size string, cards int) string {
 }
 
 // score has the vision model score each output into its run.
-func (r *Runner) score(ctx context.Context, video bool, runs []benchRun, outputs []output, criteria []criterion) error {
+func (r *Runner) score(ctx context.Context, vision string, video bool, runs []benchRun, outputs []output, criteria []criterion) error {
 	for i, made := range outputs {
 		images, err := stills(ctx, video, made)
 		if err != nil {
@@ -168,10 +172,10 @@ func (r *Runner) score(ctx context.Context, video bool, runs []benchRun, outputs
 			example = append(example, `"`+c.key+`":7.5`)
 		}
 		instruction += "\nBe strict and use the whole scale: 5 is ordinary, 9 is rare. Reply with JSON only: {" + strings.Join(example, ",") + "}"
-		scores, err := radiance.Write(radiance.Because(radiance.WithJob(ctx, "benchmark"), r.Vision, store.ReasonVision),
+		scores, err := radiance.Write(radiance.Because(radiance.WithJob(ctx, "benchmark"), vision, store.ReasonVision),
 			[]radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}},
 			func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
-				reply, err := r.radiance.Chat(radiance.WithReasoningEffort(ctx, "none"), r.Vision, messages, nil, nil)
+				reply, err := r.radiance.Chat(radiance.WithReasoningEffort(ctx, "none"), vision, messages, nil, nil)
 				return reply.Content, err
 			}, func(scores *map[string]float64) string {
 				for _, c := range criteria {

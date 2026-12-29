@@ -1,10 +1,8 @@
 import { Show } from "solid-js";
 
-import type { StoreDraftMode, StoreWorkDefaults } from "../../../api/types.gen";
+import type { StoreDraftMode } from "../../../api/types.gen";
 import { useSaveWorkDefaults } from "../../../queries/admin";
 import {
-  hasPlugin,
-  useDeployment,
   useMe,
   usePreferences,
   useSavePreferences,
@@ -13,10 +11,11 @@ import {
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
+import { TextLink } from "../../../ui/text-link";
 import { EveryonesPresets } from "./chat-presets";
-import { DefaultRows, UncensoredGroup } from "./default-rows";
+import { AccountRows, ImageCountRow, VideoLengthRow } from "./default-rows";
 import { DreamEstimate } from "./dream-estimate";
-import { Placed } from "./plugins";
+import { AssistantNow, Placed } from "./plugins";
 
 const DRAFT_MINS: Array<{ value: string; label: string; description: string }> = [
   { value: "0", label: "Off", description: "Runs use full size." },
@@ -32,7 +31,7 @@ const DRAFT_UPGRADES: Array<{ value: StoreDraftMode; label: string; description:
   { value: "remake", label: "Native Remake", description: "Remake drafts at full size." },
 ];
 
-/** Models: what this account's new work starts with, over Studio's in Administration › Generation. */
+/** Models: what this account's new work starts with, over Studio's in Administration › Models. */
 export default function Models() {
   const me = useMe();
   const preferences = usePreferences();
@@ -42,9 +41,9 @@ export default function Models() {
   return (
     <>
       <Group>
-        <DefaultRows
-          account
+        <AccountRows
           own
+          uncensored={!!me.data?.access.features?.uncensoredModels}
           value={preferences.data ?? {}}
           onChange={(patch) => savePreferences.mutate(patch)}
           afterImages={
@@ -91,31 +90,17 @@ export default function Models() {
           }
         />
       </Group>
-      <Show when={me.data?.access.features?.uncensoredModels}>
-        <UncensoredGroup
-          account
-          own
-          value={preferences.data ?? {}}
-          onChange={(patch) => savePreferences.mutate(patch)}
-        />
-      </Show>
     </>
   );
 }
 
-/** Administration › Assistant: the text and vision models that write and look for Studio itself, and the presets everyone's chats may start from. */
-export function Assistant() {
-  const me = useMe();
-  const deployment = useDeployment();
-  const offers = () => hasPlugin(me, "chat") && deployment.isSuccess && !deployment.data.singleUser;
-  return (
-    <Placed
-      section="assistant"
-      groupOf={() => ""}
-      own={offers() ? { "Chat Presets": () => <EveryonesPresets /> } : undefined}
-    />
-  );
-}
+/** Administration › Models: Studio's model for each role, A–Z, which a person's own under Settings › Models goes before, then what its background work uses now. */
+export const Roles = () => (
+  <Placed section="models" trail={{ "Default Models": () => <AssistantNow /> }} />
+);
+
+/** Administration › Chat: the presets everyone's chats may start from. */
+export const StudioChat = () => <EveryonesPresets />;
 
 /** Administration › Dream: how Dream makes cards for everyone, while it runs. */
 export function StudioDream() {
@@ -128,16 +113,27 @@ export function StudioDream() {
           <DreamEstimate hours={value as string | undefined} hint={s.description} />
         ) : undefined
       }
+      trail={{
+        "": () => (
+          <Row label="Models" hint="Dream makes cards on the models with Use in Dream on.">
+            <TextLink href="/administration/models">Models</TextLink>
+          </Row>
+        ),
+      }}
     />
   );
 }
 
-/** Administration › Generation: what everyone's new work starts with until they choose their own, then how Studio runs, retries and pauses it. */
+/** Administration › Generation: how much everyone's new work makes until they choose their own, then how Studio runs, retries and pauses it. */
 export function Generation() {
-  const me = useMe();
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
-  const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });
+  const set = (patch: { imageCount?: number; videoSeconds?: number }) =>
+    save.mutate({
+      imageCount: work.data!.imageCount,
+      videoSeconds: work.data!.videoSeconds,
+      ...patch,
+    });
   return (
     <Placed
       section="generation"
@@ -147,16 +143,12 @@ export function Generation() {
           <Show when={work.data}>
             {(w) => (
               <Group title="New Work">
-                <DefaultRows value={w()} onChange={set} />
+                <ImageCountRow value={w()} onChange={set} />
+                <VideoLengthRow value={w()} onChange={set} />
               </Group>
             )}
           </Show>
         ),
-        ...(me.data?.access.features?.uncensoredModels && {
-          Uncensored: () => (
-            <Show when={work.data}>{(w) => <UncensoredGroup value={w()} onChange={set} />}</Show>
-          ),
-        }),
       }}
     />
   );

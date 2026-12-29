@@ -24,9 +24,9 @@ import (
 // the cloud can write it: Radiance here answers its API and lists the model as open throughout.
 func TestEnhanceLeavesARadianceModelThatNeverLoads(t *testing.T) {
 	t.Setenv("STUDIO_TEST_CLOUD", "secret")
-	wait := radiance.LocalWait
-	radiance.LocalWait = 300 * time.Millisecond
-	t.Cleanup(func() { radiance.LocalWait = wait })
+	wait, limit := radiance.LocalWait, radiance.LoadLimit
+	radiance.LocalWait, radiance.LoadLimit = 300*time.Millisecond, 600*time.Millisecond
+	t.Cleanup(func() { radiance.LocalWait, radiance.LoadLimit = wait, limit })
 	stuck := func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
 	loading := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -85,9 +85,11 @@ func TestEnhanceLeavesARadianceModelThatNeverLoads(t *testing.T) {
 				"chat": {Enabled: true},
 				"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
 					"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
-			}, func(s *plugin.Services) { s.Assistant.Model = "cloud/writer" })
+			}, func(s *plugin.Services) { s.Assistant.Model, s.Models.Text = "cloud/writer", "cloud/writer" })
 			apitest.Exec(t, f, "INSERT INTO restricted_models(model) VALUES (?)", radiancefake.ChatModel)
-			preferences := `{"textModelUncensored":"cloud/other-uncensored","enhance":"improve:enhance"}`
+			preferences := `{"preferUncensored":true,"enhance":"improve:enhance"}`
+			apitest.Exec(t, f, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+				VALUES (0,'models','cloud/writer','Writer','','{"kind":"chat","uncensoredVersion":"cloud/other-uncensored"}',0,1)`)
 			if c.prefer {
 				preferences = `{"enhance":"improve:enhance","textModel":"` + radiancefake.ChatModel + `"}`
 			}

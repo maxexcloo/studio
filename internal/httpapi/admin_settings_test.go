@@ -109,23 +109,23 @@ models: { vision: from-file }
 		t.Errorf("cleared setting %+v", s)
 	}
 
-	// Unset, While You're Away takes after While You're Here: the words for any model while that is
+	// Unset, Background Text takes after Text: the words for any model while that is
 	// unset too and none is open, never its key, then its model.
-	for _, key := range []string{"assistant.model", "assistant.away-model"} {
+	for _, key := range []string{"models.text", "models.background-text"} {
 		if s := find(got, key); s.Effective != "Any Ready Text Model" {
 			t.Errorf("%s with nothing to take after reads %q", key, s.Effective)
 		}
 	}
-	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/assistant.model", `{"value":"writer"}`, nil, 200))
-	if s := find(got, "assistant.away-model"); s.Effective != "writer" {
-		t.Errorf("While You're Away reads %q, want While You're Here's model", s.Effective)
+	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/models.text", `{"value":"writer"}`, nil, 200))
+	if s := find(got, "models.background-text"); s.Effective != "writer" {
+		t.Errorf("Background Text reads %q, want Text's model", s.Effective)
 	}
 
 	// A setting for the whole Studio takes a preset everyone has, never an account's own.
-	apitest.Request(t, f, "PUT", "/api/admin/settings/assistant.away-model", `{"value":"preset:own:Helper"}`, nil, 400).Body.Close()
-	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/assistant.away-model", `{"value":"preset:everyone:Helper"}`, nil, 200))
-	if s := find(got, "assistant.away-model"); s.Value != "preset:everyone:Helper" {
-		t.Errorf("While You're Away reads %v, want the preset", s.Value)
+	apitest.Request(t, f, "PUT", "/api/admin/settings/models.background-text", `{"value":"preset:own:Helper"}`, nil, 400).Body.Close()
+	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/models.background-text", `{"value":"preset:everyone:Helper"}`, nil, 200))
+	if s := find(got, "models.background-text"); s.Value != "preset:everyone:Helper" {
+		t.Errorf("Background Text reads %v, want the preset", s.Value)
 	}
 
 	// Chat and MCP change them through the screen's own routes.
@@ -239,7 +239,7 @@ func TestWritableStudioYAMLAndTestRadianceAndRenameMe(t *testing.T) {
 		t.Fatalf("models.vision = %+v, want source=file writable=true", s)
 	}
 	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/models.vision", `{"value":"updated"}`, nil, 200))
-	if s := find(got, "models.vision"); s.Value != "updated" || s.Source != "file" || !s.Restart {
+	if s := find(got, "models.vision"); s.Value != "updated" || s.Source != "file" || s.Restart {
 		t.Fatalf("updated models.vision = %+v", s)
 	}
 	apitest.Request(t, f, "PUT", "/api/admin/settings/server.public-url", `{"value":"https://studio.example.org"}`, nil, 200).Body.Close()

@@ -52,9 +52,15 @@ type modelEntry struct {
 type catalogue struct {
 	Object string       `json:"object"`
 	Data   []modelEntry `json:"data"`
-	// Speeds are the models Studio picks for Fast and Quality of image, edit and video, by kind then
-	// class, where Settings › Models chooses none.
-	Speeds map[string]map[string]string `json:"speeds"`
+	// Speeds are the models Fast and Quality come to for the account, by kind (image, edit or video)
+	// then class, and Defaults what each kind does with no model named (tools.ResolveModel).
+	Speeds   map[string]map[string]string `json:"speeds"`
+	Defaults map[string]tools.Resolution  `json:"defaults"`
+}
+
+// services are what choosing a model asks of Studio's parts.
+func (a API) services() plugin.Services {
+	return plugin.Services{Store: a.DB, Radiance: a.Radiance, Queue: a.Queue, Assistant: a.Assistant, Cloud: a.Plugins["cloud"].Cloud}
 }
 
 func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (catalogue, error) {
@@ -79,7 +85,11 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 	if err != nil {
 		return catalogue{}, unread
 	}
-	speeds, err := tools.SpeedModels(ctx, plugin.Services{Store: a.DB, Radiance: a.Radiance, Queue: a.Queue}, account)
+	speeds, err := tools.SpeedModels(ctx, a.services(), account)
+	if err != nil {
+		return catalogue{}, unread
+	}
+	defaults, err := tools.Resolved(ctx, a.services(), account)
 	if err != nil {
 		return catalogue{}, unread
 	}
@@ -105,7 +115,7 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 		}
 		entries = append(entries, modelEntry{model.ID, name, model.State, card, model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID], disabled[model.ID]})
 	}
-	return catalogue{"list", entries, speeds}, nil
+	return catalogue{"list", entries, speeds, defaults}, nil
 }
 
 // modelTimes is how long each media model usually takes here, from Studio's own finished jobs.

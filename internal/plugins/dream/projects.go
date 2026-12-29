@@ -376,7 +376,7 @@ func (s *service) markNoModel(ctx context.Context, a store.Account, list []proje
 	var models []string
 	for _, kind := range []string{"image", "video"} {
 		for _, provider := range []store.Provider{store.ProviderRadiance, store.ProviderCloud} {
-			if !s.runs(kind, provider) || provider == store.ProviderCloud && !s.cloudAllowed(a) {
+			if !s.runs(ctx, kind, provider) || provider == store.ProviderCloud && !s.cloudAllowed(a) {
 				continue
 			}
 			offered, err := r.selectable(ctx, s, kind, provider)

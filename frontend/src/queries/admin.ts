@@ -5,7 +5,7 @@ import type {
   BenchmarkRequestInput,
   StoreGroupInput,
   StoreQueueState,
-  StoreWorkDefaultsInput,
+  HttpapiWorkFormInput,
   HttpapiAccountWorkFormInput,
   TastePreferenceEditInput,
 } from "../api/types.gen";
@@ -161,7 +161,7 @@ export const useAdminChange = () =>
   }));
 export const useSaveWorkDefaults = () =>
   useMutation(() => ({
-    mutationFn: (body: StoreWorkDefaultsInput) => api.request("PUT /api/admin/work", { body }),
+    mutationFn: (body: HttpapiWorkFormInput) => api.request("PUT /api/admin/work", { body }),
   }));
 export const useAdminJobAction = () =>
   useMutation(() => ({

@@ -269,7 +269,7 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 			reply, err := asPreset(ctx, messages, func(ctx context.Context) (string, error) {
 				return s.Cloud.Chat(ctx, in.Model, messages)
 			})
-			if !s.UncensoredOut(ctx, a, in.Model, err) {
+			if !s.OwnWriterOut(ctx, a, in.Model, err) {
 				return reply, err
 			}
 			models, _ := s.Radiance.Catalogue(ctx, s.Store, a)

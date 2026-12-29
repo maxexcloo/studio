@@ -58,7 +58,7 @@ export function OwnPresets() {
   );
 }
 
-/** Administration › Assistant's presets, which every account's chats may start from. */
+/** Administration › Chat's presets, which every account's chats may start from. */
 export function EveryonesPresets() {
   const presets = useSharedPresets();
   const save = useSaveSharedPreset();

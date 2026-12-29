@@ -122,7 +122,8 @@ export function useItemChoices() {
     saved(preferences.data?.editModel, editors(), "edit") ?? automaticEditor(editors(), family(m));
   const editModel = (m: StoreMedia) =>
     (saved(pickOf(m, "edit")?.model, editors(), "edit") ?? usualEditor(m))?.id;
-  const usualVideo = () => (work.isSuccess ? work.data.videoModel : undefined);
+  const usualVideo = () =>
+    work.isSuccess && !work.data.videoAutomatic ? work.data.videoModel : undefined;
   const videoModel = (m: StoreMedia) => {
     const list = models.loaded("video");
     return (

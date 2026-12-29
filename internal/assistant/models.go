@@ -121,21 +121,11 @@ func (s *Service) Writer(ctx context.Context, a store.Account, model string) (st
 	return s.TextModel(ctx, a, model)
 }
 
-// LocalUncensored reports whether a Radiance model is uncensored, so a chat's own writing
-// keeps it even while it isn't loaded.
-func (s *Service) LocalUncensored(ctx context.Context, model string) bool {
-	marked, err := s.Store.RestrictedModel(ctx, model)
-	return err == nil && marked && !radiance.CloudModel(model)
-}
-
-// TextModel is the chat model named, or the default text model, which may be a preset's ID: the
-// uncensored one first where the account may use it and it can answer, else the standard one.
+// TextModel is the chat model named, or the account's default one (tools.ResolveModel), which may be a
+// preset's ID.
 func (s *Service) TextModel(ctx context.Context, a store.Account, model string) (string, error) {
-	if model != "" {
-		return model, nil
-	}
-	model, _, err := tools.PickModel(ctx, s.Services, a, "chat", "")
-	return model, err
+	r, err := tools.ResolveModel(ctx, s.Services, a, tools.RoleText, model)
+	return r.Model, err
 }
 
 func (s *Service) ModelCard(ctx context.Context, a store.Account, model string) queue.Capabilities {
@@ -202,7 +192,7 @@ func (s *Service) withPresets(ctx context.Context, a store.Account, list []any) 
 }
 
 type textModels struct {
-	// Automatic is Default with no text model chosen, for Administration › Generation to name.
+	// Automatic is Default with no text model chosen, for Settings › Models to name.
 	Automatic string `json:"automatic"`
 	// Data are Radiance's cards as they stand, with Studio's additions, and cloud models alike, then
 	// the presets the account may choose, each as its model's entry under the preset's ID and name.
@@ -275,6 +265,6 @@ func (s *Service) ServeModels(ctx context.Context, a store.Account, _ plugin.Non
 	ctx = radiance.WithAccount(ctx, a)
 	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
 	out.Default, _ = s.TextModel(ctx, a, "")
-	out.Automatic, _ = tools.UnsetModel(ctx, s.Services, a, "chat")
+	out.Automatic, _ = tools.StudioText(ctx, s.Services, a)
 	return out, nil
 }

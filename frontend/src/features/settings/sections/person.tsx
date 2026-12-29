@@ -7,7 +7,7 @@ import { Group } from "../../../ui/group";
 import { Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TastePreferences } from "../../taste/preferences";
-import { DefaultsGroup, UncensoredGroup } from "./default-rows";
+import { DefaultsGroup } from "./default-rows";
 
 /** What an administrator sets for one person, with the components of their own Settings; each change saves at once. */
 export function PersonSettings(props: {
@@ -44,20 +44,12 @@ export function PersonSettings(props: {
           </Show>
           <Show when={work.data}>
             {(value) => (
-              <>
-                <DefaultsGroup
-                  title="Generation"
-                  value={value()}
-                  onChange={(patch) => saveWork.mutate(patch)}
-                />
-                <Show when={value().uncensored}>
-                  <UncensoredGroup
-                    account
-                    value={value()}
-                    onChange={(patch) => saveWork.mutate(patch)}
-                  />
-                </Show>
-              </>
+              <DefaultsGroup
+                title="Models"
+                value={value()}
+                uncensored={value().uncensored}
+                onChange={(patch) => saveWork.mutate(patch)}
+              />
             )}
           </Show>
         </div>

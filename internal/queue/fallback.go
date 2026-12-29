@@ -66,8 +66,8 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 	return job, false
 }
 
-// ownModels are the default models for a job, the account's over Studio's, an edit's first, and the
-// uncensored ones first of all where the account may use them.
+// ownModels are the default models for a job, the account's over Studio's, an edit's first, each after
+// its uncensored version where the account prefers those.
 func (q *Queue) ownModels(ctx context.Context, a store.Account, job store.Job) []string {
 	prefs, err := q.db.Preferences(ctx, a.ID)
 	if err != nil {
@@ -77,25 +77,31 @@ func (q *Queue) ownModels(ctx context.Context, a store.Account, job store.Job) [
 	if err != nil {
 		return nil
 	}
-	work = a.ShownWork(work.For(prefs))
+	if work, err = q.db.ShownWork(ctx, a, work); err != nil {
+		return nil
+	}
+	versions, err := q.db.UncensoredVersions(ctx, a)
+	if err != nil {
+		return nil
+	}
+	work = work.For(prefs)
+	chosen := []string{work.VideoModel}
+	if job.Kind != "video" {
+		chosen = []string{work.ImageModel}
+		if len(job.References) > 0 && prefs.EditModel != nil && *prefs.EditModel != "" {
+			chosen = []string{*prefs.EditModel, work.ImageModel}
+		}
+	}
 	var out []string
-	// With the uncensored models first, then the standard ones alone, as one that can't run gives way.
-	for _, work := range []store.WorkDefaults{work.Prefer(func(string, string) bool { return true }), work} {
-		// A default that names a class is the model chosen for it, else left to the closest working one.
-		own := func(kind, model string) string {
-			if store.IsSpeed(model) {
-				return work.OfSpeed(kind, model)
-			}
-			return model
+	for _, model := range chosen {
+		// One that names a class, Fast where blank, is Studio's model for it, else left to the closest working one.
+		if model = cmp.Or(model, store.SpeedFast); store.IsSpeed(model) {
+			model = work.OfSpeed(job.Kind, model)
 		}
-		switch {
-		case job.Kind == "video":
-			out = append(out, own("video", work.VideoModel))
-			continue
-		case len(job.References) > 0 && prefs.EditModel != nil:
-			out = append(out, own("image", *prefs.EditModel))
+		if version := versions[model]; version != "" {
+			out = append(out, version)
 		}
-		out = append(out, own("image", work.ImageModel))
+		out = append(out, model)
 	}
 	return out
 }

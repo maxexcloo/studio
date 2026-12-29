@@ -60,14 +60,6 @@
 #   # Automatic keeps to one card beside text. (app)
 #   gpu-use: automatic
 
-# # The text models that write for Studio itself; each is optional.
-# assistant:
-#   # Writes next steps and reads images: a model, or a preset offered to everyone. (app)
-#   model: cloud/text-model
-#   # Writes suggestions, titles and Dream's prompts: a model, or a preset offered to everyone.
-#   # (app)
-#   away-model: text-chat
-
 # # Studio Agent, which manages Radiance's model and LoRA files and its fleet file for
 # # administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir
 # # and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of
@@ -90,10 +82,24 @@
 #   # Environment variable holding a Civitai download token.
 #   civitai-token-env: STUDIO_AGENT_CIVITAI_TOKEN
 
-# # The models Studio's own AI work uses; each is optional. Embedding also takes one of the Cloud
-# # plugin's, which sends thumbnails, prompts and captions off this server.
+# # Studio's model for each role, Administration › Models; each is optional, and a person's own
+# # under Settings › Models goes first. Embedding also takes one of the Cloud plugin's, which
+# # sends thumbnails, prompts and captions off this server.
 # models:
-#   # Captions, describes imports and reviews Dream. (app)
+#   # Makes images and drafts unless Quality is picked. (app)
+#   image-fast: image-model
+#   # Makes images when Quality is picked. (app)
+#   image-quality: quality-image-model
+#   # Makes videos unless Quality is picked. (app)
+#   video-fast: video-model
+#   # Makes videos when Quality is picked. (app)
+#   video-quality: quality-video-model
+#   # Starts chats and writes prompts: a model, or a preset offered to everyone. (app)
+#   text: cloud/text-model
+#   # Writes suggestions, titles and Dream's prompts: a model, or a preset offered to everyone.
+#   # (app)
+#   background-text: text-chat
+#   # Reads images; captions and reviews need one chosen. (app)
 #   vision: vision-chat
 #   # Runs Similar and Taste. (app)
 #   embedding: embedding-model
@@ -242,8 +248,6 @@
 #   dream:
 #     # Makes new work while Radiance is idle. (app)
 #     enabled: true
-#     # Image and video models Dream may use. (app)
-#     models: [image-model, video-model]
 #     # Quota percent; then local only. (app)
 #     stops-cloud-at: 50
 #     # Per account; 0 makes none. (app)
@@ -260,9 +264,6 @@
 #     idle-minutes: 10
 #     # Uses Dream's checks to draw poor models less. (app)
 #     quality-steering: true
-#     # Writes Dream's prompts where no local text model is set: a cloud model, or a preset on one
-#     # offered to everyone. (app)
-#     writer-model: cloud/text-model
 #   mcp:
 #     # Connects MCP clients and outside MCP servers. (app)
 #     enabled: false

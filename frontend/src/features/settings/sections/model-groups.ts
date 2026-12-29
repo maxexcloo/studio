@@ -10,7 +10,7 @@ const KIND_LABELS: Record<string, string> = { image: "Images", video: "Videos" }
  * Krea 2` to `Cloud Videos`. A kind with no classes goes by family alone, or under its own name
  * beside others.
  */
-export function modelGroups(models: MediaModel[], noQuota = false) {
+export function modelGroups(models: MediaModel[]) {
   const one = new Set(models.map((m) => m.caps.kind)).size < 2;
   const kindAt = (m: MediaModel) =>
     [...Object.keys(KIND_LABELS), ...Object.keys(KINDS)].indexOf(m.caps.kind);
@@ -19,8 +19,7 @@ export function modelGroups(models: MediaModel[], noQuota = false) {
   const title = (m: MediaModel) => {
     const kind = !one && (KIND_LABELS[m.caps.kind] ?? KINDS[m.caps.kind] ?? "Other");
     const [head, ...family] = heading(m).split(" · ");
-    const text = [[head, kind].filter(Boolean).join(" "), ...family].join(" · ");
-    return m.cloud && noQuota ? `${text} · No Quota Reported` : text;
+    return [[head, kind].filter(Boolean).join(" "), ...family].join(" · ");
   };
   const sorted = models.toSorted(
     (a, b) =>

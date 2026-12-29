@@ -43,9 +43,13 @@ type ModelReason string
 const (
 	// ReasonNamed is the model the person, chat or setting that asked names.
 	ReasonNamed ModelReason = "named"
-	// ReasonDefault is the assistant's model, assistant.model.
+	// ReasonAccount is the account's own default, Settings › Models.
+	ReasonAccount ModelReason = "account"
+	// ReasonDefault is Studio's default, Administration › Models.
 	ReasonDefault ModelReason = "default"
-	// ReasonAway is assistant.away-model.
+	// ReasonReady is the best model ready, with none chosen or the one chosen gone.
+	ReasonReady ModelReason = "ready"
+	// ReasonAway is Studio's Background Text model.
 	ReasonAway ModelReason = "away"
 	// ReasonDream is the one model Dream writes with whether or not anyone is here.
 	ReasonDream ModelReason = "dream"
@@ -57,7 +61,7 @@ const (
 	ReasonOpen ModelReason = "open"
 	// ReasonRefused is the uncensored version of a model that refused.
 	ReasonRefused ModelReason = "refused"
-	// ReasonUncensored is the uncensored default of an account that may use one.
+	// ReasonUncensored is a default's uncensored version, for an account that prefers it.
 	ReasonUncensored ModelReason = "uncensored"
 	// ReasonVision is a model chosen as it reads images.
 	ReasonVision ModelReason = "vision"
@@ -65,7 +69,7 @@ const (
 
 // Choices lists every ModelReason.
 func (ModelReason) Choices() []ModelReason {
-	return []ModelReason{ReasonNamed, ReasonDefault, ReasonAway, ReasonDream, ReasonFallback, ReasonIdle, ReasonOpen, ReasonRefused, ReasonUncensored, ReasonVision}
+	return []ModelReason{ReasonNamed, ReasonAccount, ReasonDefault, ReasonAway, ReasonDream, ReasonFallback, ReasonIdle, ReasonOpen, ReasonReady, ReasonRefused, ReasonUncensored, ReasonVision}
 }
 
 // Samples older than sampleDays, and all but the newest maxSamples, are pruned.

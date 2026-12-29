@@ -15,10 +15,8 @@ import (
 type Preferences struct {
 	// Appearance holds the header's Appearance settings; a patch changes only the settings it sets.
 	Appearance *Appearance `json:"appearance,omitempty"`
-	// ChatDraft is the message being written for a new chat and ChatModel the chat model last
-	// picked, so both follow the account across devices.
+	// ChatDraft is the message being written for a new chat, so it follows the account across devices.
 	ChatDraft *string `json:"chatDraft,omitempty"`
-	ChatModel *string `json:"chatModel,omitempty"`
 	// ChatInstructions are Settings › Models' Chat Instructions, which each new chat starts with.
 	ChatInstructions *string `json:"chatInstructions,omitempty"`
 	// ChatPresets are saved chat setups a new chat can start from, by name.
@@ -50,11 +48,10 @@ type Preferences struct {
 	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty" tool:"Enhance add-ons for prompts typed in Studio: guides (follow the model's guide), negative (write a negative prompt) or Improve Prompt add-on style IDs; unset, guides, negative and improve:fix, or guides alone while enhance is off."`
 	// WorkOverrides are the account's own Settings › Models.
 	WorkOverrides
-	// Modifiers are the Animate menu's ticked modifier styles; UpscaleEngine and UpscaleSize are
-	// the Upscale menu's engine and size ("2x" or a long side); unset takes the first engine and 4x.
+	// Modifiers are the Animate menu's ticked modifier styles; UpscaleSize is the Upscale menu's size
+	// ("2x" or a long side); unset takes 4x.
 	// UpscaleStrength is its strength, 0 to 1, on an engine that takes one; unset is full strength.
 	Modifiers       *[]string `json:"modifiers,omitempty" tool:"Animate modifier style IDs ticked by default."`
-	UpscaleEngine   *string   `json:"upscaleEngine,omitempty" tool:"Upscale menu's engine."`
 	UpscaleSize     *string   `json:"upscaleSize,omitempty" tool:"Upscale menu's size: 2x or a long side."`
 	UpscaleStrength *float64  `json:"upscaleStrength,omitempty" tool:"Upscale menu's strength, 0 to 1, on an upscaler that takes one: lower blends the original back in, softening detail; unset is 1."`
 	// PromptHistory records submitted prompts for Recent; unset means off.
@@ -285,9 +282,9 @@ const (
 
 func (p Preferences) menusValid() bool {
 	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
-	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatMemory == nil || len(*p.ChatMemory) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
+	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatMemory == nil || len(*p.ChatMemory) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) &&
 		(p.ChatPresets == nil || PresetsValid(*p.ChatPresets)) &&
-		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
+		(p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
 		(p.UpscaleStrength == nil || *p.UpscaleStrength >= 0 && *p.UpscaleStrength <= 1) &&
 		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) })) &&
 		(p.EnhanceAddOns == nil || len(*p.EnhanceAddOns) <= 100 && !slices.ContainsFunc(*p.EnhanceAddOns, func(m string) bool { return !short(m) }))
@@ -382,8 +379,8 @@ func choice[T interface {
 	return value == nil || slices.Contains((*value).Choices(), *value)
 }
 
-// Preferences are the account's own settings, without the uncensored presets and models it has set
-// but may no longer use.
+// Preferences are the account's own settings, without the uncensored presets it has set but may
+// no longer use, and Prefer Uncensored off where it can't.
 func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, error) {
 	var raw string
 	var out Preferences
@@ -394,7 +391,7 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &out)
 	}
-	if err != nil || !slices.ContainsFunc(deref(out.ChatPresets), uncensored) && !out.namesUncensored() {
+	if err != nil || !slices.ContainsFunc(deref(out.ChatPresets), uncensored) && !out.prefersUncensored() {
 		return out, err
 	}
 	a, err := s.EnabledAccount(ctx, account)
@@ -406,7 +403,7 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 		out.ChatPresets = new(a.Shown(*out.ChatPresets))
 	}
 	if !a.Access.Features["uncensoredModels"] {
-		out.WorkOverrides = out.withoutUncensored()
+		out.PreferUncensored = nil
 	}
 	return out, nil
 }
@@ -456,8 +453,7 @@ func (p ChatPreset) Named(other ChatPreset) bool {
 	return strings.EqualFold(p.Name, other.Name)
 }
 
-// AccountWork reads another account's Settings › Models overrides for an administrator, without the
-// uncensored models unless both may use them.
+// AccountWork reads another account's Settings › Models overrides for an administrator.
 func (s *Store) AccountWork(ctx context.Context, admin, account int64) (AccountWork, error) {
 	if err := s.adminOf(ctx, admin, account); err != nil {
 		return AccountWork{}, err
@@ -466,34 +462,18 @@ func (s *Store) AccountWork(ctx context.Context, admin, account int64) (AccountW
 	if err != nil {
 		return AccountWork{}, err
 	}
-	out := AccountWork{WorkOverrides: prefs.WorkOverrides, Uncensored: true}
-	for _, id := range []int64{admin, account} {
-		a, err := s.EnabledAccount(ctx, id)
-		// An account turned off keeps its settings but has no access.
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return AccountWork{}, err
-		}
-		out.Uncensored = out.Uncensored && a.Access.Features["uncensoredModels"]
+	a, err := s.EnabledAccount(ctx, account)
+	// An account turned off keeps its settings but has no access.
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return AccountWork{}, err
 	}
-	if !out.Uncensored {
-		out.WorkOverrides = out.withoutUncensored()
-	}
-	return out, nil
+	return AccountWork{WorkOverrides: prefs.WorkOverrides, Uncensored: a.Access.Features["uncensoredModels"]}, nil
 }
 
 // PatchAccountWork changes only another account's Settings › Models overrides, for an administrator.
 func (s *Store) PatchAccountWork(ctx context.Context, admin, account int64, patch WorkOverrides) (Preferences, error) {
 	if err := s.adminOf(ctx, admin, account); err != nil {
 		return Preferences{}, err
-	}
-	if patch.namesUncensored() {
-		a, err := s.EnabledAccount(ctx, admin)
-		if err != nil {
-			return Preferences{}, err
-		}
-		if !a.Access.Features["uncensoredModels"] {
-			return Preferences{}, FeatureError("uncensoredModels")
-		}
 	}
 	return s.PatchPreferences(ctx, account, Preferences{WorkOverrides: patch})
 }
@@ -517,7 +497,7 @@ func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Prefe
 		patch.Appearance = nil
 	}
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		if patch.namesUncensored() {
+		if patch.prefersUncensored() {
 			a, err := fetchAccount(ctx, tx, account)
 			if err != nil {
 				return err

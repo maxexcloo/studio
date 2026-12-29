@@ -143,7 +143,8 @@ func (s *Service) motionAsk(ctx context.Context, a store.Account, key savedKey) 
 	}
 	seconds, sound, cuts := float64(animatedSeconds), true, false
 	if s.Queue != nil && s.Radiance != nil {
-		if model, _, err := tools.PickModel(ctx, s.Services, a, "video", ""); err == nil {
+		if video, err := tools.ResolveModel(ctx, s.Services, a, tools.RoleVideo, ""); err == nil {
+			model := video.Model
 			if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
 				if video, err := s.Generation(ctx, models, model); err == nil {
 					sound = video.Audio

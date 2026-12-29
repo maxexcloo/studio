@@ -61,13 +61,15 @@ export function Composer(props: {
   onFailure: (f?: Failure) => void;
   onSend: () => void;
 }) {
+  // A new chat's picked model is its own: the next one starts on the text model again.
+  const [freshModel, setFreshModel] = createSignal<string>();
   const {
     models,
     model,
     preset: standard,
     readsImages,
     readsDocuments,
-  } = useChatModel(() => props.conversation);
+  } = useChatModel(() => props.conversation, freshModel);
   const stop = useStop();
   const navigate = useNavigate();
   const update = useUpdateChat();
@@ -150,11 +152,8 @@ export function Composer(props: {
   const change = (c: ChatChange) =>
     props.conversation && update.mutate({ id: props.conversation.id, change: c });
   const rememberModel = (id: string) => {
-    savePrefs.mutate({ chatModel: id });
-    saveChatPrefs({
-      model: id,
-      recent: [id, ...chatPrefs.recent.filter((r) => r !== id)].slice(0, 5),
-    });
+    if (fresh()) setFreshModel(id);
+    saveChatPrefs({ recent: [id, ...chatPrefs.recent.filter((r) => r !== id)].slice(0, 5) });
   };
   const sharedPresets = useSharedPresets();
   const saveShared = useSaveSharedPreset();
@@ -245,7 +244,6 @@ export function Composer(props: {
     const characters = freshCharacters();
     const using = model();
     setHandover(undefined);
-    saveChatPrefs({ model: using });
     props.onFailure(undefined);
     props.onSend();
     // The chat the message belongs to, which may no longer be the open one once a request ends.
@@ -267,6 +265,7 @@ export function Composer(props: {
         };
         const made = await createChat(using, titleFrom(content));
         if (Object.keys(own).length) await updateChat(made.id, own);
+        setFreshModel(undefined);
         setFreshThinking(undefined);
         setFreshVariety(undefined);
         setFreshExtras(undefined);

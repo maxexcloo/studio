@@ -13,7 +13,7 @@ var LocalWait = 15 * time.Second
 // LoadLimit is how long someone waits for a Radiance text model to begin a reply nothing else can
 // write: twice its load timeout, as it may wait for room before it loads. It ends a load that never
 // does, which Radiance's keepalives keep from looking silent.
-const LoadLimit = 2 * loadWait
+var LoadLimit = 2 * loadWait
 
 var (
 	errSlow = fmt.Errorf("the text model didn't begin its reply in time: %w", context.DeadlineExceeded)

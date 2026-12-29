@@ -13,6 +13,7 @@ import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { LocalFallback, useCloudKind } from "./cloud-fields";
 import { ModelFields } from "./model-fields";
+import { ModelUses } from "./model-uses";
 import { type RecordData } from "./parts";
 
 export const TYPES = [
@@ -362,6 +363,7 @@ export function Fields(props: {
         />
       </Match>
       <Match when={props.kind === "models"}>
+        <ModelUses id={props.id} data={d()} uncensored={props.uncensored} set={props.set} />
         <Show
           when={cloudKind(props.id)}
           fallback={<ModelFields id={props.id} data={d()} set={props.set} />}

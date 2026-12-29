@@ -10,6 +10,8 @@ export type RecordData = {
   compareOnOff?: boolean;
   cover?: number;
   defaults?: Record<string, string | number | boolean>;
+  /** Use in Dream; unset, a local model joins in and a cloud one doesn't. */
+  dream?: boolean;
   dynamic?: boolean;
   enabled?: boolean;
   fallback?: string;
@@ -36,6 +38,8 @@ export type RecordData = {
   strengthRange?: number[];
   tags?: string[];
   triggers?: string[];
+  /** The model that stands in for it where an account prefers uncensored ones. */
+  uncensoredVersion?: string;
 };
 /** The fields Fill Details fills, by name. */
 export const FIELDS: Record<string, string> = {

@@ -79,11 +79,11 @@ func (s *Service) shotModels(ctx context.Context, a store.Account, brief plugin.
 		if choice != "" && !store.IsSpeed(choice) {
 			return choice
 		}
-		model, _, err := tools.PickModel(ctx, s.Services, a, kind, choice)
+		r, err := tools.ResolveModel(ctx, s.Services, a, tools.Role(kind), choice)
 		if err != nil {
 			slog.Warn("Studio could not tell which model a storyboard's shots are for", "kind", kind, "error", err)
 		}
-		return model
+		return r.Model
 	}
 	image, video := named("image", brief.ImageModel), named("video", brief.VideoModel)
 	still, err := s.aboutModel(ctx, a, models, image, prompts.GuideRun{Kind: "image"})

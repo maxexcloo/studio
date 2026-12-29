@@ -35,8 +35,9 @@ type Runner struct {
 	// radiance pins the model under test, describes it and runs media tests; nil does none.
 	radiance *radiance.Client
 	commands map[store.Suite]string
-	// Vision is the model that scores what MediaBench makes; empty scores none.
-	Vision string
+	// Vision is the model that scores what MediaBench makes, asked as each run is scored; nil, or an
+	// empty one, scores none.
+	Vision func() string
 
 	wg sync.WaitGroup
 	mu sync.Mutex

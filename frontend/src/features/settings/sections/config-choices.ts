@@ -165,10 +165,14 @@ export function useSettingChoices(list: () => PluginAppSetting[]) {
         )
           unavailable.add(s.key);
         if (source.kinds.includes("embedding") && embedders.isError) unavailable.add(s.key);
-        const offered = source.kinds.flatMap((kind) => [
-          ...(source.local ? local(kind) : []),
-          ...(source.cloud ? remote(kind) : []),
-        ]);
+        // Fast and Quality are chosen among their own class, and the cloud's, which name none.
+        const speed = /^models\.(?:image|video)-(\w+)$/.exec(s.key)?.[1];
+        const offered = source.kinds
+          .flatMap((kind) => [
+            ...(source.local ? local(kind) : []),
+            ...(source.cloud ? remote(kind) : []),
+          ])
+          .filter((m) => !speed || m.cloud || m.caps.speed === speed || current.includes(m.id));
         if (source.kinds.includes("chat")) offered.push(...chat.presets(offered));
         // A model chosen outside the offered kind still lists, by name, as pickers show it.
         for (const v of current)

@@ -47,9 +47,8 @@ type Config struct {
 	DataDir    string            `yaml:"data-dir" doc:"The folder holding Studio's database and media, relative to where Studio starts (/ in the image, so /data)." default:"data"`
 	Auth       Auth              `yaml:"auth" doc:"How people sign in."`
 	Radiance   Radiance          `yaml:"radiance" doc:"The Radiance server that runs local models."`
-	Assistant  Assistant         `yaml:"assistant" doc:"The text models that write for Studio itself; each is optional."`
 	Agent      *Agent            `yaml:"agent" doc:"Studio Agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
-	Models     Models            `yaml:"models" doc:"The models Studio's own AI work uses; each is optional. Embedding also takes one of the Cloud plugin's, which sends thumbnails, prompts and captions off this server."`
+	Models     Models            `yaml:"models" doc:"Studio's model for each role, Administration › Models; each is optional, and a person's own under Settings › Models goes first. Embedding also takes one of the Cloud plugin's, which sends thumbnails, prompts and captions off this server."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Gallery    Gallery           `yaml:"gallery" doc:"How the gallery keeps results nobody rates."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it; inside its hours each task goes before Dream and may load its model in place of idle ones."`
@@ -97,11 +96,6 @@ const (
 	GPUFullSpeed  = "full-speed"
 )
 
-type Assistant struct {
-	Model     string `yaml:"model" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Writes next steps and reads images: a model, or a preset offered to everyone." example:"cloud/text-model" app:"true"`
-	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts: a model, or a preset offered to everyone." example:"text-chat" app:"true" live:"true"`
-}
-
 type Agent struct {
 	URL                           string   `yaml:"url" doc:"Where Studio reaches Studio Agent, running beside Radiance." example:"http://localhost:8790" app:"true"`
 	APIKeyEnv                     string   `yaml:"api-key-env" doc:"Environment variable holding the shared Studio Agent key." example:"STUDIO_AGENT_API_KEY"`
@@ -114,10 +108,17 @@ type Agent struct {
 	APIKey, HFToken, CivitaiToken string   `yaml:"-"`
 }
 
+// Models are Studio's model for each role, in store.Models's order, which it converts to.
 type Models struct {
-	Vision    string `yaml:"vision" options:"models:vision" doc:"Captions, describes imports and reviews Dream." example:"vision-chat" app:"true"`
-	Embedding string `yaml:"embedding" options:"models:embedding+cloud" doc:"Runs Similar and Taste." example:"embedding-model" app:"true"`
-	Mask      string `yaml:"mask" options:"models:mask" unset:"First Listed" doc:"Selects a picture's subject for Paint Mask." example:"mask-model" app:"true" live:"true"`
+	ImageFast      string `yaml:"image-fast" options:"models:image+cloud" unset:"models.image-quality,Best Ready Image Model" doc:"Makes images and drafts unless Quality is picked." example:"image-model" app:"true" live:"true"`
+	ImageQuality   string `yaml:"image-quality" options:"models:image+cloud" unset:"models.image-fast,Best Ready Image Model" doc:"Makes images when Quality is picked." example:"quality-image-model" app:"true" live:"true"`
+	VideoFast      string `yaml:"video-fast" options:"models:video+cloud" unset:"models.video-quality,Best Ready Video Model" doc:"Makes videos unless Quality is picked." example:"video-model" app:"true" live:"true"`
+	VideoQuality   string `yaml:"video-quality" options:"models:video+cloud" unset:"models.video-fast,Best Ready Video Model" doc:"Makes videos when Quality is picked." example:"quality-video-model" app:"true" live:"true"`
+	Text           string `yaml:"text" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Starts chats and writes prompts: a model, or a preset offered to everyone." example:"cloud/text-model" app:"true" live:"true"`
+	BackgroundText string `yaml:"background-text" options:"models:chat+cloud" unset:"models.text,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts: a model, or a preset offered to everyone." example:"text-chat" app:"true" live:"true"`
+	Vision         string `yaml:"vision" options:"models:vision" unset:"Any Ready Vision Model" doc:"Reads images; captions and reviews need one chosen." example:"vision-chat" app:"true" live:"true"`
+	Embedding      string `yaml:"embedding" options:"models:embedding+cloud" doc:"Runs Similar and Taste." example:"embedding-model" app:"true"`
+	Mask           string `yaml:"mask" options:"models:mask" unset:"First Listed" doc:"Selects a picture's subject for Paint Mask." example:"mask-model" app:"true" live:"true"`
 }
 
 type Generation struct {
@@ -233,6 +234,9 @@ func (f File) WithSetting(key string, value any) File {
 	} else {
 		assign(tree, key, value)
 	}
+	for _, was := range replaced(key) {
+		removeKey(tree, was)
+	}
 	return File{state: &fileState{path: f.Path(), tree: tree}}
 }
 
@@ -273,6 +277,15 @@ func (f File) values(settings []Setting, stored map[string]json.RawMessage) (map
 	noFile := f.Path() == ""
 	values := map[string]Value{}
 	var firstErr error
+	// An old key fills its role as a value set in the app would, so the app can change it.
+	older := func(key string) bool {
+		text, _ := values["models.text"].Value.(string)
+		model := oldModel(tree, key, text)
+		if model != "" {
+			values[key] = Value{model, "app"}
+		}
+		return model != ""
+	}
 	for _, s := range settings {
 		if v, ok, err := parseEnv(s); err != nil {
 			if firstErr == nil {
@@ -291,6 +304,8 @@ func (f File) values(settings []Setting, stored map[string]json.RawMessage) (map
 			if json.Unmarshal(raw, &v) == nil {
 				values[s.Key] = Value{v, "app"}
 			}
+		} else if older(s.Key) {
+			continue
 		} else if s.Default != nil {
 			values[s.Key] = Value{s.Default, "default"}
 		} else if strings.HasSuffix(s.Key, "-env") && os.Getenv(Variable(s.Key)) != "" {
@@ -351,6 +366,7 @@ func (f File) resolve(settings []Setting, stored map[string]json.RawMessage, edi
 	if err != nil {
 		return c, err
 	}
+	dropRetired(tree)
 	for key, v := range values {
 		if v.Source != "file" && !strings.HasSuffix(key, "-env") {
 			assign(tree, key, v.Value)
