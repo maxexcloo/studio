@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugins/dream/core"
+	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
+	"github.com/maxexcloo/studio/internal/plugins/dream/quality"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -29,15 +32,14 @@ func migratedBefore(t *testing.T, before string) (*store.Store, store.Account, f
 	if err := db.MigratePlugin(ctx, "taste", os.DirFS("../taste/migrations")); err != nil {
 		t.Fatal(err)
 	}
-	sub, _ := fs.Sub(schema, "migrations")
-	if err := db.MigratePlugin(ctx, "dream", testsqlite.MigrationsBefore(t, sub, before)); err != nil {
+	if err := db.MigratePlugin(ctx, "dream", testsqlite.MigrationsBefore(t, migrations.Files, before)); err != nil {
 		t.Fatal(err)
 	}
 	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return db, a, sub
+	return db, a, migrations.Files
 }
 
 // Make Images or Videos off reads as a daily limit of 0, and Never Pause as a pause of 0.
@@ -57,14 +59,14 @@ func TestMergedChoicesCarryOver(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "dream", sub); err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, Enabled: func(string) bool { return false }}
-	s.settings.ImageLimit, s.settings.VideoLimit, s.settings.UnseenLimit = 200, 100, 1000
+	s := newService(&core.Service{Store: db, Enabled: func(string) bool { return false }})
+	s.Settings.ImageLimit, s.Settings.VideoLimit, s.Settings.UnseenLimit = 200, 100, 1000
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		state, err := s.readState(ctx, tx, a)
+		state, err := s.ReadState(ctx, tx, a)
 		if err != nil {
 			return err
 		}
-		if image, video := state.limits.of(s.settings, "image"), state.limits.of(s.settings, "video"); image != 20 || video != 0 {
+		if image, video := state.OwnLimits.Of(s.Settings, "image"), state.OwnLimits.Of(s.Settings, "video"); image != 20 || video != 0 {
 			t.Errorf("daily limits are %d and %d, want 20 and 0", image, video)
 		}
 		if e := state.Effective; e.PauseAfterUnseenImages != 0 || e.PauseAfterUnseenVideos != 0 || e.MixNew != 70 {
@@ -118,7 +120,7 @@ func TestOneReviewCarriesOver(t *testing.T) {
 	}
 	var waiting, state string
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "SELECT coalesce(group_concat(id),'') FROM (SELECT x.id"+unchecked+" AND c.account_id=?2 ORDER BY 1)", time.Now().UnixMilli(), a.ID).Scan(&waiting); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT coalesce(group_concat(id),'') FROM (SELECT x.id"+quality.Unchecked+" AND c.account_id=?2 ORDER BY 1)", time.Now().UnixMilli(), a.ID).Scan(&waiting); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM dream_cards)||' '||(SELECT group_concat(media_id||choice||coalesce(ai_score,'')||ai_note) FROM dream_members)||' '||
@@ -176,13 +178,13 @@ func TestAutomaticUpscalingTurnsOff(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "dream", sub); err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, Enabled: func(string) bool { return false }}
+	s := newService(&core.Service{Store: db, Enabled: func(string) bool { return false }})
 	for _, want := range []struct {
 		account store.Account
 		upscale string
 	}{{a, "off"}, {b, "4x"}} {
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
-			state, err := s.readState(ctx, tx, want.account)
+			state, err := s.ReadState(ctx, tx, want.account)
 			if err == nil && (state.Settings.UpscaleKept != want.upscale || state.Defaults.UpscaleKept != "off") {
 				t.Errorf("Upscale is %q, default %q; want %q, off", state.Settings.UpscaleKept, state.Defaults.UpscaleKept, want.upscale)
 			}

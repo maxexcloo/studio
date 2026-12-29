@@ -1,0 +1,106 @@
+package wire
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// LoRA is one entry of a request's LoRA stack.
+type LoRA struct {
+	Name   string  `json:"name"`
+	Weight float64 `json:"weight"`
+}
+
+// UnmarshalJSON also reads "name:weight", as an item's settings give a request's LoRAs.
+func (l *LoRA) UnmarshalJSON(raw []byte) error {
+	type entry LoRA
+	var text string
+	if json.Unmarshal(raw, &text) != nil {
+		return json.Unmarshal(raw, (*entry)(l))
+	}
+	*l = LoRA{Name: text, Weight: 1}
+	if i := strings.LastIndex(text, ":"); i > 0 {
+		if weight, err := strconv.ParseFloat(text[i+1:], 64); err == nil {
+			*l = LoRA{Name: text[:i], Weight: weight}
+		}
+	}
+	return nil
+}
+
+// Inputs is what a card was made from, kept as its Why and read again when its jobs are built.
+type Inputs struct {
+	Project string   `json:"project,omitempty"`
+	Likes   []string `json:"likes,omitempty"`
+	Styles  string   `json:"styles,omitempty"`
+	Sides   []Side   `json:"sides,omitempty"`
+	Prompts []string `json:"prompts,omitempty"`
+	Model   string   `json:"model,omitempty"`
+	// Title names what a written idea shows, in a few words.
+	Title      string  `json:"title,omitempty"`
+	References []int64 `json:"referenceIds,omitempty"`
+	Steered    int64   `json:"steeredBy,omitempty"`
+	SourceID   int64   `json:"sourceMedia,omitempty"`
+	// Params are request settings every member keeps, such as a source's LoRAs and size.
+	Params map[string]any `json:"params,omitempty"`
+	Series string         `json:"series,omitempty"`
+	// Change names the Library change template a change card applies, and Mode whether it edits
+	// the image itself or recreates it with the source's seed.
+	Change string `json:"change,omitempty"`
+	Mode   string `json:"mode,omitempty"`
+	// Roles are the references' roles, in order; without one a reference takes its kind's default.
+	Roles []string `json:"referenceRoles,omitempty"`
+	// Muted are the reference clips sent without their sound.
+	Muted []int64 `json:"mutedReferences,omitempty"`
+	// Characters are the saved characters a project's idea shows, whose pictures its jobs take as
+	// references where their model does.
+	Characters []int64 `json:"characters,omitempty"`
+	// Character is whom a character card holds.
+	Character *CharacterInput `json:"character,omitempty"`
+	// Ideas are those chosen for the card, as steps of Prompt History: one, or one for each of Prompts.
+	Ideas []store.PromptStep `json:"ideas,omitempty"`
+	// Guides name the prompting guides its prompt was written to, or each of Prompts.
+	Guides []string `json:"guides,omitempty"`
+	// Writer is the text model that wrote the card's prompt, or its sides' where it has Prompts.
+	Writer string `json:"writer,omitempty"`
+}
+
+// Side is one variant of a comparison: same idea and seed, one setting changed.
+type Side struct {
+	// Label says what sets the side apart, empty where that is a model without a name.
+	Label  string         `json:"label"`
+	Model  string         `json:"model,omitempty"`
+	Params map[string]any `json:"params,omitempty"`
+}
+
+func WithInputs(c Card, in Inputs) Card {
+	c.Inputs, _ = json.Marshal(in)
+	return c
+}
+
+// ClipWriting is what a video card's motion writer is given: the pictures its clip opens and ends
+// on (an image, or a clip it continues), none for a new idea, which opens on the card's prompt; the
+// project's Animate theme; their taste lines, exclusions and disliked phrases; and any candidate
+// LoRAs offered for the motion writer to select only where they fit.
+type ClipWriting struct {
+	Opening, Closing int64
+	Theme            string
+	// Decided are the parts of the clip the theme and modifier settle, and talk says they ask for
+	// people to speak.
+	Decided motion.Parts
+	Talk    bool
+	// Modifier is an Animate modifier's instruction the clip tries, folded into its motion.
+	Modifier string
+	Taste    []string
+	Context  string
+	Excluded []string
+	Avoided  []string
+	Offered  []LoRA
+	Known    library.LoRAs
+	// Approach is how to treat a model whose results have been liked less.
+	Approach string
+}

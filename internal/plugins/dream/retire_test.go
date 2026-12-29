@@ -2,9 +2,10 @@ package dream
 
 import (
 	"database/sql"
-	"io/fs"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
+	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -13,11 +14,10 @@ import (
 func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, a := dreamStore(t)
+	db, a := dreamtest.DreamStore(t)
 	const fixed = 1797408000000
 	cards := map[string]int64{}
-	migrations, _ := fs.Sub(schema, "migrations")
-	steps, err := store.Migrations(migrations)
+	steps, err := store.Migrations(migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

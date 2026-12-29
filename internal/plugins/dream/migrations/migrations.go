@@ -1,0 +1,10 @@
+// Package migrations holds Dream's schema changes. baseline.sql and history.sql are frozen; a change is a
+// new numbered file.
+package migrations
+
+import "embed"
+
+// Files are the migrations, for store.MigratePlugin.
+//
+//go:embed *.sql
+var Files embed.FS
