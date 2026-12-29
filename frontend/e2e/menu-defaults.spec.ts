@@ -69,8 +69,8 @@ test("Run Again's label sings a song again on its own model, though another coul
   await open(page, `/audio/${clip}`);
   await viewerReady(page);
   await action(page, "Recreate").click();
-  // The other model is Try a Model's, and a song records no seed to keep.
-  await expect(page.getByRole("menuitem", { name: "Try a Model", exact: true })).toBeVisible();
+  // The other model is Try Model's, and a song records no seed to keep.
+  await expect(page.getByRole("menuitem", { name: "Try Model", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "More in Run Again", exact: true })).toHaveCount(
     0,
   );

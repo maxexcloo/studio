@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { media } from "../../data/fixtures.ts";
 import { contrast } from "./contrast.ts";
-import { differences, lineOf, unsaidLoras } from "./differences.ts";
+import { captionLoras, differences, lineOf, unsaidLoras } from "./differences.ts";
 
 /** The badge of each tile in a run of one prompt with these differences. */
 const badges = (...changes: Partial<StoreMedia>[]) => {
@@ -126,4 +126,20 @@ test("a caption leaves out the LoRAs its Differences name and keeps those the ru
   expect(names(differs.parts)).toEqual(["grain"]);
   expect(names(differs.badge)).toEqual(["grain"]);
   expect(names()).toEqual(["detail", "grain"]);
+});
+
+test("a caption writes each LoRA strength first by name, without those said or unnamed", () => {
+  const item = media(1, {
+    loraNames: { detail: "Detail Tweaker", grain: "Film Grain", gone: "gone" },
+    settings: {
+      loras: [
+        { name: "detail", strength: 0.8 },
+        { name: "grain", strength: 1 },
+        { name: "gone", strength: 0.5 },
+      ],
+    },
+  });
+  expect(captionLoras(item)).toEqual(["0.8 Detail Tweaker", "1 Film Grain"]);
+  const said = [{ label: "LoRA", value: "", text: "", short: "", lora: "detail" }];
+  expect(captionLoras(item, said)).toEqual(["1 Film Grain"]);
 });

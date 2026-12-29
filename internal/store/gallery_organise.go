@@ -127,7 +127,7 @@ func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilte
 type FacetValue struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
-	// Label names a value for people: a model or LoRA as its record does, a size or aspect in Title Case.
+	// Label names a value for people: a model or LoRA as its record does (LoRAs sharing a name add their base), a size or aspect in Title Case.
 	Label string `json:"label,omitempty"`
 }
 
@@ -435,7 +435,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}
 	if want("models") || want("loras") {
 		group.Go(func() error {
-			rows, err := s.read.QueryContext(gctx, "SELECT kind, id, max(name) FROM library_names WHERE name <> '' GROUP BY 1, 2")
+			rows, err := s.read.QueryContext(gctx, facetNames)
 			if err != nil {
 				return err
 			}

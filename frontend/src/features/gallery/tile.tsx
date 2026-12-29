@@ -30,7 +30,7 @@ import { ICON_PILL, PILL, TileButton, TileFoot, TileHead, TileMore } from "../..
 import { HoverClip, useHoverPlay, usePictureRetry } from "../../ui/tile-media";
 import { reveal, type TileShow } from "../../ui/tile-view";
 import { viewerPath } from "../viewer/link";
-import { type Part, unsaidLoras } from "./differences";
+import { captionLoras, type Part } from "./differences";
 import { LINE, type Box } from "./layout";
 import { highlighted } from "./reveal";
 import { comparisonOf, PILE, Skim, StackCount, stacked, togglePile, useSkim } from "./stack";
@@ -67,9 +67,7 @@ export function tileDetail(
 ): JSX.Element {
   const model = models?.get(m.model);
   if (m.kind !== "audio") {
-    const loras = unsaidLoras(m, said)
-      .map((l) => named(l.name, m.loraNames?.[l.name]))
-      .filter((name): name is string => !!name);
+    const loras = captionLoras(m, said);
     const name = <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
     if (!loras.length) return name;
     return width < DAY_MIN_WIDTH ? (
