@@ -47,7 +47,7 @@ type settings struct {
 	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"Highest anyone can choose; 0 never." default:"1000" app:"true"`
 	IdleMinutes     int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Idle time before Dream starts." default:"10" app:"true"`
 	QualitySteering bool   `yaml:"quality-steering" doc:"Uses Dream's checks to draw poor models less." default:"true" app:"true"`
-	WriterModel     string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"Writes Dream's prompts where no local text model is set." example:"cloud/text-model" app:"true"`
+	WriterModel     string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"Writes Dream's prompts where no local text model is set: a cloud model, or a preset on one offered to everyone." example:"cloud/text-model" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }

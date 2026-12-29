@@ -49,7 +49,21 @@ async function ownPresets(page: Page, shared: Record<string, unknown>[] = []) {
     const models = await (await route.fetch()).json();
     const second = { id: "second-chat", name: "Second Chat", capabilities: { reasoning: true } };
     const unreviewed = { id: "new-chat", name: "New Model", capabilities: {}, unreviewed: true };
-    await route.fulfill({ json: { ...models, data: [...models.data, second, unreviewed] } });
+    const data = [...models.data, second, unreviewed];
+    // The server lists each preset as its model's entry, an account's own over everyone's.
+    const own = (saved.chatPresets ?? []) as { name: string; model: string }[];
+    const taken = new Set(own.map((p) => p.name.toLowerCase()));
+    const listed = [
+      ...own.map((p) => ({ ...p, everyone: false })),
+      ...(shared as typeof own)
+        .filter((p) => !taken.has(p.name.toLowerCase()))
+        .map((p) => ({ ...p, everyone: true })),
+    ].flatMap(({ name, model, everyone }) => {
+      const card = data.find((m) => m.id === model);
+      const id = `preset:${everyone ? "everyone" : "own"}:${name}`;
+      return card ? [{ ...card, id, name, preset: { model, name: card.name, everyone } }] : [];
+    });
+    await route.fulfill({ json: { ...models, data: [...data, ...listed] } });
   });
 }
 
@@ -70,11 +84,11 @@ test("A preset picked with the models sets up an open chat, which wears its name
   const chat = await createChat(request, "Preset");
   await openChat(page, chat);
   await chip(page, "Fixture Chat").click();
-  // Presets come first, without those whose model isn't offered.
-  await expect(picker(page).locator("button[data-option]").first()).toContainText("Brief Helper");
-  await expect(group(page, "Presets").locator("button[data-option]")).toHaveText([
-    /^Brief Helper\s*Second Chat$/,
-  ]);
+  // A preset lists among its model's family, without those whose model isn't offered.
+  await expect(picker(page).getByText("Presets", { exact: true })).toHaveCount(0);
+  await expect(
+    group(page, "Other").locator("button[data-option]").filter({ hasText: "Second Chat" }),
+  ).toHaveText([/^Brief Helper\s*Second Chat$/, /^Second Chat$/]);
   const search = picker(page).getByRole("textbox", { name: "Search Models" });
   await search.fill("helper");
   await expect(picker(page).locator("button[data-option]")).toHaveCount(1);
@@ -153,8 +167,11 @@ test("A preset offered to everyone sets up a chat, and one's own keeps its name 
   const chat = await createChat(request, "Preset");
   await openChat(page, chat);
   await chip(page, "Fixture Chat").click();
-  await expect(group(page, "Presets").locator("button[data-option]")).toHaveText([
+  await expect(
+    group(page, "Other").locator("button[data-option]").filter({ hasText: "Second Chat" }),
+  ).toHaveText([
     /^Brief Helper\s*Second Chat$/,
+    /^Second Chat$/,
     /^Shared Helper\s*Second Chat\s*Everyone$/,
   ]);
   const put = putTo(page, chat.id);

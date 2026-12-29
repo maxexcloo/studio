@@ -5,6 +5,12 @@ import type { ChatModel } from "../../queries/assistant";
 /** A preset as lists show it: the account's own, or one offered to everyone. */
 export type Preset = StoreChatPreset & { everyone?: boolean };
 
+/** What names a preset wherever a text model is chosen, as the server's `ChatPreset.ID`. */
+export const presetId = (p: Preset) => `preset:${p.everyone ? "everyone" : "own"}:${p.name}`;
+
+/** The name in a preset's ID, for one no list offers any more; undefined for a model's ID. */
+export const presetName = (id: string) => /^preset:(?:everyone|own):(.+)$/s.exec(id)?.[1];
+
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The account's presets with everyone's, whose place one of its own takes by having the same name. */
@@ -26,7 +32,15 @@ export const withPreset = (
 ) => [...(own ?? []).filter((p) => !same(p.name, saved)), preset];
 
 /** What a preset saves of a chat, and what picking one sets. */
-export type Setup = Required<Omit<StoreChatPreset, "name" | "uncensored">>;
+export type Setup = Required<Omit<StoreChatPreset, "name" | "uncensored" | keyof Extras>> & Extras;
+/** What only a preset sets, and a chat keeps until another model is picked. */
+export type Extras = Pick<StoreChatPreset, "fallbackModel" | "temperature" | "topP">;
+
+export const extrasOf = (p: Extras): Extras => ({
+  fallbackModel: p.fallbackModel || undefined,
+  temperature: p.temperature,
+  topP: p.topP,
+});
 
 /** A preset's setup, with what it leaves out at a chat's defaults. */
 export const setupOf = (p: StoreChatPreset): Setup => ({
@@ -35,6 +49,7 @@ export const setupOf = (p: StoreChatPreset): Setup => ({
   instructions: p.instructions ?? "",
   variety: p.variety ?? "",
   servers: p.servers ?? [],
+  ...extrasOf(p),
 });
 
 /** The presets whose model is among those the picker offers, A–Z, each with that model. */
@@ -58,6 +73,9 @@ const compared = (s: Setup) =>
     s.instructions.trim(),
     s.variety,
     s.servers.toSorted(),
+    s.fallbackModel || null,
+    s.temperature ?? null,
+    s.topP ?? null,
   ]);
 
 /** The first preset, A–Z, that a chat's setup still matches. */

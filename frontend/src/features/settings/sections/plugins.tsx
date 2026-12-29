@@ -18,6 +18,7 @@ import { type Stat, Stats } from "../../../ui/stat-table";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { TextLink } from "../../../ui/text-link";
+import { presetName } from "../../chat/presets";
 import { keyTitle as title } from "../form";
 import { ModelSelect } from "../model-select";
 import { useSettingChoices } from "./config-choices";
@@ -78,13 +79,14 @@ const names = (key: string) => {
 };
 /** A value as text: what is set, else what Studio uses in its place. */
 const effective = (s: PluginAppSetting, agent: boolean) => {
-  const text = (v: unknown) => (Array.isArray(v) ? v.join(", ") : String(v));
+  const text = (v: unknown) =>
+    Array.isArray(v) ? v.join(", ") : (presetName(String(v)) ?? String(v));
   const set = Array.isArray(s.value) ? s.value.length > 0 : s.value != null && s.value !== "";
   if (set) return text(s.value);
   if (s.default != null && s.default !== "" && !(Array.isArray(s.default) && !s.default.length))
     return `Default · ${text(s.default)}`;
   // studio-agent beside Radiance keeps its own folders, which one too old to report leaves unnamed.
-  if (s.effective) return `Default · ${s.effective}`;
+  if (s.effective) return `Default · ${text(s.effective)}`;
   if (agent && s.key.startsWith("agent.")) return "From Studio Agent";
   return "None";
 };
@@ -405,7 +407,7 @@ function Setting(props: {
   const modelName = useModelNameOrId();
   // A model the setting doesn't offer still reads by its name, as another setting may name it.
   const named = (models: MediaModel[], id: string) =>
-    models.find((m) => m.id === id)?.name ?? modelName(id);
+    models.find((m) => m.id === id)?.name ?? presetName(id) ?? modelName(id);
   // A default among the choices reads as its choice does.
   const unset = () => {
     const named = props.choices?.find((c) => c.value === s().default)?.label;

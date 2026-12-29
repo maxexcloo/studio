@@ -248,6 +248,41 @@ func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
 	}
 }
 
+// Dream's writer model may be a preset, which writes with its setup and, where its model is out,
+// with its fallback.
+func TestWriteIdeaUsesAPresetAsItsWriter(t *testing.T) {
+	t.Parallel()
+	for _, out := range []bool{false, true} {
+		s, a, sent := fakeChat(t, "cold", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
+		s.WriterModel = "preset:everyone:Helper"
+		presets := []store.ChatPreset{{Name: "Helper", Model: "cloud/writer", FallbackModel: "cloud/spare", Instructions: "Favor quiet scenes."}}
+		if err := s.Store.SaveSetting(t.Context(), a.ID, store.PresetsKey, presets, nil); err != nil {
+			t.Fatal(err)
+		}
+		var used []string
+		answer := func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+			used = append(used, model)
+			if _, messages = radiance.Prepared(ctx, model, messages); !strings.Contains(messages[0].Content, "Favor quiet scenes.") {
+				t.Errorf("%s wrote without the preset's instructions", model)
+			}
+			if out && model == "cloud/writer" {
+				return "", errors.New("out")
+			}
+			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
+		}
+		s.Assistant = &radiance.Assistant{Presets: s.Store.Preset, CloudChat: answer}
+		s.Cloud = &plugin.Cloud{Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+			reply, err := answer(ctx, model, messages)
+			return radiance.ChatMessage{Content: reply}, err
+		}}
+		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
+		err := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
+		if err != nil || used[0] != "cloud/writer" || slices.Contains(used, "cloud/spare") != out || len(*sent) > 0 || !strings.Contains(c.Prompt, "glassblower") {
+			t.Errorf("out %v: %v wrote %q: %v", out, used, c.Prompt, err)
+		}
+	}
+}
+
 // Dream's text model is the same whether or not anyone is here: the assistant's Radiance model,
 // which writes only while nobody is here, and a cloud one only where it names none.
 func TestDreamWritesWithOneModelHereOrAway(t *testing.T) {

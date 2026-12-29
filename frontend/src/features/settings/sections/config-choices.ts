@@ -16,6 +16,7 @@ import {
   useModels,
 } from "../../../queries/models";
 import { type Choice } from "../../../ui/select";
+import { presetName } from "../../chat/presets";
 import { keyTitle } from "../form";
 
 /** A cloud model as model pickers list it. */
@@ -40,33 +41,45 @@ export function useChatModelLists() {
         cloud?: boolean;
         unreviewed?: boolean;
         disabled?: boolean;
+        preset?: { model: string; everyone: boolean };
         capabilities?: { image?: boolean };
       }[],
   }));
+  const local = (vision = false): MediaModel[] =>
+    answered(models)
+      .filter((m) => m.capabilities.kind === "chat" && (!vision || m.capabilities.vision))
+      .map(localModel)
+      .toSorted(byName);
+  const cloud = (vision = false): MediaModel[] =>
+    (ready(cards) ?? [])
+      .flatMap((m) =>
+        m.cloud && !m.preset && (!vision || m.capabilities?.image)
+          ? [
+              {
+                ...cloudModel(m.id, m.name ?? "", {
+                  kind: "chat",
+                  vision: m.capabilities?.image,
+                }),
+                unreviewed: m.unreviewed,
+                disabled: m.disabled,
+              },
+            ]
+          : [],
+      )
+      .toSorted(byName);
   return {
-    local: (vision = false): MediaModel[] =>
-      answered(models)
-        .filter((m) => m.capabilities.kind === "chat" && (!vision || m.capabilities.vision))
-        .map(localModel)
-        .toSorted(byName),
-    cloud: (vision = false): MediaModel[] =>
-      (ready(cards) ?? [])
-        .flatMap((m) =>
-          m.cloud && (!vision || m.capabilities?.image)
-            ? [
-                {
-                  ...cloudModel(m.id, m.name ?? "", {
-                    kind: "chat",
-                    vision: m.capabilities?.image,
-                  }),
-                  unreviewed: m.unreviewed,
-                  disabled: m.disabled,
-                },
-              ]
-            : [],
-        )
-        .toSorted(byName),
-    name: (id: string) => ready(cards)?.find((m) => m.id === id)?.name,
+    local,
+    cloud,
+    /** The presets of `list`'s models, each beside its model and named with it: everyone's, and with `own` the account's. */
+    presets: (list: MediaModel[], own = false): MediaModel[] =>
+      (ready(cards) ?? []).flatMap((m) => {
+        const model =
+          m.preset && (own || m.preset.everyone) && list.find((x) => x.id === m.preset!.model);
+        return model
+          ? [{ ...model, id: m.id, name: `${m.name} · ${model.name}`, comesTo: model.id }]
+          : [];
+      }),
+    name: (id: string) => ready(cards)?.find((m) => m.id === id)?.name ?? presetName(id),
   };
 }
 
@@ -149,6 +162,7 @@ export function useSettingChoices(list: () => PluginAppSetting[]) {
           ...(source.local ? local(kind) : []),
           ...(source.cloud ? remote(kind) : []),
         ]);
+        if (source.kinds.includes("chat")) offered.push(...chat.presets(offered));
         // A model chosen outside the offered kind still lists, by name, as pickers show it.
         for (const v of current)
           if (!offered.some((m) => m.id === v)) {

@@ -1,6 +1,7 @@
 // Chat's events keep the conversation list, open threads, and streaming replies current.
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
+import { assistantKeys } from "../../cache/assistant.ts";
 import { invalidate } from "../../cache/lists.ts";
 import type { StudioPlugin } from "../define.ts";
 import {
@@ -150,7 +151,11 @@ export default {
       })),
     "chat.thinking": ({ conversationId, text, turn }, client) =>
       stream(client, conversationId, turn, "thinking", text),
-    "chat.presets.changed": (_, client) => invalidate(client, { queryKey: chatKeys.presets }),
+    "chat.presets.changed": (_, client) => {
+      invalidate(client, { queryKey: chatKeys.presets });
+      // The text models list presets among them.
+      invalidate(client, { queryKey: assistantKeys.models });
+    },
     "chat.turn": ({ conversationId, error, status, turn }, client) => {
       if (status !== "running") endDraft(client, conversationId);
       // A finished turn changes only the conversation's status and error.

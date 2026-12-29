@@ -78,6 +78,7 @@ const REASONS: Record<StoreModelReason, string> = {
   away: "Away Model",
   default: "Default",
   dream: "Dream's Model",
+  fallback: "Preset's Fallback",
   idle: "Idle",
   named: "Named",
   open: "Already Open",
