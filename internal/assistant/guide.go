@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
@@ -62,4 +63,36 @@ func (s *Service) DraftGuideTool(ctx context.Context, a store.Account, body json
 	return map[string]any{"kind": "guides", "id": kin[0], "name": radiance.ModelName(kin[0]),
 		"data": map[string]string{"instruction": draft.Text, "negative": strings.TrimSpace(draft.Negative)},
 		"note": "A draft: nothing is saved. Show it to the user; once they approve, an administrator saves it as this Library guides record."}, nil
+}
+
+// Guides are the instructions of a generation model's prompting guide, or else its family's.
+func (s *Service) Guides(ctx context.Context, a store.Account, models []radiance.Model, model string) ([]string, error) {
+	return library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, model))
+}
+
+// aboutModel is what a prompt writer is told of the model it writes for, as the Library has it: what
+// it does best and the parts of its prompting guide that apply to run.
+func (s *Service) aboutModel(ctx context.Context, a store.Account, models []radiance.Model, model string, run prompts.GuideRun) (string, error) {
+	if model == "" {
+		return "", nil
+	}
+	guides, err := s.Guides(ctx, a, models, model)
+	if err != nil {
+		return "", err
+	}
+	strengths, err := library.Strengths(ctx, s.Store, a, model)
+	return prompts.Lines(prompts.Strengths(model, strengths), prompts.GuideIn(model, guides, run)), err
+}
+
+// known is the catalogue for looking up guides, or nil where Radiance doesn't answer: a guide found
+// by the model's own ID alone still serves.
+func (s *Service) known(ctx context.Context, a store.Account) []radiance.Model {
+	if s.Radiance == nil {
+		return nil
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		slog.Warn("Studio could not look up a model's family for its prompting guide", "error", err)
+	}
+	return models
 }

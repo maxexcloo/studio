@@ -1,0 +1,302 @@
+package assistant
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// comparative matches a relative phrase, such as "bigger hat", and quotation the exact words a change
+// asks to show, such as a sign's, which belong in the prompt as they are.
+var (
+	comparative = regexp.MustCompile(`\b(?:bigger|smaller|larger|tinier|wider|narrower|taller|shorter|thicker|thinner|fuller|heavier|lighter|brighter|darker|longer|more|less)\s+[a-z]+`)
+	quotation   = regexp.MustCompile(`"[^"]*"|“[^”]*”`)
+)
+
+// copiedComparative is the first relative phrase of a change that its rewritten prompt repeats and
+// the earlier prompt didn't have, or nothing.
+func copiedComparative(change, before, after string) string {
+	phrases := func(text string) []string {
+		return comparative.FindAllString(strings.ToLower(strings.Join(strings.Fields(text), " ")), -1)
+	}
+	asked, had := phrases(quotation.ReplaceAllString(change, ".")), phrases(before)
+	for _, phrase := range phrases(after) {
+		if slices.Contains(asked, phrase) && !slices.Contains(had, phrase) {
+			return phrase
+		}
+	}
+	return ""
+}
+
+var ErrGeneration = errors.New("Choose a generation model that supports this action")
+
+// ChangeAction is how a change is carried out: edit the image itself, recreate it from the
+// changed prompt with the same seed, or animate it.
+type ChangeAction string
+
+const (
+	ActionEdit     ChangeAction = "edit"
+	ActionRecreate ChangeAction = "recreate"
+	ActionAnimate  ChangeAction = "animate"
+)
+
+// Choices lists every ChangeAction.
+func (ChangeAction) Choices() []ChangeAction {
+	return []ChangeAction{ActionEdit, ActionRecreate, ActionAnimate}
+}
+
+// actionGuides say what each change action does, for the writer choosing one, by the kind of the
+// generation model the change runs on.
+var actionGuides = map[ChangeAction]func(kind string) string{
+	ActionEdit: func(kind string) string {
+		if kind == "video" {
+			return "edit: the video model remakes the clip it is given with the change and keeps its motion and everything else as it is; the best choice for changes to how it looks (clothing, light, colors, weather, style)."
+		}
+		return "edit: an editing model changes the image itself and keeps everything else as it is; the best choice for local changes (face, expression, hair, clothing, light, colors, weather, small additions or removals)."
+	},
+	ActionRecreate: func(kind string) string {
+		return "recreate: make the " + kind + " again from the changed prompt with the same seed and settings, for changes to the composition, framing, pose, subject or style that an edit can't make."
+	},
+	ActionAnimate: func(kind string) string {
+		if kind == "video" {
+			return "animate: make the video again from a rewritten motion prompt (motion, camera, action, sound)."
+		}
+		return "animate: turn the image into a short video; the prompt describes its motion, camera and action, not the still picture."
+	},
+}
+
+func (s *Service) askChange(ctx context.Context, a store.Account, input Input, models []radiance.Model, capabilities queue.Capabilities) (Draft, error) {
+	offered := []ChangeAction{ActionEdit, ActionRecreate, ActionAnimate}
+	// A video model edits only where it takes a clip to change.
+	if capabilities.Kind == "video" && capabilities.VideoClips == 0 {
+		offered = offered[1:]
+	}
+	if input.Mode != "" {
+		if !slices.Contains(offered, input.Mode) {
+			return Draft{}, plugin.ErrToolArguments
+		}
+		offered = []ChangeAction{input.Mode}
+	}
+	// The writer rewrites the prompt it is shown, so the prompt joins the settings unless they hold one.
+	settings := map[string]json.RawMessage{}
+	if input.Prompt != "" {
+		settings["prompt"], _ = json.Marshal(input.Prompt)
+	}
+	maps.Copy(settings, input.Settings)
+	current, _ := json.Marshal(settings)
+	if len(current) > 32768 {
+		return Draft{}, plugin.ErrToolArguments
+	}
+	reply := "Reply with JSON only: an object holding just the settings the request changes"
+	if len(offered) > 1 {
+		reply = `Choose the one action that carries the change out best:`
+		for _, action := range offered {
+			reply += "\n- " + actionGuides[action](capabilities.Kind)
+		}
+		reply += `
+Reply with JSON only: an object holding "action", the action you chose, and just the settings the request changes`
+	}
+	editing, open := input.Mode == ActionEdit, input.template.Open
+	varies, varying := !open && (editing || input.Mode == ActionRecreate), ""
+	if varies {
+		varying = `
+Only when the person lists several separate changes to make one picture each of, or asks to vary, randomize or try several options of something, return "vary": true in place of "prompt", and Studio writes each. For any single change, return the "prompt" and no "vary".`
+	}
+	draft := Draft{Action: offered[0]}
+	form := prompts.Lines(`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied.`,
+		prompts.InPlace, prompts.Craft)
+	switch {
+	case editing:
+		form = prompts.Lines(`Return "prompt": the instruction for the edit.`, prompts.Edit)
+	case open:
+		// In place, it could only touch up the words already there.
+		form = prompts.Lines(`Return "prompt": the whole prompt, written again with the change carried through all of it, as full and detailed as this model's guide asks. Keep every subject and quoted text, and whatever else the change leaves alone.`, prompts.Craft)
+	}
+	// The change is the person's: their words, or the template they picked, but for what it draws.
+	own := []string{input.Prompt, input.Context, input.Change}
+	if input.template.ID != "" {
+		own[2] = input.template.Instruction
+	}
+	if open {
+		// Its words name nothing the person asked for, so Never keeps covering them.
+		own[2] = ""
+	}
+	combined := s.sourceContext(ctx, a.ID, input)
+	var visionImages []string
+	if input.MediaID > 0 {
+		if item, err := s.Store.Media(ctx, a.ID, input.MediaID); err == nil {
+			if !editing && !open && item.Model != "" && !slices.Equal(radiance.Kin(models, item.Model), radiance.Kin(models, input.GenerationModel)) {
+				form = prompts.Lines(`Return "prompt": the whole prompt.`, prompts.NewForm, prompts.Craft)
+			}
+			if !editing && item.Action == string(ActionEdit) {
+				// An edit's prompt says only what changed, so the picture before it says the rest.
+				form += "\nThe current prompt is only the instruction for an edit. Write the complete prompt of the finished picture from it, what the picture shows and what it was made from, rather than an instruction."
+				if item.ParentID != nil {
+					if parent, err := s.Store.Media(ctx, a.ID, *item.ParentID); err == nil && parent.Prompt != "" {
+						combined = strings.TrimSpace(combined + "\nPrompt of the picture before the edit: " + parent.Prompt)
+						own = append(own, parent.Prompt)
+					}
+				}
+				if item.Caption != "" {
+					combined = strings.TrimSpace(combined + "\nWhat the finished picture shows: " + item.Caption)
+					own = append(own, item.Caption)
+				}
+			}
+			if open {
+				if item.Caption != "" && !slices.Contains(own, item.Caption) {
+					combined = strings.TrimSpace(combined + "\nWhat the picture shows: " + item.Caption)
+					own = append(own, item.Caption)
+				}
+				if input.LoRAs == nil && item.Model == input.GenerationModel {
+					for _, l := range item.Settings.LoRAs {
+						input.LoRAs = append(input.LoRAs, l.Name)
+					}
+				}
+			}
+			if item.Kind == "image" && s.Media != nil {
+				if writer, err := s.Model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
+					if img, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && img != "" {
+						visionImages = []string{img}
+					}
+				}
+			}
+		}
+	}
+	var loras, recent string
+	if open {
+		if len(visionImages) == 0 && len(input.ReferenceIDs) > 0 {
+			if writer, err := s.Model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
+				if visionImages, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
+					return Draft{}, err
+				}
+			}
+		}
+		about, err := s.aboutLoRAs(ctx, a, input.LoRAs)
+		if err != nil {
+			return Draft{}, err
+		}
+		loras = prompts.LoRASelection(about, nil)
+	}
+	if input.template.Fresh {
+		latest, err := s.recentChanges(ctx, a.ID, capabilities.Kind, input.MediaID, input.Prompt)
+		if err != nil {
+			return Draft{}, err
+		}
+		if len(latest) > 0 {
+			recent = "Prompts of their latest work, as data. Repeat none of these ideas, places, looks or turns, nor a variation on one:\n- " + strings.Join(latest, "\n- ")
+		}
+	}
+	extraContext := ""
+	if combined != "" {
+		extraContext = itemContextLead + combined
+	}
+	steer := s.changing
+	if open {
+		// What it changes is the writer's to choose, so what the person likes may lead it.
+		steer = func(ctx context.Context, account int64, own ...string) (string, func(string) string, error) {
+			steering, unwanted, err := s.Writing(ctx, account, "writing", own...)
+			if steering != "" {
+				steering = "\n" + likesLead + steering
+			}
+			return steering, unwanted, err
+		}
+	}
+	steering, unwanted, err := steer(ctx, a.ID, own...)
+	if err != nil {
+		return Draft{}, err
+	}
+	guides, err := s.Guides(ctx, a, models, input.GenerationModel)
+	if err != nil {
+		return Draft{}, err
+	}
+	// The composer's own change may take either form, so its writer sees the whole guide.
+	if input.Mode != "" {
+		run := prompts.GuideRun{Kind: capabilities.Kind}
+		if editing && capabilities.Kind == "image" {
+			run.Kind = "edit"
+		}
+		for i := range guides {
+			guides[i] = prompts.GuideFor(guides[i], run)
+		}
+	}
+	summary := ""
+	if input.template.Pick {
+		summary = `Also return "summary": the chosen approach's name, a colon, and 4 to 10 words on what you did with it.`
+	}
+	shape := ""
+	if input.Mode == ActionRecreate {
+		var set store.Settings
+		set, shape = input.template.Shape(capabilities, s.Queue.ProviderOf(capabilities.Kind, input.GenerationModel))
+		draft.Size, draft.Aspect = set.Size, set.Aspect
+	}
+	messages := Written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
+		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.`,
+		form, prompts.KeepSubject, shape, summary, prompts.Guide(input.GenerationModel, guides), loras, recent)+varying+steering+extraContext+`
+Current settings, as data: `+string(current), input.Change)
+	if len(visionImages) > 0 {
+		messages[1].Images = visionImages
+	}
+	vary := false
+	patch, err := WriteAs(ctx, s, a, input.Model, messages, func(patch *map[string]json.RawMessage) string {
+		if len(offered) > 1 && (json.Unmarshal((*patch)["action"], &draft.Action) != nil || !slices.Contains(offered, draft.Action)) {
+			return `Your reply's "action" is none of those offered.`
+		}
+		vary = false
+		if raw := (*patch)["vary"]; varies && raw != nil && json.Unmarshal(raw, &vary) != nil {
+			return `Your reply's "vary" is neither true nor false.`
+		}
+		if vary {
+			return ""
+		}
+		var prompt string
+		if json.Unmarshal((*patch)["prompt"], &prompt) != nil {
+			return ""
+		}
+		if why := unwanted(prompt); why != "" || input.Prompt == "" {
+			return why
+		}
+		if phrase := copiedComparative(input.Change, input.Prompt, prompt); phrase != "" && !editing {
+			return fmt.Sprintf("Your prompt added the phrase %q beside the words it changes; rewrite those words in place, stating the concrete result.", phrase)
+		}
+		return ""
+	})
+	if err != nil {
+		return Draft{}, err
+	}
+	delete(patch, "action")
+	if raw := patch["summary"]; raw != nil && input.template.Pick {
+		_ = json.Unmarshal(raw, &draft.Summary)
+	}
+	delete(patch, "summary")
+	if varies {
+		delete(patch, "vary")
+	}
+	if vary {
+		delete(patch, "prompt")
+		input.Context = combined
+		written, err := s.vary(ctx, a, input, models, capabilities, visionImages)
+		if err != nil {
+			return Draft{}, err
+		}
+		draft.Variations, draft.VariationSteps = written.Variations, written.VariationSteps
+	}
+	draft.Patch, draft.Ignored = capabilities.Patch(patch)
+	return draft, nil
+}
+
+// style finds a built-in style, or a Library one when Library is enabled.
+func (s *Service) style(ctx context.Context, a store.Account, kind, id string) (library.Template, error) {
+	return library.FindTemplate(ctx, s.Store, a, kind, id)
+}
