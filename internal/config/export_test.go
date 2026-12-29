@@ -32,7 +32,7 @@ func TestExportYAMLIncludesEffectiveNonDefaultsAndNoSecrets(t *testing.T) {
 	t.Setenv("STUDIO_EXPORT_API_KEY", pluginSecret)
 	t.Setenv("STUDIO_AGENT_API_KEY", agentSecret)
 	t.Setenv("STUDIO_SERVER_PORT", "9090")
-	t.Setenv("STUDIO_ASSISTANT_MODEL", "env-assistant")
+	t.Setenv("STUDIO_MODELS_TEXT", "env-assistant")
 	t.Setenv("STUDIO_PLUGINS_EXPORT_HOSTS", "a.example.org, b.example.org")
 
 	dir := t.TempDir()
@@ -90,7 +90,7 @@ plugins:
 		"data-dir: /custom/data",
 		"url: http://radiance:8000",
 		"api-key-env: MY_RADIANCE_KEY",
-		"model: env-assistant",
+		"text: env-assistant",
 		"vision: vision-from-db",
 		"archive-unrated-days: 30",
 		"custom-lora: /models/loras/custom.safetensors",
@@ -124,7 +124,7 @@ plugins:
 
 	// Round-trips cleanly through config.Read + config.Resolve without STUDIO_* overrides or SQLite.
 	t.Setenv("STUDIO_SERVER_PORT", "")
-	t.Setenv("STUDIO_ASSISTANT_MODEL", "")
+	t.Setenv("STUDIO_MODELS_TEXT", "")
 	t.Setenv("STUDIO_PLUGINS_EXPORT_HOSTS", "")
 	exportedPath := filepath.Join(dir, "exported.yaml")
 	if err := os.WriteFile(exportedPath, raw, 0o600); err != nil {
@@ -140,7 +140,7 @@ plugins:
 	}
 	if cfg.Server.Port != 9090 || cfg.Server.PublicURL != "https://studio.example.org" || cfg.DataDir != "/custom/data" ||
 		cfg.Radiance.URL != "http://radiance:8000" || cfg.Radiance.APIKey != radianceSecret ||
-		cfg.Assistant.Model != "env-assistant" || cfg.Models.Vision != "vision-from-db" ||
+		cfg.Models.Text != "env-assistant" || cfg.Models.Vision != "vision-from-db" ||
 		cfg.Gallery.ArchiveUnratedDays != 30 || cfg.Library.AdapterPaths["custom-lora"] != "/models/loras/custom.safetensors" {
 		t.Errorf("round-tripped config mismatch: %+v", cfg)
 	}

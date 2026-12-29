@@ -28,18 +28,24 @@ const blipRest = 30 * time.Second
 // as out: long enough for a slow reply, since only failures should send work to Radiance.
 var CloudWait = 45 * time.Second
 
-// Assistant chooses the chat model that writes next steps and outlines results and reads images:
-// studio.yaml's assistant.model while a person is here, assistant.away-model for background work
-// while nobody is (Unattended), each answered by CloudChat when it names a cloud model. Either may
-// name a preset offered to everyone, whose setup and fallback its calls then take (AsPreset).
+// Assistant chooses the chat model that writes next steps and outlines results and reads images from
+// Administration › Models' roles: Model is Text, for a person; Away is Background Text, for background
+// work while nobody is here (Unattended); and Vision reads images, always on Radiance. An account's
+// own Text goes before Model (Prefers). A cloud model is answered by CloudChat, and either text role
+// may name a preset offered to everyone, whose setup and fallback its calls then take (AsPreset).
+// With no Vision model chosen, a text model that reads images does.
 type Assistant struct {
-	Model string
-	Away  string
+	Model  string
+	Away   string
+	Vision string
 	// CloudChat answers a cloud model through the Cloud plugin's chat gateway, which retries blips
 	// itself, and CloudModels lists the gateway's models with whether each reads images; nil without
 	// the gateway.
 	CloudChat   func(ctx context.Context, model string, messages []ChatMessage) (string, error)
 	CloudModels func(ctx context.Context) ([]Model, error)
+	// LocalModels is Radiance's models an account may use, so its pictures only go to a cloud model nobody
+	// chose where none of these reads them; nil without them.
+	LocalModels func(ctx context.Context, account store.Account) ([]Model, error)
 	// Presets is the preset an ID names for an account, or store.ErrPreset, and LocalChat has a
 	// Radiance model the account may use answer as a preset's fallback; nil without either.
 	Presets   func(ctx context.Context, account store.Account, id string) (store.ChatPreset, error)
@@ -47,9 +53,9 @@ type Assistant struct {
 	// Unattended reports whether nothing but Dream is running or queued, so nobody is here.
 	Unattended func(ctx context.Context) bool
 
-	// awayMu guards Away, which SetAway changes while Studio runs.
-	awayMu sync.RWMutex
-	mu     sync.Mutex
+	// roles guards Model, Away and Vision, which SetModels changes while Studio runs.
+	roles sync.RWMutex
+	mu    sync.Mutex
 	// until is when each cloud model that went out may be asked again.
 	until map[string]time.Time
 	// day and done count the background tasks the away model took on today.
@@ -58,7 +64,7 @@ type Assistant struct {
 	done    int
 }
 
-// For is the chat model a call uses: the account's uncensored one (Preferred), else Away for
+// For is the chat model a call uses: the account's own (Preferred), else Away for
 // background work (WithBackground) while nobody is here, else Model. away says the call is Away's.
 func (a *Assistant) For(ctx context.Context) (model string, away bool) {
 	model, away = a.usual(ctx)
@@ -68,28 +74,19 @@ func (a *Assistant) For(ctx context.Context) (model string, away bool) {
 type steadyKey struct{}
 
 // WithSteadyModel has background work made with ctx use one model whether or not anyone is here
-// (Steady).
+// (steady).
 func WithSteadyModel(ctx context.Context) context.Context {
 	return context.WithValue(ctx, steadyKey{}, true)
 }
 
 func steady(ctx context.Context) bool { return ctx.Value(steadyKey{}) != nil }
 
-// Steady is the model of work made with WithSteadyModel: the Radiance one named, Away before Model,
-// which costs nothing, else the cloud one, Model before Away.
-func (a *Assistant) Steady(ctx context.Context) string {
-	model, _ := a.steady(ctx)
-	return model
-}
-
+// steady is the model of work made with WithSteadyModel: Background Text's, else Text's.
 func (a *Assistant) steady(ctx context.Context) (string, *Preset) {
-	away, awayPreset := a.chosen(ctx, a.away())
-	model, preset := a.chosen(ctx, a.Model)
-	switch {
-	case away != "" && !CloudModel(away), model == "":
-		return away, awayPreset
+	if model, preset := a.chosen(ctx, a.away()); model != "" {
+		return model, preset
 	}
-	return model, preset
+	return a.chosen(ctx, a.text())
 }
 
 // loads reports whether a call may load its Radiance model, as nobody waits behind it: the away
@@ -99,9 +96,9 @@ func (a *Assistant) loads(ctx context.Context, away bool) bool {
 }
 
 // Answer answers messages with the call's model (For): a cloud one, else, while it is out or none is
-// named, the Radiance one Local picks among list's. An account's uncensored model on Radiance gives
-// way to the usual cloud one where it isn't loaded or fails, unless that is out too. It is
-// ErrNoModel without either.
+// named, the Radiance one Local picks among list's. An account's own model on Radiance gives way to
+// the usual cloud one where it fails, or for an uncensored version isn't loaded, unless that is out
+// too. It is ErrNoModel without either.
 func (a *Assistant) Answer(ctx context.Context, client *Client, list func(context.Context) ([]Model, error), messages []ChatMessage, waiting bool) (string, error) {
 	if model, _ := a.For(ctx); CloudModel(model) {
 		if reply, ok, err := a.AskCloud(Fit(ctx, Model{ID: model}), messages); err != nil || ok {
@@ -120,10 +117,16 @@ func (a *Assistant) Answer(ctx context.Context, client *Client, list func(contex
 			return WithoutThinking(reply.Content), err
 		})
 	}
-	own := a.Preferred(ctx).ID
+	preferred := a.Preferred(ctx)
+	own := preferred.ID
 	if usual, _ := a.usual(ctx); own != "" && !CloudModel(own) && CloudModel(usual) && a.CloudChat != nil && !a.resting(usual) {
-		chose(ctx, own, store.ReasonUncensored)
-		reply, err := ask(ModelNamed(models, own), LocalWait, true)
+		chose(ctx, own, preferred.why())
+		// One the account chose is waited on as it loads.
+		limit, leave := LocalWait, true
+		if preferred.why() == store.ReasonAccount {
+			limit, leave = LoadLimit, false
+		}
+		reply, err := ask(ModelNamed(models, own), limit, leave)
 		if err == nil || ctx.Err() != nil || Declined("", err) {
 			return reply, err
 		}
@@ -165,7 +168,7 @@ func (a *Assistant) pick(ctx context.Context) (model string, preset *Preset, awa
 			return model, preset, true
 		}
 	}
-	model, preset = a.chosen(ctx, a.Model)
+	model, preset = a.chosen(ctx, a.text())
 	return model, preset, false
 }
 
@@ -180,16 +183,22 @@ func why(ctx context.Context, away bool) store.ModelReason {
 	return store.ReasonDefault
 }
 
-// SetAway sets the away model, assistant.away-model, as an administrator saves it.
-func (a *Assistant) SetAway(model string) {
-	a.awayMu.Lock()
-	a.Away = model
-	a.awayMu.Unlock()
+// SetModels sets the Text, Background Text and Vision models as an administrator saves them.
+func (a *Assistant) SetModels(text, background, vision string) {
+	a.roles.Lock()
+	a.Model, a.Away, a.Vision = text, background, vision
+	a.roles.Unlock()
+}
+
+func (a *Assistant) text() string {
+	a.roles.RLock()
+	defer a.roles.RUnlock()
+	return a.Model
 }
 
 func (a *Assistant) away() string {
-	a.awayMu.RLock()
-	defer a.awayMu.RUnlock()
+	a.roles.RLock()
+	defer a.roles.RUnlock()
 	return a.Away
 }
 
@@ -277,24 +286,28 @@ func (a *Assistant) askAsPreset(ctx context.Context, model string, away bool, ch
 	return reply, ok, err
 }
 
-// askPreferred answers with the account's uncensored cloud model; ok is false when it fails, for
+// askPreferred answers with the account's own cloud model; ok is false when it fails, for
 // the usual model to answer; a refusal is final.
 func (a *Assistant) askPreferred(ctx context.Context, model string, messages []ChatMessage) (string, bool, error) {
-	reply, ok, err := a.askAsPreset(ctx, model, false, store.ReasonUncensored, messages)
+	reply, ok, err := a.askAsPreset(ctx, model, false, a.Preferred(ctx).why(), messages)
 	if Declined("", err) {
 		return "", false, err
 	}
 	if err != nil && ctx.Err() == nil {
-		slog.Warn("The uncensored text model failed; the usual one answers", "model", model, "error", err)
+		slog.Warn("An account's own text model failed; the usual one answers", "model", model, "error", err)
 	}
 	return reply, ok, nil
 }
 
-// AskVision answers messages carrying images as AskCloud does, with the call's model where the
-// gateway says it reads images, else, while a person is here, the first cloud model that does; ok
-// is false otherwise, and LocalVision chooses a Radiance model instead. The account's uncensored
-// model (Preferred) goes first where it reads images.
+// AskVision answers messages carrying images as AskCloud does, with the account's own model or else
+// the call's, where the gateway says it reads images. ok is false otherwise, and always while the
+// Vision model can read them, for LocalVision to choose a Radiance model instead. With none on
+// Radiance that could, a person's images go to the first cloud model that reads them.
 func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (reply string, ok bool, err error) {
+	seeing, local := a.localEyes(ctx)
+	if seeing {
+		return "", false, nil
+	}
 	if own := a.Preferred(ctx); own.Capabilities.ImageInput {
 		if !CloudModel(own.ID) {
 			return "", false, nil
@@ -316,7 +329,7 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 	}
 	reads, chosen := func(m Model) bool { return m.Capabilities.ImageInput }, why(ctx, away)
 	if i := slices.IndexFunc(listed, func(m Model) bool { return m.ID == model }); i < 0 || !reads(listed[i]) {
-		if i = slices.IndexFunc(listed, reads); away || i < 0 {
+		if i = slices.IndexFunc(listed, reads); away || local || i < 0 {
 			return "", false, nil
 		}
 		model, chosen = listed[i].ID, store.ReasonVision
@@ -327,13 +340,57 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 // ReadsImages reports whether a person's image read (AskVision, else LocalVision) has a model to
 // use: a cloud model the gateway says reads images, or a Radiance one among models.
 func (a *Assistant) ReadsImages(ctx context.Context, models []Model) bool {
+	if _, ok := a.LocalVision(ctx, models, true); ok {
+		return true
+	}
 	if _, model := a.Default(ctx); CloudModel(model) && a.CloudChat != nil && a.CloudModels != nil {
 		if listed, err := a.CloudModels(ctx); err == nil && slices.ContainsFunc(listed, func(m Model) bool { return m.Capabilities.ImageInput }) {
 			return true
 		}
 	}
-	_, ok := a.LocalVision(ctx, models, true)
-	return ok
+	return false
+}
+
+// localEyes reports whether Radiance reads images for the call: with the Vision model, or with any
+// that does, which keeps them from a cloud model nobody chose. A Radiance that can't be asked is
+// taken to have the Vision model, so its failure is said rather than sent elsewhere.
+func (a *Assistant) localEyes(ctx context.Context) (vision, any bool) {
+	if a.LocalModels == nil {
+		return a.sight() != "", a.sight() != ""
+	}
+	models, err := a.LocalModels(ctx, accountOf(ctx))
+	if err != nil {
+		slog.Warn("Studio could not list Radiance's vision models", "error", err)
+		return a.sight() != "", a.sight() != ""
+	}
+	return a.eyes(ctx, models).ID != "", slices.ContainsFunc(models, Model.reads)
+}
+
+func (a *Assistant) sight() string {
+	a.roles.RLock()
+	defer a.roles.RUnlock()
+	return a.Vision
+}
+
+// reads reports whether a model is a chat model that reads images.
+func (m Model) reads() bool { return m.Capabilities.Chat && m.Capabilities.ImageInput }
+
+// eyes is the Vision model among models with why, or its uncensored version for an account that
+// prefers those; empty where neither is there to read.
+func (a *Assistant) eyes(ctx context.Context, models []Model) Model {
+	vision := a.sight()
+	if vision == "" {
+		return Model{}
+	}
+	if m := ModelNamed(models, versionOf(ctx, vision)); m.reads() {
+		m.Why = store.ReasonUncensored
+		return m
+	}
+	if m := ModelNamed(models, vision); m.reads() {
+		m.Why = store.ReasonDefault
+		return m
+	}
+	return Model{}
 }
 
 func (a *Assistant) ask(ctx context.Context, model string, away bool, chosen store.ModelReason, messages []ChatMessage) (reply string, ok bool, err error) {
@@ -386,7 +443,7 @@ func (a *Assistant) CloudOut(ctx context.Context) bool {
 	if CloudModel(a.Preferred(ctx).ID) {
 		return false
 	}
-	model, p := a.chosen(ctx, a.Model)
+	model, p := a.chosen(ctx, a.text())
 	ready := func(model string) bool { return CloudModel(model) && a.CloudChat != nil && !a.resting(model) }
 	return !ready(model) && (p == nil || !ready(p.FallbackModel))
 }
@@ -398,7 +455,7 @@ func (a *Assistant) CloudOut(ctx context.Context) bool {
 // loads a Radiance away model.
 func (a *Assistant) Local(ctx context.Context, models []Model, preferred string, waiting bool) (string, bool) {
 	if own, ok := a.localPreferred(ctx, models, waiting); ok {
-		chose(ctx, own.ID, store.ReasonUncensored)
+		chose(ctx, own.ID, own.why())
 		return own.ID, true
 	}
 	model, away := a.usual(ctx)
@@ -440,13 +497,22 @@ func (a *Assistant) cold(ctx context.Context) string {
 	return ""
 }
 
-// LocalVision names the Radiance chat model that reads images, where its card says it does: a
-// Radiance away model for background work while nobody is here, loaded if need be, and none for it
-// while someone is; else a resident one, the call's model first; without one, only work a person
+// LocalVision names the Radiance chat model that reads images, where its card says it does: the Vision
+// model, loaded if need be for a person or while nobody is here. Without one it is a Radiance away
+// model for background work while nobody is here, and none for it while someone is; else a resident one, the call's model first; without one, only work a person
 // waits on loads the call's model or a Radiance away model.
 func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting bool) (string, bool) {
+	if m := a.eyes(ctx, models); m.ID != "" {
+		if !waiting && a.here(ctx) {
+			return "", false
+		}
+		if waiting || m.State == "resident" || a.Unattended != nil && a.Unattended(ctx) {
+			chose(ctx, m.ID, m.Why)
+			return m.ID, true
+		}
+	}
 	if own, ok := a.localPreferred(ctx, models, waiting); ok && own.Capabilities.ImageInput {
-		chose(ctx, own.ID, store.ReasonUncensored)
+		chose(ctx, own.ID, own.why())
 		return own.ID, true
 	}
 	want, away := a.usual(ctx)

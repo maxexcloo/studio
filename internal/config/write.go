@@ -86,6 +86,9 @@ func (f *File) WriteSetting(key string, value any) error {
 		}
 		setNode(root, parts, &encoded)
 	}
+	for _, was := range replaced(key) {
+		deleteNode(root, strings.Split(was, "."))
+	}
 	var buf bytes.Buffer
 	if len(root.Content) > 0 || doc.HeadComment != "" || doc.FootComment != "" || root.HeadComment != "" || root.FootComment != "" {
 		enc := yaml.NewEncoder(&buf)

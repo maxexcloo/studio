@@ -39,7 +39,7 @@ func TestSettingsListAppSettingsOnly(t *testing.T) {
 	for _, s := range config.Settings(map[string]config.PluginType{"fixture": {Settings: &fixturePlugin{}}, "bare": {On: true}}) {
 		keys[s.Key] = s
 	}
-	for _, key := range []string{"assistant.model", "gallery.archive-unrated-days", "plugins.bare.enabled", "plugins.fixture.enabled", "plugins.fixture.model", "radiance.url"} {
+	for _, key := range []string{"models.text", "gallery.archive-unrated-days", "plugins.bare.enabled", "plugins.fixture.enabled", "plugins.fixture.model", "radiance.url"} {
 		if !keys[key].App {
 			t.Errorf("%s isn't an app setting", key)
 		}
@@ -57,13 +57,13 @@ func TestSettingsListAppSettingsOnly(t *testing.T) {
 
 func TestFileWinsOverStoredSettings(t *testing.T) {
 	f := file(t, `
-assistant: { model: from-file }
+models: { text: from-file }
 plugins:
   fixture: { enabled: true, api-key-env: KEY }
 `)
 	settings := config.Settings(map[string]config.PluginType{"fixture": {Settings: &fixturePlugin{}}, "other": {}})
 	stored := map[string]json.RawMessage{
-		"assistant.model":         json.RawMessage(`"from-app"`),
+		"models.text":             json.RawMessage(`"from-app"`),
 		"models.vision":           json.RawMessage(`"vision"`),
 		"plugins.fixture.enabled": json.RawMessage(`false`),
 		"plugins.fixture.model":   json.RawMessage(`"model"`),
@@ -73,8 +73,8 @@ plugins:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Assistant.Model != "from-file" || c.Models.Vision != "vision" || c.Background.MaxPerMinute != 12 {
-		t.Errorf("resolved %q, %q, %d", c.Assistant.Model, c.Models.Vision, c.Background.MaxPerMinute)
+	if c.Models.Text != "from-file" || c.Models.Vision != "vision" || c.Background.MaxPerMinute != 12 {
+		t.Errorf("resolved %q, %q, %d", c.Models.Text, c.Models.Vision, c.Background.MaxPerMinute)
 	}
 	if p := c.Plugins["fixture"]; !p.Enabled || p.Settings["model"] != "model" || p.Settings["api-key-env"] != "KEY" {
 		t.Errorf("fixture plugin %+v", p)
@@ -83,7 +83,7 @@ plugins:
 		t.Error("a stored setting enables a plugin the file leaves out")
 	}
 	values := f.Values(settings, stored)
-	for key, source := range map[string]string{"assistant.model": "file", "models.vision": "app", "plugins.fixture.enabled": "file",
+	for key, source := range map[string]string{"models.text": "file", "models.vision": "app", "plugins.fixture.enabled": "file",
 		"background.max-per-minute": "default"} {
 		if values[key].Source != source {
 			t.Errorf("%s from %q, want %s", key, values[key].Source, source)
@@ -351,19 +351,19 @@ func TestResolveEnforcesMinMaxBounds(t *testing.T) {
 
 func TestPrecedenceEnvOverFileOverAppOverDefault(t *testing.T) {
 	f := file(t, `
-assistant: { model: from-file }
+models: { text: from-file }
 background: { captions: false }
 plugins:
   fixture: { enabled: false, model: file-model, hosts: [file.example.org] }
 `)
 	settings := config.Settings(map[string]config.PluginType{"fixture": {Settings: &fixturePlugin{}}})
 	stored := map[string]json.RawMessage{
-		"assistant.model":       json.RawMessage(`"from-app"`),
+		"models.text":           json.RawMessage(`"from-app"`),
 		"models.vision":         json.RawMessage(`"app-vision"`),
 		"plugins.fixture.model": json.RawMessage(`"app-model"`),
 	}
 	t.Setenv("STUDIO_SERVER_PORT", "9090")
-	t.Setenv("STUDIO_ASSISTANT_MODEL", "from-env")
+	t.Setenv("STUDIO_MODELS_TEXT", "from-env")
 	t.Setenv("STUDIO_BACKGROUND_CAPTIONS", "true")
 	t.Setenv("STUDIO_PLUGINS_FIXTURE_ENABLED", "true")
 	t.Setenv("STUDIO_PLUGINS_FIXTURE_HOSTS", " a.example.org , b.example.org , ")
@@ -384,8 +384,8 @@ plugins:
 	if c.Server.Port != 9090 {
 		t.Errorf("server.port = %d, want 9090 (env > file)", c.Server.Port)
 	}
-	if c.Assistant.Model != "from-env" {
-		t.Errorf("assistant.model = %q, want from-env (env > file > app)", c.Assistant.Model)
+	if c.Models.Text != "from-env" {
+		t.Errorf("models.text = %q, want from-env (env > file > app)", c.Models.Text)
 	}
 	if !c.Background.Captions {
 		t.Error("background.captions = false, want true (env > file)")
@@ -414,7 +414,7 @@ plugins:
 	values := f.Values(settings, stored)
 	for key, want := range map[string]string{
 		"server.port":               "env",
-		"assistant.model":           "env",
+		"models.text":               "env",
 		"background.captions":       "env",
 		"plugins.fixture.enabled":   "env",
 		"plugins.fixture.hosts":     "env",

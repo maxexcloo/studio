@@ -152,13 +152,14 @@ func (a *Assistant) Named(ctx context.Context, model string) string {
 	return model
 }
 
-// Default is assistant.model as set, which may be a preset's ID, and the model it comes to; both are
+// Default is the Text model as set, which may be a preset's ID, and the model it comes to; both are
 // empty where it is unset or a preset the call's account may not use.
 func (a *Assistant) Default(ctx context.Context) (id, model string) {
-	if model, _ = a.chosen(ctx, a.Model); model == "" {
+	id = a.text()
+	if model, _ = a.chosen(ctx, id); model == "" {
 		return "", ""
 	}
-	return a.Model, model
+	return id, model
 }
 
 // AsPreset has ask answer messages with model as the preset it was chosen by sets it up, turning to
