@@ -112,7 +112,7 @@ export default function Account() {
         </Show>
         <SwitchRow
           label="Recent Prompts"
-          hint="Keeps your prompts for the composer's Recent, where Clear All forgets them."
+          hint="Keeps your prompts in the composer's Recent."
           checked={preferences.data?.promptHistory ?? false}
           onChange={(promptHistory) => save.mutate({ promptHistory })}
           onDefault={
@@ -129,13 +129,11 @@ export default function Account() {
         >
           <SwitchRow
             label="Uncensored"
-            hint={`Offers uncensored models${[
-              hasPlugin(me, "taste") && "prompt ideas",
-              hasPlugin(me, "dream") && "Dream themes",
-            ]
-              .filter(Boolean)
-              .map((what, i) => `${i ? " and " : " and allows explicit "}${what}`)
-              .join("")}.`}
+            hint={
+              hasPlugin(me, "taste") || hasPlugin(me, "dream")
+                ? "Offers uncensored models and explicit ideas."
+                : "Offers uncensored models."
+            }
             checked={!!me.data?.access.features?.uncensoredModels}
             onChange={(on) => uncensored.mutate(on)}
           />
@@ -143,7 +141,7 @@ export default function Account() {
         <Show when={me.data?.access.features?.uncensoredModels}>
           <SwitchRow
             label="Uncensored Writing"
-            hint="Writes prompts, titles and ideas with an uncensored text model first."
+            hint="Writes with an uncensored text model first."
             checked={preferences.data?.uncensoredWriting ?? false}
             onChange={(uncensoredWriting) => save.mutate({ uncensoredWriting })}
             onDefault={
@@ -161,8 +159,8 @@ export default function Account() {
             label="Access"
             hint={
               admin()
-                ? "Full access, including Studio's settings and accounts."
-                : "Your group sets the models and features you can use."
+                ? "Full access to Studio and its settings."
+                : "Your group sets what you can use."
             }
           >
             <span class="text-sm text-muted">{admin() ? "Administrator" : me.data?.groupName}</span>
@@ -206,7 +204,7 @@ export default function Account() {
         </Group>
       </Show>
       <Group title="Gallery">
-        <Row label="Export Gallery" hint="Downloads a ZIP of everything you haven't disliked.">
+        <Row label="Export Gallery" hint="Downloads a ZIP of all but dislikes.">
           <Button
             as="a"
             size="sm"
@@ -222,10 +220,7 @@ export default function Account() {
         <SharedLinks />
       </Show>
       <Group title="Danger Zone">
-        <Row
-          label="Reset All Settings"
-          hint={`Returns your settings to Studio's defaults; your ${stays()}`}
-        >
+        <Row label="Reset All Settings" hint="Returns your settings to their defaults.">
           <Button
             size="sm"
             variant="secondary"

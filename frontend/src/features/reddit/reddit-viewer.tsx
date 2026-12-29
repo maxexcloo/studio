@@ -52,12 +52,6 @@ export function PostsViewer(props: {
             {compact(post.comments)}
           </span>
           <span class="shrink-0">{ago(post.created * 1000)}</span>
-          {/* Alone, the viewer's own count says it. */}
-          <Show when={(post.media?.length ?? 0) > 1 && posts().length > 1}>
-            <span class="shrink-0">
-              {index + 1} / {post.media!.length}
-            </span>
-          </Show>
         </>
       ),
     })),
