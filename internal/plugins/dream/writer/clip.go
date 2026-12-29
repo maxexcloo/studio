@@ -1,0 +1,306 @@
+package writer
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/dream/core"
+	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
+	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
+	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// WriteClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
+// writes for its model, as Chat's Animate does, or says why none was written: then any long
+// rolling-window seconds override is reset to single-window default, and an H3 clip opening on a
+// picture falls back to motion.Unwritten except on animate cards (which callers skip rather than
+// queuing a static still-image prompt).
+func (s *Service) WriteClip(ctx context.Context, a store.Account, c *wire.Card, cards map[string]queue.Capabilities, seconds int, longClips string) error {
+	w := c.Clip
+	var in wire.Inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if in.Params == nil {
+		in.Params = map[string]any{}
+	}
+	canWrite := s.Assistant != nil && s.Radiance != nil && in.Model != ""
+	// One of Dream's own clips is sometimes a long scene; a theme, a continuation or a closing
+	// picture decides its clip's length itself. Never roll long without a writer to script its beats.
+	if canWrite && w.Theme == "" && w.Closing == 0 && c.Source != "extend" {
+		requests.LongClip(in.Params, cards[in.Model], longClips)
+	}
+	// The writer paces the clip to the length its jobs then keep.
+	requests.ClipSettings(in.Params, cards[in.Model], seconds)
+	c.Inputs, _ = json.Marshal(in)
+	if !canWrite {
+		return radiance.ErrNoModel
+	}
+	resetLong := func() {
+		if had, ok := core.Number(in.Params["seconds"]); ok && had >= motion.LongSeconds {
+			delete(in.Params, "seconds")
+			requests.ClipSettings(in.Params, cards[in.Model], seconds)
+			c.Inputs, _ = json.Marshal(in)
+		}
+	}
+	sourcePrompt := c.Prompt
+	brief := motion.Brief{Model: in.Model, Theme: w.Theme, Decided: w.Decided, Talk: w.Talk, Context: w.Context, Scene: c.Prompt, Taste: w.Taste, Never: w.Excluded, Avoided: w.Avoided, Explicit: a.Access.Features["uncensoredModels"]}
+	if w.Modifier != "" {
+		brief.Modifiers = []string{w.Modifier}
+	}
+	brief.Seconds, _ = core.Number(in.Params["seconds"])
+	loaded := learn.Names(learn.StackOf(in.Params["loras"]))
+	known, about := s.hydrateLoRAAbout(ctx, a, w.Known, append(slices.Clone(loaded), learn.Names(w.Offered)...))
+	brief.LoRAs, brief.OfferedLoRAs = described(loaded, about), described(learn.Names(w.Offered), about)
+	brief.Approach, brief.Strengths = w.Approach, s.strengths(ctx, a, in.Model)
+	for _, name := range loaded {
+		if l := known.Of(name); l.Leads() {
+			brief.LeadLoRAs = append(brief.LeadLoRAs, name)
+			// One made for a camera move settles the clip's.
+			brief.Decided.Camera = brief.Decided.Camera || motion.Named(l.Description+". "+l.Guidance).Camera
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, WriterWait)
+	defer cancel()
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		slog.Warn("Dream's motion writer could not read Radiance's models; the clip keeps its prompt", "error", err)
+		resetLong()
+		return err
+	}
+	if brief.Prompting, err = s.Store.Prompting(ctx, radiance.Kin(models, in.Model)); err != nil {
+		slog.Warn("Dream's motion writer could not read the model's prompt format; the clip keeps its prompt", "model", in.Model, "error", err)
+		resetLong()
+		return err
+	}
+	if motion.Structured(brief.Prompting) && w.Opening != 0 && c.Source != "animate" {
+		c.Prompt = core.TrimPrompt(motion.Unwritten(c.Prompt))
+	}
+	capabilities, err := library.Capabilities(ctx, s.Store, models)
+	if err != nil {
+		slog.Warn("Dream's motion writer could not read the model's card; the clip keeps its prompt", "model", in.Model, "error", err)
+		resetLong()
+		return err
+	}
+	brief.Audio = capabilities[in.Model].Audio
+	if brief.Guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
+		slog.Warn("Dream's motion writer could not read the model's prompting guide", "model", in.Model, "error", err)
+	}
+	for id, frame := range map[int64]**store.Media{w.Opening: &brief.Opening, w.Closing: &brief.Closing} {
+		if id == 0 {
+			continue
+		}
+		item, err := s.Store.Media(ctx, a.ID, id)
+		if err != nil {
+			slog.Warn("Dream's motion writer could not read the clip's picture; the clip keeps its prompt", "media", id, "error", err)
+			resetLong()
+			return err
+		}
+		*frame = &item
+	}
+	if brief.Opening != nil {
+		from := *brief.Opening
+		// What was asked between two pictures of a chat leads to the second.
+		if end := brief.Closing; end != nil && end.Origin == "chat" && end.Origin == from.Origin && end.OriginRef == from.OriginRef {
+			from = *end
+		}
+		if ctxText := s.ItemContext(ctx, a.ID, from); ctxText != "" {
+			brief.ChatLed = plugin.ChatLed(ctxText)
+			if brief.Context == "" {
+				brief.Context = ctxText
+			} else if !strings.Contains(brief.Context, ctxText) {
+				brief.Context = ctxText + "\n" + brief.Context
+			}
+		}
+	}
+	guide, err := library.GuideName(ctx, s.Store, a, radiance.Kin(models, in.Model))
+	if err != nil {
+		resetLong()
+		return err
+	}
+	brief.Fresh = true
+	if len(in.Ideas) == 0 {
+		// A new idea's clip opens on the idea it was chosen for already.
+		base, err := s.ideasBrief(ctx, a, "video", w.Excluded)
+		if err == nil {
+			in.Ideas, err = s.choose(ctx, a, models, brief.Ideas(base), 1)
+		}
+		if err != nil {
+			slog.Warn("Dream could not come up with what the clip shows", "source", c.Source, "error", err)
+			resetLong()
+			return err
+		}
+	}
+	brief.Concept, in.Guides = in.Ideas[0].Prompt, []string{guide}
+	// A slow vision model leaves the text writer half the wait, and once it fails the text writer
+	// takes the rest of the tries, so the clip still gets its motion.
+	seeing := true
+	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		if seeing {
+			looking, cancel := context.WithTimeout(ctx, WriterWait/2)
+			reply, ok, err := s.seeingReply(s.Writing(looking, a), models, brief, messages)
+			cancel()
+			if err == nil && ok || radiance.Declined("", err) {
+				return reply, err
+			}
+			if err != nil {
+				slog.Warn("Dream's vision writer failed; falling back to text writer", "error", err)
+			}
+			seeing = false
+		}
+		return s.WriterReply(ctx, a, models, messages)
+	}
+	written, err := radiance.Write(radiance.WithJob(ctx, "motion"), brief.Messages(), ask, func(written *motion.Written) string {
+		problem := brief.Check(written)
+		if written.Usable() && c.Source == "extend" {
+			const repeats = "Your prompt repeats the previous clip's prompt; continue from where it ended with a new beat and fresh camera move instead of replaying it."
+			got, prev := h3.Descriptive(written.Prompt), h3.Descriptive(sourcePrompt)
+			if core.Normalised(got) == core.Normalised(prev) {
+				return written.Refuse(repeats)
+			}
+			if problem == "" && prompts.Overlap(got, prev, "") >= 0.45 {
+				problem = repeats
+			}
+		}
+		if !written.Usable() {
+			return problem
+		}
+		given := sourcePrompt + " " + w.Context
+		if brief.Opening != nil {
+			given += " " + brief.Opening.Caption
+		}
+		if i := slices.IndexFunc(w.Avoided, func(phrase string) bool {
+			return core.Excluded(written.Prompt, []string{phrase}) && !core.Excluded(given, []string{phrase})
+		}); i >= 0 {
+			return written.Refuse(`Your prompt includes "` + w.Avoided[i] + `", which their taste dislikes; rewrite it without that.`)
+		}
+		return problem
+	})
+	if err != nil {
+		if !errors.Is(err, radiance.ErrNoModel) {
+			slog.Warn("Dream's motion writer failed; skipping static animate fallback", "source", c.Source, "error", err)
+		}
+		resetLong()
+		return err
+	}
+	c.Prompt = core.TrimPrompt(written.Prompt)
+	if stack := chosen(w.Offered, known, written.LoRAs, written.Prompt); len(stack) > 0 {
+		in.Params["loras"] = stack
+		if c.Source == "animate" {
+			with := " with the " + known.Name(stack[0].Name) + " LoRA"
+			if len(stack) == 2 {
+				with = " with the " + known.Name(stack[0].Name) + " and " + known.Name(stack[1].Name) + " LoRAs"
+			}
+			// A card written again, as after a retry, names only the LoRAs it runs with now.
+			reason, _, _ := strings.Cut(c.Reason, " with the ")
+			c.Reason = reason + with
+		}
+	}
+	c.Inputs, _ = json.Marshal(in)
+	return nil
+}
+
+// WriteRemasterPrompt adapts a remastered clip's prompt when it crosses video model families (for
+// example LTX or Grok prose moving onto MiniMax H3, or H3 sections moving onto LTX).
+func (s *Service) WriteRemasterPrompt(ctx context.Context, a store.Account, c *wire.Card, sourceModel string, never []string) error {
+	if s.Assistant == nil || s.Radiance == nil {
+		return nil
+	}
+	var in wire.Inputs
+	if json.Unmarshal(c.Inputs, &in) != nil || in.Model == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, WriterWait)
+	defer cancel()
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return err
+	}
+	targetFamily, sourceFamily := radiance.FamilyOf(models, in.Model), radiance.FamilyOf(models, sourceModel)
+	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, in.Model))
+	if err != nil {
+		return err
+	}
+	if motion.Adapted(c.Prompt, prompting) && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
+		return nil
+	}
+	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model))
+	if err != nil {
+		slog.Warn("Dream's remaster adapter could not read the model's prompting guide", "model", in.Model, "error", err)
+	}
+	capabilities, _ := library.Capabilities(ctx, s.Store, models)
+	brief := motion.Brief{Model: in.Model, Prompting: prompting, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
+	if len(in.References) > 0 {
+		brief.Opening = &store.Media{Kind: "image"}
+	}
+	if slices.Contains(in.Roles, "end") {
+		brief.Closing = &store.Media{Kind: "image"}
+	}
+	written, err := write(ctx, s, a, models, brief.Adapt(c.Prompt), brief.CheckAdapted)
+	if err != nil {
+		if !errors.Is(err, radiance.ErrNoModel) {
+			slog.Warn("Dream's remaster adapter failed", "model", in.Model, "error", err)
+		}
+		return err
+	}
+	c.Prompt = core.TrimPrompt(written.Prompt)
+	return nil
+}
+
+// seeingReply has a model that reads images write the clip while looking at the picture it opens on:
+// an image's thumbnail, or a clip's last frame when continuing a clip; uses the cloud vision model,
+// else a resident Radiance one; ok is false without either.
+func (s *Service) seeingReply(ctx context.Context, models []radiance.Model, brief motion.Brief, messages []radiance.ChatMessage) (string, bool, error) {
+	if brief.Opening == nil || s.Media == nil {
+		return "", false, nil
+	}
+	var (
+		image string
+		err   error
+	)
+	switch brief.Opening.Kind {
+	case "image":
+		image, err = s.Media.ThumbnailURL(*brief.Opening, 1<<20)
+	case "video":
+		image, err = s.Media.LastFrameURL(ctx, *brief.Opening, 2<<20)
+	default:
+		return "", false, nil
+	}
+	if err != nil || image == "" {
+		slog.Warn("Dream's motion writer could not read the opening picture; it writes from its caption", "media", brief.Opening.ID, "error", err)
+		return "", false, nil
+	}
+	seenBrief := brief
+	seenBrief.Seeing = true
+	seen := seenBrief.Messages()
+	seen[1].Images = []string{image}
+	if len(messages) > 2 {
+		seen = append(seen, messages[2:]...)
+	}
+	if reply, ok, err := s.Assistant.AskVision(ctx, seen); err != nil || ok {
+		return reply, ok, err
+	}
+	model, ok := s.Assistant.LocalVision(ctx, models, false)
+	if !ok {
+		return "", false, nil
+	}
+	reply, err := s.Assistant.AsPreset(ctx, model, seen, func(ctx context.Context) (string, error) {
+		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, model), model, seen, nil, nil)
+		return radiance.WithoutThinking(reply.Content), err
+	})
+	if err != nil {
+		slog.Warn("Dream's vision writer failed; falling back to text writer", "model", model, "error", err)
+		return "", false, nil
+	}
+	return reply, true, nil
+}

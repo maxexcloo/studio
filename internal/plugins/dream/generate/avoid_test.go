@@ -1,0 +1,54 @@
+package generate
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugins/dream/core"
+	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
+	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
+	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamtest.ScreenStore(t)
+	dreamtest.AvoidHats(t, db, a.ID)
+	steering, err := dreamtest.Tasted(db, nil).Taste().Steering(ctx, a.ID, "dream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	never := steering.Phrases()
+	ideas := writer.Writing{Template: "x", Kind: "image", Model: "m", Steering: steering.Lines(), Excluded: never}
+	if sent := ideas.Messages(store.Account{}, "")[1].Content; !strings.Contains(sent, "Never include these or anything equivalent, not even negated: hats") {
+		t.Errorf("the idea writer wasn't told: %s", sent)
+	}
+	if ideas.Problem("A sailor in a wide hat.") == "" || ideas.Problem("A sailor on that chat show.") != "" {
+		t.Error("a written idea should be refused for a hat, and only for one")
+	}
+	if sent := (writer.Writing{Change: "Make it night", Source: "A sailor", Excluded: never}).ChangeMessages(store.Account{}, "")[1].Content; !strings.Contains(sent, "hats") {
+		t.Errorf("the change writer wasn't told: %s", sent)
+	}
+	job := store.Job{Request: json.RawMessage(`{"prompt":"A sailor","negative_prompt":"blurry"}`)}
+	(New(&core.Service{})).steerNegative(ctx, a, &job, never)
+	if !strings.Contains(string(job.Request), `"blurry, hats"`) {
+		t.Errorf("the negative prompt lacks the avoidance: %s", job.Request)
+	}
+
+	services, b, sent := dreamtest.FakeChat(t, "resident", dreamtest.H3Reply)
+	s := New(&core.Service{Services: services})
+	if err := library.Migrate(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	c := wire.Card{Kind: "video", Source: "explore", Prompt: "A woman runs.", Inputs: json.RawMessage(`{"model":"h3"}`), Clip: wire.ClipWriting{Excluded: []string{"hats", "music"}}}
+	s.writer.WriteClip(ctx, b, &c, map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true}}, 8, "sometimes")
+	// H3's own section labels, such as its music line, are not what the clip shows.
+	if len(*sent) != 1 || !strings.Contains((*sent)[0], "anything equivalent, not even negated: hats, music") || c.Prompt != dreamtest.H3Prompt {
+		t.Errorf("the motion writer wasn't told, or a format label was refused: %d chats, %s", len(*sent), c.Prompt)
+	}
+}

@@ -13,6 +13,12 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/plugins/dream/core"
+	"github.com/maxexcloo/studio/internal/plugins/dream/deck"
+	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
+	"github.com/maxexcloo/studio/internal/plugins/dream/proposals"
+	"github.com/maxexcloo/studio/internal/plugins/dream/review"
+	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -64,7 +70,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "loras":{"type":"array","items":{"type":"string"},"description":"Allowed LoRAs."},
 "noLoras":{"type":"boolean","description":"Run without LoRAs."},
 "transparent":{"type":"boolean","description":"Images with or without a transparent background."},
-"ranges":{"type":"object","description":"Bounds for steps, cfg, seconds and count.","propertyNames":{` + plugin.Enum(slices.Sorted(maps.Keys(rangeParams))...) + `},
+"ranges":{"type":"object","description":"Bounds for steps, cfg, seconds and count.","propertyNames":{` + plugin.Enum(slices.Sorted(maps.Keys(wire.RangeParams))...) + `},
 "additionalProperties":{"type":"object","additionalProperties":false,"properties":{"min":{"type":"number","description":"Lowest value."},"max":{"type":"number","description":"Highest value."}}}}}},
 "animationTheme":{"type":"string","description":"An Animate theme ID for the project's videos."},
 "cast":{"type":"object","additionalProperties":false,"description":"Who the project's people are; leave out for anyone.","properties":{
@@ -107,7 +113,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "source":{`+plugin.Enum(sources...)+`,"description":"`+sourceDesc+`"},
 "model":{"type":"string","description":"cards: only those made with this model ID."},
 "project":{"type":"integer","description":"cards: only this project's."},
-"sort":{`+plugin.Enum(cardSorts...)+`,"description":"cards: mixed (default; old and new from the whole deck, no two alike in a row), newest or oldest first."},
+"sort":{`+plugin.Enum(deck.CardSorts...)+`,"description":"cards: mixed (default; old and new from the whole deck, no two alike in a row), newest or oldest first."},
 "cursor":{"type":"string","description":"discards: the nextCursor of the previous page."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck, their Morning Picks, its suggestions and their discards."},
 		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool(judgeActions...),
@@ -171,8 +177,8 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		Reason            string                     `json:"reason"`
 		IncludeUnreviewed bool                       `json:"includeUnreviewed"`
 		Settings          map[string]json.RawMessage `json:"settings"`
-		Draft             *projectInput              `json:"draft"`
-		Alloc             allocation                 `json:"allocation"`
+		Draft             *wire.ProjectInput         `json:"draft"`
+		Alloc             wire.Allocation            `json:"allocation"`
 		Account           int64                      `json:"account"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
@@ -184,65 +190,65 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	if !slices.Contains(actions, args.Action) {
 		return nil, plugin.Choose(actions)
 	}
-	card, proposal := named{args.Card}, named{args.Proposal}
+	card, proposal := wire.Named{ID: args.Card}, wire.Named{ID: args.Proposal}
 	switch args.Action {
 	case "status":
-		return guard(s.state)(ctx, a, plugin.None{})
+		return guard(s.deck.State)(ctx, a, plugin.None{})
 	case "estimate":
-		return s.estimate(ctx, a, estimateQuery{args.Window})
+		return s.deck.Estimate(ctx, a, deck.EstimateQuery{Window: args.Window})
 	case "cards":
-		query := cardQuery{Kind: args.Kind, Source: args.Source, Model: args.Model, Sort: args.Sort}
+		query := deck.CardQuery{Kind: args.Kind, Source: args.Source, Model: args.Model, Sort: args.Sort}
 		if args.Project != 0 {
 			query.Project = strconv.FormatInt(args.Project, 10)
 		}
-		return guard(s.cards)(ctx, a, query)
+		return guard(s.deck.Cards)(ctx, a, query)
 	case "morning_picks":
-		return guard(s.morning)(ctx, a, plugin.None{})
+		return guard(s.deck.Morning)(ctx, a, plugin.None{})
 	case "keep", "like", "dislike", "tie", "neither", "winner", "rate":
-		return guard(s.verdict)(ctx, a, feedback{named: card, Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings, Reason: args.Reason})
+		return guard(s.review.Verdict)(ctx, a, wire.Feedback{Named: card, Action: args.Action, WinnerID: args.Winner, Ratings: args.Ratings, Reason: args.Reason})
 	case "more":
-		return guard(s.more)(ctx, a, memberForm{card, args.Media})
+		return guard(s.review.More)(ctx, a, wire.MemberForm{Named: card, MediaID: args.Media})
 	case "variations":
-		return guard(s.variations)(ctx, a, variationsForm{memberForm{card, args.Media}, args.Count})
+		return guard(s.review.Variations)(ctx, a, wire.VariationsForm{MemberForm: wire.MemberForm{Named: card, MediaID: args.Media}, Count: args.Count})
 	case "discards":
-		return guard(s.past)(ctx, a, pastQuery{Kind: cmp.Or(args.Kind, "image"), Cursor: args.Cursor})
+		return guard(s.deck.Past)(ctx, a, deck.PastQuery{Kind: cmp.Or(args.Kind, "image"), Cursor: args.Cursor})
 	case "undo":
 		if args.Proposal != 0 {
-			return guard(s.undoProposal)(ctx, a, proposal)
+			return guard(s.proposals.UndoProposal)(ctx, a, proposal)
 		}
-		return guard(s.undo)(ctx, a, card)
+		return guard(s.review.Undo)(ctx, a, card)
 	case "pause", "resume":
 		if args.Account != 0 && args.Account != a.ID {
-			return s.setOwnerPaused(ctx, a, accountNamed{args.Account}, args.Action == "pause")
+			return s.SetOwnerPaused(ctx, a, core.AccountNamed{ID: args.Account}, args.Action == "pause")
 		}
 		if args.Action == "pause" {
-			return guard(s.pause)(ctx, a, plugin.None{})
+			return guard(s.Pause)(ctx, a, plugin.None{})
 		}
-		return guard(s.resume)(ctx, a, plugin.None{})
+		return guard(s.Resume)(ctx, a, plugin.None{})
 	case "inbox":
-		return guard(s.inbox)(ctx, a, inboxQuery{})
+		return guard(s.proposals.Inbox)(ctx, a, proposals.InboxQuery{})
 	case "clear_inbox":
-		return guard(s.clearInbox)(ctx, a, inboxReason{args.Reason})
+		return guard(s.proposals.ClearInbox)(ctx, a, wire.InboxReason{Reason: args.Reason})
 	case "settings":
-		return guard(s.configure)(ctx, a, args.Settings)
+		return guard(s.Configure)(ctx, a, args.Settings)
 	case "suggest":
-		return guard(s.suggest)(ctx, a, plugin.None{})
+		return guard(s.proposals.Suggest)(ctx, a, plugin.None{})
 	case "allocation":
-		return guard(s.setAllocation)(ctx, a, args.Alloc)
+		return guard(s.SetAllocation)(ctx, a, args.Alloc)
 	case "reset_limit":
-		return guard(s.resetLimit)(ctx, a, kindForm{args.Kind})
+		return guard(s.ResetLimit)(ctx, a, wire.KindForm{Kind: args.Kind})
 	case "withdraw_failed":
-		return guard(s.withdrawFailed)(ctx, a, plugin.None{})
+		return guard(s.deck.WithdrawFailed)(ctx, a, plugin.None{})
 	case "keep_discard":
-		return guard(s.acceptDiscard)(ctx, a, named{args.Media})
+		return guard(s.review.AcceptDiscard)(ctx, a, wire.Named{ID: args.Media})
 	case "delete_discards":
-		var q deleteDiscardsQuery
+		var q review.DeleteDiscardsQuery
 		if args.IncludeUnreviewed {
 			q.All = "true"
 		}
-		return guard(s.deleteDiscards)(ctx, a, q)
+		return guard(s.review.DeleteDiscards)(ctx, a, q)
 	case "accept", "dismiss":
-		return guard(s.decideProposal)(ctx, a, proposalForm{proposal, args.Action, args.Reason, args.Draft})
+		return guard(s.proposals.DecideProposal)(ctx, a, wire.ProposalForm{Named: proposal, Action: args.Action, Reason: args.Reason, Draft: args.Draft})
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
@@ -255,13 +261,13 @@ func (s *service) projectTool(actions ...string) func(context.Context, store.Acc
 
 func (s *service) projectAction(ctx context.Context, a store.Account, raw json.RawMessage, actions []string) (any, error) {
 	var args struct {
-		projectInput
-		Action   string      `json:"action"`
-		ID       int64       `json:"id"`
-		Archived bool        `json:"archived"`
-		Cursor   string      `json:"cursor"`
-		Source   sourceInput `json:"source"`
-		SourceID int64       `json:"sourceId"`
+		wire.ProjectInput
+		Action   string           `json:"action"`
+		ID       int64            `json:"id"`
+		Archived bool             `json:"archived"`
+		Cursor   string           `json:"cursor"`
+		Source   wire.SourceInput `json:"source"`
+		SourceID int64            `json:"sourceId"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -272,54 +278,54 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 	if !slices.Contains(actions, args.Action) {
 		return nil, plugin.Choose(actions)
 	}
-	id, sources := named{args.ID}, projectNamed{args.ID}
+	id, sources := wire.Named{ID: args.ID}, wire.ProjectNamed{ID: args.ID}
 	switch args.Action {
 	case "list":
-		return guard(s.projects)(ctx, a, projectsQuery{strconv.FormatBool(args.Archived)})
+		return guard(s.projects.Projects)(ctx, a, projects.ProjectsQuery{Archived: strconv.FormatBool(args.Archived)})
 	case "get":
-		return guard(s.project)(ctx, a, id)
+		return guard(s.projects.Project)(ctx, a, id)
 	case "results":
-		return guard(s.projectResults)(ctx, a, resultsQuery{id, cardQuery{Cursor: args.Cursor}})
+		return guard(s.deck.ProjectResults)(ctx, a, deck.ResultsQuery{Named: id, CardQuery: deck.CardQuery{Cursor: args.Cursor}})
 	case "create", "update":
 		if !a.Access.Features["dream"] {
 			return nil, store.FeatureError("dream")
 		}
 		// A chat passes only what changed, so what it leaves out keeps its value.
-		before := projectInput{Enabled: true}
+		before := wire.ProjectInput{Enabled: true}
 		if args.Action == "create" {
 			args.ID = 0
 		} else if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			existing, err := getProject(ctx, tx, a.ID, args.ID)
-			before = existing.input()
+			existing, err := projects.GetProject(ctx, tx, a.ID, args.ID)
+			before = existing.Input()
 			return err
 		}); err != nil {
 			return nil, err
 		}
-		args.projectInput = before
+		args.ProjectInput = before
 		if err := plugin.Arguments(raw, &args); err != nil {
 			return nil, err
 		}
-		saved, err := s.storeProject(ctx, a.ID, args.ID, args.projectInput, change{by: "chat"})
+		saved, err := s.projects.StoreProject(ctx, a.ID, args.ID, args.ProjectInput, projects.Change{By: "chat"})
 		if errors.Is(err, plugin.ErrToolArguments) {
 			return nil, plugin.ToolError{Message: "Give a project name, brief, valid limits and, for an update, the version you read"}
 		}
 		if err == nil && args.ID == 0 {
-			if close, err := s.closest(ctx, a.ID, saved.ID, saved.Name, saved.Brief.Description); err == nil && close != nil {
-				saved.Close = &closeProject{close.ID, close.Name, close.Archived}
+			if close, err := s.projects.Closest(ctx, a.ID, saved.ID, saved.Name, saved.Brief.Description); err == nil && close != nil {
+				saved.Close = &wire.CloseProject{ID: close.ID, Name: close.Name, Archived: close.Archived}
 			}
 		}
 		return saved, err
 	case "undo":
-		return guard(s.undoProject)(ctx, a, id)
+		return guard(s.projects.UndoProject)(ctx, a, id)
 	case "sources":
-		return guard(s.projectSources)(ctx, a, sources)
+		return guard(s.projects.ProjectSources)(ctx, a, sources)
 	case "add_source":
-		args.Source.projectNamed = sources
-		return guard(s.addSource)(ctx, a, args.Source)
+		args.Source.ProjectNamed = sources
+		return guard(s.projects.AddSource)(ctx, a, args.Source)
 	case "remove_source":
-		return guard(s.removeSource)(ctx, a, sourceNamed{sources, args.SourceID})
+		return guard(s.projects.RemoveSource)(ctx, a, projects.SourceNamed{ProjectNamed: sources, SourceID: args.SourceID})
 	case "delete":
-		return guard(s.archiveProject)(ctx, a, id)
+		return guard(s.projects.ArchiveProject)(ctx, a, id)
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
