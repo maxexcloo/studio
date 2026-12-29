@@ -11,9 +11,8 @@ import { Icon } from "../../ui/icon";
 import { ABOUT } from "../gallery/about";
 import { showFacet, type Kind } from "../gallery/state";
 import { useModelInComposer } from "./compose";
-import { openEditor } from "./editor";
-import { openGuide } from "./guide";
-import { modelRecord, turnedOn, useTurnModels } from "./model-switch";
+import { openEditor, openGuide } from "./editor";
+import { modelRecord, turnedOn, useTurnModels } from "./model-list";
 import { typeOrder, typeTitle } from "./type-groups";
 
 const kindFor = (type: string): Kind | undefined =>

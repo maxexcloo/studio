@@ -18,10 +18,8 @@ import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import type { ChatView } from "./cache";
 import { setDeleting } from "./current";
-import { NewChat } from "./new-chat";
 import { chatItems, useChats } from "./queries";
-import { Rows } from "./rows";
-import { exitSelecting, selected, selecting, setSelected } from "./selection";
+import { exitSelecting, NewChat, Rows, selected, selecting, setSelected } from "./rows";
 
 let searchField: HTMLInputElement | undefined;
 export const focusChatSearch = () => searchField?.focus();

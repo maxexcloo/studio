@@ -1,9 +1,9 @@
 // Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
 // Review keeps its own filters and sort apart. Transient narrowing (a run) is not remembered.
-import { createSignal } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { columnsOn, withColumns, type Columns } from "../../lib/columns";
+import { type Columns, columnsOn, withColumns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { ios } from "../../lib/viewport";
 import type { SortChoice } from "../../ui/sort-menu";
@@ -394,3 +394,19 @@ export const byDay = (c: Choices) => c.sort === "newest" || c.sort === "oldest";
 /** Sets the grid's columns on this device, within its range. */
 export const setColumns = (kind: Scope, n: number) =>
   choose(kind, { columns: withColumns(choices(kind).columns, n) });
+
+/** A list's search as it is typed: typing stays local, and the list follows a moment later. */
+export function useTypedSearch(kind: () => Scope) {
+  const saved = () => choices(kind()).q;
+  const [text, setText] = createSignal(saved);
+  let timer = 0;
+  createEffect(saved, () => clearTimeout(timer));
+  onCleanup(() => clearTimeout(timer));
+  const type = (v: string) => {
+    setText(v);
+    clearTimeout(timer);
+    const of = kind();
+    timer = window.setTimeout(() => choose(of, { q: v }), 250);
+  };
+  return [text, type] as const;
+}

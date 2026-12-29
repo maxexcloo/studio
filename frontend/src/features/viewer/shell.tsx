@@ -1,4 +1,4 @@
-import { Portal, type JSX } from "@solidjs/web";
+import { type JSX, Portal } from "@solidjs/web";
 import { Info, Maximize, X } from "lucide";
 import type PhotoSwipe from "photoswipe";
 import { createEffect, Show } from "solid-js";
@@ -13,7 +13,6 @@ import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import { bars, trackBar } from "./layout";
-import { MediaBox } from "./media-box";
 import type { zoomShortcuts } from "./slides";
 import { STRIP_HEIGHT } from "./strip-row";
 import { ZoomControls } from "./zoom";
@@ -326,5 +325,38 @@ export function ViewerShell(props: {
         )}
       </Show>
     </>
+  );
+}
+
+/**
+ * The box PhotoSwipe fits a slide of this size into: centred between the bars, clear of `right`
+ * (the details panel) and never past its own size. What sits on the media, as a video's controls
+ * do, goes in it; `foot` keeps its bottom edge above what floats over the media's foot.
+ */
+function MediaBox(props: {
+  width: number;
+  height: number;
+  right: number;
+  foot?: string;
+  children: JSX.Element;
+}) {
+  return (
+    <div
+      class="pointer-events-none absolute left-0 [container-type:size]"
+      style={{ top: `${bars().top}px`, bottom: `${bars().bottom}px`, right: `${props.right}px` }}
+    >
+      <div
+        class="absolute inset-x-0 mx-auto"
+        style={{
+          "--w": `min(100cqw, 100cqh * ${props.width} / ${props.height}, ${props.width}px)`,
+          "--gap": `calc((100cqh - var(--w) * ${props.height} / ${props.width}) / 2)`,
+          width: "var(--w)",
+          top: "var(--gap)",
+          bottom: `max(var(--gap), ${props.foot ?? "0px"})`,
+        }}
+      >
+        {props.children}
+      </div>
+    </div>
   );
 }

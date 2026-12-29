@@ -2,7 +2,7 @@ import { Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { useRadianceAction, useSaveItem } from "../../queries/library";
-import { turnedOn, useTurnModels } from "./model-switch";
+import { turnedOn, useTurnModels } from "./model-list";
 import { type Card } from "./model-view";
 import { MarkReviewed } from "./review";
 import { BulkButton } from "./selection";

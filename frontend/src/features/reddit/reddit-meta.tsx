@@ -6,7 +6,7 @@ import { compact } from "../../lib/format";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
-import { Posted } from "../browse/posted";
+import { Posted } from "../browse/feed-actions";
 import type { RedditPost } from "./queries";
 import { open } from "./reddit-state";
 import { isGif, memberPath } from "./redlib";

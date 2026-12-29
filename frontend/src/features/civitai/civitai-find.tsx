@@ -6,7 +6,7 @@ import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import type { Pages } from "../../ui/load-more";
-import { Pending } from "../browse/pending";
+import { Pending } from "../browse/frame";
 import { isMedia, SCREENFUL, view } from "./civitai-options";
 import { useCivitaiPlaces } from "./queries";
 

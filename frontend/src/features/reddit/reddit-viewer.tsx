@@ -3,8 +3,7 @@ import { createMemo, createSignal, Show, untrack } from "solid-js";
 
 import { ago, compact } from "../../lib/format";
 import { Icon } from "../../ui/icon";
-import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
-import { useGrowingList } from "../browse/growing-list";
+import { type ExternalItem, ExternalViewer, useGrowingList } from "../browse/external-viewer";
 import type { RedditPost } from "./queries";
 import type { Reddit } from "./reddit-actions";
 import { PostDetails, usePostMetadata } from "./reddit-post";

@@ -21,8 +21,7 @@ import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
 import { askEdit, chatPrefs, draftPicked, pickDraft, saveChatPrefs } from "./current";
 import { messagesOf } from "./keys";
-import { useChatModel } from "./model";
-import { ChatModelChip } from "./model-chip";
+import { ChatModelChip, useChatModel } from "./model-chip";
 import {
   activePreset,
   type Extras,

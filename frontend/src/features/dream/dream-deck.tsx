@@ -27,11 +27,13 @@ import { Details } from "./details";
 import { useDeckMenus } from "./menus";
 import { cardGone, mediaOf, prefetchCards, sendVerdict, useCards, useDreamCount } from "./queries";
 import {
-  frontOf,
   deckId,
+  feedback,
   fits,
+  frontOf,
   isOff,
   lastJudged,
+  member,
   memberReasonsOf,
   membersOf,
   pushJudged,
@@ -40,7 +42,6 @@ import {
   setFront,
   setMember,
 } from "./state";
-import { feedback, member } from "./verdict";
 
 const LOW = 8;
 

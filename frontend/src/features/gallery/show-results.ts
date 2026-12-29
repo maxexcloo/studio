@@ -1,7 +1,10 @@
+import { useNavigate } from "@solidjs/router";
+
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
-import { GALLERIES, type Kind, showFacet } from "./state";
+import { toast } from "../../ui/toast";
+import { GALLERIES, type Kind, openNarrowed, showFacet, showSimilar } from "./state";
 
 /** The newest item a filter keeps. */
 const first = (query: MediaFilter): Promise<StoreMedia | undefined> =>
@@ -39,4 +42,22 @@ export async function showResults(
   navigate(
     `${GALLERIES[kind as Kind]}?origin=${origin}&origin-ref=${ref}&title=${encodeURIComponent(title)}${review ? "&view=review" : ""}`,
   );
+}
+
+/** Similar: opens the gallery on what looks most like the items taken together, then runs `done`. */
+export function useFindSimilar() {
+  const navigate = useNavigate();
+  return (kind: Kind, items: StoreMedia[], title: string, done?: () => void) => {
+    const ids = items.map((m) => m.id);
+    // Asked first, so a gallery without an embedding model says so instead of failing to list.
+    void api
+      .request("GET /api/media", { query: { kind, similar: ids.map(String), limit: "1" } })
+      .then(
+        () => {
+          done?.();
+          openNarrowed(navigate, kind, () => showSimilar(kind, ids, title));
+        },
+        (e) => toast.error(e instanceof Error ? e.message : "Couldn't find similar items."),
+      );
+  };
 }

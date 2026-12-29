@@ -22,9 +22,9 @@ import { galleryToAdd, useAddSources } from "../browse/add-to-project";
 import { openNewProject } from "../browse/new-project";
 import { composeDraft } from "../composer/draft";
 import { aspectOf } from "../composer/profile";
-import { ThumbStrip } from "../viewer/thumb-strip";
+import { ThumbStrip } from "../viewer/strip-row";
 import { board, boarding, setBoarding } from "./dialogs";
-import { useFindSimilar } from "./find-similar";
+import { useFindSimilar } from "./show-results";
 
 /** A board's draft for the composer: its new prompt with the model, shape and LoRAs behind the look. */
 function compose(found: AssistantMoodboard, prompt: string) {

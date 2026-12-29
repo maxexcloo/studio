@@ -8,7 +8,7 @@ import { DialogFooter } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
 import { Stepper } from "../../ui/stepper";
 import { TextArea, TextField } from "../../ui/text-field";
-import { CastField } from "./cast-field";
+import { CastField } from "./form";
 import { useDropShot } from "./menu";
 import { useSaveShot } from "./queries";
 

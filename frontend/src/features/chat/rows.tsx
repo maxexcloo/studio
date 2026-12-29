@@ -5,6 +5,7 @@ import {
   Layers,
   Link,
   MessageSquare,
+  MessageSquarePlus,
   Pencil,
   Pin,
   PinOff,
@@ -19,13 +20,16 @@ import { copy } from "../../lib/clipboard";
 import { dayLabel, timeLabel } from "../../lib/format";
 import { setHandover } from "../../lib/handover";
 import { follow } from "../../lib/link";
+import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { ticked } from "../../lib/ticked";
 import { desktop } from "../../lib/viewport";
+import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
-import { Menu, type MenuItem, newTab, MoreButton } from "../../ui/menu";
+import { Menu, type MenuItem, MoreButton, newTab } from "../../ui/menu";
 import { Tick } from "../../ui/selection-bar";
 import { showResults } from "../gallery/show-results";
 import type { ChatView } from "./cache";
@@ -33,9 +37,12 @@ import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
 import { useProjectMenu } from "./project-menu";
 import { chatItems, updateChat, useChats } from "./queries";
-import { selected, selecting, setSelected, setSelecting, toggleSelected } from "./selection";
 import { shareRows, useChatLinks } from "./share";
 import { useIsUnread } from "./unread";
+
+/** The conversations ticked in the list. */
+export const { selecting, setSelecting, selected, setSelected, exitSelecting, toggleSelected } =
+  ticked();
 
 /**
  * A conversation's menu, shared by its list row (which adds Select at the top and Pin) and the
@@ -355,5 +362,21 @@ function Row(props: {
         </span>
       </Show>
     </div>
+  );
+}
+
+/** New Chat, beside the list's search and on the right of an open chat's header. */
+export function NewChat(props: { class?: string }) {
+  const openChat = useOpenChat();
+  return (
+    <Button
+      variant="ghost"
+      label="New Chat"
+      keys={SHORTCUTS.Chat.newChat.keys}
+      class={props.class}
+      onClick={() => openChat("new")}
+    >
+      <Icon of={MessageSquarePlus} />
+    </Button>
   );
 }

@@ -11,16 +11,13 @@ import type {
 } from "../api/types.gen";
 import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { settingsQueries } from "../data/core";
-import { loraStrength } from "../data/models";
+import { likeRateMinimum, loraStrength } from "../data/models";
 import { dreamQueries } from "../features/dream/queries";
 import { useLoraRatings } from "../features/taste/queries";
 import { queryClient, ready, shared } from "./client";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
 import { sendUpload } from "./uploads";
-
-/** A like rate shows once this many verdicts back it. */
-export const likeRateMinimum = 10;
 
 /** How often recent likes and discards liked each model's and LoRA's results in Dream. */
 export const useLikeRates = (enabled: () => boolean) =>

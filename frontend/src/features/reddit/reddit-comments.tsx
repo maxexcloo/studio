@@ -8,7 +8,7 @@ import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Sheet } from "../../ui/sheet";
 import { TextLink } from "../../ui/text-link";
-import { Posted } from "../browse/posted";
+import { Posted } from "../browse/feed-actions";
 import { useRedditUserComments } from "./queries";
 import { follow, Rich } from "./reddit-post";
 

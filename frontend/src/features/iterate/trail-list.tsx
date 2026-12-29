@@ -8,6 +8,7 @@ import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { collate } from "../../lib/sort";
+import { ticked } from "../../lib/ticked";
 import { queryClient } from "../../queries/client";
 import { useModelNameOrId, useModels } from "../../queries/models";
 import { usePinRun, useRenameRun } from "../../queries/runs";
@@ -26,17 +27,12 @@ import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { TABS } from "../shell/pages";
 import { useDiscard } from "./discard";
-import {
-  exitSelecting,
-  selected,
-  selecting,
-  setSelected,
-  setSelecting,
-  toggleSelected,
-} from "./selection";
 import { newTrailPath, trail, trailPath } from "./shown";
 import type { Trail } from "./steps";
 import { pending } from "./trail";
+
+/** The trails ticked in the list, by ref. */
+const { selecting, setSelecting, selected, setSelected, exitSelecting, toggleSelected } = ticked();
 
 /** How many trails show at first, and how many more each Load More adds. */
 const SCREENFUL = 50;

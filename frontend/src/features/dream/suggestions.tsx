@@ -10,12 +10,11 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Words } from "../../ui/long-text";
 import { TextLink } from "../../ui/text-link";
-import { ThumbStrip } from "../viewer/thumb-strip";
-import { useAnimateName } from "./project-form";
+import { ThumbStrip } from "../viewer/strip-row";
+import { About, useAnimateName } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { useDecide } from "./project-queries";
 import { acceptLabel, fieldChanges } from "./proposal-diff";
-import { About } from "./suggestion-about";
 
 /** A suggestion whose draft is open in the project form, and what accepts it as edited. */
 export type Editing = {

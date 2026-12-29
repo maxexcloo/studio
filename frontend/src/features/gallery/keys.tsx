@@ -1,10 +1,23 @@
+import { api } from "../../api/client";
 import { GALLERY_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { cachedMedia, useRating } from "../../queries/media";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
-import { selectAll } from "./select-all";
-import { selecting, setSelecting } from "./selection-state";
-import { setPile, type Kind } from "./state";
+import { filterOf } from "./filters";
+import { selecting, setEverything, setSelecting } from "./selection-state";
+import { choices, type Kind, setPile, transient } from "./state";
+
+/** Selects every match of the current filters, loaded or not; a gallery narrowed to chosen items lists only those. */
+export async function selectAll(kind: Kind) {
+  const t = transient(kind);
+  const ids = t.ids?.split(",").filter(Number);
+  const query = ids?.length
+    ? { id: ids }
+    : filterOf(kind, choices(kind), { ...t, jump: undefined });
+  const found = await api.request("GET /api/media", { query: { ...query, ids: "true" } });
+  setSelecting(kind, true);
+  setEverything(kind, api.url("GET /api/media", { query }).split("?")[1] ?? "", found.ids ?? []);
+}
 
 /** Gallery keys, answered only by the gallery grid on screen. */
 export function GalleryKeys(props: { kind: Kind; search: () => void }) {

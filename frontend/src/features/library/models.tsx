@@ -50,14 +50,12 @@ import { showFacet } from "../gallery/state";
 import { CloudModels, cloudModelRows } from "./cloud-models";
 import { useModelInComposer } from "./compose";
 import { AddFile } from "./downloads";
-import { editing, openEditor } from "./editor";
+import { editing, openEditor, openGuide } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
-import { openGuide } from "./guide";
 import { browseRow, useImportRecord, useRecordMenu } from "./menu";
 import { ModelBulk } from "./model-bulk";
 import { Duplicates } from "./model-duplicates";
-import { useModelList } from "./model-list";
-import { modelRecord, turnedOn, useTurnModels } from "./model-switch";
+import { modelRecord, turnedOn, useModelList, useTurnModels } from "./model-list";
 import {
   FACETS,
   ModelFilterChips,

@@ -7,7 +7,7 @@ import { ready } from "../../queries/client";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
 import { TagList } from "../../ui/tag-list";
-import { lengthOf } from "../browse/clip-length";
+import { lengthOf } from "../browse/inline-video";
 import { isLora, matchInstalledLora } from "../browse/prompt";
 import {
   FactSection,

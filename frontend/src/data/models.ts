@@ -38,3 +38,6 @@ export const named = (id: string, ...names: (string | null | undefined)[]) =>
 
 /** The strength a LoRA's record gives it, else 1, as the server runs it. */
 export const loraStrength = (r?: { strength?: number } | null) => r?.strength ?? 1;
+
+/** A like rate shows once this many verdicts back it. */
+export const likeRateMinimum = 10;

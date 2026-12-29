@@ -23,13 +23,13 @@ import {
   clearFilters,
   columnsOf,
   filtersChanged,
+  galleryPage,
+  type Kind,
   narrowedWithEntry,
   setColumns,
   SORTS,
-  type Kind,
-  galleryPage,
+  useTypedSearch,
 } from "./state";
-import { useTypedSearch } from "./typed-search";
 import { DisplayMenu, ViewMenu } from "./view-menu";
 
 /** Fetched ahead by the shell while idle, so Filters opens without a loading state. */

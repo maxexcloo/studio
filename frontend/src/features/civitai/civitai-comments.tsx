@@ -6,7 +6,7 @@ import { Button } from "../../ui/button";
 import { DetailSection } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { Markdown } from "../../ui/markdown";
-import { Posted } from "../browse/posted";
+import { Posted } from "../browse/feed-actions";
 import { useCivitaiComments } from "./queries";
 
 /**

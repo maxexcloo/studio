@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
 import { ChevronDown } from "lucide";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import type {
   DreamCast,
@@ -24,14 +24,13 @@ import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
+import { WrittenArea } from "../../ui/written-area";
 import type { Written } from "../browse/new-project";
 import { templateFolders } from "../gallery/template-menu";
-import { BriefField } from "./brief-field";
 import { ProjectCast } from "./project-cast";
 import { ProjectLimits } from "./project-limits";
-import { nameProject, saveProject } from "./project-queries";
+import { nameProject, saveProject, writeBrief } from "./project-queries";
 import { acceptLabel } from "./proposal-diff";
-import { About } from "./suggestion-about";
 
 type Form = {
   name: string;
@@ -326,5 +325,54 @@ export function ProjectForm(props: {
         <Show when={save.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>
       </div>
     </Sheet>
+  );
+}
+
+/** One text of a project's brief, which Studio writes from the project's name and Brief. */
+function BriefField(props: {
+  field: "description" | "styles" | "avoid";
+  label: string;
+  name: string;
+  brief: string;
+  value: string;
+  onChange: (value: string) => void;
+  rows: number;
+  placeholder: string;
+  /** Being written from elsewhere. */
+  pending?: boolean;
+}) {
+  const writes = useWrites();
+  const write = async () => {
+    const sent = { name: props.name, brief: props.brief, value: props.value };
+    const text = await writeBrief(props.field, sent);
+    return props.name === sent.name ? text : undefined;
+  };
+  return (
+    <WrittenArea
+      label={props.label}
+      value={props.value}
+      onChange={props.onChange}
+      rows={props.rows}
+      placeholder={props.placeholder}
+      write={writes() ? write : undefined}
+      pending={props.pending}
+      disabled={!(props.name.trim() || props.brief.trim() || props.value.trim())}
+    />
+  );
+}
+
+/** What a suggested brief fixes and leaves open, with pictures it holds. */
+export function About(props: { proposal: DreamProposal }) {
+  return (
+    <>
+      <Show when={props.proposal.scope}>
+        <p class="text-sm wrap-break-word">{props.proposal.scope}</p>
+      </Show>
+      <Show when={props.proposal.examples?.length}>
+        <ul class="list-disc space-y-0.5 pl-5 text-sm wrap-break-word">
+          <For each={props.proposal.examples}>{(e) => <li>{e}</li>}</For>
+        </ul>
+      </Show>
+    </>
   );
 }

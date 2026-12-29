@@ -1,6 +1,7 @@
 import { Check, Download, WandSparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 
+import { ago, dateTime } from "../../lib/format";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
@@ -75,3 +76,14 @@ export function FeedActions(props: {
     </>
   );
 }
+
+/** When a post or comment was made, as its age, with the date and time on hover. */
+export const Posted = (props: { created: number }) => (
+  <time
+    class="shrink-0"
+    datetime={new Date(props.created * 1000).toISOString()}
+    title={dateTime(props.created * 1000)}
+  >
+    {ago(props.created * 1000)}
+  </time>
+);

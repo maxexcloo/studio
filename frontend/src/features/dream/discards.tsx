@@ -29,13 +29,19 @@ import {
   setSelection,
   setSelectionMenu,
 } from "../gallery/selection-state";
-import { choices, choose, clearFilters, columnsOf, filtersChanged } from "../gallery/state";
+import {
+  choices,
+  choose,
+  clearFilters,
+  columnsOf,
+  filtersChanged,
+  useTypedSearch,
+} from "../gallery/state";
 import { FilterBody } from "../gallery/toolbar";
-import { useTypedSearch } from "../gallery/typed-search";
 import { DisplayMenu, galleryShow } from "../gallery/view-menu";
 import { useOpenViewer } from "../viewer/link";
 import { useAcceptDiscard, useDeleteDiscards } from "./project-queries";
-import { type Reason, REASONS } from "./verdict";
+import { type Reason, REASONS } from "./state";
 
 const KINDS = [
   { value: "all", label: "All" },

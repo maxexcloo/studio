@@ -5,8 +5,17 @@ import { saveSound, sound } from "../../lib/sound";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { VideoControls } from "../../ui/video-controls";
-import { noteLength } from "./clip-length";
 import { viewing } from "./open";
+
+/** How long each video ran once it loaded, in seconds by its key, for those whose source gives none. */
+const [lengths, setLengths] = createSignal<Record<string, number>>({});
+
+export const lengthOf = (key: string) => lengths()[key];
+export function noteLength(key: string, video: HTMLVideoElement) {
+  const seconds = video.duration;
+  if (seconds > 0 && Number.isFinite(seconds) && lengths()[key] !== seconds)
+    setLengths((all) => ({ ...all, [key]: seconds }));
+}
 
 /** The one video playing in a card, so starting another stops it. */
 const [playing, setPlaying] = createSignal<string | undefined>(undefined);

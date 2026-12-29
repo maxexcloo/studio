@@ -22,7 +22,7 @@ import {
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list";
 import { useDeleteChats } from "./queries";
-import { selecting, setSelected, setSelecting } from "./selection";
+import { selecting, setSelected, setSelecting } from "./rows";
 import { Thread } from "./thread";
 
 /**

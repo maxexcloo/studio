@@ -12,9 +12,9 @@ import { LongText } from "../../ui/long-text";
 import { Sheet } from "../../ui/sheet";
 import { SortMenu } from "../../ui/sort-menu";
 import { TextLink } from "../../ui/text-link";
-import { lengthOf } from "../browse/clip-length";
+import { Posted } from "../browse/feed-actions";
+import { lengthOf } from "../browse/inline-video";
 import { SheetBar } from "../browse/offer-bar";
-import { Posted } from "../browse/posted";
 import {
   FactSection,
   FileSection,

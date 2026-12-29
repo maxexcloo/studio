@@ -21,10 +21,9 @@ import { Failed } from "./bubbles";
 import { Composer, type Failure } from "./composer";
 import { chatAtList, jump, setJump } from "./current";
 import { Messages, NEW_CHAT } from "./messages";
-import { NewChat } from "./new-chat";
 import { useProjectMenu } from "./project-menu";
 import { useChat, useChatResults, useShowVersion } from "./queries";
-import { chatMenu } from "./rows";
+import { chatMenu, NewChat } from "./rows";
 import { useChatLinks } from "./share";
 import { useUnread } from "./unread";
 
