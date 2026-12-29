@@ -168,10 +168,11 @@ func (q *Queue) knownCard(ctx context.Context, model string) (radiance.Model, bo
 		return cached.card, cached.seen, nil
 	}
 	var card radiance.Model
-	raw, seen, err := q.db.ModelCapability(ctx, model)
+	raw, minPixels, seen, err := q.db.ModelCapability(ctx, model)
 	if err != nil || !seen {
 		return card, false, err
 	}
+	card.Metadata.MinPixels = minPixels
 	return card, true, json.Unmarshal(raw, &card.Capabilities)
 }
 

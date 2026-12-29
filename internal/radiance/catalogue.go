@@ -417,6 +417,10 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	if err != nil {
 		return nil, err
 	}
+	knownPixels, err := db.ModelMinPixels(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// A pool's members share its restriction.
 	poolOf := map[string]string{}
 	for _, card := range envelope.Data {
@@ -429,7 +433,7 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 			poolOf[member] = pool.ID
 		}
 	}
-	seen := map[string]json.RawMessage{}
+	seen, seenPixels := map[string]json.RawMessage{}, map[string]int{}
 	models := []Model{}
 	for _, card := range envelope.Data {
 		var model Model
@@ -448,6 +452,10 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		case capabilities != nil && !bytes.Equal(capabilities, known[model.ID]):
 			seen[model.ID] = capabilities
 		}
+		// The fleet file states these, so a card carries them even while Radiance forgets the rest.
+		if least := model.Metadata.MinPixels; least != knownPixels[model.ID] && (known[model.ID] != nil || seen[model.ID] != nil) {
+			seenPixels[model.ID] = least
+		}
 		if account.AllowsModel(model.ID) && !restricted.Has(model.ID) && !restricted.Has(pool) {
 			models = append(models, model)
 		}
@@ -455,6 +463,11 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 
 	if len(seen) > 0 {
 		if err := db.SaveModelCapabilities(ctx, seen); err != nil {
+			return nil, err
+		}
+	}
+	if len(seenPixels) > 0 {
+		if err := db.SaveModelMinPixels(ctx, seenPixels); err != nil {
 			return nil, err
 		}
 	}

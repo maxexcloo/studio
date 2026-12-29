@@ -329,8 +329,8 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 	if err := q.begin(ctx, a.ID, &job, params); err != nil {
 		return job, err
 	}
+	_, sized := params["size"]
 	if q.prepareHook != nil {
-		_, sized := params["size"]
 		prompt, negative := words(params)
 		if err := q.prepareHook(forWork(ctx), a, &job, params); err != nil {
 			return job, err
@@ -351,6 +351,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		}
 		if err := q.validateMask(ctx, a.ID, job, params); err != nil {
 			return job, FieldError{"request.mask", err}
+		}
+		if err := q.liftSize(ctx, job, params, sized); err != nil {
+			return job, FieldError{"request.size", err}
 		}
 		if err := q.applyDraftSize(ctx, a, &job, params, batchImages); err != nil {
 			return job, err

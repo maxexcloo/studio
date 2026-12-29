@@ -195,16 +195,28 @@ export function sizeOn(p: MediaModel, size: string, drafting = false) {
   return own && d.w === own.w && d.h === own.h ? "" : `${d.w}x${d.h}`;
 }
 
-/** Snaps a typed size onto the model's multiple, scaled down to its maximum keeping the shape. */
+/** Snaps a typed size onto the model's multiple, scaled to within its minimum and maximum keeping the shape. */
 export function customSize(w: number, h: number, caps: QueueCapabilities) {
   const m = caps.sizeMultiple ?? 16,
     sw = Math.round(w / m) * m,
     sh = Math.round(h / m) * m;
   if (!sw || !sh) return null;
+  if (sw * sh < (caps.minPixels ?? 0)) {
+    const d = dimensions(`${sw}:${sh}`, caps.minPixels!, caps);
+    return `${d.w}x${d.h}`;
+  }
   if (!caps.maxPixels || sw * sh <= caps.maxPixels) return `${sw}x${sh}`;
   const scale = Math.sqrt(caps.maxPixels / (w * h)),
     side = (v: number) => Math.max(m, Math.floor((v * scale) / m) * m);
   return `${side(w)}x${side(h)}`;
+}
+
+/** A draft's size as its model runs it: one under the model's minimum, as an older run or a recipe may bring, is lifted to it. */
+export function leastSize(size: string, caps?: QueueCapabilities) {
+  const [w = 0, h = 0] = size.split("x").map(Number);
+  return caps?.minPixels && w && h && w * h < caps.minPixels
+    ? (customSize(w, h, caps) ?? size)
+    : size;
 }
 
 /** The longer lengths offered above the longest a model makes in one go, where Studio makes it in parts. */

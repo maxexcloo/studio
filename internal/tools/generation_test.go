@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -52,6 +53,50 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 	}
 	if _, err := sizeFor(generateArgs{Kind: "image", Resolution: "2K"}, queue.Capabilities{MaxPixels: 1536 * 1536}); err == nil || !strings.Contains(err.Error(), "choose 1K") {
 		t.Errorf("a tier the model doesn't make natively: %v", err)
+	}
+}
+
+// TestSizesKeepToTheModelsFewestPixels checks a model that makes only about four megapixels: every
+// shape takes them, and a resolution or size under them is refused with what to ask for instead.
+func TestSizesKeepToTheModelsFewestPixels(t *testing.T) {
+	card := queue.Capabilities{Kind: "image", Speed: store.SpeedFast, DefaultSize: "2048x2048", MinPixels: 2048 * 2048, MaxPixels: 2048 * 2048, SizeMultiple: 32}
+	for _, c := range []struct {
+		args generateArgs
+		want string
+	}{
+		{generateArgs{Aspect: "2:3"}, "1664x2496"},
+		{generateArgs{Aspect: "2:3", Resolution: "2K"}, "1664x2496"},
+		{generateArgs{Size: "1664x2496"}, "1664x2496"},
+		{generateArgs{Size: "2048x2048"}, "2048x2048"},
+		{generateArgs{}, "2048x2048"},
+	} {
+		c.args.Kind = "image"
+		settings, _, err := services{}.requestSettings(t.Context(), c.args, "floor", card)
+		if err != nil {
+			t.Errorf("%+v: %v", c.args, err)
+		} else if got := draftSize(c.args, settings, card); got != c.want {
+			t.Errorf("%+v is made at %s, want %s", c.args, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		args generateArgs
+		says string
+	}{
+		{generateArgs{Resolution: "1k"}, "choose 2K, or leave"},
+		{generateArgs{Resolution: "1K", Aspect: "2:3"}, "choose 2K, or leave"},
+		{generateArgs{Size: "832x1248"}, "at least 1664x2496"},
+	} {
+		c.args.Kind = "image"
+		if _, _, err := (services{}).requestSettings(t.Context(), c.args, "floor", card); !errors.Is(err, plugin.ErrToolArguments) || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%+v: %v", c.args, err)
+		}
+	}
+	// One whose card states a default under its fewest pixels, and one no tier fits between its limits.
+	if got, err := sizeFor(generateArgs{Kind: "image", Aspect: "2:3"}, queue.Capabilities{DefaultSize: "1024x1024", MinPixels: 1536 * 1536}); err != nil || got != "1264x1872" {
+		t.Errorf("a small default gave %s, %v", got, err)
+	}
+	if _, err := sizeFor(generateArgs{Kind: "image", Resolution: "2K"}, queue.Capabilities{MinPixels: 1_500_000, MaxPixels: 2_000_000}); err == nil || !strings.Contains(err.Error(), "natively; leave resolution out") {
+		t.Errorf("a model between tiers: %v", err)
 	}
 }
 

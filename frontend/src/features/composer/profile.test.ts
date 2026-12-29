@@ -4,9 +4,11 @@ import type { MediaModel } from "../../queries/models";
 import {
   ASPECTS,
   askedSize,
+  customSize,
   dimensions,
   draftSize,
   isDraftSize,
+  leastSize,
   sizeOn,
   tiers,
   TIERS,
@@ -62,4 +64,29 @@ test("a size follows the draft to another model, at 1K only where it drafts", ()
   expect(sizeOn(fast, "2720x1536")).toBe("1360x768");
   expect(sizeOn(quality, "1360x768")).toBe("2736x1536");
   expect(sizeOn(quality, "1024x1024")).toBe("");
+});
+
+test("a model that needs four megapixels offers and takes nothing smaller", () => {
+  const caps = {
+    kind: "image",
+    speed: "fast",
+    defaultSize: "2048x2048",
+    minPixels: 2048 * 2048,
+    maxPixels: 2048 * 2048,
+    sizeMultiple: 32,
+  };
+  expect(tiers("image", caps).map((t) => t.name)).toEqual(["2K"]);
+  expect(wh(draftSize(caps))).toBe("2048x2048");
+  expect(wh(dimensions("2:3", 1.05e6, caps))).toBe("1664x2496");
+  // Rounded down to the multiple, it is the most the model makes in that shape, so it stays.
+  expect(customSize(1664, 2496, caps)).toBe("1664x2496");
+  expect(customSize(832, 1248, caps)).toBe("1664x2496");
+  expect(leastSize("832x1248", caps)).toBe("1664x2496");
+  // Every shape offered keeps its size, so its row stays lit.
+  for (const aspect of ASPECTS.image) {
+    const size = wh(dimensions(aspect, 4.2e6, caps));
+    expect(leastSize(size, caps)).toBe(size);
+  }
+  expect(leastSize("", caps)).toBe("");
+  expect(leastSize("832x1248", { kind: "image" })).toBe("832x1248");
 });

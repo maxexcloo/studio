@@ -178,18 +178,80 @@ func (c Capabilities) Area() int {
 	return StandardPixels
 }
 
-// Fit is a width:height ratio at about area pixels, within the pixels the card allows, each side
-// a multiple of its size multiple, else 16.
+// Fit is a width:height ratio at about area pixels, within the pixels the card allows and no fewer
+// than it needs, each side a multiple of its size multiple, else 16.
 func (c Capabilities) Fit(ratio float64, area int) string {
+	area = max(area, c.floor())
 	if c.MaxPixels > 0 {
 		area = min(area, c.MaxPixels)
 	}
-	multiple := cmp.Or(c.SizeMultiple, 16)
+	multiple := c.multiple()
 	w, h := math.Sqrt(float64(area)*ratio), math.Sqrt(float64(area)/ratio)
 	side := func(v float64) int {
 		return max(multiple, int(math.Floor(v/float64(multiple)))*multiple)
 	}
-	return fmt.Sprintf("%dx%d", side(w), side(h))
+	return c.stepUp(side(w), side(h), ratio)
+}
+
+func (c Capabilities) multiple() int { return cmp.Or(c.SizeMultiple, 16) }
+
+// floor is the fewest pixels the model is run at: its MinPixels, held to its most.
+func (c Capabilities) floor() int {
+	if c.MaxPixels > 0 {
+		return min(c.MinPixels, c.MaxPixels)
+	}
+	return c.MinPixels
+}
+
+// stepUp is a size whose sides were rounded down, grown a step at a time, the side short of the ratio
+// first, until it has the model's fewest pixels. One that would pass its most stays as it is: where
+// the two are equal, only some shapes land on them exactly.
+func (c Capabilities) stepUp(width, height int, ratio float64) string {
+	w, h := width, height
+	for w*h < c.floor() {
+		if float64(w)/float64(h) > ratio {
+			h += c.multiple()
+		} else {
+			w += c.multiple()
+		}
+		if c.MaxPixels > 0 && w*h > c.MaxPixels {
+			return fmt.Sprintf("%dx%d", width, height)
+		}
+	}
+	return fmt.Sprintf("%dx%d", w, h)
+}
+
+// lift is a size with at least the model's fewest pixels, at the same shape, and whether the one
+// given was short of them by more than rounding its sides down to the model's multiple explains.
+func (c Capabilities) lift(width, height int) (size string, short bool) {
+	size = fmt.Sprintf("%dx%d", width, height)
+	m := c.multiple()
+	w, h := width/m*m, height/m*m
+	if width <= 0 || height <= 0 || w*h >= c.floor() {
+		return size, false
+	}
+	ratio := float64(width) / float64(height)
+	if (w+m)*(h+m) > c.floor() {
+		return c.stepUp(max(w, m), max(h, m), ratio), false
+	}
+	return c.Fit(ratio, c.floor()), true
+}
+
+// lifted is a "WxH" size with at least the model's fewest pixels; one that doesn't read stays.
+func (c Capabilities) lifted(size string) string {
+	if w, h := radiance.Size(size); w > 0 && h > 0 {
+		size, _ = c.lift(w, h)
+	}
+	return size
+}
+
+// CheckLeast refuses an image size under the fewest pixels the model draws well at, naming the
+// smallest it makes in that shape.
+func (c Capabilities) CheckLeast(width, height int) error {
+	if least, short := c.lift(width, height); short {
+		return fmt.Errorf("%w: %dx%d is smaller than this model makes (%d pixels); choose at least %s", ErrInvalidJob, width, height, c.floor(), least)
+	}
+	return nil
 }
 
 // Draft is the size a draft is made at in a width:height ratio, or for 0 in the shape of the card's
@@ -207,21 +269,7 @@ func (c Capabilities) Draft(ratio float64) string {
 			ratio = float64(width) / float64(height)
 		}
 	}
-	size := c.Fit(ratio, max(min(c.Area(), StandardPixels), c.MinPixels))
-	w, h := radiance.Size(size)
-	multiple := cmp.Or(c.SizeMultiple, 16)
-	// Fit rounds each side down, so the shorter side, then the longer, takes a step back up.
-	for w*h < c.MinPixels {
-		if w*h > 0 && float64(w)/float64(h) > ratio {
-			h += multiple
-		} else {
-			w += multiple
-		}
-		if c.MaxPixels > 0 && w*h > c.MaxPixels {
-			return size
-		}
-	}
-	return fmt.Sprintf("%dx%d", w, h)
+	return c.Fit(ratio, min(c.Area(), StandardPixels))
 }
 
 // Ratio reads a width:height aspect such as 16:9, refusing one past 4:1 either way.
@@ -264,6 +312,7 @@ func cardCapabilities(m radiance.Model) Capabilities {
 			out.Guidance = *c.ImageGuidance
 		}
 		out.Negative = c.ImageNegative != nil && *c.ImageNegative
+		out.DefaultSize = out.lifted(out.DefaultSize)
 		if c.ImageEdit {
 			out.References = cmp.Or(int(c.ImageMaxRefs), MaxReferences)
 		}
@@ -431,7 +480,7 @@ func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int,
 		}
 	}
 	if c.Generates() && size != "" {
-		c.DefaultSize = size
+		c.DefaultSize = c.lifted(size)
 	}
 	return c.classed(cmp.Or(speed, m.Metadata.Speed))
 }
