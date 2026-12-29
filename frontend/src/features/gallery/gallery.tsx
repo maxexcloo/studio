@@ -1,6 +1,20 @@
 import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js";
 
-import { keys } from "../../data/core";
+import { awayNotice } from "../../app/away-notice";
+import { hasView, VIEWS } from "../../app/gallery-link";
+import {
+  byDay,
+  choices,
+  choose,
+  columnsOf,
+  narrowedWithEntry,
+  transient,
+  unfilteredReview,
+  galleryPage,
+  type Kind,
+} from "../../app/gallery-state";
+import { page, scrollers } from "../../app/pages";
+import { clearSelection, selecting, setSelecting } from "../../app/selected";
 import { useDismiss } from "../../lib/back";
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
@@ -14,33 +28,23 @@ import { Guard } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
-import { awayNotice } from "../shell/away";
-import { page, scrollers } from "../shell/pages";
 import { FilterChips } from "./filter-chips";
 import { filterOf } from "./filters";
 import { droppedFiles, useImport } from "./import";
 import { GalleryKeys } from "./keys";
-import { hasView, VIEWS } from "./link";
 import { useNarrowHistory, useScrollMemory } from "./memory";
+import { refreshGallery } from "./refresh";
 import { Results } from "./results";
-import { clearSelection, selecting, setSelecting } from "./selection-state";
 import { Skeleton } from "./skeleton";
-import {
-  byDay,
-  choices,
-  choose,
-  columnsOf,
-  narrowedWithEntry,
-  transient,
-  unfilteredReview,
-  galleryPage,
-  type Kind,
-} from "./state";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 
 /** Images or Videos: toolbar, active filters, and the grid or Review's deck the view asks for. */
-export function Gallery(props: { kind: Kind }) {
+export function Gallery(props: {
+  kind: Kind;
+  /** Its first thumbnail has loaded, or it has none; returns what takes back the work that starts. */
+  onShown: () => () => void;
+}) {
   const pageName = () => galleryPage(props.kind);
   let openSearch = () => {};
   // A signal, so what reads the scroller follows it from the start, before the pane mounts.
@@ -150,13 +154,7 @@ export function Gallery(props: { kind: Kind }) {
   );
   const pull = usePullToRefresh(
     view,
-    () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: keys.mediaLists }),
-        queryClient.invalidateQueries({ queryKey: ["gallery-timeline"] }),
-        queryClient.invalidateQueries({ queryKey: ["gallery-counts"] }),
-        queryClient.invalidateQueries({ queryKey: ["gallery-facets"] }),
-      ]),
+    () => refreshGallery(queryClient, props.kind),
     () => c().view === "review",
   );
   const onDrop = async (e: DragEvent) => {
@@ -225,7 +223,13 @@ export function Gallery(props: { kind: Kind }) {
             >
               <Show when={pane()}>
                 {(el) => (
-                  <Results kind={props.kind} scroller={() => view()!} pane={el()} days={days()} />
+                  <Results
+                    kind={props.kind}
+                    scroller={() => view()!}
+                    pane={el()}
+                    days={days()}
+                    onShown={props.onShown}
+                  />
                 )}
               </Show>
             </Loading>

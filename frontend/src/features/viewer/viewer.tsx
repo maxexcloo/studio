@@ -3,6 +3,20 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, flush, onCleanup, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { choices, type Kind, kindAt } from "../../app/gallery-state";
+import { useItemChoices } from "../../app/item-choices";
+import { useOpenComposer } from "../../app/over";
+import { openShortcuts } from "../../app/sheets";
+import {
+  acceptable,
+  closeViewer,
+  keeping,
+  listing,
+  opening,
+  setAcceptable,
+  viewerPath,
+  viewerScope,
+} from "../../app/viewer-link";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
@@ -20,27 +34,14 @@ import {
 import { useModels } from "../../queries/models";
 import { SKIP, skip } from "../../ui/video-controls";
 import { recreate } from "../composer/draft";
-import { useOpenComposer } from "../composer/over";
 import { useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
-import { useItemChoices } from "../gallery/item-jobs";
 import { keptSeed } from "../gallery/recreate-menu";
 import { followNow, followTile, revealTile } from "../gallery/reveal";
-import { choices, type Kind, kindAt } from "../gallery/state";
-import { openShortcuts } from "../shell/sheets";
+import { useUpscaleVersions } from "../gallery/upscales";
 import { ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
-import {
-  acceptable,
-  closeViewer,
-  keeping,
-  listing,
-  opening,
-  setAcceptable,
-  viewerPath,
-  viewerScope,
-} from "./link";
 import { useListed } from "./listed";
 import { useLiveItem } from "./live-item";
 import { drop, earlier, extend, later, loaded, loadNear, prepend, type Source } from "./paging";
@@ -56,7 +57,6 @@ import {
   zoomShortcuts,
 } from "./slides";
 import { useCompared, useComparing } from "./strip";
-import { useUpscaleVersions } from "./upscales";
 import { onShown, swipeToPage, zoomAtOnce } from "./zoom";
 
 /** Moves off a deleted item: to the next, else the previous, else closes. */

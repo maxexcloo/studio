@@ -4,6 +4,12 @@ import { flush } from "solid-js";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
+import { setBrowsing } from "../../app/browsing";
+import { openReview, type Kind } from "../../app/gallery-state";
+import { useItemChoices, type Menu } from "../../app/item-choices";
+import { setMasking, useOpenComposer, useOverViewer } from "../../app/over";
+import { useReviewFirst } from "../../app/review-first";
+import { newTrailPath } from "../../app/trails";
 import { firstReady } from "../../data/models";
 import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
@@ -18,7 +24,6 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { choice, shared } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
-import { setBrowsing } from "../browse/open";
 import {
   addItemReference,
   animate,
@@ -35,32 +40,18 @@ import {
 } from "../composer/draft";
 import { GUIDES, OFF, useEnhance } from "../composer/enhance";
 import { askMask } from "../composer/mask-ask";
-import { setMasking, useOpenComposer, useOverViewer } from "../composer/over";
 import { useSaveAsRecipe } from "../composer/recipes";
-import { newTrailPath } from "../iterate/shown";
-import {
-  asked,
-  proposeChange,
-  queueChange,
-  useReviewFirst,
-  type ChangeAsk,
-} from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
+import { asked, proposeChange, queueChange, type ChangeAsk } from "./change";
 import { useEditMenu, useEditSettings } from "./edit-menu";
 import { useFix } from "./fix-job";
-import {
-  useItemChoices,
-  whileWriting,
-  type Menu,
-  type Options,
-  type useItemJobs,
-} from "./item-jobs";
+import { whileWriting, type Options, type useItemJobs } from "./item-jobs";
 import { useLoraRows, useLoraSetting } from "./lora-rows";
 import { runMenu, useRecreateMenu, useRecreateSettings } from "./recreate-menu";
 import { type Checked, reviewPrompt } from "./review-prompt";
 import { useFindSimilar } from "./show-results";
-import { chatOf, ofChats, stacked } from "./stack";
-import { openReview, type Kind } from "./state";
+import { stacked } from "./stack";
+import { chatOf, ofChats } from "./stands-for";
 import { itemContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 

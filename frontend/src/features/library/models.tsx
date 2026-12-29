@@ -1,4 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
 import {
   BookOpen,
   Copy,
@@ -22,6 +23,10 @@ import {
 } from "lucide";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
+import { useBrowseItems, usePageHere } from "../../app/browse-entries";
+import { showFacet } from "../../app/gallery-state";
+import { savedFacts } from "../../app/library-data";
+import { editing, openEditor } from "../../app/record-editor";
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -43,15 +48,12 @@ import { SortMenu } from "../../ui/sort-menu";
 import { type Stat, Stats } from "../../ui/stat-table";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
 import { fileTitle } from "../activity/transfers";
-import { useBrowseItems, usePageHere } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
+import { useModelInComposer } from "../composer/library-record";
 import { ABOUT } from "../gallery/about";
-import { showFacet } from "../gallery/state";
-import { Roles } from "../settings/sections/models";
 import { CloudModels, cloudModelRows } from "./cloud-models";
-import { useModelInComposer } from "./compose";
 import { AddFile } from "./downloads";
-import { editing, openEditor, openGuide } from "./editor";
+import { openGuide } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { browseRow, useImportRecord, useRecordMenu } from "./menu";
 import { ModelBulk } from "./model-bulk";
@@ -70,7 +72,6 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { savedFacts } from "./parts";
 import { reviewMark, useReviewedLink } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
 import { TypeGroups, typeTitle } from "./type-groups";
@@ -80,8 +81,8 @@ const [sorting, setSorting] = persisted("library-models-sort", {
   descending: false,
 });
 
-/** Models: Studio's model for each role, then Radiance's models with their state, to load, park and pin. */
-export function Models() {
+/** Models: Studio's model for each role (`roles`), then Radiance's models with their state, to load, park and pin. */
+export function Models(props: { roles: JSX.Element }) {
   const navigate = useNavigate();
   const [q, setQ] = kept("models:q", "");
   const [card, setCard] = createSignal<Card>();
@@ -416,9 +417,7 @@ export function Models() {
         select={<SelectButton selection={selection} disabled={!cards().length} />}
       />
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
-      <Show when={!q().trim() && !type() && !FACETS.some((f) => filters()[f])}>
-        <Roles />
-      </Show>
+      <Show when={!q().trim() && !type() && !FACETS.some((f) => filters()[f])}>{props.roles}</Show>
       <Show when={ready()} fallback={<LoadingState label="Loading Models" />}>
         <Show
           when={

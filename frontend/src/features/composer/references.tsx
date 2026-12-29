@@ -12,6 +12,7 @@ import {
 
 import { thumbUrl } from "../../api/media";
 import type { HttpapiUploadResult, StoreMedia } from "../../api/types.gen";
+import { ReferencePreview } from "../../app/slots";
 import { createSearch } from "../../lib/search";
 import { useUploadReferences } from "../../queries/composer";
 import { LoadingState } from "../../ui/empty";
@@ -41,7 +42,6 @@ import {
   typeOf,
 } from "./reference-filters";
 import { Grid } from "./reference-grid";
-import { ReferencePreview } from "./reference-preview";
 import { forgetReference, placed, Slots, withoutAt } from "./reference-slots";
 import { useCurrent, useTakesReferences } from "./submit";
 

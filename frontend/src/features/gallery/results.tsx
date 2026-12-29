@@ -12,6 +12,22 @@ import {
 
 import { warmPlaceholders } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import {
+  byDay,
+  choices,
+  GALLERIES,
+  columnsOf,
+  pile,
+  setPile,
+  setTransient,
+  transient,
+  type Kind,
+  type Transient,
+  galleryPage,
+} from "../../app/gallery-state";
+import { page, TABS } from "../../app/pages";
+import { selecting } from "../../app/selected";
+import { Review } from "../../app/slots";
 import { queries } from "../../data/core";
 import { useBack } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
@@ -26,30 +42,13 @@ import { useMe, usePreferences } from "../../queries/settings";
 import { useCollections } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { page, TABS } from "../shell/pages";
-import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
 import { filterOf, narrowed, pileFilter } from "./filters";
 import { Grid, type GridApi } from "./grid";
 import type { Place } from "./hold-place";
 import { CLOSE, type Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
-import { Review } from "./review-preload";
-import { selecting } from "./selection-state";
 import { Skeleton } from "./skeleton";
-import {
-  byDay,
-  choices,
-  GALLERIES,
-  columnsOf,
-  pile,
-  setPile,
-  setTransient,
-  transient,
-  type Kind,
-  type Transient,
-  galleryPage,
-} from "./state";
 import { galleryShow } from "./view-menu";
 
 // The scrubber shows only on long lists by date, so its code waits for one.
@@ -91,6 +90,7 @@ export function Results(props: {
   pane: HTMLElement;
   /** Undefined until the timeline first arrives. */
   days: { period: string; items: number }[] | undefined;
+  onShown: () => () => void;
 }) {
   const c = () => choices(props.kind);
   // Once, for the list the page was left on.
@@ -238,7 +238,7 @@ export function Results(props: {
   const [thumbs, setThumbs] = createSignal(false);
   createEffect(
     () => list.isSuccess && me.isSuccess && (thumbs() || !cells().length),
-    (ready) => (ready ? warmPages() : undefined),
+    (ready) => (ready ? props.onShown() : undefined),
   );
   // Items are read untracked: their settings never change, and subscribing to every one would
   // make each page's arrival settle them all.

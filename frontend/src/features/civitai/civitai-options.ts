@@ -2,11 +2,11 @@ import { Box, Film, Image } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { CivitaiMediaStats } from "../../api/types.gen";
+import { places } from "../../app/browsing";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
-import { places } from "../browse/open";
 import { MEDIA_ORDER, MODEL_ORDER } from "./following";
 
 export const NEWEST = "Newest";

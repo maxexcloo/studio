@@ -11,6 +11,7 @@ import {
 } from "lucide";
 import { Loading } from "solid-js";
 
+import { openInstall } from "../../app/sheets";
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
 import { hasPlugin, isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
 import { useSaveTheme } from "../../theme/account";
@@ -20,7 +21,6 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
 import { preloadSettings } from "./preload";
-import { openInstall } from "./sheets";
 
 /** The avatar's menu: colour scheme and theme, then Dream and Settings, install where it helps, an administrator's Administration alone, then Sign Out alone; each group A–Z. */
 export function AccountMenu(props: { class: string }) {

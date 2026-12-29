@@ -18,6 +18,53 @@ const pluginOf = (path) => {
   return id && plugins.has(id) ? id : undefined;
 };
 
+/**
+ * The features from lowest to highest: each imports only from those before it, so no two ever import
+ * each other. What two share goes in `src/app/`, or in the lower one; a screen a lower one shows but
+ * a higher one owns goes through `src/app/slots.ts`.
+ */
+export const LAYERS = [
+  "composer",
+  "gallery",
+  "viewer",
+  "characters",
+  "iterate",
+  "activity",
+  "taste",
+  "compare",
+  "storyboard",
+  "chat",
+  "browse",
+  "civitai",
+  "reddit",
+  "library",
+  "dream",
+  "shares",
+  "settings",
+  "setup",
+  "auth",
+  "shell",
+];
+/** What is wrong with a file importing another, by the folders under `src/` they sit in; undefined when nothing is. */
+export const upward = (from, to) => {
+  const of = (path) =>
+    /\/src\/(?:features\/([^/]+)|(?:app|api|data|lib|queries|theme|ui))\//.exec(path);
+  const [source, target] = [of(from), of(to)];
+  if (!source || !target) return undefined;
+  const feature = target[1];
+  if (!source[1])
+    return feature || (to.includes("/src/app/") && !from.includes("/src/app/"))
+      ? "What sits beneath the features never imports them, nor `src/app/`, which sits between."
+      : undefined;
+  if (!feature || feature === source[1]) return undefined;
+  for (const name of [source[1], feature])
+    if (!LAYERS.includes(name))
+      return `Give the ${name} feature its place in LAYERS (scripts/lint.js).`;
+  return LAYERS.indexOf(feature) > LAYERS.indexOf(source[1])
+    ? `The ${source[1]} feature sits below ${feature}, so it can't import it: share through src/app/.`
+    : undefined;
+};
+
 export default {
   meta: { name: "studio" },
   rules: {
@@ -91,6 +138,23 @@ export default {
                   : "An icon-only button needs `aria-label` and `title`.",
             });
           },
+        };
+      },
+    },
+    // Imports point down: features in the order of LAYERS, over `src/app/`, over everything else.
+    "feature-layers": {
+      create(context) {
+        const check = (node) => {
+          const spec = node.source?.value;
+          if (typeof spec !== "string" || !spec.startsWith(".")) return;
+          const message = upward(context.filename, resolve(dirname(context.filename), spec));
+          if (message) context.report({ node, message });
+        };
+        return {
+          ExportAllDeclaration: check,
+          ExportNamedDeclaration: check,
+          ImportDeclaration: check,
+          ImportExpression: check,
         };
       },
     },

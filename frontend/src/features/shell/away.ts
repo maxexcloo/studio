@@ -4,15 +4,16 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { setAwayNotice } from "../../app/away-notice";
+import { browsing, SOURCES } from "../../app/browsing";
+import { choices, GALLERIES, kindAt, transient, type Kind } from "../../app/gallery-state";
+import { layerTitle, page, TABS } from "../../app/pages";
 import type { Away } from "../../data/core";
 import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { away } from "../../queries/events";
-import { browsing, SOURCES } from "../browse/open";
 import { activeCount } from "../gallery/filters";
 import { highlight, revealTile } from "../gallery/reveal";
-import { choices, GALLERIES, kindAt, transient, type Kind } from "../gallery/state";
-import { layerTitle, page, TABS } from "./pages";
 
 const NOUNS: Record<Kind, string> = {
   image: "New Image",
@@ -20,10 +21,6 @@ const NOUNS: Record<Kind, string> = {
   audio: "New Audio Clip",
 };
 let skipUntil = 0;
-
-/** What finished while away, for the shell's pill, until shown, left behind or ten seconds on. */
-const [news, setNews] = createSignal<{ message: string; show: () => void }>();
-export { news as awayNotice };
 
 /** A push tap that brings the app back has already said what finished, so that return tells nothing. */
 export const skipAway = () => {
@@ -72,13 +69,13 @@ function useNews() {
   // Going elsewhere puts it away.
   createEffect(
     () => location.pathname,
-    () => void setNews(undefined),
+    () => void setAwayNotice(undefined),
   );
   return (message: string, media: (StoreMedia & { kind: Kind })[], chat?: string) => {
-    setNews({
+    setAwayNotice({
       message,
       show: () => {
-        setNews(undefined);
+        setAwayNotice(undefined);
         const newest = media[0];
         if (!newest) return navigate(`/chat/${chat}`);
         navigate(GALLERIES[newest.kind], { scroll: false });
@@ -87,7 +84,7 @@ function useNews() {
       },
     });
     clearTimeout(timer);
-    timer = window.setTimeout(() => setNews(undefined), 10_000);
+    timer = window.setTimeout(() => setAwayNotice(undefined), 10_000);
   };
 }
 

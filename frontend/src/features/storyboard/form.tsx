@@ -11,9 +11,9 @@ import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TextArea, TextField } from "../../ui/text-field";
-import { CharactersChip } from "../characters/chip";
+import { CharactersChip } from "../composer/character-chip";
+import { ModelSelect } from "../composer/model-select";
 import { ASPECTS } from "../composer/profile";
-import { ModelSelect } from "../settings/model-select";
 import { useSaveStoryboard } from "./queries";
 
 /** What the form starts from: a storyboard to edit, or what a new one begins with. */

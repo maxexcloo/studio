@@ -1,7 +1,35 @@
 import { useBeforeLeave, useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Errored,
+  lazy,
+  Loading,
+  onCleanup,
+  onSettled,
+  Show,
+} from "solid-js";
 
+import { awayNotice } from "../../app/away-notice";
+import { browsing, openLink, setBrowsing } from "../../app/browsing";
+import { choices, kindAt, narrowFromLink } from "../../app/gallery-state";
+import {
+  barPage,
+  isPage,
+  layerTitle,
+  page,
+  setPage,
+  setPagePlace,
+  TABS,
+  usePages,
+} from "../../app/pages";
+import { pluginList } from "../../app/plugins";
+import { openShortcuts } from "../../app/sheets";
+import { showIterate } from "../../app/trails";
+import { pagePath } from "../../app/viewer-link";
+import { whenIdle } from "../../app/warm";
 import { departs, returnsWith } from "../../lib/back";
 import { STUDIO_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { desktop, inApp } from "../../lib/viewport";
@@ -16,31 +44,23 @@ import { Toaster } from "../../ui/notice-slot";
 import { closeDialogs } from "../../ui/overlay";
 import { openActivity } from "../activity/activity";
 import { AccountGate } from "../auth/gate";
-import { openLink, setBrowsing } from "../browse/open";
 import { highlightOnReveal } from "../gallery/reveal";
-import { choices, kindAt, narrowFromLink } from "../gallery/state";
-import { showIterate } from "../iterate/shown";
-import { pagePath } from "../viewer/link";
-import { awayNotice, skipAway, useAwayNotice, useTitle } from "./away";
+import "./slots";
+import { skipAway, useAwayNotice, useTitle } from "./away";
 import { PageStack } from "./page-stack";
-import { barPage, isPage, layerTitle, page, setPage, setPagePlace, TABS, usePages } from "./pages";
-import { pluginList } from "./plugins";
-import { openShortcuts } from "./sheets";
+import { docks, screens } from "./preload";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
 
 // Overlays that start closed load after the shell paints.
-const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m.Browser })));
+const Browser = lazy(() => import("./browser").then((m) => ({ default: m.Browser })));
 const CharacterWizard = lazy(() =>
   import("../characters/open").then((m) => ({ default: m.CharacterWizard })),
 );
 const Dialogs = lazy(() => import("../../ui/dialogs-view").then((m) => ({ default: m.Dialogs })));
-// The composer's dock shows at once, so its code starts loading with the shell's, in its own chunk.
-const dock = import("../composer/dock");
-const Dock = lazy(() => dock.then((m) => ({ default: m.Dock })));
 const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.InstallSheet })));
 const NewProjectForm = lazy(() =>
-  import("../browse/new-project").then((m) => ({ default: m.NewProjectForm })),
+  import("../dream/new-project").then((m) => ({ default: m.NewProjectForm })),
 );
 const ReportDialog = lazy(() =>
   import("../viewer/report").then((m) => ({ default: m.ReportDialog })),
@@ -132,6 +152,13 @@ function Shell(props: { children: JSX.Element }) {
   );
   const pages = usePages();
   const me = useMe();
+  // The composer's dock loads with the first address that shows it, else once this screen has
+  // loaded, and stays. Browse's items go to it too.
+  const [settled, setSettled] = createSignal(false);
+  onSettled(() => whenIdle(() => setSettled(true)));
+  const docked = createMemo<boolean>(
+    (was) => !!was || settled() || !!browsing() || docks(location.pathname),
+  );
   // A new Studio opens its first administrator's setup steps, once a load, so links in them lead out.
   let greeted = false;
   createEffect(
@@ -250,7 +277,9 @@ function Shell(props: { children: JSX.Element }) {
           </Show>
           <Show when={!inApp}>
             <Loading fallback={null}>
-              <Dock />
+              <Show when={docked()}>
+                <screens.dock />
+              </Show>
             </Loading>
           </Show>
         </div>

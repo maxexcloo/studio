@@ -1,11 +1,11 @@
 import { createSignal, lazy, Loading, Show } from "solid-js";
 
+import { UpdateNotice } from "../../app/update-notice";
 import { onUpdateReady, update } from "../../pwa/register";
 import { isAdmin, useMe } from "../../queries/settings";
-import { UpdateNotice } from "./update-notice";
 
 const BinaryUpdateBanner = lazy(() => import("./binary-update-banner"));
-const RestartBanner = lazy(() => import("./restart-banner"));
+const RestartBanner = lazy(() => import("../settings/restart-banner"));
 
 const [updateReady, setUpdateReady] = createSignal(
   new URLSearchParams(location.search).has("update"),

@@ -1,10 +1,10 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 
+import { choices, galleryPage, transient, type Kind } from "../../app/gallery-state";
+import { page } from "../../app/pages";
 import { useMediaList } from "../../queries/media";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
-import { page } from "../shell/pages";
 import { activeCount } from "./filters";
-import { choices, galleryPage, transient, type Kind } from "./state";
 
 const SEEN = { audio: "seenAudio", image: "seenImages", video: "seenVideos" } as const;
 

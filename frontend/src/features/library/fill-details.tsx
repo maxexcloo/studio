@@ -1,6 +1,8 @@
 import { createSignal, createStore, For, Show } from "solid-js";
 
 import type { LibraryEntry, LibraryFilled } from "../../api/types.gen";
+import { ROLES } from "../../app/library-data";
+import { dataOf, FIELDS, type RecordData } from "../../app/library-data";
 import { count } from "../../lib/format";
 import { fillLora, useSaveItem } from "../../queries/library";
 import { useFamilyName } from "../../queries/models";
@@ -10,8 +12,6 @@ import { ErrorMessage } from "../../ui/error-message";
 import { Group } from "../../ui/group";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Progress } from "../../ui/progress";
-import { ROLES } from "./fields";
-import { dataOf, FIELDS, type RecordData } from "./parts";
 
 type Row = {
   id: string;

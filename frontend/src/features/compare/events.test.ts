@@ -2,8 +2,8 @@ import { QueryClient } from "@tanstack/query-core";
 import { expect, test } from "vitest";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen.ts";
+import { type Comparison, compareKeys } from "../../queries/compare.ts";
 import compare from "./events.ts";
-import { type Comparison, compareKeys } from "./queries.ts";
 
 const comparison = (id: number, jobId: number) =>
   ({ id, variants: [{ jobId }] }) as unknown as Comparison;

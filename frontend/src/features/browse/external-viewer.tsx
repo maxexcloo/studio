@@ -3,6 +3,8 @@ import type { IconNode } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
+import { setPlaying, setViewing, viewing } from "../../app/browsing";
+import { StripRow, StripThumb } from "../../app/strip-row";
 import { play, releaseVideo } from "../../lib/play";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { useShortcuts } from "../../lib/shortcuts";
@@ -22,13 +24,11 @@ import {
   viewerOptions,
   zoomShortcuts,
 } from "../viewer/slides";
-import { StripRow, StripThumb } from "../viewer/strip-row";
 import { swipeToPage } from "../viewer/zoom";
 import { BarAction } from "./bar-action";
 import { noteLength } from "./inline-video";
 import { hideItem, type Offer } from "./offer";
 import { OfferBar } from "./offer-bar";
-import { setPlaying, setViewing, viewing } from "./open";
 
 /** One image, video or sound shown in the viewer without its Library item's actions, such as an outside source's. */
 export type ExternalItem = {

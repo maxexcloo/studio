@@ -10,6 +10,7 @@ import {
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import type { AgentDisk, AgentFile, LibraryListedFile } from "../../api/types.gen";
+import { openEditor } from "../../app/record-editor";
 import { kept } from "../../lib/entry";
 import { count, bytes, dayLabel } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -40,7 +41,7 @@ import { ShowMenu, Toolbar } from "../../ui/toolbar";
 import { FOLDERS } from "../activity/transfers";
 import { ABOUT } from "../gallery/about";
 import { AddFile } from "./downloads";
-import { blank, openEditor } from "./editor";
+import { blank } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
 import { diskOf } from "./source-search";

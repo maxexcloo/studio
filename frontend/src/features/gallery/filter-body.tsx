@@ -1,6 +1,8 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
+import { isImportedView } from "../../app/gallery-link";
+import { choices, choose, viewIsRating, type Choices, type Scope } from "../../app/gallery-state";
 import { sortedBy } from "../../lib/sort";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -11,8 +13,6 @@ import { Guard } from "../../ui/guard";
 import { FacetValues } from "./facet-values";
 import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
-import { isImportedView } from "./link";
-import { choices, choose, viewIsRating, type Choices, type Scope } from "./state";
 
 const options = (o: Record<string, string>) =>
   Object.entries(o).map(([value, label]) => ({ value, label }));

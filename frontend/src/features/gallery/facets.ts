@@ -1,11 +1,11 @@
 import type { StoreFacetValue } from "../../api/types.gen";
+import { choices, viewIsOrigin, type Facet, type Scope } from "../../app/gallery-state";
+import { originName } from "../../app/origins";
 import { useCharacters } from "../../queries/characters";
 import { ready } from "../../queries/client";
 import { useFacets } from "../../queries/media";
 import { useFamilyName, useModelNameOrId } from "../../queries/models";
 import { listFilter, STORED } from "./filters";
-import { originName } from "./origins";
-import { choices, viewIsOrigin, type Facet, type Scope } from "./state";
 
 /** The facets' titles, in the filters' A–Z order. */
 export const TITLES: Record<Facet, string> = {

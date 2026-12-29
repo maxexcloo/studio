@@ -1,6 +1,7 @@
 import { Upload } from "lucide";
 import { Show } from "solid-js";
 
+import { SORTS, type Sort } from "../../app/gallery-state";
 import { useFacets } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { type FilterFacet, FilterFacets } from "../../ui/filter-facets";
@@ -9,7 +10,6 @@ import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { Controls } from "../../ui/toolbar";
-import { SORTS, type Sort } from "../gallery/state";
 
 export type PickerFilter = {
   source: "gallery" | "uploads";

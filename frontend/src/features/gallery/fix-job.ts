@@ -1,10 +1,11 @@
 import type { StoreMedia } from "../../api/types.gen";
+import { useItemChoices } from "../../app/item-choices";
 import { useSubmit } from "../../queries/jobs";
 import { useCloudModels, useModels } from "../../queries/models";
 import { OFF } from "../composer/enhance";
 import { askedFor, shortened, stepped } from "../composer/prompt-steps";
 import type { Fix } from "./dialogs";
-import { type Options, useItemChoices } from "./item-jobs";
+import { type Options } from "./item-jobs";
 import { plain } from "./rerun";
 import { softness } from "./softness";
 

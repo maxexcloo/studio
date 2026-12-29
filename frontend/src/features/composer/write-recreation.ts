@@ -6,6 +6,7 @@ import { QueryObserver } from "@tanstack/solid-query";
 import { createEffect, createRoot, untrack } from "solid-js";
 
 import type { AssistantRecreation, StoreMedia } from "../../api/types.gen";
+import { useOpenComposer } from "../../app/over";
 import { assistantQueries, type Recreation } from "../../data/core";
 import { modelWait } from "../../data/model-wait";
 import { firstReady } from "../../data/models";
@@ -15,7 +16,6 @@ import { useMe } from "../../queries/settings";
 import { useModelClasses, useWorkDefaults } from "../../queries/work";
 import { notice, toast } from "../../ui/toast";
 import { composer, referenceOf, stageRecreation } from "./draft";
-import { useOpenComposer } from "./over";
 
 const done = (data?: Recreation): data is AssistantRecreation => !!data && !("status" in data);
 

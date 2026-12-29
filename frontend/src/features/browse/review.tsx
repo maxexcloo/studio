@@ -10,6 +10,7 @@ import {
   Switch,
 } from "solid-js";
 
+import { warmImages } from "../../app/warm-images";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { DeckActions } from "../../ui/deck-actions";
@@ -22,7 +23,6 @@ import { BarAction } from "./bar-action";
 import { dislikeRows, firstPart, moreRows, type Offer } from "./offer";
 import { MoreMenu } from "./offer-bar";
 import { reviewEnd, type ReviewPages, useReviewPages } from "./review-pages";
-import { warmImages } from "./warm";
 
 type Action = "like" | "dislike" | "skip";
 const VERDICTS: Record<Fling, Action> = { right: "skip", left: "dislike", down: "like" };

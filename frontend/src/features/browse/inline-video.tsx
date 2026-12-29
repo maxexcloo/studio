@@ -1,11 +1,11 @@
 import { Maximize2, Play } from "lucide";
 import { createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 
+import { viewing } from "../../app/browsing";
 import { saveSound, sound } from "../../lib/sound";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { VideoControls } from "../../ui/video-controls";
-import { viewing } from "./open";
 
 /** How long each video ran once it loaded, in seconds by its key, for those whose source gives none. */
 const [lengths, setLengths] = createSignal<Record<string, number>>({});

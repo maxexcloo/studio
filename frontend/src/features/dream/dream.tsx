@@ -2,10 +2,12 @@ import { useNavigate } from "@solidjs/router";
 import { Ellipsis, Lightbulb, Settings, Sunrise } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
+import { page, resets, scrollers } from "../../app/pages";
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { queryClient, ready } from "../../queries/client";
+import { recordVisit, useMorning } from "../../queries/dream";
 import { useSuggestionCounts } from "../../queries/suggestions";
 import { Button, CountBadge } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
@@ -15,13 +17,11 @@ import { Page } from "../../ui/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
 import { Toolbar } from "../../ui/toolbar";
 import { DeckUndo } from "../gallery/deck-undo";
-import { page, resets, scrollers } from "../shell/pages";
 import { DreamStatus, useStatusActions } from "./allocation";
 import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
 import { prefs, randomSeed, savePrefs } from "./deck-prefs";
 import { DreamDeck } from "./dream-deck";
 import { morningCards, MorningPicks, openMorning } from "./morning-picks";
-import { recordVisit, useMorning } from "./queries";
 import { activeFilters, lastJudged, NO_FILTERS } from "./state";
 
 function DreamMenu() {

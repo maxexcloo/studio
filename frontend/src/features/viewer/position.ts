@@ -1,9 +1,9 @@
 import type { StoreMedia } from "../../api/types.gen";
+import { choices, pile, transient, type Kind } from "../../app/gallery-state";
 import type { MediaFilter } from "../../data/core";
 import { cachedMedia, useTimeline } from "../../queries/media";
 import { filterOf, pileFilter } from "../gallery/filters";
-import { comparisonOf, ofChats } from "../gallery/stack";
-import { choices, pile, transient, type Kind } from "../gallery/state";
+import { comparisonOf, ofChats } from "../gallery/stands-for";
 
 /**
  * What a viewer over the gallery pages through when it shows one of an open pile's items or a

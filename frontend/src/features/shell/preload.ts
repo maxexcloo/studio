@@ -1,12 +1,12 @@
 import { lazy } from "solid-js";
 
+import { choices, transient, unfilteredReview, type Kind } from "../../app/gallery-state";
+import type { Page } from "../../app/pages";
+import { trail, trails, trailSteps } from "../../app/trails";
 import { queries } from "../../data/core";
 import { queryClient } from "../../queries/client";
 import { timelineQuery } from "../../queries/media";
 import { filterOf } from "../gallery/filters";
-import { choices, transient, unfilteredReview, type Kind } from "../gallery/state";
-import { trails } from "../iterate/shown";
-import type { Page } from "./pages";
 import { PLUGINS } from "./plugins";
 
 /**
@@ -16,7 +16,9 @@ import { PLUGINS } from "./plugins";
 export const screens = {
   chat: PLUGINS.chat.screen,
   dream: PLUGINS.dream.screen,
+  gallery: lazy(() => import("../gallery/gallery").then((m) => ({ default: m.Gallery }))),
   iterate: lazy(() => import("../iterate/iterate")),
+  dock: lazy(() => import("../composer/dock").then((m) => ({ default: m.Dock }))),
   administration: lazy(() => import("../settings/administration")),
   dreamScreen: lazy(() => import("../settings/dream-screen")),
   settings: lazy(() => import("../settings/settings")),
@@ -34,18 +36,32 @@ export function preloadGallery(kind: Kind) {
 }
 
 /** Each page's first data, as the page reads it. */
-const data: Record<Page, () => void> = {
+export const data: Record<Page, (path?: string) => void> = {
   chat: PLUGINS.chat.preload,
   dream: PLUGINS.dream.preload,
-  iterate: () => void queryClient.prefetchQuery(queries.allSets(trails)),
+  iterate: () => {
+    void queryClient.prefetchQuery(queries.allSets(trails));
+    void queryClient.prefetchInfiniteQuery(queries.media(trailSteps(trail())));
+  },
   images: () => preloadGallery("image"),
   videos: () => preloadGallery("video"),
   audio: () => preloadGallery("audio"),
 };
 
+/** The screen a page shows; the galleries share one. */
+export const pageScreen = (p: Page) =>
+  p === "chat" || p === "dream" || p === "iterate" ? p : "gallery";
+
+/**
+ * Whether the composer's dock shows at an address: under the galleries and Iterate, and over a
+ * viewer or a comparison. Elsewhere its code waits until the first screen has loaded.
+ */
+export const docks = (path: string) =>
+  /^\/(images|videos|audio|iterate|create|compare)(\/|$)/.test(path);
+
 /** Fetches a page's code and, unless `light`, its first data, ahead of the visit. */
 export function preload(p: Page, light = false) {
-  if (p === "chat" || p === "dream" || p === "iterate") void screens[p].preload();
+  void screens[pageScreen(p)].preload();
   if (!light) data[p]();
 }
 

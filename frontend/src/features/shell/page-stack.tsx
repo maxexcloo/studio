@@ -12,6 +12,7 @@ import {
   type Component,
 } from "solid-js";
 
+import { front, page, TABS, usePages, type Page } from "../../app/pages";
 import { refetchVisible, setQueryVisibility } from "../../data/core";
 import { afterPaint } from "../../lib/after-paint";
 import { returning } from "../../lib/back";
@@ -19,9 +20,7 @@ import { desktop, touchOnly } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
-import { Gallery } from "../gallery/gallery";
 import { pageSwipe } from "./page-swipe";
-import { front, page, TABS, usePages, type Page } from "./pages";
 import { screens } from "./preload";
 import { readBy } from "./shown-queries";
 import { warmPages } from "./warm";
@@ -29,9 +28,9 @@ import { warmPages } from "./warm";
 const VIEWS: Record<Page, Component> = {
   chat: screens.chat,
   iterate: screens.iterate,
-  images: () => <Gallery kind="image" />,
-  videos: () => <Gallery kind="video" />,
-  audio: () => <Gallery kind="audio" />,
+  images: () => <screens.gallery kind="image" onShown={warmPages} />,
+  videos: () => <screens.gallery kind="video" onShown={warmPages} />,
+  audio: () => <screens.gallery kind="audio" onShown={warmPages} />,
   dream: screens.dream,
 };
 

@@ -1,3 +1,5 @@
+import { indicator, leaving, page, setFront, setLeaving, type Page } from "../../app/pages";
+import { iteratePath, listing as listingTrail, trail } from "../../app/trails";
 import { returning } from "../../lib/back";
 import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/document-scroll";
 import { pan } from "../../lib/drag";
@@ -6,8 +8,6 @@ import { strip } from "../../lib/strip";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { fadeIn } from "../../theme/motion";
 import { chatAtList, shown as shownChat } from "../chat/current";
-import { iteratePath, listing as listingTrail, trail } from "../iterate/shown";
-import { indicator, leaving, page, setFront, setLeaving, type Page } from "./pages";
 
 /** Fast touchstart check with zero style/layout reads. */
 const freeQuick = (target: Element) =>

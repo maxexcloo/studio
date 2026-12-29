@@ -3,8 +3,9 @@ import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { TasteSuggestion } from "../api/types.gen";
-import { hideProposals, undoDecision, useProposals } from "../features/dream/project-queries";
-import { dreamKeys } from "../features/dream/queries";
+import { optimistic, queryClient, ready, settle } from "./client";
+import { dreamKeys } from "./dream";
+import { hideProposals, undoDecision, useProposals } from "./dream-projects";
 import {
   decideSuggestion,
   hideTidyUps,
@@ -12,8 +13,7 @@ import {
   undoSuggestion,
   useSuggestedAvoids,
   useTaste,
-} from "../features/taste/queries";
-import { optimistic, queryClient, ready, settle } from "./client";
+} from "./taste";
 
 /** How many suggestions wait on Dream's projects and on Taste, and in all. */
 export const useSuggestionCounts = () => {

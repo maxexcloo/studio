@@ -3,7 +3,10 @@ import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamCard, DreamProject, StoreCharacter, StoreMedia } from "../../api/types.gen";
+import { openCharacter } from "../../app/characters";
+import { useOpenViewer } from "../../app/viewer-link";
 import { follow } from "../../lib/link";
+import { mediaOf } from "../../queries/dream";
 import { useLoraTitles } from "../../queries/library";
 import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -13,12 +16,9 @@ import { LongText } from "../../ui/long-text";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { DetailLink, Facts, Row } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
-import { openCharacter } from "../characters/open";
-import { useOpenViewer } from "../viewer/link";
 import { Shown } from "../viewer/review-details";
 import { hasSides, modelOf, sideDetail, sideLabels, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
-import { mediaOf } from "./queries";
 
 /** Why Dream made this card, then the shown result's details as the viewer shows them. */
 export function Details(props: {

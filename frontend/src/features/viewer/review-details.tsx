@@ -2,12 +2,12 @@ import { ArrowUpRight } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useOpenViewer } from "../../app/viewer-link";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Sheet } from "../../ui/sheet";
 import { divide, useItemActions } from "../gallery/actions";
 import { Details } from "./details";
-import { useOpenViewer } from "./link";
 
 /** A result's details, as the viewer gives them; a link in them leaves the sheet for its page. */
 export const Shown = (props: { media: StoreMedia; onLeave: () => void }) => (

@@ -3,6 +3,7 @@ import { Info, Maximize, X } from "lucide";
 import type PhotoSwipe from "photoswipe";
 import { createEffect, Show } from "solid-js";
 
+import { STRIP_HEIGHT } from "../../app/strip-row";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
@@ -14,7 +15,6 @@ import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import { bars, trackBar } from "./layout";
 import type { zoomShortcuts } from "./slides";
-import { STRIP_HEIGHT } from "./strip-row";
 import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;

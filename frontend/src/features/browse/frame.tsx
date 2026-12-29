@@ -3,6 +3,8 @@ import { ArrowLeft, Layers, LayoutGrid, SquareCheck } from "lucide";
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { StudioError } from "../../api/client";
+import { browsing } from "../../app/browsing";
+import { Bar } from "../../app/slots";
 import { useBack } from "../../lib/back";
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { pinch } from "../../lib/pinch";
@@ -19,9 +21,7 @@ import { NAV_TAB, NavPill } from "../../ui/tab-indicator";
 import { Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
 import { DeckUndo } from "../gallery/deck-undo";
-import { Bar } from "../shell/top-bar";
 import { browseSwipe } from "./browse-swipe";
-import { browsing } from "./open";
 
 /** What scrolls a browser's content, given anything in it: the window on a phone, else its pane. */
 export const scrollerOf = (el: Element | undefined) =>

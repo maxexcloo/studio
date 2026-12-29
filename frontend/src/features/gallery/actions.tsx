@@ -14,6 +14,7 @@ import {
 } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { openReport } from "../../app/report";
 import { chatAbout, useAskChat } from "../../lib/handover";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
@@ -26,11 +27,10 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { newTab, type MenuItem } from "../../ui/menu";
-import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
-import { useCharacterRow } from "../characters/row";
-import { openReport } from "../viewer/report";
+import { useCharacterRow } from "../composer/character-row";
 import { ABOUT } from "./about";
 import { useItemMenus } from "./action-menus";
+import { galleryToAdd, useAddToProject } from "./add-to-project";
 import { confirmDelete, openRename } from "./dialogs";
 import { useItemJobs, writingLabel, type Options } from "./item-jobs";
 import { useCollectionItems } from "./selection-menus";

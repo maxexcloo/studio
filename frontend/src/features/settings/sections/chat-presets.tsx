@@ -2,6 +2,8 @@ import { Pencil, Trash2 } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.gen";
+import { useChatModelLists } from "../../../app/chat-model-lists";
+import { mergePresets, type Preset, thinkingOf, withPreset } from "../../../app/chat-presets";
 import { sortedBy } from "../../../lib/sort";
 import { undoable } from "../../../lib/undo";
 import { useChatModels } from "../../../queries/assistant";
@@ -16,10 +18,8 @@ import { Select } from "../../../ui/select";
 import { Slider } from "../../../ui/slider";
 import { TextArea } from "../../../ui/text-field";
 import { PresetForm } from "../../chat/preset-form";
-import { mergePresets, type Preset, thinkingOf, withPreset } from "../../chat/presets";
 import { useDeleteSharedPreset, useSaveSharedPreset, useSharedPresets } from "../../chat/queries";
-import { ModelSelect } from "../model-select";
-import { useChatModelLists } from "./config-choices";
+import { ModelSelect } from "../../composer/model-select";
 
 const LEVELS = [
   { value: "low", label: "Low" },

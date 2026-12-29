@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { faultOf, originDetailOf, originOf } from "./origins";
+import { faultOf, originDetailOf, originOf } from "../../app/origins";
 import { softness } from "./softness";
 
 test("a repair's edge suits the picture it reads", () => {

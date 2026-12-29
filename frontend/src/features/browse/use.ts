@@ -2,6 +2,7 @@ import { Clapperboard, Download, Pencil, RefreshCw, type IconNode } from "lucide
 import { createEffect } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useOpenComposer } from "../../app/over";
 import { toast } from "../../ui/toast";
 import {
   addItemReference,
@@ -10,7 +11,6 @@ import {
   recreate,
   referenceFailed,
 } from "../composer/draft";
-import { useOpenComposer } from "../composer/over";
 import { useRecreateWithAI } from "../composer/write-recreation";
 
 export type Use = "import" | "animate" | "edit" | "recreate" | "reference";

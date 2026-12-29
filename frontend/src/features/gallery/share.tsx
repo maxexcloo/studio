@@ -1,10 +1,11 @@
-// Copy, Download and Share: copies, links to a public page, files and the native share sheet.
 import { FileText, Image, Link, Link2Off, Share, TextQuote } from "lucide";
 import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
 import { cleanFileUrl, fileUrl, shown } from "../../api/media";
 import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../api/types.gen";
+// Copy, Download and Share: copies, links to a public page, files and the native share sheet.
+import { onAccountReset } from "../../lib/account-reset";
 import { copy } from "../../lib/clipboard";
 import { strengthFirst } from "../../lib/format";
 import { collate } from "../../lib/sort";
@@ -15,7 +16,7 @@ import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
-import { outputRows, plainModelName, settingRows, timingRows } from "../viewer/facts";
+import { outputRows, plainModelName, settingRows, timingRows } from "./facts";
 
 /** Saves a file under its own name. */
 export function save(url: string, name: string) {
@@ -103,6 +104,7 @@ function details(m: StoreMedia, modelName: (id: string) => string, admin: boolea
 
 /** The file for the share sheet, fetched ahead of the tap: iOS ends the tap's activation while a file downloads. */
 const files = new Map<number, Promise<File>>();
+onAccountReset(() => files.clear());
 function prepare(m: StoreMedia) {
   let file = files.get(m.id);
   if (!file) {

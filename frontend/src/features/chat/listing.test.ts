@@ -5,7 +5,7 @@ import type { StoreJob } from "../../api/types.gen";
 vi.mock("./queries", () => ({ chatResults: () => ({}) }));
 vi.mock("../../queries/client", () => ({ ready: () => undefined }));
 vi.mock("../../queries/job-batch", () => ({ same: Object.is, useJobs: () => ({}) }));
-vi.mock("../viewer/link", () => ({}));
+vi.mock("../../app/viewer-link", () => ({}));
 const { shownItems } = await import("./listing");
 
 const job = (status: string, ...ids: number[]) =>

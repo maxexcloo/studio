@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
 import { job, media } from "../../data/fixtures";
+import type { Pending } from "../composer/trail";
 import { holdJobs, joinSteps } from "./join";
-import type { Pending } from "./trail";
 
 const trail = "trail:t1";
 const sent = (extra: Partial<Pending> = {}): Pending => ({

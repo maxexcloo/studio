@@ -5,6 +5,8 @@ import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 
 import { api } from "../../api/client";
 import type { AssistantMoodboard, StoreMedia } from "../../api/types.gen";
+import { openNewProject } from "../../app/new-project";
+import { ThumbStrip } from "../../app/strip-row";
 import { strengthFirst } from "../../lib/format";
 import { noop } from "../../queries/client";
 import { useLoraTitle } from "../../queries/library";
@@ -18,11 +20,9 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
-import { galleryToAdd, useAddSources } from "../browse/add-to-project";
-import { openNewProject } from "../browse/new-project";
 import { composeDraft } from "../composer/draft";
 import { aspectOf } from "../composer/profile";
-import { ThumbStrip } from "../viewer/strip-row";
+import { galleryToAdd, useAddSources } from "./add-to-project";
 import { board, boarding, setBoarding } from "./dialogs";
 import { useFindSimilar } from "./show-results";
 

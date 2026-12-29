@@ -12,6 +12,11 @@ import {
 } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { GALLERIES, galleryPage, type Scope } from "../../app/gallery-state";
+import { page } from "../../app/pages";
+import { selecting, selection, selectionMenu } from "../../app/selected";
+import { viewerPath } from "../../app/viewer-link";
+import { watchAbove } from "../../lib/above";
 import { offsetOf, programmaticScroll } from "../../lib/document-scroll";
 import { dayLabel } from "../../lib/format";
 import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
@@ -24,9 +29,6 @@ import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import type { Layout as TileLayout, TileShow } from "../../ui/tile-view";
-import { watchAbove } from "../browse/above";
-import { page } from "../shell/pages";
-import { viewerPath } from "../viewer/link";
 import { useItemContext } from "./action-menus";
 import type { Motion } from "./deal";
 import { openRename } from "./dialogs";
@@ -45,9 +47,8 @@ import {
 } from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { registerReveal } from "./reveal";
-import { selecting, selection, selectionMenu } from "./selection-state";
-import { comparisonOf, ofChats, stacked } from "./stack";
-import { GALLERIES, galleryPage, type Scope } from "./state";
+import { stacked } from "./stack";
+import { comparisonOf, ofChats } from "./stands-for";
 import { sameDetail, Tile, tileDetail, tileTime } from "./tile";
 import { useTileDetails } from "./tile-details";
 

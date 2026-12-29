@@ -1,10 +1,10 @@
 import { Undo2 } from "lucide";
 import { createSignal } from "solid-js";
 
+import type { Page } from "../../app/pages";
 import { RATING_KEYS } from "../../lib/shortcuts";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import type { Page } from "../shell/pages";
 
 export type ReviewTop = { id: number; createdAt: number };
 

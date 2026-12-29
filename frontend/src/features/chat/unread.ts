@@ -1,8 +1,9 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
+import { page } from "../../app/pages";
+import { onAccountReset } from "../../lib/account-reset";
 import { queryClient } from "../../queries/client";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
-import { page } from "../shell/pages";
 import { loadBackTo } from "./cache";
 import type { Thread } from "./queries";
 import { type Reads, readSaver } from "./read-saver";
@@ -10,6 +11,7 @@ import { isSending } from "./sending";
 
 /** What has been read and is yet to be saved, which every list shows as read meanwhile. */
 const [unsaved, setUnsaved] = createSignal<Reads>({}, { ownedWrite: true });
+onAccountReset(() => setUnsaved({}));
 
 /**
  * Whether a conversation changed since it was last viewed on any of the account's devices; one never

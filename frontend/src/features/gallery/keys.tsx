@@ -1,11 +1,11 @@
 import { api } from "../../api/client";
+import { choices, type Kind, setPile, transient } from "../../app/gallery-state";
+import { selecting, setEverything, setSelecting } from "../../app/selected";
 import { GALLERY_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { cachedMedia, useRating } from "../../queries/media";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
 import { filterOf } from "./filters";
-import { selecting, setEverything, setSelecting } from "./selection-state";
-import { choices, type Kind, setPile, transient } from "./state";
 
 /** Selects every match of the current filters, loaded or not; a gallery narrowed to chosen items lists only those. */
 export async function selectAll(kind: Kind) {

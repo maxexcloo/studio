@@ -8,9 +8,9 @@ import { usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Spinner } from "../../ui/empty";
-import { cancelEdit, cancelVary, editingPrompt, iterating, varyingPrompt } from "../iterate/trail";
 import { composer, draft, updateDraft } from "./draft";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
+import { cancelEdit, cancelVary, editingPrompt, iterating, varyingPrompt } from "./trail";
 
 const ProposalReview = lazy(() =>
   import("./proposal-review").then((m) => ({ default: m.ProposalReview })),

@@ -1,14 +1,14 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
 
+import { warmImages } from "../../app/warm-images";
+import { watchAbove } from "../../lib/above";
 import { attached } from "../../lib/ref";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
-import { watchAbove } from "./above";
 import { deal, dealt, rememberDeal, type Deal } from "./deal";
 import { scrollerOf } from "./frame";
 import { BAND, visibleTiles, type PlacedTile } from "./visible-tiles";
-import { warmImages } from "./warm";
 
 const GAP = 8;
 

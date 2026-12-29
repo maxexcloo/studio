@@ -4,6 +4,9 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import type { Kind } from "../../app/gallery-state";
+import { StripRow, StripThumb, THUMB } from "../../app/strip-row";
+import { useOpenViewer } from "../../app/viewer-link";
 import { queueStatuses } from "../../data/core";
 import { queries } from "../../data/core";
 import { duration } from "../../lib/format";
@@ -15,10 +18,7 @@ import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import type { Kind } from "../gallery/state";
 import { stripShown } from "./layout";
-import { useOpenViewer } from "./link";
-import { StripRow, StripThumb, THUMB } from "./strip-row";
 
 type Source = "results" | "run" | "compare" | "versions";
 const LABELS: Record<Source, string> = {

@@ -3,6 +3,9 @@ import { PenLine } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { usePageHere } from "../../app/browse-entries";
+import { isLora, matchInstalledLora } from "../../app/browse-prompt";
+import { GALLERIES, showFacet, showFiltered, type Kind } from "../../app/gallery-state";
 import { named } from "../../data/core";
 import { collate } from "../../lib/sort";
 import { useCharacters } from "../../queries/characters";
@@ -17,11 +20,10 @@ import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { TagList } from "../../ui/tag-list";
-import { usePageHere } from "../browse/entries";
-import { isLora, matchInstalledLora } from "../browse/prompt";
 import { picturesOf } from "../composer/character-prompt";
 import { openRename } from "../gallery/dialogs";
-import { GALLERIES, showFacet, showFiltered, type Kind } from "../gallery/state";
+import { outputRows, plainModelName, settingRows, timingRows } from "../gallery/facts";
+import { useUpscaleNames } from "../gallery/upscales";
 import {
   FactSection,
   FileSection,
@@ -30,11 +32,9 @@ import {
   type Fact,
   type FactLink,
 } from "./detail-parts";
-import { outputRows, plainModelName, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { LoraSection, useLoraFacts, type LoraFact } from "./lora-section";
 import { PromptHistory } from "./prompt-history";
-import { useUpscaleNames } from "./upscale";
 
 const KINDS: Record<string, string> = {
   checkpoint: "Checkpoint",

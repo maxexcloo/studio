@@ -1,6 +1,7 @@
+import type { ChatConversation, ChatMessage } from "../../api/types.gen.ts";
 // What a thread shows before Studio answers: the messages being sent, and what a delete, an edit or
 // a version takes away. All of it is plain changes to a thread's messages, made in queries.ts.
-import type { ChatConversation, ChatMessage } from "../../api/types.gen.ts";
+import { onAccountReset } from "../../lib/account-reset";
 
 type HasId = Pick<ChatMessage, "id">;
 
@@ -40,6 +41,11 @@ export function inTurn<T>(id: string, send: () => Promise<T>): Promise<T> {
 
 /** The rows messages show in, by ID, where that isn't their own. */
 const rows = new Map<number, number>();
+onAccountReset(() => {
+  rows.clear();
+  sends.clear();
+  underWay.clear();
+});
 /** The row a message shows in: a saved one keeps the row it was sent from, and an edit the one it edits. */
 export const rowOf = (message: HasId) => rows.get(message.id) ?? message.id;
 /** Shows `message` in the row that shows `as`. */

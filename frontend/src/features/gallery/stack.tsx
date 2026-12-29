@@ -4,12 +4,13 @@ import { Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { pile, setPile, type Kind } from "../../app/gallery-state";
 import { queries } from "../../data/core";
 import { count } from "../../lib/format";
 import { queryClient } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import { PILL } from "../../ui/tile-corners";
-import { choices, pile, setPile, type Kind } from "./state";
+import { comparisonOf, ofChats } from "./stands-for";
 
 /** Whether a folded list's tile stands for a run, a chat or a comparison of several items. */
 export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;
@@ -20,21 +21,6 @@ export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;
  */
 export const PILE =
   "shadow-[0_2px_0_0_var(--background),0_15px_0_-8px_color-mix(in_srgb,var(--foreground)_55%,var(--background)),0_17px_0_-8px_var(--background),0_30px_0_-16px_color-mix(in_srgb,var(--foreground)_30%,var(--background))]";
-
-/** Whether the gallery's stacks are chats (View › Chats) rather than runs. */
-export const ofChats = (m: StoreMedia) => choices(m.kind as Kind).view === "chats";
-
-/** The comparison a tile stands for (View › Comparisons): its address, for Open Comparison. */
-export const comparisonOf = (m: StoreMedia) =>
-  choices(m.kind as Kind).view === "comparisons" && m.comparisonId
-    ? `/compare/${m.comparisonId}`
-    : undefined;
-
-/** The chat an item came from, as the gallery narrows to it; none for Iterate's or another origin's. */
-export const chatOf = (m: StoreMedia) =>
-  m.origin === "chat" && m.originRef && !m.originRef.startsWith("trail:")
-    ? { origin: ["chat"], ref: m.originRef, title: m.originDetail }
-    : undefined;
 
 /** Deals a folded run, chat or comparison out in place in the grid, or folds it again when it is the one open. */
 export function togglePile(m: StoreMedia) {

@@ -1,6 +1,8 @@
 import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
 import type { LibraryTemplateGroup } from "../../api/types.gen";
+import { ROLES } from "../../app/library-data";
+import { type RecordData } from "../../app/library-data";
 import { loraStrength } from "../../data/models";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -14,7 +16,6 @@ import { CloudTakes, LocalFallback, useCloudKind } from "./cloud-fields";
 import { CommaField } from "./comma-field";
 import { ModelFields } from "./model-fields";
 import { ModelUses } from "./model-uses";
-import { type RecordData } from "./parts";
 import { AnimateFields, MenuFields, ShapeField } from "./template-fields";
 
 export const TYPES = [
@@ -39,16 +40,6 @@ export const needsFolder = (d: RecordData, uncensored: boolean) =>
   !d.modifier &&
   !uncensored &&
   !FOLDERS[d.kind!]!.some((f) => f === d.group);
-export const ROLES = [
-  "Character",
-  "Concept",
-  "Edit",
-  "Enhancer",
-  "Motion",
-  "Pose",
-  "Speed",
-  "Style",
-].map((label) => ({ value: label.toLowerCase(), label }));
 /** What each role means to a stack: one LoRA of a kind that does the same job, and when a character joins. */
 const ABOUT_ROLE: Record<string, string> = {
   character: "Used when the prompt names it.",

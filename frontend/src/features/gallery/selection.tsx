@@ -11,6 +11,14 @@ import {
 import { createMemo, For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { type Kind } from "../../app/gallery-state";
+import {
+  chosen,
+  selection,
+  setSelecting,
+  setSelection,
+  setSelectionMenu,
+} from "../../app/selected";
 import { desktop } from "../../lib/viewport";
 import { useShownItems } from "../../queries/media";
 import { useMe } from "../../queries/settings";
@@ -19,8 +27,8 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel, group } from "../../ui/menu-items";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
-import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { createAction, useItemActions } from "./actions";
+import { galleryToAdd, useAddToProject } from "./add-to-project";
 import { useBulkRun } from "./bulk-run";
 import { BOARD, confirmDelete, openMoodboard } from "./dialogs";
 import { selectAll } from "./keys";
@@ -36,9 +44,7 @@ import {
   useCollectionItems,
   useCompareSelected,
 } from "./selection-menus";
-import { chosen, selection, setSelecting, setSelection, setSelectionMenu } from "./selection-state";
 import { downloadAll, shareItem } from "./share";
-import { type Kind } from "./state";
 
 const icon = (of: IconNode) => <Icon of={of} />;
 

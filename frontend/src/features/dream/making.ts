@@ -1,6 +1,6 @@
 import type { DreamCard } from "../../api/types.gen";
+import { mediaOf } from "../../queries/dream";
 import { useEdited } from "../../queries/media";
-import { mediaOf } from "./queries";
 
 /**
  * Whether an edit is making a new version of one of a card's results, which its verdict waits for.

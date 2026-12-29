@@ -1,7 +1,4 @@
-// The queue's reading of its jobs: order, run groups, pace-based time left and the summary line.
 import type { StoreJob, StoreQueueState } from "../../api/types.gen";
-import { count, duration } from "../../lib/format";
-import { originName, originOf } from "../gallery/origins";
 import {
   marks,
   paceLeft,
@@ -12,7 +9,11 @@ import {
   UNHEALTHY,
   useNow,
   wantedJob,
-} from "./status";
+} from "../../app/job-time";
+import { originName, originOf } from "../../app/origins";
+// The queue's reading of its jobs: order, run groups, pace-based time left and the summary line.
+import { onAccountReset } from "../../lib/account-reset";
+import { count, duration } from "../../lib/format";
 
 export { setWantedJob, stale, summary, timeLeft, UNHEALTHY, useNow, wantedJob };
 
@@ -54,6 +55,7 @@ export function runs(jobs: StoreJob[]): StoreJob[][] {
 // loaded count from the queue state's `done`, as do those that finish between two readings; one
 // that leaves while waiting was stopped.
 const seen = new Map<number, Map<number, StoreJob>>();
+onAccountReset(() => seen.clear());
 export type Bucket = "image" | "video" | "audio" | "upscale" | "dream";
 export const BUCKET_LABELS: Record<Bucket, string> = {
   image: "Images",

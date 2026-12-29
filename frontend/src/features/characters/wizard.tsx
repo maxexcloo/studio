@@ -3,6 +3,9 @@ import { Dices, Sparkles } from "lucide";
 import { createEffect, createSignal, flush, For, Show } from "solid-js";
 
 import { StudioError } from "../../api/client";
+import { ROLES, type Role } from "../../app/characters";
+import type { From } from "../../app/characters";
+import { ReferencePreview } from "../../app/slots";
 import { inventCharacter, saveCharacter, writeCharacter } from "../../queries/characters";
 import { useAssistantModel, useUploadReferences } from "../../queries/composer";
 import { useCancel } from "../../queries/jobs";
@@ -19,23 +22,10 @@ import { TextArea, TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { WrittenArea } from "../../ui/written-area";
 import { referenceFailed } from "../composer/draft";
+import { ModelSelect } from "../composer/model-select";
 import { modelLabel } from "../composer/profile";
-import { ReferencePreview } from "../composer/reference-preview";
-import { ModelSelect } from "../settings/model-select";
 import { useCards } from "./cards";
-import {
-  begin,
-  change,
-  forget,
-  making,
-  move,
-  place,
-  ROLES,
-  type Making,
-  type Role,
-  type Step,
-} from "./making";
-import type { From } from "./open";
+import { begin, change, forget, making, move, place, type Making, type Step } from "./making";
 import { PictureChooser } from "./picture-chooser";
 import { PictureTile } from "./picture-tile";
 

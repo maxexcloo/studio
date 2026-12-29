@@ -3,6 +3,7 @@ import { Clapperboard, GitBranch, Maximize2, Pencil, RefreshCw } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useOpenViewer } from "../../app/viewer-link";
 import { desktop } from "../../lib/viewport";
 import { cachedMedia, useShownItem } from "../../queries/media";
 import { Button } from "../../ui/button";
@@ -11,7 +12,6 @@ import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import type { useItemActions } from "../gallery/actions";
 import { animateDefault, animateItems } from "../gallery/selection-menus";
 import type { Mode } from "../gallery/suggestions";
-import { useOpenViewer } from "../viewer/link";
 import { showVersions } from "../viewer/strip";
 import type { menuOpen } from "./menu-open";
 

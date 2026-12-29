@@ -1,6 +1,8 @@
 // Upscale after a run: the switch and the upscale's model, size and strength, kept on the draft.
 import { Show } from "solid-js";
 
+import { useItemChoices } from "../../app/item-choices";
+import { edgeLabel } from "../../app/upscale-sizes";
 import { byName } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
@@ -8,8 +10,6 @@ import { Labelled } from "../../ui/group";
 import { type Choice, Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
-import { useItemChoices } from "../gallery/item-jobs";
-import { edgeLabel } from "../gallery/upscale-sizes";
 import { draft, updateDraft } from "./draft";
 
 /** The upscaler, size and strength a draft's upscale uses: the draft's own, else the account's upscale choices. */

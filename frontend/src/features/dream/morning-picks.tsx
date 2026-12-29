@@ -6,6 +6,7 @@ import type { DreamCard, DreamMorning, StoreMedia } from "../../api/types.gen";
 import { duration, long } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { ready } from "../../queries/client";
+import { mediaOf, sendMore, sendVerdict, useMorning, type DreamKind } from "../../queries/dream";
 import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -22,7 +23,6 @@ import { TileThumbs } from "../gallery/tile-actions";
 import { modelOf, titleOfCard } from "./card";
 import { takeCard, undoLast } from "./deck-head";
 import { savePrefs } from "./deck-prefs";
-import { mediaOf, sendMore, sendVerdict, useMorning, type DreamKind } from "./queries";
 import { bringBack, isOff, lastJudgedOf, NO_FILTERS, pushJudged } from "./state";
 
 /** The summary whose bar was dismissed, by when it was built. */

@@ -1,15 +1,15 @@
 import { Show } from "solid-js";
 
+import { useChatModelLists } from "../../app/chat-model-lists";
+import { type RecordData } from "../../app/library-data";
 import { useLibraryItems, useLibraryModels } from "../../queries/library";
 import { type MediaModel, useMediaModels, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Labelled } from "../../ui/group";
 import { SwitchRow } from "../../ui/switch";
-import { ModelSelect } from "../settings/model-select";
-import { useChatModelLists } from "../settings/sections/config-choices";
+import { ModelSelect } from "../composer/model-select";
 import { useCloudKind } from "./cloud-fields";
 import { type Card } from "./model-view";
-import { type RecordData } from "./parts";
 
 /** What a model is used for beside being picked: the uncensored model that stands in for it, and Dream. */
 export function ModelUses(props: {

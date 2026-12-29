@@ -14,6 +14,9 @@ import {
 } from "lucide";
 
 import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
+import { useItemChoices } from "../../app/item-choices";
+import { useReviewFirst } from "../../app/review-first";
+import { allows, templateGroups } from "../../app/template-menu";
 import { firstReady } from "../../data/models";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { keyHint } from "../../lib/shortcuts";
@@ -26,13 +29,12 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byHeading, byLabel, choice, each, group, onEach } from "../../ui/menu-items";
 import { useTakesReferences } from "../composer/submit";
-import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ABOUT } from "./about";
+import { type ChangeAsk } from "./change";
 import { type Fix, openFix } from "./dialogs";
 import { ideaSections, reviewRow } from "./idea-sections";
-import { useItemChoices, type Options } from "./item-jobs";
+import { type Options } from "./item-jobs";
 import type { useSuggestions } from "./suggestions";
-import { allows, templateGroups } from "./template-menu";
 
 const VIDEO_EDITS = [
   ["Back & Forth", "loop", ArrowLeftRight, "Loops forwards, then back."],

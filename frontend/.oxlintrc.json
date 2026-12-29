@@ -63,6 +63,7 @@
     "solid/reactivity": "warn",
     "solid/self-closing-comp": "warn",
     "solid/style-prop": "warn",
+    "studio/feature-layers": "error",
     "studio/icon-button-name": "error",
     "studio/plugin-imports": "error"
   },
@@ -93,7 +94,7 @@
       }
     },
     {
-      "files": ["src/features/**"],
+      "files": ["src/app/**", "src/features/**"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
@@ -107,6 +108,12 @@
           }
         ],
         "studio/keyed-derived-for": "error"
+      }
+    },
+    {
+      "files": ["src/data/plugins/catalogue.ts"],
+      "rules": {
+        "studio/feature-layers": "off"
       }
     },
     {

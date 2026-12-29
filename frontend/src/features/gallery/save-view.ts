@@ -1,14 +1,6 @@
 // Save View, offered by the gallery's Show menu and its Filters panel.
 import type { StoreGalleryFilterInput } from "../../api/types.gen";
-import { noop, ready } from "../../queries/client";
-import { useFamilyName, useModelName } from "../../queries/models";
-import { hasPlugin, useMe } from "../../queries/settings";
-import { useCollections, useSaveView, useViews } from "../../queries/views";
-import { askText, taken } from "../../ui/dialogs";
-import { RATINGS } from "../../ui/filter-popup";
-import { TABS } from "../shell/pages";
-import { RANGES, ratingOf, viewFilters } from "./filters";
-import { isImportedView } from "./link";
+import { isImportedView } from "../../app/gallery-link";
 import {
   choices,
   choose,
@@ -17,7 +9,15 @@ import {
   transient,
   viewIsRating,
   type Kind,
-} from "./state";
+} from "../../app/gallery-state";
+import { TABS } from "../../app/pages";
+import { noop, ready } from "../../queries/client";
+import { useFamilyName, useModelName } from "../../queries/models";
+import { hasPlugin, useMe } from "../../queries/settings";
+import { useCollections, useSaveView, useViews } from "../../queries/views";
+import { askText, taken } from "../../ui/dialogs";
+import { RATINGS } from "../../ui/filter-popup";
+import { RANGES, ratingOf, viewFilters } from "./filters";
 
 /** The views saved in a gallery, but for those that list what a plugin that is off made. */
 export function useGalleryViews(kind: () => Kind) {

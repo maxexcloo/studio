@@ -3,18 +3,25 @@ import { createSignal } from "solid-js";
 
 import { displayUrl, shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { pick } from "../../lib/pick";
-import { pinch } from "../../lib/pinch";
-import { viewerPath } from "../viewer/link";
+import {
+  choices,
+  columnsOf,
+  type Kind,
+  pile,
+  setColumns,
+  type Scope,
+} from "../../app/gallery-state";
 import {
   selecting,
   selection,
   setSelecting,
   setSelection,
   toggleSelected,
-} from "./selection-state";
+} from "../../app/selected";
+import { viewerPath } from "../../app/viewer-link";
+import { pick } from "../../lib/pick";
+import { pinch } from "../../lib/pinch";
 import { stacked, togglePile } from "./stack";
-import { choices, columnsOf, type Kind, pile, setColumns, type Scope } from "./state";
 
 /**
  * One delegated set of handlers for every tile: a tap opens the viewer at once (or selects while

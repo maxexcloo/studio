@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Plus } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
+import { drafting, setDrafting } from "../../app/storyboard-draft";
 import { kept } from "../../lib/entry";
 import { ago } from "../../lib/format";
 import { matches } from "../../lib/search";
@@ -14,7 +15,6 @@ import { Toolbar } from "../../ui/toolbar";
 import { StoryboardForm } from "./form";
 import { Header, lengthOf } from "./header";
 import { nameOf, useDeleteItem } from "./menu";
-import { drafting, setDrafting } from "./open";
 import { useStoryboards } from "./queries";
 
 /** Every storyboard, the latest changed first. */

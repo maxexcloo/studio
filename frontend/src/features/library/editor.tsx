@@ -13,11 +13,12 @@ import {
 import {
   type JSONValue,
   type LibraryEntry,
-  type LibraryFilled,
   MAX_ENTRY_DESCRIPTION,
   MAX_ENTRY_ID,
   MAX_ENTRY_NAME,
 } from "../../api/types.gen";
+import { FIELDS, type RecordData } from "../../app/library-data";
+import { type EditorRequest, openEditor, request, setRequest } from "../../app/record-editor";
 import { dateTime } from "../../lib/format";
 import {
   type LibraryKind,
@@ -37,28 +38,10 @@ import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { useCloudKind } from "./cloud-fields";
 import { Fields, needsFolder } from "./fields";
-import { FIELDS, type RecordData } from "./parts";
 import { reviewedLine, waiting } from "./review";
 
-type Request = {
-  entry: LibraryEntry;
-  isNew?: boolean;
-  /** A new record read from a file, which starts Not Reviewed like anything else brought in. */
-  imported?: boolean;
-  versions?: boolean;
-  /** The fields Fill Details found or suggested, named in a line above the form. */
-  filled?: Pick<LibraryFilled, "found" | "suggested">;
-  /** One of several checked in turn, which Skip and Save & Mark Reviewed move on from. */
-  step?: { title: string; next: () => Promise<void> };
-};
 const listed = (keys: string[]) =>
   new Intl.ListFormat("en-AU").format(keys.map((k) => FIELDS[k] ?? k));
-const [request, setRequest] = createSignal<Request>();
-export const openEditor = (r?: Request) => setRequest(r);
-/** What the editor was opened with, while it is open. */
-export const opened = request;
-export const editing = () => !!request();
-
 const NOUN: Record<string, string> = {
   guides: "Guide",
   loras: "LoRA",
@@ -84,7 +67,7 @@ export const blank = (kind: string, from?: LibraryEntry): LibraryEntry => ({
 /** The record editor: Name, ID, Description, the kind's form and Advanced JSON. */
 export function Editor() {
   // Kept while its sheet slides away.
-  const shown = createMemo((prev?: Request) => request() ?? prev);
+  const shown = createMemo((prev?: EditorRequest) => request() ?? prev);
   return (
     <Show when={shown()} keyed>
       {(r) => <Form open={!!request()} request={r} onClose={() => setRequest(undefined)} />}
@@ -92,7 +75,7 @@ export function Editor() {
   );
 }
 
-function Form(props: { open: boolean; request: Request; onClose: () => void }) {
+function Form(props: { open: boolean; request: EditorRequest; onClose: () => void }) {
   const save = useSaveItem(true);
   const me = useMe();
   const cloudKind = useCloudKind();

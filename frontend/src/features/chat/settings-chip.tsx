@@ -2,12 +2,12 @@ import { SlidersHorizontal } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreChatPreset } from "../../api/types.gen";
+import type { Preset, Setup } from "../../app/chat-presets";
 import { askText } from "../../ui/dialogs";
 import { PickerHeading } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { PresetForm } from "./preset-form";
-import type { Preset, Setup } from "./presets";
 
 /** How far the pictures in one request differ from one another. */
 const VARIETY = [

@@ -9,7 +9,7 @@ import type { StoreJob, StoreMedia } from "../../api/types.gen.ts";
 import { invalidate, patch, refreshSoon } from "../../data/cache/lists.ts";
 import { keys } from "../../data/cache/queries.ts";
 import type { StudioPlugin } from "../../data/plugins/define.ts";
-import type { Comparison } from "./queries.ts";
+import type { Comparison } from "../../queries/compare.ts";
 
 type Holds = (variant: NonNullable<Comparison["variants"]>[number]) => boolean;
 

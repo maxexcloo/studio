@@ -3,6 +3,8 @@ import { PenLine } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { GALLERIES, narrow, openNarrowed, type Kind } from "../../app/gallery-state";
+import { originDetailOf, originOf } from "../../app/origins";
 import { follow } from "../../lib/link";
 import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -11,9 +13,7 @@ import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { DetailLink, Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
-import { originDetailOf, originOf } from "../gallery/origins";
-import { chatOf } from "../gallery/stack";
-import { GALLERIES, narrow, openNarrowed, type Kind } from "../gallery/state";
+import { chatOf } from "../gallery/stands-for";
 import { useOriginThread } from "./origin";
 
 /** Details' origin rows: where the item came from, linking to its chat, run and comparison. */

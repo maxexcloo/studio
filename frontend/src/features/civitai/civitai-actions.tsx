@@ -11,6 +11,11 @@ import type {
   CivitaiUsedResource,
   StoreMedia,
 } from "../../api/types.gen";
+import { leftText, matchInstalledLora, stripLoraTags } from "../../app/browse-prompt";
+import { setBrowsing } from "../../app/browsing";
+import { narrow, openNarrowed } from "../../app/gallery-state";
+import { useOpenComposer } from "../../app/over";
+import { openEditor } from "../../app/record-editor";
 import { queries } from "../../data/cache/queries";
 import { queryClient, ready } from "../../queries/client";
 import { useDeployment, isAdmin, useMe } from "../../queries/settings";
@@ -18,18 +23,13 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
-import { useAddToProject, type ToAdd } from "../browse/add-to-project";
 import { importEach, importing } from "../browse/bulk-import";
 import { useMakeMenus } from "../browse/make-menus";
-import { setBrowsing } from "../browse/open";
-import { leftText, matchInstalledLora, stripLoraTags } from "../browse/prompt";
 import { useImported, type Use } from "../browse/use";
-import { useCharacterRow } from "../characters/row";
+import { useCharacterRow } from "../composer/character-row";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
-import { useOpenComposer } from "../composer/over";
-import { narrow, openNarrowed } from "../gallery/state";
-import { useLoraInComposer, useLoraKind } from "../library/compose";
-import { openEditor } from "../library/editor";
+import { useLoraInComposer, useLoraKind } from "../composer/library-record";
+import { useAddToProject, type ToAdd } from "../gallery/add-to-project";
 import type { Mine } from "./civitai-mine";
 import { installable } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";

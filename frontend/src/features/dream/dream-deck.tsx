@@ -1,17 +1,25 @@
 import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../api/types.gen";
+import { ROLES } from "../../app/characters";
+import { page } from "../../app/pages";
+import { setKeeping } from "../../app/viewer-link";
 import { named } from "../../data/core";
+import {
+  cardGone,
+  mediaOf,
+  prefetchCards,
+  sendVerdict,
+  useCards,
+  useDreamCount,
+} from "../../queries/dream";
 import { useLoraTitles } from "../../queries/library";
 import { useMarks } from "../../queries/media";
 import { useModelName } from "../../queries/models";
 import { useProjects } from "../../queries/projects";
 import { DEPTH } from "../../ui/deck-stack";
 import { LoadingState } from "../../ui/empty";
-import { ROLES } from "../characters/making";
-import { page } from "../shell/pages";
-import { mediaLoraNames } from "../viewer/facts";
-import { setKeeping } from "../viewer/link";
+import { mediaLoraNames } from "../gallery/facts";
 import { ReviewDetails } from "../viewer/review-details";
 import { mediaCaption, titleOf } from "./caption";
 import { axisOf, captionOf, hasSides, headingOf, lorasOf, sideDetail, sideLabels } from "./card";
@@ -25,7 +33,6 @@ import { prefs } from "./deck-prefs";
 import { Details } from "./details";
 import { useMaking } from "./making";
 import { useDeckMenus } from "./menus";
-import { cardGone, mediaOf, prefetchCards, sendVerdict, useCards, useDreamCount } from "./queries";
 import {
   deckId,
   feedback,

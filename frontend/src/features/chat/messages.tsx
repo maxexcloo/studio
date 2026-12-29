@@ -19,7 +19,8 @@ import { Confirm } from "../../ui/confirm";
 import { Empty, Spinner } from "../../ui/empty";
 import { Markdown } from "../../ui/markdown";
 import { Modal } from "../../ui/modal";
-import { MOST_CHARACTERS } from "../characters/chip";
+import { MOST_CHARACTERS } from "../composer/character-chip";
+import { ChatModelList } from "../composer/chat-model-list";
 import { useItemActions } from "../gallery/actions";
 import { Sent } from "./attachments";
 import { Failed, Mine, Reply, Said, Thinking } from "./bubbles";
@@ -32,7 +33,7 @@ import {
 } from "./current";
 import { useChatListing } from "./listing";
 import { madeRuns } from "./made";
-import { ChatModelList, useChatModel } from "./model-chip";
+import { useChatModel } from "./model-chip";
 import {
   thoughts,
   thoughtSecs,

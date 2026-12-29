@@ -13,6 +13,7 @@ import {
 } from "lucide";
 
 import type { LibraryEntry } from "../../api/types.gen";
+import { openEditor } from "../../app/record-editor";
 import { copy } from "../../lib/clipboard";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
@@ -26,10 +27,10 @@ import {
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { usable, useLoraInComposer } from "../composer/library-record";
 import { ABOUT } from "../gallery/about";
 import { save as saveFile } from "../gallery/share";
-import { usable, useLoraInComposer } from "./compose";
-import { blank, openEditor } from "./editor";
+import { blank } from "./editor";
 import { importRecords, readRecords } from "./import-records";
 import { unreviewed, waiting } from "./review";
 

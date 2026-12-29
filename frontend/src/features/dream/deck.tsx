@@ -4,6 +4,8 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 
 import { displayUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { openReport } from "../../app/report";
+import { useOpenViewer } from "../../app/viewer-link";
 import { useRating } from "../../queries/media";
 import { CardFace, Still } from "../../ui/deck-card";
 import { Clip } from "../../ui/deck-clip";
@@ -11,12 +13,10 @@ import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
 import type { Fling } from "../../ui/deck-swipe";
 import { Icon, LIKE } from "../../ui/icon";
 import { MEDIA_CONTROL } from "../../ui/video-controls";
-import { useOpenViewer } from "../viewer/link";
-import { openReport } from "../viewer/report";
+import { warmDeckImages } from "../gallery/image-ahead";
 import { deckMedia, pinClip } from "./clip-ahead";
 import { Corners, type Sides } from "./corners";
 import { DeckBar } from "./deck-bar";
-import { warmDeckImages } from "./image-ahead";
 import type { DeckMenus } from "./menus";
 import type { Reason, Verdict } from "./state";
 

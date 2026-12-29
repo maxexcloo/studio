@@ -3,6 +3,7 @@ import { createSignal, Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { GalleryStatus, GalleryTask, UpdaterStatus } from "../../../api/types.gen";
+import { confirmRestart } from "../../../app/restart";
 import { dayLabel, timeLabel, whole } from "../../../lib/format";
 import { follow } from "../../../lib/link";
 import {
@@ -18,7 +19,6 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Row } from "../../../ui/row";
 import { TextLink } from "../../../ui/text-link";
-import { confirmRestart } from "../../shell/restart";
 import Metadata from "./metadata";
 import { Placed } from "./plugins";
 

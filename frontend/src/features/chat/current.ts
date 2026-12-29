@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
 import type { ChatConversation, ChatMessage } from "../../api/types.gen";
-import { persisted } from "../../lib/persisted";
+import { onAccountReset } from "../../lib/account-reset";
 
 /** The open conversation; "new" is a chat not yet started, unset opens none. */
 export const [current, setCurrent] = createSignal<string>();
@@ -9,13 +9,6 @@ export const [current, setCurrent] = createSignal<string>();
 export const [shown, setShown] = createSignal<string>();
 /** Whether a narrow viewport's Chat page is currently showing the Chats list rather than an open thread. */
 export const [chatAtList, setChatAtList] = createSignal(true);
-/** The chat models picked lately, newest first, and each conversation's unsent draft (`unsent.ts`). */
-export const [chatPrefs, saveChatPrefs] = persisted("chat", {
-  recent: [] as string[],
-  drafts: {} as Record<string, string>,
-  unsaved: {} as Record<string, true>,
-});
-
 /** Delete is asked once, by the dialogs Chat mounts, from the list, its selection and the thread. */
 export const [deleting, setDeleting] = createSignal<ChatConversation[]>();
 /** The message whose Delete is being confirmed in the open thread. */
@@ -28,3 +21,14 @@ export const [editAsked, askEdit] = createSignal<number>();
 export const [jump, setJump] = createSignal<{ chat: string; message: number }>();
 /** Text picked from an assistant question pill, until that chat's input box takes it, without sending. */
 export const [draftPicked, pickDraft] = createSignal<{ chat: string; text: string }>();
+
+onAccountReset(() => {
+  askEdit(undefined);
+  pickDraft(undefined);
+  setCurrent(undefined);
+  setDeleting(undefined);
+  setDeletingMessage(undefined);
+  setJump(undefined);
+  setRegeneratingMessage(undefined);
+  setShown(undefined);
+});

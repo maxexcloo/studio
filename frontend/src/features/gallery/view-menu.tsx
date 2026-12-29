@@ -4,6 +4,18 @@ import { Show } from "solid-js";
 
 import { api } from "../../api/client";
 import type { StoreCollection, StorePreferences } from "../../api/types.gen";
+import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "../../app/gallery-link";
+import {
+  choices,
+  choose,
+  reviewListed,
+  setTransient,
+  showAll,
+  transient,
+  viewIsOrigin,
+  type Kind,
+  type Scope,
+} from "../../app/gallery-state";
 import { sortedBy } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
@@ -24,23 +36,11 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel, group } from "../../ui/menu-items";
 import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view";
 import { SHOW_TRIGGER } from "../../ui/toolbar";
-import { listToAdd, useAddToProject } from "../browse/add-to-project";
+import { listToAdd, useAddToProject } from "./add-to-project";
 import { filterOf, narrowed, openView, viewFilters } from "./filters";
-import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "./link";
 import { preloadReview } from "./review-preload";
 import { useGalleryViews, useSaveViewAs } from "./save-view";
 import { HANDED, useChatAboutThese } from "./selection-menus";
-import {
-  choices,
-  choose,
-  reviewListed,
-  setTransient,
-  showAll,
-  transient,
-  viewIsOrigin,
-  type Kind,
-  type Scope,
-} from "./state";
 
 /** What the gallery's tiles show. */
 export const galleryShow = (p?: StorePreferences) =>

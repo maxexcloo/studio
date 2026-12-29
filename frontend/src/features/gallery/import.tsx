@@ -2,6 +2,10 @@ import type { JSX } from "@solidjs/web";
 import { ClipboardPaste, FileUp, FolderUp, Link } from "lucide";
 
 import { api } from "../../api/client";
+import { sourceOf, useBrowseItems } from "../../app/browse-entries";
+import { openLink } from "../../app/browsing";
+import { hasView } from "../../app/gallery-link";
+import { choose, setTransient, type Kind } from "../../app/gallery-state";
 import { noop } from "../../queries/client";
 import { useImportUrl, useUpload } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -9,11 +13,7 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
-import { sourceOf, useBrowseItems } from "../browse/entries";
-import { openLink } from "../browse/open";
-import { hasView } from "./link";
 import { sendEach } from "./send-each";
-import { choose, setTransient, type Kind } from "./state";
 
 const isMedia = (f: File) => /^(image|video|audio)\//.test(f.type);
 

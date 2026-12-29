@@ -2,16 +2,17 @@ import { useNavigate } from "@solidjs/router";
 import { BookOpen, Eye, EyeOff, Images, Pencil, WandSparkles } from "lucide";
 import { For, Show, snapshot } from "solid-js";
 
+import { showFacet, type Kind } from "../../app/gallery-state";
+import { openEditor } from "../../app/record-editor";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
 import { KINDS, useCloudModels, useFamilyName } from "../../queries/models";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { useModelInComposer } from "../composer/library-record";
 import { ABOUT } from "../gallery/about";
-import { showFacet, type Kind } from "../gallery/state";
-import { useModelInComposer } from "./compose";
-import { openEditor, openGuide } from "./editor";
+import { openGuide } from "./editor";
 import { modelRecord, turnedOn, useTurnModels } from "./model-list";
 import { typeOrder, typeTitle } from "./type-groups";
 

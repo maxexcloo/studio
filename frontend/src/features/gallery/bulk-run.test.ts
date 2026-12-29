@@ -5,7 +5,7 @@ import { StudioError, unreachable, uploadStopped } from "../../api/client";
 const { events } = vi.hoisted(() => ({
   events: [] as [string, (payload: never) => void][],
 }));
-vi.mock("./state", () => ({
+vi.mock("../../app/gallery-state", () => ({
   perKind: (make: () => unknown) => ({ image: make(), discards: make() }),
 }));
 vi.mock("../../queries/events", () => ({
@@ -39,7 +39,7 @@ const range = (from: number, count: number) => Array.from({ length: count }, (_,
 const load = async () => {
   Object.assign(globalThis, { window: globalThis });
   const { createRoot, flush } = await import("solid-js");
-  const state = await import("./selection-state");
+  const state = await import("../../app/selected");
   const { useBulkRun } = await import("./bulk-run");
   const { notice } = await import("../../ui/toast");
   const select = (ids: number[]) => (state.setSelection("image", ids), flush());

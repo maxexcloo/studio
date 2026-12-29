@@ -4,6 +4,10 @@ import { Save, X } from "lucide";
 import { createMemo, Loading, Show } from "solid-js";
 
 import type { CompareComparison, StoreMedia } from "../../api/types.gen";
+import { useOpenComposer } from "../../app/over";
+import { page } from "../../app/pages";
+import { openShortcuts } from "../../app/sheets";
+import { newTrailPath } from "../../app/trails";
 import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -11,6 +15,12 @@ import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { noop } from "../../queries/client";
+import {
+  useComparison,
+  useContinueComparison,
+  usePickWinner,
+  useRetryVariant,
+} from "../../queries/compare";
 import { useLoraTitles, useSaveStrength } from "../../queries/library";
 import { useModelName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -25,16 +35,11 @@ import { closeScreen, Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
 import { recreate } from "../composer/draft";
-import { useOpenComposer } from "../composer/over";
 import { contrast } from "../gallery/contrast";
-import { newTrailPath } from "../iterate/shown";
-import { page } from "../shell/pages";
-import { openShortcuts } from "../shell/sheets";
+import { firstResults, sidesOf, strengthOf } from "../viewer/compare-sides";
+import { zoomFit, zoomIn, zoomOut } from "../viewer/compare-split";
 import { matrixOf } from "./grid";
 import { useComparisonMenu } from "./menu";
-import { useComparison, useContinueComparison, usePickWinner, useRetryVariant } from "./queries";
-import { firstResults, sidesOf, strengthOf } from "./sides";
-import { zoomFit, zoomIn, zoomOut } from "./split";
 import { Stage } from "./stage";
 
 const list = (labels: string[]) => new Intl.ListFormat("en-AU").format(labels);

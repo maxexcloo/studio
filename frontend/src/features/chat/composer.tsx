@@ -4,6 +4,19 @@ import { createEffect, createSignal, For, Loading, onCleanup, Show, untrack } fr
 
 import { StudioError } from "../../api/client";
 import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
+import { chatPrefs, saveChatPrefs } from "../../app/chat-prefs";
+import {
+  activePreset,
+  type Extras,
+  extrasOf,
+  mergePresets,
+  offeredPresets,
+  type Preset,
+  presetId,
+  type Setup,
+  setupOf,
+  withPreset,
+} from "../../app/chat-presets";
 import { handover, setHandover } from "../../lib/handover";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { useMcpServers } from "../../queries/account";
@@ -16,24 +29,12 @@ import { Icon } from "../../ui/icon";
 import { focus } from "../../ui/overlay";
 import { TextArea } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { CharactersChip } from "../characters/chip";
+import { CharactersChip } from "../composer/character-chip";
 import { AttachChip } from "./attach";
 import { type Attachment, Attachments, useAttachments } from "./attachments";
-import { askEdit, chatPrefs, draftPicked, pickDraft, saveChatPrefs } from "./current";
+import { askEdit, draftPicked, pickDraft } from "./current";
 import { messagesOf } from "./keys";
 import { ChatModelChip, useChatModel } from "./model-chip";
-import {
-  activePreset,
-  type Extras,
-  extrasOf,
-  mergePresets,
-  offeredPresets,
-  type Preset,
-  presetId,
-  type Setup,
-  setupOf,
-  withPreset,
-} from "./presets";
 import {
   type ChatChange,
   forgetChat,

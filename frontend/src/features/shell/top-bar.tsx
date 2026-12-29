@@ -3,26 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { ChevronDown } from "lucide";
 import { Errored, For, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
-import { setHandover } from "../../lib/handover";
-import { follow } from "../../lib/link";
-import { withKeys } from "../../lib/shortcuts";
-import { scrollsOnStatusTap } from "../../lib/status-tap";
-import { tapToTop } from "../../lib/taps";
-import { desktop, touchOnly, wide } from "../../lib/viewport";
-import { hasPlugin, useMe } from "../../queries/settings";
-import { reducedMotion } from "../../theme/motion";
-import { CivitaiLogo, CivitaiMark, Mark, RedditLogo, RedditMark } from "../../ui/brand-marks";
-import { Button, CountBadge } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
-import { NoticeSlot } from "../../ui/notice-slot";
-import { closeScreen } from "../../ui/screen";
-import { NAV_TAB, NAV_TAB_CROWDED, NavPill } from "../../ui/tab-indicator";
-import { Activity } from "../activity/activity";
-import { useBrowseItems } from "../browse/entries";
-import { browsing, setBrowsing } from "../browse/open";
-import { chatAtList, shown as shownChat } from "../chat/current";
-import { useDreamCount } from "../dream/queries";
+import { useBrowseItems } from "../../app/browse-entries";
+import { browsing, setBrowsing } from "../../app/browsing";
 import {
   choices,
   filtersChanged,
@@ -31,9 +13,7 @@ import {
   setTransient,
   showAll,
   transient,
-} from "../gallery/state";
-import { iteratePath } from "../iterate/shown";
-import { AccountMenu } from "./account-menu";
+} from "../../app/gallery-state";
 import {
   indicator,
   page,
@@ -44,7 +24,27 @@ import {
   setLeaving,
   TABS,
   usePages,
-} from "./pages";
+} from "../../app/pages";
+import { iteratePath } from "../../app/trails";
+import { setHandover } from "../../lib/handover";
+import { follow } from "../../lib/link";
+import { withKeys } from "../../lib/shortcuts";
+import { scrollsOnStatusTap } from "../../lib/status-tap";
+import { tapToTop } from "../../lib/taps";
+import { desktop, touchOnly, wide } from "../../lib/viewport";
+import { useDreamCount } from "../../queries/dream";
+import { hasPlugin, useMe } from "../../queries/settings";
+import { reducedMotion } from "../../theme/motion";
+import { CivitaiLogo, CivitaiMark, Mark, RedditLogo, RedditMark } from "../../ui/brand-marks";
+import { Button, CountBadge } from "../../ui/button";
+import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
+import { NoticeSlot } from "../../ui/notice-slot";
+import { closeScreen } from "../../ui/screen";
+import { NAV_TAB, NAV_TAB_CROWDED, NavPill } from "../../ui/tab-indicator";
+import { Activity } from "../activity/activity";
+import { chatAtList, shown as shownChat } from "../chat/current";
+import { AccountMenu } from "./account-menu";
 import { preload } from "./preload";
 
 /** The owner's top bar: Studio's mark, icon-only tabs centred in the window, then Activity and the avatar. */

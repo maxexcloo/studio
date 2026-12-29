@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { ListOrdered } from "lucide";
 import { createSignal, Errored, lazy, Loading, Show } from "solid-js";
 
+import { setWantedJob, stale, summary, UNHEALTHY } from "../../app/job-time";
 import { downloadsQuery, transferring } from "../../data/cache/library-keys";
 import { ready } from "../../queries/client";
 import { connection } from "../../queries/events";
@@ -16,7 +17,6 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 import { ProgressRing } from "../../ui/progress";
-import { setWantedJob, stale, summary, UNHEALTHY } from "./status";
 
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));

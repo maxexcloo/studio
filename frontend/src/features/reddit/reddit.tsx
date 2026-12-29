@@ -9,6 +9,7 @@ import {
   untrack,
 } from "solid-js";
 
+import { asked, setAsked, setPlace, useOpened } from "../../app/browsing";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { collate } from "../../lib/sort";
@@ -16,10 +17,9 @@ import { queryClient } from "../../queries/client";
 import { Empty } from "../../ui/empty";
 import { More } from "../../ui/load-more";
 import { toast } from "../../ui/toast";
-import { useAddToProject } from "../browse/add-to-project";
 import { BackButton, Frame, Pending, scrollerOf, SelectingBar, Step } from "../browse/frame";
-import { asked, setAsked, setPlace, useOpened } from "../browse/open";
 import { SelectedActions } from "../browse/selected-actions";
+import { useAddToProject } from "../gallery/add-to-project";
 import {
   redditKeys,
   type RedditPost,

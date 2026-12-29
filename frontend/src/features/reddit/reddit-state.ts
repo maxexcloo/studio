@@ -1,12 +1,12 @@
 import { FileText, Film, Image, Images, Rss } from "lucide";
 import { createSignal } from "solid-js";
 
+import { places } from "../../app/browsing";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { deleted } from "../../queries/media";
 import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
-import { places } from "../browse/open";
 import type { RedditPost } from "./queries";
 import type { SavedSort } from "./reddit-bar";
 import {

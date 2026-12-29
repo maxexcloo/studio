@@ -13,6 +13,8 @@ import {
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { choices, type Kind } from "../../app/gallery-state";
+import { listing, opening, useOpenViewer, viewerPath } from "../../app/viewer-link";
 import { cachedJob } from "../../data/core";
 import { eachFrame } from "../../lib/each-frame";
 import { duration } from "../../lib/format";
@@ -32,9 +34,7 @@ import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { openActivity } from "../activity/activity";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
-import { choices, type Kind } from "../gallery/state";
 import { TilePlay, TileThumbs } from "../gallery/tile-actions";
-import { listing, opening, useOpenViewer, viewerPath } from "../viewer/link";
 import { CardActions, without } from "./card-actions";
 import { chatPage } from "./listing";
 import { menuOpen } from "./menu-open";

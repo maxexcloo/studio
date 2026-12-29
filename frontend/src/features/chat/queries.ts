@@ -1,5 +1,3 @@
-// Chat on the data layer's keys and queries; its sync keeps conversations, threads and the streaming
-// drafts current. What is added here is how long each reply thought and the reasoning kept above it.
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createStore, flush } from "solid-js";
 
@@ -12,6 +10,9 @@ import type {
   StoreChatPreset,
   StudioRequest,
 } from "../../api/types.gen";
+// Chat on the data layer's keys and queries; its sync keeps conversations, threads and the streaming
+// drafts current. What is added here is how long each reply thought and the reasoning kept above it.
+import { onAccountReset } from "../../lib/account-reset";
 import { optimistic, queryClient, shared } from "../../queries/client";
 import { onEvent } from "../../queries/events";
 import { useObserved } from "../../queries/observed";
@@ -103,6 +104,12 @@ export const [thoughts, setThoughts] = createStore<Record<number, { secs: number
   {},
 );
 export const thoughtSecs = (id: string) => timing[id]?.secs;
+onAccountReset(() => {
+  for (const set of [setTiming, setThoughts] as const)
+    set((all: Record<string, unknown>) => {
+      for (const id of Object.keys(all)) delete all[id];
+    });
+});
 
 // These run before the data layer's handlers, which clear the draft a saved reply replaces.
 onEvent("chat.thinking", ({ conversationId, turn }) =>

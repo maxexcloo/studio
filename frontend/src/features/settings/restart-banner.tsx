@@ -1,0 +1,61 @@
+import { useQuery } from "@tanstack/solid-query";
+import { createSignal, Show } from "solid-js";
+
+import { confirmRestart } from "../../app/restart";
+import { UpdateNotice } from "../../app/update-notice";
+import { settingsQueries } from "../../data/core";
+import { lockReason } from "../../lib/locked";
+import { useRestart } from "../../queries/admin";
+import { noop } from "../../queries/client";
+import { useFleet, useReloadRadiance } from "../../queries/fleet";
+
+const [dismissedRestart, setDismissedRestart] = createSignal("");
+const [dismissedFleet, setDismissedFleet] = createSignal("");
+
+/**
+ * Administrators' notices, beside the update's: `radiance.yaml` changed since Radiance loaded it, or
+ * saved settings wait for Studio to restart. `Later` hides one until something else changes.
+ */
+export default function RestartBanner() {
+  const config = useQuery(() => ({ ...settingsQueries.configuration(), retry: false }));
+  const restart = useRestart();
+  const fleet = useFleet();
+  const reloadRadiance = useReloadRadiance();
+
+  const pendingKey = () => {
+    const keys = ((config.isSuccess && config.data) || [])
+      .filter((s) => s.restart && !lockReason(s))
+      .map((s) => `${s.key}=${JSON.stringify(s.value)}`)
+      .sort();
+    return keys.join("|");
+  };
+  const showRestart = () => !!pendingKey() && dismissedRestart() !== pendingKey();
+
+  const staleFleet = () => {
+    const f = fleet();
+    return f?.stale && dismissedFleet() !== f.version ? f.version : "";
+  };
+
+  return (
+    <>
+      <Show when={staleFleet()}>
+        <UpdateNotice
+          message="Radiance needs a reload."
+          action="Reload"
+          pending={reloadRadiance.isPending}
+          onAction={() => void reloadRadiance.mutate().catch(noop)}
+          onLater={() => setDismissedFleet(staleFleet())}
+        />
+      </Show>
+      <Show when={showRestart()}>
+        <UpdateNotice
+          message="Studio needs a restart."
+          action="Restart"
+          pending={restart.isPending}
+          onAction={() => confirmRestart(config.data, () => restart.mutate())}
+          onLater={() => setDismissedRestart(pendingKey())}
+        />
+      </Show>
+    </>
+  );
+}

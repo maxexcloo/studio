@@ -4,10 +4,22 @@ import { For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
+import { SuggestionsButton } from "../../app/suggestions-button";
+import { useOpenViewer } from "../../app/viewer-link";
 import { leave } from "../../lib/back";
 import { follow } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import { noop, ready } from "../../queries/client";
+import { mediaOf } from "../../queries/dream";
+import {
+  useEditProject,
+  useProject,
+  useProjectResults,
+  useProjectSources,
+  useProposals,
+  useRemoveSource,
+  useRestoreProject,
+} from "../../queries/dream-projects";
 import { useAttachChat, useProjectChats } from "../../queries/projects";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -23,23 +35,11 @@ import { SwitchRow } from "../../ui/switch";
 import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { showResults } from "../gallery/show-results";
 import { TileThumbs } from "../gallery/tile-actions";
-import { SuggestionsButton } from "../settings/suggestions-button";
-import { useOpenViewer } from "../viewer/link";
 import { castNames, limitBadges, NO_MODEL } from "./limits";
 import { ProjectChanges } from "./project-changes";
 import { useAnimateChoices } from "./project-form";
 import { useLimitNames } from "./project-limits";
-import {
-  useEditProject,
-  useProject,
-  useProjectResults,
-  useProjectSources,
-  useProposals,
-  useRemoveSource,
-  useRestoreProject,
-} from "./project-queries";
 import { bringsProject } from "./proposal-diff";
-import { mediaOf } from "./queries";
 
 /** A project's figures; a share says nothing of a project that takes every turn or none. */
 export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [

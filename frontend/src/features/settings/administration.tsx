@@ -10,7 +10,7 @@ import { Editor } from "../library/editor";
 import { Sections } from "./layer";
 import { ADMINISTRATION } from "./sections";
 
-const RestartBanner = lazy(() => import("../shell/restart-banner"));
+const RestartBanner = lazy(() => import("./restart-banner"));
 
 /** What Administration's pages read, which a pull down reads again; the pages beneath it keep theirs. */
 const READS = [

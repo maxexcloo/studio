@@ -1,13 +1,13 @@
 import { CircleHelp, Layers, MessageSquare, Sparkles, Wand } from "lucide";
 
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
+import { useItemChoices } from "../../app/item-choices";
 import { useAskChat } from "../../lib/handover";
+import { mediaOf, useSteerDream, useVariations } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
 import { useItemActions } from "../gallery/actions";
-import { useItemChoices } from "../gallery/item-jobs";
 import type { Mode } from "../gallery/suggestions";
-import { mediaOf, useSteerDream, useVariations } from "./queries";
 
 export type DeckMenus = {
   animate?: () => MenuItem[];

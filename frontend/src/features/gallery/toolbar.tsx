@@ -1,22 +1,6 @@
 import { SquareCheck, Upload } from "lucide";
 import { lazy, Loading, Show, untrack } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
-import { usePageCounts } from "../../queries/media";
-import { Button } from "../../ui/button";
-import { LoadingState } from "../../ui/empty";
-import { FilterPopup } from "../../ui/filter-popup";
-import { Icon } from "../../ui/icon";
-import { SortMenu } from "../../ui/sort-menu";
-import { Toolbar as ToolbarShell } from "../../ui/toolbar";
-import { Zoom } from "../../ui/zoom";
-import { TABS } from "../shell/pages";
-import { DeckUndo, reviewUndo } from "./deck-undo";
-import { FilterChips } from "./filter-chips";
-import { activeCount } from "./filters";
-import { ImportMenu } from "./import";
-import { useSaveViewAs } from "./save-view";
-import { selecting, setSelecting } from "./selection-state";
 import {
   choices,
   choose,
@@ -29,13 +13,26 @@ import {
   setColumns,
   SORTS,
   useTypedSearch,
-} from "./state";
+} from "../../app/gallery-state";
+import { TABS } from "../../app/pages";
+import { selecting, setSelecting } from "../../app/selected";
+import { desktop } from "../../lib/viewport";
+import { usePageCounts } from "../../queries/media";
+import { Button } from "../../ui/button";
+import { LoadingState } from "../../ui/empty";
+import { FilterPopup } from "../../ui/filter-popup";
+import { Icon } from "../../ui/icon";
+import { SortMenu } from "../../ui/sort-menu";
+import { Toolbar as ToolbarShell } from "../../ui/toolbar";
+import { Zoom } from "../../ui/zoom";
+import { DeckUndo, reviewUndo } from "./deck-undo";
+import { FilterChips } from "./filter-chips";
+import { FilterBody } from "./filter-preload";
+import { activeCount } from "./filters";
+import { ImportMenu } from "./import";
+import { useSaveViewAs } from "./save-view";
 import { DisplayMenu, ViewMenu } from "./view-menu";
 
-/** Fetched ahead by the shell while idle, so Filters opens without a loading state. */
-export const FilterBody = lazy(() =>
-  import("./filter-body").then((m) => ({ default: m.FilterBody })),
-);
 const ReviewMoreMenu = lazy(() =>
   import("./review-more").then((m) => ({ default: m.ReviewMoreMenu })),
 );

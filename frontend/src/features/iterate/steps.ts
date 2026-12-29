@@ -1,13 +1,14 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
+import { page } from "../../app/pages";
+import { trail, trails } from "../../app/trails";
+import { trailSteps } from "../../app/trails";
 import { queries } from "../../data/core";
 import { useQueueJobs } from "../../queries/jobs";
 import { useItem } from "../../queries/media";
-import { page } from "../shell/pages";
+import { pending, seedOf } from "../composer/trail";
 import { holdJobs, joinSteps, underWay } from "./join";
-import { trail, trails } from "./shown";
-import { pending, seedOf, trailSteps } from "./trail";
 
 /** A trail as its list shows it, named by its first step. */
 export type Trail = {

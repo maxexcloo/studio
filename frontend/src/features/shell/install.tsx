@@ -1,5 +1,5 @@
+import { installOpen, setInstallOpen } from "../../app/sheets";
 import { Sheet } from "../../ui/sheet";
-import { installOpen, setInstallOpen } from "./sheets";
 
 /** How to add Studio to the Home Screen; the menu offers it only outside the installed app. */
 export function InstallSheet() {

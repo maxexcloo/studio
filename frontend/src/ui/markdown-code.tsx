@@ -1,17 +1,10 @@
 import type { Element, RootContent, Text } from "hast";
-import type { createLowlight } from "lowlight";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { CopyButton } from "./copy-button";
+import { highlight, loaded, loadGrammar } from "./markdown-grammars";
 
 import "./markdown-code.css";
-
-type Lowlight = ReturnType<typeof createLowlight>;
-// Loaded once, on the first code block; every block highlights once it has.
-const [grammar, setGrammar] = createSignal<Lowlight>();
-let loading: Promise<void> | undefined;
-const load = () =>
-  (loading ??= import("lowlight").then((m) => void setGrammar(m.createLowlight(m.common))));
 
 /** Text highlighted in the theme's colours once its language's grammar has loaded, plain until then. */
 export function Highlighted(props: {
@@ -20,15 +13,13 @@ export function Highlighted(props: {
   /** Still being written, so it stays plain rather than being highlighted again at each word. */
   growing?: boolean;
 }) {
-  void load();
   // A reply lexed again as it grows gives its earlier blocks the words they had.
   const text = createMemo(() => props.text);
-  const lang = createMemo(() => (props.growing ? undefined : props.lang?.toLowerCase()));
-  const tree = createMemo(() => {
-    const l = grammar(),
-      named = lang();
-    return l && named && l.registered(named) ? l.highlight(named, text()).children : undefined;
-  });
+  const lang = createMemo(() => props.lang?.toLowerCase());
+  createEffect(lang, (l) => void loadGrammar(l));
+  // On its own, so another block's language arriving highlights nothing again.
+  const ready = createMemo(() => !props.growing && loaded(lang()));
+  const tree = createMemo(() => (ready() ? highlight(lang()!, text()) : undefined));
   return (
     <Show when={tree()} fallback={text()}>
       {(nodes) => <Hast nodes={nodes()} />}
