@@ -19,7 +19,7 @@ type PopupProps = {
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Controls on the title's row. */
   actions?: JSX.Element | ((close: () => void) => JSX.Element);
-  /** As tall as its content, never shrinking while open, so a search narrowing its list leaves it be. */
+  /** For a list or panel: at least 20rem where there is room, so it never looks squat while sparse, and never shrinking while open, so a search narrowing its list leaves it be. */
   tall?: boolean;
   /**
    * As a popover, a fixed height for content that fills it and scrolls in parts of its own. Too wide
@@ -106,7 +106,10 @@ export function Popup(props: PopupProps) {
                 // Over the composer it is never wider than it.
                 props.fill ? "max-w-(--kb-popper-anchor-width)" : "max-w-[calc(100vw-1rem)]",
                 props.class ?? "w-80",
-                { "min-h-(--held)": props.tall },
+                {
+                  "min-h-[min(max(20rem,var(--held,0px)),70vh,42rem,var(--kb-popper-content-available-height,100vh))]":
+                    props.tall,
+                },
                 props.fill
                   ? "h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]"
                   : "max-h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]",
@@ -129,7 +132,7 @@ export function Popup(props: PopupProps) {
                   "min-h-0 flex-1 px-4 pb-4",
                   props.untitled ? "pt-4" : "pt-2",
                   props.fill ? "flex flex-col" : "overflow-y-auto overscroll-contain",
-                  // Loading and empty states centre in the height it holds.
+                  // Loading and empty states centre in its height.
                   { "flex flex-col": props.tall },
                 ]}
               >

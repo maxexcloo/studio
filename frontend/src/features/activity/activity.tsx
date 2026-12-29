@@ -170,6 +170,7 @@ export function Activity(props: { class: string }) {
       }
       placement="bottom-end"
       class="w-112"
+      tall
       trigger={(p) => (
         <Button
           {...p}
@@ -195,7 +196,7 @@ export function Activity(props: { class: string }) {
       )}
     >
       {(close) => (
-        <Loading fallback={<LoadingState compact label="Loading Activity" />}>
+        <Loading fallback={<LoadingState compact class="flex-1" label="Loading Activity" />}>
           <Guard what="Activity">
             <QueuePanel close={close} />
           </Guard>

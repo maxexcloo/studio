@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
-import { FAR, release } from "./deck-swipe";
+// Read as the theme's motion loads, so the stub comes before the import.
+vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
+const { FAR, release } = await import("./deck-swipe");
+afterAll(() => vi.unstubAllGlobals());
 
 const still = { vx: 0, vy: 0 };
 
