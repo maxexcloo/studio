@@ -231,7 +231,11 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
     api.patch("/api/preferences", { data: { enhance: "off", imageModel: "fixture-image" } }),
   );
   for (const [path, data] of [
-    ["models/fixture-image", { name: "Fixture Image", data: { kind: "image" } }],
+    // Studio made its record from the old list of Dream's models in global-setup's studio.yaml.
+    [
+      "models/fixture-image",
+      { name: "Fixture Image", data: { kind: "image", dream: true }, version: 1 },
+    ],
     [
       "styles/golden-hour",
       {
