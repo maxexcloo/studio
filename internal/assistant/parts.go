@@ -28,11 +28,15 @@ func (s *Service) prepare(ctx context.Context, a store.Account, job *store.Job, 
 // expand enhances a job's prompt, then writes the prompts of a long clip's parts from it. A part
 // left unwritten fails the job, as its clip would play the same events again.
 func (s *Service) expand(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
-	if err := s.Enhance(ctx, a, job, params); err != nil {
+	adapted, err := s.Enhance(ctx, a, job, params)
+	if err != nil {
 		return err
 	}
-	if err := s.adaptMotion(ctx, a, job, params); err != nil {
-		return err
+	// A prompt just adapted to its model's guide already has its form.
+	if !adapted {
+		if err := s.adaptMotion(ctx, a, job, params); err != nil {
+			return err
+		}
 	}
 	parts := queue.ClipParts(params)
 	if len(parts) == 0 || parts[0].Prompt != "" {

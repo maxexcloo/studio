@@ -128,7 +128,12 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 				wrote(work, was[i], prompt, store.StepEdited, "")
 			}
 		}
-		args, err := s.withCharacters(work, a.ID, c.ID, name, assistantArguments(name, args))
+		// The call's prompts were written to the guides the chat is given.
+		_, guides, err := s.generationModels(work, a.ID, aboutVideo(c, records))
+		if err == nil {
+			work = tools.WithGuides(work, guides...)
+			args, err = s.withCharacters(work, a.ID, c.ID, name, assistantArguments(name, args))
+		}
 		var result any
 		ran := int64(0)
 		// A call its words refuse goes as it is to the tool, which says so.

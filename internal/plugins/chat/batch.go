@@ -44,6 +44,10 @@ type batch struct {
 	written     *writings
 	// shared is what the tool keeps between the prompts' calls.
 	shared *tools.Batch
+	// sceneGuides are the prompting guides the call's scenes are written to, which a call for scenes sets
+	// (scened) before any is ready.
+	sceneGuides []string
+	scened      bool
 	// was is the title an unnamed run queues under until it is named.
 	was string
 
@@ -169,6 +173,7 @@ func (b *batch) run(scenes int) (any, error) {
 			}
 			return map[string]string{"error": err.Error()}, nil
 		}
+		b.sceneGuides, b.scened = brief.guides, true
 	}
 	if refusal := b.check(b.total); refusal != "" {
 		if b.parent.Err() != nil {
@@ -284,7 +289,11 @@ func (b *batch) queue(i int) {
 	had := len(b.shared.Jobs())
 	b.pending = nil
 	b.queued = append(b.queued, i)
-	out, err := b.callTool(queue.WithRunTitle(b.shared.Queueing(b.ctx, b.copies[prompt]), b.was), b.a, b.c, b.asked, "generate", b.tool,
+	ctx := b.ctx
+	if b.scened {
+		ctx = tools.WithGuides(ctx, b.sceneGuides)
+	}
+	out, err := b.callTool(queue.WithRunTitle(b.shared.Queueing(ctx, b.copies[prompt]), b.was), b.a, b.c, b.asked, "generate", b.tool,
 		b.arguments([]string{prompt}, []string{b.title(i)}))
 	b.copies[prompt]++
 	if len(b.shared.Jobs()) == had {
