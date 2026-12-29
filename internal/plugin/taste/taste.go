@@ -85,8 +85,10 @@ type Steering struct {
 	Likes    Side   `json:"likes"`
 	Dislikes Side   `json:"dislikes"`
 	Learnt   string `json:"learnt"`
-	Always   Side   `json:"always"`
-	Never    Side   `json:"never"`
+	// LearntWords are the words Studio learnt they like, most liked first, which writers see a draw of.
+	LearntWords []string `json:"learntWords,omitempty"`
+	Always      Side     `json:"always"`
+	Never       Side     `json:"never"`
 	// Shapes are the learnt scores of the orientations their liked results had.
 	Shapes map[string]float64 `json:"shapes,omitempty"`
 	// Explore is whether they ask for variety, in their likes or what they keep asking for.
@@ -160,19 +162,23 @@ func (s Steering) TraitLean(id string) float64 {
 	return lean / opposite
 }
 
-// Sampled is the steering with at most n of its liked words and tags, drawn at random, so writers
+// shownLearnt is how many learnt words an undrawn steering shows.
+const shownLearnt = 12
+
+// Sampled is the steering with at most n of its liked words and tags, and of its learnt words, drawn at random, so writers
 // rotate through everything they like rather than always leaning on the same few.
 func (s Steering) Sampled(rng *rand.Rand, n int) Steering {
 	rest, words := s.Apart()
 	rest.Likes.Refs = append(rest.Likes.Refs, prompts.Sample(rng, words, n)...)
+	rest.LearntWords = prompts.Sample(rng, rest.LearntWords, n)
 	return rest
 }
 
-// Limits is the steering without what they like and what Studio learnt, for a writer changing a prompt
-// that exists: the change and the prompt say what to show, and a writer copies what it is shown, even
-// over the prompt's own subject.
+// Limits is the steering without what they like and what Studio learnt, for a direct edit, fix or
+// recreation alone: the change and the prompt say what to show, and a writer copies what it is shown,
+// even over the prompt's own subject. A writer with something left to choose sees what they like.
 func (s Steering) Limits() Steering {
-	s.Likes, s.Learnt = Side{}, ""
+	s.Likes, s.Learnt, s.LearntWords = Side{}, "", nil
 	return s
 }
 
@@ -196,8 +202,7 @@ func (s Steering) Avoided() []string {
 	return slices.Concat(s.Phrases(), s.Dislikes.IDs("words"), s.Dislikes.IDs("tags"))
 }
 
-// Avoids reports whether a drawn choice names what Avoided leaves out. Likes have no say, so places
-// don't narrow to the ones they liked.
+// Avoids reports whether a drawn choice names what Avoided leaves out.
 func (s Steering) Avoids() func(value string) bool {
 	avoided := s.Avoided()
 	return func(value string) bool {
@@ -252,7 +257,11 @@ func (s Steering) Lines() []string {
 	add("Use these resolutions less: ", resolutions(s.Dislikes)...)
 	add("Prefer results: ", traits(s.Likes)...)
 	add("Prefer fewer results: ", traits(s.Dislikes)...)
-	add("Their taste, as Studio learned it: ", s.Learnt)
+	learnt := s.Learnt
+	if words := s.LearntWords[:min(shownLearnt, len(s.LearntWords))]; len(words) > 0 {
+		learnt = strings.TrimSpace("Likes " + strings.Join(words, ", ") + ". " + learnt)
+	}
+	add("Their taste, as Studio learned it: ", learnt)
 	add(prompts.AlwaysLead, s.Always.Phrases()...)
 	add(prompts.NeverLead, s.Phrases()...)
 	add("Never use these models: ", s.Never.IDs("models")...)

@@ -57,7 +57,7 @@ The **Character Wizard** guides you through creating or updating a character in 
 1. **Write:** Chat's text model writes the shots from your brief and saved characters, each with its prompt, camera and length, or add and arrange them yourself.
 2. **Make Stills:** makes a picture of every shot, following its characters' appearance and pictures.
 3. **Review:** shows one still at a time to approve, redo or edit.
-4. **Make Video:** once every still is approved, makes a clip from each and joins them in order.
+4. **Make Video:** once every still is approved, makes a clip from each, its prompt written the way the video model reads it, and joins them in order.
 
 A video model makes only some lengths, so a shot may run a little longer than you asked: each shot and the total show the length they come out at.
 

@@ -132,23 +132,6 @@ func TestProjectIdeasShowItsCharacters(t *testing.T) {
 	}
 }
 
-func TestProjectIdeasKeepWhatTheBriefNames(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	db, a := dreamStore(t)
-	s := &service{Store: db, Taste: tasted(db, nil)}
-	for description, own := range map[string]struct{ place, activity bool }{
-		"Divers mending gear in an old harbor": {true, true}, "Divers mending gear": {false, true}, "Divers in an old harbor": {true, false}, "Divers": {},
-	} {
-		w := writing{kind: "image", project: &project{ID: 1, Name: "Reef", Brief: brief{Description: description}}}
-		if err := db.Read(ctx, func(tx *sql.Tx) error {
-			return builder{s: s, tx: tx, ctx: ctx, account: a, kind: "image", rng: seeded()}.history(&w)
-		}); err != nil || (w.look.Setting == "") != own.place || (w.look.Action == "") != own.activity {
-			t.Errorf("%q drew %q and %q: %v", description, w.look.Setting, w.look.Action, err)
-		}
-	}
-}
-
 func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

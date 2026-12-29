@@ -93,7 +93,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 - Sizes and resolutions a model can't make natively are never offered, nor made by a hidden upscale. The default is a draft's size where images start as one, else the model's own, about 1 MP where it names none.
 - Images start as a Draft: the Fast class at about 1K, or the fewest pixels its model needs. `Quality` is the Quality class at its own size. A size a person chooses always wins, a model picked by name starts at its own size, and an edit keeps its picture's. The switch lights neither while the draft is neither (a cloud model, a Fast one at a larger size) and goes where only one class has a model. Dream makes full-size images, and nothing is upscaled unasked: Dream's kept images and liked bulk drafts are upgraded only once an account chooses it.
 - An empty prompt offers ideas, never templates or sample prompts, and the composer carries no hint text beyond its placeholder.
-- Dream's lists of what it varies ship in code, not as settings.
+- Dream's variety comes from each person's Taste and history and what their models do well, never from content lists in code.
 - Admin and fleet internals stay in Administration: file variants, model IDs, workers, quota counters. The exception is a chat reply's figures (tokens, speed, total), which show under it to administrators only.
 - Short lists show three rows, then `Show More (N)`; Activity's jobs always sit in a box.
 - Tags show through `ui/tag-list.tsx` wherever they appear: a list longer than two rows shows those two and `Show All (N)`, which shows the rest until `Show Less`.

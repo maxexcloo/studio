@@ -3,6 +3,7 @@ package library
 import (
 	"database/sql"
 	"encoding/json"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,18 +15,14 @@ import (
 )
 
 // Every Animate template asks for something to happen from the first frame, at real speed, to a
-// changed ending, in both its wordings.
+// changed ending, in both its wordings. One whose own direction isn't brisk leaves the energy to the picture.
 func TestAnimateTemplatesKeepClipsMoving(t *testing.T) {
 	t.Parallel()
-	passive := regexp.MustCompile(`(?i)\b(?:dawns?|realiz\w+|expression|glances?|gaz\w+|star(?:es|ing)|lingers?|gently|subtl[ey]|carr(?:y|ies) on|looks up|turns? as|wanders?)\b`)
+	brisk := []string{"chain-reaction", "chase", "lights-change", "mishap", "action", "storm", "swing-throw", "twist", "crash-zoom", "whip-pan", "fpv-drone",
+		"dolly-zoom", "argument", "dare", "dance-trend", "objects-alive", "stop-motion"}
 	for _, s := range systemTemplates {
 		if s.Kind != "animate" {
 			continue
-		}
-		for _, text := range []string{s.Instruction, s.Video} {
-			if found := passive.FindString(text); found != "" || motion.Slow(text) {
-				t.Errorf("%s is passive or slow (%q): %s", s.ID, found, text)
-			}
 		}
 		if s.Modifier {
 			continue
@@ -35,11 +32,27 @@ func TestAnimateTemplatesKeepClipsMoving(t *testing.T) {
 				t.Errorf("%s doesn't ask for %q: %s", s.ID, want, s.Instruction)
 			}
 		}
+		if !s.open && strings.Contains(s.Instruction, "the picture's own energy") == slices.Contains(brisk, strings.TrimPrefix(s.ID, "animate:")) {
+			t.Errorf("%s sets the wrong energy: %s", s.ID, s.Instruction)
+		}
 		if !regexp.MustCompile(`visibly different from the opening|what the action changed|End with something`).MatchString(s.Instruction) {
 			t.Errorf("%s has no changed ending: %s", s.ID, s.Instruction)
 		}
 		if !strings.Contains(s.Video, "real-time speed") {
 			t.Errorf("%s has no speed in its fallback: %s", s.ID, s.Video)
+		}
+		// A brisk one is never drawn a quiet plan, and any other may be drawn either.
+		quiet, bold := false, false
+		rng := rand.New(rand.NewPCG(1, 2))
+		var plans []motion.Plan
+		for range 40 {
+			drawn := motion.Brief{Seconds: 5, Theme: s.Instruction, Opening: &store.Media{Kind: "image"}}
+			drawn.Direct(plans, rng)
+			plans = append([]motion.Plan{*drawn.Plan}, plans...)
+			quiet, bold = quiet || strings.HasPrefix(drawn.Plan.Energy, "calm:"), bold || strings.HasPrefix(drawn.Plan.Energy, "high:")
+		}
+		if !s.open && (!bold || quiet == slices.Contains(brisk, strings.TrimPrefix(s.ID, "animate:"))) {
+			t.Errorf("%s was drawn quiet %v and bold %v plans", s.ID, quiet, bold)
 		}
 		// The template's own words mustn't switch on what only a request may ask for.
 		b := motion.Brief{Model: "M", Audio: true, Seconds: 8, Theme: s.Instruction, Opening: &store.Media{Kind: "image"}}

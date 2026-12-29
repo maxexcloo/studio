@@ -3,7 +3,6 @@ package prompts
 import (
 	"cmp"
 	_ "embed"
-	"maps"
 	"math/rand/v2"
 	"regexp"
 	"slices"
@@ -34,7 +33,6 @@ var (
 	placeKinds  = map[string]sceneGroup{}
 	sceneGroups = readScenes()
 	placeWords  = readPlaceWords()
-	sceneWords  = readSceneWords()
 )
 
 func readScenes() []sceneGroup {
@@ -86,30 +84,6 @@ func readPlaceWords() map[string]bool {
 		}
 	}
 	return out
-}
-
-// readSceneWords are the words that name the pool's places and activities: its place words, and each
-// activity's first.
-func readSceneWords() map[string]bool {
-	out := maps.Clone(placeWords)
-	activities := slices.Clone(anywhere)
-	for _, g := range sceneGroups {
-		activities = append(activities, g.activities...)
-	}
-	for _, activity := range activities {
-		out[strings.Fields(activity)[0]] = true
-	}
-	return out
-}
-
-// media are activities that also name a medium, which stays a matter of style.
-var media = map[string]bool{"drawing": true, "painting": true, "sketching": true}
-
-// NamesScene reports whether a word or short tag names a place or an activity rather than a style,
-// a look or a person.
-func NamesScene(text string) bool {
-	words := strings.Fields(strings.ToLower(text))
-	return len(words) > 0 && !media[words[0]] && (sceneWords[words[len(words)-1]] || sceneWords[words[0]] && strings.HasSuffix(words[0], "ing"))
 }
 
 // notPlaces are place words that more often name a season, a light or a look.

@@ -8,9 +8,13 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
+// Structured reports whether the family's clips take a prompt format of their own, which prose must
+// be put into before one runs.
+func Structured(family string) bool { return family == H3Family }
+
 // Adapted reports whether prompt already has the format the family's prompts take.
 func Adapted(prompt, family string) bool {
-	return (family == H3Family) == strings.Contains(prompt, h3Sections[0])
+	return Structured(family) == strings.Contains(prompt, h3Sections[0])
 }
 
 // Adapt makes the brief that of prompt, written for another model, and asks for it again in this

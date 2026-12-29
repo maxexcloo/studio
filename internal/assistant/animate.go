@@ -28,6 +28,9 @@ const recentMotionCount = 10
 // customTheme lets the person's instruction decide what happens.
 const customTheme = "custom"
 
+// directedTheme leads an instruction that says what happens.
+const directedTheme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.\nInstruction: "
+
 const maxModifiers = 3
 
 // AnimateInput turns gallery items into videos: an image becomes the opening frame and a video is
@@ -168,7 +171,7 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 		}
 		if brief.Decided.Events {
 			brief.Directed = true
-			brief.Theme = "Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.\nInstruction: " + input.Instruction
+			brief.Theme = directedTheme + input.Instruction
 		} else {
 			brief.Theme = "Custom: film it as the person's instruction says; what happens is yours to choose.\nInstruction: " + input.Instruction
 		}
@@ -231,28 +234,35 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 	if named := motion.Named(input.Instruction); named.Speech && !named.Silent {
 		brief.Decided.Silent = false
 	}
-	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
-		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
-		if err != nil {
-			return brief, err
-		}
-		steering = steering.Allowing(own...)
-		brief.Taste = steering.Lines()
-		brief.Never, brief.Avoided = steering.Phrases(), append(steering.Avoided(), steering.Dislikes.Text)
-		if steering.On && s.Taste.Notes != nil {
-			if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-				notes, err := s.Taste.Notes(ctx, tx, a.ID, 5)
-				for _, n := range notes {
-					brief.Taste = append(brief.Taste, "Their note: "+n.Text)
-				}
-				return err
-			}); err != nil {
-				return brief, err
-			}
-		}
+	if err := s.steerMotion(ctx, a, &brief.Brief, own...); err != nil {
+		return brief, err
 	}
 	brief.Guides, err = s.Guides(ctx, a, models, input.GenerationModel)
 	return brief, err
+}
+
+// steerMotion gives a brief the person's taste, where Never doesn't cover the words in own.
+func (s *Service) steerMotion(ctx context.Context, a store.Account, brief *motion.Brief, own ...string) error {
+	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
+		return nil
+	}
+	steering, err := s.Taste.Steering(ctx, a.ID, "writing")
+	if err != nil {
+		return err
+	}
+	steering = steering.Allowing(own...)
+	brief.Taste = steering.Sampled(Seeded(), SampledTaste).Lines()
+	brief.Never, brief.Avoided = steering.Phrases(), append(steering.Avoided(), steering.Dislikes.Text)
+	if !steering.On || s.Taste.Notes == nil {
+		return nil
+	}
+	return s.Store.Read(ctx, func(tx *sql.Tx) error {
+		notes, err := s.Taste.Notes(ctx, tx, a.ID, 5)
+		for _, n := range notes {
+			brief.Taste = append(brief.Taste, "Their note: "+n.Text)
+		}
+		return err
+	})
 }
 
 // combineContext merges automatic origin context with any explicit UI or user direction.
@@ -404,11 +414,10 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	if err := s.wantedMotion(ctx, a, input.Prompt); err != nil {
 		return result, err
 	}
-	// A raw prose prompt sent to MiniMax H3 (for example from Chat's animate tool) lacks H3's
-	// required sections and <Picture 1> anchor: route it through the motion writer as a custom
-	// direction so H3 receives its own format, while keeping already-formatted H3 prompts as-is.
+	// A raw prose prompt sent to a model with a format of its own (for example from Chat's animate
+	// tool) goes through the motion writer as a custom direction; one already in that format stays.
 	if input.Prompt != "" && a.Access.Features["promptAssistant"] {
-		if family := radiance.FamilyOf(models, input.GenerationModel); family == motion.H3Family && !motion.Adapted(input.Prompt, family) {
+		if family := radiance.FamilyOf(models, input.GenerationModel); motion.Structured(family) && !motion.Adapted(input.Prompt, family) {
 			if input.Model == "" {
 				if writer, wErr := s.Writer(ctx, a, ""); wErr == nil {
 					input.Model = writer

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -30,6 +31,14 @@ const (
 
 // How many of each kind of learnt trait show.
 var traitLimits = map[string]int{"words": 12, "models": 8, "loras": 8, "shapes": 6, "tags": 12}
+
+// steeredLimits are how many of each a writer's steering draws from: more words than show, so it
+// isn't told the same few each time.
+var steeredLimits = func() map[string]int {
+	limits := maps.Clone(traitLimits)
+	limits["words"] *= 3
+	return limits
+}()
 
 var areaNames = []string{"chats", "dream", "suggestions", "writing"}
 
@@ -371,7 +380,7 @@ func (s *service) steering(ctx context.Context, account int64, area string) (tas
 	if err != nil {
 		return out, err
 	}
-	liked, disliked := traits(samples, p)
+	liked, disliked := traitsWithin(samples, p, steeredLimits)
 	learnt := map[string][]string{}
 	out.Shapes = map[string]float64{}
 	for _, t := range liked {
@@ -391,12 +400,12 @@ func (s *service) steering(ctx context.Context, account int64, area string) (tas
 	for _, part := range []struct {
 		label string
 		list  []string
-	}{{"Likes ", learnt["words"]}, {"Often asks for ", phrasesOf(asks, want)}, {"Leans away from ", learnt["away"]},
+	}{{"Often asks for ", phrasesOf(asks, want)}, {"Leans away from ", learnt["away"]},
 		{"Liked models: ", learnt["models"][:min(3, len(learnt["models"]))]}, {"Liked LoRAs: ", learnt["loras"][:min(3, len(learnt["loras"]))]}} {
 		if len(part.list) > 0 {
 			parts = append(parts, part.label+strings.Join(part.list, ", ")+".")
 		}
 	}
-	out.Learnt = strings.Join(parts, " ")
+	out.Learnt, out.LearntWords = strings.Join(parts, " "), learnt["words"]
 	return out, nil
 }

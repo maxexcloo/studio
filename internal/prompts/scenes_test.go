@@ -35,11 +35,6 @@ func TestScenesKeepMoving(t *testing.T) {
 			seen[v] = true
 		}
 	}
-	for word, scene := range map[string]bool{"kitchen": true, "dancing": true, "beaches": true, "painting": false, "freckles": false, "film grain": false} {
-		if NamesScene(word) != scene {
-			t.Errorf("NamesScene(%q) = %v", word, !scene)
-		}
-	}
 	for text, place := range map[string]bool{"Portraits in a remote lighthouse": true, "People resting on quiet beaches.": true, "A woman in a red dress at the beach": true, "A fox in the desert": true, "People in a factory": true, "Two men in a garage": true,
 		"Dancers in red, shot in soft window light": false, "Portraits in spring colors": false, "Working harbors": false} {
 		if NamesPlace(text) != place {

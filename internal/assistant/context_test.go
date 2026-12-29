@@ -78,7 +78,7 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 			return err
 		},
 		"vary": func(s *Service, a store.Account, item store.Media) error {
-			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, Input{ReferenceIDs: []int64{item.ID}})}, queue.Capabilities{Kind: "image"})
+			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, Input{ReferenceIDs: []int64{item.ID}})}, nil, queue.Capabilities{Kind: "image"})
 			return err
 		},
 	} {
