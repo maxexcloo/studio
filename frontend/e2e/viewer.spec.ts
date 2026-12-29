@@ -195,7 +195,7 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   await expect(page.locator("header[data-chrome]").getByText(madeAt)).toBeVisible();
 });
 
-test("A lone item keeps its time without a count, and its header names the model and size @shared", async ({
+test("A lone item keeps its time without a count, and its header follows its title @shared", async ({
   page,
   request,
 }) => {
@@ -210,9 +210,15 @@ test("A lone item keeps its time without a count, and its header names the model
   await expect(header.getByText(madeAt)).toBeVisible();
   await expect(header.getByRole("status", { name: "Current Result", exact: true })).toHaveCount(0);
   const heading = header.locator("p").first();
-  await expect(heading.locator("> span").first()).toHaveText(/^Fixture /);
-  await expect(heading.locator("> span").nth(1)).toHaveText(/\d+ × \d+/);
-  await expect(heading).not.toContainText(madeAt);
+  const line = (at: number) => heading.locator("> span").nth(at);
+  await expect(line(0)).toHaveText(/^Lone Reed/);
+  await expect(line(1)).toHaveText(/^Fixture .* · \d+ × \d+$/);
+  await expect(heading).not.toContainText(/\d{2}:\d{2}/);
+  // Without a title, the model leads and isn't named again.
+  const untitled = await request.patch(`/api/media/${only}`, { data: { title: "" } });
+  expect(untitled.ok()).toBe(true);
+  await expect(line(0)).toHaveText(/^Fixture /);
+  await expect(line(1)).toHaveText(/^\d+ × \d+$/);
 });
 
 test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page, request }) => {
