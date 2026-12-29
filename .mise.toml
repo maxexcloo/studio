@@ -20,11 +20,16 @@ npm run build --prefix frontend
 go build -trimpath -o studio ./cmd/studio
 '''
 
-# The release binaries, named for `uname -s` and `uname -m`, with checksums.
+# The release binaries, named for `uname -s` and `uname -m`, with checksums. With STUDIO_WEB_PREBUILT=1 they
+# embed the web app already in `frontend/dist`, which CI builds once, and fail without one.
 [tasks.dist]
 run = '''
 set -eu
-npm run build --prefix frontend
+if [ "${STUDIO_WEB_PREBUILT:-}" = 1 ]; then
+  test -f frontend/dist/index.html
+else
+  npm run build --prefix frontend
+fi
 rm -rf .studio-ci/release
 mkdir -p .studio-ci/release
 build() {

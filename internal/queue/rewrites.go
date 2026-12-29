@@ -1,11 +1,13 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -106,5 +108,134 @@ func (q *Queue) endRewrite(e *expansion) {
 	r.next()
 	if len(r.waiting)+len(r.writing) == 0 {
 		delete(q.rewrites, e.run)
+	}
+}
+
+// expansion is a waiting job's request as its expand hooks rewrote it.
+type expansion struct {
+	// start closes once run has room to rewrite it, and done once it is rewritten.
+	start chan struct{}
+	done  chan struct{}
+	run   rewriteRun
+	key   rewriteKey
+	job   store.Job
+	err   error
+	// loading is the text model the rewrite waits on Radiance to load, until its reply begins; q.mu guards it.
+	loading string
+	// why is what holds that model or how far its load is, as Radiance last said; q.mu guards it.
+	why string
+	// trace names the job's work in Radiance's log, its rewrite and its run alike (radiance.WithTrace).
+	trace context.Context
+}
+
+// expandAhead rewrites a waiting Radiance job's request, such as Chat enhancing its prompt, before
+// it takes its model, so the model never waits on the rewrite. A run's prompts are rewritten side by
+// side, as many as its text model takes, and copies in turn, so each reuses the first one's rewrite.
+// The job starts in queue order once its model is free. q.mu is held.
+func (q *Queue) expandAhead(job store.Job) {
+	e := &expansion{start: make(chan struct{}), done: make(chan struct{}), trace: radiance.WithTrace(q.ctx)}
+	e.run, e.key = rewriteOf(job)
+	q.expansions[job.ID] = e
+	q.queueRewrite(e)
+	q.wg.Go(func() {
+		if !job.Background() && paced(job) {
+			placed, _ := q.place(job)
+			q.Preload(q.ctx, cmp.Or(placed.Member, placed.Model))
+		}
+		select {
+		case <-e.start:
+		case <-q.ctx.Done():
+			q.endRewrite(e)
+			return
+		}
+		q.mu.Lock()
+		stopped := q.expansions[job.ID] != e
+		q.mu.Unlock()
+		if stopped {
+			q.endRewrite(e)
+			return
+		}
+		q.limitRewrites(e.trace, e, job.AccountID)
+		ctx, cancel := context.WithCancel(e.trace)
+		unfollow := func() {}
+		// asked follows the rewrite's request from the start, as Radiance says it loads the model only
+		// after a keepalive; "" once the reply begins.
+		asked := func(model string) {
+			q.mu.Lock()
+			defer q.mu.Unlock()
+			unfollow()
+			unfollow = q.followLoad(ctx, e, model)
+		}
+		loading := func(model string) {
+			q.mu.Lock()
+			changed := e.loading != model
+			if changed {
+				e.loading, e.why = model, ""
+			}
+			q.mu.Unlock()
+			if changed {
+				// Apart from the reply being read, which a release could hold up.
+				q.wg.Go(q.releaseNext)
+			}
+		}
+		rewrite := radiance.WithAsked(radiance.WithLoading(ctx, func(model string) {
+			q.mu.Lock()
+			held := e.loading != ""
+			q.mu.Unlock()
+			if !held {
+				loading(model)
+				// The first look may have come before the load began, so this looks again.
+				asked(model)
+			}
+		}), asked)
+		e.job, e.err = q.expanded(radiance.WithBegun(rewrite, func() { asked(""); loading("") }), job)
+		cancel()
+		close(e.done)
+		q.endRewrite(e)
+		// In queue order, as the model may have come free for an earlier job.
+		q.releaseNext()
+	})
+}
+
+// followLoad keeps what e waits on to what Radiance says holds model, none for "", until the returned
+// func is called or ctx ends. q.mu is held.
+func (q *Queue) followLoad(ctx context.Context, e *expansion, model string) (unfollow func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	if reason := q.holdReason(model); model != "" && reason != nil {
+		q.wg.Go(func() {
+			FollowLoad(ctx, reason, func(why string) {
+				q.mu.Lock()
+				moved := why != "" && why != e.why && ctx.Err() == nil
+				if moved {
+					e.loading, e.why = model, why
+				}
+				q.mu.Unlock()
+				if moved {
+					q.wg.Go(q.releaseNext)
+				}
+			})
+		})
+	}
+	return cancel
+}
+
+// expanding reports whether a waiting job's request is still being rewritten ahead of its model.
+func (q *Queue) expanding(id int64) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.rewriting(id)
+}
+
+// rewriting is expanding with q.mu held.
+func (q *Queue) rewriting(id int64) bool {
+	e := q.expansions[id]
+	if e == nil {
+		return false
+	}
+	select {
+	case <-e.done:
+		return false
+	default:
+		return true
 	}
 }
