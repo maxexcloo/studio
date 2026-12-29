@@ -2,6 +2,7 @@
 // settings that differ within its run, in a fixed order. Desktop writes them under the tile
 // ("0.8 Detail · CFG 4"); a phone tile shows the shortest of them as a badge.
 import type { StoreMedia } from "../../api/types.gen";
+import { named } from "../../data/models";
 import { stepsLabel, strengthFirst } from "../../lib/format";
 import type { Cell } from "./layout";
 
@@ -169,6 +170,13 @@ export const lineOf = (parts: Part[]) => parts.map((p) => p.short).join(" · ");
 /** An item's LoRAs but those its Differences already name (`said`), for its tile's caption. */
 export const unsaidLoras = (item: StoreMedia, said: Part[] = []) =>
   (item.settings?.loras ?? []).filter((l) => !said.some((p) => p.lora === l.name));
+
+/** Those LoRAs as the caption writes them, "0.8 Detail", leaving out any nothing names. */
+export const captionLoras = (item: StoreMedia, said?: Part[]) =>
+  unsaidLoras(item, said).flatMap((l) => {
+    const name = named(l.name, item.loraNames?.[l.name]);
+    return name ? [strengthFirst(name, l.strength)] : [];
+  });
 
 /** Characters a phone badge holds before it truncates. */
 const BADGE = 22;
