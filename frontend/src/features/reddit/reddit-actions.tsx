@@ -4,22 +4,12 @@ import { createMemo, createSignal, flush } from "solid-js";
 
 import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/cache/queries";
-import type { RedditBookmark, RedditFeed, RedditPost } from "../../data/plugins/reddit/queries";
 import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { queryClient, ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
-import {
-  importRedditMedia,
-  useRedditBookmarks,
-  useRedditFeeds,
-  useRedditSave,
-  useRedditSite,
-  useRedditUnsave,
-  useSaveFeeds,
-} from "../../queries/reddit";
 import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -50,6 +40,18 @@ import { useCharacterRow } from "../characters/row";
 import { updateDraft, usePrompt as promptDraft, type Kind as DraftKind } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
 import { narrow, openNarrowed } from "../gallery/state";
+import {
+  importRedditMedia,
+  type RedditBookmark,
+  type RedditFeed,
+  type RedditPost,
+  useRedditBookmarks,
+  useRedditFeeds,
+  useRedditSave,
+  useRedditSite,
+  useRedditUnsave,
+  useSaveFeeds,
+} from "./queries";
 import { allImported, imported, noteImported, open } from "./reddit-state";
 import { memberLabel, memberPath, postPath, redditUrl, type Member } from "./redlib";
 

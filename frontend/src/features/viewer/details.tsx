@@ -17,7 +17,7 @@ import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { TagList } from "../../ui/tag-list";
-import { usePageHere } from "../browse/page";
+import { usePageHere } from "../browse/entries";
 import { isLora, matchInstalledLora } from "../browse/prompt";
 import { picturesOf } from "../composer/character-prompt";
 import { openRename } from "../gallery/dialogs";

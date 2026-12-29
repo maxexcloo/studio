@@ -1,16 +1,29 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
+import { api } from "../../api/client";
 import type {
   TastePreferenceEditInput,
   TasteProfile,
   TasteSide,
   TasteSuggestion,
-} from "../api/types.gen";
-import { tasteKeys, tasteQueries } from "../data/plugins/taste/queries";
-import { optimistic, queryClient } from "./client";
-import { gated } from "./gate";
-import { hasPlugin, useMe } from "./settings";
+} from "../../api/types.gen";
+import { queryOptions } from "../../data/cache/options";
+import { optimistic, queryClient } from "../../queries/client";
+import { gated } from "../../queries/gate";
+import { hasPlugin, useMe } from "../../queries/settings";
+
+export const tasteKeys = {
+  all: ["plugin", "taste"],
+  profile: ["plugin", "taste", "profile"],
+} as const;
+
+export const tasteQueries = {
+  profile: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/taste/profile"),
+      queryKey: tasteKeys.profile,
+    }),
+};
 
 const key = tasteKeys.profile;
 

@@ -1,7 +1,6 @@
 import { Copy, FolderInput, Trash2 } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
-import { redditQueries } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
 import { byName, collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
@@ -15,6 +14,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { SelectionBar, Tick } from "../../ui/selection-bar";
 import { SearchField, TextArea, TextField } from "../../ui/text-field";
+import { redditQueries } from "./queries";
 import { asking, setAsking, type FeedAsked, type Reddit } from "./reddit-actions";
 import { open, spot } from "./reddit-state";
 import { exportFeeds, feedId, importFeeds, typed } from "./redlib";

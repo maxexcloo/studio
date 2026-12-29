@@ -2,9 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { ArrowBigUp, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
-import type { CommentSort, RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
 import { compact, dateTime, duration } from "../../lib/format";
-import { useRedditMetadata, useRedditPost } from "../../queries/reddit";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
@@ -25,6 +23,13 @@ import {
   type FactLink,
 } from "../viewer/detail-parts";
 import { LoraSection, useLoraFacts } from "../viewer/lora-section";
+import {
+  type CommentSort,
+  type RedditComment,
+  type RedditPost,
+  useRedditMetadata,
+  useRedditPost,
+} from "./queries";
 import type { Reddit } from "./reddit-actions";
 import { Flags } from "./reddit-meta";
 import { openText } from "./reddit-state";

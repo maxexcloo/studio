@@ -4,7 +4,6 @@ import type { TasteRef } from "../../api/types.gen";
 import { useLikeRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useSuggestionCounts } from "../../queries/suggestions";
-import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Group } from "../../ui/group";
@@ -16,6 +15,7 @@ import { Learnt, Variety } from "./learnt";
 import { sameRef } from "./names";
 import { Notes } from "./notes";
 import { TastePreferences } from "./preferences";
+import { useSaveTaste, useTaste, useTasteAction } from "./queries";
 
 /** Taste: what you said (what every prompt includes and never uses, your likes, dislikes and notes, and where Studio uses them), then what Studio learnt from what you ask for, make and rate. */
 export default function Taste() {

@@ -13,11 +13,11 @@ import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { settingsQueries } from "../data/core";
 import { loraStrength } from "../data/models";
 import { likeRateMinimum } from "../data/plugins/dream/queries";
+import { useLoraRatings } from "../features/taste/queries";
 import { queryClient, ready, shared } from "./client";
 import { useLikeRates } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
-import { useLoraRatings } from "./taste";
 import { sendUpload } from "./uploads";
 
 /** A LoRA Radiance offers, named by its adapter, with what its Library entry and the account's ratings add. */

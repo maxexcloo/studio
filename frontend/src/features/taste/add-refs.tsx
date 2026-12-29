@@ -6,7 +6,6 @@ import { sortedBy } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
 import { localModel, pictureModels, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { useTaste } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
@@ -18,6 +17,7 @@ import { Shape } from "../composer/size-chip";
 import { ROLES } from "../library/fields";
 import { dataOf } from "../library/parts";
 import { KIND, SHAPES, TRAITS, useFamilies } from "./names";
+import { useTaste } from "./queries";
 
 type Props = {
   title: string;

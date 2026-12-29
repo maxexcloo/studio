@@ -1,4 +1,4 @@
-import type { RedditFeed, RedditPostMedia } from "../../data/plugins/reddit/queries";
+import type { RedditFeed, RedditPostMedia } from "./queries";
 
 /** Whether a post's media is a GIF, which Redlib serves as a picture. */
 export const isGif = (m: RedditPostMedia) => /\.gif(?:\?|$)/i.test(m.path);

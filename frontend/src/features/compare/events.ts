@@ -5,10 +5,10 @@
 const all = ["plugin", "compare"];
 import type { QueryClient } from "@tanstack/query-core";
 
-import type { StoreJob, StoreMedia } from "../../../api/types.gen.ts";
-import { invalidate, patch, refreshSoon } from "../../cache/lists.ts";
-import { keys } from "../../cache/queries.ts";
-import type { StudioPlugin } from "../define.ts";
+import type { StoreJob, StoreMedia } from "../../api/types.gen.ts";
+import { invalidate, patch, refreshSoon } from "../../data/cache/lists.ts";
+import { keys } from "../../data/cache/queries.ts";
+import type { StudioPlugin } from "../../data/plugins/define.ts";
 import type { Comparison } from "./queries.ts";
 
 type Holds = (variant: NonNullable<Comparison["variants"]>[number]) => boolean;

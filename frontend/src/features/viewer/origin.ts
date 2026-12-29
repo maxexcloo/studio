@@ -1,6 +1,6 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { usePageHere } from "../browse/page";
+import { usePageHere } from "../browse/entries";
 import { trailPath } from "../iterate/shown";
 
 /**

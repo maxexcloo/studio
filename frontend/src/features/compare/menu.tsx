@@ -14,13 +14,6 @@ import {
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
 import { canRun } from "../../data/models";
 import { noop, reportError } from "../../queries/client";
-import {
-  comparisonTemplate,
-  useAddVariants,
-  useArchiveComparison,
-  useCompareAgain,
-  useRenameComparison,
-} from "../../queries/compare";
 import { type MediaModel, offered, useMediaModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
@@ -31,6 +24,13 @@ import { useOpenComposer } from "../composer/over";
 import { ABOUT } from "../gallery/about";
 import { narrow, openNarrowed } from "../gallery/state";
 import { comparisonDraft } from "./draft";
+import {
+  comparisonTemplate,
+  useAddVariants,
+  useArchiveComparison,
+  useCompareAgain,
+  useRenameComparison,
+} from "./queries";
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 

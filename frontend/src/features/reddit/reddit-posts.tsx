@@ -1,6 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
-import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { columnsOn } from "../../lib/columns";
 import { pick } from "../../lib/pick";
 import { attached } from "../../lib/ref";
@@ -8,6 +7,7 @@ import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
 import { ContextMenu } from "../../ui/context-menu";
 import { createPlaced, Masonry } from "../browse/masonry";
+import type { RedditPost } from "./queries";
 import type { Reddit } from "./reddit-actions";
 import { PostCard, PostTile, rememberShape, shapeOf, shapeVersion } from "./reddit-cards";
 import { cameBack, flush, path, prefs, spot } from "./reddit-state";

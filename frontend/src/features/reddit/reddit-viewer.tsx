@@ -1,11 +1,11 @@
 import { ArrowBigUp, MessageSquare } from "lucide";
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 
-import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ago, compact } from "../../lib/format";
 import { Icon } from "../../ui/icon";
 import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
 import { useGrowingList } from "../browse/growing-list";
+import type { RedditPost } from "./queries";
 import type { Reddit } from "./reddit-actions";
 import { PostDetails, usePostMetadata } from "./reddit-post";
 import { open } from "./reddit-state";

@@ -1,13 +1,17 @@
 // Studio's own lint rules.
-import { readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-/** The web plugins, as their data folders name them. */
+/** The web plugins, as their catalogue names them. */
 const plugins = new Set(
-  readdirSync(new URL("../src/data/plugins", import.meta.url), { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name),
+  Array.from(
+    readFileSync(new URL("../src/data/plugins/catalogue.ts", import.meta.url), "utf8").matchAll(
+      /^ {2}(\w+): \(\) => import\(/gm,
+    ),
+    (m) => m[1],
+  ),
 );
+if (!plugins.size) throw new Error("No plugins read from src/data/plugins/catalogue.ts");
 /** The plugin whose screens a path is in, if any. */
 const pluginOf = (path) => {
   const id = /\/src\/features\/([^/]+)\//.exec(path)?.[1];

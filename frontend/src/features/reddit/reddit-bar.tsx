@@ -13,10 +13,8 @@ import {
 } from "lucide";
 import { Show } from "solid-js";
 
-import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
-import { useDeleteCollection, useRenameCollection } from "../../queries/reddit";
 import { Button } from "../../ui/button";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
@@ -25,6 +23,7 @@ import { byLabel, group } from "../../ui/menu-items";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { BrowseSort } from "../browse/sort";
+import { type RedditSubredditInfo, useDeleteCollection, useRenameCollection } from "./queries";
 import { setAsking, type Reddit } from "./reddit-actions";
 import { showComments } from "./reddit-comments";
 import { PlacesMenu } from "./reddit-places";

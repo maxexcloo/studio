@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { Save, X } from "lucide";
 import { createMemo, Loading, Show } from "solid-js";
 
-import type { StoreMedia } from "../../api/types.gen";
+import type { CompareComparison, StoreMedia } from "../../api/types.gen";
 import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -11,15 +11,11 @@ import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { noop } from "../../queries/client";
-import {
-  useComparison,
-  useContinueComparison,
-  usePickWinner,
-  useRetryVariant,
-} from "../../queries/compare";
-import { useLoraTitles } from "../../queries/library";
+import { useLoraTitles, useSaveStrength } from "../../queries/library";
 import { useModelName } from "../../queries/models";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { confirmAction } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
@@ -35,12 +31,12 @@ import { contrast } from "../gallery/contrast";
 import { newTrailPath } from "../iterate/shown";
 import { page } from "../shell/pages";
 import { openShortcuts } from "../shell/sheets";
-import { matrixOf } from "./matrix";
+import { matrixOf } from "./grid";
 import { useComparisonMenu } from "./menu";
-import { firstResults, sidesOf } from "./sides";
+import { useComparison, useContinueComparison, usePickWinner, useRetryVariant } from "./queries";
+import { firstResults, sidesOf, strengthOf } from "./sides";
 import { zoomFit, zoomIn, zoomOut } from "./split";
 import { Stage } from "./stage";
-import { useSaveDefault } from "./strength";
 
 const list = (labels: string[]) => new Intl.ListFormat("en-AU").format(labels);
 
@@ -63,6 +59,29 @@ const layoutItems = (layout: Layout, set: (l: Layout) => void): MenuItem[] =>
     checked: layout === value,
     onSelect: () => set(value),
   }));
+
+/** Saves a winning side's strength as its LoRA's default, for an administrator; nothing for any other side. */
+function useSaveDefault() {
+  const me = useMe(),
+    titleOf = useLoraTitles(),
+    save = useSaveStrength();
+  return (c: CompareComparison, mediaId = c.winnerId) => {
+    const won = strengthOf(c, mediaId),
+      title = won && titleOf(won.name);
+    if (!won || !title || !isAdmin(me)) return undefined;
+    return () =>
+      confirmAction({
+        title: "Save Default Strength",
+        action: "Save",
+        body: `${title} starts at ${won.strength} for everyone wherever it is added.`,
+        run: () =>
+          void save.mutate(won).then(
+            () => toast.success(`${title} now starts at ${won.strength}`),
+            () => {},
+          ),
+      });
+  };
+}
 
 /** A comparison of variants, all in a grid or two split by a divider. */
 export default function Compare() {

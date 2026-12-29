@@ -1,12 +1,11 @@
+// Shares' events: a link made or revoked on any device refreshes that item's or the chats' links.
 import type { QueryClient } from "@tanstack/query-core";
 
-import { invalidate } from "../../cache/lists.ts";
-// Shares' events: a link made or revoked on any device refreshes that item's or the chats' links. An item's key is
-// keys.shares, written out so these handlers load without the queries.
-import type { StudioPlugin } from "../define.ts";
-import { shareKeys } from "./queries.ts";
+import { invalidate } from "../../data/cache/lists.ts";
+import { keys, shareKeys } from "../../data/cache/queries.ts";
+import type { StudioPlugin } from "../../data/plugins/define.ts";
 
-const links = (id: number) => ({ queryKey: ["item", id, "shares"] });
+const links = (id: number) => ({ queryKey: keys.shares(id) });
 const relist = (_: unknown, client: QueryClient) =>
   invalidate(client, { queryKey: shareKeys.links });
 

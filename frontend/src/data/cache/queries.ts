@@ -61,6 +61,12 @@ export const keys = {
   waveform: (id: number) => ["waveform", id],
 } as const;
 
+/** The Shares plugin's lists of links, which Chat reads too. */
+export const shareKeys = {
+  chats: ["plugin", "shares", "chats"],
+  links: ["plugin", "shares", "links"],
+} as const;
+
 /** The job statuses the queue lists. */
 export const queueStatuses = ["queued", "running", "cancelling", "failed"];
 

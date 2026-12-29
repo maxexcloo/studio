@@ -1,7 +1,6 @@
 import { Import, Plus } from "lucide";
 import { createSignal } from "solid-js";
 
-import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
 import { compact } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { Icon } from "../../ui/icon";
@@ -9,6 +8,7 @@ import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { useHides } from "../browse/hides";
 import { hiddenPlace, PlaceMenu, titled } from "../browse/place-menu";
+import type { RedditSubredditInfo } from "./queries";
 import { LIKED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { ImportExport } from "./reddit-feed";
 import { go, open, prefs, spot } from "./reddit-state";
