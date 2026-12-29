@@ -31,7 +31,7 @@ export const STATE: Record<string, [string, "default" | "warning" | "danger"]> =
   parked: ["Parked", "default"],
 };
 
-export const FACETS = ["Content", "Family", "Guide", "Reviewed", "Status"] as const;
+export const FACETS = ["Content", "Family", "Guide", "Reviewed", "Speed", "Status"] as const;
 export type Facet = (typeof FACETS)[number];
 export type Facets = Record<Facet, string>;
 export type Filters = Partial<Facets>;

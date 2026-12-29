@@ -18,7 +18,7 @@ func TestDraftFirstRemakesALikedDraftOnce(t *testing.T) {
 	db, a := dreamStore(t)
 	b := builder{ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"quick", "full", "words"},
 		names: map[string]string{"full": "Full"}, settings: personal{DraftFirst: true}, kindCount: 1,
-		shapes: map[string]shape{"quick": {rank: 0, width: 832, height: 480, distilled: true}, "full": {rank: 2, width: 832, height: 480},
+		shapes: map[string]shape{"quick": {rank: 0, width: 832, height: 480, quick: true}, "full": {rank: 2, width: 832, height: 480},
 			"words": {rank: 2, width: 832, height: 480}}}
 	b.cards = map[string]queue.Capabilities{}
 	for _, model := range []string{"quick", "full"} {
@@ -105,7 +105,7 @@ func TestDraftFirstContinuesTheClipsItWontRemake(t *testing.T) {
 			start.StartFrame = true
 			b := builder{ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"quick", "full"}, kindCount: 1,
 				settings: personal{DraftFirst: true, TargetLength: autoLength}, cards: map[string]queue.Capabilities{"quick": start, "full": start},
-				shapes: map[string]shape{"quick": {width: 832, height: 480, distilled: true}, "full": {rank: 2, width: 832, height: 480}}}
+				shapes: map[string]shape{"quick": {width: 832, height: 480, quick: true}, "full": {rank: 2, width: 832, height: 480}}}
 			exec := func(query string, args ...any) {
 				t.Helper()
 				if err := db.Write(ctx, func(tx *sql.Tx) error {

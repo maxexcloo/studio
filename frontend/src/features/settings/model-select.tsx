@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import { useModelName, type MediaModel } from "../../queries/models";
+import { SPEEDS } from "../../ui/menu-items";
 import { PickerChip } from "../../ui/picker-chip";
 import { Dot, ModelList } from "../composer/model-list";
 import { modelLabel } from "../composer/profile";
@@ -12,13 +13,16 @@ import { modelLabel } from "../composer/profile";
 export function ModelSelect(props: {
   label: string;
   models: MediaModel[];
+  /** Fast and Quality, where the setting may name one in place of a model. */
+  classes?: MediaModel[];
   value?: string;
   unset: string;
   disabled?: boolean;
   onChange: (id: string | undefined) => void;
 }) {
   const modelName = useModelName();
-  const current = () => props.models.find((m) => m.id === props.value);
+  const current = () =>
+    [...(props.classes ?? []), ...props.models].find((m) => m.id === props.value);
   return (
     <div data-slot="select" class="flex min-w-0">
       <PickerChip
@@ -34,7 +38,7 @@ export function ModelSelect(props: {
             <span class="truncate">
               {current()
                 ? modelLabel(current()!, props.models)
-                : (props.value && modelName(props.value)) || props.unset}
+                : (props.value && (SPEEDS[props.value] ?? modelName(props.value))) || props.unset}
             </span>
           </span>
         }
@@ -42,6 +46,7 @@ export function ModelSelect(props: {
         {(close) => (
           <ModelList
             list={props.models}
+            classes={props.classes}
             current={props.value}
             onPick={(m) => {
               props.onChange(m.id);

@@ -90,7 +90,7 @@ func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.
 	if err != nil {
 		return Model{}, err
 	}
-	unreviewed, err := db.Unreviewed(ctx, "models")
+	withheld, err := db.Withheld(ctx, "models")
 	if err != nil {
 		return Model{}, err
 	}
@@ -127,13 +127,13 @@ func (a *Assistant) Uncensored(ctx context.Context, client Catalogue, db *store.
 		if m, ok := named(id); ok {
 			return m, nil
 		}
-		if m, ok := named(id + uncensoredSuffix); ok && !unreviewed[m.ID] {
+		if m, ok := named(id + uncensoredSuffix); ok && !withheld[m.ID] {
 			return m, nil
 		}
 	}
 	// Studio's own pick never lands on a model no administrator has reviewed.
 	for _, m := range ready {
-		if !unreviewed[m.ID] {
+		if !withheld[m.ID] {
 			return m, nil
 		}
 	}

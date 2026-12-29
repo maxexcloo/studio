@@ -98,9 +98,9 @@ func (s services) accountTools() map[string]plugin.Tool {
 				featureKeys = append(featureKeys, f.Key)
 			}
 		}
-		workFields := "imageModel, videoModel, editModel, imageCount, videoSeconds"
+		workFields := "imageModel, imageModelFast, imageModelQuality, videoModel, videoModelFast, videoModelQuality, editModel, imageCount, videoSeconds"
 		if s.enabled("chat") {
-			workFields = "imageModel, videoModel, textModel, editModel, imageCount, videoSeconds"
+			workFields = "imageModel, imageModelFast, imageModelQuality, videoModel, videoModelFast, videoModelQuality, textModel, editModel, imageCount, videoSeconds"
 		}
 		out["accounts"] = plugin.Tool{Title: "Accounts", Admin: true, Mutates: true, Asks: asksFor("save_group", "set_default", "set_user"), Call: s.accounts, InputSchema: plugin.Schema(`
 "action":{`+plugin.Enum(accountActions...)+`,"description":"list reads users, groups and the default group; work reads an account's own default models and counts; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},

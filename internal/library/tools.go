@@ -21,7 +21,7 @@ const (
 	recordFields  = recordID + `,
 "name":{"type":"string","description":"Its display name."},
 "description":{"type":"string","description":"What it is for."},
-"data":{"type":"object","description":"Its settings, as library returns them."},
+"data":{"type":"object","description":"Its settings, as library returns them. A model's speed (fast or quality) classes it over its card, and enabled false turns it off."},
 ` + recordVersion
 	queryField = `"query":{"type":"string","description":"Words to search for."}`
 	userKinds  = `"models","styles","guides","loras"`
@@ -424,11 +424,13 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 }
 
 // ModelDefault is the default size and steps of a model Library defines, and its guidance, the
-// larger of guidance_scale and true_cfg_scale; 0 where it sets none.
+// larger of guidance_scale and true_cfg_scale; 0 where it sets none. Speed is the class it gives the
+// model over its card's, empty to leave it.
 type ModelDefault struct {
 	Size     string
 	Steps    int
 	Guidance float64
+	Speed    string
 }
 
 // ModelDefaults reads the defaults of every model Library defines.
@@ -436,7 +438,8 @@ func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefaul
 	out := map[string]ModelDefault{}
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,coalesce(data->>'$.defaults.size',''),coalesce(data->>'$.defaults.num_inference_steps',0),
-			max(coalesce(data->>'$.defaults.guidance_scale',0),coalesce(data->>'$.defaults.true_cfg_scale',0))
+			max(coalesce(data->>'$.defaults.guidance_scale',0),coalesce(data->>'$.defaults.true_cfg_scale',0)),
+			coalesce(data->>'$.speed','')
 			FROM library_items WHERE owner_id=0 AND kind=?`, modelKind)
 		if err != nil {
 			return err
@@ -445,7 +448,7 @@ func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefaul
 		for rows.Next() {
 			var id string
 			var d ModelDefault
-			if err := rows.Scan(&id, &d.Size, &d.Steps, &d.Guidance); err != nil {
+			if err := rows.Scan(&id, &d.Size, &d.Steps, &d.Guidance, &d.Speed); err != nil {
 				return err
 			}
 			out[id] = d

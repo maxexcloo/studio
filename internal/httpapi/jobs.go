@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 type modelEntry struct {
@@ -43,12 +44,17 @@ type modelEntry struct {
 	TwoWays bool `json:"twoWays,omitempty"`
 	// Unreviewed says no administrator has reviewed its Library record, so choosers leave it out.
 	Unreviewed bool `json:"unreviewed,omitempty"`
+	// Disabled says an administrator turned it off, so choosers leave it out.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 // catalogue is the models Studio offers, as an OpenAI list.
 type catalogue struct {
 	Object string       `json:"object"`
 	Data   []modelEntry `json:"data"`
+	// Speeds are the models Studio picks for Fast and Quality of image, edit and video, by kind then
+	// class, where Settings › Models chooses none.
+	Speeds map[string]map[string]string `json:"speeds"`
 }
 
 func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (catalogue, error) {
@@ -66,6 +72,14 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 		return catalogue{}, unread
 	}
 	unreviewed, err := a.DB.Unreviewed(ctx, "models")
+	if err != nil {
+		return catalogue{}, unread
+	}
+	disabled, err := a.DB.Disabled(ctx, "models")
+	if err != nil {
+		return catalogue{}, unread
+	}
+	speeds, err := tools.SpeedModels(ctx, plugin.Services{Store: a.DB, Radiance: a.Radiance, Queue: a.Queue}, account)
 	if err != nil {
 		return catalogue{}, unread
 	}
@@ -90,9 +104,9 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 		if !model.NoLoRAs() {
 			loraBases = model.Metadata.LoRABaseModels
 		}
-		entries = append(entries, modelEntry{model.ID, name, model.State, card, model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID]})
+		entries = append(entries, modelEntry{model.ID, name, model.State, card, model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID], disabled[model.ID]})
 	}
-	return catalogue{"list", entries}, nil
+	return catalogue{"list", entries, speeds}, nil
 }
 
 // modelTimes is how long each media model usually takes here, from Studio's own finished jobs.

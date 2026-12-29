@@ -285,6 +285,10 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 	if err != nil {
 		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's models")
 	}
+	disabled, err := c.db.Disabled(ctx, "models")
+	if err != nil {
+		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's models")
+	}
 	var restricted *store.Restricted
 	if !a.Access.Features["uncensoredModels"] {
 		restricted, err = c.db.RestrictedModels(ctx)
@@ -309,7 +313,7 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 			aspects = shapes[kind]
 		}
 		items = append(items, generationModel{ID: id, Name: nameOf(id), Kind: kind, Family: family, FamilyName: radiance.ModelName(family),
-			Capabilities: capabilities(kind, id), Aspects: aspects, Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
+			Capabilities: capabilities(kind, id), Aspects: aspects, Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id], Disabled: disabled[id]})
 	}
 	return generationModels{items}, nil
 }
@@ -358,6 +362,8 @@ type generationModel struct {
 	Resolutions []string `json:"resolutions,omitempty"`
 	// Unreviewed says no administrator has reviewed its Library record, so choosers leave it out.
 	Unreviewed bool `json:"unreviewed,omitempty"`
+	// Disabled says an administrator turned it off, so choosers leave it out.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 // qualities are the quality choices a Grok model takes; it picks one itself when given none.

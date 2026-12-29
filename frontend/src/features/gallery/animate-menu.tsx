@@ -7,7 +7,7 @@ import { offered, useMediaModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { type Batch, byFamily, byLabel, choice, shared } from "../../ui/menu-items";
+import { type Batch, byHeading, byLabel, choice, shared } from "../../ui/menu-items";
 import { lengths } from "../composer/profile";
 import { useReviewFirst } from "../viewer/change";
 import { ideaSections, reviewRow } from "./idea-sections";
@@ -32,6 +32,9 @@ function useAnimateSettings() {
     const video = videoModels(m);
     const caps = video.find((x) => x.id === choices.videoModel(m))?.caps;
     const { choices: seconds, whole } = lengths(caps ?? { kind: "video" });
+    const classes = choices.classes
+      .rows("video")
+      .filter((c) => video.some((x) => x.id === c.comesTo));
     const longer = seconds.find((s) => s > whole);
     const model = (items: StoreMedia[]) =>
       choice(
@@ -39,9 +42,10 @@ function useAnimateSettings() {
         <Icon of={FileCog} />,
         [
           { label: choices.unpicked(items, "animate"), value: "" },
-          ...byFamily(video, (x) => ({ label: x.name, value: x.id })),
+          ...classes.map((x) => ({ label: x.name, value: x.id })),
+          ...byHeading(video, (x) => ({ label: x.name, value: x.id })),
         ],
-        choices.picked(items, "animate", video),
+        choices.picked(items, "animate", [...classes, ...video]),
         (id) => choices.setModel(items, "animate", id ?? ""),
       );
     const length = choice(

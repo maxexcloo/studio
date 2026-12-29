@@ -18,7 +18,7 @@ export const TRAITS = [
   { id: "cloud", name: "Cloud", opposite: "local" },
   { id: "local", name: "Local", opposite: "cloud" },
   { id: "fast", name: "Fast", opposite: "slow" },
-  { id: "slow", name: "Slow", opposite: "fast" },
+  { id: "slow", name: "Quality", opposite: "fast" },
   { id: "loras", name: "With LoRAs", opposite: "no-loras" },
   { id: "no-loras", name: "Without LoRAs", opposite: "loras" },
 ];

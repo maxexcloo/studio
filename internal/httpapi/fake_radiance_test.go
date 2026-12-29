@@ -98,15 +98,15 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 		// An edit model whose card doesn't say its edits take a mask gets no mask editor, and
 		// takes MaxReferences pictures where the card doesn't say how many; its card's adapter
 		// bases offer LoRAs. Its defaults are what Radiance fills in, not the card's own 50 steps.
-		radiancefake.ImageModel:       `{"kind":"image","references":4,"edit":true,"defaultSize":"1024x1024","batch":16,"loras":true,"guidance":5,"defaultSteps":20,"stepRange":[10,30],"guidanceRange":[3,8],"loraRank":64}`,
-		radiancefake.InpaintModel:     `{"kind":"image","references":2,"edit":true,"inpaint":true,"strength":true,"feather":true,"maxPixels":65536,"sizeMultiple":16,"negative":true,"transparent":true}`,
-		radiancefake.VideoModel:       `{"kind":"video","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"schedulers":["normal","simple","beta","beta_57"],"audio":true,"defaultSize":"1344x768","length":{"minFrames":17,"maxFrames":161,"frameStep":4,"fps":16},"startFrame":true}`,
-		radiancefake.FramesVideoModel: `{"kind":"video","references":1,"promptTokens":512,"length":{"minFrames":9,"maxFrames":241,"frameStep":8,"fps":23.976023976023978},"startFrame":true,"endFrame":true,"videoReferences":2,"videoClips":1,"videoSounds":1,"song":true}`,
+		radiancefake.ImageModel:       `{"kind":"image","speed":"quality","references":4,"edit":true,"defaultSize":"1024x1024","batch":16,"loras":true,"guidance":5,"defaultSteps":20,"stepRange":[10,30],"guidanceRange":[3,8],"loraRank":64}`,
+		radiancefake.InpaintModel:     `{"kind":"image","speed":"quality","references":2,"edit":true,"inpaint":true,"strength":true,"feather":true,"maxPixels":65536,"sizeMultiple":16,"negative":true,"transparent":true}`,
+		radiancefake.VideoModel:       `{"kind":"video","speed":"quality","references":1,"promptTokens":512,"samplers":["euler","res_multistep"],"schedulers":["normal","simple","beta","beta_57"],"audio":true,"defaultSize":"1344x768","length":{"minFrames":17,"maxFrames":161,"frameStep":4,"fps":16},"startFrame":true}`,
+		radiancefake.FramesVideoModel: `{"kind":"video","speed":"quality","references":1,"promptTokens":512,"length":{"minFrames":9,"maxFrames":241,"frameStep":8,"fps":23.976023976023978},"startFrame":true,"endFrame":true,"videoReferences":2,"videoClips":1,"videoSounds":1,"song":true}`,
 		radiancefake.ChatModel:        `{"kind":"chat","vision":true}`,
 		// A pool lists once; its members are not offered.
-		radiancefake.PoolModel:             `{"kind":"image","references":8,"edit":true}`,
+		radiancefake.PoolModel:             `{"kind":"image","speed":"quality","references":8,"edit":true}`,
 		radiancefake.EmbedModel:            `{"kind":"embedding"}`,
-		radiancefake.ColdModel:             `{"kind":"image","loras":true,"loraRank":16}`,
+		radiancefake.ColdModel:             `{"kind":"image","speed":"fast","loras":true,"loraRank":16}`,
 		radiancefake.RestorationModel:      `{"kind":"upscale"}`,
 		radiancefake.VideoRestorationModel: `{"kind":"upscale"}`,
 		radiancefake.MaskModel:             `{"kind":"mask"}`,
