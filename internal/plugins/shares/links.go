@@ -131,6 +131,27 @@ func (s *service) revokeLink(ctx context.Context, a store.Account, in sharedLink
 	return plugin.None{}, plugin.Missing(err, "Link not found")
 }
 
+// revokeAllLinks ends every link the account has shared, those to hidden items and spent runs
+// included, with one event for the lot.
+func (s *service) revokeAllLinks(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		for _, query := range []string{
+			`DELETE FROM media_shares WHERE media_id IN (SELECT id FROM media WHERE id=media_shares.media_id AND account_id=?)`,
+			`DELETE FROM shares_chats WHERE account_id=?`,
+			`DELETE FROM shares_runs WHERE account_id=?`,
+		} {
+			if _, err := tx.ExecContext(ctx, query, a.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		linksRevoked.Publish(s.Publish, a.ID, struct{}{})
+	}
+	return plugin.None{}, err
+}
+
 func (s *service) linksTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action string `json:"action"`
@@ -144,12 +165,14 @@ func (s *service) linksTool(ctx context.Context, a store.Account, raw json.RawMe
 		return s.links(ctx, a, plugin.None{})
 	case "revoke":
 		return s.revokeLink(ctx, a, sharedLinkRef{args.Link})
+	case "revoke_all":
+		return s.revokeAllLinks(ctx, a, plugin.None{})
 	}
-	return nil, plugin.Choose([]string{"list", "revoke"})
+	return nil, plugin.Choose([]string{"list", "revoke", "revoke_all"})
 }
 
 // asksRevoke has Chat hold a revoke until the person allows it, as a revoked link can't be restored.
 func asksRevoke(raw json.RawMessage) bool {
 	var args struct{ Action string }
-	return json.Unmarshal(raw, &args) == nil && args.Action == "revoke"
+	return json.Unmarshal(raw, &args) == nil && (args.Action == "revoke" || args.Action == "revoke_all")
 }

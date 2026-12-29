@@ -245,6 +245,15 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	if links := kinds(); len(links) != 0 {
 		t.Fatalf("revoking left %+v", links)
 	}
+	call("share", fmt.Sprintf(`{"id":%d}`, made.ID), &link)
+	call("share", fmt.Sprintf(`{"chat":%q}`, talk), &shared)
+	if links := kinds(); len(links) != 2 {
+		t.Fatalf("sharing again listed %+v", links)
+	}
+	call("shared_links", `{"action":"revoke_all"}`, &struct{}{})
+	if links := kinds(); len(links) != 0 {
+		t.Fatalf("revoke_all left %+v", links)
+	}
 
 	var notifications struct{ JobDone, JobFailed bool }
 	call("notifications", `{}`, &notifications)

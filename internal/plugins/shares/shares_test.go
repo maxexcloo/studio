@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -116,4 +117,58 @@ func TestSharedVideoIsServedAsACopyInRanges(t *testing.T) {
 			t.Errorf("%s: served %q", mime, body)
 		}
 	}
+}
+
+func TestRevokeAllEndsEveryLinkOfTheAccountAlone(t *testing.T) {
+	t.Parallel()
+	f := apitest.PluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"shares": shares.Plugin{}},
+		map[string]config.Plugin{"shares": {Enabled: true}})
+	apitest.Exec(t, f, `INSERT INTO accounts(id,subject,name) VALUES (900,'other','Other')`)
+	tables := []string{"media_shares", "shares_chats", "shares_runs"}
+	// Each account shares two items, one since hidden, a chat and a run.
+	share := func(account int64) {
+		t.Helper()
+		for i, item := range apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image"}, {Kind: "image"}}) {
+			id := fmt.Sprintf("%d-%d", account, i)
+			apitest.Exec(t, f, `UPDATE media SET account_id=?,hidden=? WHERE id=?`, account, i, item)
+			apitest.Exec(t, f, `INSERT INTO media_shares(id,token_hash,media_id,created_at,salt) VALUES (?,?,?,1,'')`, id, store.TokenHash(id), item)
+		}
+		id := fmt.Sprintf("%d", account)
+		apitest.Exec(t, f, `INSERT INTO shares_chats(chat_id,account_id,id,token_hash,salt,title,messages,created_at) VALUES (?,?,?,?,'','Chat','[]',1)`,
+			id, account, "chat-"+id, store.TokenHash("chat-"+id))
+		apitest.Exec(t, f, `INSERT INTO shares_runs(token_hash,account_id,group_id,created_at) VALUES (?,?,1,1)`, store.TokenHash("run-"+id), account)
+	}
+	left := func() (counts []int) {
+		t.Helper()
+		if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+			for _, table := range tables {
+				var n int
+				if err := tx.QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&n); err != nil {
+					return err
+				}
+				counts = append(counts, n)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return counts
+	}
+	share(900)
+	others := left()
+	share(1)
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "DELETE", "/api/plugins/shares/links", "", nil, 204).Body.Close()
+	// One event tells of them all, however many there were.
+	apitest.Until(t, events, func(ev apitest.Event) bool {
+		if ev.Kind == "shares.revoked" || ev.Kind == "shares.chat.changed" || ev.Kind == "shares.run.changed" {
+			t.Fatalf("Revoke All sent %s for a single link", ev.Kind)
+		}
+		return ev.Kind == "shares.revoked.all"
+	})
+	if got := left(); !slices.Equal(got, others) || !slices.Equal(got, []int{2, 1, 1}) {
+		t.Fatalf("Revoke All left %v of %v, want another account's %v", got, tables, others)
+	}
+	// With nothing shared it still answers.
+	apitest.Request(t, f, "DELETE", "/api/plugins/shares/links", "", nil, 204).Body.Close()
 }

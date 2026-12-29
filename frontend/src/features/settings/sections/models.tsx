@@ -11,7 +11,6 @@ import {
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
-import { TextLink } from "../../../ui/text-link";
 import { EveryonesPresets } from "./chat-presets";
 import { AccountRows, ImageCountRow, VideoLengthRow } from "./default-rows";
 import { DreamEstimate } from "./dream-estimate";
@@ -113,13 +112,6 @@ export function StudioDream() {
           <DreamEstimate hours={value as string | undefined} hint={s.description} />
         ) : undefined
       }
-      trail={{
-        "": () => (
-          <Row label="Models" hint="Dream makes cards on the models with Use in Dream on.">
-            <TextLink href="/administration/models">Models</TextLink>
-          </Row>
-        ),
-      }}
     />
   );
 }
