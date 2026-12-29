@@ -55,13 +55,17 @@ func batchImageCount(jobs []store.Job) int {
 	return images
 }
 
-// applyDraftSize scales a bulk image job down to ~1K and marks it a draft when the batch meets the
-// account's Images Bulk Draft threshold. A draft run again stays one.
+// applyDraftSize scales a bulk image job down to ~1K, or its model's MinPixels, and marks it a draft
+// when the batch meets the account's Images Bulk Draft threshold. A draft run again stays one. Dream's
+// own work keeps the size Dream chose.
 func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, batchImages int) error {
 	if job.Route() != "image" || job.Action == "upscale" {
 		return nil
 	}
 	if !job.Draft {
+		if job.Background() {
+			return nil
+		}
 		prefs, err := q.db.Preferences(ctx, a.ID)
 		if err != nil {
 			return err
@@ -101,7 +105,7 @@ func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job *store.
 	if w <= 0 || h <= 0 || w*h <= draftThreshold {
 		return nil
 	}
-	draft := ModelCapabilities(card).Fit(float64(w)/float64(h), StandardPixels)
+	draft := ModelCapabilities(card).Draft(float64(w) / float64(h))
 	if dw, dh := radiance.Size(draft); dw > 0 && dh > 0 && dw*dh < w*h {
 		params["size"], _ = json.Marshal(draft)
 	}
@@ -188,9 +192,9 @@ func (q *Queue) RunUpgrades(ctx context.Context, idle time.Duration) {
 	}
 }
 
-// UpgradeLiked starts one upgrade (upscale or native remake) for each account with liked bulk drafts
-// still owed one, as Dream's work, once nobody has been here or liked one for idle. A waiting upgrade
-// whose draft is no longer liked is cancelled. Only one call may run at a time.
+// UpgradeLiked starts one upgrade for each account that chose one (upscale or native remake) with liked
+// bulk drafts still owed it, as Dream's work, once nobody has been here or liked one for idle. A
+// waiting upgrade whose draft is no longer liked is cancelled. Only one call may run at a time.
 func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 	unwanted, err := q.db.UnwantedUpgrades(ctx)
 	if err != nil {
@@ -230,6 +234,13 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 		if err != nil {
 			return err
 		}
+		prefs, err := q.db.Preferences(ctx, id)
+		if err != nil {
+			return err
+		}
+		if prefs.DraftUpgrade() == store.DraftModeOff {
+			continue
+		}
 		if q.upgradeHold != nil && q.upgradeHold(ctx, a) {
 			continue
 		}
@@ -237,7 +248,7 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 			if _, tried := q.upgradeTried[draft.Media]; tried {
 				continue
 			}
-			started, err := q.upgrade(ctx, a, draft.Media)
+			started, err := q.upgrade(ctx, a, prefs, draft.Media)
 			if started {
 				break
 			}
@@ -256,16 +267,12 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 
 // upgrade queues a liked draft's upgrade as the account's preferences choose, reporting whether it
 // could.
-func (q *Queue) upgrade(ctx context.Context, a store.Account, id int64) (bool, error) {
+func (q *Queue) upgrade(ctx context.Context, a store.Account, prefs store.Preferences, id int64) (bool, error) {
 	item, err := q.db.Media(ctx, a.ID, id)
 	if err != nil {
 		return false, err
 	}
-	prefs, err := q.db.Preferences(ctx, a.ID)
-	if err != nil {
-		return false, err
-	}
-	if prefs.DraftBulkImages != nil && *prefs.DraftBulkImages == store.DraftModeRemake {
+	if prefs.DraftUpgrade() == store.DraftModeRemake {
 		if started, err := q.remakeLiked(ctx, a, item); err != nil || started {
 			return started, err
 		}

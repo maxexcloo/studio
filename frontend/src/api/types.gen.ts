@@ -4179,7 +4179,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "batch"?: number; "builtInVoices"?: Array<string>; "cuts"?: boolean; "defaultLoras"?: Array<string>; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "feather"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "schedulers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "speed"?: string; "startFrame"?: boolean; "stepRange"?: Array<number>; "strength"?: boolean; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceFree"?: boolean; "voiceLibrary"?: boolean; };
+export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "batch"?: number; "builtInVoices"?: Array<string>; "cuts"?: boolean; "defaultLoras"?: Array<string>; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "feather"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "minPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "schedulers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "speed"?: string; "startFrame"?: boolean; "stepRange"?: Array<number>; "strength"?: boolean; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceFree"?: boolean; "voiceLibrary"?: boolean; };
 
 export type QueuePartial = { "index": number; "step": number; "url": string; };
 
@@ -4325,7 +4325,7 @@ export type StoreColourScheme = "auto" | "black" | "dark" | "light";
 
 export type StoreDensity = "comfortable" | "compact" | "standard" | "theme";
 
-export type StoreDraftMode = "remake" | "upscale";
+export type StoreDraftMode = "off" | "remake" | "upscale";
 
 export type StoreFacetValue = { "count": number; "label"?: string; "value": string; };
 

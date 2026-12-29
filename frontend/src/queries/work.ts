@@ -77,6 +77,8 @@ export function useModelClasses() {
       work ?? (saved.loaded() ? saved.merge() : {}),
       ready(speeds),
     );
+  const resolve = (kind: ClassKind, id?: string) =>
+    isClass(id) ? pick(kind, id!)?.id : id || undefined;
   return {
     /** A row for each class that has a model, whose ID is the class. */
     rows: (kind: ClassKind, work?: StoreWorkOverrides): MediaModel[] =>
@@ -85,20 +87,27 @@ export function useModelClasses() {
         return m ? [{ ...m, id: speed, name: `${name} · ${m.name}`, comesTo: m.id }] : [];
       }),
     /** The model an ID names, itself unless it is a class's; none for a class without one. */
-    resolve: (kind: ClassKind, id?: string) =>
-      isClass(id) ? pick(kind, id!)?.id : id || undefined,
+    resolve,
+    /** `resolve`, a class without a model giving way to the other, as new images do (tools.startModel). */
+    start: (kind: ClassKind, id?: string) =>
+      (isClass(id) ? [id, ...Object.keys(SPEEDS)] : [id])
+        .map((speed) => resolve(kind, speed))
+        .find(Boolean),
   };
 }
 
-/** The defaults new work starts with: the account's own choices over Studio's, a class as its model. */
+/** The defaults new work starts with: the account's own choices over Studio's, a class as its model. Images start on Fast until one is chosen. */
 export function useWorkDefaults() {
   const saved = useSavedDefaults(),
     classes = useModelClasses();
   const data = createMemo(() => {
-    const merged = saved.merge();
+    const merged = saved.merge(),
+      imageChoice = merged.imageModel || "fast";
     return {
       ...merged,
-      imageModel: classes.resolve("image", merged.imageModel),
+      /** The image default as chosen, a class still named as one. */
+      imageChoice,
+      imageModel: classes.start("image", imageChoice),
       videoModel: classes.resolve("video", merged.videoModel),
     };
   });

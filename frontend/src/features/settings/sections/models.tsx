@@ -27,6 +27,7 @@ const DRAFT_MINS: Array<{ value: string; label: string; description: string }> =
 ];
 
 const DRAFT_UPGRADES: Array<{ value: StoreDraftMode; label: string; description: string }> = [
+  { value: "off", label: "Off", description: "Liked drafts stay at ~1K." },
   { value: "upscale", label: "Upscale Liked", description: "Upscale liked drafts." },
   { value: "remake", label: "Native Remake", description: "Remake drafts at full size." },
 ];
@@ -36,8 +37,7 @@ export default function Models() {
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
   const draftMin = () => preferences.data?.draftBulkMin ?? 0;
-  const draftUpgrade = (): StoreDraftMode =>
-    preferences.data?.draftBulkImages === "remake" ? "remake" : "upscale";
+  const draftUpgrade = (): StoreDraftMode => preferences.data?.draftBulkImages ?? "off";
   return (
     <Group>
       <DefaultRows
@@ -49,7 +49,7 @@ export default function Models() {
           <>
             <Row
               label="Images Bulk Draft"
-              hint="Runs batches this big at ~1K, then upgrades your likes."
+              hint="Runs batches this big at ~1K."
               stack
               onDefault={
                 draftMin() > 0 ? () => savePreferences.mutate({ draftBulkMin: 0 }) : undefined
@@ -69,8 +69,8 @@ export default function Models() {
                 hint="How a liked bulk draft is upgraded to higher resolution."
                 stack
                 onDefault={
-                  draftUpgrade() !== "upscale"
-                    ? () => savePreferences.mutate({ draftBulkImages: "upscale" })
+                  draftUpgrade() !== "off"
+                    ? () => savePreferences.mutate({ draftBulkImages: "off" })
                     : undefined
                 }
               >

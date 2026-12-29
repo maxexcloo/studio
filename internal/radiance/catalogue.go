@@ -52,6 +52,9 @@ type Model struct {
 		LoRABaseModels []string `json:"lora_base_models"`
 		// Speed is "fast" or "quality", the class a generation model is chosen by.
 		Speed string `json:"speed"`
+		// MinPixels is the fewest pixels an image model draws well at, for one that needs more than a
+		// draft's megapixel.
+		MinPixels int `json:"min_pixels"`
 	} `json:"metadata"`
 	Capabilities Capabilities `json:"capabilities"`
 	// RequestDefaults is what Radiance fills into a request that leaves a field out, such as

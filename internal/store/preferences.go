@@ -35,8 +35,8 @@ type Preferences struct {
 	// CompactDays lets gallery days too small for a row share one, each keeping its heading;
 	// unset means off.
 	CompactDays *bool `json:"compactDays,omitempty" tool:"Let short gallery days share a row."`
-	// DraftBulkImages chooses how liked bulk draft images upgrade: upscale (default when DraftBulkMin > 0) or remake.
-	DraftBulkImages *DraftMode `json:"draftBulkImages,omitempty" tool:"How liked bulk draft images upgrade: upscale or remake."`
+	// DraftBulkImages chooses how liked bulk draft images upgrade: off (the default), upscale or remake.
+	DraftBulkImages *DraftMode `json:"draftBulkImages,omitempty" tool:"How liked bulk draft images upgrade: off (default) keeps them as made, upscale or remake."`
 	// DraftBulkMin is the minimum number of images in a run to create as ~1K drafts: 0 (off), 10, 20, 40 or 80.
 	DraftBulkMin *int `json:"draftBulkMin,omitempty" tool:"Minimum images in a run to create as ~1K drafts: 0 (off), 10, 20, 40 or 80."`
 	// EnterToGenerate sends the composer's prompt on Enter, with Shift+Enter for a new line; unset
@@ -102,13 +102,14 @@ type ChatPreset struct {
 type DraftMode string
 
 const (
+	DraftModeOff     DraftMode = "off"
 	DraftModeUpscale DraftMode = "upscale"
 	DraftModeRemake  DraftMode = "remake"
 )
 
 // Choices lists every DraftMode.
 func (DraftMode) Choices() []DraftMode {
-	return []DraftMode{DraftModeUpscale, DraftModeRemake}
+	return []DraftMode{DraftModeOff, DraftModeUpscale, DraftModeRemake}
 }
 
 // TileShow is when a part of a tile shows: always, while the tile is hovered, or never.
@@ -258,6 +259,14 @@ func (p Preferences) DraftThreshold() int {
 		return 0
 	}
 	return *p.DraftBulkMin
+}
+
+// DraftUpgrade is how liked bulk drafts upgrade: not at all unless the account chose a way.
+func (p Preferences) DraftUpgrade() DraftMode {
+	if p.DraftBulkImages == nil {
+		return DraftModeOff
+	}
+	return *p.DraftBulkImages
 }
 
 func draftMinValid(v *int) bool {

@@ -106,7 +106,8 @@ func TestEarlierBulkDraftsAreMarked(t *testing.T) {
 	}
 }
 
-// Bulk drafts' old "off" goes from saved preferences, leaving the others, and isn't taken again.
+// Bulk drafts' old "off" goes from saved preferences, leaving the others; since unset means off too, it
+// upgrades nothing, and off may be chosen again.
 func TestTheOldDraftModeIsForgotten(t *testing.T) {
 	ctx := t.Context()
 	db, err := Open(ctx, databaseBefore(t, "150", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
@@ -115,15 +116,21 @@ func TestTheOldDraftModeIsForgotten(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if prefs, err := db.Preferences(ctx, 1); err != nil || prefs.DraftBulkImages != nil || prefs.DraftThreshold() != 10 {
+	if prefs, err := db.Preferences(ctx, 1); err != nil || prefs.DraftBulkImages != nil || prefs.DraftUpgrade() != DraftModeOff || prefs.DraftThreshold() != 10 {
 		t.Errorf("off became %+v: %v", prefs, err)
 	}
 	if prefs, err := db.Preferences(ctx, 2); err != nil || prefs.DraftBulkImages == nil || *prefs.DraftBulkImages != DraftModeRemake {
 		t.Errorf("remake became %+v: %v", prefs, err)
 	}
-	off := DraftMode("off")
-	if _, err := db.PatchPreferences(ctx, 1, Preferences{DraftBulkImages: &off}); !errors.Is(err, ErrPreferences) {
-		t.Errorf("off was saved: %v", err)
+	off, other := DraftModeOff, DraftMode("later")
+	if _, err := db.PatchPreferences(ctx, 2, Preferences{DraftBulkImages: &off}); err != nil {
+		t.Errorf("off wasn't saved: %v", err)
+	}
+	if prefs, err := db.Preferences(ctx, 2); err != nil || prefs.DraftUpgrade() != DraftModeOff {
+		t.Errorf("remake became %+v: %v", prefs, err)
+	}
+	if _, err := db.PatchPreferences(ctx, 1, Preferences{DraftBulkImages: &other}); !errors.Is(err, ErrPreferences) {
+		t.Errorf("an unknown mode was saved: %v", err)
 	}
 }
 

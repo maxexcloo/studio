@@ -102,7 +102,10 @@ export function askedSize(kind: string, size: string) {
   return `${aspectOf(w, h, ASPECTS.video)} · ${tier?.name ?? `${Math.min(w, h)}p`}`;
 }
 
-type Sizing = Pick<QueueCapabilities, "defaultSize" | "maxPixels" | "sizeMultiple">;
+type Sizing = Pick<
+  QueueCapabilities,
+  "defaultSize" | "maxPixels" | "minPixels" | "sizeMultiple" | "speed"
+>;
 
 /** The size a model makes when a request names none, from its card. */
 export function ownSize(caps?: Sizing) {
@@ -114,17 +117,39 @@ export function ownSize(caps?: Sizing) {
 export const usualPixels = (kind: "image" | "video", caps?: Sizing) =>
   ownSize(caps)?.pixels ?? TIERS[kind][1]!.pixels;
 
+/** The pixels a draft takes on an image model: the 1K tier's, less where its own size is smaller, more where it needs them. */
+export function draftPixels(caps?: Sizing) {
+  const least = caps?.minPixels ?? 0;
+  const tier = TIERS.image.find((t) => t.pixels >= Math.max(1e6, least * 0.95))?.pixels ?? least;
+  return Math.min(tier, ownSize(caps)?.pixels ?? tier, caps?.maxPixels || tier);
+}
+
+/** Whether a size is a draft's on a model. */
+export const isDraftSize = (pixels: number, caps?: Sizing) => pixels <= draftPixels(caps) * 1.05;
+
+/** The size a draft is made at when none is set, as the server's (queue.Capabilities.Draft): the model's own where that is small enough, else its shape at a draft's pixels. */
+export function draftSize(caps?: Sizing) {
+  const own = ownSize(caps);
+  if (own && isDraftSize(own.pixels, caps)) return own;
+  return dimensions(own ? aspectOf(own.w, own.h) : "1:1", draftPixels(caps), caps);
+}
+
 /**
  * The tiers a model offers within its card's limits: an image model's from its own size up, as
- * smaller ones render poorly, and a video model's below its own size, then its own named by its
- * short side.
+ * smaller ones render poorly, or from a draft's on a Fast one, and a video model's below its own
+ * size, then its own named by its short side.
  */
 export function tiers(kind: "image" | "video", caps?: Sizing) {
   const own = ownSize(caps);
   const fits = (pixels: number) => !caps?.maxPixels || pixels <= caps.maxPixels * 1.02;
-  const list = TIERS[kind].filter((t) => fits(t.pixels));
+  const list = TIERS[kind].filter(
+    (t) => fits(t.pixels) && t.pixels >= (caps?.minPixels ?? 0) * 0.95,
+  );
   if (!own) return list;
-  if (kind === "image") return list.filter((t) => t.pixels >= own.pixels * 0.95);
+  if (kind === "image") {
+    const least = caps?.speed === "fast" ? draftPixels(caps) : own.pixels;
+    return list.filter((t) => t.pixels >= least * 0.95);
+  }
   return [
     ...list.filter((t) => t.pixels < own.pixels * 0.95),
     { name: `${Math.min(own.w, own.h)}p`, pixels: own.pixels },
@@ -133,20 +158,41 @@ export function tiers(kind: "image" | "video", caps?: Sizing) {
 
 /**
  * Width and height for an aspect at about `pixels`, each side on the model's multiple, rounded
- * down where that would pass the card's maximum.
+ * down where that would pass the card's maximum and up where it would miss its minimum.
  */
 export function dimensions(aspect: string, pixels: number, caps?: Sizing) {
   const r = ratio(aspect),
     multiple = caps?.sizeMultiple || 16,
     max = caps?.maxPixels || Infinity,
-    area = Math.min(pixels, max);
+    min = Math.min(caps?.minPixels ?? 0, max),
+    area = Math.min(Math.max(pixels, min), max);
   const at = (round: (v: number) => number) => {
     const side = (v: number) => Math.max(multiple, round(v / multiple) * multiple);
     return { w: side(Math.sqrt(area * r)), h: side(Math.sqrt(area / r)) };
   };
   let d = at(Math.round);
+  if (d.w * d.h < min) d = at(Math.ceil);
   if (d.w * d.h > max) d = at(Math.floor);
   return { ...d, label: `${d.w} × ${d.h}` };
+}
+
+/**
+ * The size a draft takes to a model it moves to, "" for the model's own: a chosen one keeps its shape
+ * at the model's usual pixels, a draft's on the Fast class or, with `drafting`, on a Fast model named.
+ * That one starts at its own size, so a draft on it always names the draft's.
+ */
+export function sizeOn(p: MediaModel, size: string, drafting = false) {
+  const [w = 0, h = 0] = size.split("x").map(Number);
+  const fast = p.caps.kind === "image" && p.caps.speed === "fast" && !p.cloud,
+    byClass = fast && p.id === "fast",
+    drafts = byClass || (fast && drafting);
+  if (!(w && h) && (byClass || !drafts)) return "";
+  const own = byClass ? draftSize(p.caps) : ownSize(p.caps);
+  const pixels = drafts
+    ? draftPixels(p.caps)
+    : usualPixels(p.caps.kind === "video" ? "video" : "image", p.caps);
+  const d = w && h ? dimensions(aspectOf(w, h), pixels, p.caps) : draftSize(p.caps);
+  return own && d.w === own.w && d.h === own.h ? "" : `${d.w}x${d.h}`;
 }
 
 /** Snaps a typed size onto the model's multiple, scaled down to its maximum keeping the shape. */
