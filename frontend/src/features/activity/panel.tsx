@@ -29,13 +29,11 @@ import { useModelTimes } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
 import { Button } from "../../ui/button";
-import { Confirm } from "../../ui/confirm";
-import { confirmAction } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { createReorder, type MoveActions } from "../../ui/reorder";
-import { pauseAll, pauseDream } from "./about";
+import { pauseAll, pauseDream, stopEverything } from "./about";
 import { RunGroup } from "./group";
 import { Notices } from "./health";
 import {
@@ -292,18 +290,7 @@ export default function QueuePanel(props: { close: () => void }) {
                       drag={sectionKeys().length > 1 ? handle : undefined}
                       action={
                         <Show when={s().section === "Failed"}>
-                          <ClearButton
-                            label="Clear"
-                            onClick={() =>
-                              confirmAction({
-                                title: "Clear Failed",
-                                action: "Clear Failed",
-                                body: "Removes every failed generation from Activity. This can't be undone.",
-                                danger: true,
-                                run: () => clear.mutate(undefined),
-                              })
-                            }
-                          />
+                          <ClearButton label="Clear" onClick={() => clear.mutate(undefined)} />
                           <Show when={failedJobs().some((j) => j.retryable)}>
                             <Button
                               variant="ghost"
@@ -426,7 +413,6 @@ export function Actions() {
   const pause = usePauseQueue(),
     holdDream = useHoldDream(),
     stop = useStopAll();
-  const [confirming, setConfirming] = createSignal(false);
   // Stop All stops what is waiting or running, Dream's included, and everyone's for an administrator.
   const stoppable = () =>
     isAdmin(me) || (jobs.data ?? []).some((j) => j.status === "queued" || j.status === "running");
@@ -457,26 +443,12 @@ export function Actions() {
         size="sm"
         tone="danger"
         label="Stop All"
+        title={stopEverything(isAdmin(me), hasPlugin(me, "dream"))}
         disabled={!stoppable()}
-        onClick={() => setConfirming(true)}
+        onClick={() => stop.mutate(undefined)}
       >
         <Icon of={Square} class="fill-current" />
       </Button>
-      <Confirm
-        open={confirming()}
-        onOpenChange={setConfirming}
-        title="Stop All Generations"
-        action="Stop All"
-        danger
-        onConfirm={() => stop.mutate(undefined)}
-      >
-        <p>
-          {isAdmin(me)
-            ? "Stops waiting and running generations for every account"
-            : "Stops your waiting and running generations"}
-          {hasPlugin(me, "dream") && ", including Dream's"}. Results already saving are kept.
-        </p>
-      </Confirm>
     </>
   );
 }

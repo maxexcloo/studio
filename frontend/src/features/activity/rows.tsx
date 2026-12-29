@@ -136,8 +136,8 @@ export const waitReason = (job: StoreJob, models?: HttpapiModelEntry[]) =>
     : "";
 
 /**
- * One job as a record row: a lead, its title, one detail line (how far it is or why it waits, its
- * model, who asked), when it starts, one control and its menu; beneath, its progress or a plain
+ * One job as a record row: a lead, its title, one detail line (its model, how far it is or why it
+ * waits, who asked), when it starts, one control and its menu; beneath, its progress or a plain
  * failure, and once opened the whole line and what was sent. In a run it is titled by what tells it
  * from the run's other jobs and says only what the run's heading doesn't, so most that wait take
  * one line.
@@ -237,11 +237,11 @@ export function JobRow(props: {
     ]);
   const switched = () => !!props.run && !props.run.comparison && job().model !== props.run.model;
   // A run names its model in its heading, or in each row's title where it compares models, so only
-  // a job that switched names its own; a reason to wait takes the model's place.
+  // a job that switched names its own. The model leads, so what follows never cuts it off.
   const meta = createMemo(() =>
     line([
+      (!props.run || switched() || open()) && name(),
       live() && progress(),
-      (!props.run || switched() || open()) && (!reason() || open()) && name(),
       reason(),
       (!props.run || props.mixed) && gpuMode(),
       queued() && !props.run && (held() || stuck()) && "Paused",

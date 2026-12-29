@@ -19,7 +19,6 @@ import { useQueueState } from "../../../queries/jobs";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { confirmAction } from "../../../ui/dialogs";
 import { LoadingState } from "../../../ui/empty";
 import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Meter } from "../../../ui/progress";
@@ -315,22 +314,12 @@ function Unfinished(props: { status: Status }) {
     </Button>
   );
   const ids = () => shown().map((j) => j.id);
-  const accounts = () => people().map(([a]) => a);
-  // Stopping everything shown confirms, as Activity's Stop All does.
   const stopAll = () => (
     <Button
       size="sm"
       variant="secondary"
       title="Stops every waiting and running job listed."
-      onClick={() =>
-        confirmAction({
-          title: "Stop All Generations",
-          action: "Stop All",
-          body: `Stops ${count(ids().length, "waiting or running generation")}${accounts().length > 1 ? " for every account" : ` for ${accounts()[0]}`}. Results already saving are kept.`,
-          danger: true,
-          run: () => act.mutate({ action: "stop", ids: ids() }),
-        })
-      }
+      onClick={() => act.mutate({ action: "stop", ids: ids() })}
     >
       Stop All
     </Button>

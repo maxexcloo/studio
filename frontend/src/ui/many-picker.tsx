@@ -7,7 +7,7 @@ import { GroupedPicker } from "./grouped-picker";
 import { familyOrder, headingOf } from "./menu-items";
 import { Choice } from "./picker-chip";
 
-/** A model or LoRA as a picker lists it: a model under its class, else its family. */
+/** A model or LoRA as a picker lists it: a model under its class and family. */
 export type FamilyItem = {
   id: string;
   name: string;

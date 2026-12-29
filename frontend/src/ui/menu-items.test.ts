@@ -3,7 +3,17 @@ import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../api/types.gen";
 import type { MenuItem } from "./menu";
-import { byHeading, each, forSeveral, onEach, redLast, shared, useSubmenu } from "./menu-items";
+import {
+  byHeading,
+  each,
+  familyOrder,
+  forSeveral,
+  headingOf,
+  onEach,
+  redLast,
+  shared,
+  useSubmenu,
+} from "./menu-items";
 
 test("A section's red rows go to its foot, and what opened the section still does", () => {
   const rows = redLast([
@@ -22,7 +32,7 @@ test("A section's red rows go to its foot, and what opened the section still doe
   ]);
 });
 
-test("Models list under Fast, Quality, the families of those with no class, then Cloud, A–Z within each", () => {
+test("Models list under Fast's families, Quality's, the families of those with no class, then Cloud, A–Z within each", () => {
   const rows = byHeading(
     [
       { name: "Paid", family: "Cloud" },
@@ -35,13 +45,32 @@ test("Models list under Fast, Quality, the families of those with no class, then
     (m) => ({ label: m.name }),
   );
   expect(rows.map((r) => [r.label, r.section])).toEqual([
-    ["Quick", "Fast"],
-    ["Slow A", "Quality"],
-    ["Slow B", undefined],
+    ["Quick", "Fast · Wan"],
+    ["Slow B", "Quality · Flux"],
+    ["Slow A", "Quality · Wan"],
     ["Words", "Qwen"],
     ["Voice", "Other"],
     ["Paid", "Cloud"],
   ]);
+});
+
+test("Headings go by class, then family with Other last, then Cloud", () => {
+  const sorted = [
+    "Fast",
+    "Fast · Krea 2",
+    "Fast · Qwen-Image 2.1",
+    "Fast · Other",
+    "Quality",
+    "Quality · MiniMax H3",
+    "Quality · Other",
+    "Flux",
+    "Wan",
+    "Other",
+    "Cloud",
+  ];
+  expect(sorted.toReversed().sort(familyOrder)).toEqual(sorted);
+  expect(headingOf({ family: "", caps: { speed: "fast" } })).toBe("Fast");
+  expect(headingOf({ family: "Cloud", caps: { speed: "fast" } })).toBe("Cloud");
 });
 
 test("A selection's menu keeps only the rows that say how they run on several items", () => {

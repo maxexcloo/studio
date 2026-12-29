@@ -1,6 +1,7 @@
 import { BookmarkPlus, Pencil, Plus, Trash2 } from "lucide";
 import { createMemo } from "solid-js";
 
+import { undoable } from "../../lib/undo";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -150,13 +151,8 @@ export function useCivitaiPlace(props: {
             danger: true,
             onSelect: () => {
               const { key, name } = search()!;
-              confirmAction({
-                title: "Delete Search",
-                action: "Delete",
-                body: `${name} is deleted; the listing stays as it is.`,
-                danger: true,
-                run: () => unsave("search", key),
-              });
+              unsave("search", key);
+              undoable(`Deleted ${name}`, () => save("search", key, name));
             },
           },
         ]

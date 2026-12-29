@@ -12,7 +12,6 @@ import {
 } from "../../queries/jobs";
 import { useModelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { confirmAction } from "../../ui/dialogs";
 import { Reveal } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
@@ -20,7 +19,7 @@ import { createReorder, Grip, moveItems, type Drag, type MoveActions } from "../
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
 import { pauseRun } from "./about";
-import { isDreamHeld, placedBlock, runTitle, type Entry } from "./model";
+import { isDreamHeld, placedBlock, runModels, runTitle, type Entry } from "./model";
 import { CONTROL, JobRow, type RowContext, waitReason } from "./rows";
 import { speedLabel, useSpeedItem } from "./speed";
 
@@ -54,7 +53,7 @@ export function RunGroup(props: {
   const named = useModelName();
   const models = useModels();
   // What its jobs share sits here rather than on each: what it is on the first line, then how far
-  // it is, why it waits, its model and GPU mode on the second.
+  // it is, its model, why it waits and its GPU mode on the second, the reason giving way first.
   const what = () => runTitle(props.entry);
   // The reason most of its waiting jobs give; one that waits for something else says so itself.
   const said = createMemo(() => {
@@ -82,7 +81,6 @@ export function RunGroup(props: {
   };
   // A run whose jobs share GPUs in different ways says so on each of them instead.
   const mixed = () => gpuModes().length > 1;
-  const model = () => named(props.entry.model);
   const state = () =>
     [
       (held() ||
@@ -90,8 +88,8 @@ export function RunGroup(props: {
           (j) => j.status === "queued" && isDreamHeld(j, props.ctx.dreamHeld),
         )) &&
         "Paused",
+      runModels(props.entry, named),
       reason(),
-      !props.entry.comparison && !reason()?.includes(model()) && model(),
       !mixed() && gpuModes()[0],
     ]
       .filter(Boolean)
@@ -183,27 +181,13 @@ export function RunGroup(props: {
         danger: true,
         divider: true,
         disabled: !has("queued"),
-        onSelect: () =>
-          confirmAction({
-            title: "Stop Waiting",
-            action: "Stop Waiting",
-            body: "This run's waiting generations won't start. What's running carries on.",
-            danger: true,
-            run: () => cancelWaiting.mutate(id()),
-          }),
+        onSelect: () => cancelWaiting.mutate(id()),
       },
       {
         label: "Stop Run",
         icon: <Icon of={Square} class="fill-current" />,
         danger: true,
-        onSelect: () =>
-          confirmAction({
-            title: "Stop Run",
-            action: "Stop Run",
-            body: "This run's waiting and running generations stop. Results already saving are kept.",
-            danger: true,
-            run: () => stop.mutate(id()),
-          }),
+        onSelect: () => stop.mutate(id()),
       },
     ];
   };
