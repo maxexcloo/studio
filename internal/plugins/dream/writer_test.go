@@ -1187,3 +1187,13 @@ func TestEveryDreamPromptFollowsItsAccountsAccess(t *testing.T) {
 		}
 	}
 }
+
+// Dream's writer reads a model's guide for the kind of run it writes.
+func TestTheWriterReadsTheGuideForItsRun(t *testing.T) {
+	t.Parallel()
+	for want, w := range map[string]writing{"image": {kind: "image", mode: "remake"}, "edit": {kind: "image", mode: "edit"}, "video": {kind: "video"}} {
+		if got := w.run().Kind; got != want {
+			t.Errorf("a %s %s reads the guide for %q, want %q", w.kind, w.mode, got, want)
+		}
+	}
+}

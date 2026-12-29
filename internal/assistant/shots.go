@@ -13,8 +13,8 @@ import (
 
 const shotInstruction = `Write the shot list of one short video from the story or idea in the user message: exactly %d shot(s), in playing order, that together tell it from start to finish.
 For each shot write:
-- "prompt": what the shot shows as it opens and what then happens in it, a few seconds of one continuous action. A generation model reads each prompt alone, so say again in every one the setting, time of day, light, look and what people wear that carry over from other shots.
-- "camera": the framing and camera movement in a few words, such as "slow push in, medium close-up". Leave the camera out of "prompt".
+- "prompt": what the shot shows as it opens and what then happens in it, a few seconds of one continuous physical action at real-time speed, already under way, that visibly changes something. Nobody only stands, poses, turns or looks, unless the story asks for it. A generation model reads each prompt alone, so say again in every one the setting, time of day, light, look and what people wear that carry over from other shots.
+- "camera": the framing and camera movement in a few words, such as "push in, medium close-up". Leave the camera out of "prompt".
 - "seconds": the shot's length in whole seconds, from 2 to 10.
 - "characters": the names of the people listed below that it shows, or [].
 Also give the whole a "title" of at most six words in Title Case.`

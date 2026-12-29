@@ -154,12 +154,7 @@ func (s *Service) writeParts(ctx context.Context, a store.Account, job store.Job
 	if err != nil {
 		return err
 	}
-	brief := motion.Brief{Model: job.Model, Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
-	for _, m := range models {
-		if m.ID == job.Model {
-			brief.Family = m.Metadata.FamilyName
-		}
-	}
+	brief := motion.Brief{Model: job.Model, Family: radiance.FamilyOf(models, job.Model), Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
 	if brief.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
 		return err
 	}

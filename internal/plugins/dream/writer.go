@@ -518,7 +518,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		slog.Warn("Dream's idea writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
 	w.known, w.about = s.hydrateLoRAAbout(ctx, a, w.known, append(names(w.offered), w.loras...))
-	messages := w.messages(a, prompts.Guide(w.model, guides))
+	messages := w.messages(a, prompts.GuideIn(w.model, guides, w.run()))
 	asked := func(ask string) []radiance.ChatMessage {
 		return []radiance.ChatMessage{messages[0], {Role: "user", Content: messages[1].Content + "\n" + ask}}
 	}
@@ -595,6 +595,15 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	}
 	c.Inputs, _ = json.Marshal(in)
 	return nil
+}
+
+// run is the kind of run the model's guide is read for, so one that covers images, edits and videos
+// gives only its rules for this one.
+func (w writing) run() prompts.GuideRun {
+	if w.mode == "edit" && w.kind != "video" {
+		return prompts.GuideRun{Kind: "edit"}
+	}
+	return prompts.GuideRun{Kind: w.kind}
 }
 
 // changeMessages ask the writer to apply a change card's template to its source prompt.
@@ -685,7 +694,7 @@ func (s *service) changed(ctx context.Context, a store.Account, w writing) (stri
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.model, "error", err)
 	}
 	_, w.about = s.hydrateLoRAAbout(ctx, a, w.known, w.loras)
-	written, err := write(ctx, s, a, models, w.changeMessages(a, prompts.Guide(w.model, guides)), func(written *struct{ Prompt string }) string {
+	written, err := write(ctx, s, a, models, w.changeMessages(a, prompts.GuideIn(w.model, guides, w.run())), func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		switch {
 		case written.Prompt == "":
@@ -724,7 +733,7 @@ func (s *service) adaptPrompt(ctx context.Context, a store.Account, models []rad
 		craft = prompts.Craft
 	}
 	system := prompts.Lines(goal, craft, prompts.Data("the prompt"), prompts.Content(a.Access.Features["uncensoredModels"]),
-		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.Guide(targetModel, guides))
+		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), prompts.GuideIn(targetModel, guides, prompts.GuideRun{Kind: "image"}))
 	user := prompts.Lines("Prompt: "+sourcePrompt, prompts.Never(never))
 	written, err := write(ctx, s, a, models, []radiance.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}, func(written *struct{ Prompt string }) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
@@ -765,7 +774,7 @@ func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c
 	if err != nil {
 		return err
 	}
-	sourceFamily := familyOf(models, sourceModel)
+	sourceFamily := radiance.FamilyOf(models, sourceModel)
 	prompts := make([]string, len(in.Sides))
 	changed := false
 	for i, side := range in.Sides {
@@ -774,7 +783,7 @@ func (s *service) writeComparisonPrompts(ctx context.Context, a store.Account, c
 			continue
 		}
 		// Always adapt when crossing model families or when the target model has its own guide.
-		if sourceFamily != "" && familyOf(models, side.Model) == sourceFamily {
+		if sourceFamily != "" && radiance.FamilyOf(models, side.Model) == sourceFamily {
 			continue
 		}
 		adapted, err := s.adaptPrompt(ctx, a, models, c.Prompt, side.Model, never, "")
@@ -996,7 +1005,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		resetLong()
 		return err
 	}
-	brief.Family = familyOf(models, in.Model)
+	brief.Family = radiance.FamilyOf(models, in.Model)
 	if brief.Family == motion.H3Family && w.opening != 0 && c.Source != "animate" {
 		c.Prompt = trimPrompt(motion.Unwritten(c.Prompt))
 	}
@@ -1126,7 +1135,7 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 	if err != nil {
 		return
 	}
-	targetFamily, sourceFamily := familyOf(models, in.Model), familyOf(models, sourceModel)
+	targetFamily, sourceFamily := radiance.FamilyOf(models, in.Model), radiance.FamilyOf(models, sourceModel)
 	if motion.Adapted(c.Prompt, targetFamily) && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
 		return
 	}
@@ -1410,14 +1419,4 @@ func chosen(offered []lora, known library.LoRAs, named []string, prompt string) 
 		}
 	}
 	return stack
-}
-
-// familyOf is the family of one of models, or "" where it has none.
-func familyOf(models []radiance.Model, id string) string {
-	for _, m := range models {
-		if m.ID == id {
-			return m.Metadata.FamilyName
-		}
-	}
-	return ""
 }

@@ -307,7 +307,7 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 		if kind == "" {
 			continue
 		}
-		family := cloudFamily(id)
+		family := radiance.CloudFamilyOf(id)
 		var aspects []string
 		if isGrokModel(id) {
 			aspects = shapes[kind]
