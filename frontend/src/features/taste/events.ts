@@ -2,8 +2,8 @@
 // tasteKeys.all, written out so these handlers load without the queries.
 import type { QueryClient } from "@tanstack/query-core";
 
-import { invalidate } from "../../cache/lists.ts";
-import type { StudioPlugin } from "../define.ts";
+import { invalidate } from "../../data/cache/lists.ts";
+import type { StudioPlugin } from "../../data/plugins/define.ts";
 
 const refresh = (_payload: unknown, client: QueryClient) =>
   invalidate(client, { queryKey: ["plugin", "taste"] });

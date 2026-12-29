@@ -4,13 +4,12 @@ import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { sound } from "../../lib/sound";
 import { ready } from "../../queries/client";
-import { useComparison } from "../../queries/compare";
 import { useLoraTitles } from "../../queries/library";
 import { useModelName } from "../../queries/models";
 import { LoadingState, Spinner } from "../../ui/empty";
-import { SideFacts } from "../compare/side-facts";
+import { useComparison } from "../compare/queries";
 import { sidesOf } from "../compare/sides";
-import { Fitted } from "../compare/split";
+import { Fitted, SideFacts } from "../compare/split";
 import { bars } from "./layout";
 import { showResults, showSides } from "./strip";
 

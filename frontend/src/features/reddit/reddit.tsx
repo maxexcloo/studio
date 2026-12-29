@@ -9,12 +9,10 @@ import {
   untrack,
 } from "solid-js";
 
-import { redditKeys, type RedditPost } from "../../data/plugins/reddit/queries";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { collate } from "../../lib/sort";
 import { queryClient } from "../../queries/client";
-import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/reddit";
 import { Empty } from "../../ui/empty";
 import { More } from "../../ui/load-more";
 import { toast } from "../../ui/toast";
@@ -24,6 +22,13 @@ import { Frame, scrollerOf, SelectingBar } from "../browse/frame";
 import { asked, setAsked, setPlace, useOpened } from "../browse/open";
 import { Pending } from "../browse/pending";
 import { SelectedActions } from "../browse/selected-actions";
+import {
+  redditKeys,
+  type RedditPost,
+  useRedditListing,
+  useRedditPost,
+  useResolveShare,
+} from "./queries";
 import { useReddit } from "./reddit-actions";
 import { SortControls, Where, type SavedSort } from "./reddit-bar";
 import { UserComments } from "./reddit-comments";

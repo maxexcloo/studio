@@ -1,9 +1,27 @@
 // Comparisons from the Compare plugin; the data layer's sync refreshes the open one.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
-import type { CompareVariantInputInput } from "../api/types.gen";
-import { compareQueries } from "../data/plugins/compare/queries";
+import { api } from "../../api/client";
+import type { CompareComparison, CompareVariantInputInput } from "../../api/types.gen";
+import { queryOptions } from "../../data/cache/options";
+
+export type Comparison = CompareComparison;
+
+export const compareKeys = {
+  all: ["plugin", "compare"],
+  comparison: (id: number) => ["plugin", "compare", "comparison", id],
+} as const;
+
+export const compareQueries = {
+  comparison: (id: number) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/compare/comparisons/{id}", {
+          params: { id: String(id) },
+        }),
+      queryKey: compareKeys.comparison(id),
+    }),
+};
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
 const param = (id: number) => ({ id: String(id) });

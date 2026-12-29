@@ -1,7 +1,6 @@
 import { ArrowBigUp, EyeOff, Images, Link as LinkIcon, MessageSquare, Play, Type } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
 import { compact, duration } from "../../lib/format";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
@@ -14,6 +13,7 @@ import { InlineGallery } from "../browse/inline-gallery";
 import { hideItem } from "../browse/offer";
 import { Posted } from "../browse/posted";
 import { BrowseThumbs, ComfyMark, ImportedMark, PromptMark } from "../browse/tile-thumbs";
+import type { RedditPost, RedditPostMedia } from "./queries";
 import type { Reddit } from "./reddit-actions";
 import { Byline, Counts, Flags } from "./reddit-meta";
 import {

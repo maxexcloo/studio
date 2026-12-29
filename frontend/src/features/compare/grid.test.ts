@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
 import type { CompareComparison } from "../../api/types.gen.ts";
-import { fit } from "./grid.ts";
-import { distinct, strengthOf } from "./sides.ts";
+import { fit, matrixOf } from "./grid.ts";
+import { distinct, sidesOf, strengthOf } from "./sides.ts";
 
 test("The grid takes the columns that show its cells largest, and scrolls once they would be too small", () => {
   // Two square sides sit side by side on a wide screen and stack on a tall one.
@@ -30,4 +30,42 @@ test("Only a side whose one LoRA ran at several strengths has a strength to save
   expect(strengthOf(made("Without", "ink 0.8"), 2)).toBeUndefined();
   expect(strengthOf(made("ink 0", "ink 0.8"), 1)).toBeUndefined();
   expect(strengthOf(made("ink 0.4 + film 1", "ink 0.8 + film 1"), 1)).toBeUndefined();
+});
+
+const variant = (position: number, model: string, prompt: string, seed: number, status = "done") =>
+  ({ position, model, prompt, seed, status, kind: "image", label: "", media: [] }) as never;
+const read = (variants: never[]) => {
+  const c = { id: 1, prompt: "", variants } as unknown as CompareComparison;
+  return matrixOf(
+    c,
+    sidesOf(
+      c,
+      (id) => id,
+      () => undefined,
+    ),
+  );
+};
+
+test("a matrix has a row for each prompt and image, a column for each model and what each model has waiting", () => {
+  const m = read([
+    variant(0, "moss", "a gum tree", 1),
+    variant(1, "fern", "a gum tree", 1),
+    variant(2, "moss", "a wattle", 1),
+    variant(3, "fern", "a wattle", 1),
+    variant(4, "moss", "a gum tree", 2, "held"),
+    variant(5, "fern", "a gum tree", 2, "held"),
+  ])!;
+  expect(m.models).toEqual(["moss", "fern"]);
+  expect(m.rows.map((r) => r.name)).toEqual([
+    "Prompt 1 · Image 1",
+    "Prompt 1 · Image 2",
+    "Prompt 2",
+  ]);
+  expect(m.rows[2]!.cells.map((c) => c.map((s) => s.variant.position))).toEqual([[2], [3]]);
+  expect(m.held).toEqual({ moss: 1, fern: 1 });
+});
+
+test("a comparison of models alone, or of prompts alone, isn't a matrix", () => {
+  expect(read([variant(0, "moss", "a", 1), variant(1, "fern", "a", 1)])).toBeUndefined();
+  expect(read([variant(0, "moss", "a", 1), variant(1, "moss", "b", 1)])).toBeUndefined();
 });

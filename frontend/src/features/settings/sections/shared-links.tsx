@@ -4,11 +4,11 @@ import { Show } from "solid-js";
 
 import type { SharesSharedLink } from "../../../api/types.gen";
 import { dateTime } from "../../../lib/format";
-import { useRevokeLink, useSharedLinks } from "../../../queries/shares";
 import { Button } from "../../../ui/button";
 import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { toast } from "../../../ui/toast";
+import { useRevokeLink, useSharedLinks } from "../../shares/queries";
 
 const KINDS: Record<string, string> = { audio: "Audio", image: "Image", video: "Video" };
 const PAGES: Record<string, string> = { audio: "audio", image: "images", video: "videos" };

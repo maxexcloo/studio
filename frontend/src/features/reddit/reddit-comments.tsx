@@ -2,7 +2,6 @@ import { ArrowBigUp } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { compact } from "../../lib/format";
-import { useRedditUserComments } from "../../queries/reddit";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -10,6 +9,7 @@ import { More } from "../../ui/load-more";
 import { Sheet } from "../../ui/sheet";
 import { TextLink } from "../../ui/text-link";
 import { Posted } from "../browse/posted";
+import { useRedditUserComments } from "./queries";
 import { follow, Rich } from "./reddit-post";
 
 /** The user whose comments show in their sheet. */

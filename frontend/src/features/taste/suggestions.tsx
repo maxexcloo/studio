@@ -5,19 +5,19 @@ import type { TasteAsk, TasteRef, TasteSuggestion } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { undoable } from "../../lib/undo";
 import { settle } from "../../queries/client";
-import {
-  undoSuggestion,
-  useConfirmAvoid,
-  useDecideSuggestion,
-  useDismissAsk,
-  useSuggestedAvoids,
-} from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Section } from "../../ui/section";
 import { toast } from "../../ui/toast";
 import { useRefName } from "./names";
+import {
+  undoSuggestion,
+  useConfirmAvoid,
+  useDecideSuggestion,
+  useDismissAsk,
+  useSuggestedAvoids,
+} from "./queries";
 
 /** Taste's suggestions: what to avoid everywhere, then tidy-ups of its own lists, each with why, what it changes and its preview. */
 export function TasteSuggestions(props: { suggestions: TasteSuggestion[] }) {

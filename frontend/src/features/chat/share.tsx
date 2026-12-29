@@ -3,7 +3,7 @@ import { Globe, Link2Off, RefreshCw, Share } from "lucide";
 
 import { api } from "../../api/client";
 import type { ChatConversation } from "../../api/types.gen";
-import { shareKeys } from "../../data/plugins/shares/queries";
+import { shareKeys } from "../../data/cache/queries";
 import { copy } from "../../lib/clipboard";
 import { queryClient, ready, reportError, shared } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";

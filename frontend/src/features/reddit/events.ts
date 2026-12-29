@@ -1,7 +1,7 @@
-import { invalidate } from "../../cache/lists.ts";
 // Reddit's own changes on any device: saved feeds and bookmarks. The keys are written out so these
 // handlers load without the queries.
-import type { StudioPlugin } from "../define.ts";
+import { invalidate } from "../../data/cache/lists.ts";
+import type { StudioPlugin } from "../../data/plugins/define.ts";
 
 export default {
   events: {

@@ -16,9 +16,8 @@ import { Sheet } from "../../ui/sheet";
 import { divide, useItemActions } from "../gallery/actions";
 import { Details } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
-import { SideFacts } from "./side-facts";
 import type { Side as SideOf } from "./sides";
-import { Fitted, LABEL } from "./split";
+import { Fitted, LABEL, SideFacts } from "./split";
 
 /** One side: the result or its progress or failure, named above it. A tap selects it; a tap on the selected side opens it. */
 export function Side(props: {

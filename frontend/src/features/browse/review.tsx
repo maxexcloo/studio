@@ -1,17 +1,27 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js";
 
 import { desktop } from "../../lib/viewport";
+import { Button } from "../../ui/button";
 import { DeckActions } from "../../ui/deck-actions";
 import { CardFace, FullScreen, type DeckMedia } from "../../ui/deck-card";
 import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
 import type { Fling } from "../../ui/deck-swipe";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Sheet } from "../../ui/sheet";
 import { BarAction } from "./bar-action";
 import { dislikeRows, firstPart, moreRows, type Offer } from "./offer";
 import { MoreMenu } from "./offer-bar";
-import { ReviewEnd } from "./review-end";
-import { type ReviewPages, useReviewPages } from "./review-pages";
+import { reviewEnd, type ReviewPages, useReviewPages } from "./review-pages";
 import { warmImages } from "./warm";
 
 type Action = "like" | "dislike" | "skip";
@@ -48,6 +58,32 @@ const deckMedia = (c: BrowseCard): DeckMedia => {
     clip: native ? c.stream! : c.url,
   };
 };
+
+/** What stands in the cards' place: the wait, Try Again, Search More where the grid would offer it, or the end. */
+function ReviewEnd(props: { pages: ReviewPages }) {
+  const end = () => reviewEnd(props.pages);
+  const next = (label: string) => (
+    <Button variant="secondary" onClick={() => void props.pages.more.fetchNextPage()}>
+      {label}
+    </Button>
+  );
+  return (
+    <Switch fallback={<LoadingState label="Loading Review" />}>
+      <Match when={end() === "failed"}>
+        <Empty action={next("Try Again")}>Couldn't load more.</Empty>
+      </Match>
+      <Match when={end() === "paused"}>
+        {/* A search read as far as it goes has no more to offer. */}
+        <Empty action={props.pages.more.hasNextPage && next("Search More")}>
+          No Matches So Far
+        </Empty>
+      </Match>
+      <Match when={end() === "done"}>
+        <Empty>All Caught Up</Empty>
+      </Match>
+    </Switch>
+  );
+}
 
 /**
  * Shared swipe-deck Review for Civitai and Reddit listings. Deals unjudged items from the active

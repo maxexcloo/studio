@@ -1,8 +1,9 @@
-import { Minus, Plus } from "lucide";
+import { Minus, Plus, Timer } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { elapsed } from "../../lib/format";
 import { playWhileSeen, releaseVideo } from "../../lib/play";
 import { attached } from "../../lib/ref";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
@@ -12,10 +13,34 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { type Choice, Select } from "../../ui/select";
+import type { Side } from "./sides";
 
 /** A side's name, wrapping up to two lines above its media so strengths and details stay legible. */
 export const LABEL =
   "flex min-h-8 shrink-0 items-start gap-2 py-1 text-xs leading-snug font-medium";
+
+/** A side's differences from the others and how long its result took. */
+export function SideFacts(props: { side: Side; class: string; timeOnly?: boolean }) {
+  const time = () => props.side.media?.runTime;
+  const facts = () => (props.timeOnly ? undefined : props.side.facts);
+  return (
+    <Show when={facts() || time()}>
+      <span
+        class={["flex min-w-0 items-center gap-1 [&_svg]:size-3.5 [&_svg]:shrink-0", props.class]}
+      >
+        <Show when={facts()}>{(text) => <span class="truncate">{text()}</span>}</Show>
+        <Show when={time()}>
+          {(t) => (
+            <span class="flex shrink-0 items-center gap-1 tabular-nums" title="Generation Time">
+              <Icon of={Timer} />
+              {elapsed(t())}
+            </span>
+          )}
+        </Show>
+      </span>
+    </Show>
+  );
+}
 
 /**
  * Media fitted inside its box, on its ThumbHash until it loads, saying so quietly in the corner of

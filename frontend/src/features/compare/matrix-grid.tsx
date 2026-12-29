@@ -4,7 +4,7 @@ import { count } from "../../lib/format";
 import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Switch } from "../../ui/switch";
-import type { Matrix } from "./matrix";
+import type { Matrix } from "./grid";
 import type { Side } from "./sides";
 
 /**

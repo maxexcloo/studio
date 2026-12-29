@@ -1,10 +1,10 @@
 import { createMemo, createSignal } from "solid-js";
 
-import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ago } from "../../lib/format";
 import { hideQuiet, unhide } from "../browse/hides";
 import { BrowseReview, type BrowseCard } from "../browse/review";
 import type { ReviewPages } from "../browse/review-pages";
+import type { RedditPost } from "./queries";
 import type { Reddit } from "./reddit-actions";
 import { PostDetails, usePostMetadata } from "./reddit-post";
 import { open } from "./reddit-state";
