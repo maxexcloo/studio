@@ -315,6 +315,84 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 	}
 }
 
+// New Radiance images and videos join their lane's waiting jobs on the same model, or lead the lane
+// while that model runs, unless a job a person moved waits there. Cloud work keeps its place.
+func TestNewJobsJoinTheirModelInTheLine(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := db.SignIn(ctx, "other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[int64]string{}
+	add := func(account Account, name, kind, model, origin string, provider Provider) int64 {
+		t.Helper()
+		jobs, err := db.CreateJobBatch(ctx, []Job{{AccountID: account.ID, Kind: kind, Model: model, Origin: origin, Provider: provider, Request: []byte(`{}`)}}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names[jobs[0].ID] = name
+		return jobs[0].ID
+	}
+	shows := func(when, want string) {
+		t.Helper()
+		waiting, err := db.Waiting(ctx, a.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, job := range waiting {
+			got = append(got, names[job.ID])
+		}
+		if line := strings.Join(got, " "); line != want {
+			t.Errorf("%s, the line is %s, want %s", when, line, want)
+		}
+	}
+	a1 := add(a, "a1", "image", "a", "", "")
+	add(b, "other", "image", "b", "", "")
+	add(a, "b1", "image", "b", "", "")
+	add(a, "cloud1", "image", "c", "", ProviderCloud)
+	add(a, "v1", "video", "a", "", "")
+	add(a, "w1", "video", "b", "", "")
+	add(a, "dream1", "image", "a", "dream", "")
+	add(a, "chat1", "image", "a", "chat", "")
+	add(a, "a2", "image", "a", "", "")
+	add(a, "cloud2", "image", "c", "", ProviderCloud)
+	add(a, "b2", "image", "b", "", "")
+	add(a, "v2", "video", "a", "", "")
+	add(a, "a3", "image", "a", "", "")
+	shows("as jobs were added", "a1 a2 a3 b1 b2 cloud1 cloud2 chat1 v1 v2 w1 dream1")
+
+	if _, err := db.write.ExecContext(ctx, `UPDATE jobs SET status=CASE id WHEN ?1 THEN 'running' ELSE 'done' END WHERE account_id=?2 AND model='a' AND kind='image' AND origin='composer'`, a1, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	add(a, "a4", "image", "a", "", "")
+	add(a, "a5", "image", "a", "", "")
+	shows("while its model runs", "a4 a5 b1 b2 cloud1 cloud2 chat1 v1 v2 w1 dream1")
+
+	var b2 int64
+	for id, name := range names {
+		if name == "b2" {
+			b2 = id
+		}
+	}
+	if _, err := db.MoveWaiting(ctx, a.ID, []int64{b2}, 0); err != nil {
+		t.Fatal(err)
+	}
+	add(a, "a6", "image", "a", "", "")
+	add(a, "v3", "video", "a", "", "")
+	shows("in a lane a person reordered", "b2 a4 a5 b1 cloud1 cloud2 a6 chat1 v1 v2 v3 w1 dream1")
+}
+
 func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

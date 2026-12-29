@@ -29,8 +29,12 @@ type hold struct {
 }
 
 // company is the waiting work the database holds that a job gives way to: people's, a video's
-// images and that of the model holding its turn; quiet is whether people were here too recently.
-type company struct{ own, images, quiet, turn bool }
+// images and that of the model holding its turn; quiet is whether people were here too recently, and
+// models what each account's work waits for (waitingModels).
+type company struct {
+	own, images, quiet, turn bool
+	models                   []store.WaitingModel
+}
 
 // companyOf reads the waiting work that job gives way to even once sent. Callers must not hold q.mu.
 func (q *Queue) companyOf(job store.Job) company {
@@ -107,7 +111,7 @@ func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
 	if others.turn && q.turn.model != job.Model && q.hasTurn(q.turn.model) {
 		return &hold{model: q.turn.model}
 	}
-	return q.waitsForLoad(job)
+	return q.waitsForLoad(job, others.models)
 }
 
 // says is a hold as the account's waiting job shows it, naming a model only to an account that may
