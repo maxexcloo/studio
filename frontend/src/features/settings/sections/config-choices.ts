@@ -16,7 +16,7 @@ import {
   useModels,
 } from "../../../queries/models";
 import { type Choice } from "../../../ui/select";
-import { presetName } from "../../chat/presets";
+import { presetLabel, presetName } from "../../chat/presets";
 import { keyTitle } from "../form";
 
 /** A cloud model as model pickers list it. */
@@ -76,7 +76,14 @@ export function useChatModelLists() {
         const model =
           m.preset && (own || m.preset.everyone) && list.find((x) => x.id === m.preset!.model);
         return model
-          ? [{ ...model, id: m.id, name: `${m.name} · ${model.name}`, comesTo: model.id }]
+          ? [
+              {
+                ...model,
+                id: m.id,
+                name: presetLabel(m.name ?? presetName(m.id) ?? m.id, model.name),
+                comesTo: model.id,
+              },
+            ]
           : [];
       }),
     name: (id: string) => ready(cards)?.find((m) => m.id === id)?.name ?? presetName(id),
