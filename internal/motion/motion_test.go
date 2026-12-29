@@ -424,6 +424,18 @@ func TestDirectFillsOnlyWhatIsOpen(t *testing.T) {
 				t.Fatalf("the writer should be told %q", want)
 			}
 		}
+		b = Brief{Opening: opens("image"), Context: "They said the storm breaks next.", ChatLed: true}
+		if b.Direct(nil, rng); b.Plan.Story != "" || b.Plan.Camera == "" || !strings.Contains(b.Instruction(), "leads this clip") {
+			t.Fatalf("a chat's direction should take the drawn story's place alone: %+v", b.Plan)
+		}
+		b.Decided.Events = true
+		if strings.Contains(b.Instruction(), "leads this clip") {
+			t.Fatal("a theme that says what happens should go before the chat")
+		}
+		b = Brief{Opening: opens("image"), Context: "Source chat: Talk"}
+		if b.Direct(nil, rng); b.Plan.Story == "" {
+			t.Fatal("a chat without a direction should leave the story drawn")
+		}
 		b = Brief{Audio: true, Opening: opens("image"), Avoided: []string{"whip pan", "eerie"},
 			Guides: []string{"Fast twisting physics (jumping, juggling) and crowds break apart."}}
 		if b.Direct(nil, rng); b.avoids(b.Plan.Camera) || b.avoids(b.Plan.Tone) || twisting.MatchString(b.Plan.Story) || twisting.MatchString(b.Plan.Camera) {

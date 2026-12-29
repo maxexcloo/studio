@@ -580,7 +580,21 @@ func conversations(ctx context.Context, tx *sql.Tx, account int64, ids []string)
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (c plugin.Conversation, err error) {
-		return c, rows.Scan(&c.ID, &c.Title, &c.Instructions)
-	})
+	return store.Collect(rows, scanNamed)
+}
+
+// recentConversations reads the account's latest chats for plugin.Chats, leaving out any without a
+// message the person sent.
+func recentConversations(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]plugin.Conversation, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id,title,instructions FROM chat_conversations c WHERE account_id=? AND updated_at>=? AND head<>0
+		AND EXISTS(SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id AND m.role='user' AND m.queue='' AND trim(m.content)<>'')
+		ORDER BY updated_at DESC,id LIMIT ?`, account, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	return store.Collect(rows, scanNamed)
+}
+
+func scanNamed(rows *sql.Rows) (c plugin.Conversation, err error) {
+	return c, rows.Scan(&c.ID, &c.Title, &c.Instructions)
 }

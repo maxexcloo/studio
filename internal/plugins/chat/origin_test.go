@@ -83,8 +83,110 @@ func TestItemContextHoldsTheChatThatMadeIt(t *testing.T) {
 			t.Errorf("the item's context is missing %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "Next a harbour") {
-		t.Error("the item's context has a request made after the picture")
+	if strings.Contains(got, plugin.ChatAsked+"Next a harbour") || !strings.Contains(got, plugin.ChatFollowed+"Next a harbour") {
+		t.Errorf("what was said after the picture should be told apart from what made it:\n%s", got)
+	}
+	if !plugin.ChatLed(got) {
+		t.Error("a chat with a direction should lead")
+	}
+}
+
+// Writers read the first few messages after a result, each cut short, and none from a version of the
+// chat no longer shown.
+func TestWhatFollowsAResultIsBounded(t *testing.T) {
+	t.Parallel()
+	s, a, _ := replying(t)
+	item := storied(t, s, a)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error { _, err := tx.ExecContext(t.Context(), query, args...); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		for i := range 10 {
+			if _, err := appendMessages(t.Context(), tx, Conversation{ID: "c", Turn: fmt.Sprint("after ", i)},
+				Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: fmt.Sprintf("Then %d. %s", i, strings.Repeat("word ", 300))}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	followed := func() (lines []string) {
+		for line := range strings.Lines(s.ItemContext(t.Context(), a.ID, item)) {
+			if text, ok := strings.CutPrefix(line, plugin.ChatFollowed); ok {
+				lines = append(lines, strings.TrimSpace(text))
+			}
+		}
+		return lines
+	}
+	got := followed()
+	if len(got) != followUps || got[0] != "Next a harbour" || !strings.HasPrefix(got[1], "Then 0.") {
+		t.Fatalf("want the first %d messages after the picture, got %q", followUps, got)
+	}
+	for _, line := range got {
+		if n := len([]rune(line)); n > followUpRunes+1 {
+			t.Errorf("a message after the picture runs to %d characters", n)
+		}
+	}
+	exec(`UPDATE chat_conversations SET head=(SELECT min(id) FROM chat_messages WHERE conversation_id='c') WHERE id='c'`)
+	if got := followed(); len(got) != 0 {
+		t.Errorf("another version of the chat followed the picture: %q", got)
+	}
+}
+
+// Dream finds the account's latest chats that hold something the person said.
+func TestRecentConversationsAreTheAccountsOwnWithMessages(t *testing.T) {
+	t.Parallel()
+	s, a, _ := replying(t)
+	recent := func(account, since int64, limit int) (ids []string) {
+		t.Helper()
+		if err := s.Store.Read(t.Context(), func(tx *sql.Tx) error {
+			chats, err := recentConversations(t.Context(), tx, account, since, limit)
+			for _, c := range chats {
+				ids = append(ids, c.ID)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return ids
+	}
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		var other int64
+		if err := tx.QueryRowContext(t.Context(), "INSERT INTO accounts(subject,name) VALUES ('other','Other') RETURNING id").Scan(&other); err != nil {
+			return err
+		}
+		for i, chat := range []struct {
+			id, said string
+			account  int64
+		}{{"older", "A pier", a.ID}, {"newer", "A quay", a.ID}, {"empty", "", a.ID}, {"blank", " ", a.ID}, {"theirs", "A reef", other}, {"deleted", "A cove", a.ID}} {
+			if _, err := tx.ExecContext(t.Context(), `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at)
+				VALUES (?,?,?,'m','idle','','t',?)`, chat.id, chat.account, chat.id, 100+i); err != nil {
+				return err
+			}
+			if chat.said == "" {
+				continue
+			}
+			if _, err := appendMessages(t.Context(), tx, Conversation{ID: chat.id, Turn: "t"}, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: chat.said}}); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(t.Context(), "DELETE FROM chat_conversations WHERE id='deleted'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		since int64
+		limit int
+		want  string
+	}{{0, 10, "newer older"}, {0, 1, "newer"}, {101, 10, "newer"}} {
+		if got := strings.Join(recent(a.ID, test.since, test.limit), " "); got != test.want {
+			t.Errorf("since %d, up to %d: %q, want %q", test.since, test.limit, got, test.want)
+		}
 	}
 }
 

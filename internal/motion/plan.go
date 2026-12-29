@@ -114,7 +114,7 @@ var (
 // Direct draws the clip's plan: in each part the request leaves open, the choice furthest below its
 // share among the recent plans, newest first. It keeps to what the model makes, by its family,
 // length, sound and guide, and to what their taste allows. A clip that opens on a picture keeps
-// that picture's lens, and one a loaded LoRA leads draws no story against it.
+// that picture's lens, and one a loaded LoRA or its chat leads draws no story against it.
 func (b *Brief) Direct(recent []Plan, rng *rand.Rand) {
 	recent = recent[:min(len(recent), PlanHistory)]
 	seconds := b.clipSeconds()
@@ -137,7 +137,7 @@ func (b *Brief) Direct(recent []Plan, rng *rand.Rand) {
 		Energy: draw(energies, func(p Plan) string { return p.Energy }, nil),
 		Tone:   draw(prompts.Even(Tones), func(p Plan) string { return p.Tone }, nil),
 	}
-	if !b.Decided.Events && len(b.LeadLoRAs) == 0 {
+	if !b.Decided.Events && len(b.LeadLoRAs) == 0 && !b.chatLed() {
 		shapes := opened
 		if b.Opening == nil || seconds >= LongSeconds {
 			shapes = stories

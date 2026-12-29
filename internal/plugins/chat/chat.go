@@ -161,7 +161,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	files, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations{files}, Tools: s.tools(),
-		Chats: &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin},
+		Chats: &plugin.Chats{Conversations: conversations, RecentConversations: recentConversations, Thread: thread, Said: said, Origin: s.chatOrigin},
 		Tasks: tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/conversations", Handler: handle(200, s.listConversations)},

@@ -277,6 +277,9 @@ type Dream struct {
 type Chats struct {
 	// Conversations are those of the account's chats ids name, most recently updated first.
 	Conversations func(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]Conversation, error)
+	// RecentConversations are up to limit of the account's chats updated since a time in Unix
+	// milliseconds, most recently updated first, leaving out those the person has said nothing in.
+	RecentConversations func(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]Conversation, error)
 	// Thread is an account's chat as it shows now: its title and its messages, in order.
 	Thread func(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []ThreadMessage, err error)
 	// Said is what those of messages the chat still holds show the person, in order, with the items

@@ -72,6 +72,8 @@ type Brief struct {
 	// LeadLoRAs are the IDs of the loaded LoRAs whose purpose decides what happens, over any drawn
 	// story.
 	LeadLoRAs []string
+	// ChatLed says Context holds a conversation that decides what happens, over any drawn story.
+	ChatLed bool
 	// Strengths are what the Library says the model does best, and Approach how to treat it this time.
 	Strengths, Approach string
 	// OfferedLoRAs are candidate LoRAs ("id (details and prompting guide)") the writer may load up
@@ -186,6 +188,12 @@ func (b Brief) guide() string {
 	return guide + "\nThe guide decides the prompt's form, not its pace. Where the guide or its examples lean on slow, gentle, subtle, lingering or ambient-only motion, or on someone standing or posing, keep the form and write brisk real-time action instead."
 }
 
+// chatLed reports whether the context's conversation decides what happens: nothing asked for the clip
+// itself or made to be shown in it does.
+func (b Brief) chatLed() bool {
+	return b.ChatLed && strings.TrimSpace(b.Context) != "" && !b.Decided.Events && len(b.LeadLoRAs) == 0
+}
+
 // Instruction assembles the motion writer's system prompt.
 func (b Brief) Instruction() string {
 	var parts []string
@@ -242,6 +250,9 @@ func (b Brief) Instruction() string {
 	add(Natural + " Keep the whole frame alive behind the action (wind, water, light, steam, passers-by, traffic).")
 	if p := b.Plan; p != nil && p.Story != "" {
 		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape.")
+	}
+	if b.chatLed() {
+		add("The conversation in the context below leads this clip: make what happens the next logical moment of it, from " + opening + " on. Where the person said what should happen next, that is what happens; leave out anything they said about another picture.")
 	}
 	if p := b.Plan; p != nil && p.Tone != "" {
 		add("Unless the theme, a modifier or the request sets another mood, play it as " + p.Tone + ", in the performance, the pacing and the sound, keeping " + opening + "'s medium, look and light.")

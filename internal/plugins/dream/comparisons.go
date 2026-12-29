@@ -18,6 +18,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -109,6 +110,10 @@ type base struct {
 	created  int64
 	unopened bool
 	vector   []float32
+	// chat is the chat it was made in, parent what it was made from and shape its width over its height.
+	chat   string
+	parent int64
+	shape  float64
 }
 
 // likes are its prompt where they liked it, as a card's Why lists what it drew from.
@@ -179,6 +184,27 @@ func retaken(sources, since string) string {
 // each as a card's reason says it.
 const likedStanding = "liked"
 
+// madeStanding is that of an item they made and left as it is.
+const madeStanding = "made"
+
+// How much two images share for one to carry on the other: at least followOverlap of their prompts'
+// words, or embeddings at most followDistance apart.
+const (
+	followOverlap  = .2
+	followDistance = .3
+)
+
+// follows reports whether b, made after start, carries it on: made from it or showing much the same,
+// in the same shape and project, but not the same prompt run again.
+func (b base) follows(start base) bool {
+	if math.Abs(b.shape-start.shape) > .02 || normalised(b.prompt) == normalised(start.prompt) ||
+		(b.projectID == nil) != (start.projectID == nil) || b.projectID != nil && *b.projectID != *start.projectID {
+		return false
+	}
+	return b.parent == start.id || slices.Contains(b.references, start.id) ||
+		prompts.Overlap(b.prompt, start.prompt, "") >= followOverlap || distance(b.vector, start.vector) <= followDistance
+}
+
 // basePool is how many items likedBases draws from, of which it spreads the unused apart.
 const basePool = 160
 
@@ -195,6 +221,11 @@ const basePool = 160
 // animation or a revisit, which need neither their model nor their settings. A like's own takes
 // (love) come with every like, so they are no use.
 func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool) ([]base, error) {
+	return basesIn(ctx, tx, account, kind, source, limit, referenced, nil)
+}
+
+// basesIn are likedBases, of those made in chats alone where it names any.
+func basesIn(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool, chats []string) ([]base, error) {
 	now := time.Now()
 	since := now.Add(-7 * 24 * time.Hour).UnixMilli()
 	pool := limit
@@ -207,6 +238,15 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		allowed = unanimated("m.id")
 	case kind == "video":
 		allowed = `coalesce(` + openingOf("m.job_id") + ` NOT IN ` + retaken("'love','comparison','remaster'", strconv.FormatInt(now.Add(-retakeRest).UnixMilli(), 10)) + `,1)`
+	}
+	args := []any{account, source, since, pool, referenced, kind, now.Add(-24 * time.Hour).UnixMilli()}
+	if len(chats) > 0 {
+		list, err := json.Marshal(chats)
+		if err != nil {
+			return nil, err
+		}
+		allowed += " AND m.origin='chat' AND m.origin_ref IN (SELECT value FROM json_each(?8))"
+		args = append(args, string(list))
 	}
 	rows, err := tx.QueryContext(ctx, `WITH worked(id,job,at) AS (
 			SELECT j.parent_id,j.id,j.created_at FROM jobs j WHERE j.account_id=?1 AND j.parent_id IS NOT NULL AND j.kind!='upscale' AND j.action NOT IN ('upscale','frame')
@@ -246,9 +286,9 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		(SELECT json_group_array(r.media_id) FROM job_references r WHERE r.job_id=m.job_id AND r.muted AND r.media_id IS NOT NULL),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'),
 		d.tier,d.standing,d.outside,d.context,m.created_at,m.viewed_at IS NULL,
-		iif(?4>0,(SELECT v.vector FROM media_vectors v WHERE v.media_id=m.id LIMIT 1),NULL)
-		FROM drawn d JOIN media m ON m.id=d.id ORDER BY d.tier,d.use_count,d.last_used_at,d.turn`,
-		account, source, since, pool, referenced, kind, now.Add(-24*time.Hour).UnixMilli())
+		iif(?4>0,(SELECT v.vector FROM media_vectors v WHERE v.media_id=m.id LIMIT 1),NULL),
+		iif(m.origin='chat',m.origin_ref,''),coalesce(m.parent_id,0),coalesce(1.0*m.width/nullif(m.height,0),0)
+		FROM drawn d JOIN media m ON m.id=d.id ORDER BY d.tier,d.use_count,d.last_used_at,d.turn`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +299,8 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		var outside bool
 		var settings, tags, refs, roles, muted, vector []byte
 		if err := rows.Scan(&b.id, &b.prompt, &b.caption, &tags, &b.model, &settings, &b.projectID, &refs, &roles, &muted, &b.dreamLiked,
-			&tier, &b.standing, &outside, &b.hasContext, &b.created, &b.unopened, &vector); err != nil {
+			&tier, &b.standing, &outside, &b.hasContext, &b.created, &b.unopened, &vector,
+			&b.chat, &b.parent, &b.shape); err != nil {
 			return b, err
 		}
 		b.vector = store.DecodeVector(vector)

@@ -464,6 +464,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 
 // writeCard has the writer write what a drafted card needs written, or says why it can't.
 func (s *service) writeCard(ctx context.Context, a store.Account, c *card, draft writing) error {
+	draft.context = s.contextOf(ctx, a.ID, draft.origin)
 	switch {
 	case c.Axis == "wording":
 		return s.writeWording(ctx, a, c, draft)
@@ -613,7 +614,7 @@ func (b builder) steered() (card, error) {
 		model = b.mix.model(b.models, b.learnt.scores, b.rng)
 	}
 	c := card{Source: "steer", SourceID: &mediaID, Reason: "More like a result you kept", Prompt: trimPrompt(prompt)}
-	*b.draft = writing{template: c.Prompt, kind: b.kind, model: model, basis: prompt,
+	*b.draft = writing{template: c.Prompt, kind: b.kind, model: model, basis: prompt, origin: mediaID,
 		liked: b.liked(false, prompt), known: b.learnt.loras, shape: b.shapes[model], card: b.cards[model], lean: b.steering}
 	return withInputs(c, inputs{Steered: cardID, SourceID: mediaID, Model: model, Likes: []string{prompt}}), nil
 }
@@ -662,6 +663,11 @@ func (b builder) idea() (card, error) {
 	onCloud := len(b.cloud) > 0 && cloudLean >= 1 && turn(turns, cloudTurns)
 	if clips && !onCloud && (!exploring || b.rng.IntN(2) == 0) {
 		b.exploring = exploring
+		if !exploring && b.rng.Float64() < chatShare {
+			if c, err := b.chatted(); err != nil || c.Prompt != "" {
+				return c, err
+			}
+		}
 		if c, err := b.animate(); err != nil || c.Prompt != "" {
 			return c, err
 		}
@@ -677,6 +683,7 @@ func (b builder) idea() (card, error) {
 	loraLean := b.steering.TraitLean("loras")
 	var c card
 	var aim, approach, basis string
+	var origin int64
 	var offered []lora
 	if len(b.prompts) > 0 && !exploring {
 		if basis, err = b.basis(); err != nil {
@@ -688,6 +695,7 @@ func (b builder) idea() (card, error) {
 		if err != nil {
 			return card{}, err
 		}
+		origin = source.id
 		if slices.Contains(b.models, source.model) && b.rng.IntN(2) == 0 {
 			made = true
 			in.Model, params, onCloud = source.model, carried(source.params), false
@@ -765,7 +773,7 @@ func (b builder) idea() (card, error) {
 		c.Provider = store.ProviderCloud
 	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
-		aim: aim, approach: approach, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered, known: b.learnt.loras,
+		aim: aim, approach: approach, basis: basis, origin: origin, liked: b.liked(c.Source == "explore", basis), offered: offered, known: b.learnt.loras,
 		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud, sized: made}
 	return withInputs(c, in), nil
 }
@@ -1248,7 +1256,7 @@ func (b builder) series() (card, error) {
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
-	*b.draft = writing{kind: b.kind, model: source.model, source: source.prompt, mode: "recreate", shots: shots,
+	*b.draft = writing{kind: b.kind, model: source.model, source: source.prompt, origin: source.id, mode: "recreate", shots: shots,
 		loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 	return withInputs(c, in), nil
 }
@@ -1261,6 +1269,11 @@ func (b builder) existing() (card, error) {
 	if b.kind == "video" {
 		if turn(b.kindCount, continueShareFor(b.settings.LongClips)) {
 			if c, err := b.extend(0); err != nil || c.Prompt != "" {
+				return c, err
+			}
+		}
+		if b.rng.Float64() < chatShare {
+			if c, err := b.chatted(); err != nil || c.Prompt != "" {
 				return c, err
 			}
 		}
@@ -1301,7 +1314,7 @@ func (b builder) existing() (card, error) {
 	if moved {
 		in.Setting, in.Action = scenes[0].Place, scenes[0].Activity
 	}
-	*b.draft = writing{kind: b.kind, model: model, change: change, source: source.prompt, mode: "revisit",
+	*b.draft = writing{kind: b.kind, model: model, change: change, source: source.prompt, origin: source.id, mode: "revisit",
 		loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 	return withInputs(c, in), nil
 }
@@ -1387,7 +1400,7 @@ func (b builder) change() (card, error) {
 			if p != nil {
 				c.ProjectID = &p.ID
 			}
-			*b.draft = writing{kind: b.kind, model: in.Model, change: direction, source: source.prompt, mode: in.Mode,
+			*b.draft = writing{kind: b.kind, model: in.Model, change: direction, source: source.prompt, origin: source.id, mode: in.Mode,
 				loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 			return withInputs(c, in), nil
 		}
@@ -1398,12 +1411,7 @@ func (b builder) change() (card, error) {
 // bridge animates from a liked image to a liked edit of it, on a video model whose
 // card starts and ends on a picture; neither picture may have been animated already.
 func (b builder) bridge() (card, error) {
-	var keyframes []string
-	for _, model := range b.models {
-		if b.cards[model].EndFrame {
-			keyframes = append(keyframes, model)
-		}
-	}
+	keyframes := b.keyframes()
 	if len(keyframes) == 0 {
 		return card{}, nil
 	}
@@ -1432,25 +1440,113 @@ func (b builder) bridge() (card, error) {
 		if excluded(item.prompt, b.steering.Phrases()) || excluded(item.sourcePrompt, b.steering.Phrases()) {
 			continue
 		}
-		p, err := b.project(item.projectID)
-		if err != nil {
-			return card{}, err
+		c, err := b.between(keyframes, item.source, item.edit, item.prompt, item.projectID, "Animating from an image you liked to your liked edit of it")
+		if err != nil || c.Prompt != "" {
+			return c, err
 		}
-		models := keyframes
-		if p != nil && len(p.Constraints.Models) > 0 {
-			models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
-			if len(models) == 0 {
-				continue
+	}
+	return card{}, nil
+}
+
+// keyframes are the video models whose card starts and ends on a picture.
+func (b builder) keyframes() []string {
+	return slices.DeleteFunc(slices.Clone(b.models), func(m string) bool { return !b.cards[m].EndFrame })
+}
+
+// between is a clip from one picture to another, whose prompt it starts from, on one of models its
+// project allows, or none where it allows none.
+func (b builder) between(models []string, start, end int64, prompt string, projectID *int64, reason string) (card, error) {
+	p, err := b.project(projectID)
+	if err != nil {
+		return card{}, err
+	}
+	if p != nil && len(p.Constraints.Models) > 0 {
+		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
+	}
+	if len(models) == 0 {
+		return card{}, nil
+	}
+	c := card{Source: "animate", SourceID: &end, Reason: reason, Prompt: trimPrompt(prompt)}
+	if p != nil {
+		c.ProjectID = &p.ID
+	}
+	c.clip = clipWriting{opening: start, closing: end}
+	return withInputs(c, inputs{SourceID: end, Model: b.mix.model(b.drafts(models), b.learnt.scores, b.rng),
+		References: []int64{start, end}, Roles: []string{"start", "end"}}), nil
+}
+
+// chatShare is how often a clip that would animate a gallery image takes one from a recent chat first.
+// Of those, bridgeShare first look for two to join.
+const (
+	chatShare   = 1. / 3
+	bridgeShare = .5
+)
+
+// recentChats and recentChat bound the chats a clip continues: how many of the latest, and how lately
+// each was updated.
+const (
+	recentChats = 12
+	recentChat  = 14 * 24 * time.Hour
+)
+
+// chatted animates an image liked or kept in a recent chat, or joins two of one chat, where the chat
+// says what happens (motion.Brief.ChatLed). It makes nothing while Chat is off.
+func (b builder) chatted() (card, error) {
+	bases, err := b.chatBases()
+	if err != nil || len(bases) == 0 {
+		return card{}, err
+	}
+	if b.rng.Float64() < bridgeShare {
+		if c, err := b.sequence(bases); err != nil || c.Prompt != "" {
+			return c, err
+		}
+	}
+	return b.animating(bases, " in a recent chat")
+}
+
+// chatBases are the images of recent chats a clip may start from, the least used first: those liked,
+// kept or collected, and never animated.
+func (b builder) chatBases() ([]base, error) {
+	if b.s == nil || b.s.Chats == nil || b.s.Chats.RecentConversations == nil {
+		return nil, nil
+	}
+	chats, err := b.s.Chats.RecentConversations(b.ctx, b.tx, b.account.ID, time.Now().Add(-recentChat).UnixMilli(), recentChats)
+	if err != nil || len(chats) == 0 {
+		return nil, err
+	}
+	ids := make([]string, len(chats))
+	for i, c := range chats {
+		ids[i] = c.ID
+	}
+	bases, err := basesIn(b.ctx, b.tx, b.account.ID, "image", "animate", basePool, true, ids)
+	return b.usable(slices.DeleteFunc(bases, func(x base) bool { return x.standing == madeStanding })), err
+}
+
+// sequence joins an image of a chat to the next one there that carries it on, on a model that starts
+// and ends on a picture.
+func (b builder) sequence(bases []base) (card, error) {
+	keyframes := b.keyframes()
+	if len(keyframes) == 0 {
+		return card{}, nil
+	}
+	for _, start := range bases {
+		var end base
+		for _, x := range bases {
+			if x.chat == start.chat && x.id > start.id && (end.id == 0 || x.id < end.id) {
+				end = x
 			}
 		}
-		c := card{Source: "animate", SourceID: &item.edit, Reason: "Animating from an image you liked to your liked edit of it",
-			Prompt: trimPrompt(item.prompt)}
-		if p != nil {
-			c.ProjectID = &p.ID
+		if end.id == 0 || !end.follows(start) {
+			continue
 		}
-		c.clip = clipWriting{opening: item.source, closing: item.edit}
-		return withInputs(c, inputs{SourceID: item.edit, Model: b.mix.model(b.drafts(models), b.learnt.scores, b.rng),
-			References: []int64{item.source, item.edit}, Roles: []string{"start", "end"}}), nil
+		standing := start.standing
+		if end.standing != standing {
+			standing = "kept"
+		}
+		c, err := b.between(keyframes, start.id, end.id, end.prompt, start.projectID, "Animating from one image you "+standing+" in a recent chat to the next")
+		if err != nil || c.Prompt != "" {
+			return c, err
+		}
 	}
 	return card{}, nil
 }
@@ -1690,9 +1786,14 @@ func (b builder) animate() (card, error) {
 // animated is animate's clip from limit of the images it may animate, or all of them for -1.
 func (b builder) animated(limit int) (card, error) {
 	bases, err := likedBases(b.ctx, b.tx, b.account.ID, "image", "animate", limit, true)
-	if bases = b.usable(bases); err != nil {
+	if err != nil {
 		return card{}, err
 	}
+	return b.animating(b.usable(bases), "")
+}
+
+// animating is a clip of the first of bases that can be animated, whose reason says where they are from.
+func (b builder) animating(bases []base, from string) (card, error) {
 	for _, source := range bases {
 		p, err := b.project(source.projectID)
 		if err != nil {
@@ -1721,7 +1822,7 @@ func (b builder) animated(limit int) (card, error) {
 				}
 			}
 		}
-		c := card{Source: "animate", SourceID: &source.id, Reason: "Animating an image you " + source.standing, Prompt: prompt}
+		c := card{Source: "animate", SourceID: &source.id, Reason: "Animating an image you " + source.standing + from, Prompt: prompt}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
