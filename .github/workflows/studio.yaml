@@ -1,9 +1,10 @@
 name: Studio
 
-# Pull requests get quick checks: Verified covers the checks, Go tests and the browser specs of the parts
-# they change, in every browser project. Each push to main runs every browser spec, the race-enabled Go
-# tests, the image builds and the screen tour, and leaves an untagged candidate image that Release
-# (release.yaml) publishes by hand without building or testing it again.
+# Pull requests get quick checks: Verified covers the checks, Go tests and, on desktop and phone Chromium, the
+# browser specs of the parts they change, or a few smoke specs when they change only backend Go. Each push to
+# main runs every desktop and phone spec, the race-enabled Go tests and the image builds, and leaves an untagged
+# candidate image that Release (release.yaml) publishes by hand without building or testing it again. Phone
+# WebKit and the screen tour run on main apart (extended-browser.yaml), so neither holds up a merge or a release.
 on:
   pull_request:
   push:
@@ -34,6 +35,7 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
+      browsers: ${{ steps.compare.outputs.browsers }}
       image: ${{ steps.compare.outputs.image }}
       specs: ${{ steps.compare.outputs.specs }}
       windows: ${{ steps.compare.outputs.windows }}
@@ -48,8 +50,16 @@ jobs:
           grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)|(cmd/studio-agent|internal/(agent|updater))/.*' <<< "$files" || image=false
           echo "image=$image" >> "$GITHUB_OUTPUT"
           windows=true
-          grep -qE '(^|/)(go\.(mod|sum)|.*\.go)$|^(\.github/workflows/studio\.yaml|config/)' <<< "$files" || windows=false
+          # What the Windows job tests; main always runs it.
+          grep -qE '^((cmd/studio(-agent)?|internal/(config|media|store|updater))/|go\.(mod|sum)$|\.github/workflows/studio\.yaml$)' <<< "$files" || windows=false
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
+          # Outside the web app, its HTTP API and the E2E harness, such as backend Go alone, a smoke run on desktop does:
+          # Go's own tests cover the rest, and main runs every spec.
+          if ! grep -qE '^((cmd/fake-radiance|frontend|internal/(httpapi|radiancefake)|\.github/workflows)/|(\.dockerignore|Dockerfile|go\.(mod|sum))$)' <<< "$files"; then
+            echo 'browsers=[{"project":"desktop"}]' >> "$GITHUB_OUTPUT"
+            echo "specs=gallery.spec pages.spec viewer.spec" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # The main screens' specs always run, then those named for each part or spec changed;
           # shared layers, core backend, E2E harness and new packages run them all.
           specs="gallery.spec no-sideways-scroll pages.spec viewer.spec"
@@ -77,7 +87,12 @@ jobs:
           if [[ -n "$specs" ]] && grep -qE '^(frontend/(package(-lock)?\.json$|playwright\.config\.ts$|src/(ui|data|lib|queries|theme|pwa|api)/|src/main\.tsx$)|internal/(httpapi|queue|radiance|store|media|agent)/|cmd/(studio|fake-radiance)/|go\.(mod|sum)$|\.github/workflows/studio\.yaml$)' <<< "$files"; then
             specs=
           fi
-          echo "specs=$specs" >> "$GITHUB_OUTPUT"
+          # No browsers means Browser's full, sharded set.
+          browsers=
+          if [[ -n "$specs" ]]; then
+            browsers='[{"project":"desktop"},{"project":"phone"}]'
+          fi
+          printf '%s\n' "browsers=$browsers" "specs=$specs" >> "$GITHUB_OUTPUT"
 
   check:
     name: Check
@@ -113,6 +128,17 @@ jobs:
       - run: mise run check
         env:
           GOFLAGS: -timeout=5m
+      # Every Browser job runs these rather than building its own; container.sh builds the same ones locally.
+      - name: Build Browser Test Binaries
+        run: |
+          npm run build --prefix frontend
+          CGO_ENABLED=0 GOOS=linux go build -trimpath -o .studio-ci/e2e/ ./cmd/studio ./cmd/fake-radiance
+      - uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: e2e-bins
+          path: .studio-ci/e2e/
+          retention-days: 1
       - name: Prune Stale Go Build Cache
         if: github.event_name == 'push'
         run: find ~/.cache/go-build -mindepth 2 -type f -mmin +180 -delete 2>/dev/null || true
@@ -283,7 +309,7 @@ jobs:
           path: ~/.cache/go-build
 
   # Functional browser specs against Studio and the fake Radiance; full runs shard across projects.
-  # They wait for Check, which often fails within a minute.
+  # They wait for Check, which builds the binaries they run and often fails within a minute.
   browser:
     name: Browser (${{ matrix.project }}${{ matrix.shard && format(' {0}', matrix.shard) }})
     needs: [changes, check]
@@ -294,56 +320,43 @@ jobs:
       fail-fast: false
       matrix:
         include: >-
-          ${{ fromJSON((github.event_name == 'push' || needs.changes.outputs.specs == '')
-          && '[{"project":"desktop","shard":"1/4"},{"project":"desktop","shard":"2/4"},{"project":"desktop","shard":"3/4"},{"project":"desktop","shard":"4/4"},{"project":"phone","shard":"1/2"},{"project":"phone","shard":"2/2"},{"project":"phone-webkit","shard":"1/4"},{"project":"phone-webkit","shard":"2/4"},{"project":"phone-webkit","shard":"3/4"},{"project":"phone-webkit","shard":"4/4"}]'
-          || '[{"project":"desktop"},{"project":"phone"},{"project":"phone-webkit","shard":"1/2"},{"project":"phone-webkit","shard":"2/2"}]') }}
+          ${{ fromJSON(needs.changes.outputs.browsers
+          || '[{"project":"desktop","shard":"1/4"},{"project":"desktop","shard":"2/4"},{"project":"desktop","shard":"3/4"},{"project":"desktop","shard":"4/4"},{"project":"phone","shard":"1/2"},{"project":"phone","shard":"2/2"}]') }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/cache@v6
         with:
-          key: go-mod-${{ hashFiles('go.sum') }}
-          path: ~/go/pkg/mod
-          restore-keys: go-mod-
-      - uses: actions/cache@v6
-        with:
           key: npm-${{ hashFiles('frontend/package-lock.json') }}
           path: ~/.npm
           restore-keys: npm-
-      - uses: actions/cache/restore@v6
-        with:
-          key: gobuild-browser-${{ github.sha }}
-          path: ~/.cache/go-build
-          restore-keys: gobuild-browser-
       - name: Set Up Project Tools
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
-          tools: go node
+          base-tools: false
+          tools: node
       - run: mise run setup
-      # WebKit's pages are heavy for the runner's four vCPUs: two at once starve each other's timing.
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-bins
+          path: .studio-ci/e2e
+      # Artifacts drop the executable bit.
+      - run: chmod +x .studio-ci/e2e/studio .studio-ci/e2e/fake-radiance
       - env:
           PROJECT: ${{ matrix.project }}
           SHARD: ${{ matrix.shard }}
           SPECS: ${{ needs.changes.outputs.specs }}
-          WORKERS: ${{ matrix.project == 'phone-webkit' && 1 || 3 }}
+          STUDIO_PREBUILT: 1
         run: |
           read -ra specs <<< "$SPECS"
           # The specs go first, as --project takes every word after it.
-          frontend/e2e/container.sh "${specs[@]}" --project "$PROJECT" ${SHARD:+--shard "$SHARD"} ${WORKERS:+--workers "$WORKERS"}
+          frontend/e2e/container.sh "${specs[@]}" --project "$PROJECT" ${SHARD:+--shard "$SHARD"} --workers 3
       - name: Check Server Contract
         if: matrix.project == 'desktop' && (matrix.shard == '' || matrix.shard == '1/4')
         env:
           STUDIO_BINARY: ${{ github.workspace }}/.studio-ci/e2e/studio
         run: npm run test:server --prefix frontend
-      - name: Prune Stale Go Build Cache
-        if: github.event_name == 'push' && matrix.project == 'desktop' && matrix.shard == '1/4'
-        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +180 -delete 2>/dev/null || true
-      - uses: actions/cache/save@v6
-        if: github.event_name == 'push' && matrix.project == 'desktop' && matrix.shard == '1/4'
-        with:
-          key: gobuild-browser-${{ github.sha }}
-          path: ~/.cache/go-build
       # A spec that fails then passes on its retry leaves the job green, and its trace is the evidence.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -351,68 +364,6 @@ jobs:
           if-no-files-found: ignore
           name: browser-${{ strategy.job-index }}
           path: frontend/test-results/
-
-  # Screenshots of every screen for review by eye, on main only; must pass for Release, without blocking pull requests.
-  tour-part:
-    name: Tour (${{ matrix.layout }})
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        layout: [desktop, phone, tablet]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v6
-        with:
-          key: go-mod-${{ hashFiles('go.sum') }}
-          path: ~/go/pkg/mod
-          restore-keys: go-mod-
-      - uses: actions/cache@v6
-        with:
-          key: npm-${{ hashFiles('frontend/package-lock.json') }}
-          path: ~/.npm
-          restore-keys: npm-
-      - uses: actions/cache/restore@v6
-        with:
-          key: gobuild-browser-${{ github.sha }}
-          path: ~/.cache/go-build
-          restore-keys: gobuild-browser-
-      - name: Set Up Project Tools
-        uses: maxexcloo/dotfiles/.github/actions/mise@main
-        with:
-          tools: go node
-      - run: mise run setup
-      - env:
-          LAYOUT: ${{ matrix.layout }}
-        run: |
-          frontend/e2e/container.sh --config playwright.tour.config.ts --project "tour-$LAYOUT" --workers 3
-          rm -f .studio-ci/tour/seed.json
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: tour-${{ matrix.layout }}
-          path: .studio-ci/tour/
-
-  tour:
-    name: Tour
-    needs: tour-part
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          merge-multiple: true
-          path: .studio-ci/tour
-          pattern: tour-*
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tour
-          path: .studio-ci/tour/
 
   # Exercises path, SQLite URI and file-permission code on Windows before a Windows binary releases.
   windows:
