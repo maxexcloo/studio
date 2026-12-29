@@ -86,6 +86,12 @@ export const useSubmenu = (item: () => MenuItem) => {
   return items;
 };
 
+/** What a menu copies, each row named by what it is: a Copy submenu, or a lone row that says Copy itself. */
+export const copyMenu = (rows: MenuItem[], icon: JSX.Element): MenuItem =>
+  rows.length === 1
+    ? { ...rows[0]!, label: `Copy ${rows[0]!.label}` }
+    : { label: "Copy", icon, items: rows };
+
 /** Rows that start a group of their own, after a divider. */
 export const group = (items: MenuItem[]): MenuItem[] =>
   items.map((x, i) => (i ? x : { ...x, divider: true }));

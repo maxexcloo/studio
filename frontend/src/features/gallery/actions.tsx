@@ -1,6 +1,7 @@
 import {
   Check,
   Clapperboard,
+  Copy,
   Download,
   Flag,
   ImagePlay,
@@ -27,6 +28,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { newTab, type MenuItem } from "../../ui/menu";
+import { copyMenu } from "../../ui/menu-items";
 import { useCharacterRow } from "../composer/character-row";
 import { ABOUT } from "./about";
 import { useItemMenus } from "./action-menus";
@@ -114,10 +116,10 @@ export function useItemActions(options: Options = {}) {
   const remove = (m: StoreMedia) => confirmDelete(1, () => void del.mutate(m.id).catch(noop));
 
   const every = (m: StoreMedia): ItemAction[] => {
-    const { copies, revoke } = copy(m);
     const accept = options.accept?.(m);
     // A result Dream still holds joins nothing and has no link, but collecting it accepts its card.
     const waiting = !accept && !!m.hidden && m.action !== "upscale";
+    const { copies, revoke } = copy(m, !accept && !waiting);
     const keep = waiting ? options.keep?.(m) : undefined;
     const character = m.kind === "image" && {
       ...toCharacter(() => m.id),
@@ -247,9 +249,7 @@ export function useItemActions(options: Options = {}) {
               .map((d, i) => ({ id: `discover-${i}`, ...d, group: "discover" as const })),
           ]
         : []),
-      ...copies
-        .filter((c) => !(accept || waiting) || c.id !== "copy-link")
-        .map((c) => ({ ...c, group: "share" as const })),
+      { ...copyMenu(copies, icon(Copy)), id: "copy", group: "share" },
       ...(m.kind === "video"
         ? [
             {
@@ -273,7 +273,7 @@ export function useItemActions(options: Options = {}) {
       ...(accept
         ? []
         : shareItem([m]).map((row) => ({ ...row, id: "share", group: "share" as const }))),
-      // Revoke Links undoes Copy Link, so it stays in its section.
+      // Revoke Links undoes Copy › Link, so it stays in its section.
       ...(!accept && !waiting && revoke ? [{ ...revoke, group: "share" as const }] : []),
       {
         id: "report",

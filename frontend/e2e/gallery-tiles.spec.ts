@@ -51,9 +51,8 @@ test("A tile's menu keeps Chat About This with Similar, and a desktop shows it a
       /— Add to Collection Add to Dream Project (New Character…|Character) Chat About This Continue in Iterate Review Run Save as Recipe… Similar —/,
     );
   if (isPhone(page)) return;
-  // Revoke Links always shows, greyed until the item has a link, Add to Dream Project joins while Dream
-  // is on and a picture has Continue in Iterate, so the menu needs a little more height.
-  await page.setViewportSize({ width: 1280, height: 940 });
+  // The whole menu fits a laptop's height without scrolling.
+  await page.setViewportSize({ width: 1280, height: 900 });
   expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });
 
@@ -277,23 +276,23 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links gre
   const close = async () => {
     while (await page.getByRole("menu").count()) await page.keyboard.press("Escape");
   };
-  const copyMenu = async () => {
+  const openMenu = async () => {
     await tile(page, made!).click({ button: "right" });
-    await expect(page.getByRole("menuitem", { name: "Copy Link", exact: true })).toBeVisible();
+    await expect(revoke).toBeVisible();
   };
   await tile(page, made!).click({ button: "right" });
   await expect(like).toHaveText(isPhone(page) ? "Like" : "LikeF");
   await close();
-  await copyMenu();
+  await openMenu();
   await expect(revoke).toBeDisabled();
   await close();
   await request.post(`/api/plugins/shares/media/${made}`);
   await page.reload();
   await searchFor(page, prompt, 1);
-  await copyMenu();
+  await openMenu();
   await revoke.click();
   await close();
-  await copyMenu();
+  await openMenu();
   await expect(revoke).toBeDisabled();
 });
 

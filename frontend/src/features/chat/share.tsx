@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/solid-query";
-import { Globe, Link2Off, RefreshCw, Share } from "lucide";
+import { Copy, Globe, Link, Link2Off, RefreshCw, Share } from "lucide";
 
 import { api } from "../../api/client";
 import type { ChatConversation } from "../../api/types.gen";
@@ -11,6 +11,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { copyMenu } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 
 /** The account's public chat links, read once for every chat's menu; none while Shares is off. */
@@ -61,9 +62,32 @@ function share(chat: string) {
   );
 }
 
+/** The address of a chat's public link, where it has one Studio can show. */
+const publicUrl = (link?: { chatId: string; createdAt: number; url?: string }) =>
+  link && (link.url ?? made.get(linkKey(link)));
+
+/** The chat's own address and, where it is public, its public link, under Copy. */
+export function copyLinks(c: ChatConversation): MenuItem {
+  const links = hasPlugin(useMe(), "shares") ? ready(useChatLinks()) : undefined;
+  const url = publicUrl(links?.find((l) => l.chatId === c.id));
+  return copyMenu(
+    [
+      {
+        label: "Chat Link",
+        icon: <Icon of={Link} />,
+        onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
+      },
+      ...(url
+        ? [{ label: "Public Link", icon: <Icon of={Globe} />, onSelect: () => void copy(url) }]
+        : []),
+    ],
+    <Icon of={Copy} />,
+  );
+}
+
 /**
- * A chat's public link in its menu: Share… until it has one, then Copy Public Link, Update Link and
- * Revoke Link. Its page stays as the chat was, so what is said later is public only by choice.
+ * A chat's public link in its menu: Share… until it has one, then Update Link and Revoke Link. Its
+ * page stays as the chat was, so what is said later is public only by choice.
  */
 export function shareRows(c: ChatConversation): MenuItem[] {
   if (!hasPlugin(useMe(), "shares")) return [];
@@ -86,17 +110,7 @@ export function shareRows(c: ChatConversation): MenuItem[] {
           }),
       },
     ];
-  const url = link.url ?? made.get(linkKey(link));
   return [
-    ...(url
-      ? [
-          {
-            label: "Copy Public Link",
-            icon: <Icon of={Globe} />,
-            onSelect: () => void copy(url),
-          },
-        ]
-      : []),
     {
       label: "Update Link",
       description: "Adds what came since.",

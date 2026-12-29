@@ -37,7 +37,9 @@ test("Share makes a public page of a chat, and Revoke Link takes it down", async
   );
 
   await more.click();
-  await expect(page.getByRole("menuitem", { name: "Copy Public Link" })).toBeVisible();
+  await pick(page, "Copy");
+  await expect(page.getByRole("menuitem", { name: "Chat Link", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Public Link", exact: true })).toBeVisible();
   await pick(page, "Revoke Link");
   await expect.poll(linkOf).toBeUndefined();
   expect((await shared.goto(path))!.status()).toBe(404);

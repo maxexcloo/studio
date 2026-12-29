@@ -512,9 +512,9 @@ for (const width of [900, 1100, 1300, 1600])
     const row = await middle(generate);
     expect(await middle(page.getByRole("navigation", { name: "Output", exact: true }))).toBe(row);
     expect(await middle(actions.getByRole("button", { name: "Clear", exact: true }))).toBe(row);
-    // The chips sit on that row or on one above it, never under it.
+    // An image's chips have a row of their own above it.
     const chips = await middle(page.getByRole("group", { name: "Generation Inputs", exact: true }));
-    expect(chips).toBeLessThanOrEqual(row);
+    expect(chips).toBeLessThan(row);
     const recent = (await form.getByRole("button", { name: "Recent", exact: true }).boundingBox())!;
     const copy = (await form
       .getByRole("button", { name: "Copy Prompt", exact: true })
@@ -522,7 +522,7 @@ for (const width of [900, 1100, 1300, 1600])
     expect(Math.round(recent.y)).toBe(Math.round(copy.y));
   });
 
-test("The composer's one row shows short model names whole, in Iterate too @shared", async ({
+test("The composer's chips show short model names whole, in Iterate too @shared", async ({
   page,
 }) => {
   for (const path of ["/create", "/iterate"]) {
