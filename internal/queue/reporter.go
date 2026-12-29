@@ -225,8 +225,8 @@ func (r *Reporter) Submit(start func(context.Context) (string, error)) (string, 
 	return id, q.update(r.run, job, silent)
 }
 
-// Ordering saves that an order costing money is about to leave, so a restart before its ID is saved
-// stops the job rather than ordering again. An error means the order must not leave.
+// Ordering saves that an order costing money is about to leave, so a restart before its ID or
+// result is saved stops the job rather than ordering again. An error means the order must not leave.
 func (r *Reporter) Ordering() error {
 	r.run.mu.Lock()
 	id := r.run.job.ID
@@ -247,10 +247,16 @@ func (r *Reporter) OrderRefused() {
 	}
 }
 
-const orderLost = "Studio lost the connection while ordering this video, so it may have been bought — check before trying again"
+// orderLost words an order for kind, an image or video, that was sent but never answered.
+func orderLost(kind string) string {
+	return "Studio lost the connection while ordering this " + kind + ", so it may have been bought — check before trying again"
+}
 
-// OrderLost is the failure of an order that was sent but never answered, which only a person runs again.
-func OrderLost(err error) error { return Permanent{Reason{Text: orderLost, Err: err}} }
+// OrderLost is the failure of a kind's order that was sent but never answered, which only a person
+// runs again.
+func OrderLost(kind string, err error) error {
+	return Permanent{Reason{Text: orderLost(kind), Err: err}}
+}
 
 // Resubmit reports whether the job may be sent again after Radiance lost it, which it may once.
 func (r *Reporter) Resubmit() (bool, error) {

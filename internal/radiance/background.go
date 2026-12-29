@@ -291,6 +291,10 @@ func (b *Background) Do(ctx context.Context, work Work, model string, call func(
 			b.mu.Lock()
 			w.stuck = stuck
 			b.mu.Unlock()
+			if wait == 0 {
+				// The fleet may be free only because a turn began while it was read, which has an order.
+				wait, why = b.behind(w)
+			}
 		}
 		if wait == 0 {
 			break
@@ -360,8 +364,8 @@ func (b *Background) look() time.Duration {
 }
 
 // behind is how long w waits for a task before its own in order: one with a request waiting, or that
-// just ended one and may ask for the next. Embeddings go first only during a turn, as outside one
-// they may wait for room a loaded vision model doesn't need.
+// just ended one and may ask for the next. Embeddings go first only during a turn or while one is
+// asked for, as outside one they may wait for room a loaded vision model doesn't need.
 func (b *Background) behind(w *waiter) (time.Duration, string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -372,7 +376,7 @@ func (b *Background) behind(w *waiter) (time.Duration, string) {
 	now := b.now()
 	for other := range b.waiting {
 		if i := slices.Index(order, other.task); i >= 0 && i < place && !other.stuck &&
-			(other.task == Embeddings && b.release != nil || other.vision && b.open(now, other.task)) {
+			(other.task == Embeddings && (b.release != nil || b.asking) || other.vision && b.open(now, other.task)) {
 			return b.poll, string(other.task) + " go first"
 		}
 	}
