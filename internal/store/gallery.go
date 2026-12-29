@@ -7,12 +7,14 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type GalleryFilter struct {
@@ -273,7 +275,7 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 		return s.galleryOrdered(ctx, account, filter, clause, args, offset, limit)
 	case len(filter.IDs) > 0:
 		ids, _ := json.Marshal(filter.IDs)
-		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id WHERE "+clause+
+		return s.galleryRows(ctx, "SELECT "+mediaPaged+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+mediaJoins+" WHERE "+clause+
 			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
 	case filter.Sort == "starred":
 		return s.galleryPage(ctx, clause, args, "verdict = 'star' DESC, created_at DESC, id DESC", nil, limit, offset)
@@ -286,7 +288,7 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 			return nil, err
 		}
 		page, _ := json.Marshal(ids)
-		return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id ORDER BY rank.key", string(page))
+		return s.galleryRows(ctx, "SELECT "+mediaPaged+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+mediaJoins+" ORDER BY rank.key", string(page))
 	}
 	direction, comparison := " DESC", "<"
 	if filter.Sort == "oldest" {
@@ -296,7 +298,7 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 		clause += " AND (created_at, id) " + comparison + " (?, ?)"
 		args = append(args, cursor.Time, cursor.ID)
 	}
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE "+clause+
+	return s.galleryRows(ctx, selectPage+" WHERE "+clause+
 		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", append(args, limit)...)
 }
 
@@ -427,7 +429,7 @@ func (s *Store) mediaIDs(ctx context.Context, query string, args ...any) ([]int6
 // alone, then reads the page's columns, so the sort never carries every row's columns.
 func (s *Store) galleryPage(ctx context.Context, clause string, args []any, order string, orderArgs []any, limit, offset int) ([]Media, error) {
 	args = append(append(append(args, orderArgs...), limit, offset), orderArgs...)
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id IN (SELECT id FROM media WHERE "+clause+
+	return s.galleryRows(ctx, selectPage+" WHERE id IN (SELECT id FROM media WHERE "+clause+
 		" ORDER BY "+order+" LIMIT ? OFFSET ?) ORDER BY "+order, args...)
 }
 
@@ -572,7 +574,8 @@ func filterWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		add("origin_ref=? AND origin_ref<>''", filter.OriginRef)
 	}
 	if filter.OriginRefPrefix != "" {
-		add("substr(origin_ref, 1, ?)=?", len(filter.OriginRefPrefix), filter.OriginRefPrefix)
+		// As a range, which media_origin_ref can seek, up to the last character there is.
+		add("origin_ref >= ? AND origin_ref < ? AND origin_ref <> ''", filter.OriginRefPrefix, filter.OriginRefPrefix+string(utf8.MaxRune))
 	}
 	switch filter.Review {
 	case "any":
@@ -721,7 +724,7 @@ func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, err
 			UNION
 			SELECT m.id FROM media m JOIN family p ON p.id = m.parent_id WHERE m.account_id = ?
 		)
-		SELECT `+mediaColumns+` FROM media WHERE id IN (SELECT id FROM family) AND hidden = 0 AND deleted_at IS NULL
+		`+selectPage+` WHERE id IN (SELECT id FROM family) AND hidden = 0 AND deleted_at IS NULL
 		ORDER BY created_at, id`, item, account, account, account)
 }
 
@@ -729,7 +732,7 @@ func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, err
 // it, so they are not among its versions.
 func (s *Store) Derived(ctx context.Context, account, item int64) ([]Media, error) {
 	return s.galleryRows(ctx, `
-		SELECT `+mediaColumns+` FROM media WHERE account_id = ? AND parent_id IS NOT ? AND hidden = 0 AND deleted_at IS NULL
+		`+selectPage+` WHERE account_id = ? AND parent_id IS NOT ? AND hidden = 0 AND deleted_at IS NULL
 			AND id IN (SELECT m.id FROM job_references r JOIN media m ON m.job_id = r.job_id WHERE r.media_id = ?
 				-- An item no job made, such as an import, keeps its references in its settings.
 				UNION ALL SELECT id FROM media WHERE account_id = ? AND job_id IS NULL AND settings ->> '$.references' IS NOT NULL
@@ -737,17 +740,22 @@ func (s *Store) Derived(ctx context.Context, account, item int64) ([]Media, erro
 		ORDER BY created_at, id`, account, item, item, account, item)
 }
 
+// galleryRows reads the items a query of mediaPaged's columns lists.
 func (s *Store) galleryRows(ctx context.Context, query string, args ...any) ([]Media, error) {
 	rows, err := s.read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	items, err := Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	if err != nil {
+		return items, err
+	}
+	return items, showing(ctx, s.read, items)
 }
 
 func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *string) (Media, error) {
 	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET title = coalesce(?1,title), title_auto = title_auto AND ?1 IS NULL, notes = coalesce(?2,notes)
-		WHERE account_id = ?3 AND id = ?4 AND deleted_at IS NULL RETURNING `+mediaColumns, title, notes, account, id))
+		WHERE account_id = ?3 AND id = ?4 AND deleted_at IS NULL RETURNING `+mediaReturning, title, notes, account, id))
 }
 
 // A nil verdict undoes the latest change for this item.
@@ -767,6 +775,37 @@ func (s *Store) Rate(ctx context.Context, account, id int64, verdict *string) (i
 		return err
 	})
 	return item, was, err
+}
+
+// Rated is what rating one of several items came to.
+type Rated struct {
+	Item Media
+	Was  string
+	// Err is sql.ErrNoRows for an item the account doesn't have.
+	Err error
+}
+
+// RateAll is Rate for several items in one write, in their order.
+func (s *Store) RateAll(ctx context.Context, account int64, ids []int64, verdict string) ([]Rated, error) {
+	results := make([]Rated, len(ids))
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		for i, id := range ids {
+			r := &results[i]
+			err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id).Scan(&r.Was)
+			if errors.Is(err, sql.ErrNoRows) {
+				r.Err = err
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if r.Item, err = SetVerdict(ctx, tx, account, id, &verdict); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return results, err
 }
 
 // LikeImported likes an item imported from something its account liked, unless the account rated it
@@ -797,7 +836,7 @@ func (s *Store) LikeImported(ctx context.Context, account, id int64) (Media, boo
 
 // SetVerdict records a media verdict inside a transaction, keeping its undo history.
 func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
-	item, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id))
+	item, err := scanMedia(tx.QueryRowContext(ctx, selectMedia+" WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id))
 	if err != nil {
 		return item, err
 	}

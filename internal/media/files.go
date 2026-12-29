@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"golang.org/x/sync/errgroup"
 )
 
 type Input struct {
@@ -44,6 +46,8 @@ type Files struct {
 	clean           func(ctx context.Context, mime, input, output string) error
 	// cleaning bounds the clean copies made at once, as public pages ask for them.
 	cleaning chan struct{}
+	// encoding bounds the display and playback copies made at once.
+	encoding chan struct{}
 	mu       sync.Mutex
 	// wake and the fields displayMu guards serve MakeDisplays; making holds the derived files
 	// being made, each channel closed once it is.
@@ -51,8 +55,9 @@ type Files struct {
 	displayMu sync.Mutex
 	making    map[string]chan struct{}
 	// settled holds the derived files that don't get made, decided once per run: nil for a video
-	// that plays as it is, which the store keeps too, else why ffmpeg could not make the copy.
-	settled  map[string]error
+	// that plays as it is, which the store keeps too, else why ffmpeg could not make the copy. Those
+	// asked for longest ago are forgotten, and tried again if asked for.
+	settled  settled
 	queued   []store.Media
 	requests int
 	remote   remoteThumbs
@@ -82,7 +87,7 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 		return nil, err
 	}
 	f := &Files{db: db, hub: hub, root: root, dir: rootDir, thumbnail: thumbnail, remoteThumbnail: remoteThumbnail, display: display, playback: playback, clean: clean, cleaning: make(chan struct{}, 2),
-		making: map[string]chan struct{}{}, settled: map[string]error{}, wake: make(chan struct{}, 1),
+		making: map[string]chan struct{}{}, encoding: make(chan struct{}, encoders()), wake: make(chan struct{}, 1),
 		remote: remoteThumbs{warming: make(chan struct{}, 4), limit: make(chan struct{}, 16), encode: make(chan struct{}, 4)}, hashing: make(chan struct{}, 2), Public: remote.PublicMediaClient()}
 	return f, nil
 }
@@ -95,8 +100,14 @@ func (f *Files) Close() error {
 	return f.dir.Close()
 }
 
+// hashSuffix names the tiny copy thumbnail leaves beside a staged thumbnail for its ThumbHash.
+const hashSuffix = ".hash.png"
+
+// thumbnail writes a stored item's, and from the same decoded frame the tiny copy its ThumbHash is
+// worked out from, which would otherwise take an ffmpeg of its own.
 func thumbnail(ctx context.Context, input, output string) error {
-	return webp(ctx, input, output, 512, 75)
+	return webp(ctx, input, output, 512, 75, "-map", "0:v:0", "-map_metadata", "-1", "-frames:v", "1", "-vf", hashScale,
+		"-c:v", "png", "-f", "image2", "-update", "1", output+hashSuffix)
 }
 
 func remoteThumbnail(ctx context.Context, input, output string) error {
@@ -104,16 +115,18 @@ func remoteThumbnail(ctx context.Context, input, output string) error {
 }
 
 // webp writes a WebP of input's first frame, its long edge at most edge.
-// It names ffmpeg's last complaint when it fails.
-func webp(ctx context.Context, input, output string, edge, quality int) error {
+// More holds ffmpeg's arguments for another output of the same input, made before it. It names ffmpeg's last
+// complaint when it fails.
+func webp(ctx context.Context, input, output string, edge, quality int, more ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y",
-		"-protocol_whitelist", "file", "-threads", "1", "-i", input,
-		"-map", "0:v:0", "-map_metadata", "-1", "-frames:v", "1", "-filter_threads", "1", "-vf",
+	args := append([]string{"-nostdin", "-v", "error", "-y",
+		"-protocol_whitelist", "file", "-threads", "1", "-i", input}, more...)
+	args = append(args, "-map", "0:v:0", "-map_metadata", "-1", "-frames:v", "1", "-filter_threads", "1", "-vf",
 		fmt.Sprintf("scale=w='min(%d,iw)':h='min(%[1]d,ih)':force_original_aspect_ratio=decrease", edge),
 		"-c:v", "libwebp", "-quality", fmt.Sprint(quality), "-threads", "1", "-f", "webp", output)
+	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	if lines := strings.Split(strings.TrimSpace(stderr.String()), "\n"); err != nil && lines[0] != "" {
@@ -225,7 +238,8 @@ func (f *Files) finish(ctx context.Context, item *staged) error {
 	if item.record.Kind == "audio" {
 		picture = waveform
 	}
-	if err := picture(ctx, item.file, item.thumb); err != nil {
+	err := picture(ctx, item.file, item.thumb)
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrThumbnail, err)
 	}
 	// Audio takes its picture's size, so tiles and the viewer lay it out as they do any other item.
@@ -235,7 +249,9 @@ func (f *Files) finish(ctx context.Context, item *staged) error {
 		}
 	}
 	// A placeholder is nice to have; a missing one is made when the thumbnail is first served.
-	item.record.Thumbhash, _ = thumbHash(ctx, item.thumb)
+	if item.record.Thumbhash, err = readThumbHash(item.thumb + hashSuffix); err != nil {
+		item.record.Thumbhash, _ = thumbHash(ctx, item.thumb)
+	}
 	thumb, err := os.Stat(item.thumb)
 	if err != nil {
 		return err
@@ -270,15 +286,19 @@ func (b *Batch) Add(ctx context.Context, input Input) error {
 	return nil
 }
 
-// finish makes the thumbnails of the items Add stored.
+// finish makes the thumbnails of the items Add stored, a few at a time.
 func (b *Batch) finish(ctx context.Context) error {
+	group, ctx := errgroup.WithContext(ctx)
+	group.SetLimit(encoders())
 	for i := range b.items {
-		if err := b.files.finish(ctx, &b.items[i]); err != nil {
-			return err
-		}
+		group.Go(func() error { return b.files.finish(ctx, &b.items[i]) })
 	}
-	return nil
+	return group.Wait()
 }
+
+// encoders is how many ffmpegs one kind of work runs at once: up to four, and never one alone, so a
+// video's playback copy, which takes minutes, leaves room for the picture someone is waiting for.
+func encoders() int { return max(2, min(runtime.GOMAXPROCS(0), 4)) }
 
 func (b *Batch) Close() { os.RemoveAll(b.dir) }
 

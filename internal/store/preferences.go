@@ -566,6 +566,7 @@ func (s *Store) SessionDevices(ctx context.Context, account int64, current strin
 }
 
 func (s *Store) RevokeSessionDevice(ctx context.Context, account int64, id string) (string, error) {
+	defer s.writes.Add(1)
 	var hash string
 	err := s.write.QueryRowContext(ctx, `DELETE FROM sessions WHERE account_id=? AND public_id=? RETURNING token_hash`, account, id).Scan(&hash)
 	return hash, err
@@ -574,6 +575,7 @@ func (s *Store) RevokeSessionDevice(ctx context.Context, account int64, id strin
 // RevokeOtherSessions ends every session of the account except the one whose token hashes to
 // current, returning each ended session's public ID and token hash.
 func (s *Store) RevokeOtherSessions(ctx context.Context, account int64, current string) (map[string]string, error) {
+	defer s.writes.Add(1)
 	rows, err := s.write.QueryContext(ctx, `DELETE FROM sessions WHERE account_id=? AND token_hash<>? RETURNING public_id,token_hash`, account, current)
 	if err != nil {
 		return nil, err

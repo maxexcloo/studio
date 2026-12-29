@@ -29,7 +29,7 @@ func markMedia(ctx context.Context, db interface {
 }, account, id int64, marks MediaMarks) (Media, error) {
 	return scanMedia(db.QueryRowContext(ctx, `UPDATE media SET viewed_at=CASE ?1 WHEN true THEN coalesce(viewed_at,?2) WHEN false THEN NULL ELSE viewed_at END,
 		review=coalesce(?3,review)
-		WHERE account_id=?4 AND id=?5 AND deleted_at IS NULL RETURNING `+mediaColumns,
+		WHERE account_id=?4 AND id=?5 AND deleted_at IS NULL RETURNING `+mediaReturning,
 		marks.Viewed, time.Now().UnixMilli(), marks.Review, account, id))
 }
 
@@ -285,7 +285,9 @@ func (s *Store) chosenTags(ctx context.Context, account int64, filter GalleryFil
 
 // readFacets counts every facet, or only the one named; tags are the most used whose name holds the search.
 func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter, only, search string) (GalleryFacets, error) {
-	want := func(facet string) bool { return only == "" || only == facet }
+	// Facets counts these again without their own filter when they are in use, so here they wait for that.
+	widened := map[string]bool{"loras": len(filter.LoRAs) > 0, "characters": len(filter.Characters) > 0, "tags": len(filter.Tags) > 0}
+	want := func(facet string) bool { return only == facet || only == "" && !widened[facet] }
 	where, args, err := s.galleryWhere(ctx, account, &filter)
 	if err != nil {
 		return GalleryFacets{}, err
@@ -313,6 +315,13 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 		UNION SELECT m.id FROM compared_media c JOIN media m ON m.job_id = c.job_id WHERE c.job_id IS NOT NULL)`
 
 	scan := func(gctx context.Context, query string, row func(*sql.Rows) error, more ...any) error {
+		// Several facets at a time leave the other reads their connections.
+		select {
+		case s.counting <- struct{}{}:
+			defer func() { <-s.counting }()
+		case <-gctx.Done():
+			return gctx.Err()
+		}
 		rows, err := s.read.QueryContext(gctx, kept+query, append(slices.Clone(args), more...)...)
 		if err != nil {
 			return err
@@ -660,7 +669,7 @@ func (s *Store) DeleteCollection(ctx context.Context, account int64, id string) 
 // ReportMedia records an item's issue, marks it reviewed and takes off any like, together.
 func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string) (Media, error) {
 	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET issue=?1, review='reviewed', verdict=CASE verdict WHEN 'star' THEN 'neutral' ELSE verdict END
-		WHERE account_id=?2 AND id=?3 AND deleted_at IS NULL RETURNING `+mediaColumns, issue, account, id))
+		WHERE account_id=?2 AND id=?3 AND deleted_at IS NULL RETURNING `+mediaReturning, issue, account, id))
 }
 
 // GalleryCounts is how many items each page of the gallery holds.

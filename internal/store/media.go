@@ -121,22 +121,51 @@ func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, er
 	return &t, err
 }
 
-// mediaColumns names each column by table, as json_each joins share some names.
-const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.width, media.height, media.duration, media.mime,
+// mediaOwn names each of an item's own columns by table, as joins share some names.
+const mediaOwn = `media.id, media.account_id, media.kind, media.path, media.width, media.height, media.duration, media.mime,
 	media.prompt, media.model, media.settings, media.source_metadata, media.fallback, media.parent_id, media.set_id, media.job_id, media.created_at, media.title, media.notes,
 	media.verdict, media.hidden, media.viewed_at, media.review, media.issue, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
-	coalesce((SELECT title FROM sets WHERE id = media.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = media.set_id), ''),
+	`
+
+// mediaRest are what else scanMedia reads of an item, looked up by it, before who it shows.
+const mediaRest = comparisonID + ", " + mediaNames + ", "
+
+// importedRunTime is the run time a legacy import recorded.
+const importedRunTime = `media.source_metadata->>'$.timing.finishedAt' - media.source_metadata->>'$.timing.startedAt', 0)`
+
+// mediaPaged are the columns scanMedia reads, from media and mediaJoins, but for who an item shows:
+// finding that reads every character the account has, so showing does it once for a page.
+const mediaPaged = mediaOwn + mediaJoined + "'[]'"
+
+// mediaJoined are the columns of both that come from mediaJoins, and mediaRest.
+const mediaJoined = `coalesce(set_title, ''), coalesce(set_notes, ''), coalesce(upscale_width, 0), coalesce(upscale_height, 0),
+	coalesce(job_time, ` + importedRunTime + ", " + mediaRest
+
+// mediaJoins finds an item's set, shown upscale and job once each. Their columns have names of their
+// own, so a filter's bare ones still mean media's.
+const mediaJoins = `
+	LEFT JOIN (SELECT id AS set_key, title AS set_title, notes AS set_notes FROM sets) ON set_key = media.set_id
+	LEFT JOIN (SELECT id AS upscale_key, width AS upscale_width, height AS upscale_height FROM media) ON upscale_key = media.upscale_id
+	LEFT JOIN (SELECT id AS job_key, iif(status = 'done' AND updated_at > started_at, updated_at - started_at, NULL) AS job_time FROM jobs) ON job_key = media.job_id`
+
+const selectPage = "SELECT " + mediaPaged + " FROM media" + mediaJoins
+
+// selectMedia reads one item whole.
+const selectMedia = "SELECT " + mediaOwn + mediaJoined + mediaCharacters + " FROM media" + mediaJoins
+
+// mediaReturning are the columns scanMedia reads after a write, whose RETURNING can't join.
+const mediaReturning = mediaOwn + `coalesce((SELECT title FROM sets WHERE id = media.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = media.set_id), ''),
 	coalesce((SELECT width FROM media u WHERE u.id = media.upscale_id), 0), coalesce((SELECT height FROM media u WHERE u.id = media.upscale_id), 0),
 	coalesce((SELECT j.updated_at - j.started_at FROM jobs j WHERE j.id = media.job_id AND j.status = 'done' AND j.updated_at > j.started_at),
-		media.source_metadata->>'$.timing.finishedAt' - media.source_metadata->>'$.timing.startedAt', 0),
-	` + comparisonID + ", " + mediaNames + ", " + mediaCharacters
+		` + importedRunTime + ", " + mediaRest + mediaCharacters
 
 // compared says a comparison includes the item or the job that made it.
 const compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.id)
 	OR EXISTS (SELECT 1 FROM compared_media WHERE job_id = media.job_id))`
 
-const comparisonID = `(SELECT max(comparison_id) FROM compared_media WHERE media_id = media.id OR job_id = media.job_id)`
+const comparisonID = `(SELECT max(comparison_id) FROM (SELECT comparison_id FROM compared_media WHERE media_id = media.id
+	UNION ALL SELECT comparison_id FROM compared_media WHERE job_id = media.job_id))`
 
 type scanner interface {
 	Scan(...any) error
@@ -206,7 +235,7 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
-	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL", account, id))
+	return scanMedia(s.read.QueryRowContext(ctx, selectMedia+" WHERE account_id = ? AND id = ? AND deleted_at IS NULL", account, id))
 }
 
 // MediaFile reads only what serving an item's files needs: its path, kind, MIME type and ThumbHash.
@@ -317,12 +346,15 @@ func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map
 	if len(ids) == 0 {
 		return byID, nil
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT "+mediaColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id WHERE media.account_id = ? AND media.deleted_at IS NULL",
+	rows, err := tx.QueryContext(ctx, "SELECT "+mediaPaged+" FROM media JOIN json_each(?) ids ON ids.value = media.id"+mediaJoins+" WHERE media.account_id = ? AND media.deleted_at IS NULL",
 		jsonIDs(ids), account)
 	if err != nil {
 		return nil, err
 	}
 	found, err := Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	if err == nil {
+		err = showing(ctx, tx, found)
+	}
 	for _, m := range found {
 		byID[m.ID] = m
 	}
@@ -352,6 +384,35 @@ func (s *Store) DeleteMedia(ctx context.Context, account, id int64) ([]string, e
 		return err
 	})
 	return paths, err
+}
+
+// DeleteMediaAll is DeleteMedia for several items in one write, giving the ID and path of each item
+// and copy deleted. It leaves out those the account has none of, or that went as another's copy.
+func (s *Store) DeleteMediaAll(ctx context.Context, account int64, ids []int64) ([]Media, error) {
+	var deleted []Media
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		for _, id := range ids {
+			if err := forgetUpscale(ctx, tx, account, id); err != nil {
+				return err
+			}
+			rows, err := tx.QueryContext(ctx, "DELETE FROM media WHERE "+upscaleCopies+" RETURNING id, path", account, id, id)
+			if err != nil {
+				return err
+			}
+			gone, err := Collect(rows, func(rows *sql.Rows) (m Media, err error) { return m, rows.Scan(&m.ID, &m.Path) })
+			if err != nil {
+				return err
+			}
+			for _, m := range gone {
+				if err := queueGarbage(ctx, tx, []string{m.Path}); err != nil {
+					return err
+				}
+			}
+			deleted = append(deleted, gone...)
+		}
+		return nil
+	})
+	return deleted, err
 }
 
 // RetireMedia hides an item and the upscaled copies it holds for good and queues their files for removal,
@@ -394,7 +455,7 @@ func (s *Store) ShowUpscale(ctx context.Context, account, id int64, upscale *int
 	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET upscale_id = ?1
 		WHERE account_id = ?2 AND id = ?3 AND deleted_at IS NULL AND (?1 IS NULL OR EXISTS(SELECT 1 FROM media c
 			WHERE c.id = ?1 AND c.account_id = ?2 AND c.parent_id = ?3 AND c.action = 'upscale' AND c.hidden = 1 AND c.deleted_at IS NULL))
-		RETURNING `+mediaColumns, upscale, account, id))
+		RETURNING `+mediaReturning, upscale, account, id))
 }
 
 // Upscale is one of an item's upscaled copies: the upscaler that made it, by its Radiance ID and
@@ -465,9 +526,18 @@ func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
 }
 
 // MediaBefore lists stored media with IDs below before, newest first, leaving out videos kept
-// as playing as they are.
+// as playing as they are. It reads only what making a display copy needs: each one's ID, path, kind
+// and MIME type.
 func (s *Store) MediaBefore(ctx context.Context, before int64, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id < ? AND deleted_at IS NULL AND plays = 0 ORDER BY id DESC LIMIT ?", before, limit)
+	rows, err := s.read.QueryContext(ctx, "SELECT id, path, kind, mime FROM media WHERE id < ? AND deleted_at IS NULL AND plays = 0 ORDER BY id DESC LIMIT ?", before, limit)
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (Media, error) {
+		var m Media
+		err := rows.Scan(&m.ID, &m.Path, &m.Kind, &m.MIME)
+		return m, err
+	})
 }
 
 // SetPlays keeps that the video file at path plays everywhere as it is.

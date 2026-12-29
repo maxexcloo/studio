@@ -66,6 +66,7 @@ func (s *Store) TouchSession(ctx context.Context, hash string) error {
 }
 
 func (s *Store) DeleteSession(ctx context.Context, hash string) error {
+	defer s.writes.Add(1)
 	_, err := s.write.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", hash)
 	return err
 }

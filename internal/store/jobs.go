@@ -655,10 +655,23 @@ func (s *Store) JobsFrom(ctx context.Context, account int64, from Origin, limit 
 	if err != nil {
 		return nil, err
 	}
-	return s.jobs(ctx, jobsSummaryColumns, `WHERE account_id = ? AND origin = ? AND origin_ref = ? AND archived_at IS NULL
+	return s.jobs(ctx, jobsSummaryColumns, fromOrigin(from)+`
 		AND (json_array_length(?) = 0 OR status IN (SELECT value FROM json_each(?))) ORDER BY id DESC LIMIT ?`,
 		account, from.Kind, from.Ref, string(wanted), string(wanted), limit)
 }
+
+// fromOrigin keeps an account's unarchived jobs of one origin and reference, given in that order.
+func fromOrigin(from Origin) string {
+	where := "WHERE account_id = ? AND origin = ? AND origin_ref = ? AND archived_at IS NULL"
+	if from.Ref != "" {
+		// Naming the reference as set lets jobs_origin_ref, which indexes only set ones, find them.
+		where += " AND origin_ref <> ''"
+	}
+	return where
+}
+
+// retrying keeps the failed jobs whose automatic retry is waiting.
+const retrying = "WHERE status = 'failed' AND retry_at > 0 AND archived_at IS NULL"
 
 // JobsByID returns the account's jobs matching ids (including archived jobs) and the jobs that ran
 // them again, ordered by id.
@@ -808,7 +821,7 @@ func (s *Store) SetRetry(ctx context.Context, id, at int64, attempts int) error 
 
 // RetryingJobs are the failed jobs whose automatic retry is waiting.
 func (s *Store) RetryingJobs(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobsSummaryColumns, "WHERE status = 'failed' AND retry_at > 0 AND archived_at IS NULL")
+	return s.jobs(ctx, jobsSummaryColumns, retrying)
 }
 
 // RetargetJob moves a running job to another provider, kind, model, request, enhancement and

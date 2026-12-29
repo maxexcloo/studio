@@ -103,6 +103,62 @@ func scanCharacter(row interface{ Scan(...any) error }) (Character, error) {
 const mediaCharacters = `(SELECT json_group_array(id) FROM (SELECT character_id AS id FROM media_characters WHERE media_id = media.id
 	UNION SELECT c.id FROM characters c WHERE c.account_id = media.account_id AND media.id IN (c.face, c.body, c.scene, c.angle, c.expressions, c.turnaround)))`
 
+// showing sets who each item shows, as mediaCharacters lists them, in one read of the characters.
+func showing(ctx context.Context, db querier, items []Media) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids, at := make([]int64, len(items)), make(map[int64]*Media, len(items))
+	var accounts []int64
+	for i := range items {
+		m := &items[i]
+		ids[i], at[m.ID] = m.ID, m
+		if !slices.Contains(accounts, m.AccountID) {
+			accounts = append(accounts, m.AccountID)
+		}
+	}
+	rows, err := db.QueryContext(ctx, "SELECT media_id, character_id FROM media_characters WHERE media_id IN (SELECT value FROM json_each(?))", jsonIDs(ids))
+	if err != nil {
+		return err
+	}
+	if _, err := Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
+		var media, character int64
+		if err := rows.Scan(&media, &character); err != nil {
+			return none, err
+		}
+		at[media].Characters = append(at[media].Characters, character)
+		return none, nil
+	}); err != nil {
+		return err
+	}
+	// A character's own pictures show it too.
+	rows, err = db.QueryContext(ctx, `SELECT id, account_id, coalesce(face, 0), coalesce(body, 0), coalesce(scene, 0), coalesce(angle, 0), coalesce(expressions, 0), coalesce(turnaround, 0)
+		FROM characters WHERE account_id IN (SELECT value FROM json_each(?))`, jsonIDs(accounts))
+	if err != nil {
+		return err
+	}
+	if _, err := Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
+		var character, account int64
+		var pictures [6]int64
+		if err := rows.Scan(&character, &account, &pictures[0], &pictures[1], &pictures[2], &pictures[3], &pictures[4], &pictures[5]); err != nil {
+			return none, err
+		}
+		for _, picture := range pictures {
+			if m := at[picture]; m != nil && m.AccountID == account {
+				m.Characters = append(m.Characters, character)
+			}
+		}
+		return none, nil
+	}); err != nil {
+		return err
+	}
+	for i := range items {
+		slices.Sort(items[i].Characters)
+		items[i].Characters = slices.Compact(items[i].Characters)
+	}
+	return nil
+}
+
 // shown reads the account's characters among chosen, in their order, then those the items show.
 func shown(ctx context.Context, tx *sql.Tx, account int64, chosen, items []int64) ([]int64, error) {
 	if len(chosen)+len(items) == 0 {

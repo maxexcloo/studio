@@ -329,31 +329,67 @@ func (a Actions) Bulk(ctx context.Context, account store.Account, ids []int64, a
 		return a.markViewed(ctx, account.ID, ids, action == "viewed")
 	}
 	results := make([]Changed, 0, len(ids))
-	for _, id := range ids {
-		item := Changed{ID: id}
-		var err error
-		switch action {
-		case "delete":
-			err = a.Files.Delete(ctx, account.ID, id)
-			// One already gone, such as an upscaled copy whose item went first, is deleted.
-			if errors.Is(err, sql.ErrNoRows) {
-				err = nil
-			}
-		case "star", "hide", "neutral":
-			_, item.Was, err = a.Rate(ctx, account, id, &action)
-		case "reference":
-			_, err = a.AddReference(ctx, account.ID, id)
-		}
-		if refused, ok := errors.AsType[Refusal](err); ok {
-			item.Error = refused.Error()
-		} else if errors.Is(err, sql.ErrNoRows) {
-			item.Error = notFound
-		} else if err != nil {
-			item.Error = "Studio could not update this item"
-		}
-		results = append(results, item)
+	for batch := range slices.Chunk(ids, bulkBatch) {
+		results = append(results, a.bulk(ctx, account, batch, action)...)
 	}
 	return results, nil
+}
+
+// bulkBatch is how many items one write changes, so a large selection never holds the database long.
+const bulkBatch = 25
+
+// bulk does a batch of a bulk action. Where the batch's one write fails, each item is tried by itself,
+// so one can't keep the rest.
+func (a Actions) bulk(ctx context.Context, account store.Account, ids []int64, action string) []Changed {
+	results := make([]Changed, len(ids))
+	for i, id := range ids {
+		results[i].ID = id
+	}
+	switch action {
+	case "delete":
+		failed := a.Files.DeleteAll(ctx, account.ID, ids)
+		for i, id := range ids {
+			// One already gone, such as an upscaled copy whose item went first, is deleted.
+			if err := failed[id]; !errors.Is(err, sql.ErrNoRows) {
+				results[i].fail(err)
+			}
+		}
+	case "star", "hide", "neutral":
+		rated, err := a.Queue.RateAll(ctx, account, ids, action)
+		for i, id := range ids {
+			if err != nil {
+				_, was, err := a.Rate(ctx, account, id, &action)
+				results[i].Was = was
+				results[i].fail(err)
+				continue
+			}
+			results[i].Was = rated[i].Was
+			results[i].fail(rated[i].Err)
+		}
+	case "reference":
+		saved, err := a.DB.AddReferences(ctx, account.ID, ids)
+		for i, id := range ids {
+			if item, ok := saved[id]; err == nil && ok {
+				store.ReferenceSaved.Publish(a.Publish, account.ID, item)
+				continue
+			}
+			// By itself, it says why it isn't saved.
+			_, err := a.AddReference(ctx, account.ID, id)
+			results[i].fail(err)
+		}
+	}
+	return results
+}
+
+// fail says in words what went wrong with an item, where something did.
+func (c *Changed) fail(err error) {
+	if refused, ok := errors.AsType[Refusal](err); ok {
+		c.Error = refused.Error()
+	} else if errors.Is(err, sql.ErrNoRows) {
+		c.Error = notFound
+	} else if err != nil {
+		c.Error = "Studio could not update this item"
+	}
 }
 
 const notFound = "Item not found"
