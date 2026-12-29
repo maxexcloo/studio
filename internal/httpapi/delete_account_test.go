@@ -100,7 +100,7 @@ func TestDeleteUserErasesEverythingOfTheirs(t *testing.T) {
 			"INSERT INTO account_preferences VALUES (?1,'{}') ON CONFLICT DO NOTHING",
 			"INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at) VALUES (?2,?1,'A chat','m','idle','','',1)",
 			"INSERT INTO chat_messages(conversation_id,turn,role,value) SELECT ?2,'t','user','{}' WHERE ?1",
-			"INSERT INTO chat_files(account_id,name,mime,data) VALUES (?1,?2,'text/plain',x'00')",
+			"INSERT INTO chat_files(account_id,name,mime,data,created_at) VALUES (?1,?2,'text/plain',x'00',CAST(unixepoch('now')*1000 AS INTEGER))",
 			"INSERT INTO taste_notes(account_id,text,created_at) VALUES (?1,?2,1)",
 			"INSERT INTO civitai_accounts(account_id,sealed,username) VALUES (?1,x'00',?2)",
 			"INSERT INTO mcp_servers(id,account_id,name,address,sealed,created_at) VALUES (?2,?1,'Server','https://example.com',x'00',1)",
