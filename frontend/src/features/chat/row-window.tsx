@@ -67,18 +67,24 @@ export function Row(props: {
   const [drawn, setDrawn] = createSignal(false);
   const [arriving, setArriving] = createSignal(untrack(() => props.arriving));
   // The height it holds while empty, then for a moment once drawn again.
-  const [empty, setEmpty] = createSignal(untrack(() => props.height));
+  // Kept beside the signal too: one batch can say a row went far and came near again, before the
+  // first of them can be read back.
+  let held = untrack(() => props.height);
+  const [empty, showEmpty] = createSignal(held);
+  const setEmpty = (height?: number) => {
+    held = height;
+    showEmpty(height);
+  };
   const [least, setLeast] = createSignal<number>();
   let settle: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(settle));
-  let guessed = untrack(() => props.height) !== undefined;
+  let guessed = held !== undefined;
   createEffect(
     () => props.rests || empty() !== undefined,
     (on) => {
       if (!on) return;
       // oxlint-disable-next-line solid/reactivity -- the observer calls it, as a handler would
       return props.watch(el, (near, height) => {
-        const held = empty();
         if (near && held !== undefined) {
           if (!guessed) setLeast(held);
           guessed = false;
