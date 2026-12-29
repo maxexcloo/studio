@@ -13,6 +13,7 @@ import {
   redLast,
   shared,
   useSubmenu,
+  copyMenu,
 } from "./menu-items";
 
 test("A section's red rows go to its foot, and what opened the section still does", () => {
@@ -153,4 +154,10 @@ test("A row without a submenu runs its onOpen once as it shows", () => {
   expect(row()()).toBeUndefined();
   expect(opened).toBe(1);
   dispose();
+});
+
+test("Several things to copy share a Copy submenu, and a lone one is a row that says Copy itself", () => {
+  const rows = [{ label: "Chat Link" }, { label: "Public Link" }];
+  expect(copyMenu(rows, "icon")).toEqual({ label: "Copy", icon: "icon", items: rows });
+  expect(copyMenu(rows.slice(0, 1), "icon")).toEqual({ label: "Copy Chat Link" });
 });

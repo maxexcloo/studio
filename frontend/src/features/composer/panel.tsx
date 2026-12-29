@@ -181,10 +181,10 @@ function Expanded(props: PanelProps) {
     </Show>
   );
 
-  // A desktop's foot row, where it holds the output switch; Iterate has none, so its chips and actions share one row, wrapping only where the composer is narrow.
+  // A desktop's chips take a row above the foot row, which holds the output switch; Iterate has none.
   const split = () => desktop() && !iterating();
-  // An image's chips, Draft or Quality among them, need more room to share the foot row.
-  const long = () => composer.kind === "image";
+  // Audio has few enough chips to sit within the foot row where the composer is wide enough.
+  const within = () => split() && composer.kind === "audio";
 
   return (
     <div
@@ -218,12 +218,12 @@ function Expanded(props: PanelProps) {
         </div>
       </Show>
       <ReferenceStrip />
-      {/* The foot row never wraps: the output switch at its left, the actions at its right. The chips take a row above it, or sit between the two where the composer is wide enough, the model's name cutting short first. */}
+      {/* The foot row never wraps: the output switch at its left, the actions at its right. The chips take a row above it, wrapping there; Audio's sit between the two in a wide composer. Iterate has no switch, so its actions follow its chips, on a row of their own once the chips don't all fit whole beside them. */}
       <div
         data-rides
         class={[
           "flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-3",
-          desktop() && (long() ? "@min-[62rem]:flex-nowrap" : "@min-[52rem]:flex-nowrap"),
+          { "gap-y-2": split(), "@min-[52rem]:flex-nowrap": within() },
         ]}
       >
         <Show when={desktop()}>{output()}</Show>
@@ -233,13 +233,11 @@ function Expanded(props: PanelProps) {
           aria-label="Generation Inputs"
           class={[
             "flex min-w-0 flex-wrap items-center pointer-coarse:gap-y-3",
-            iterating() ? "flex-1 gap-1" : "gap-1.5",
-            desktop() && (long() ? "@min-[62rem]:flex-nowrap" : "@min-[52rem]:flex-nowrap"),
-            split() && "order-first basis-full",
-            split() &&
-              (long()
-                ? "@min-[62rem]:order-none @min-[62rem]:basis-auto"
-                : "@min-[52rem]:order-none @min-[52rem]:basis-auto"),
+            iterating() ? "gap-1" : "gap-1.5",
+            {
+              "order-first basis-full": split(),
+              "@min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap": within(),
+            },
           ]}
         >
           <CompactChips value={desktop}>

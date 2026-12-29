@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, isPhone, test } from "./fixtures";
 import { pick } from "./helpers";
 import { chatWithReply, headerMore, openChat } from "./helpers-chat";
 
@@ -37,7 +37,12 @@ test("Share makes a public page of a chat, and Revoke Link takes it down", async
   );
 
   await more.click();
-  await expect(page.getByRole("menuitem", { name: "Copy Public Link" })).toBeVisible();
+  await pick(page, "Copy");
+  await expect(page.getByRole("menuitem", { name: "Chat Link", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Public Link", exact: true })).toBeVisible();
+  // A phone's submenu takes its menu's place.
+  if (isPhone(page))
+    await page.getByRole("menu").getByRole("button", { name: "Back", exact: true }).click();
   await pick(page, "Revoke Link");
   await expect.poll(linkOf).toBeUndefined();
   expect((await shared.goto(path))!.status()).toBe(404);

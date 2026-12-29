@@ -54,7 +54,9 @@ test("Collecting a waiting card from its viewer accepts it, and its menu leaves 
   const row = (label: string) => page.getByRole("menuitem", { name: label, exact: true });
   await expect(row("Chat About This")).toBeVisible();
   await expect(row("Add to Dream Project")).toHaveCount(0);
-  await expect(row("Copy Link")).toHaveCount(0);
+  await row("Copy").click();
+  await expect(row("Prompt")).toBeVisible();
+  await expect(row("Link")).toHaveCount(0);
   await row("Add to Collection").click();
   await row("New Collection…").click();
   const form = page.getByRole("dialog", { name: "New Collection", exact: true });

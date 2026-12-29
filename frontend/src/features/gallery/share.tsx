@@ -1,4 +1,4 @@
-import { FileText, Image, Link, Link2Off, Share, TextQuote } from "lucide";
+import { Image, Info, Link, Link2Off, Share, TextQuote } from "lucide";
 import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
@@ -186,7 +186,7 @@ async function png(m: StoreMedia) {
   return canvas.convertToBlob({ type: "image/png" });
 }
 
-/** The copy rows (Copy Details, Copy Image, Copy Link, Copy Prompt) and Revoke Links, greyed until the item has a link. */
+/** The copy rows (Details, Image, Link and Prompt, without Link where `link` is false), for `copyMenu`, and Revoke Links, greyed until the item has a link. */
 export function copyActions() {
   const me = useMe();
   const modelName = useModelName();
@@ -196,13 +196,13 @@ export function copyActions() {
       .catch(() => toast.error(`Couldn't copy the ${what.toLowerCase()}.`));
   return (
     m: StoreMedia,
-  ): { copies: (MenuItem & { id: string })[]; revoke?: MenuItem & { id: string } } => {
+    link = true,
+  ): { copies: MenuItem[]; revoke?: MenuItem & { id: string } } => {
     const shares = hasPlugin(me, "shares");
     const copies = [
       {
-        id: "copy-details",
-        label: "Copy Details",
-        icon: <Icon of={FileText} />,
+        label: "Details",
+        icon: <Icon of={Info} />,
         // The item's own read adds its file size and timing, which a list's copy lacks.
         onSelect: () =>
           copied(
@@ -215,8 +215,7 @@ export function copyActions() {
       ...(m.kind === "image"
         ? [
             {
-              id: "copy-image",
-              label: "Copy Image",
+              label: "Image",
               icon: <Icon of={Image} />,
               // The picture is handed over as a promise, as Safari takes a copy only within the tap.
               onSelect: () =>
@@ -226,11 +225,10 @@ export function copyActions() {
             },
           ]
         : []),
-      ...(shares
+      ...(shares && link
         ? [
             {
-              id: "copy-link",
-              label: "Copy Link",
+              label: "Link",
               description: "Anyone with it can look.",
               icon: <Icon of={Link} />,
               onSelect: () => copied("Link", shareLink(m.id)),
@@ -238,8 +236,7 @@ export function copyActions() {
           ]
         : []),
       {
-        id: "copy-prompt",
-        label: "Copy Prompt",
+        label: "Prompt",
         icon: <Icon of={TextQuote} />,
         disabled: !m.prompt,
         onSelect: () => copied("Prompt", m.prompt),

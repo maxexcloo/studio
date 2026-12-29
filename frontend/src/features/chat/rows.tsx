@@ -3,7 +3,6 @@ import {
   FileDown,
   Images,
   Layers,
-  Link,
   MessageSquare,
   MessageSquarePlus,
   Pencil,
@@ -16,7 +15,6 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatConversation } from "../../api/types.gen";
-import { copy } from "../../lib/clipboard";
 import { dayLabel, timeLabel } from "../../lib/format";
 import { setHandover } from "../../lib/handover";
 import { follow } from "../../lib/link";
@@ -38,7 +36,7 @@ import { exportChat } from "./export";
 import { menuOpen } from "./menu-open";
 import { useProjectMenu } from "./project-menu";
 import { chatItems, updateChat, useChats } from "./queries";
-import { shareRows, useChatLinks } from "./share";
+import { copyLinks, shareRows, useChatLinks } from "./share";
 import { useIsUnread } from "./unread";
 
 /** The conversations ticked in the list. */
@@ -97,12 +95,7 @@ export function chatMenu(
           run: (title) => void updateChat(c.id, { title }),
         }),
     },
-    {
-      label: "Copy Chat Link",
-      divider: true,
-      icon: <Icon of={Link} />,
-      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
-    },
+    { ...copyLinks(c), divider: true },
     {
       label: "Export as Markdown",
       icon: <Icon of={FileDown} />,
