@@ -49,10 +49,11 @@ func (l library) tools() map[string]plugin.Tool {
 "from":{"type":"integer","description":"revert: the older version to restore."},
 "sources":{"type":"array","maxItems":20,"description":"merge: the duplicates to fold in.","items":{"type":"object","additionalProperties":false,"properties":{`+recordID+`,`+recordVersion+`},"required":["id","version"]}}`, `"action"`),
 			Description: "Change Library records for everyone. Only when the user asks, after reading the record. patch merges data into the record's (null removes a key) and returns what changed."},
-		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info"`, "list a model's LoRAs, or read one.")+`,
+		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info"`, "list the LoRAs of one or more models, or read one LoRA in full.")+`,
 "model":{"type":"string","description":"list and info: the generation model."},
+"models":{"type":"array","items":{"type":"string"},"description":"list: several generation models at once, in place of model. Returns families, each with its models and its LoRAs once (a LoRA only some of them take names those in models), and skipped, the models without LoRAs."},
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
-			Description: "List the LoRAs a model can use, or read one."},
+			Description: "List the LoRAs models can use, or read one. For several models, pass them all as models in one list call, never one call each."},
 	}
 	maps.Copy(tools, l.recipeTools())
 	tools["fleet"] = plugin.Tool{Title: "Fleet", Admin: true, Mutates: true, Call: l.fleetTool, InputSchema: plugin.Schema(`
@@ -353,74 +354,6 @@ func flatten(path string, value any, out map[string]string) {
 	for key, child := range object {
 		flatten(strings.TrimPrefix(path+"."+key, "."), child, out)
 	}
-}
-
-func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		Action string `json:"action"`
-		Model  string `json:"model"`
-		Name   string `json:"name"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	if !a.Access.Features["loras"] {
-		return nil, store.FeatureError("loras")
-	}
-	switch args.Action {
-	case "list":
-		return l.loraList(ctx, a, args.Model)
-	case "info":
-		return l.adapterInfo(ctx, a, loraQuery{ID: args.Name, Model: args.Model})
-	}
-	return nil, plugin.Choose([]string{"list", "info"})
-}
-
-// loraList is a model's LoRAs as the assistant chooses from them, without those no administrator
-// has reviewed: each one's name and the start of its description; info reads the rest.
-func (l library) loraList(ctx context.Context, a store.Account, model string) (any, error) {
-	list, err := l.loras(ctx, a, modelQuery{model})
-	if err != nil {
-		return nil, err
-	}
-	k, err := LoadLoRAs(ctx, l.Store)
-	if err != nil {
-		return nil, err
-	}
-	unreviewed, err := l.Store.Unreviewed(ctx, "loras")
-	if err != nil {
-		return nil, err
-	}
-	type lora struct {
-		Name          string    `json:"name"`
-		Description   string    `json:"description,omitempty"`
-		Strength      float64   `json:"strength,omitempty"`
-		StrengthRange []float64 `json:"strengthRange,omitempty"`
-		// EditOnly is a LoRA only edits and outpainting take.
-		EditOnly bool `json:"editOnly,omitempty"`
-	}
-	out := make([]lora, 0, len(list.Data))
-	for _, d := range list.Data {
-		var id string
-		var metadata struct{ Studio struct{ Description string } }
-		_, _ = json.Unmarshal(d["id"], &id), json.Unmarshal(d["metadata"], &metadata)
-		if unreviewed[id] {
-			continue
-		}
-		description := []rune(metadata.Studio.Description)
-		if len(description) > 160 {
-			description = append(description[:160], '…')
-		}
-		rec := k.Of(id)
-		out = append(out, lora{
-			Name:          id,
-			Description:   string(description),
-			Strength:      rec.Strength,
-			StrengthRange: rec.StrengthRange,
-			EditOnly:      rec.Role == RoleEdit,
-		})
-	}
-	return out, nil
 }
 
 // ModelDefault is the default size and steps of a model Library defines, and its guidance, the
