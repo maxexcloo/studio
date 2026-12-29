@@ -305,7 +305,18 @@ func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (st
 		if width <= 0 || height <= 0 {
 			return old, ErrJobState
 		}
-		params["size"], _ = json.Marshal(strconv.Itoa(width*3/4) + "x" + strconv.Itoa(height*3/4))
+		width, height = width*3/4, height*3/4
+		// A job run again is lifted to its model's fewest pixels, which would run this one as it failed.
+		if old.Route() == "image" {
+			card, _, err := q.knownCard(ctx, old.Model)
+			if err != nil {
+				return old, err
+			}
+			if err := ModelCapabilities(card).CheckLeast(width, height); err != nil {
+				return old, err
+			}
+		}
+		params["size"], _ = json.Marshal(strconv.Itoa(width) + "x" + strconv.Itoa(height))
 		job := again(old)
 		job.Request, _ = json.Marshal(params)
 		return job, nil

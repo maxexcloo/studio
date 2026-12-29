@@ -15,6 +15,7 @@ import {
   dimensions,
   draftPixels,
   draftSize,
+  leastSize,
   ownSize,
   resolutionLabel,
   resolutions,
@@ -74,7 +75,7 @@ function useSizes() {
     const d = drafting() ? draftSize(caps()) : own();
     return d ? `${d.w}x${d.h}` : "";
   };
-  const size = () => draft().size || standard();
+  const size = () => leastSize(draft().size, caps()) || standard();
   // With no size, Radiance frames a video like its first frame and an edit like its last picture.
   const framing = () => {
     if (draft().size || !settled() || current()?.cloud) return 0;

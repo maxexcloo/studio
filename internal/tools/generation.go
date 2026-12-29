@@ -135,7 +135,7 @@ var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":
 "aspect":{"type":"string","description":"Aspect ratio such as 16:9."},
 "resolution":{` + plugin.Enum(slices.Concat(clipResolutions, imageTiers)...) + `,"description":"Native video scale or higher image resolution (where supported)."},
 "dry_run":{"type":"boolean","description":"Validate and preview what would queue without queueing."},
-"size":{"type":"string","description":"Exact WIDTHxHEIGHT (overrides aspect, resolution and Draft's 1K; within model maxPixels and sizeMultiple; a video gets the nearest size its model makes)."},
+"size":{"type":"string","description":"Exact WIDTHxHEIGHT (overrides aspect, resolution and Draft's 1K; within model minPixels, maxPixels and sizeMultiple; a video gets the nearest size its model makes)."},
 "seconds":{"type":"number","minimum":0,"description":"Video or audio duration in seconds."},
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
 "steps":{"type":"integer","minimum":1,"description":"Sampling steps; omit for model default."},
@@ -1400,8 +1400,12 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	}
 	switch {
 	case args.Size != "":
-		if w, h := radiance.Size(args.Size); w <= 0 || h <= 0 {
+		w, h := radiance.Size(args.Size)
+		if w <= 0 || h <= 0 {
 			return settings, nil, invalid("give size as WIDTHxHEIGHT")
+		}
+		if err := card.CheckLeast(w, h); err != nil {
+			return settings, nil, invalid(strings.TrimPrefix(err.Error(), queue.ErrInvalidJob.Error()+": "))
 		}
 		settings.Size, settings.Aspect = args.Size, ""
 	case args.Aspect != "" || args.Resolution != "":
@@ -1502,14 +1506,14 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 	case side > 0 && args.Kind == "image":
 		// A card that names no limit makes its default size, else about a megapixel.
 		native := max(card.MaxPixels, area)
-		if side*side > native {
-			offered := []string{}
-			for _, tier := range imageTiers {
-				if n := imageTier(tier); n*n <= native {
-					offered = append(offered, tier)
-				}
+		makes := func(side int) bool { return side*side <= native && side*side >= min(card.MinPixels, native) }
+		if !makes(side) {
+			offered := slices.DeleteFunc(slices.Clone(imageTiers), func(tier string) bool { return !makes(imageTier(tier)) })
+			instead := "leave resolution out"
+			if len(offered) > 0 {
+				instead = "choose " + strings.Join(offered, " or ") + ", or " + instead
 			}
-			return "", invalid("this model doesn't make " + strings.ToUpper(args.Resolution) + " natively; choose " + strings.Join(offered, " or ") + ", or leave resolution out")
+			return "", invalid("this model doesn't make " + strings.ToUpper(args.Resolution) + " natively; " + instead)
 		}
 		area = side * side
 	case slices.Contains(clipResolutions, args.Resolution):

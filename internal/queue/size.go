@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -40,6 +41,37 @@ func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]js
 	return nil
 }
 
+// liftSize keeps an image job from running under the fewest pixels its model draws well at. A size
+// someone asked for is refused, naming the smallest that shape takes. One Studio chose, or that comes
+// with a run made again or moved from another model, is lifted, as is a default too small for the model.
+func (q *Queue) liftSize(ctx context.Context, job store.Job, params map[string]json.RawMessage, asked bool) error {
+	if job.Route() != "image" {
+		return nil
+	}
+	card, _, err := q.knownCard(ctx, job.Model)
+	if err != nil {
+		return err
+	}
+	c := ModelCapabilities(card)
+	var size string
+	_ = json.Unmarshal(params["size"], &size)
+	given := cmp.Or(size, card.Capabilities.ImageDefaultSize)
+	width, height := radiance.Size(given)
+	if width <= 0 || height <= 0 {
+		return nil
+	}
+	carried := job.RetryOf != 0 || job.ParentID != nil || job.Draft || job.Background() || ctx.Value(movingKey{}) != nil
+	if asked && size != "" && !carried {
+		if err := c.CheckLeast(width, height); err != nil {
+			return err
+		}
+	}
+	if lifted := c.lifted(given); lifted != given {
+		params["size"], _ = json.Marshal(lifted)
+	}
+	return nil
+}
+
 // resize fits the size of an image job moving to another model to that model's card: one larger than
 // it makes takes the most it makes, at the same shape, and one under its MinPixels those. A clip keeps
 // its size, which Radiance fits to the model's own (radiance.StartVideo).
@@ -53,11 +85,10 @@ func resize(card radiance.Model, params map[string]json.RawMessage) {
 	if width <= 0 || height <= 0 || c.Kind != "image" {
 		return
 	}
-	switch ratio := float64(width) / float64(height); {
-	case c.MaxPixels > 0 && width*height > c.MaxPixels:
-		params["size"], _ = json.Marshal(c.Fit(ratio, c.MaxPixels))
-	case width*height < c.MinPixels:
-		params["size"], _ = json.Marshal(c.Draft(ratio))
+	if c.MaxPixels > 0 && width*height > c.MaxPixels {
+		params["size"], _ = json.Marshal(c.Fit(float64(width)/float64(height), c.MaxPixels))
+	} else if lifted := c.lifted(size); lifted != size {
+		params["size"], _ = json.Marshal(lifted)
 	}
 }
 

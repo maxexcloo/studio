@@ -45,6 +45,7 @@ import {
   clipSlots,
   draftSize,
   isDraftSize,
+  leastSize,
   lengths,
   ownSize,
   sentPictures,
@@ -146,7 +147,7 @@ export function readCurrent(wait = true) {
     const p = current();
     if (composer.kind !== "image" || !p || p.cloud) return "";
     if (p.caps.speed !== "fast") return "quality";
-    const [w = 0, h = 0] = draft().size.split("x").map(Number);
+    const [w = 0, h = 0] = leastSize(draft().size, p.caps).split("x").map(Number);
     const pixels = w * h || (drafting() ? 0 : (ownSize(p.caps)?.pixels ?? 0));
     return isDraftSize(pixels, p.caps) ? "draft" : "";
   };
@@ -154,7 +155,7 @@ export function readCurrent(wait = true) {
   const size = () => {
     const d = draft(),
       caps = current()?.caps;
-    if (d.size || !caps || !drafting()) return d.size;
+    if (d.size || !caps || !drafting()) return leastSize(d.size, caps);
     if (d.references.slice(0, slots(caps).length).some(Boolean)) return "";
     const { w, h } = draftSize(caps);
     return `${w}x${h}`;
