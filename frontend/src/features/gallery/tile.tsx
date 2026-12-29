@@ -12,7 +12,7 @@ import {
   WandSparkles,
   X,
 } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -27,13 +27,20 @@ import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-marks";
 import { NameOrId } from "../../ui/stored-id";
 import { ICON_PILL, PILL, TileButton, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
-import { HoverClip, useHoverPlay, usePictureRetry } from "../../ui/tile-media";
+import {
+  HoverClip,
+  pictureSeen,
+  sawPicture,
+  useHoverPlay,
+  usePictureRetry,
+} from "../../ui/tile-media";
 import { reveal, type TileShow } from "../../ui/tile-view";
 import { viewerPath } from "../viewer/link";
 import { captionLoras, type Part } from "./differences";
 import { LINE, type Box } from "./layout";
 import { highlighted } from "./reveal";
-import { comparisonOf, PILE, Skim, StackCount, stacked, togglePile, useSkim } from "./stack";
+import { useSkim } from "./skim";
+import { comparisonOf, PILE, Skim, StackCount, stacked, togglePile } from "./stack";
 import { TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {
@@ -54,6 +61,19 @@ const RUN_TIME_MIN_WIDTH = 180;
 /** With a fine pointer a tile drags onto the composer. */
 const drags = matchMedia("(pointer: fine)").matches;
 /**
+ * A caption's second line in plain values, so one worked out again to the same words draws nothing:
+ * the name, or the ID of what nothing names, and the LoRAs, on lines of their own if `under`.
+ */
+export type Detail = { name?: string; id: string; loras: string; under: boolean };
+export const sameDetail = (a?: Detail | string, b?: Detail | string) =>
+  a === b ||
+  (typeof a === "object" &&
+    typeof b === "object" &&
+    a.name === b.name &&
+    a.id === b.id &&
+    a.loras === b.loras &&
+    a.under === b.under);
+/**
  * What a tile's caption says under its title: a sound's kind, blank until the models load so the
  * line keeps its place, else its model and LoRAs, which a tile too narrow for both on one line, as
  * a phone's are, puts under the model on up to two of their own. LoRAs its Differences name
@@ -64,26 +84,37 @@ export function tileDetail(
   models: ReadonlyMap<string, Model> | undefined,
   width: number,
   said?: Part[],
-): JSX.Element {
+): Detail | string {
   const model = models?.get(m.model);
   if (m.kind !== "audio") {
-    const loras = captionLoras(m, said);
-    const name = <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
-    if (!loras.length) return name;
-    return width < DAY_MIN_WIDTH ? (
-      <>
-        <span class="block truncate">{name}</span>
-        <span class="line-clamp-2 wrap-anywhere whitespace-normal">{loras.join(" · ")}</span>
-      </>
-    ) : (
-      <>
-        {name}
-        {` · ${loras.join(" · ")}`}
-      </>
-    );
+    return {
+      name: model ? model.name : named(m.model, m.modelName),
+      id: m.model,
+      loras: captionLoras(m, said).join(" · "),
+      under: width < DAY_MIN_WIDTH,
+    };
   }
   if (!models) return "\u00a0";
   return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
+}
+function DetailLine(props: Detail) {
+  const name = () => <NameOrId name={props.name} id={props.id} />;
+  return (
+    <Show when={props.loras} fallback={name()}>
+      <Show
+        when={props.under}
+        fallback={
+          <>
+            {name()}
+            {` · ${props.loras}`}
+          </>
+        }
+      >
+        <span class="block truncate">{name()}</span>
+        <span class="line-clamp-2 wrap-anywhere whitespace-normal">{props.loras}</span>
+      </Show>
+    </Show>
+  );
 }
 /** How long the item's run took, on desktop. */
 export const tileTime = (m: StoreMedia) =>
@@ -109,7 +140,7 @@ export function Tile(props: {
   /** The caption's first line in place of the item's title, such as its run's. */
   title?: string;
   /** The caption's second line, such as the model's name. */
-  detail: JSX.Element;
+  detail: Detail | string;
   /** How long its run took, a badge after its time. */
   runTime?: string;
   /** Under a day's heading a tile shows only its time. */
@@ -136,16 +167,21 @@ export function Tile(props: {
 }) {
   const clip = useHoverPlay(() => props.item.kind === "video");
   const [broken, setBroken] = createSignal(false);
-  const [loaded, setLoaded] = createSignal(false);
   const [fallback, setFallback] = createSignal(false);
   const retry = usePictureRetry();
+  const detail = createMemo<JSX.Element>(() => {
+    const d = props.detail;
+    return typeof d === "string" ? d : <DetailLine {...d} />;
+  });
   const badge = () =>
     props.reason ?? (!desktop() && props.show.differences !== "never" ? props.badge : undefined);
   const image = () => props.item.kind === "image";
   const audio = () => props.item.kind === "audio";
   // Cap DPR at 2 so 3x phones keep gallery grid tiles on 512 px thumbnails instead of 2560 px display copies.
   const large = () => image() && props.box.width * Math.min(devicePixelRatio, 2) > THUMB_REACH;
-  const src = () => retry.src((large() || fallback() ? displayUrl : thumbUrl)(props.item));
+  const picture = () => (large() || fallback() ? displayUrl : thumbUrl)(props.item);
+  const src = () => retry.src(picture());
+  const [loaded, setLoaded] = createSignal(untrack(() => pictureSeen(picture())));
   // A thumbnail that fails is retried after 1, 2 and 4 s, then the display copy is tried the same way.
   const failed = () => {
     if (retry.again()) return;
@@ -184,7 +220,8 @@ export function Tile(props: {
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
       class={[
-        "group absolute cursor-pointer overflow-hidden outline-none after:pointer-events-none after:absolute after:inset-0 after:ring-inset md:rounded-tile md:after:rounded-tile",
+        // Nothing in it moves or sizes anything outside it, so neither do its hover and its loads.
+        "group absolute contain-layout contain-style cursor-pointer overflow-hidden outline-none after:pointer-events-none after:absolute after:inset-0 after:ring-inset md:rounded-tile md:after:rounded-tile",
         // A phone's tiles meet edge to edge, so its focus ring sits inside the tile, and a picture
         // has no corners or hairline.
         "md:[@media(hover:hover)]:focus-visible:status-focused-field max-md:[@media(hover:hover)]:focus-visible:after:status-focused-field",
@@ -196,12 +233,16 @@ export function Tile(props: {
             : "md:after:ring-1 md:after:ring-on-media/10",
         // Its own fill, so a sound or a clip without a poster stands off the page and backs its pills.
         "bg-default",
-        { [PILE]: piled() },
+        // A pile's edges show past its tile.
+        piled() ? PILE : "contain-paint",
       ]}
       style={{
         ...place(props.box, piled(), props.line?.height ?? 0),
       }}
-      onPointerEnter={clip.enter}
+      onPointerEnter={(e) => {
+        clip.enter(e);
+        skim.enter(e);
+      }}
       onPointerMove={skim.move}
       onPointerLeave={() => {
         clip.leave();
@@ -245,7 +286,10 @@ export function Tile(props: {
             fetchpriority={props.eager ? "high" : "auto"}
             decoding="async"
             draggable="false"
-            onLoad={() => setLoaded(true)}
+            onLoad={() => {
+              setLoaded(true);
+              sawPicture(picture());
+            }}
             onError={failed}
             class={`size-full object-cover select-none transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) ${loaded() ? `[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.015] ${props.item.verdict === "hide" && !props.onAccept ? "opacity-40" : ""}` : "scale-[0.985] opacity-0"}`}
           />
@@ -324,7 +368,7 @@ export function Tile(props: {
           caption={audio() ? "always" : props.show.captions}
           plain={audio()}
           title={props.title || props.item.title || (audio() && mediaLabel(props.item))}
-          detail={props.detail}
+          detail={detail()}
           lead={
             badge() && (
               <span class={[PILL, "max-w-full self-start"]}>

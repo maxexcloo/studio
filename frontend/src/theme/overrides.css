@@ -116,14 +116,13 @@ html[data-scroll="layer"] .layer-header {
   height: calc(var(--layer-header) + 1px);
   margin-bottom: -1px;
   padding-top: calc(env(safe-area-inset-top) + 1px);
-  background: var(--surface-translucent);
-  backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
+  background: var(--background);
   &::before {
     content: "";
     position: absolute;
     inset: -4px 0 100%;
     pointer-events: none;
-    background: var(--surface-translucent);
+    background: var(--background);
   }
 }
 html[data-scroll="page"] #root {
@@ -162,7 +161,7 @@ html[data-phone] .shell-top {
   margin-bottom: -1px;
   padding-top: calc(env(safe-area-inset-top) + 1px);
   background: var(--surface-translucent);
-  backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
+  backdrop-filter: blur(var(--blur-surface));
   &::before {
     content: "";
     position: absolute;
@@ -237,7 +236,6 @@ html[data-phone] .page-view[data-peek]:has([data-anchored]) > .h-full {
     opacity var(--duration-base) var(--ease-out),
     transform var(--duration-base) var(--ease-out),
     visibility 0s linear 0s;
-  /* Not `opacity`: that would cut the dock's frosted backdrop off from the page behind it. */
   will-change: transform;
 }
 .composer-dock[data-dock-hidden] {

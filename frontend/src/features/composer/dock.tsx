@@ -326,7 +326,6 @@ function Docked() {
         // As pages slide it changes over with their own bars, at once.
         data-still={front() ? "" : undefined}
         aria-hidden={!wanted() ? "true" : undefined}
-        inert={!wanted()}
         class={[
           "composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)",
           // Clear of Iterate's list of sessions (iterate.tsx), with Chat's side padding beside the sidebar.
@@ -384,10 +383,13 @@ function Docked() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto relative mx-auto flex min-h-0 w-full max-w-(--composer-width) flex-col border border-border shadow-raised nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
+            "relative mx-auto flex min-h-0 w-full max-w-(--composer-width) flex-col border border-border shadow-raised nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius] duration-(--duration-base) ease-(--ease-out)",
+            // Out of reach at once as it goes; its fade then ends hidden (`data-dock-hidden`), which also
+            // keeps it from Tab and screen readers without `inert`'s restyle of everything in it.
+            wanted() ? "pointer-events-auto" : "pointer-events-none",
             iterating()
               ? "bg-surface focus-within:border-foreground/30 [--nest-radius:var(--radius-xl)]"
-              : "bg-(--overlay-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150",
+              : "bg-overlay",
             !iterating() &&
               (expanded()
                 ? "[--nest-radius:var(--radius-xl)]"

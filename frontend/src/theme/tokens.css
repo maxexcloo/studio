@@ -203,9 +203,9 @@
 @utility no-highlight {
   -webkit-tap-highlight-color: transparent;
 }
-/* A translucent bar's frosted surface; phones skip the extra saturation pass to keep 120 fps scrolling. */
+/* A translucent bar's frosted surface: a blur alone, as saturating it too costs each frame a second pass. */
 @utility frosted {
-  @apply bg-(--surface-translucent) backdrop-blur-(--blur-surface) md:backdrop-saturate-150;
+  @apply bg-(--surface-translucent) backdrop-blur-(--blur-surface);
 }
 @utility no-scrollbar {
   scrollbar-width: none;

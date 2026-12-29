@@ -33,7 +33,7 @@ export const scrollerOf = (el: Element | undefined) =>
 const Floating = (props: { children: JSX.Element }) => (
   <div
     data-browse-bar
-    class="pointer-events-none @container absolute inset-x-0 bottom-(--dock-bottom) z-(--layer-raised) flex justify-center px-(--dock-inset) max-md:fixed [&>[role=toolbar]]:pointer-events-auto [&>[role=toolbar]]:max-w-full [&>[role=toolbar]]:flex-nowrap [&>[role=toolbar]]:frosted! [&>[role=toolbar]]:shadow-overlay!"
+    class="pointer-events-none @container absolute inset-x-0 bottom-(--dock-bottom) z-(--layer-raised) flex justify-center px-(--dock-inset) max-md:fixed [&>[role=toolbar]]:pointer-events-auto [&>[role=toolbar]]:max-w-full [&>[role=toolbar]]:flex-nowrap [&>[role=toolbar]]:bg-overlay! [&>[role=toolbar]]:shadow-raised!"
   >
     {props.children}
   </div>
@@ -146,11 +146,11 @@ export function Frame(props: {
   };
   return (
     <>
-      {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
+      {/* Its ground reaches a little past the screen's top, which an iPhone's scroll by parts of a pixel would show. */}
       <header
         ref={tapToTop(scroller)}
         // Clips sideways, as the page stack does, so a button's touch target past the screen's edge adds no scroll.
-        class="sticky top-0 z-(--layer-dock) shrink-0 overflow-x-clip before:absolute before:inset-x-0 before:-top-1 before:bottom-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
+        class="sticky top-0 z-(--layer-dock) shrink-0 overflow-x-clip before:absolute before:inset-x-0 before:-top-1 before:bottom-0 before:-z-1 before:border-b before:border-separator before:bg-background max-md:pt-[env(safe-area-inset-top)]"
       >
         <Bar>
           <Show when={props.pages}>

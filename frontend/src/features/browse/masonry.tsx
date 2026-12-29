@@ -2,14 +2,15 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
 
 import { attached } from "../../lib/ref";
+import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
+import { watchAbove } from "./above";
 import { deal, dealt, rememberDeal, type Deal } from "./deal";
 import { scrollerOf } from "./frame";
+import { BAND, visibleTiles, type PlacedTile } from "./visible-tiles";
 import { warmImages } from "./warm";
 
 const GAP = 8;
-/** The height of a band, the unit the masonry virtualises. */
-const BAND = 400;
 
 /** Where a listing sits: its width, its top within the scroller, and that scroller. */
 export type Placed = {
@@ -44,17 +45,12 @@ export function createPlaced(): Placed & { ref: (el: HTMLElement) => void } {
   onSettled(measure);
   const ref = attached((el: HTMLElement) => {
     root = el;
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
     // What loads above the listing, such as Saved's searches, moves it down.
-    const raf = requestAnimationFrame(() => {
-      const around = el.closest("[data-browse-scroller]");
-      if (around) watch.observe(around);
-    });
-    return () => {
-      cancelAnimationFrame(raf);
-      watch.disconnect();
-    };
+    return watchAbove(
+      el,
+      () => (desktop() && el.closest("[data-browse-scroller]")) || document.body,
+      measure,
+    );
   });
   return { box, scroller, ref };
 }
@@ -87,7 +83,7 @@ export function Masonry<T>(props: {
     const lane = (width - gap * (columns - 1)) / columns;
     // Tiles without gaps meet on whole pixels, so no seam shows between them.
     const edge = (at: number) => (gap ? at * (lane + gap) : Math.round(at * lane));
-    const bands: { item: T; left: number; top: number; width: number; height: number }[][] = [];
+    const bands: PlacedTile<T>[][] = [];
     if (!width) return { bands, height: 0, count: 0 };
     const tiles = props.items.map((item) => ({
       item,
@@ -110,7 +106,7 @@ export function Masonry<T>(props: {
       while (bands.length <= band) bands.push([]);
       const left = edge(at);
       const width = gap ? lane : edge(at + 1) - left;
-      bands[band]!.push({ item, left, top: top - band * BAND, width, height });
+      bands[band]!.push({ key, item, at: i, left, top, width, height });
     }
     return { bands, height: made.height, count: Math.ceil(made.height / BAND) };
   });
@@ -122,6 +118,14 @@ export function Masonry<T>(props: {
       ),
       scrollMargin: props.placed.box().top,
     }),
+  );
+  // One flat list by key, so a tile that crosses into another band as shapes arrive isn't made again.
+  const tiles = createMemo<PlacedTile<T>[]>((was) =>
+    visibleTiles(
+      grid().bands,
+      rows.items().map((r) => r.index),
+      was,
+    ),
   );
   // Three screens past the bands mounted, read only as the scroll crosses into a new band.
   const lastBand = createMemo(() => rows.items().at(-1)?.index);
@@ -136,27 +140,18 @@ export function Masonry<T>(props: {
   );
   return (
     <div class="relative shrink-0" style={{ height: `${grid().height}px` }}>
-      <For each={rows.items()} keyed={(r) => r.index}>
-        {(row) => (
+      <For each={tiles()} keyed={(t) => t.key}>
+        {(tile) => (
           <div
-            class="absolute inset-x-0 top-0"
-            style={{ transform: `translateY(${row().index * BAND}px)` }}
+            class="absolute"
+            style={{
+              left: `${tile().left}px`,
+              top: `${tile().top}px`,
+              width: `${tile().width}px`,
+              height: `${tile().height}px`,
+            }}
           >
-            <For each={grid().bands[row().index] ?? []} keyed={(t) => props.keyOf(t.item)}>
-              {(tile) => (
-                <div
-                  class="absolute"
-                  style={{
-                    left: `${tile().left}px`,
-                    top: `${tile().top}px`,
-                    width: `${tile().width}px`,
-                    height: `${tile().height}px`,
-                  }}
-                >
-                  {props.children(() => tile().item)}
-                </div>
-              )}
-            </For>
+            {props.children(() => tile().item)}
           </div>
         )}
       </For>

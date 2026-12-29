@@ -25,48 +25,85 @@ export const posterUrl = (m: Pick<StoreMedia, "id" | "kind">) =>
   m.kind === "audio"
     ? thumbUrl(m)
     : api.url("GET /api/media/{id}/frame", { ...params(m), query: { at: "0" } });
+/** How many placeholders are kept, some 3 MB; past it the longest unused goes, and is made again when next asked for. */
+export const PLACEHOLDERS = 1000;
 const placeholders = new Map<string, string>();
-/** Counts the idle batches `warmPlaceholders` has made, for tiles waiting on one. */
+/** Counts the batches of placeholders told of, for tiles waiting on one. */
 const [warmed, setWarmed] = createSignal(0);
 /** An item's ThumbHash as an image URL, or none until Studio has made one. */
 export function placeholderUrl(m: Pick<StoreMedia, "thumbhash">) {
   if (!m.thumbhash) return undefined;
   let url = placeholders.get(m.thumbhash);
-  if (!url) {
+  // Put back last, so the first is always the longest unused.
+  if (url) placeholders.delete(m.thumbhash);
+  else {
     const bytes = Uint8Array.from(atob(m.thumbhash), (c) => c.charCodeAt(0));
-    placeholders.set(m.thumbhash, (url = thumbHashToDataURL(bytes)));
+    url = thumbHashToDataURL(bytes);
+    if (placeholders.size >= PLACEHOLDERS) placeholders.delete(placeholders.keys().next().value!);
   }
+  placeholders.set(m.thumbhash, url);
   return url;
 }
-/** Makes the placeholders of items about to show while the browser is idle, so tiles that mount mid-scroll find them made. */
+const idle =
+  typeof requestIdleCallback === "function"
+    ? (fn: (deadline: Pick<IdleDeadline, "timeRemaining">) => void) => void requestIdleCallback(fn)
+    : (fn: (deadline: Pick<IdleDeadline, "timeRemaining">) => void) =>
+        void setTimeout(() => {
+          const end = performance.now() + 8;
+          fn({ timeRemaining: () => Math.max(0, end - performance.now()) });
+        }, 16);
+/** How often tiles hear of placeholders made while more are on their way, in milliseconds. */
+const TOLD_EVERY = 100;
+const wanted = new Set<string>();
+let working = false,
+  untold = false,
+  told = 0;
+function work(deadline: Pick<IdleDeadline, "timeRemaining">) {
+  for (const thumbhash of wanted) {
+    if (deadline.timeRemaining() <= 1) break;
+    wanted.delete(thumbhash);
+    placeholderUrl({ thumbhash });
+    untold = true;
+  }
+  const now = performance.now();
+  // Every tile still waiting reads this again, so it doesn't follow each slice.
+  if (untold && (!wanted.size || now - told >= TOLD_EVERY)) {
+    untold = false;
+    told = now;
+    setWarmed((n) => n + 1);
+  }
+  working = wanted.size > 0;
+  if (working) idle(work);
+}
+function want(thumbhash: string) {
+  wanted.add(thumbhash);
+  if (working) return;
+  working = true;
+  idle(work);
+}
+/**
+ * Makes the placeholders of items about to show while the browser is idle, so tiles that mount
+ * mid-scroll find them made. It makes only as many as are kept: a longer list's later tiles ask for
+ * theirs as they come.
+ */
 export function warmPlaceholders(items: Pick<StoreMedia, "thumbhash">[]) {
-  const waiting = items.filter((m) => m.thumbhash && !placeholders.has(m.thumbhash));
-  if (!waiting.length) return;
-  let next = 0;
-  const schedule =
-    typeof requestIdleCallback === "function"
-      ? (fn: (deadline: IdleDeadline) => void) => requestIdleCallback(fn)
-      : (fn: (deadline: IdleDeadline) => void) =>
-          setTimeout(() => {
-            const end = performance.now() + 8;
-            fn({ didTimeout: false, timeRemaining: () => Math.max(0, end - performance.now()) });
-          }, 16);
-  const work = (deadline: IdleDeadline) => {
-    const start = next;
-    while (next < waiting.length && deadline.timeRemaining() > 1) placeholderUrl(waiting[next++]!);
-    if (next > start) setWarmed((n) => n + 1);
-    if (next < waiting.length) schedule(work);
-  };
-  schedule(work);
+  let room = PLACEHOLDERS - placeholders.size - wanted.size;
+  for (const { thumbhash } of items) {
+    if (room <= 0) return;
+    if (!thumbhash || placeholders.has(thumbhash) || wanted.has(thumbhash)) continue;
+    want(thumbhash);
+    room--;
+  }
 }
 /** `placeholderUrl` as a CSS background. */
 export const placeholderOf = (m: Pick<StoreMedia, "thumbhash">) => {
   const url = placeholderUrl(m);
   return url && `url(${url}) center / cover`;
 };
-/** `placeholderOf` without decoding: none until `warmPlaceholders` has made it, then it follows. */
+/** `placeholderOf` without decoding: none until one has been made while idle, then it follows. */
 export const warmedPlaceholderOf = (m: Pick<StoreMedia, "thumbhash">) => {
   if (!m.thumbhash || placeholders.has(m.thumbhash)) return placeholderOf(m);
+  want(m.thumbhash);
   warmed();
   return undefined;
 };

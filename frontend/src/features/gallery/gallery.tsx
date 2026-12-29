@@ -192,9 +192,9 @@ export function Gallery(props: { kind: Kind }) {
       >
         <Page class="flex min-h-full flex-col">
           <div
-            // The toolbar stays in reach while the gallery scrolls; phones use a solid surface so
-            // they don't stack a second full-width backdrop blur directly under the frosted top bar.
-            class="page-bar sticky top-(--shell-top) z-(--layer-raised) -mx-(--page-inset) bg-background px-(--page-inset) md:frosted"
+            // The toolbar stays in reach while the gallery scrolls. It is solid with a hairline under
+            // it: a blur would be worked out again for every tile that passes beneath, each frame.
+            class="page-bar sticky top-(--shell-top) z-(--layer-raised) -mx-(--page-inset) bg-background px-(--page-inset) shadow-[0_1px_0_0_var(--separator)]"
           >
             <Toolbar kind={props.kind} count={total()} search={(open) => (openSearch = open)} />
             <Show when={!desktop() && (c().view !== "review" || narrowedWithEntry(props.kind))}>

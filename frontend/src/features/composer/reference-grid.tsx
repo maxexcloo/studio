@@ -1,7 +1,7 @@
 import { Eye } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
-import { placeholderOf, thumbUrl } from "../../api/media";
+import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { duration } from "../../lib/format";
 import { useFirstFrame } from "../../lib/reveal";
@@ -140,8 +140,11 @@ export function Grid(props: {
           const blocked = () => at() < 0 && !!props.full;
           return (
             <div
-              style={{ background: placeholderOf(m()) }}
-              class="group relative aspect-square overflow-hidden rounded-tile bg-media transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset has-[[data-index]:focus-visible]:status-focused-field has-[[data-index][aria-disabled]]:opacity-40"
+              // Out of view it isn't laid out or painted: a picker holds thousands once scrolled.
+              class={[
+                "group relative aspect-square overflow-hidden rounded-tile bg-media transition-opacity duration-(--duration-fast) [contain-intrinsic-size:auto_6.5rem] [content-visibility:auto] after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset",
+                { "opacity-40": blocked() },
+              ]}
             >
               <button
                 type="button"
@@ -156,11 +159,13 @@ export function Grid(props: {
                   props.onPreview?.(m());
                 }}
                 onKeyUp={(e) => e.key === " " && e.preventDefault()}
-                class="size-full cursor-pointer no-callout outline-none aria-disabled:cursor-not-allowed"
+                // Its ring is its own rather than the tile's through `:has()`, which tests every change in each tile.
+                class="relative size-full cursor-pointer no-callout outline-none after:pointer-events-none after:absolute after:inset-0 after:z-1 after:rounded-tile focus-visible:after:status-focused-inset aria-disabled:cursor-not-allowed"
               >
                 <img
                   src={thumbUrl(m())}
                   alt=""
+                  loading="lazy"
                   decoding="async"
                   draggable="false"
                   class="size-full object-cover"

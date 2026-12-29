@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/solid-query";
 import { Layers } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -49,22 +49,6 @@ export const StackCount = (props: { item: StoreMedia }) => (
     {props.item.stack}
   </span>
 );
-
-/**
- * Where a mouse moved along a stacked tile's lower edge sits across it, from 0 at the left; undefined
- * anywhere else.
- */
-export function useSkim(piled: () => boolean) {
-  const [at, setAt] = createSignal<number>();
-  const move = (e: PointerEvent) => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const low = e.pointerType === "mouse" && e.clientY > r.bottom - r.height / 3;
-    // Like and Dislike sit on that edge and keep the pointer for themselves.
-    const on = low && piled() && !(e.target as HTMLElement).closest("button");
-    setAt(on ? Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width)) : undefined);
-  };
-  return { at, move, leave: () => setAt(undefined) };
-}
 
 /**
  * The take of a run, chat or comparison under the pointer, oldest at the left. They are the stack's own list,

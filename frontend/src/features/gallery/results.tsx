@@ -11,7 +11,7 @@ import {
 } from "solid-js";
 
 import { warmPlaceholders } from "../../api/media";
-import type { StoreJob } from "../../api/types.gen";
+import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { useBack } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
@@ -109,31 +109,45 @@ export function Results(props: {
   const collectionGone = () =>
     c().view.startsWith("collection:") &&
     ready(collections)?.every((x) => `collection:${x.id}` !== c().view);
-  // Items before a date jump in the list's order, read backwards from the jump; without a jump this is the main list's own (cached) query.
-  const newerFilter = (t: Transient) => {
-    if (!t.jump) return filterOf(props.kind, c(), t);
+  // Items before a date jump in the list's order, read backwards from the jump.
+  const newerFilter = ({ jump }: { jump: NonNullable<Transient["jump"]> }) => {
     const rest = whole(props.kind);
     return c().sort === "oldest"
-      ? { ...rest, until: String(t.jump.from), sort: "newest" }
-      : { ...rest, from: String(t.jump.until), sort: "oldest" };
+      ? { ...rest, until: String(jump.from), sort: "newest" }
+      : { ...rest, from: String(jump.until), sort: "oldest" };
   };
-  const newer = useMediaList(() => newerFilter(transient(props.kind)));
+  // Listed only while a jump is on, as `dealt` is while a pile is open: each reader of a list costs every change to it.
+  const jumps = createMemo(() => !!jumped());
+  let jumpedTo = untrack(jumped);
+  const newer = createMemo(() =>
+    jumps()
+      ? useMediaList(() => newerFilter({ jump: (jumpedTo = jumped() ?? jumpedTo)! }))
+      : undefined,
+  );
+  // Until every list a change asks for has arrived, the items before it stay.
+  const waiting = () => {
+    const before = newer();
+    return list.isPlaceholderData || !!before?.isPending || !!before?.isPlaceholderData;
+  };
   const me = useMe();
   const upscales = activeUpscales(),
     prefs = usePreferences(),
     models = useModels();
-  const listedItems = createMemo(() =>
-    ids().length
-      ? (listed.data ?? [])
-      : [...(jumped() ? newer.items().reverse() : []), ...list.items()],
-  );
-  // The run, chat or comparison dealt out in place, and its items; without one, the list's own query.
+  const listedItems = createMemo<StoreMedia[]>((was) => {
+    if (ids().length) return listed.data ?? [];
+    if (was && waiting()) return was;
+    const before = newer();
+    return before ? [...before.items().toReversed(), ...list.items()] : list.items();
+  });
+  // The run, chat or comparison dealt out in place, and its items.
   const opened = () => {
     const p = pile(props.kind);
     return p && ["runs", "chats", "comparisons"].includes(c().view) ? p : undefined;
   };
-  const dealt = useMediaList(() =>
-    opened() ? pileFilter(opened()!) : filterOf(props.kind, c(), transient(props.kind)),
+  const deals = createMemo(() => !!opened());
+  let openedAs = untrack(opened);
+  const dealt = createMemo(() =>
+    deals() ? useMediaList(() => pileFilter((openedAs = opened() ?? openedAs)!)) : undefined,
   );
   // After a reload the list loads as far as the tile it was left at before any show, with as much after
   // it as had loaded, up to a page, or the view couldn't scroll there, however many arrived above it
@@ -159,8 +173,11 @@ export function Results(props: {
   );
   // Its items follow its tile, all but the one the tile shows.
   const fanned = createMemo(() => {
-    const p = opened();
-    return p ? dealt.items().filter((m) => m.id !== p.id) : [];
+    const p = opened(),
+      pile = dealt();
+    // Another pile's items never show as this one's; it fans out once its own arrive.
+    if (!p || !pile || pile.isPending || pile.isPlaceholderData) return [];
+    return pile.items().filter((m) => m.id !== p.id);
   });
   const items = createMemo(() => {
     const all = listedItems(),
@@ -177,7 +194,9 @@ export function Results(props: {
     () => setPile(props.kind),
   );
   // A search of several words lists its best matches first, so its days are in no order.
-  const days = () => byDay(c()) && !list.ranked();
+  const days = createMemo<boolean>((was) =>
+    was !== undefined && waiting() ? was : byDay(c()) && !list.ranked(),
+  );
   createEffect(
     () => (review() ? [] : items()),
     (list) => warmPlaceholders([...list]),
@@ -244,19 +263,21 @@ export function Results(props: {
     desktop() ? page() === galleryPage(props.kind) : props.scroller() === documentScroller();
   const scrubbing = () => (props.days?.length ?? 0) > 1 && days();
   const moreDealt = () => {
-    if (dealt.hasNextPage && !dealt.isFetchingNextPage) void dealt.fetchNextPage();
+    const pile = dealt();
+    if (pile?.hasNextPage && !pile.isFetchingNextPage) void pile.fetchNextPage();
   };
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
   const moreNewer = () => {
-    if (jumped() && newer.hasNextPage && !newer.isFetchingNextPage) void newer.fetchNextPage();
+    const before = newer();
+    if (before?.hasNextPage && !before.isFetchingNextPage) void before.fetchNextPage();
   };
   // A day not yet loaded restarts the list there, with the days before it paging in above. Until
   // that list arrives the one before it still shows, so a day picked there must replace the jump
   // on its way rather than scroll what it is about to take the place of.
   let restart: string | undefined;
-  let jumps: { day: string; queryKey: readonly unknown[] }[] = [];
+  let jumpLists: { day: string; queryKey: readonly unknown[] }[] = [];
   const jump = (day: string) => {
     if ((!restart || grid?.hasDay(restart)) && grid?.scrollToDay(day)) return;
     restart = undefined;
@@ -276,25 +297,36 @@ export function Results(props: {
       },
     };
     setTransient(props.kind, to);
-    jumps = jumps.filter((j) => j.day !== day);
+    jumpLists = jumpLists.filter((j) => j.day !== day);
     for (const filter of [filterOf(props.kind, c(), to), newerFilter(to)])
-      jumps.push({ day, queryKey: queries.media(filter).queryKey });
+      jumpLists.push({ day, queryKey: queries.media(filter).queryKey });
     props.scroller().scrollTo({ top: 0 });
   };
   const jumping = () => {
     const day = jumped()?.day;
-    return !!day && !grid?.hasDay(day) && list.isFetching && !list.isFetchingNextPage;
+    if (!day || grid?.hasDay(day)) return false;
+    return waiting() || (list.isFetching && !list.isFetchingNextPage);
   };
   // A day's lists go once another day's have taken their place: a long look by date passes many.
   createEffect(
     () => jumped()?.day,
     (day) => {
-      jumps = jumps.filter((j) => {
+      jumpLists = jumpLists.filter((j) => {
         if (j.day === day || j.day === restart) return true;
         queryClient.removeQueries({ exact: true, queryKey: j.queryKey, type: "inactive" });
         return !!queryClient.getQueryState(j.queryKey);
       });
     },
+  );
+  const skeleton = () => (
+    <Skeleton
+      columns={columnsOf(c())}
+      days={days()}
+      scrubber={days()}
+      compactDays={prefs.data?.compactDays === true}
+      cells={cells()}
+      lines={lines()}
+    />
   );
   return (
     <Show
@@ -303,19 +335,22 @@ export function Results(props: {
         // The deck brings its own gutter, as in Dream, so it takes back the page's.
         <div class="-mx-(--page-inset) flex min-h-96 flex-1 flex-col overflow-clip">
           <Loading fallback={<LoadingState label="Loading Review" />}>
-            <Review
-              items={items()}
-              scope={JSON.stringify(filterOf(props.kind, c(), transient(props.kind)))}
-              page={galleryPage(props.kind)}
-              empty={
-                list.hasNextPage ? (
-                  <LoadingState label="Loading Review" />
-                ) : (
-                  <Empty>All Caught Up</Empty>
-                )
-              }
-              onLow={more}
-            />
+            {/* A deck deals what it is given, so it never takes the list before it. */}
+            <Show when={!waiting()} fallback={<LoadingState label="Loading Review" />}>
+              <Review
+                items={items()}
+                scope={JSON.stringify(filterOf(props.kind, c(), transient(props.kind)))}
+                page={galleryPage(props.kind)}
+                empty={
+                  list.hasNextPage ? (
+                    <LoadingState label="Loading Review" />
+                  ) : (
+                    <Empty>All Caught Up</Empty>
+                  )
+                }
+                onLow={more}
+              />
+            </Show>
           </Loading>
         </div>
       }
@@ -324,6 +359,8 @@ export function Results(props: {
         when={cells().length}
         fallback={
           <Switch fallback={<NothingYet label={label()} />}>
+            {/* What the last list lacked says nothing of the one on its way. */}
+            <Match when={waiting()}>{skeleton()}</Match>
             {/* Similar's item has no vector yet; the list refreshes itself once it has. */}
             <Match when={list.data?.pages[0]?.pending}>
               <Empty>Not Ready Yet</Empty>
@@ -369,19 +406,7 @@ export function Results(props: {
         }
       >
         {/* The grid waits for the timeline: the scrubber it may bring narrows the grid. */}
-        <Show
-          when={props.days && !returning()}
-          fallback={
-            <Skeleton
-              columns={columnsOf(c())}
-              days={days()}
-              scrubber={days()}
-              compactDays={prefs.data?.compactDays === true}
-              cells={cells()}
-              lines={lines()}
-            />
-          }
-        >
+        <Show when={props.days && !returning()} fallback={skeleton()}>
           <div
             ref={(el) =>
               el.addEventListener("load", () => setThumbs(true), { capture: true, once: true })
@@ -392,8 +417,9 @@ export function Results(props: {
               // A feed's one column reads as Browse's does.
               "mx-auto w-full max-w-2xl": c().layout === "feed",
               "pr-8": desktop() && scrubbing(),
-              "opacity-60 transition-opacity":
-                list.isFetching && !list.isFetchingNextPage && list.isPlaceholderData,
+              "transition-opacity": true,
+              // An answer already on its way back dims nothing.
+              "opacity-60 delay-100": waiting(),
             }}
           >
             <Grid

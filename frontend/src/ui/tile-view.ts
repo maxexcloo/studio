@@ -30,7 +30,7 @@ export const reveal = (v: Shown) =>
   v === "never"
     ? "hidden"
     : v === "hover"
-      ? "opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100 group-has-focus-visible:opacity-100"
+      ? "opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-within:opacity-100"
       : "";
 
 /** How a view lays out its tiles: Default's masonry, one column of them, or even squares. */
