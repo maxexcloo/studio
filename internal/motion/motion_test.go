@@ -662,3 +662,38 @@ func TestInstructionKeepsTheClipMoving(t *testing.T) {
 		}
 	}
 }
+
+// Every writer of a clip is told how people walk, that things stay as they are and that the motion
+// runs from the first frame to the last, in words that ask for nothing slow or still.
+func TestInstructionKeepsMovementNatural(t *testing.T) {
+	t.Parallel()
+	for _, rule := range []string{"landing heel to toe", "never double steps", "one clear, achievable path", "match the camera's speed", "held props", "already mid-motion", "through the final frame"} {
+		if !strings.Contains(Natural, rule) {
+			t.Errorf("the rules lack %q", rule)
+		}
+	}
+	if slow, still := slowCue.FindString(Natural), stillCue.FindString(Natural); slow != "" || still != "" {
+		t.Errorf("the rules say %q and %q", slow, still)
+	}
+	image := opens("image")
+	for _, family := range []string{H3Family, "ltx2", "grok-imagine", "other"} {
+		for name, b := range map[string]Brief{
+			"text":   {Scene: "A pier."},
+			"image":  {Opening: image},
+			"bridge": {Opening: image, Closing: image},
+			"slow":   {Opening: image, Theme: "Play it in slow motion."},
+		} {
+			b.Model, b.Family, b.Seconds = "M", family, 6
+			got := b.Instruction()
+			if !strings.Contains(got, Natural) || strings.Contains(got, "cleanly within the shot") {
+				t.Errorf("%s from %s lets the clip stop early:\n%s", family, name, got)
+			}
+			if arrives := strings.Contains(got, "never arriving early"); arrives != (name == "bridge") {
+				t.Errorf("%s from %s is told when to reach a closing image: %v", family, name, arrives)
+			}
+			if adapt := b.Adapt("She runs.")[0].Content; !strings.Contains(adapt, Natural) {
+				t.Errorf("%s from %s adapts without the rules:\n%s", family, name, adapt)
+			}
+		}
+	}
+}
