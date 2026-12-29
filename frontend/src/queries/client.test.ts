@@ -106,3 +106,42 @@ test("defaultQueryOptions keeps select references stable so TanStack memoises se
   expect(c.select).toBe(d.select);
   expect(queryClient.defaultQueryOptions(c).select).toBe(c.select);
 });
+
+test("a dialog that sends as it closes shows closed while its requests are still out", async () => {
+  Object.assign(globalThis, { window: globalThis });
+  const { createEffect, createRoot, createSignal, flush } = await import("solid-js");
+  const { useMutation } = await import("@tanstack/solid-query");
+  const { closeThen, queryClient } = await import("./client");
+  const answers: (() => void)[] = [];
+  let shown: boolean | undefined;
+  const { dispose, send } = createRoot((dispose) => {
+    const [open, setOpen] = createSignal(true);
+    // As Report's Fix & Run Again does: the report, then the new run.
+    const requests = ["report", "run"].map(() =>
+      useMutation(
+        () => ({ mutationFn: () => new Promise<void>((done) => answers.push(done)) }),
+        () => queryClient,
+      ),
+    );
+    createEffect(open, (on) => void (shown = on));
+    return {
+      dispose,
+      send: () =>
+        closeThen(
+          () => setOpen(false),
+          () => requests.forEach((r) => void r.mutate()),
+        ),
+    };
+  });
+  flush();
+  expect(shown).toBe(true);
+  send();
+  flush();
+  await new Promise((later) => setTimeout(later));
+  expect(answers).toHaveLength(2);
+  expect(shown).toBe(false);
+  for (const answer of answers) answer();
+  await new Promise((later) => setTimeout(later));
+  expect(shown).toBe(false);
+  dispose();
+});
