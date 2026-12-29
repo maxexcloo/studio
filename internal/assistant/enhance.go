@@ -92,7 +92,8 @@ func (m *enhanceMemo) once(ctx context.Context, key enhanceKey, write func() (en
 }
 
 // enhanceKey is what a rewrite depends on. One that adapts to a guide has the guide in model's place,
-// so models that share it share the rewrite.
+// so models that share it share the rewrite. loras is what the writer is told of the LoRAs (loraGuides),
+// never their names or strengths, so a comparison's sides share the rewrite unless that differs.
 type enhanceKey struct {
 	account, run                                  int64
 	model, style, addOns, loras, prompt, negative string
@@ -210,11 +211,17 @@ func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, 
 		}
 	}
 	adapted = style == store.EnhanceGuides
-	loras := make([]string, 0, 2)
-	for _, l := range store.LoRAsOf(params) {
-		loras = append(loras, l.Name)
+	// The writer hears only of LoRAs with a guide to follow; the Library adds trigger words afterwards.
+	var loras, loraTexts []string
+	if adapted || job.EnhanceAddOns == nil || slices.Contains(job.EnhanceAddOns, store.AddOnGuides) {
+		for _, l := range store.LoRAsOf(params) {
+			loras = append(loras, l.Name)
+		}
+		if loras, loraTexts, err = s.loraGuides(ctx, a, loras); err != nil {
+			return false, err
+		}
 	}
-	key := enhanceKey{a.ID, job.RewriteRun(), target, style, strings.Join(job.EnhanceAddOns, ","), strings.Join(loras, ","), prompt, negative}
+	key := enhanceKey{a.ID, job.RewriteRun(), target, style, strings.Join(job.EnhanceAddOns, ","), strings.Join(loraTexts, "\x00"), prompt, negative}
 	written, err := s.enhanced.once(ctx, key, func() (enhancement, error) {
 		return s.rewrite(ctx, a, job, style, loras, prompt, negative)
 	})
@@ -309,22 +316,29 @@ func (s *Service) guideFor(ctx context.Context, a store.Account, model string, n
 	return strings.Join(texts, "\x00"), nil
 }
 
-// loraGuides are the prompting guides of the LoRAs a prompt runs with, for the writer that adapts it.
-func (s *Service) loraGuides(ctx context.Context, a store.Account, names []string) (string, error) {
-	var out strings.Builder
+// loraGuides are how to prompt the LoRAs a prompt runs with, as the Library says: the names of those it
+// has a guide or guidance for, and its text for each.
+func (s *Service) loraGuides(ctx context.Context, a store.Account, names []string) (guided, texts []string, err error) {
+	if len(names) == 0 {
+		return nil, nil, nil
+	}
+	known, err := library.LoadLoRAs(ctx, s.Store)
+	if err != nil {
+		return nil, nil, err
+	}
 	for _, name := range names[:min(8, len(names))] {
-		texts, err := library.GuideTexts(ctx, s.Store, a, []string{name})
+		found, err := library.GuideTexts(ctx, s.Store, a, []string{name})
 		if err != nil {
-			return "", err
+			return nil, nil, err
 		}
-		if len(texts) > 0 {
-			out.WriteString("\n- " + MenuText(name, 80) + ": " + strings.Join(texts, "\n"))
+		if guidance := known.Of(name).Guidance; guidance != "" {
+			found = append([]string{MenuText(guidance, 600)}, found...)
+		}
+		if len(found) > 0 {
+			guided, texts = append(guided, name), append(texts, strings.Join(found, "\n"))
 		}
 	}
-	if out.Len() == 0 {
-		return "", nil
-	}
-	return "\nPrompting guides of the LoRAs it runs with; follow them in form only, adding no subject they name:" + out.String(), nil
+	return guided, texts, nil
 }
 
 // aboutLoRAs is what the Library says of each LoRA a change or clip runs with, for the writer that

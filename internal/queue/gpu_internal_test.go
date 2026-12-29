@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -172,6 +173,55 @@ func TestTextKeepsAPersonsImagesToOneCardOnlyWhereThatSparesIt(t *testing.T) {
 		q := &Queue{view: view}
 		if member, side := q.member(store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}, 40, 4); member != c.want || side != (c.want == "krea-1card") {
 			t.Errorf("%s: runs on %q, side by side %v; want %q", name, member, side, c.want)
+		}
+	}
+}
+
+// Radiance fills in a pool's request defaults only for a request naming the pool, so a pool whose
+// card states other defaults than its members is sent by its own name, however its job would be placed.
+func TestAPoolWithDefaultsOfItsOwnIsNamedItself(t *testing.T) {
+	t.Parallel()
+	const slow = `{"num_inference_steps":35,"guidance_scale":5}`
+	for name, c := range map[string]struct {
+		pool, one, two string
+		placed         bool
+	}{
+		"no defaults":               {placed: true},
+		"its members' defaults":     {pool: `{"guidance_scale":5.0,"num_inference_steps":35}`, one: slow, two: slow, placed: true},
+		"fewer steps":               {pool: `{"num_inference_steps":8,"guidance_scale":5}`, one: slow, two: slow},
+		"other guidance":            {pool: `{"num_inference_steps":35,"guidance_scale":1}`, one: slow, two: slow},
+		"a LoRA":                    {pool: `{"num_inference_steps":35,"guidance_scale":5,"loras":[{"name":"turbo","weight":1}]}`, one: slow, two: slow},
+		"over members without any":  {pool: `{"num_inference_steps":8}`},
+		"unlike its one-card alone": {pool: slow, one: `{"num_inference_steps":8}`, two: slow},
+	} {
+		view := kreaPool("krea-1card")
+		for id, defaults := range map[string]string{"krea": c.pool, "krea-1card": c.one, "krea-fast": c.two} {
+			card := view.cards[id]
+			card.ID = id
+			if defaults != "" {
+				if err := json.Unmarshal([]byte(defaults), &card.RequestDefaults); err != nil {
+					t.Fatal(err)
+				}
+			}
+			view.cards[id] = card
+		}
+		q := &Queue{ctx: t.Context(), view: view}
+		if got := q.TwoWays("krea"); got != c.placed {
+			t.Errorf("%s: offers a Speed %v, want %v", name, got, c.placed)
+		}
+		for speed, member := range map[string]string{store.SpeedFull: "krea-fast", store.SpeedSide: "krea-1card"} {
+			if !c.placed {
+				member = ""
+			}
+			job, _ := q.place(store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer, Speed: speed, Request: []byte(`{"prompt":"gum"}`)})
+			if job.Member != member || job.SideBySide != (member == "krea-1card") {
+				t.Errorf("%s, %s: runs on %q, side by side %v; want %q", name, speed, job.Member, job.SideBySide, member)
+			}
+			request, err := parameters(job)
+			want := map[bool]string{true: `"` + member + `"`, false: `"krea"`}[c.placed]
+			if err != nil || string(request["model"]) != want {
+				t.Errorf("%s, %s: asks Radiance for %s, want %s: %v", name, speed, request["model"], want, err)
+			}
 		}
 	}
 }
@@ -521,5 +571,44 @@ func TestFailuresCountAgainstThePoolOnlyOnceNoMemberWorks(t *testing.T) {
 	f.q.failed(single, HeldError{Why: loadFailed, Failed: true})
 	if got := paused(); !slices.Contains(got, "krea") {
 		t.Fatalf("with no member working, paused %v", got)
+	}
+}
+
+// A pool sent by its own name preloads the member Radiance would route it to, so nothing loads while
+// that one is open, and never while another job is running that would lose its cards.
+func TestPreloadFollowsWhereRadianceRoutesAPool(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		state string
+		busy  bool
+		want  []string
+	}{
+		"cold":              {state: "cold", want: []string{"krea-fast"}},
+		"open":              {state: "resident"},
+		"cold, a job's run": {state: "cold", busy: true},
+	} {
+		view := kreaPool()
+		view.fleet.Models[1].Charge = 4 << 30
+		view.fleet.Models[2].State = c.state
+		view.fleet.Cards = []radiance.FleetCard{{Card: 0, FreeBytes: 10 << 30}}
+		pool := view.cards["krea"]
+		pool.RoutesTo = "krea-fast"
+		pool.RequestDefaults = map[string]json.RawMessage{"num_inference_steps": json.RawMessage("8")}
+		view.cards["krea"] = pool
+		stub := &stubPreloader{fleetVal: view.fleet, cardsVal: view.cards, loaded: make(chan string, 4)}
+		q := &Queue{ctx: t.Context(), providers: map[string]Provider{"image": stub}, active: map[int64]*run{}}
+		if c.busy {
+			q.active[1] = &run{paced: true}
+		}
+		q.Preload(t.Context(), "krea")
+		q.wg.Wait()
+		close(stub.loaded)
+		var got []string
+		for id := range stub.loaded {
+			got = append(got, id)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: preloaded %q, want %q", name, got, c.want)
+		}
 	}
 }
