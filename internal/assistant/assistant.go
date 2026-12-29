@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"cmp"
@@ -155,10 +155,11 @@ var assistantInstructions = map[string]string{
 		prompts.JSON(`{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`)),
 }
 
-var errReply = radiance.ErrUnusable
-var errGeneration = errors.New("Choose a generation model that supports this action")
+var ErrReply = radiance.ErrUnusable
 
-type assistantInput struct {
+var ErrGeneration = errors.New("Choose a generation model that supports this action")
+
+type AssistantInput struct {
 	Action string `json:"action"`
 	Model  string `json:"model"`
 	Prompt string `json:"prompt,omitempty"`
@@ -177,7 +178,7 @@ type assistantInput struct {
 	AddOns *[]string `json:"addOns,omitempty"`
 	// Mode fixes ask-change's action, or next-steps' image changes to edits or recreations, or to
 	// motion ideas with animate.
-	Mode     changeAction               `json:"mode,omitempty"`
+	Mode     ChangeAction               `json:"mode,omitempty"`
 	Settings map[string]json.RawMessage `json:"settings,omitempty"`
 	// MediaID is the gallery item next-steps suggests changes to.
 	MediaID int64 `json:"mediaId,omitempty"`
@@ -194,23 +195,23 @@ type assistantInput struct {
 	Variants int `json:"variants,omitempty"`
 }
 
-// changeAction is how a change is carried out: edit the image itself, recreate it from the
+// ChangeAction is how a change is carried out: edit the image itself, recreate it from the
 // changed prompt with the same seed, or animate it.
-type changeAction string
+type ChangeAction string
 
 const (
-	actionEdit     changeAction = "edit"
-	actionRecreate changeAction = "recreate"
-	actionAnimate  changeAction = "animate"
+	ActionEdit     ChangeAction = "edit"
+	ActionRecreate ChangeAction = "recreate"
+	ActionAnimate  ChangeAction = "animate"
 )
 
-// Choices lists every changeAction.
-func (changeAction) Choices() []changeAction {
-	return []changeAction{actionEdit, actionRecreate, actionAnimate}
+// Choices lists every ChangeAction.
+func (ChangeAction) Choices() []ChangeAction {
+	return []ChangeAction{ActionEdit, ActionRecreate, ActionAnimate}
 }
 
-// nextStep is a menu item naming a change; ask-change writes it when the person chooses it.
-type nextStep struct {
+// NextStep is a menu item naming a change; ask-change writes it when the person chooses it.
+type NextStep struct {
 	Label   string `json:"label"`
 	Brief   string `json:"brief,omitempty"`
 	Request string `json:"request"`
@@ -218,7 +219,7 @@ type nextStep struct {
 	kind string
 }
 
-type loraPick struct {
+type LoraPick struct {
 	Name string `json:"name"`
 	// Title is what the Library calls it, for people.
 	Title    string  `json:"title,omitempty"`
@@ -226,7 +227,7 @@ type loraPick struct {
 	Reason   string  `json:"reason"`
 }
 
-type assistantDraft struct {
+type AssistantDraft struct {
 	Text string `json:"text,omitempty"`
 	// Summary names the approach Pick for Me chose for ask-change.
 	Summary string `json:"summary,omitempty"`
@@ -237,14 +238,14 @@ type assistantDraft struct {
 	Name string `json:"name,omitempty"`
 	// Negative is rewrite's negative prompt, when it was given one.
 	Negative string                     `json:"negative,omitempty"`
-	LoRAs    []loraPick                 `json:"loras,omitempty"`
+	LoRAs    []LoraPick                 `json:"loras,omitempty"`
 	Patch    map[string]json.RawMessage `json:"patch,omitempty"`
 	Ignored  []string                   `json:"ignored,omitempty"`
 	// Action is the action ask-change chose for the patch.
-	Action changeAction `json:"action,omitempty"`
-	Steps  []nextStep   `json:"steps,omitempty"`
+	Action ChangeAction `json:"action,omitempty"`
+	Steps  []NextStep   `json:"steps,omitempty"`
 	// Motion is next-steps' ideas for animating an image.
-	Motion []nextStep `json:"motion,omitempty"`
+	Motion []NextStep `json:"motion,omitempty"`
 	// Variations are the prompts vary wrote, or ask-change for a request to vary.
 	Variations []string `json:"variations,omitempty"`
 	// Writer is the text model that wrote the draft, and Guide the prompting guide a rewrite followed.
@@ -252,13 +253,13 @@ type assistantDraft struct {
 	Guide  string `json:"guide,omitempty"`
 }
 
-func (s *service) assist(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
+func (s *Service) Assist(ctx context.Context, a store.Account, input AssistantInput) (AssistantDraft, error) {
 	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if !a.Access.Features["promptAssistant"] {
-		return assistantDraft{}, store.FeatureError("promptAssistant")
+		return AssistantDraft{}, store.FeatureError("promptAssistant")
 	}
 	if len(input.Context) > 2000 {
-		return assistantDraft{}, plugin.ErrToolArguments
+		return AssistantDraft{}, plugin.ErrToolArguments
 	}
 	ctx = radiance.WithJob(ctx, input.Action)
 	extra := ""
@@ -269,23 +270,23 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		input.TemplateID = ""
 	}
 	if input.AddOns != nil && input.Action != "rewrite" {
-		return assistantDraft{}, plugin.ErrToolArguments
+		return AssistantDraft{}, plugin.ErrToolArguments
 	}
 	if input.TemplateID != "" {
 		kind := map[string]string{"rewrite": "improve", "ask-change": "change"}[input.Action]
-		if kind == "" || input.Change != "" || input.Mode != "" && (kind != "change" || input.Mode == actionAnimate) {
-			return assistantDraft{}, plugin.ErrToolArguments
+		if kind == "" || input.Change != "" || input.Mode != "" && (kind != "change" || input.Mode == ActionAnimate) {
+			return AssistantDraft{}, plugin.ErrToolArguments
 		}
 		template, err := s.style(ctx, a, kind, input.TemplateID)
 		if err != nil {
-			return assistantDraft{}, err
+			return AssistantDraft{}, err
 		}
 		if input.Mode != "" && !template.Allows(string(input.Mode)) {
-			return assistantDraft{}, library.ErrTemplate
+			return AssistantDraft{}, library.ErrTemplate
 		}
 		if kind == "change" {
-			if input.Change, err = template.Direction(ctx, s.Store, a, string(input.Mode), seeded()); err != nil {
-				return assistantDraft{}, err
+			if input.Change, err = template.Direction(ctx, s.Store, a, string(input.Mode), Seeded()); err != nil {
+				return AssistantDraft{}, err
 			}
 			input.template = template
 		} else {
@@ -303,7 +304,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			default:
 				template, err := s.style(ctx, a, "improve", id)
 				if err != nil {
-					return assistantDraft{}, err
+					return AssistantDraft{}, err
 				}
 				extra += "\nStyle: " + template.Instruction
 			}
@@ -335,22 +336,22 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		text = input.Change
 	}
 	if strings.TrimSpace(text) == "" || len(text) > 16384 || len(input.Change) > 16384 {
-		return assistantDraft{}, plugin.ErrToolArguments
+		return AssistantDraft{}, plugin.ErrToolArguments
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	writer, err := s.assistantModel(ctx, a, input.Model)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	switch input.Action {
 	case "loras", "ask-change", "vary":
-		capabilities, err := s.generation(ctx, models, input.GenerationModel)
+		capabilities, err := s.Generation(ctx, models, input.GenerationModel)
 		switch {
 		case err != nil:
-			return assistantDraft{}, err
+			return AssistantDraft{}, err
 		case input.Action == "loras":
 			input.Context = s.sourceContext(ctx, a.ID, input)
 			return s.suggestLoRAs(ctx, a, input)
@@ -363,15 +364,15 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	case "rewrite":
 		writeNegative = writeNegative && input.GenerationModel != ""
 		if input.GenerationModel != "" {
-			c, err := s.generation(ctx, models, input.GenerationModel)
+			c, err := s.Generation(ctx, models, input.GenerationModel)
 			if err != nil {
-				return assistantDraft{}, err
+				return AssistantDraft{}, err
 			}
 			writeNegative = writeNegative && c.Negative
 			if guides {
-				texts, err := s.guides(ctx, a, models, input.GenerationModel)
+				texts, err := s.Guides(ctx, a, models, input.GenerationModel)
 				if err != nil {
-					return assistantDraft{}, err
+					return AssistantDraft{}, err
 				}
 				if len(texts) > 0 {
 					followed = true
@@ -381,14 +382,14 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		}
 	case "fix":
 		if strings.TrimSpace(input.Issue) == "" || len(input.Issue) > 1000 {
-			return assistantDraft{}, plugin.ErrToolArguments
+			return AssistantDraft{}, plugin.ErrToolArguments
 		}
 		data, _ := json.Marshal(map[string]string{"originalPrompt": input.Prompt, "reportedIssue": input.Issue})
 		text = string(data)
 	}
 	instruction := assistantInstructions[input.Action]
 	if instruction == "" {
-		return assistantDraft{}, plugin.ErrToolArguments
+		return AssistantDraft{}, plugin.ErrToolArguments
 	}
 	area := "writing"
 	if input.Action == "suggest" {
@@ -401,10 +402,10 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if limited {
 		steering, unwanted, err = s.changing(ctx, a.ID, input.Prompt, input.Context, styles)
 	} else {
-		steering, unwanted, err = s.writing(ctx, a.ID, area, input.Prompt, input.Context, styles)
+		steering, unwanted, err = s.Writing(ctx, a.ID, area, input.Prompt, input.Context, styles)
 	}
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	if steering != "" && input.Action == "rewrite" && !limited {
 		steering = "\nWhere the style lets you add details, lean toward the person's taste." + steering
@@ -421,29 +422,29 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	if input.Action == "suggest" {
 		input.Context = s.sourceContext(ctx, a.ID, input)
-		extra += directions(seeded(), "") + prompts.Offered(input.Offered)
+		extra += directions(Seeded(), "") + prompts.Offered(input.Offered)
 		if input.GenerationModel != "" {
-			if c, err := s.generation(ctx, models, input.GenerationModel); err == nil {
+			if c, err := s.Generation(ctx, models, input.GenerationModel); err == nil {
 				extra += "\n" + prompts.Output(c.Kind)
 			}
 		}
 	}
-	messages := written(a, instruction+extra+draftContext(input)+steering, text)
+	messages := Written(a, instruction+extra+draftContext(input)+steering, text)
 	if writer.Capabilities.ImageInput {
 		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
-			return assistantDraft{}, err
+			return AssistantDraft{}, err
 		}
 	}
-	var draft assistantDraft
+	var draft AssistantDraft
 	if followed {
 		if draft.Guide, err = library.GuideName(ctx, s.Store, a, radiance.Kin(models, input.GenerationModel)); err != nil {
-			return assistantDraft{}, err
+			return AssistantDraft{}, err
 		}
 	}
-	_, err = writeAs(ctx, s, a, input.Model, messages, func(reply *struct {
+	_, err = WriteAs(ctx, s, a, input.Model, messages, func(reply *struct {
 		Text     string
 		Negative string
-		Steps    []nextStep
+		Steps    []NextStep
 	}) string {
 		switch input.Action {
 		case "suggest":
@@ -470,13 +471,13 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 
 // assistantModel is the text model the assistant writes with, unless it failed to load and the cloud
 // can't write instead (spare).
-func (s *service) assistantModel(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
-	writer, err := s.model(ctx, a, id)
+func (s *Service) assistantModel(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
+	writer, err := s.Model(ctx, a, id)
 	if err != nil || writer.State != "failed" {
 		return writer, err
 	}
 	if other, _ := s.spare(s.named(ctx, a, id), a, writer); other.ID == "" {
-		err = fmt.Errorf("%w: %s failed to load", errModel, s.modelName(ctx, writer.ID))
+		err = fmt.Errorf("%w: %s failed to load", ErrModel, s.ModelName(ctx, writer.ID))
 	}
 	return writer, err
 }
@@ -486,7 +487,7 @@ const itemContextLead = "\nAdditional context and direction from the item's orig
 
 // draftContext tells the writer what else shapes the generation: the draft's LoRAs and reference
 // images, which a model that reads images also sees.
-func draftContext(input assistantInput) string {
+func draftContext(input AssistantInput) string {
 	var context string
 	if n := len(input.ReferenceIDs); n > 0 {
 		context += fmt.Sprintf("\nThe generation also uses %d reference image(s), attached when you can see images; the prompt may refer to them as reference image 1 and so on.", min(n, queue.MaxReferences))
@@ -494,7 +495,7 @@ func draftContext(input assistantInput) string {
 	if len(input.LoRAs) > 0 {
 		names := make([]string, 0, len(input.LoRAs))
 		for _, name := range input.LoRAs[:min(8, len(input.LoRAs))] {
-			names = append(names, menuText(name, 80))
+			names = append(names, MenuText(name, 80))
 		}
 		context += "\nIt also applies these LoRAs (style and subject adapters), given as data: " + strings.Join(names, ", ") + "."
 	}
@@ -518,9 +519,9 @@ func menu[T any](items []T, clean func(T) (T, string)) []T {
 }
 
 // steps are a reply's usable changes, without those asking for what is unwanted.
-func steps(items []nextStep, unwanted func(prompt string) string) []nextStep {
-	return menu(items, func(step nextStep) (nextStep, string) {
-		step = nextStep{Label: menuText(step.Label, 40), Brief: menuText(step.Brief, 34), Request: menuText(step.Request, 500)}
+func steps(items []NextStep, unwanted func(prompt string) string) []NextStep {
+	return menu(items, func(step NextStep) (NextStep, string) {
+		step = NextStep{Label: MenuText(step.Label, 40), Brief: MenuText(step.Brief, 34), Request: MenuText(step.Request, 500)}
 		if step.Request == "" || unwanted(step.Request) != "" {
 			return step, ""
 		}
@@ -528,8 +529,8 @@ func steps(items []nextStep, unwanted func(prompt string) string) []nextStep {
 	})
 }
 
-// menuText is a reply's text on one line, trimmed cleanly to at most limit runes.
-func menuText(text string, limit int) string {
+// MenuText is a reply's text on one line, trimmed cleanly to at most limit runes.
+func MenuText(text string, limit int) string {
 	line := []rune(strings.Join(strings.Fields(text), " "))
 	if len(line) <= limit {
 		return string(line)
@@ -541,35 +542,35 @@ func menuText(text string, limit int) string {
 	return cut
 }
 
-func (s *service) write(ctx context.Context, a store.Account, model, instruction, text string) (string, error) {
+func (s *Service) Write(ctx context.Context, a store.Account, model, instruction, text string) (string, error) {
 	return s.reply(ctx, a, s.card(ctx, a, model), []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}})
 }
 
 type keptKey struct{}
 
-// kept has writers' calls made with ctx keep to a Radiance model someone chose, however long it
+// Kept has writers' calls made with ctx keep to a Radiance model someone chose, however long it
 // takes to load, rather than move to the cloud.
-func kept(ctx context.Context) context.Context { return context.WithValue(ctx, keptKey{}, true) }
+func Kept(ctx context.Context) context.Context { return context.WithValue(ctx, keptKey{}, true) }
 
 // named is kept for a Radiance model someone named to write with, and ctx for one Studio chose
 // itself, which the browser names in its calls too.
-func (s *service) named(ctx context.Context, a store.Account, model string) context.Context {
+func (s *Service) named(ctx context.Context, a store.Account, model string) context.Context {
 	if model == "" || radiance.CloudModel(model) {
 		return ctx
 	}
-	if usual, _ := s.textModel(ctx, a, ""); usual == model {
+	if usual, _ := s.TextModel(ctx, a, ""); usual == model {
 		return ctx
 	}
-	if prefs, err := s.Store.Preferences(ctx, a.ID); err == nil && prefs.UncensoredWriting != nil && *prefs.UncensoredWriting && s.localUncensored(ctx, model) {
+	if prefs, err := s.Store.Preferences(ctx, a.ID); err == nil && prefs.UncensoredWriting != nil && *prefs.UncensoredWriting && s.LocalUncensored(ctx, model) {
 		return ctx
 	}
-	return kept(ctx)
+	return Kept(ctx)
 }
 
 // spare is the cloud model that writes for the account while Radiance's model m isn't ready, and why
 // it would: its uncensored writer, else the assistant's. It is empty where m is kept or the cloud's,
 // or no cloud model the account may use is there and answering.
-func (s *service) spare(ctx context.Context, a store.Account, m radiance.Model) (radiance.Model, store.ModelReason) {
+func (s *Service) spare(ctx context.Context, a store.Account, m radiance.Model) (radiance.Model, store.ModelReason) {
 	if radiance.CloudModel(m.ID) || ctx.Value(keptKey{}) != nil || s.Assistant == nil || s.Cloud == nil || s.Cloud.Converse == nil || !a.Access.Features["cloudModels"] {
 		return radiance.Model{}, ""
 	}
@@ -578,7 +579,7 @@ func (s *service) spare(ctx context.Context, a store.Account, m radiance.Model) 
 	}
 	ctx = radiance.WithPreferred(ctx, radiance.Model{})
 	if id, _ := s.Assistant.For(ctx); radiance.CloudModel(id) && !s.Assistant.CloudOut(ctx) {
-		if usual, err := s.model(ctx, a, id); err == nil {
+		if usual, err := s.Model(ctx, a, id); err == nil {
 			return usual, store.ReasonDefault
 		}
 	}
@@ -588,7 +589,7 @@ func (s *service) spare(ctx context.Context, a store.Account, m radiance.Model) 
 // reply answers a writer's messages with m. A Radiance model that isn't loaded, is slow to begin or
 // fails gives way to the cloud (spare), and is waited for only while the cloud is out or there is
 // none. The default text model answers when m is the account's uncensored writer and is out.
-func (s *service) reply(ctx context.Context, a store.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
+func (s *Service) reply(ctx context.Context, a store.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx, done := radiance.WithCall(ctx)
 	defer done()
 	for tried := ""; ; {
@@ -620,12 +621,12 @@ func (s *service) reply(ctx context.Context, a store.Account, m radiance.Model, 
 	if errors.Is(err, radiance.ErrRefused) || !s.UncensoredOut(ctx, a, m.ID, err) {
 		return reply, err
 	}
-	usual, uerr := s.textModel(ctx, a, "")
+	usual, uerr := s.TextModel(ctx, a, "")
 	if uerr != nil || usual == m.ID {
 		return reply, err
 	}
 	slog.Warn("The uncensored text model is out; the usual one writes", "model", m.ID, "error", err)
-	if m, uerr = s.model(ctx, a, usual); uerr != nil {
+	if m, uerr = s.Model(ctx, a, usual); uerr != nil {
 		return "", uerr
 	}
 	return s.replyOf(radiance.Because(ctx, m.ID, store.ReasonDefault), m, messages, false)
@@ -633,7 +634,7 @@ func (s *service) reply(ctx context.Context, a store.Account, m radiance.Model, 
 
 // replyOf is m's own answer, a refusal as radiance.ErrRefused. With leave it gives up on a Radiance
 // model that has to load or is slow to begin; else only background work waits for one without limit.
-func (s *service) replyOf(ctx context.Context, m radiance.Model, messages []radiance.ChatMessage, leave bool) (string, error) {
+func (s *Service) replyOf(ctx context.Context, m radiance.Model, messages []radiance.ChatMessage, leave bool) (string, error) {
 	limit := radiance.LoadLimit
 	switch {
 	case radiance.CloudModel(m.ID):
@@ -644,7 +645,7 @@ func (s *service) replyOf(ctx context.Context, m radiance.Model, messages []radi
 		limit = 0
 	}
 	reply, err := radiance.Begin(radiance.Fit(ctx, m), m, limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
-		return s.chat(ctx, m.ID, messages, nil, nil)
+		return s.Chat(ctx, m.ID, messages, nil, nil)
 	})
 	if radiance.Declined(radiance.WithoutThinking(reply.Content), err) {
 		return "", radiance.ErrRefused
@@ -654,27 +655,27 @@ func (s *service) replyOf(ctx context.Context, m radiance.Model, messages []radi
 
 // card is the chat model id, or only its ID where the account isn't granted it: a fallback model
 // still writes, unfitted.
-func (s *service) card(ctx context.Context, a store.Account, id string) radiance.Model {
-	m, err := s.model(ctx, a, id)
+func (s *Service) card(ctx context.Context, a store.Account, id string) radiance.Model {
+	m, err := s.Model(ctx, a, id)
 	if err != nil {
 		return radiance.Model{ID: id}
 	}
 	return m
 }
 
-// writeAs has the chat model id answer a writer's messages in a JSON object, read into T and
+// WriteAs has the chat model id answer a writer's messages in a JSON object, read into T and
 // checked by check (radiance.Write).
-func writeAs[T any](ctx context.Context, s *service, a store.Account, id string, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
+func WriteAs[T any](ctx context.Context, s *Service, a store.Account, id string, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
 	m := s.card(ctx, a, id)
 	return radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.reply(ctx, a, m, messages)
 	}, check)
 }
 
-// localModel is the Radiance model that writes while the cloud assistant model is out, preferring
+// LocalModel is the Radiance model that writes while the cloud assistant model is out, preferring
 // the person's: a resident chat model, or a Radiance away model when it fits in free memory or
 // no request is running that loading it could hold up.
-func (s *service) localModel(ctx context.Context, a store.Account, preferred string) (string, error) {
+func (s *Service) LocalModel(ctx context.Context, a store.Account, preferred string) (string, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", err
@@ -684,35 +685,35 @@ func (s *service) localModel(ctx context.Context, a store.Account, preferred str
 	}
 	model, ok := s.Assistant.Local(ctx, models, preferred, true)
 	if !ok {
-		return "", errUnavailable
+		return "", ErrUnavailable
 	}
 	// Loading it into free memory holds nothing up; otherwise it waits until nothing runs.
 	fleet, err := s.Radiance.FleetLoad(ctx)
 	if err != nil || !fleet.Fits(model) && slices.ContainsFunc(fleet.Models, func(m radiance.FleetModel) bool { return !m.Adapter && m.InFlight > 0 }) {
-		return "", errUnavailable
+		return "", ErrUnavailable
 	}
 	return model, nil
 }
 
-func written(a store.Account, instruction, text string) []radiance.ChatMessage {
+func Written(a store.Account, instruction, text string) []radiance.ChatMessage {
 	return []radiance.ChatMessage{{Role: "system", Content: instruction + "\n" + prompts.Lines(prompts.Content(a.Access.Features["uncensoredModels"]), prompts.AmericanEnglish)}, {Role: "user", Content: text}}
 }
 
-// generation returns what Studio can send to a Radiance generation model the account may use.
-func (s *service) generation(ctx context.Context, models []radiance.Model, id string) (queue.Capabilities, error) {
+// Generation returns what Studio can send to a Radiance generation model the account may use.
+func (s *Service) Generation(ctx context.Context, models []radiance.Model, id string) (queue.Capabilities, error) {
 	c, ok, err := library.Generation(ctx, s.Store, s.Cloud, models, id)
 	if err == nil && !ok {
-		err = errGeneration
+		err = ErrGeneration
 	}
 	return c, err
 }
 
 // loraPicks are a reply's usable LoRAs: up to three of the candidates, each once, at the strength
 // its Library record gives, else the reply's, or full where that is outside what it takes.
-func loraPicks(candidates []string, reply []loraPick, known func(name string) library.LoRA) []loraPick {
-	picks := []loraPick{}
+func loraPicks(candidates []string, reply []LoraPick, known func(name string) library.LoRA) []LoraPick {
+	picks := []LoraPick{}
 	for _, pick := range reply {
-		if !slices.Contains(candidates, pick.Name) || slices.ContainsFunc(picks, func(p loraPick) bool { return p.Name == pick.Name }) {
+		if !slices.Contains(candidates, pick.Name) || slices.ContainsFunc(picks, func(p LoraPick) bool { return p.Name == pick.Name }) {
 			continue
 		}
 		l := known(pick.Name)
@@ -728,21 +729,21 @@ func loraPicks(candidates []string, reply []loraPick, known func(name string) li
 	return picks
 }
 
-func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
+func (s *Service) suggestLoRAs(ctx context.Context, a store.Account, input AssistantInput) (AssistantDraft, error) {
 	if !a.Access.Features["loras"] {
-		return assistantDraft{}, store.FeatureError("loras")
+		return AssistantDraft{}, store.FeatureError("loras")
 	}
 	available, err := s.Radiance.LoRANames(ctx, input.GenerationModel)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	k, err := library.LoadLoRAs(ctx, s.Store)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	restricted, err := library.Unoffered(ctx, s.Store, a)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	available = slices.DeleteFunc(available, func(name string) bool { return restricted[name] })
 	names := []string{}
@@ -758,7 +759,7 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 		// An edit LoRA suits only a draft that edits its reference.
 		if lora.Role != library.RoleEdit || len(input.ReferenceIDs) > 0 {
 			triggers := lora.Triggers()
-			listed = append(listed, candidate{Name: name, Role: string(lora.Role), Description: menuText(lora.Description, 200),
+			listed = append(listed, candidate{Name: name, Role: string(lora.Role), Description: MenuText(lora.Description, 200),
 				Triggers: triggers[:min(5, len(triggers))]})
 		}
 	}
@@ -781,7 +782,7 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 		names = append(names, c.Name)
 	}
 	if len(names) == 0 {
-		return assistantDraft{}, nil
+		return AssistantDraft{}, nil
 	}
 	candidates, _ := json.Marshal(listed)
 	loraInstruction := prompts.Lines(`You choose LoRAs (style and subject adapters) for the model `+input.GenerationModel+`.
@@ -791,34 +792,34 @@ From the candidates only, pick at most three that clearly help the prompt, best 
 	if input.Context != "" {
 		loraInstruction += itemContextLead + input.Context
 	}
-	picked, err := writeAs(ctx, s, a, input.Model, []radiance.ChatMessage{{Role: "system", Content: loraInstruction}, {Role: "user", Content: input.Prompt}}, func(*struct{ LoRAs []loraPick }) string { return "" })
+	picked, err := WriteAs(ctx, s, a, input.Model, []radiance.ChatMessage{{Role: "system", Content: loraInstruction}, {Role: "user", Content: input.Prompt}}, func(*struct{ LoRAs []LoraPick }) string { return "" })
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
-	draft := assistantDraft{LoRAs: loraPicks(names, picked.LoRAs, k.Of)}
+	draft := AssistantDraft{LoRAs: loraPicks(names, picked.LoRAs, k.Of)}
 	var chosen []string
 	for i, pick := range draft.LoRAs {
 		draft.LoRAs[i].Title = k.Name(pick.Name)
 		chosen = append(chosen, pick.Name)
 	}
 	kept, err := library.Combination(ctx, s.Store, s.Radiance, chosen, input.Prompt, input.GenerationModel)
-	draft.LoRAs = slices.DeleteFunc(draft.LoRAs, func(p loraPick) bool { return !slices.Contains(kept, p.Name) })
+	draft.LoRAs = slices.DeleteFunc(draft.LoRAs, func(p LoraPick) bool { return !slices.Contains(kept, p.Name) })
 	return draft, err
 }
 
 // actionGuides say what each change action does, for the writer choosing one, by the kind of the
 // generation model the change runs on.
-var actionGuides = map[changeAction]func(kind string) string{
-	actionEdit: func(kind string) string {
+var actionGuides = map[ChangeAction]func(kind string) string{
+	ActionEdit: func(kind string) string {
 		if kind == "video" {
 			return "edit: the video model remakes the clip it is given with the change and keeps its motion and everything else as it is; the best choice for changes to how it looks (clothing, light, colors, weather, style)."
 		}
 		return "edit: an editing model changes the image itself and keeps everything else as it is; the best choice for local changes (face, expression, hair, clothing, light, colors, weather, small additions or removals)."
 	},
-	actionRecreate: func(kind string) string {
+	ActionRecreate: func(kind string) string {
 		return "recreate: make the " + kind + " again from the changed prompt with the same seed and settings, for changes to the composition, framing, pose, subject or style that an edit can't make."
 	},
-	actionAnimate: func(kind string) string {
+	ActionAnimate: func(kind string) string {
 		if kind == "video" {
 			return "animate: make the video again from a rewritten motion prompt (motion, camera, action, sound)."
 		}
@@ -827,16 +828,16 @@ var actionGuides = map[changeAction]func(kind string) string{
 }
 
 // vary writes distinct prompts from one, varying what the change names or, without one, whatever suits it.
-func (s *service) vary(ctx context.Context, a store.Account, input assistantInput, capabilities queue.Capabilities) (assistantDraft, error) {
+func (s *Service) vary(ctx context.Context, a store.Account, input AssistantInput, capabilities queue.Capabilities) (AssistantDraft, error) {
 	change, n := cmp.Or(strings.TrimSpace(input.Change), "Surprise me"), variationCount(input.Variants)
 	what := "Vary only what the person names, and keep everything else as it is."
 	var cues string
 	if strings.TrimSpace(input.Change) == "" {
 		what = "Take each in its own creative direction."
-		rng := seeded()
+		rng := Seeded()
 		scenes, err := s.scenes(ctx, a.ID, rng, n)
 		if err != nil {
-			return assistantDraft{}, err
+			return AssistantDraft{}, err
 		}
 		cues = "Choices drawn for the variations, one line each, in order; use each where the prompt leaves it open:\n" +
 			prompts.Numbered(prompts.SceneCues(rng, scenes, prompts.Lighting, prompts.Moods, prompts.Compositions))
@@ -848,10 +849,10 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 	}
 	steering, unwanted, err := s.changing(ctx, a.ID, input.Prompt, input.Change, input.Context)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
-	var draft assistantDraft
-	_, err = writeAs(ctx, s, a, input.Model, written(a, prompts.Lines(
+	var draft AssistantDraft
+	_, err = WriteAs(ctx, s, a, input.Model, Written(a, prompts.Lines(
 		fmt.Sprintf("You write variations of the prompt of a %s generation request for the model %s. Write %d, or as many as the person asks for, from 2 to %d. %s", capabilities.Kind, input.GenerationModel, n, maxVariations, what),
 		variationRules, prompts.Craft, prompts.Plan(n), cues,
 		prompts.JSON(`{"plan": ["<concept>"], "variations": ["<prompt>"]}`),
@@ -863,17 +864,17 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 	return draft, err
 }
 
-func (s *service) askChange(ctx context.Context, a store.Account, input assistantInput, models []radiance.Model, capabilities queue.Capabilities) (assistantDraft, error) {
-	offered := []changeAction{actionEdit, actionRecreate, actionAnimate}
+func (s *Service) askChange(ctx context.Context, a store.Account, input AssistantInput, models []radiance.Model, capabilities queue.Capabilities) (AssistantDraft, error) {
+	offered := []ChangeAction{ActionEdit, ActionRecreate, ActionAnimate}
 	// A video model edits only where it takes a clip to change.
 	if capabilities.Kind == "video" && capabilities.VideoClips == 0 {
 		offered = offered[1:]
 	}
 	if input.Mode != "" {
 		if !slices.Contains(offered, input.Mode) {
-			return assistantDraft{}, plugin.ErrToolArguments
+			return AssistantDraft{}, plugin.ErrToolArguments
 		}
-		offered = []changeAction{input.Mode}
+		offered = []ChangeAction{input.Mode}
 	}
 	// The writer rewrites the prompt it is shown, so the prompt joins the settings unless they hold one.
 	settings := map[string]json.RawMessage{}
@@ -883,7 +884,7 @@ func (s *service) askChange(ctx context.Context, a store.Account, input assistan
 	maps.Copy(settings, input.Settings)
 	current, _ := json.Marshal(settings)
 	if len(current) > 32768 {
-		return assistantDraft{}, plugin.ErrToolArguments
+		return AssistantDraft{}, plugin.ErrToolArguments
 	}
 	reply := "Reply with JSON only: an object holding just the settings the request changes"
 	if len(offered) > 1 {
@@ -894,7 +895,7 @@ func (s *service) askChange(ctx context.Context, a store.Account, input assistan
 		reply += `
 Reply with JSON only: an object holding "action", the action you chose, and just the settings the request changes`
 	}
-	varies, editing := input.Mode == actionRecreate || input.Mode == actionEdit, input.Mode == actionEdit
+	varies, editing := input.Mode == ActionRecreate || input.Mode == ActionEdit, input.Mode == ActionEdit
 	varying := ""
 	if varies {
 		rules := variationRules
@@ -904,7 +905,7 @@ Reply with JSON only: an object holding "action", the action you chose, and just
 		varying = fmt.Sprintf(`
 Only when the person specifies several distinct changes/prompts (such as a list of options or separate lines) or asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses", "red dress, black suit, denim jacket"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they specify, from 2 to %d. Carry out each specified option or vary only what they name. %s For any single change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, rules)
 	}
-	draft := assistantDraft{Action: offered[0]}
+	draft := AssistantDraft{Action: offered[0]}
 	form := prompts.Lines(`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied.`,
 		prompts.InPlace, prompts.Craft)
 	if editing {
@@ -922,7 +923,7 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 			if !editing && item.Model != "" && !slices.Equal(radiance.Kin(models, item.Model), radiance.Kin(models, input.GenerationModel)) {
 				form = prompts.Lines(`Return "prompt": the whole prompt.`, prompts.NewForm, prompts.Craft)
 			}
-			if !editing && item.Action == string(actionEdit) {
+			if !editing && item.Action == string(ActionEdit) {
 				// An edit's prompt says only what changed, so the picture before it says the rest.
 				form += "\nThe current prompt is only the instruction for an edit. Write the complete prompt of the finished picture from it, what the picture shows and what it was made from, rather than an instruction."
 				if item.ParentID != nil {
@@ -937,7 +938,7 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 				}
 			}
 			if item.Kind == "image" && s.Media != nil {
-				if writer, err := s.model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
+				if writer, err := s.Model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
 					if img, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && img != "" {
 						visionImages = []string{img}
 					}
@@ -951,11 +952,11 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	}
 	steering, unwanted, err := s.changing(ctx, a.ID, own...)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
-	guides, err := s.guides(ctx, a, models, input.GenerationModel)
+	guides, err := s.Guides(ctx, a, models, input.GenerationModel)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	// The composer's own change may take either form, so its writer sees the whole guide.
 	if input.Mode != "" {
@@ -972,19 +973,19 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 		summary = `Also return "summary": the chosen approach's name, a colon, and 4 to 10 words on what you did with it.`
 	}
 	shape := ""
-	if input.Mode == actionRecreate {
+	if input.Mode == ActionRecreate {
 		var set store.Settings
 		set, shape = input.template.Shape(capabilities, s.Queue.ProviderOf(capabilities.Kind, input.GenerationModel))
 		draft.Size, draft.Aspect = set.Size, set.Aspect
 	}
-	messages := written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
+	messages := Written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
 		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.`,
 		form, prompts.KeepSubject, shape, summary, prompts.Guide(input.GenerationModel, guides))+varying+steering+extraContext+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages
 	}
-	patch, err := writeAs(ctx, s, a, input.Model, messages, func(patch *map[string]json.RawMessage) string {
+	patch, err := WriteAs(ctx, s, a, input.Model, messages, func(patch *map[string]json.RawMessage) string {
 		if len(offered) > 1 && (json.Unmarshal((*patch)["action"], &draft.Action) != nil || !slices.Contains(offered, draft.Action)) {
 			return `Your reply's "action" is none of those offered.`
 		}
@@ -1013,7 +1014,7 @@ Current settings, as data: `+string(current), input.Change)
 		return ""
 	})
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	delete(patch, "action")
 	if raw := patch["summary"]; raw != nil && input.template.Pick {
@@ -1032,8 +1033,8 @@ Current settings, as data: `+string(current), input.Change)
 
 // nextStepsItem is the visible gallery item next-steps suggests changes to, and the key its
 // suggestions are kept under.
-func (s *service) nextStepsItem(ctx context.Context, a store.Account, input assistantInput) (store.Media, savedKey, error) {
-	if input.MediaID < 1 || input.Mode != "" && input.Mode != actionEdit && input.Mode != actionRecreate && input.Mode != actionAnimate {
+func (s *Service) nextStepsItem(ctx context.Context, a store.Account, input AssistantInput) (store.Media, savedKey, error) {
+	if input.MediaID < 1 || input.Mode != "" && input.Mode != ActionEdit && input.Mode != ActionRecreate && input.Mode != ActionAnimate {
 		return store.Media{}, savedKey{}, plugin.ErrToolArguments
 	}
 	item, err := s.Store.Media(ctx, a.ID, input.MediaID)
@@ -1051,10 +1052,10 @@ func (s *service) nextStepsItem(ctx context.Context, a store.Account, input assi
 }
 
 // nextSteps writes fresh next steps for a gallery item.
-func (s *service) nextSteps(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {
+func (s *Service) nextSteps(ctx context.Context, a store.Account, input AssistantInput) (AssistantDraft, error) {
 	item, key, err := s.nextStepsItem(ctx, a, input)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	key.context = strings.TrimSpace(input.Context)
 	gen := s.saved.bump(key)
@@ -1064,13 +1065,13 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 // writeNextSteps suggests changes to an item or, for an image's animate mode, what animating it
 // could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
 // it will not fall back onto a local Radiance chat model.
-func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (assistantDraft, error) {
+func (s *Service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (AssistantDraft, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(s.PreferUncensored(ctx, a), "next-steps"))
 	defer done()
 	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
-	steering, unwanted, err := s.writing(ctx, a.ID, "suggestions", item.Prompt, combinedContext)
+	steering, unwanted, err := s.Writing(ctx, a.ID, "suggestions", item.Prompt, combinedContext)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
 	prompt := []rune(strings.TrimSpace(item.Prompt))
 	text := string(prompt[:min(16384, len(prompt))])
@@ -1081,10 +1082,10 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	if item.Kind == "image" && s.Media != nil {
 		image, _ = s.Media.ThumbnailURL(item, 1<<20)
 	}
-	local := sync.OnceValues(func() (string, error) { return s.localModel(ctx, a, model) })
+	local := sync.OnceValues(func() (string, error) { return s.LocalModel(ctx, a, model) })
 	// On refresh, move away from what the menus last offered.
 	before, _ := s.saved.get(key)
-	labels := func(list []nextStep) []string {
+	labels := func(list []NextStep) []string {
 		out := make([]string, len(list))
 		for i, step := range list {
 			out[i] = step.Label
@@ -1093,20 +1094,20 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	}
 	offered, drawn := before.Steps, ""
 	var motion *motionAsk
-	if key.mode == actionAnimate {
+	if key.mode == ActionAnimate {
 		motion = s.motionAsk(ctx, a, key)
 		offered = motion.shown
 	} else if item.Kind == "image" {
-		drawn = directions(seeded(), key.mode)
+		drawn = directions(Seeded(), key.mode)
 	}
 	build := func(seeing bool) string {
 		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + drawn + prompts.Offered(labels(offered)) + steering
 	}
 	list, err := s.suggestNext(ctx, a, local, build, unwanted, text, image, motion, cloudOnly)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
-	var draft assistantDraft
+	var draft AssistantDraft
 	if motion != nil {
 		draft.Motion = list
 	} else {
@@ -1120,12 +1121,12 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 // when a slot is left unfilled, or changes where motion is nil. When an image is available it prefers a
 // vision-capable model so suggestions follow what actually rendered. While the cloud model is out,
 // or when its replies are unusable, local's Radiance model writes them unless cloudOnly is true.
-func (s *service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, unwanted func(string) string, text, image string, motion *motionAsk, cloudOnly bool) ([]nextStep, error) {
-	var list []nextStep
+func (s *Service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, unwanted func(string) string, text, image string, motion *motionAsk, cloudOnly bool) ([]NextStep, error) {
+	var list []NextStep
 	var ideas []motionIdea
 	asked := false
 	check := func(parsed *struct {
-		Steps  []nextStep
+		Steps  []NextStep
 		Motion []motionIdea
 	}) string {
 		if motion != nil {
@@ -1146,12 +1147,12 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	}
 	var err error
 	if image != "" {
-		messages := written(a, instruction(true), text)
+		messages := Written(a, instruction(true), text)
 		messages[1].Images = []string{image}
 		_, err = radiance.Write(ctx, messages, s.askCloudVision, check)
 	}
-	if image == "" || errors.Is(err, errCloudOut) && len(list) == 0 {
-		_, err = radiance.Write(ctx, written(a, instruction(false), text), s.askCloud, check)
+	if image == "" || errors.Is(err, ErrCloudOut) && len(list) == 0 {
+		_, err = radiance.Write(ctx, Written(a, instruction(false), text), s.AskCloud, check)
 	}
 	switch {
 	case err == nil || len(list) > 0:
@@ -1161,9 +1162,9 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 		return nil, err
 	case errors.Is(err, radiance.ErrRefused):
 		return nil, err
-	case errors.Is(err, errReply):
+	case errors.Is(err, ErrReply):
 		slog.Warn("The cloud assistant model's next steps were unusable; a Radiance chat model writes them", "model", s.Assistant.Model)
-	case !errors.Is(err, errCloudOut):
+	case !errors.Is(err, ErrCloudOut):
 		return nil, err
 	}
 	model, err := local()
@@ -1172,63 +1173,63 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	}
 	seeing := false
 	if image != "" {
-		if m, mErr := s.model(ctx, a, model); mErr == nil && m.Capabilities.ImageInput {
+		if m, mErr := s.Model(ctx, a, model); mErr == nil && m.Capabilities.ImageInput {
 			seeing = true
 		}
 	}
-	messages := written(a, instruction(seeing), text)
+	messages := Written(a, instruction(seeing), text)
 	if seeing {
 		messages[1].Images = []string{image}
 	}
-	if _, err = writeAs(ctx, s, a, model, messages, check); len(list) > 0 {
+	if _, err = WriteAs(ctx, s, a, model, messages, check); len(list) > 0 {
 		return list, nil
 	}
 	return nil, err
 }
 
 // away says the call's assistant model is the away one, which preloads may load and write with.
-func (s *service) away(ctx context.Context) bool {
+func (s *Service) away(ctx context.Context) bool {
 	_, away := s.Assistant.For(ctx)
 	return away
 }
 
-// errCloudOut is a cloud assistant model that is out or not set, so a Radiance model writes.
-var errCloudOut = errors.New("the cloud assistant model is out")
+// ErrCloudOut is a cloud assistant model that is out or not set, so a Radiance model writes.
+var ErrCloudOut = errors.New("the cloud assistant model is out")
 
-// askCloud answers a writer's messages with the cloud assistant model; errCloudOut while it is out.
-func (s *service) askCloud(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+// AskCloud answers a writer's messages with the cloud assistant model; ErrCloudOut while it is out.
+func (s *Service) AskCloud(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 	reply, ok, err := s.Assistant.AskCloud(ctx, messages)
 	if err == nil && !ok {
-		err = errCloudOut
+		err = ErrCloudOut
 	}
 	return reply, err
 }
 
-// askCloudVision answers a writer's messages with the cloud vision model; errCloudOut when unset or out.
-func (s *service) askCloudVision(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+// askCloudVision answers a writer's messages with the cloud vision model; ErrCloudOut when unset or out.
+func (s *Service) askCloudVision(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 	reply, ok, err := s.Assistant.AskVision(ctx, messages)
 	if err == nil && !ok {
-		err = errCloudOut
+		err = ErrCloudOut
 	}
 	return reply, err
 }
 
-type nextStepsQuery struct {
+type NextStepsQuery struct {
 	Context     string `json:"-" query:"context"`
 	Mode        string `json:"-" query:"mode"`
 	Speculative string `json:"-" query:"speculative"`
 }
 
-// nextStepsAnswer is an item's saved next steps, or that they are being written or were skipped.
-type nextStepsAnswer struct{}
+// NextStepsAnswer is an item's saved next steps, or that they are being written or were skipped.
+type NextStepsAnswer struct{}
 
-func (nextStepsAnswer) TypeScript() string { return "ChatAssistantDraft | { status: string }" }
+func (NextStepsAnswer) TypeScript() string { return "ChatAssistantDraft | { status: string }" }
 
-// savedNextSteps answers the viewer's menus for an item with its saved next steps. Without them it
+// ServeNextSteps answers the viewer's menus for an item with its saved next steps. Without them it
 // starts writing them and answers 202 at once, and a "next-steps" event brings them, so the viewer
 // can ask ahead as it opens the item without waiting on the model. A speculative ask, made as an
 // item merely shows, uses only the cloud assistant, so swiping never loads a Radiance chat model.
-func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) ServeNextSteps(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
@@ -1242,7 +1243,7 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		respond(w, plugin.ErrToolArguments)
 		return
 	}
-	item, key, err := s.nextStepsItem(r.Context(), a, assistantInput{MediaID: id, Mode: changeAction(r.URL.Query().Get("mode"))})
+	item, key, err := s.nextStepsItem(r.Context(), a, AssistantInput{MediaID: id, Mode: ChangeAction(r.URL.Query().Get("mode"))})
 	if !respond(w, err) {
 		return
 	}
@@ -1258,7 +1259,7 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	if out {
-		if _, err := s.localModel(r.Context(), a, ""); !respond(w, err) {
+		if _, err := s.LocalModel(r.Context(), a, ""); !respond(w, err) {
 			return
 		}
 	}
@@ -1282,8 +1283,8 @@ type nextStepsWritten struct {
 	// Mode is the mode the viewer asked with: "" when none narrows them.
 	Mode    string     `json:"mode"`
 	Context string     `json:"context,omitempty"`
-	Steps   []nextStep `json:"steps,omitempty"`
-	Motion  []nextStep `json:"motion,omitempty"`
+	Steps   []NextStep `json:"steps,omitempty"`
+	Motion  []NextStep `json:"motion,omitempty"`
 	Error   string     `json:"error,omitempty"`
 	// Retry says no model could write them yet, so asking again shortly may.
 	Retry bool `json:"retry,omitempty"`
@@ -1293,7 +1294,7 @@ type nextStepsWritten struct {
 // tells the account's viewers. Speculative preloads use cloudOnly and stay silent on failure,
 // unless a menu asked meanwhile, which then has them written as any other ask would. Only
 // post-job background warming sets WithBackground, so swiping the viewer never loads an away model.
-func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, gen uint64, preload, background bool) {
+func (s *Service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, gen uint64, preload, background bool) {
 	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
 	if background {
 		ctx = radiance.WithBackground(ctx)
@@ -1312,7 +1313,7 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 	}
 	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Context: key.context, Steps: draft.Steps, Motion: draft.Motion}
 	switch {
-	case errors.Is(err, errUnavailable):
+	case errors.Is(err, ErrUnavailable):
 		event.Error, event.Retry = err.Error(), true
 	case err != nil:
 		slog.Warn("Studio could not write next steps", "media", item.ID, "error", err)
@@ -1321,11 +1322,11 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 	nextStepsReady.Publish(s.Publish, a.ID, event)
 }
 
-// preloadNextSteps warms the Animate menu's ideas for a new image, or the Recreate menu's for a
+// PreloadNextSteps warms the Animate menu's ideas for a new image, or the Recreate menu's for a
 // new video, from Chat or the composer as soon as it is saved, using the cloud assistant with
 // bounded concurrency so menus open immediately without competing with local generation models.
 // Dream's cards warm as they reach the top of the deck instead.
-func (s *service) preloadNextSteps(account int64, payload any) {
+func (s *Service) PreloadNextSteps(account int64, payload any) {
 	item, ok := payload.(store.Media)
 	if !ok || item.ID < 1 || (item.Kind != "image" && item.Kind != "video") || item.Hidden || item.Origin != "chat" && item.Origin != store.OriginComposer {
 		return
@@ -1338,9 +1339,9 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 	if s.Assistant == nil || !writes() || s.Connected == nil || !s.Connected(account) {
 		return
 	}
-	mode := changeAction("")
+	mode := ChangeAction("")
 	if item.Kind == "image" {
-		mode = actionAnimate
+		mode = ActionAnimate
 	}
 	s.mu.Lock()
 	if s.stopping || s.Context.Err() != nil {
@@ -1375,7 +1376,7 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 	s.mu.Unlock()
 }
 
-func nextStepsInstruction(item store.Media, mode changeAction, motion *motionAsk, seeing bool, extraContext string) string {
+func nextStepsInstruction(item store.Media, mode ChangeAction, motion *motionAsk, seeing bool, extraContext string) string {
 	lead := "You suggest changes to a finished " + item.Kind + " a person made in a media studio, drawn from its details below, including what it shows and its tags, and its prompt (the user message)."
 	if seeing {
 		lead = "You suggest changes to the attached finished " + item.Kind + " a person made in a media studio. Ground every idea in what you actually see in the image—subject, pose, expression, clothing, props, setting, light, and style—using its details and prompt (the user message) as extra context."
@@ -1388,13 +1389,13 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion *motionAsk
 		details = append(details, fmt.Sprintf("Size: %d × %d", item.Width, item.Height))
 	}
 	if item.Title != "" {
-		details = append(details, "Title: "+menuText(item.Title, 160))
+		details = append(details, "Title: "+MenuText(item.Title, 160))
 	}
 	if item.Caption != "" {
-		details = append(details, "What it shows: "+menuText(item.Caption, 600))
+		details = append(details, "What it shows: "+MenuText(item.Caption, 600))
 	}
 	if len(item.Tags) > 0 {
-		details = append(details, "Tags: "+menuText(strings.Join(item.Tags, ", "), 300))
+		details = append(details, "Tags: "+MenuText(strings.Join(item.Tags, ", "), 300))
 	}
 	add("The " + item.Kind + "'s details, as data:\n" + strings.Join(details, "\n"))
 	if extraContext != "" {
@@ -1408,9 +1409,9 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion *motionAsk
 	default:
 		add("Suggest four distinct changes the person will want to click at once. Keep the subject's identity. " + specificChanges)
 		switch mode {
-		case actionEdit:
+		case ActionEdit:
 			add("Every idea is an in-place edit of this exact image that preserves the viewpoint, framing, subject identity, and core setting. Tailor all four to what is visible in this picture and change four different things in it. Leave reframing and new locations to Recreate.")
-		case actionRecreate:
+		case ActionRecreate:
 			add("Every idea is a fresh recreation keeping the recognizable subject while taking the picture somewhere distinctly different. Make the four differ in kind, not only in detail.")
 		default:
 			add("Mix grounded edits that keep the composition with fresh recreations that reimagine the scene, each tailored specifically to this picture.")
@@ -1427,23 +1428,23 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion *motionAsk
 	return strings.Join(parts, "\n")
 }
 
-// guides are the instructions of a generation model's prompting guide, or else its family's.
-func (s *service) guides(ctx context.Context, a store.Account, models []radiance.Model, model string) ([]string, error) {
+// Guides are the instructions of a generation model's prompting guide, or else its family's.
+func (s *Service) Guides(ctx context.Context, a store.Account, models []radiance.Model, model string) ([]string, error) {
 	return library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, model))
 }
 
-func (s *service) assistant(ctx context.Context, a store.Account, in assistantInput) (assistantDraft, error) {
+func (s *Service) ServeAssist(ctx context.Context, a store.Account, in AssistantInput) (AssistantDraft, error) {
 	ctx, writers := radiance.WithWriters(ctx)
-	draft, err := s.assist(ctx, a, in)
+	draft, err := s.Assist(ctx, a, in)
 	draft.Writer = writers.Last()
 	if err == nil && in.Action == "ask-change" {
-		s.heard(ctx, a.ID, "", in.Change)
+		s.Heard(ctx, a.ID, "", in.Change)
 	}
 	return draft, err
 }
 
 // style finds a built-in style, or a Library one when Library is enabled.
-func (s *service) style(ctx context.Context, a store.Account, kind, id string) (library.Template, error) {
+func (s *Service) style(ctx context.Context, a store.Account, kind, id string) (library.Template, error) {
 	return library.FindTemplate(ctx, s.Store, a, kind, id)
 }
 
@@ -1462,12 +1463,12 @@ type savedSteps struct {
 
 type savedKey struct {
 	account, media int64
-	mode           changeAction
+	mode           ChangeAction
 	context        string
 }
 
 type saved struct {
-	draft assistantDraft
+	draft AssistantDraft
 	// from is what the item's context was when they were written (steadyContext).
 	from  uint64
 	until time.Time
@@ -1476,7 +1477,7 @@ type saved struct {
 // maxSavedSteps bounds each account's saved next steps, so one busy account can't evict another's.
 const maxSavedSteps = 200
 
-func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
+func (c *savedSteps) get(key savedKey) (AssistantDraft, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	entry, ok := c.items[key]
@@ -1484,7 +1485,7 @@ func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
 }
 
 // current is get, for next steps written from the item's context as it now stands.
-func (c *savedSteps) current(key savedKey, from func() uint64) (assistantDraft, bool) {
+func (c *savedSteps) current(key savedKey, from func() uint64) (AssistantDraft, bool) {
 	draft, ok := c.get(key)
 	if !ok {
 		return draft, false
@@ -1500,7 +1501,7 @@ const recentIdeas = 60
 
 // ideas are the motion ideas the account's menus lately held: those of key's item first, then the
 // newest.
-func (c *savedSteps) ideas(key savedKey) []nextStep {
+func (c *savedSteps) ideas(key savedKey) []NextStep {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var keys []savedKey
@@ -1518,7 +1519,7 @@ func (c *savedSteps) ideas(key savedKey) []nextStep {
 		}
 		return c.items[b].until.Compare(c.items[a].until)
 	})
-	var out []nextStep
+	var out []NextStep
 	for _, k := range keys {
 		out = append(out, c.items[k].draft.Motion...)
 	}
@@ -1536,7 +1537,7 @@ func (c *savedSteps) bump(key savedKey) uint64 {
 	return c.seq
 }
 
-func (c *savedSteps) put(key savedKey, draft assistantDraft, gen, from uint64) {
+func (c *savedSteps) put(key savedKey, draft AssistantDraft, gen, from uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.latest != nil && gen < c.latest[key] {

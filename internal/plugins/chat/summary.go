@@ -3,10 +3,12 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"log/slog"
 	"slices"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/radiance"
 
 	"github.com/maxexcloo/studio/internal/prompts"
 )
@@ -54,13 +56,13 @@ func (s *service) summarise(ctx context.Context, account int64, c Conversation, 
 		}
 		switch m.Role {
 		case "user":
-			text.WriteString("User: " + menuText(m.Content, 1000) + "\n")
+			text.WriteString("User: " + assistant.MenuText(m.Content, 1000) + "\n")
 		case "assistant":
 			if m.Content != "" {
-				text.WriteString("Assistant: " + menuText(m.Content, 1000) + "\n")
+				text.WriteString("Assistant: " + assistant.MenuText(m.Content, 1000) + "\n")
 			}
 			for _, call := range m.Calls {
-				text.WriteString("Assistant called " + call.Function.Name + ": " + menuText(call.Function.Arguments, 600) + "\n")
+				text.WriteString("Assistant called " + call.Function.Name + ": " + assistant.MenuText(call.Function.Arguments, 600) + "\n")
 			}
 		}
 	}
@@ -74,7 +76,7 @@ func (s *service) summarise(ctx context.Context, account int64, c Conversation, 
 	if aerr == nil {
 		ctx, model = s.choreModel(ctx, a, c.Model)
 	}
-	reply, err := s.write(ctx, a, model, summaryInstruction, written)
+	reply, err := s.Write(ctx, a, model, summaryInstruction, written)
 	reply = strings.TrimSpace(reply)
 	if err != nil || reply == "" {
 		if ctx.Err() == nil {

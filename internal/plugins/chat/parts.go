@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -19,16 +20,16 @@ import (
 // prepare settles a job's enhancement, and says whether Chat can write a long clip's parts.
 func (s *service) prepare(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	if job.Kind == "video" && a.Access.Features["promptAssistant"] {
-		_, err := s.writer(ctx, a, "")
+		_, err := s.Writer(ctx, a, "")
 		job.InParts = err == nil
 	}
-	return s.prepareEnhance(ctx, a, job, params)
+	return s.PrepareEnhance(ctx, a, job, params)
 }
 
 // expand enhances a job's prompt, then writes the prompts of a long clip's parts from it. A part
 // left unwritten fails the job, as its clip would play the same events again.
 func (s *service) expand(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
-	if err := s.enhance(ctx, a, job, params); err != nil {
+	if err := s.Enhance(ctx, a, job, params); err != nil {
 		return err
 	}
 	if err := s.adaptMotion(ctx, a, job, params); err != nil {
@@ -111,11 +112,11 @@ func (s *service) movedFrom(ctx context.Context, models []radiance.Model, job st
 }
 
 func (s *service) adapted(ctx context.Context, a store.Account, models []radiance.Model, job store.Job, family string, params map[string]json.RawMessage, prompt string) (string, error) {
-	writer, err := s.writer(ctx, a, "")
+	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return "", err
 	}
-	video, err := s.generation(ctx, models, job.Model)
+	video, err := s.Generation(ctx, models, job.Model)
 	if err != nil {
 		return "", err
 	}
@@ -124,14 +125,14 @@ func (s *service) adapted(ctx context.Context, a store.Account, models []radianc
 	if json.Unmarshal(params["seconds"], &seconds) == nil {
 		b.Seconds, _ = seconds.Float64()
 	}
-	if b.Guides, err = s.guides(ctx, a, models, job.Model); err != nil {
+	if b.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
 		return "", err
 	}
 	if b.Opening, b.Closing, err = s.partFrames(ctx, a.ID, job); err != nil {
 		return "", err
 	}
 	ctx = radiance.WithUncensored(radiance.WithJob(ctx, "motion"), a.Access.Features["uncensoredModels"])
-	written, err := writeAs(ctx, s, a, writer, b.Adapt(prompt), b.CheckAdapted)
+	written, err := assistant.WriteAs(ctx, s.Service, a, writer, b.Adapt(prompt), b.CheckAdapted)
 	return written.Prompt, err
 }
 
@@ -142,7 +143,7 @@ func (s *service) writeParts(ctx context.Context, a store.Account, job store.Job
 	if err := json.Unmarshal(params["prompt"], &whole); err != nil {
 		return err
 	}
-	writer, err := s.writer(ctx, a, "")
+	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return err
 	}
@@ -150,7 +151,7 @@ func (s *service) writeParts(ctx context.Context, a store.Account, job store.Job
 	if err != nil {
 		return err
 	}
-	video, err := s.generation(ctx, models, job.Model)
+	video, err := s.Generation(ctx, models, job.Model)
 	if err != nil {
 		return err
 	}
@@ -160,7 +161,7 @@ func (s *service) writeParts(ctx context.Context, a store.Account, job store.Job
 			brief.Family = m.Metadata.FamilyName
 		}
 	}
-	if brief.Guides, err = s.guides(ctx, a, models, job.Model); err != nil {
+	if brief.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
 		return err
 	}
 	opening, closing, err := s.partFrames(ctx, a.ID, job)
@@ -178,7 +179,7 @@ func (s *service) writeParts(ctx context.Context, a store.Account, job store.Job
 			b.Closing = closing
 		}
 		b.Theme = partTheme(whole, i, len(parts))
-		written, err := writeAs(ctx, s, a, writer, b.Messages(), func(w *motion.Written) string {
+		written, err := assistant.WriteAs(ctx, s.Service, a, writer, b.Messages(), func(w *motion.Written) string {
 			if problem := b.Check(w); problem != "" {
 				return problem
 			}

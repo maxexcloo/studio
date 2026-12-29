@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -140,7 +141,7 @@ func (s *service) send(ctx context.Context, a store.Account, conversation string
 	c, err := s.begin(ctx, a, conversation, "", loading, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		m, err := scanMessage(tx.QueryRowContext(ctx, "DELETE FROM chat_messages WHERE conversation_id=? AND id=? AND queue<>'' RETURNING "+messageFields, c.ID, id))
 		if errors.Is(err, sql.ErrNoRows) {
-			err = errInput
+			err = assistant.ErrInput
 		}
 		m.Queue = ""
 		return nil, []Message{m}, err
@@ -167,7 +168,7 @@ func (s *service) next(account int64, conversation string, loading func(string))
 		_, err = s.send(ctx, a, conversation, id, loading)
 	}
 	// A turn someone started meanwhile takes the queue up when it ends.
-	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errRunning) && !errors.Is(err, errStopping) {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errRunning) && !errors.Is(err, assistant.ErrStopping) {
 		slog.Warn("Start a queued chat message", "conversation", conversation, "error", err)
 	}
 }
@@ -226,7 +227,7 @@ func (s *service) resend(ctx context.Context, a store.Account, in editedMessage)
 		err := tx.QueryRowContext(ctx, branch+`SELECT role,parent FROM chat_messages WHERE conversation_id=?1 AND id=?2 AND id IN branch`,
 			c.ID, in.MessageID).Scan(&role, &before)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && role != "user" {
-			err = errInput
+			err = assistant.ErrInput
 		}
 		return &before, []Message{user}, err
 	})
@@ -249,7 +250,7 @@ func (s *service) regenerate(ctx context.Context, a store.Account, in regenerate
 			return c, err
 		}
 		if c.Status != "failed" {
-			return c, errInput
+			return c, assistant.ErrInput
 		}
 		return s.begin(ctx, a, in.ID, in.Model, radiance.Loading(ctx), func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
 			return nil, nil, nil
@@ -261,7 +262,7 @@ func (s *service) regenerate(ctx context.Context, a store.Account, in regenerate
 			AND (?2=0 OR id=?2 OR (id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE id=?2 AND id IN branch AND role='assistant')))
 			ORDER BY id DESC LIMIT 1`, c.ID, in.MessageID).Scan(&user)
 		if errors.Is(err, sql.ErrNoRows) {
-			err = errInput
+			err = assistant.ErrInput
 		}
 		return &user, nil, err
 	})
@@ -282,7 +283,7 @@ func (s *service) remove(ctx context.Context, a store.Account, in messagePath) (
 		var queued bool
 		err := tx.QueryRowContext(ctx, "SELECT queue<>'' FROM chat_messages WHERE conversation_id=? AND id=?", c.ID, id).Scan(&queued)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errInput
+			return assistant.ErrInput
 		}
 		if err == nil && !queued && c.Status == "running" {
 			err = errRunning
@@ -348,7 +349,7 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 	}
 	at := slices.IndexFunc(line, func(n node) bool { return n.id == id })
 	if at < 0 || line[at].role != "user" && line[at].role != "assistant" {
-		return nil, nil, errInput
+		return nil, nil, assistant.ErrInput
 	}
 	from := at
 	if line[at].role == "assistant" {
@@ -452,7 +453,7 @@ func (s *service) userMessage(ctx context.Context, account int64, content string
 	content = strings.TrimSpace(content)
 	// Up to 64 KB of text.
 	if content == "" && len(images) == 0 && len(files) == 0 || len(content) > 64<<10 {
-		return Message{}, errInput
+		return Message{}, assistant.ErrInput
 	}
 	if len(images) > 8 {
 		return Message{}, errImages
@@ -495,14 +496,14 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		return c, errRunning
 	}
 	last := c.Turn
-	chosen, err := s.model(ctx, a, cmp.Or(model, c.Model))
+	chosen, err := s.Model(ctx, a, cmp.Or(model, c.Model))
 	if err != nil {
 		return c, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopping || s.Context.Err() != nil {
-		return c, errStopping
+		return c, assistant.ErrStopping
 	}
 	var after *int64
 	var records []Message
@@ -691,7 +692,7 @@ func (s *service) displayModelName(ctx context.Context, id string) string {
 	if radiance.CloudModel(id) {
 		return radiance.CloudModelName(id)
 	}
-	return s.modelName(ctx, id)
+	return s.ModelName(ctx, id)
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {
@@ -816,7 +817,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	}
 	keeps := ""
 	if len(characters) > 0 {
-		own += "Characters the person keeps in this chat, as data:\n" + described(characters) + "\n"
+		own += "Characters the person keeps in this chat, as data:\n" + assistant.Described(characters) + "\n"
 		keeps = keptHolds
 	}
 	varied, choices := varied(c)
@@ -864,7 +865,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	// it has replied in the turn, unless it makes way for another.
 	opening := ""
 	if model.State != "resident" && !radiance.CloudModel(c.Model) {
-		opening = loadingLine(s.modelName(ctx, c.Model))
+		opening = loadingLine(s.ModelName(ctx, c.Model))
 	}
 	called, nudged, blank, continued := false, false, false, false
 	// streamed is whether the reply under way has shown any text or reasoning.
@@ -1150,7 +1151,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 						begins.before(func() { s.wait(account, c.ID, "Waiting for "+radiance.CloudModelName(c.Model)) })
 					}
 				})
-				reply, err = s.chat(replying, c.Model, history, offered, write)
+				reply, err = s.Chat(replying, c.Model, history, offered, write)
 				close(done)
 				slow.Wait()
 				s.wait(account, c.ID, "")

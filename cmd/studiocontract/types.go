@@ -72,9 +72,14 @@ func (w *wire) typeScript(t reflect.Type, request bool) string {
 	return "JSONValue"
 }
 
-// typeName is a type's package's name and its own.
+// typeName is a type's package's name and its own. The Chat plugin serves the assistant's routes, so
+// the browser knows its types as Chat's.
 func typeName(t reflect.Type) string {
-	return upperFirst(t.PkgPath()[strings.LastIndex(t.PkgPath(), "/")+1:]) + upperFirst(t.Name())
+	pkg := t.PkgPath()[strings.LastIndex(t.PkgPath(), "/")+1:]
+	if pkg == "assistant" {
+		pkg = "chat"
+	}
+	return upperFirst(pkg) + upperFirst(t.Name())
 }
 
 // name exports a type once, as its package's name and its own, and returns that.

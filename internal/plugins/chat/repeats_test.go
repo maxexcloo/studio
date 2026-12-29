@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -57,12 +58,12 @@ func TestRepeatsTellsRewordingsFromNewScenes(t *testing.T) {
 		highest := 0.0
 		for i, a := range series {
 			for _, b := range series[i+1:] {
-				highest = max(highest, overlap(a, b, c.ignore))
+				highest = max(highest, assistant.Overlap(a, b, c.ignore))
 			}
 		}
 		lowest := 1.0
 		for i, b := range reworded {
-			lowest = min(lowest, overlap(series[i], b, c.ignore))
+			lowest = min(lowest, assistant.Overlap(series[i], b, c.ignore))
 		}
 		t.Logf("ignoring %d words, new scenes overlap at most %.2f; rewordings at least %.2f; threshold %.2f", len(c.ignore), highest, lowest, c.threshold)
 		if highest >= c.threshold || lowest < c.threshold {

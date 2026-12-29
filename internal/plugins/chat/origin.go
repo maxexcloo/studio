@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"hash/fnv"
 	"log/slog"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -23,14 +23,6 @@ const (
 	attachedText = 4000
 	// turnedDown is how many of a chat's latest disliked results writers are told of.
 	turnedDown = 8
-	// trailSteps is how many of a trail's latest steps writers read.
-	trailSteps = 12
-)
-
-// Labels of the context that changes on its own as a turn ends, which steadyContext leaves out.
-const (
-	chatTitled = "Source chat: "
-	chatReply  = "Assistant context in chat: "
 )
 
 // upTo lists, as SQL for a message's ID in ?1, it and the messages before it on its branch, for
@@ -62,7 +54,7 @@ func (s *service) chatOrigin(ctx context.Context, account int64, item, origin st
 	case origin.Origin == "chat" && origin.OriginRef != "":
 		parts, err = s.chatContext(ctx, account, origin.OriginRef, item.ID, origin.ID)
 	case strings.HasPrefix(origin.OriginRef, "trail:"):
-		parts, err = s.trailContext(ctx, account, origin.OriginRef, origin.ID)
+		parts, err = s.TrailContext(ctx, account, origin.OriginRef, origin.ID)
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		slog.Warn("Read where an item came from", "media", item.ID, "error", err)
@@ -133,13 +125,13 @@ func (s *service) chatContext(ctx context.Context, account int64, chat string, i
 			parts = append(parts, label+text)
 		}
 	}
-	add(chatTitled, title)
+	add(assistant.ChatTitled, title)
 	add("Chat direction: ", instructions)
 	characters, err := s.kept(ctx, account, chat)
 	if err != nil {
 		return nil, err
 	}
-	add("Characters in the chat:\n", described(characters))
+	add("Characters in the chat:\n", assistant.Described(characters))
 	requests := make([]string, 0, len(asked))
 	ids := make([]int64, 0, len(asked))
 	for _, m := range asked {
@@ -164,7 +156,7 @@ func (s *service) chatContext(ctx context.Context, account int64, chat string, i
 	for _, text := range requests[first:] {
 		add("User request in chat: ", text)
 	}
-	add(chatReply, strings.Join(strings.Fields(reply), " "))
+	add(assistant.ChatReply, strings.Join(strings.Fields(reply), " "))
 	add("Turned down in the chat:\n", strings.Join(refused, "\n"))
 	return parts, nil
 }
@@ -212,63 +204,6 @@ func (s *service) request(ctx context.Context, account int64, m Message) string 
 		words = strings.TrimSpace(words + " (attached: " + strings.Join(attached, "; ") + ")")
 	}
 	return words
-}
-
-// trailContext lists an Iterate trail's latest steps, oldest first, up to made, an item of it, or
-// all of them for 0: each step's title, or what its prompt says.
-func (s *service) trailContext(ctx context.Context, account int64, trail string, made int64) ([]string, error) {
-	var steps []string
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx,
-			`SELECT coalesce(nullif(trim(s.title),''), m.prompt) step
-			 FROM media m LEFT JOIN sets s ON s.id=m.set_id
-			 WHERE m.account_id=?1 AND m.origin_ref=?2 AND (?3=0 OR m.id<=?3) AND m.deleted_at IS NULL AND trim(coalesce(nullif(trim(s.title),''), m.prompt))<>''
-			 GROUP BY step ORDER BY min(m.id) DESC LIMIT ?4`,
-			account, trail, made, trailSteps)
-		if err != nil {
-			return err
-		}
-		steps, err = store.Collect(rows, func(rows *sql.Rows) (step string, err error) {
-			err = rows.Scan(&step)
-			return "Trail step: " + strings.Join(strings.Fields(step), " "), err
-		})
-		return err
-	})
-	slices.Reverse(steps)
-	return steps, err
-}
-
-// steadyContext sums an item's context up without what changes on its own once a turn ends, so
-// ideas written from it are known to be out of date only when what was asked, kept or turned down
-// has changed.
-func steadyContext(origin string) uint64 {
-	sum := fnv.New64a()
-	for line := range strings.Lines(origin) {
-		if !slices.ContainsFunc([]string{chatTitled, chatReply, "Series / set: ", "Set notes: "}, func(label string) bool { return strings.HasPrefix(line, label) }) {
-			_, _ = sum.Write([]byte(line))
-		}
-	}
-	return sum.Sum64()
-}
-
-// sourceContext is a writer's context for a draft: where the item it changes, came from or first
-// refers to came from, then the person's own direction.
-func (s *service) sourceContext(ctx context.Context, account int64, input assistantInput) string {
-	id := input.MediaID
-	if id == 0 {
-		id = input.SourceID
-	}
-	if id == 0 && len(input.ReferenceIDs) > 0 {
-		id = input.ReferenceIDs[0]
-	}
-	if id == 0 {
-		return strings.TrimSpace(input.Context)
-	}
-	item, err := s.Store.Media(ctx, account, id)
-	if err != nil {
-		return strings.TrimSpace(input.Context)
-	}
-	return s.combineContext(ctx, account, item, input.Context)
 }
 
 // madeInChat lists the titles of what a chat has made, newest first.

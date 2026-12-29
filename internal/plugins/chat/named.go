@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -27,7 +28,7 @@ func (s *service) runTool(ctx context.Context, a store.Account, c Conversation, 
 	was := ""
 	titled, noted := namedIn(args, len(generatePrompts(string(args))))
 	if !titled {
-		was = cmp.Or(menuText(asked, 60), c.Title)
+		was = cmp.Or(assistant.MenuText(asked, 60), c.Title)
 		ctx = queue.WithRunTitle(ctx, was)
 	}
 	result, err := s.callTool(ctx, a, c, asked, name, tool, args)
@@ -87,11 +88,11 @@ func (s *service) nameRun(ctx context.Context, a store.Account, c Conversation, 
 	ctx = radiance.WithJob(ctx, "run-name")
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	given, _ := json.Marshal(prompts)
-	text := "Request: " + menuText(request, 2000) + "\nPrompts, as data: " + menuText(string(given), 4000)
+	text := "Request: " + assistant.MenuText(request, 2000) + "\nPrompts, as data: " + assistant.MenuText(string(given), 4000)
 	ctx, model := s.choreModel(ctx, a, c.Model)
-	named, err := writeAs(ctx, s, a, model, []radiance.ChatMessage{{Role: "system", Content: nameInstruction}, {Role: "user", Content: text}}, func(reply *struct{ Title, Notes string }) string {
-		reply.Title = strings.Trim(menuText(reply.Title, 80), `"'*#.`)
-		if reply.Notes = menuText(reply.Notes, 600); reply.Title == "" || reply.Notes == "" {
+	named, err := assistant.WriteAs(ctx, s.Service, a, model, []radiance.ChatMessage{{Role: "system", Content: nameInstruction}, {Role: "user", Content: text}}, func(reply *struct{ Title, Notes string }) string {
+		reply.Title = strings.Trim(assistant.MenuText(reply.Title, 80), `"'*#.`)
+		if reply.Notes = assistant.MenuText(reply.Notes, 600); reply.Title == "" || reply.Notes == "" {
 			return `Your reply needs a "title" and "notes".`
 		}
 		return ""

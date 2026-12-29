@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -17,7 +17,7 @@ func TestInspectUsesTheAssistantsVisionModel(t *testing.T) {
 	listed := []radiance.Model{{ID: "cloud/blind"}, {ID: "cloud/sighted"}}
 	listed[1].Capabilities.ImageInput = true
 	asked, reply, failure := "", `{"issue":"An extra finger on the left hand"}`, error(nil)
-	s := &service{Services: plugin.Services{Assistant: &radiance.Assistant{
+	s := New(plugin.Services{Assistant: &radiance.Assistant{
 		Model:       "cloud/blind",
 		CloudModels: func(context.Context) ([]radiance.Model, error) { return listed, nil },
 		CloudChat: func(_ context.Context, model string, messages []radiance.ChatMessage) (string, error) {
@@ -27,7 +27,7 @@ func TestInspectUsesTheAssistantsVisionModel(t *testing.T) {
 			asked = model
 			return reply, failure
 		},
-	}}}
+	}})
 	if !s.Assistant.ReadsImages(t.Context(), nil) {
 		t.Fatal("Inspect Image is hidden though a cloud model reads images")
 	}

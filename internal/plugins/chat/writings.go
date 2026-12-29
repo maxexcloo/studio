@@ -22,9 +22,6 @@ type writings struct {
 	steps   map[string]store.PromptHistory
 }
 
-// maxChange is how much of the change asked for a step keeps, in bytes.
-const maxChange = 300
-
 type writingsKey struct{}
 
 // withWritings gathers what is written for a call the model's reply made, under the ctx it returns.

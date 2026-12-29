@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -38,12 +39,12 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 	}
 	var line string
 	check := func(reply *struct{ Title string }) string {
-		if line = strings.Trim(menuText(reply.Title, 160), `"'*#.`); line == "" {
+		if line = strings.Trim(assistant.MenuText(reply.Title, 160), `"'*#.`); line == "" {
 			return `Your reply had no "title".`
 		}
 		return ""
 	}
-	messages := []radiance.ChatMessage{{Role: "system", Content: titleInstruction}, {Role: "user", Content: "User: " + menuText(first, 2000) + "\nAssistant: " + menuText(reply, 2000)}}
+	messages := []radiance.ChatMessage{{Role: "system", Content: titleInstruction}, {Role: "user", Content: "User: " + assistant.MenuText(first, 2000) + "\nAssistant: " + assistant.MenuText(reply, 2000)}}
 	if err = afterTurn(ctx, s, a, c, messages, check); err != nil {
 		slog.Warn("Title a chat", "conversation", c.ID, "error", err)
 		return
@@ -76,13 +77,13 @@ func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conver
 		if err == nil || ctx.Err() != nil || errors.Is(err, radiance.ErrRefused) {
 			return err
 		}
-		if _, cloudErr := radiance.Write(ctx, messages, s.askCloud, check); cloudErr == nil {
+		if _, cloudErr := radiance.Write(ctx, messages, s.AskCloud, check); cloudErr == nil {
 			return nil
 		}
 		return err
 	}
-	_, err := radiance.Write(ctx, messages, s.askCloud, check)
-	if errors.Is(err, errCloudOut) {
+	_, err := radiance.Write(ctx, messages, s.AskCloud, check)
+	if errors.Is(err, assistant.ErrCloudOut) {
 		return afterTurnLocal(ctx, s, a, c, messages, check)
 	}
 	return err
@@ -93,10 +94,10 @@ func afterTurnLocal[T any](ctx context.Context, s *service, a store.Account, c C
 	var waited bool
 	for start := time.Now(); ; waited = true {
 		var model string
-		if model, err = s.localModel(ctx, a, c.Model); err != nil {
+		if model, err = s.LocalModel(ctx, a, c.Model); err != nil {
 			break
 		}
-		if _, err = writeAs(ctx, s, a, model, messages, check); err == nil || s.waitForMemory(ctx, a.ID, c, start, err) != nil {
+		if _, err = assistant.WriteAs(ctx, s.Service, a, model, messages, check); err == nil || s.waitForMemory(ctx, a.ID, c, start, err) != nil {
 			break
 		}
 	}

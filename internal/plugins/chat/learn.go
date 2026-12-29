@@ -1,13 +1,10 @@
 package chat
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
-	"time"
 
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -37,23 +34,6 @@ func (s *service) learn(account int64, c Conversation) {
 		slog.Warn("Read a chat's requests for Taste", "conversation", c.ID, "error", err)
 	}
 	for _, r := range asked {
-		s.heard(s.Context, account, r.source, r.text)
-	}
-}
-
-// heard passes the person's own words to Taste. A change to a picture has no source of its own, so
-// the same words count once a day.
-func (s *service) heard(ctx context.Context, account int64, source, text string) {
-	if !s.Enabled("taste") || s.Taste == nil || text == "" {
-		return
-	}
-	if source == "" {
-		source = "change:" + time.Now().UTC().Format(time.DateOnly) + ":" + text
-	}
-	changed, err := s.Taste.Heard(ctx, account, source, text)
-	if err != nil {
-		slog.Warn("Teach Taste from a request", "error", err)
-	} else if changed {
-		plugin.TasteChanged.Publish(s.Publish, account, plugin.TasteChange{Action: "asks"})
+		s.Heard(s.Context, account, r.source, r.text)
 	}
 }

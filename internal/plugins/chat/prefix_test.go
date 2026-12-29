@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -97,7 +98,7 @@ func TestChatDrawsLikedWordsForEachReply(t *testing.T) {
 	words := func(messages []radiance.ChatMessage) []string {
 		return regexp.MustCompile(`liked\d\d`).FindAllString(messages[len(messages)-1].Content, -1)
 	}
-	if one, two := words(first), words(second); len(one) != sampledTaste || len(two) != sampledTaste || slices.Equal(one, two) {
+	if one, two := words(first), words(second); len(one) != assistant.SampledTaste || len(two) != assistant.SampledTaste || slices.Equal(one, two) {
 		t.Errorf("the replies were given %q then %q", one, two)
 	}
 }

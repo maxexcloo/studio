@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -214,13 +215,13 @@ func (s *service) list(ctx context.Context, account int64, pinned bool, l listin
 	if after != "" {
 		cut := strings.LastIndex(after, ".")
 		if cut < 1 || cut == len(after)-1 {
-			return nil, "", errInput
+			return nil, "", assistant.ErrInput
 		}
 		afterKey, afterID = after[:cut], after[cut+1:]
 		if !strings.HasPrefix(order.key, "lower(") {
 			n, err := strconv.ParseInt(after[:cut], 10, 64)
 			if err != nil {
-				return nil, "", errInput
+				return nil, "", assistant.ErrInput
 			}
 			afterKey = n
 		}

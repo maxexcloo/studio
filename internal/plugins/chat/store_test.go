@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -46,7 +48,7 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db}
+	s := &service{Service: assistant.New(plugin.Services{Store: db})}
 	found := func(query string) []string {
 		list, _, err := s.list(ctx, account, false, listing{Query: query}, "", 10)
 		if err != nil {

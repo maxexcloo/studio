@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"bytes"
@@ -31,8 +31,8 @@ import (
 // whose card takes a mask edits by instruction, reading the picture itself.
 
 const (
-	// maxFault is the longest fault a person may name.
-	maxFault = 500
+	// MaxFault is the longest fault a person may name.
+	MaxFault = 500
 	// maxRepair is the longest prompt a repair takes.
 	maxRepair = 2000
 	// placeEdge is the long edge of the picture the vision model finds a fault in: a hand is a few
@@ -135,21 +135,21 @@ func (b *box) place() (*Area, string) {
 	return &Area{percent(left - x), percent(top - y), percent(right + x), percent(bottom + y)}, ""
 }
 
-// keepRest ends a repair: its margin is painted again with the fault, and the edit model leaves
+// KeepRest ends a repair: its margin is painted again with the fault, and the edit model leaves
 // alone what it is told to.
-const keepRest = "Keep everything else exactly as it is."
+const KeepRest = "Keep everything else exactly as it is."
 
 // repairWords is a repair's prompt as the edit model takes it: the vision model's instruction, then
-// keepRest; empty without one.
+// KeepRest; empty without one.
 func repairWords(repair string) string {
-	repair = strings.TrimSpace(strings.TrimSuffix(menuText(repair, maxRepair-len(keepRest)-2), keepRest))
+	repair = strings.TrimSpace(strings.TrimSuffix(MenuText(repair, maxRepair-len(KeepRest)-2), KeepRest))
 	if repair == "" {
 		return ""
 	}
 	if !strings.ContainsRune(".!?", rune(repair[len(repair)-1])) {
 		repair += "."
 	}
-	return repair + " " + keepRest
+	return repair + " " + KeepRest
 }
 
 // sighting is one look's answer: where the fault is, nil where it saw none, and the instruction that puts it right.
@@ -209,7 +209,7 @@ func sighted(reply string, err error) (out sighting, _ error) {
 
 // sight looks for a fault and returns the answer to keep: what cloud looks agree on, whatever became
 // of the rest, else a Radiance model's one look where the cloud is out or has no model for it.
-func (s *service) sight(ctx context.Context, a store.Account, instruction, picture string) (sighting, error) {
+func (s *Service) sight(ctx context.Context, a store.Account, instruction, picture string) (sighting, error) {
 	type glance struct {
 		call  context.Context
 		reply string
@@ -279,10 +279,10 @@ func (s *service) sight(ctx context.Context, a store.Account, instruction, pictu
 
 // locateImage has the vision model find a named fault in an image and write the instruction that has
 // an edit model put it right.
-func (s *service) locateImage(ctx context.Context, a store.Account, prompt, fault, picture string) inspection {
+func (s *Service) locateImage(ctx context.Context, a store.Account, prompt, fault, picture string) Inspection {
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
-	named, _ := json.Marshal(menuText(fault, maxFault))
-	summary, _ := json.Marshal(menuText(prompt, 2000))
+	named, _ := json.Marshal(MenuText(fault, MaxFault))
+	summary, _ := json.Marshal(MenuText(prompt, 2000))
 	seen, err := s.sight(ctx, a, prompts.Lines(
 		"A person says what is wrong with one part of this image. Find that part, and write the edit that puts it right.",
 		`"box" is the whole faulty thing (the whole hand, not one finger), drawn tightly: its edges from 0 to 1000 across from the left and down from the top. A thin or small thing goes in with all of what holds it, never cut partway (a flag with its pole from top to bottom, a lamp with its post); part of something large stops at a natural joint (a hand at the wrist). Left and right are as seen in the image unless the words say whose. Where several parts fit, take the one that fits best. Where the image shows nothing the words could mean, "box" is null; never guess a place.`,
@@ -293,15 +293,15 @@ func (s *service) locateImage(ctx context.Context, a store.Account, prompt, faul
 		prompts.JSON(`{"box": {"left": <0-1000>, "top": <0-1000>, "right": <0-1000>, "bottom": <0-1000>} or null, "repair": "<the instruction, or empty where box is null>"}`),
 		"What is wrong: "+string(named), "The image's prompt: "+string(summary)), picture)
 	switch {
-	case errors.Is(err, errNoVision):
-		return inspection{Status: "unavailable", Reason: "No model can read images right now"}
+	case errors.Is(err, ErrNoVision):
+		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
 	case radiance.Declined("", err):
-		return inspection{Status: "unavailable", Reason: "The vision model declined to read this image"}
+		return Inspection{Status: "unavailable", Reason: "The vision model declined to read this image"}
 	case err != nil:
 		slog.Warn("Fix This found no place", "error", err)
-		return inspection{Status: "unavailable", Reason: "Studio could not read this image right now"}
+		return Inspection{Status: "unavailable", Reason: "Studio could not read this image right now"}
 	}
-	out := inspection{Status: "found", Repair: repairWords(seen.Repair)}
+	out := Inspection{Status: "found", Repair: repairWords(seen.Repair)}
 	if out.Area, out.Reason = seen.Box.place(); out.Area == nil {
 		out.Status = "not-found"
 	}

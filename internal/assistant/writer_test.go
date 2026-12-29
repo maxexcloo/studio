@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"cmp"
@@ -99,7 +99,7 @@ func checkNegative(c writerCase, reply string) []string {
 // checkLoRAs names what the LoRAs kept from a reply get wrong: a readable reply, the ones the
 // prompt calls for, none it doesn't and strengths a model takes.
 func checkLoRAs(c writerCase, reply string) []string {
-	var parsed struct{ LoRAs []loraPick }
+	var parsed struct{ LoRAs []LoraPick }
 	if radiance.ReplyJSON(reply, &parsed) != nil {
 		return []string{"unreadable"}
 	}
@@ -111,11 +111,11 @@ func checkLoRAs(c writerCase, reply string) []string {
 		}
 	}
 	picked := func(name string) bool {
-		return slices.ContainsFunc(picks, func(p loraPick) bool { return p.Name == name })
+		return slices.ContainsFunc(picks, func(p LoraPick) bool { return p.Name == name })
 	}
 	fail("missing", slices.ContainsFunc(c.Expected, func(name string) bool { return !picked(name) }))
 	fail("forbidden", slices.ContainsFunc(c.Forbidden, picked))
-	fail("strength", slices.ContainsFunc(picks, func(p loraPick) bool {
+	fail("strength", slices.ContainsFunc(picks, func(p LoraPick) bool {
 		return p.Strength <= 0 || p.Strength > 2 || p.Strength != cmp.Or(c.Strengths[p.Name], p.Strength)
 	}))
 	return failed
@@ -156,7 +156,7 @@ func TestASuggestedLoRARunsAtFullStrengthUnlessGivenOne(t *testing.T) {
 		name        string
 		reply, want float64
 	}{{"saved", 0.9, 0.6}, {"bare", 0.7, 0.7}, {"bare", 0, 1}, {"bare", 9, 1}, {"narrow", 0.9, 0.5}} {
-		picks := loraPicks([]string{c.name}, []loraPick{{Name: c.name, Strength: c.reply}}, known)
+		picks := loraPicks([]string{c.name}, []LoraPick{{Name: c.name, Strength: c.reply}}, known)
 		if len(picks) != 1 || picks[0].Strength != c.want {
 			t.Errorf("%s asked at %v = %+v, want %v", c.name, c.reply, picks, c.want)
 		}
