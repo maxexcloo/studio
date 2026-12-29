@@ -101,7 +101,7 @@ export function useRecreateSettings() {
 
 /**
  * An item's Recreate menu: Count and Check Prompt First; the runs that repeat it (Run Again with Same
- * Seed and Compare Seeds, then the same with one thing swapped: Try a LoRA, Try a Model and Try a
+ * Seed and Compare Seeds, then the same with one thing swapped: Try LoRA, Try Model and Try
  * Recipe) and More Like This; the change templates A–Z, Custom… and the assistant's suggestions; then
  * Recreate in Composer.
  */
@@ -129,7 +129,7 @@ export function useRecreateMenu(ctx: {
     navigate = useNavigate(),
     review = useReviewFirst(),
     ai = useRecreateWithAI();
-  // The model whose LoRAs the open Try a Recipe goes by, "" for one that takes none.
+  // The model whose LoRAs the open Try Recipe goes by, "" for one that takes none.
   const [trying, setTrying] = createSignal("", { ownedWrite: true });
   const recipes = useRecipeRows(trying);
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
@@ -157,7 +157,7 @@ export function useRecreateMenu(ctx: {
       .then(({ id }) => navigate(`/compare/${id}`), noop);
   const lorasOf = (m: StoreMedia) => m.settings.loras ?? [];
   const has = (m: StoreMedia, l: StoreLoRA) => lorasOf(m).some((x) => x.name === l.name);
-  /** Try a LoRA, one press running the item with it or, where it is on, without it. */
+  /** Try LoRA, one press running the item with it or, where it is on, without it. */
   const tryLora = (m: StoreMedia): MenuItem[] => {
     const useInComposer: MenuItem[] =
       lorasOf(m).length && me.data?.access.features?.loras !== false
@@ -211,7 +211,7 @@ export function useRecreateMenu(ctx: {
     const fresh = rows.filter((r): r is LoraRow & { run: StoreLoRA } => !!r.run && !has(m, r.run));
     return [
       {
-        label: "Try a LoRA",
+        label: "Try LoRA",
         description: ABOUT.tryLora,
         icon: icon(Layers),
         onOpen: () => ctx.loras.open(m.model),
@@ -261,7 +261,7 @@ export function useRecreateMenu(ctx: {
       : [];
     return [
       {
-        label: "Try a Model",
+        label: "Try Model",
         icon: icon(FileCog),
         items: rows,
         several: (batch: Batch) => ({ items: others(m, run, { batch }) }),
@@ -293,7 +293,7 @@ export function useRecreateMenu(ctx: {
     return saved.length
       ? [
           {
-            label: "Try a Recipe",
+            label: "Try Recipe",
             description: ABOUT.tryRecipe,
             icon: icon(NotebookText),
             onOpen: () =>
