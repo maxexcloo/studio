@@ -42,7 +42,7 @@ export function Review(props: {
   const deckCard = (m: StoreMedia): DeckCard => ({
     id: m.id,
     kind: m.kind,
-    title: m.title || titleOf(m.prompt),
+    title: m.title || titleOf(m),
     caption: mediaCaption(m, isAdmin(me) ? m.modelName : plainModelName(m.modelName)),
     loras: mediaLoraNames(m, loraTitle).join(" · "),
     media: m,

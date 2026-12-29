@@ -87,14 +87,3 @@ export const recipeRequest = (
     references: m.settings.references,
     count: m.kind === "audio" ? undefined : count,
   });
-
-/**
- * A prompt with a change added: at the end of an H3 prompt's description, ahead of its sound
- * sections, else at its end.
- */
-export const withChange = (prompt: string, change: string) => {
-  const at = prompt.indexOf("\noverall_soundscape:");
-  return at < 0
-    ? `${prompt}, ${change}`
-    : `${prompt.slice(0, at).trimEnd()} ${change}${prompt.slice(at)}`;
-};

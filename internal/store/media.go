@@ -8,6 +8,8 @@ import (
 	"errors"
 	"slices"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/h3"
 )
 
 type Media struct {
@@ -25,7 +27,10 @@ type Media struct {
 	Duration  float64 `json:"duration"`
 	MIME      string  `json:"mime"`
 	Prompt    string  `json:"prompt"`
-	Model     string  `json:"model"`
+	// Plain is what a prompt in a model's own format describes, as one line for people (h3.Shown),
+	// empty where the prompt already reads as it is.
+	Plain string `json:"plain,omitempty"`
+	Model string `json:"model"`
 	// Settings are what made the item; SourceMetadata is what an item no job made, such as an
 	// import, arrived with, when it had any.
 	Settings       Settings        `json:"settings"`
@@ -146,6 +151,7 @@ func scanMedia(row scanner) (Media, error) {
 	if err != nil {
 		return m, err
 	}
+	m.Plain = h3.Shown(m.Prompt)
 	if err := json.Unmarshal([]byte(loras), &m.LoRANames); err != nil {
 		return m, err
 	}
@@ -158,6 +164,7 @@ func scanMedia(row scanner) (Media, error) {
 func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
 	m.Tags = []string{}
+	m.Plain = h3.Shown(m.Prompt)
 	m.Origin = cmp.Or(m.Origin, OriginComposer)
 	settings, err := json.Marshal(m.Settings)
 	if err != nil {

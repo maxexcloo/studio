@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -29,23 +30,25 @@ type card struct {
 	// Axis the setting its sides vary and Subject what they show.
 	Source string `json:"source"`
 	// SourceGroup is where the card came from as the deck's Filters offer it: a key of sourceGroups.
-	SourceGroup string         `json:"sourceGroup,omitempty"`
-	Question    string         `json:"question,omitempty"`
-	Axis        string         `json:"axis,omitempty"`
-	Subject     string         `json:"subject,omitempty"`
-	Kind        string         `json:"kind"`
-	Status      string         `json:"status"`
-	Prompt      string         `json:"prompt"`
-	Reason      string         `json:"reason"`
-	Error       string         `json:"error,omitempty"`
-	Verdict     string         `json:"verdict,omitempty"`
-	CreatedAt   int64          `json:"createdAt"`
-	SourceID    *int64         `json:"sourceId,omitempty"`
-	ParentCard  *int64         `json:"parentCardId,omitempty"`
-	Jobs        []cardJob      `json:"jobs"`
-	Provider    store.Provider `json:"provider"`
-	ProjectID   *int64         `json:"projectId,omitempty"`
-	PassReason  string         `json:"passReason,omitempty"`
+	SourceGroup string `json:"sourceGroup,omitempty"`
+	Question    string `json:"question,omitempty"`
+	Axis        string `json:"axis,omitempty"`
+	Subject     string `json:"subject,omitempty"`
+	Kind        string `json:"kind"`
+	Status      string `json:"status"`
+	Prompt      string `json:"prompt"`
+	// Plain is the prompt as one line for people, as store.Media has it.
+	Plain      string         `json:"plain,omitempty"`
+	Reason     string         `json:"reason"`
+	Error      string         `json:"error,omitempty"`
+	Verdict    string         `json:"verdict,omitempty"`
+	CreatedAt  int64          `json:"createdAt"`
+	SourceID   *int64         `json:"sourceId,omitempty"`
+	ParentCard *int64         `json:"parentCardId,omitempty"`
+	Jobs       []cardJob      `json:"jobs"`
+	Provider   store.Provider `json:"provider"`
+	ProjectID  *int64         `json:"projectId,omitempty"`
+	PassReason string         `json:"passReason,omitempty"`
 	// Inputs records why the card was made: its project, the likes and styles drawn and its sides.
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`
@@ -770,7 +773,7 @@ func embedMedia(ctx context.Context, tx *sql.Tx, account int64, cards []card) er
 				}
 			}
 		}
-		cards[i].Character = characterOf(cards[i])
+		cards[i].Character, cards[i].Plain = characterOf(cards[i]), h3.Shown(c.Prompt)
 		if first := firstMedia(c); first != nil && first.ParentID != nil {
 			parents = append(parents, *first.ParentID)
 		}

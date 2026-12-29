@@ -57,7 +57,6 @@ import {
 } from "./item-jobs";
 import { useLoraRows, useLoraSetting } from "./lora-rows";
 import { runMenu, useRecreateMenu, useRecreateSettings } from "./recreate-menu";
-import { withChange } from "./rerun";
 import { type Checked, reviewPrompt } from "./review-prompt";
 import { useFindSimilar } from "./show-results";
 import { chatOf, ofChats, stacked } from "./stack";
@@ -120,7 +119,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       const list = splitLines(ask.change);
       for (const item of list) {
         if (m.kind === "image") void edit(m, item);
-        else void again(m, { prompt: withChange(m.prompt, item) });
+        else void again(m, { change: item });
       }
       return;
     }
