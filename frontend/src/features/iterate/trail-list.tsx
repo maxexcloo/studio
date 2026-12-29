@@ -138,7 +138,6 @@ export function useTrailMenu() {
     },
     {
       label: "Show in Gallery",
-      divider: true,
       icon: <Icon of={Images} />,
       disabled: !t.first,
       onSelect: () => navigate(`/images?origin-ref=${t.ref}&title=${encodeURIComponent(t.name)}`),

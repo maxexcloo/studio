@@ -88,11 +88,12 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 "id":{"type":"integer","description":"The gallery item."}`, `"id"`),
 		Description: "Make a public link anyone can open to an item. Only when the user asks."}
 	links := plugin.Tool{Title: "Shared Links", Mutates: true, Asks: asksRevoke, Call: s.linksTool, InputSchema: plugin.Schema(`
-"action":{"enum":["list","revoke"],"description":"list the user's public links, or revoke one."},
+"action":{"enum":["list","revoke","revoke_all"],"description":"list the user's public links, revoke one, or revoke_all of them."},
 "link":{"type":"string","description":"revoke: the link's ID, from list."}`, `"action"`),
-		Description: "List the public links the user has shared, with what each opens and when it ends, or revoke one, which stops it working at once. Revoke only when the user asks."}
+		Description: "List the public links the user has shared, with what each opens and when it ends, or revoke one or all of them, which stops them working at once and can't be undone. Revoke only when the user asks."}
 	routes := []plugin.Route{
 		{Method: "GET", Path: "/links", Handler: plugin.Handle(s.links)},
+		{Method: "DELETE", Path: "/links", Handler: plugin.Handle(s.revokeAllLinks)},
 		{Method: "DELETE", Path: "/links/{link}", Handler: plugin.Handle(s.revokeLink)},
 		{Method: "GET", Path: "/media/{id}", Handler: plugin.Handle(s.list)},
 		{Method: "POST", Path: "/media/{id}", Handler: plugin.HandleStatus(http.StatusCreated, s.create)},
@@ -167,6 +168,8 @@ type linkChange struct {
 var (
 	linkCreated = events.Of[linkChange]("shares.created")
 	linkRevoked = events.Of[linkChange]("shares.revoked")
+	// linksRevoked is every link of the account's revoked at once.
+	linksRevoked = events.Of[struct{}]("shares.revoked.all")
 )
 
 func (s *service) list(ctx context.Context, a store.Account, in itemRef) ([]listed, error) {

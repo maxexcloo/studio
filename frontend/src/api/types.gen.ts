@@ -337,6 +337,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/shares/links": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/shares/links/{link}": {
     params: { "link": string; };
     query: Record<string, never>;
@@ -3361,6 +3369,7 @@ export interface StudioEventMap {
   "shares.chat.changed": SharesChatChange;
   "shares.created": SharesLinkChange;
   "shares.revoked": SharesLinkChange;
+  "shares.revoked.all": Record<string, never>;
   "shares.run.changed": SharesRunChange;
   "storyboard.changed": StoryboardChange;
   "taste.changed": PluginTasteChange;
@@ -3454,6 +3463,7 @@ export const STUDIO_EVENT_NAMES = [
   "shares.chat.changed",
   "shares.created",
   "shares.revoked",
+  "shares.revoked.all",
   "shares.run.changed",
   "storyboard.changed",
   "taste.changed",

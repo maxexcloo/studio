@@ -68,12 +68,30 @@ export const ServiceState = (props: { service: Service }) => (
   </span>
 );
 
-const Notice = (props: { children: JSX.Element; action?: JSX.Element }) => (
+/** Each tone's box, then its icon: a hold, a lost connection, and one being made again. */
+const TONES = {
+  danger: ["border-danger/25 bg-danger-soft", "text-danger"],
+  muted: ["border-separator bg-default", "text-muted"],
+  warning: ["border-warning/25 bg-warning-soft", "text-warning"],
+} as const;
+/** A notice's button: a translucent fill, so it takes the tint it sits on. */
+const ACTION =
+  "shrink-0 text-xs [--button-bg-hover:color-mix(in_oklab,var(--foreground)_14%,transparent)] [--button-bg:color-mix(in_oklab,var(--foreground)_8%,transparent)]";
+const Notice = (props: {
+  tone: keyof typeof TONES;
+  icon: JSX.Element;
+  children: JSX.Element;
+  action?: JSX.Element;
+}) => (
   <div
     role="status"
-    class="mb-2 flex min-h-8 items-center gap-2 rounded-md bg-default px-3 py-1 text-xs text-muted"
+    class={[
+      "mb-2 flex min-h-12 items-center gap-2.5 rounded-lg border px-3 py-2 text-xs leading-snug text-foreground",
+      TONES[props.tone][0],
+    ]}
   >
-    <span class="flex flex-1 items-center gap-2">{props.children}</span>
+    <span class={["flex shrink-0", TONES[props.tone][1]]}>{props.icon}</span>
+    <span class="min-w-0 flex-1">{props.children}</span>
     {props.action}
   </div>
 );
@@ -92,7 +110,8 @@ export function Notices(props: { close: () => void }) {
     <Show when={isAdmin(me)}>
       <Button
         size="sm"
-        variant="ghost"
+        variant="secondary"
+        class={ACTION}
         onClick={() => (props.close(), navigate("/administration/workers"))}
       >
         Open Workers
@@ -102,42 +121,52 @@ export function Notices(props: { close: () => void }) {
   return (
     <>
       <Show when={connection() !== "live"}>
-        <Notice>
-          <Show
-            when={connection() === "reconnecting"}
-            fallback={
-              <>
-                <Icon of={WifiOff} />
-                Offline. Activity updates when you reconnect.
-              </>
-            }
-          >
-            <Spinner />
+        <Show
+          when={connection() === "reconnecting"}
+          fallback={
+            <Notice tone="danger" icon={<Icon of={WifiOff} class="size-3.5" />}>
+              Offline. Activity updates when you reconnect.
+            </Notice>
+          }
+        >
+          <Notice tone="muted" icon={<Spinner class="size-3.5" />}>
             Reconnecting…
-          </Show>
-        </Notice>
+          </Notice>
+        </Show>
       </Show>
       <Show when={state.data?.paused}>
         <Notice
+          tone="warning"
+          icon={<Icon of={Pause} class="size-3.5 fill-current" />}
           action={
-            <Button size="sm" variant="ghost" onClick={() => pause.mutate(false)}>
+            <Button
+              size="sm"
+              variant="secondary"
+              class={ACTION}
+              onClick={() => pause.mutate(false)}
+            >
               Resume
             </Button>
           }
         >
-          <Icon of={Pause} class="fill-current" />
           Paused. Resume to start waiting work.
         </Notice>
       </Show>
       <Show when={state.data?.held}>
-        <Notice action={openWorkers()}>
-          <Icon of={Pause} class="fill-current" />
+        <Notice
+          tone="warning"
+          icon={<Icon of={Pause} class="size-3.5 fill-current" />}
+          action={openWorkers()}
+        >
           Paused by an administrator.
         </Notice>
       </Show>
       <Show when={state.data?.dreamHeld && hasPlugin(me, "dream")}>
-        <Notice action={openWorkers()}>
-          <Icon of={WandSparkles} />
+        <Notice
+          tone="warning"
+          icon={<Icon of={WandSparkles} class="size-3.5" />}
+          action={openWorkers()}
+        >
           Dream is paused by an administrator.
         </Notice>
       </Show>

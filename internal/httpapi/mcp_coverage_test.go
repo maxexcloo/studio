@@ -262,6 +262,7 @@ var reach = map[string]string{
 
 	"POST /api/plugins/shares/chats/{chat}":         "share",
 	"DELETE /api/plugins/shares/chats/{chat}":       "shared_links",
+	"DELETE /api/plugins/shares/links":              "shared_links",
 	"DELETE /api/plugins/shares/links/{link}":       "shared_links",
 	"POST /api/plugins/shares/media/{id}":           "share",
 	"DELETE /api/plugins/shares/media/{id}/{share}": "shared_links",

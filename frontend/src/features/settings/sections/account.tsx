@@ -25,7 +25,7 @@ import { useEnhance } from "../../composer/enhance";
 import { Sessions } from "./sessions";
 import { SharedLinks } from "./shared-links";
 
-/** Account: what Studio offers this person, who is signed in and where, their gallery's export and what they have shared. */
+/** Account: what Studio offers this person, where they are signed in, what they have shared, how they sign in and their gallery's export. */
 export default function Account() {
   const me = useMe();
   const deployment = useDeployment();
@@ -38,6 +38,7 @@ export default function Account() {
   const [renaming, setRenaming] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
   const admin = () => isAdmin(me);
+  const multiUser = () => deployment.isSuccess && !deployment.data.singleUser;
   const stays = () =>
     hasPlugin(me, "chat") ? "gallery, chats and library stay." : "gallery and library stay.";
   return (
@@ -139,8 +140,13 @@ export default function Account() {
           />
         </Show>
       </Group>
-      <Show when={deployment.isSuccess && !deployment.data.singleUser}>
+      <Show when={multiUser()}>
         <Sessions />
+      </Show>
+      <Show when={hasPlugin(me, "shares")}>
+        <SharedLinks />
+      </Show>
+      <Show when={multiUser()}>
         <Group title="Sign-In">
           <Row
             label="Access"
@@ -203,9 +209,6 @@ export default function Account() {
           </Button>
         </Row>
       </Group>
-      <Show when={hasPlugin(me, "shares")}>
-        <SharedLinks />
-      </Show>
       <Group title="Danger Zone">
         <Row label="Reset All Settings" hint="Returns your settings to their defaults.">
           <Button
