@@ -3855,6 +3855,8 @@ export type GalleryStatus = { "captions": number; "captionsOn": boolean; "failed
 
 export type GalleryTask = { "id": string; "lastRun"?: string; "nextRun"?: string; "state"?: string; "waiting": number; };
 
+export type GenerationResolution = { "model": string; "reason": StoreModelReason; };
+
 export type HttpapiAccountEditInput = { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
 
 export type HttpapiAccountFormInput = { "disabled"?: boolean | null; "groupId"?: string | null; "name"?: string | null; "password"?: string | null; "role"?: string | null; "subject"?: string; };
@@ -3875,7 +3877,7 @@ export type HttpapiCardModel = { "bytes"?: number; "doing"?: string; "model": st
 
 export type HttpapiCards = { "cards": Array<HttpapiCard> | null; "waiting"?: number; };
 
-export type HttpapiCatalogue = { "data": Array<HttpapiModelEntry> | null; "defaults": Record<string, ToolsResolution> | null; "object": string; "speeds": Record<string, Record<string, string> | null> | null; };
+export type HttpapiCatalogue = { "data": Array<HttpapiModelEntry> | null; "defaults": Record<string, GenerationResolution> | null; "object": string; "speeds": Record<string, Record<string, string> | null> | null; };
 
 export type HttpapiCharacterFieldsInput = { "angle"?: number; "appearance": string; "body"?: number; "expressions"?: number; "face"?: number; "name": string; "scene"?: number; "turnaround"?: number; };
 
@@ -4532,7 +4534,5 @@ export type TasteSuggestion = { "change": TasteChange; "createdAt": number; "id"
 export type TasteSuggestionFormInput = { "action": string; "phrase"?: string; };
 
 export type TasteTrait = { "kind": string; "modelName"?: string; "name": string; "score": number; };
-
-export type ToolsResolution = { "model": string; "reason": StoreModelReason; };
 
 export type UpdaterStatus = { "available": boolean; "checkedAt"?: string; "current": string; "dev"?: boolean; "error"?: string; "latest"?: string; "mode": string; "releaseUrl"?: string; "state": string; };

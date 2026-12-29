@@ -3,27 +3,22 @@ package httpapi
 import (
 	"cmp"
 	"context"
-	crand "crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
-	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 type modelEntry struct {
@@ -53,14 +48,33 @@ type catalogue struct {
 	Object string       `json:"object"`
 	Data   []modelEntry `json:"data"`
 	// Speeds are the models Fast and Quality come to for the account, by kind (image, edit or video)
-	// then class, and Defaults what each kind does with no model named (tools.ResolveModel).
-	Speeds   map[string]map[string]string `json:"speeds"`
-	Defaults map[string]tools.Resolution  `json:"defaults"`
+	// then class, and Defaults what each kind does with no model named (generation.Service.ResolveModel).
+	Speeds   map[string]map[string]string     `json:"speeds"`
+	Defaults map[string]generation.Resolution `json:"defaults"`
 }
 
 // services are what choosing a model asks of Studio's parts.
 func (a API) services() plugin.Services {
-	return plugin.Services{Store: a.DB, Radiance: a.Radiance, Queue: a.Queue, Assistant: a.Assistant, Cloud: a.Plugins["cloud"].Cloud}
+	return plugin.Services{Store: a.DB, Media: a.Media, Radiance: a.Radiance, Queue: a.Queue, Assistant: a.Assistant, Cloud: a.Plugins["cloud"].Cloud}
+}
+
+func (a API) generation() generation.Service {
+	return generation.Service{Services: a.services()}
+}
+
+// generationError answers what generation refuses: a request to mend with 400, and a clip whose
+// frame can't be read with 422.
+func generationError(err error) error {
+	if e, ok := errors.AsType[generation.Invalid](err); ok {
+		return plugin.Refuse(http.StatusBadRequest, e.Reason)
+	}
+	if e, ok := errors.AsType[generation.Unavailable](err); ok {
+		return plugin.Refuse(http.StatusBadRequest, e.Message)
+	}
+	if errors.Is(err, media.ErrFrame) {
+		return plugin.Refuse(http.StatusUnprocessableEntity, err.Error())
+	}
+	return itemError(err)
 }
 
 func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (catalogue, error) {
@@ -69,11 +83,7 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 		return catalogue{}, plugin.UpstreamError(err)
 	}
 	unread := plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's models")
-	names, err := library.ModelNames(ctx, a.DB)
-	if err != nil {
-		return catalogue{}, unread
-	}
-	cards, err := library.Capabilities(ctx, a.DB, models)
+	offered, err := a.generation().Offered(ctx, account, models)
 	if err != nil {
 		return catalogue{}, unread
 	}
@@ -85,26 +95,18 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 	if err != nil {
 		return catalogue{}, unread
 	}
-	speeds, err := tools.SpeedModels(ctx, a.services(), account)
+	speeds, err := a.generation().SpeedModels(ctx, account)
 	if err != nil {
 		return catalogue{}, unread
 	}
-	defaults, err := tools.Resolved(ctx, a.services(), account)
+	defaults, err := a.generation().Resolved(ctx, account)
 	if err != nil {
 		return catalogue{}, unread
 	}
-	parts := account.Access.Features["promptAssistant"]
 	brands := radiance.Brands(models)
-	entries := make([]modelEntry, 0, len(models))
-	for _, model := range models {
-		if model.Member {
-			continue
-		}
-		name := library.ModelName(model, names[model.ID])
-		card := cards[model.ID]
-		if !parts {
-			card = card.WithoutParts()
-		}
+	entries := make([]modelEntry, 0, len(offered))
+	for _, o := range offered {
+		model := o.Model
 		var familyName string
 		if model.Metadata.FamilyName != "" {
 			familyName = cmp.Or(brands[model.Metadata.FamilyName], radiance.ModelName(model.Metadata.FamilyName))
@@ -113,28 +115,16 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 		if !model.NoLoRAs() {
 			loraBases = model.Metadata.LoRABaseModels
 		}
-		entries = append(entries, modelEntry{model.ID, name, model.State, card, model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID], disabled[model.ID]})
+		entries = append(entries, modelEntry{model.ID, o.Name, model.State, o.Capabilities, model.Metadata.FamilyName, familyName, model.Metadata.Civitai, loraBases, a.Queue.TwoWays(model.ID), unreviewed[model.ID], disabled[model.ID]})
 	}
 	return catalogue{"list", entries, speeds, defaults}, nil
 }
 
 // modelTimes is how long each media model usually takes here, from Studio's own finished jobs.
 func (a API) modelTimes(ctx context.Context, account store.Account, _ plugin.None) (map[string]float64, error) {
-	unread := plugin.Refuse(http.StatusInternalServerError, "Studio could not read model times")
-	times, err := a.DB.TypicalTimes(ctx)
+	times, err := a.generation().ModelTimes(ctx, account)
 	if err != nil {
-		return nil, unread
-	}
-	var restricted *store.Restricted
-	if !account.Access.Features["uncensoredModels"] {
-		if restricted, err = a.DB.RestrictedModels(ctx); err != nil {
-			return nil, unread
-		}
-	}
-	for model := range times {
-		if !account.AllowsModel(model) || restricted.Has(model) {
-			delete(times, model)
-		}
+		return nil, plugin.Refuse(http.StatusInternalServerError, "Studio could not read model times")
 	}
 	return times, nil
 }
@@ -161,9 +151,6 @@ type jobForm struct {
 	Fault *string `json:"fault,omitempty"`
 }
 
-// maxFault is the longest fault a job may name, as Chat's Inspect takes.
-const maxFault = 500
-
 // jobInput reads a jobForm, up to the size of a mask's, answering a bad one itself.
 func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
@@ -175,32 +162,15 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
 	if err == nil {
 		err = decoder.Decode(new(any))
 	}
-	input.Title = strings.TrimSpace(input.Title)
-	speed, speedOK := store.SpeedOf(input.Request.Speed)
-	input.Request.Speed = speed
-	repeat := 1
-	if count := input.Request.Count; count != nil && input.Kind == "image" && input.Provider == store.ProviderCloud {
-		repeat, input.Request.Count = int(*count), nil
-	}
-	if !errors.Is(err, io.EOF) || !speedOK || repeat < 1 || repeat > store.MaxImageCount || strings.TrimSpace(input.Model) == "" ||
-		!slices.Contains([]string{"audio", "image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
-		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil || len(input.Trail) > 64 || len(input.Run) > 64 ||
-		len(input.Title) > store.MaxTitle || input.Title != "" && input.Run == "" ||
-		input.Fault != nil && (input.Action != "edit" || input.Trail != "" || utf8.RuneCountInString(*input.Fault) > maxFault) {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
-			return store.Job{}, 0, false
-		}
-		plugin.Problem(w, http.StatusBadRequest, "Provide a job kind, model and request object, a parent for any action, a run for any title and an edit for any fault")
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
 		return store.Job{}, 0, false
 	}
-	job := input.Request.Job(input.Kind, input.Provider)
-	job.Model, job.ParentID, job.Action, job.OriginRef = input.Model, input.ParentID, input.Action, input.Trail
-	job.Run, job.SetTitle = input.Run, input.Title
-	if input.Fault != nil {
-		job.OriginDetail = store.FixDetail(strings.TrimSpace(*input.Fault))
+	if !errors.Is(err, io.EOF) {
+		return store.Job{}, 0, lookup(w, generationError(generation.ErrSubmission))
 	}
-	return job, repeat, true
+	job, repeat, err := generation.Submission(input).Job()
+	return job, repeat, lookup(w, generationError(err))
 }
 
 func (a API) createJob(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -208,55 +178,11 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, account store.Acc
 	if !ok {
 		return
 	}
-	if err := a.Media.Extend(r.Context(), account.ID, &job); errors.Is(err, media.ErrFrame) {
-		plugin.Problem(w, http.StatusUnprocessableEntity, err.Error())
-		return
-	} else if !lookup(w, err) {
-		return
-	}
 	// The jobs submitted together are one run; the first answers and the rest arrive as events.
-	jobs := wildcardJobs(job, repeat)
-	if lookup(w, a.Queue.AdmitBatch(r.Context(), account, jobs, nil)) {
+	jobs, err := a.generation().Submit(r.Context(), account, job, repeat)
+	if lookup(w, generationError(err)) {
 		plugin.JSON(w, http.StatusAccepted, jobs[0])
 	}
-}
-
-// wildcardJobs repeats a job, or, where its prompt has {a|b|c} wildcards, makes one for each item it
-// asks for with its own options. The job's seed also picks the options, so it repeats the run.
-func wildcardJobs(job store.Job, repeat int) []store.Job {
-	jobs := slices.Repeat([]store.Job{job}, repeat)
-	var request map[string]json.RawMessage
-	_ = json.Unmarshal(job.Request, &request)
-	var prompt string
-	_ = json.Unmarshal(request["prompt"], &prompt)
-	count, seed := repeat, rand.Uint64()
-	_ = json.Unmarshal(request["n"], &count)
-	seeded := json.Unmarshal(request["seed"], &seed) == nil
-	// Admission refuses a count out of range.
-	if count < 1 || count > store.MaxImageCount {
-		return jobs
-	}
-	resolved := prompts.Wildcards(prompt, count, rand.New(rand.NewPCG(seed, 0)))
-	if resolved[0] == prompt {
-		return jobs
-	}
-	// A shared run lists them as one from the start, before any has a result.
-	if job.Run == "" {
-		job.Run = "wildcards:" + crand.Text()
-	}
-	jobs = slices.Repeat([]store.Job{job}, count)
-	for i := range jobs {
-		request["prompt"], _ = json.Marshal(resolved[i])
-		if _, ok := request["n"]; ok {
-			request["n"] = json.RawMessage("1")
-		}
-		// Each image takes the seed it would have had in one batch.
-		if seeded {
-			request["seed"], _ = json.Marshal(seed + uint64(i))
-		}
-		jobs[i].Request, _ = json.Marshal(request)
-	}
-	return jobs
 }
 
 type jobQuery struct {
