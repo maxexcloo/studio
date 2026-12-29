@@ -169,7 +169,7 @@ test("A card follows its run as it goes and shows the result when it ends, witho
   await expect(going).toHaveCount(0);
 });
 
-test("A call on two subjects shows each subject's results under its own heading @shared", async ({
+test("A call's titles name its results and keep them in its one run @shared", async ({
   page,
   request,
 }) => {
@@ -177,18 +177,17 @@ test("A call on two subjects shows each subject's results under its own heading 
   await openChat(page, { id, title });
   const call = {
     prompts: [unique("A heron at dawn"), unique("A copper kettle")],
-    titles: ["Herons", "Kettles"],
+    title: "Still Mornings",
+    titles: ["Heron", "Kettle"],
     models: ["fixture-image"],
     count: 1,
   };
   await say(page, `fixture:tool generate ${JSON.stringify(call)}`);
   await expect(log(page).locator(`a[data-id]${shown}`)).toHaveCount(2);
-  await expect(
-    log(page).getByRole("heading", { name: "Herons · 1 Image", exact: true }),
-  ).toBeVisible();
-  await expect(
-    log(page).getByRole("heading", { name: "Kettles · 1 Image", exact: true }),
-  ).toBeVisible();
+  await expect(log(page).getByRole("heading", { name: /· 1 Image$/ })).toHaveCount(0);
+  const sets = await request.get(`/api/sets?origin=chat&origin-ref=${id}`);
+  const { items } = (await sets.json()) as { items: { title: string; members: number }[] };
+  expect(items.map((s) => [s.title, s.members])).toEqual([["Still Mornings", 2]]);
 });
 
 test("A question's choices fill the chat box without submitting, and stay gone once sent @shared", async ({

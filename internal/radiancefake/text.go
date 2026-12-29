@@ -313,7 +313,8 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		parts = []string{writtenShots(m[1], system)}
 	}
 	// "fixture:tool" calls search; "fixture:tool <name> <arguments>" calls the named tool, and
-	// "fixture:tools <count> <name> <arguments>" calls it count times at once.
+	// "fixture:tools <count> <name> <arguments>" calls it count times at once,
+	// each with its number, from 1, for "fixture:nth" in the arguments.
 	name, arguments, count := "search", `{"query":"fixture"}`, 1
 	if rest, ok := strings.CutPrefix(content, "fixture:tool "); ok {
 		name, arguments, _ = strings.Cut(rest, " ")
@@ -330,11 +331,12 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 			tool = tool || definition.Function.Name == name
 		}
 	}
-	calls := make([]any, count)
+	calls, given := make([]any, count), make([]string, count)
 	for i := range calls {
+		given[i] = strings.ReplaceAll(arguments, "fixture:nth", strconv.Itoa(i+1))
 		calls[i] = map[string]any{
 			"id": "call_fixture_" + strconv.Itoa(i), "type": "function",
-			"function": map[string]string{"name": name, "arguments": arguments},
+			"function": map[string]string{"name": name, "arguments": given[i]},
 		}
 	}
 	finish := "stop"
@@ -361,9 +363,10 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	}
 	if tool {
 		// Each call streams its name, then its arguments in two pieces, interleaved with the others.
-		half := len(arguments) / 2
-		for step, piece := range []string{"", arguments[:half], arguments[half:]} {
+		for step := range 3 {
 			for i := range calls {
+				half := len(given[i]) / 2
+				piece := []string{"", given[i][:half], given[i][half:]}[step]
 				delta := map[string]any{"index": i, "function": map[string]string{"arguments": piece}}
 				if step == 0 {
 					delta = map[string]any{"index": i, "id": "call_fixture_" + strconv.Itoa(i), "type": "function",
