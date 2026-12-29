@@ -375,7 +375,12 @@ export function Results(props: {
                         <Pending
                           job={job()}
                           index={indexOf(t())}
-                          onStop={!props.small ? () => cancel.mutate(job().id) : undefined}
+                          // A lone tile's Stop is the card's.
+                          onStop={
+                            !props.small && tiles().length > 1
+                              ? () => cancel.mutate(job().id)
+                              : undefined
+                          }
                         />
                       )}
                     </Match>

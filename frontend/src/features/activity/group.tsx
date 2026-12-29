@@ -43,11 +43,8 @@ export function RunGroup(props: {
     move = useMove();
   const id = () => props.entry.group;
   const held = () => props.ctx.held.includes(id());
-  const modelHolds = () =>
+  const heldModels = () =>
     props.entry.section !== "Failed" ? props.ctx.heldModels.filter((h) => h.group === id()) : [];
-  // Studio holds a model that keeps failing and says why; one with no error the person paused.
-  const heldModels = () => modelHolds().filter((h) => h.error);
-  const pausedModels = () => modelHolds().filter((h) => !h.error);
   // A run opens where it was made: its chat, comparison, Dream project or Iterate trail.
   const originThread = useOriginThread();
   const thread = () => {
@@ -265,20 +262,6 @@ export function RunGroup(props: {
           </Show>
         </div>
       </div>
-      <For each={pausedModels()} keyed={(h) => h.model}>
-        {(h) => (
-          <div class="flex items-center gap-3 pb-2 pl-13">
-            <p class="min-w-0 truncate text-xs text-muted">{`${named(h().model)} is paused.`}</p>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => pause.mutate({ group: id(), model: h().model, paused: false })}
-            >
-              Resume
-            </Button>
-          </div>
-        )}
-      </For>
       <Show when={heldModels().length}>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 pl-13">
           <For each={heldModels()} keyed={(h) => h.model}>

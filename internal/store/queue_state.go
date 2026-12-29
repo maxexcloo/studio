@@ -26,8 +26,7 @@ type QueueState struct {
 	Done map[int64]int `json:"done"`
 }
 
-// HeldModel is a run's model held after its first jobs failed alike, with their error, or with none
-// while the person paused it there.
+// HeldModel is a run's model held after its first jobs failed alike, with their error.
 type HeldModel struct {
 	Group int64  `json:"group"`
 	Model string `json:"model"`
@@ -168,10 +167,9 @@ func (s *Store) HoldGroupModel(ctx context.Context, job Job) (bool, error) {
 	return n == 1, err
 }
 
-// ReleaseGroupModels lets go of the waiting jobs of a run's models held for failing, or of only
-// model. Those the person paused stay so.
+// ReleaseGroupModels lets go of the waiting jobs of a run's held models, or of only model.
 func (s *Store) ReleaseGroupModels(ctx context.Context, account, group int64, model string) error {
-	_, err := s.write.ExecContext(ctx, `DELETE FROM queue_model_holds WHERE account_id=?1 AND group_id=?2 AND error<>'' AND (?3='' OR model=?3)`, account, group, model)
+	_, err := s.write.ExecContext(ctx, `DELETE FROM queue_model_holds WHERE account_id=?1 AND group_id=?2 AND (?3='' OR model=?3)`, account, group, model)
 	return err
 }
 
@@ -195,35 +193,6 @@ func (s *Store) SetGroupPaused(ctx context.Context, account, group int64, paused
 		if err == nil && !paused {
 			_, err = tx.ExecContext(ctx, `DELETE FROM queue_model_holds WHERE account_id=? AND group_id=?`, account, group)
 		}
-		return err
-	})
-}
-
-// SetGroupModelPaused holds or releases one model's waiting jobs in one of the account's job groups,
-// failing when the group has none on it. Releasing one of a paused group leaves its others paused.
-func (s *Store) SetGroupModelPaused(ctx context.Context, account, group int64, model string, paused bool) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE account_id=? AND coalesce(group_id,id)=? AND model=?)`,
-			account, group, model).Scan(&exists); err != nil {
-			return err
-		}
-		if !exists {
-			return sql.ErrNoRows
-		}
-		if paused {
-			_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO queue_model_holds VALUES (?,?,?,'')`, account, group, model)
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO queue_model_holds SELECT DISTINCT account_id,?2,model,'' FROM jobs
-			WHERE account_id=?1 AND coalesce(group_id,id)=?2 AND model<>?3 AND status='queued'
-			AND EXISTS (SELECT 1 FROM queue_group_holds WHERE account_id=?1 AND group_id=?2)`, account, group, model); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM queue_group_holds WHERE account_id=? AND group_id=?`, account, group); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM queue_model_holds WHERE account_id=? AND group_id=? AND model=?`, account, group, model)
 		return err
 	})
 }

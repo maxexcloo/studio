@@ -172,15 +172,10 @@ func (q *Queue) Pause(ctx context.Context, account int64, paused bool) (store.Qu
 	return q.release(ctx, account)
 }
 
-// PauseGroup holds or releases the waiting jobs of one of the account's job groups, or of only model
-// there when it names one.
-func (q *Queue) PauseGroup(ctx context.Context, account, group int64, model string, paused bool) (store.QueueState, error) {
-	set := func() error { return q.db.SetGroupPaused(ctx, account, group, paused) }
-	if model != "" {
-		set = func() error { return q.db.SetGroupModelPaused(ctx, account, group, model, paused) }
-	}
+// PauseGroup holds or releases the waiting jobs of one of the account's job groups.
+func (q *Queue) PauseGroup(ctx context.Context, account, group int64, paused bool) (store.QueueState, error) {
 	q.creating.Lock()
-	err := set()
+	err := q.db.SetGroupPaused(ctx, account, group, paused)
 	q.creating.Unlock()
 	if err != nil {
 		return store.QueueState{}, err
@@ -418,7 +413,7 @@ func retried(id int64, job store.Job, err error) RetryOutcome {
 // errStays is a held job no other model can make, which stays as it is.
 var errStays = fmt.Errorf("%w: no other model can make this", ErrJobState)
 
-// RetryHeld runs a run's models held for failing again: their failed jobs and then those waiting, on the same
+// RetryHeld runs a run's held models again: their failed jobs and then those waiting, on the same
 // model, or each on the closest working one when switches is set. A model stays held while jobs
 // only it can make wait for it.
 func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, switches bool) ([]RetryOutcome, error) {
@@ -431,7 +426,7 @@ func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, swi
 		return nil, err
 	}
 	jobs = slices.DeleteFunc(jobs, func(j store.Job) bool {
-		return !slices.ContainsFunc(state.HeldModels, func(h store.HeldModel) bool { return h.Error != "" && h.Group == group && h.Model == j.Model }) ||
+		return !slices.ContainsFunc(state.HeldModels, func(h store.HeldModel) bool { return h.Group == group && h.Model == j.Model }) ||
 			j.Status == "failed" && !j.Retryable
 	})
 	if len(jobs) == 0 {

@@ -347,26 +347,26 @@ test("A viewer open on a chat's result pages on to results that finish later", a
   await expect(viewer).toBeVisible();
   const first = new URL(page.url()).pathname;
   // Before the second finishes, the first is the whole list.
-  await expect(page).toHaveURL(/ids=\d+$/);
+  const place = page.getByRole("status", { name: "Current Result", exact: true });
+  await expect(place).toHaveCount(0);
   await request.post(`${process.env.RADIANCE_URL}/fixture/release`, { data: waits });
-  await expect(page).toHaveURL(/ids=\d+,\d+$/);
-  const second = new URL(page.url()).search.split(",")[1]!;
+  await expect(place).toHaveText("1 / 2");
   expect(new URL(page.url()).pathname).toBe(first);
   await viewerReady(page);
   // Chromium phones swipe through touch input; WebKit's can't here, so it uses the arrow key. The
-  // address lists the second before its slide has joined, so the step is tried until it pages; with
+  // place counts the second before its slide has joined, so the step is tried until it pages; with
   // two results, a step too many stays on the last.
   await expect(async () => {
     if (isPhone(page) && browserName === "chromium")
       await swipe(page, true, page.viewportSize()!.height / 2);
     else if (isPhone(page)) await page.keyboard.press("ArrowRight");
     else await viewer.locator(".pswp__button--arrow--next").click();
-    await expect(page).toHaveURL(new RegExp(`/images/${second}\\?`), { timeout: 1000 });
+    await expect(place).toHaveText("2 / 2", { timeout: 1000 });
   }).toPass();
   // Escape closes desktop's details panel before the viewer.
   await expect(async () => {
     await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(new RegExp(`/chat/${id}$`), { timeout: 500 });
+    await expect(page).toHaveURL(`/chat/${id}`, { timeout: 500 });
   }).toPass();
 });
 

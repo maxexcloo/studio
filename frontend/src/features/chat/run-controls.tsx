@@ -45,7 +45,7 @@ export const hasWork = (jobs: (StoreJob | undefined)[]) =>
 /**
  * A card's run in Activity's own words, as icons A–Z with Stop last: Clear and Retry for what failed,
  * Pause while some of it waits, Show in Activity, and Stop, which offers what waits alone while the
- * rest runs. They act on the card's jobs alone; a pause holds its model wherever the run uses it.
+ * rest runs. They act on the card's jobs alone, but a pause holds its whole run, which is one model's.
  */
 export function RunControls(props: { jobs: (StoreJob | undefined)[] }) {
   const pause = usePauseGroup(),
@@ -62,10 +62,8 @@ export function RunControls(props: { jobs: (StoreJob | undefined)[] }) {
   const shown = () => live()[0] ?? work().failed[0];
   const paused = () => work().waiting.some((job) => isHeld(job, held()));
   const setPaused = (on: boolean) => {
-    const by = byRun(work().waiting, listed(), ["queued"]);
-    by.runs.forEach((group) => pause.mutate({ group, paused: on }));
-    const models = new Map(by.jobs.map((job) => [`${job.groupId} ${job.model}`, job]));
-    models.forEach((job) => pause.mutate({ group: job.groupId, model: job.model, paused: on }));
+    const runs = new Set(work().waiting.map((job) => job.groupId));
+    runs.forEach((group) => pause.mutate({ group, paused: on }));
   };
   const act = (
     jobs: StoreJob[],

@@ -2771,7 +2771,7 @@ export interface StudioRoutes {
   };
   "POST /api/queue/groups/{group}/pause": {
     params: { "group": string; };
-    query: { "model"?: string; };
+    query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: StoreQueueState;
@@ -2779,7 +2779,7 @@ export interface StudioRoutes {
   };
   "POST /api/queue/groups/{group}/resume": {
     params: { "group": string; };
-    query: { "model"?: string; };
+    query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: StoreQueueState;
