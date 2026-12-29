@@ -2,7 +2,7 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
 import { assistantKeys } from "../../data/cache/assistant.ts";
-import { invalidate } from "../../data/cache/lists.ts";
+import { invalidate, patch, queriesUnder } from "../../data/cache/lists.ts";
 import type { StudioPlugin } from "../../data/plugins/define.ts";
 import {
   chatKeys,
@@ -13,6 +13,7 @@ import {
   type Thread,
 } from "./cache.ts";
 
+type Results = { ids?: number[] };
 type List = InfiniteData<ConversationPage, string | undefined>;
 
 const inPages = (list: List | undefined, change: (items: Conversation[]) => Conversation[]) =>
@@ -63,6 +64,18 @@ function patchThread(client: QueryClient, id: string, change: (thread: Thread) =
   apply();
   const query = client.getQueryCache().find({ queryKey: key, exact: true });
   if (query?.state.fetchStatus === "fetching") void query.fetch().then(apply, () => {});
+}
+
+/** Drops deleted items from the IDs of what each chat has made. */
+function dropResults(client: QueryClient, ids: number[]) {
+  const gone = new Set(ids);
+  for (const { queryKey } of queriesUnder(client, ["plugin"]))
+    if (queryKey[1] === "chat" && queryKey[2] === "results")
+      patch<Results>(client, queryKey, (results) =>
+        results.ids?.some((id) => gone.has(id))
+          ? { ...results, ids: results.ids.filter((id) => !gone.has(id)) }
+          : results,
+      );
 }
 
 /** Ends a conversation's streamed draft, and the one a load under way read before it ended. */
@@ -149,6 +162,15 @@ export default {
         messages:
           thread.messages?.filter((message) => message.id <= after || message.queue) ?? null,
       })),
+    "gallery.purged": ({ ids }, client) => dropResults(client, ids ?? []),
+    // What a chat makes joins what it has made as it finishes, for its viewer and its counts.
+    "media.created": ({ hidden, id, origin, originRef }, client) => {
+      if (hidden || origin !== "chat" || !originRef) return;
+      patch<Results>(client, chatKeys.results(originRef), (results) =>
+        results.ids?.includes(id) ? results : { ...results, ids: [...(results.ids ?? []), id] },
+      );
+    },
+    "media.deleted": ({ id }, client) => dropResults(client, [id]),
     "chat.thinking": ({ conversationId, text, turn }, client) =>
       stream(client, conversationId, turn, "thinking", text),
     "chat.presets.changed": (_, client) => {

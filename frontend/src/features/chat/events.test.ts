@@ -189,3 +189,23 @@ test("a deleted character leaves the open threads that kept it", () => {
     [3],
   );
 });
+
+test("what a chat makes joins what it has made as it finishes, and leaves once deleted", () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const emit = (type: string, payload: unknown) =>
+    registry.handle(client, { payload, type } as Parameters<typeof registry.handle>[1]);
+  const made = () => client.getQueryData<{ ids?: number[] }>(chatKeys.results("c1"))?.ids;
+  // A chat not read yet stays unread.
+  emit("media.created", { id: 1, origin: "chat", originRef: "c1" });
+  expect(made()).toBeUndefined();
+  client.setQueryData(chatKeys.results("c1"), { ids: [1] });
+  emit("media.created", { id: 2, origin: "chat", originRef: "c1" });
+  emit("media.created", { id: 2, origin: "chat", originRef: "c1" });
+  emit("media.created", { id: 3, origin: "chat", originRef: "c2" });
+  emit("media.created", { hidden: true, id: 4, origin: "chat", originRef: "c1" });
+  expect(made()).toEqual([1, 2]);
+  emit("media.deleted", { id: 1 });
+  emit("gallery.purged", { ids: [2] });
+  expect(made()).toEqual([]);
+});

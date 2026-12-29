@@ -5,7 +5,17 @@ import type { StoreMedia } from "../../api/types.gen";
 import type { useMediaList } from "../../queries/media";
 import { slide } from "./slides";
 
-type Source = ReturnType<typeof useMediaList>;
+/** What an open viewer pages through: a gallery list, or one known by its ids (`listed.ts`), which also loads backwards. */
+export type Source = Pick<
+  ReturnType<typeof useMediaList>,
+  "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError" | "isPending" | "isSuccess"
+> & {
+  data?: { pages: { items: StoreMedia[] | null }[] };
+  fetchNextPage: () => unknown;
+  hasPreviousPage?: boolean;
+  isFetchingPreviousPage?: boolean;
+  fetchPreviousPage?: () => unknown;
+};
 
 /** The list's loaded items; a failed next page keeps the pages before it. */
 export const loaded = (source: Source) =>
@@ -13,10 +23,12 @@ export const loaded = (source: Source) =>
     ? (source.data?.pages.flatMap((p) => p.items ?? []) ?? [])
     : [];
 
-/** Loads the next page once `index` is within a few items of the loaded end. */
+/** Loads the next page once `index` is within a few items of the loaded end, and the one before near the start. */
 export function loadNear(source: Source, index: number, count: number) {
   if (index > count - 4 && source.hasNextPage && !source.isFetchingNextPage)
     void source.fetchNextPage();
+  if (index < 4 && source.hasPreviousPage && !source.isFetchingPreviousPage)
+    void source.fetchPreviousPage?.();
 }
 
 /**

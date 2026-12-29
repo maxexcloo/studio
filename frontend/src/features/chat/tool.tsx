@@ -32,6 +32,7 @@ import { Act } from "./card-actions";
 import { Links } from "./links";
 import { useChatTools, useRunCall } from "./queries";
 import { Found, Results } from "./results";
+import { jobGroups } from "./runs";
 import { runContext, toolInfo } from "./tool-info";
 import { ChatMedia, ToolDetails } from "./tool-view";
 import { NON_GENERATION, toolLine, toolOutcome, toolTitle } from "./tools";
@@ -336,7 +337,7 @@ export function Tools(props: {
 /**
  * A call that makes something as one card: what it is making or made, with its model and shape,
  * and Open for the gallery narrowed to what it made; then its prompts, LoRAs and the items it
- * starts from, why it failed, and its results, which open the viewer. Its menu runs it again,
+ * starts from, why it failed, and its results, which open the viewer, by model where several make them. Its menu runs it again,
  * changes it first or opens it in the Composer; admins can unfold its arguments.
  */
 function Generation(props: {
@@ -384,15 +385,22 @@ function Generation(props: {
     () => known().flatMap((j) => (j.status === "done" ? (j.results ?? []) : [])),
     { equals: (a, b) => a.length === b.length && a.every((x, i) => x.id === b[i]!.id) },
   );
-  // The call's results by the subject (set) each joins, in the order they first come.
-  const groups = createMemo(
-    () => {
-      const by = new Map<number, number[]>();
-      jobs.list().forEach((j, i) => by.set(j?.setId ?? 0, [...(by.get(j?.setId ?? 0) ?? []), i]));
-      return [...by.values()];
-    },
-    { equals: (a, b) => a.length === b.length && a.every((g, i) => same(g, b[i]!)) },
-  );
+  const groups = createMemo(() => jobGroups(jobs.list()), {
+    equals: (a, b) => a.length === b.length && a.every((g, i) => same(g, b[i]!)),
+  });
+  const models = createMemo(() => [...new Set(known().map((j) => j.model))], { equals: same });
+  const sets = () => new Set(known().map((j) => j.setId)).size;
+  /** What sets a group apart from the card's others: its subject, its model, and what it makes. */
+  const heading = (group: StoreJob[]) =>
+    groups().length > 1 && group[0]
+      ? [
+          sets() > 1 && group[0].setTitle,
+          models().length > 1 && name(group[0].model),
+          madeLabel(group),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
   const name = useModelName();
   const label = () => {
     const [doing, done] = callVerbs(
@@ -409,11 +417,10 @@ function Generation(props: {
   const detail = () =>
     [
       props.outcome.person && "Run by You",
-      ...new Set(
-        known().length
-          ? known().map((j) => name(j.model))
-          : [inputs()?.model && name(inputs()!.model)],
-      ),
+      // Several models each head their own results instead.
+      known().length
+        ? models().length === 1 && name(models()[0]!)
+        : inputs()?.model && name(inputs()!.model),
       known().map(shape)[0] ?? inputs()?.aspect,
     ]
       .filter(Boolean)
@@ -541,24 +548,18 @@ function Generation(props: {
             const list = () => group().map((at) => jobs.list()[at]);
             const shown = () => list().filter((j): j is StoreJob => !!j);
             return (
-              <>
-                <Show when={groups().length > 1}>
-                  <h3 class="pt-1 text-xs font-medium text-muted">
-                    {[shown()[0]?.setTitle, madeLabel(shown())].filter(Boolean).join(" · ")}
-                  </h3>
-                </Show>
-                <Results
-                  media={i ? [] : props.outcome.media}
-                  jobs={group().map((at) => props.outcome.jobs[at]!)}
-                  resolvedJobs={list}
-                  reading={jobs.loading}
-                  aspect={inputs()?.aspect}
-                  actions={props.actions}
-                  itemActions={props.itemActions}
-                  followUps={props.followUps}
-                  lead={i === groups().length - 1 && raw() && detailsToggle()}
-                />
-              </>
+              <Results
+                heading={heading(shown())}
+                media={i ? [] : props.outcome.media}
+                jobs={group().map((at) => props.outcome.jobs[at]!)}
+                resolvedJobs={list}
+                reading={jobs.loading}
+                aspect={inputs()?.aspect}
+                actions={props.actions}
+                itemActions={props.itemActions}
+                followUps={props.followUps}
+                lead={i === groups().length - 1 && raw() && detailsToggle()}
+              />
             );
           }}
         </For>

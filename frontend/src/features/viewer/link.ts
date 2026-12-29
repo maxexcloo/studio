@@ -1,39 +1,33 @@
 import { useLocation } from "@solidjs/router";
-import { createEffect, createSignal, untrack } from "solid-js";
+import { createSignal } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import type { MediaFilter } from "../../data/core";
 import { leave } from "../../lib/back";
 import { useAppNavigate } from "../../lib/navigate";
 import { GALLERIES, type Kind } from "../gallery/state";
 
 type Item = Pick<StoreMedia, "id" | "kind">;
-/** A viewer opened away from its gallery page: that page's address, and the ids it pages through. */
-type ViewerScope = { from: string; ids: number[] };
-
-// Every tile of a long chat links through the same few hundred ids, so each list is joined once.
-const joined = new WeakMap<number[], string>();
-const idList = (ids: number[]) => {
-  let list = joined.get(ids);
-  if (list === undefined) joined.set(ids, (list = ids.join(",")));
-  return list;
-};
+/**
+ * A viewer opened away from its gallery page: that page's address, and the ids it pages through, or
+ * none for all that page keeps in `listing`.
+ */
+export type ViewerScope = { from: string; ids?: number[] };
 
 /**
  * An item's viewer route, which opens over its gallery page; opened from elsewhere, it keeps that
- * page underneath, pages through the ids given in their order and closes back to it.
+ * page underneath, pages through what its scope names and closes back to it.
  */
 export const viewerPath = (m: Item, scope?: ViewerScope) =>
-  `${GALLERIES[m.kind as Kind]}/${m.id}${scope ? `?from=${scope.from}&ids=${idList(scope.ids)}` : ""}`;
+  `${GALLERIES[m.kind as Kind]}/${m.id}${scope ? `?from=${scope.from}${scope.ids ? `&ids=${scope.ids.join(",")}` : ""}` : ""}`;
 
-/** The scope a viewer route was opened with. Every card of a long chat asks as the address moves, so the last is kept. */
+/** The scope a viewer route was opened with. Every thumbnail of its strip asks, so the last is kept. */
 let read: { search: string; scope: ViewerScope | undefined } | undefined;
 export const viewerScope = (search: string): ViewerScope | undefined => {
   if (read?.search === search) return read.scope;
   const p = new URLSearchParams(search),
     from = p.get("from");
   const scope = from
-    ? { from, ids: (p.get("ids") ?? "").split(",").filter(Boolean).map(Number) }
+    ? { from, ids: p.get("ids")?.split(",").filter(Boolean).map(Number) }
     : undefined;
   read = { search, scope };
   return scope;
@@ -43,9 +37,15 @@ export const pagePath = (location: { pathname: string; search: string }) =>
   viewerScope(location.search)?.from ?? location.pathname;
 /** Where a viewer closes to: the page it was opened from, else the item's gallery page. */
 const viewerHome = (kind: string, scope?: ViewerScope) => scope?.from ?? GALLERIES[kind as Kind];
-/** A scope's items. */
-export const scopeFilter = (scope?: ViewerScope): MediaFilter | undefined =>
-  scope && { id: scope.ids.map(String) };
+
+/**
+ * Everything the page at `from` shows, in order, which a viewer opened there without ids of its own
+ * pages through, however long it is and as it grows; undefined until known. Chat keeps its open
+ * chat's here.
+ */
+export const [listing, setListing] = createSignal<
+  { from: string; ids: () => number[] | undefined } | undefined
+>(undefined, { ownedWrite: true });
 
 /**
  * The items a viewer's bar offers Accept on, and what accepting one does: the page it opened over
@@ -72,51 +72,25 @@ export const isViewer = (pathname: string) => /^\/(images|videos|audio)\/\d/.tes
 /**
  * Opens an item's viewer from wherever the user is: within an open viewer in place, keeping where
  * it was opened from; over a gallery page with its list; elsewhere over that page, paging through
- * `ids`, the item alone unless given, each with Accept when `accept` is. Its `href` is the address
- * it opens, for a link to it.
+ * `ids`, each with Accept when `accept` is; without them, through the page's `listing` where it
+ * keeps one, else the item alone. Its `href` is the address it opens, for a link to it.
  */
 export function useOpenViewer() {
   const navigate = useAppNavigate(),
     location = useLocation();
   const within = () => isViewer(location.pathname);
-  const href = (m: Item, ids = [m.id]) => {
+  const href = (m: Item, ids?: number[]) => {
     const at = location.pathname;
     if (within()) return viewerPath(m, viewerScope(location.search));
     const gallery = /^\/(images|videos|audio)$|^\/create(\/|$)/.test(at);
-    return viewerPath(m, gallery ? undefined : { from: at, ids });
+    if (gallery) return viewerPath(m);
+    return viewerPath(m, { from: at, ids: ids ?? (listing()?.from === at ? undefined : [m.id]) });
   };
   const open = (m: Item, ids?: number[], accept?: (id: number) => unknown) => {
     if (!within()) setAcceptable(ids && accept && { ids, accept });
     navigate(href(m, ids), { replace: within(), scroll: false });
   };
   return Object.assign(open, { href });
-}
-
-const extended = new WeakMap<number[], string>();
-
-/** Adds results that finish while a viewer is open over some of `ids` to the end of what it pages through. */
-export function useExtendViewer(ids: () => number[]) {
-  const navigate = useAppNavigate(),
-    location = useLocation();
-  // The address is followed too, so a result that finishes while the viewer is opening still joins.
-  createEffect(
-    () => [ids(), location.search] as const,
-    ([all, search]) => {
-      // Every card of a chat shares its list, which is checked once for each address.
-      if (extended.get(all) === search) return;
-      extended.set(all, search);
-      const scope = viewerScope(search);
-      if (!scope?.ids.length) return;
-      const have = new Set(all);
-      if (!scope.ids.every((id) => have.has(id))) return;
-      const next = [...new Set([...scope.ids, ...all])];
-      if (next.length === scope.ids.length) return;
-      navigate(`${untrack(() => location.pathname)}?from=${scope.from}&ids=${next.join(",")}`, {
-        replace: true,
-        scroll: false,
-      });
-    },
-  );
 }
 
 /** Closes a viewer to where it opened from. */

@@ -16,6 +16,7 @@ import type {
 import {
   cachedMedia as cached,
   cachedVersions,
+  keys,
   likeMedia,
   marksMutation,
   queries,
@@ -24,6 +25,7 @@ import {
   verdictMutation,
   type MediaFilter,
 } from "../data/core";
+import { batched } from "./batch";
 import { queryClient, shared, useRollback } from "./client";
 import { onEvent } from "./events";
 import { same } from "./job-batch";
@@ -197,6 +199,11 @@ export const warmDetails = (id: number) => {
 export const fetchDetail = (id: number) => queryClient.fetchQuery(queries.detail(id));
 /** An item by ID: the cached copy, else read from Studio. */
 export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id));
+/** Reads items into the cache by ID, those asked for together in as few requests as they take. */
+export const readMedia = batched(async (id) => {
+  const page = await api.request("GET /api/media", { query: { id, limit: "100" } });
+  for (const item of page.items ?? []) queryClient.setQueryData(keys.item(item.id), item);
+});
 /** The cached copy of an item, from its own query or whichever list holds it. */
 export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryClient, id);
 

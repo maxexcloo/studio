@@ -36,13 +36,14 @@ import {
   acceptable,
   closeViewer,
   keeping,
+  listing,
   opening,
-  scopeFilter,
   setAcceptable,
   viewerPath,
   viewerScope,
 } from "./link";
-import { drop, earlier, extend, later, loaded, loadNear, prepend } from "./paging";
+import { useListed } from "./listed";
+import { drop, earlier, extend, later, loaded, loadNear, prepend, type Source } from "./paging";
 import { usePosition, viewerFilter } from "./position";
 import { PANEL, placeArrow, useViewerLayout } from "./shell";
 import {
@@ -151,14 +152,23 @@ export default function Viewer() {
     models = useModels(),
     marks = useMarks();
   const kind = (): Kind => kindAt(location.pathname.replace(/\/[^/]*$/, "")) ?? "image";
-  // A chat card adds results to the address as they finish; closing keeps the scope it had.
+  // Closing keeps the scope it had.
   const scoped = createMemo<ReturnType<typeof viewerScope>>(
     (was) => viewerScope(location.search) ?? was,
   );
   const scope = () => untrack(scoped);
-  const source = useMediaList(
-    () => scopeFilter(scoped()) ?? viewerFilter(kind(), Number(params.id)) ?? listFilter(kind()),
-  );
+  // Over another page it pages through the ids it was opened with, else all that page shows.
+  const over = scope();
+  const scopedList =
+    over &&
+    useListed(
+      () => over.ids ?? (listing()?.from === over.from ? listing()!.ids() : undefined),
+      untrack(() => Number(params.id)),
+    );
+  const gallery = scopedList
+    ? undefined
+    : useMediaList(() => viewerFilter(kind(), Number(params.id)) ?? listFilter(kind()));
+  const source: Source = scopedList ?? gallery!;
   // A changed list keeps the last one until it loads.
   const paged = createMemo<StoreMedia[]>((was) =>
     source.isPending ? (was ?? []) : loaded(source),
@@ -177,7 +187,7 @@ export default function Viewer() {
   // Run Again's job and the item it was started on.
   const [following, setFollowing] = createSignal<{ job: StoreJob; on: number }>();
   const id = () => Number(params.id);
-  const position = usePosition(kind, paged, id, () => source.hasNextPage, !!scope());
+  const position = usePosition(kind, paged, id, () => source.hasNextPage, scopedList?.place);
   const item = useLiveItem(id, list);
   const compared = useCompared();
   const comparing = useComparing();
@@ -338,7 +348,7 @@ export default function Viewer() {
         if (gone) return;
         closeViewer(navigate, m.kind, scope());
         // Closing refreshes a Viewed filter, which what was just viewed now changes, and reveals the item it closed on.
-        if (!scoped && choices(kind()).viewed) void source.refetch();
+        if (!scoped && choices(kind()).viewed) void gallery?.refetch();
         // A frame on, once the entry Back popped to, or the gallery it shows, has settled.
         requestAnimationFrame(() => requestAnimationFrame(() => revealTile(m.id, scoped)));
       });
@@ -380,6 +390,11 @@ export default function Viewer() {
     setList([...items]);
     loadMore();
   });
+  // That page's list can arrive, or grow, once the last of it is on screen.
+  createEffect(
+    () => !!scopedList && [source.hasNextPage, source.hasPreviousPage],
+    (more) => void (more && loadMore()),
+  );
   // Shown from elsewhere, the item is paged to, or fetched first; an upscale or its original swaps in.
   createEffect(id, (n) => {
     const at = pswp && items[pswp.potentialIndex];
