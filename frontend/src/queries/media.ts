@@ -1,8 +1,8 @@
 // Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
-import { hashKey, type InfiniteData } from "@tanstack/query-core";
+import type { InfiniteData } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, flush, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, merge, onCleanup } from "solid-js";
 
 import { api } from "../api/client";
 import type {
@@ -13,6 +13,12 @@ import type {
   StoreMedia,
   StoreUpscale,
 } from "../api/types.gen";
+import {
+  applyBulk,
+  deleteMutation,
+  renameMutation,
+  showUpscaleMutation,
+} from "../data/cache/mutations";
 import {
   cachedMedia as cached,
   cachedVersions,
@@ -26,54 +32,64 @@ import {
   type MediaFilter,
 } from "../data/core";
 import { batched } from "./batch";
-import { queryClient, shared, useRollback } from "./client";
+import { noop, optimistic, queryClient, shared, useRollback } from "./client";
 import { onEvent } from "./events";
 import { same } from "./job-batch";
 import { useObserved, useObservedPages } from "./observed";
 import { sendUpload } from "./uploads";
 
+type MediaPages = InfiniteData<HttpapiMediaPage, string | undefined>;
+/**
+ * Hands the cache's own pages on whole. Every query's selected data is copied for the stores Solid
+ * Query keeps, at a cost that grows with the list; a function passes as it is, and is made once for
+ * each write.
+ */
+const whole = (data: MediaPages) => () => data;
+const NONE: HttpapiMediaPage[] = [];
+
+/**
+ * A gallery list, read page by page. A changed filter shows the last one's items, marked
+ * `isPlaceholderData`, until its own arrive. Reading its data or items waits in `<Loading>` for the
+ * first page only, and fails into `Errored`; everything else answers at once.
+ */
 export function useMediaList(filter: () => MediaFilter) {
-  const list = useInfiniteQuery(
-    () => queries.media(filter()),
-    () => queryClient,
-  );
-  let seen: unknown;
-  const [writes, setWrites] = createSignal(0, { ownedWrite: true });
-  // Track cache data changes directly rather than `dataUpdatedAt`, whose millisecond resolution
-  // drops a second write landing in the same millisecond (such as replayed events on reconnect).
-  createEffect(
-    () => hashKey(queries.media(filter()).queryKey),
-    (hash) => {
-      const sync = (next: unknown) => {
-        if (next === seen) return;
-        seen = next;
-        setWrites((n) => n + 1);
-      };
-      sync(queryClient.getQueryCache().get(hash)?.state.data);
-      return queryClient.getQueryCache().subscribe((event) => {
-        if (event.query.queryHash === hash)
-          sync(event.type === "removed" ? undefined : event.query.state.data);
-      });
+  const list = useObservedPages(() => ({
+    ...queries.media(filter()),
+    placeholderData: keepPreviousData,
+    select: whole,
+  }));
+  // What a reader without items waits on: the first page, whoever asked for it.
+  const first = createMemo(
+    () => {
+      if (list.isPending) return queryClient.fetchInfiniteQuery(queries.media(filter())).then(noop);
+      if (!list.data && list.error) throw list.error;
     },
+    { lazy: true },
   );
-  /**
-   * The loaded pages straight from the cache. Reading `data` reconciles every loaded page into a
-   * store as each new page lands, which grows with the list; it is read only until the first page,
-   * so a reader still waits in `<Loading>`.
-   */
-  const pages = () => {
-    if (!list.isSuccess) return list.data?.pages ?? [];
-    writes();
-    const data = queryClient.getQueryData(queries.media(filter()).queryKey);
-    seen = data;
-    return data?.pages ?? [];
+  // Kept apart from the paging state, so a page starting to load lays nothing out again.
+  const held = createMemo(() => list.data?.());
+  const data = () => {
+    const now = held();
+    if (!now) first();
+    return now;
   };
-  const items = (): StoreMedia[] => pages().flatMap((p) => p.items ?? []);
-  /** Whether a search of several words lists its best matches first, so not by date. */
-  const ranked = () => !!pages()[0]?.ranked;
-  /** The IDs of what a search found for holding most of its words, which list last. */
-  const close = () => new Set(pages().flatMap((p) => p.close ?? []));
-  return Object.assign(list, { items, ranked, close });
+  const pages = () => data()?.pages ?? NONE;
+  const all = createMemo((): StoreMedia[] => pages().flatMap((p) => p.items ?? []), {
+    lazy: true,
+  });
+  const own = {
+    get data() {
+      return data();
+    },
+    items: () => all(),
+    /** Whether a search of several words lists its best matches first, so not by date. */
+    ranked: () => !!pages()[0]?.ranked,
+    /** The IDs of what a search found for holding most of its words, which list last. */
+    close: () => new Set(pages().flatMap((p) => p.close ?? [])),
+  };
+  return new Proxy(own as typeof own & Omit<typeof list, "data">, {
+    get: (_, key) => Reflect.get(key in own ? own : list, key) as unknown,
+  });
 }
 /**
  * The chosen items, in the order given, read in full. No IDs answers none at once rather than
@@ -208,7 +224,7 @@ export const readMedia = batched(async (id) => {
 export const cachedMedia = (id: number): StoreMedia | undefined => cached(queryClient, id);
 
 const useVerdict = () => useRollback(verdictMutation(queryClient));
-const useReportMutation = () => useMutation(() => reportMutation());
+const useReportMutation = () => useRollback(reportMutation(queryClient));
 export const useMarks = () => useRollback(marksMutation(queryClient));
 /** A selection as the requests it takes: items named by ID go a hundred at a time, as many as one may name. */
 export function requestsOf(media: HttpapiCollectionMediaFormInput) {
@@ -218,46 +234,70 @@ export function requestsOf(media: HttpapiCollectionMediaFormInput) {
     ids: ids.slice(i * 100, (i + 1) * 100),
   }));
 }
-export const useBulk = () =>
-  useMutation(() => ({
-    mutationFn: async ({
-      action,
-      ...selection
-    }: { action: string } & HttpapiCollectionMediaFormInput) => {
-      const results: HttpapiBulkResult[] = [];
-      const parts = requestsOf(selection);
-      for (const [i, part] of parts.entries()) {
-        try {
-          results.push(
-            ...((await api.request("POST /api/media/bulk", { body: { action, ...part } })) ?? []),
-          );
-        } catch (e) {
-          if (!i) throw e;
-          // The hundreds before it are done, so only the rest failed.
-          const error = (e as Error).message;
-          const rest = parts.slice(i).flatMap((p) => p.ids ?? []);
-          return [...results, ...rest.map((id): HttpapiBulkResult => ({ id, error }))];
+type Bulk = {
+  action: string;
+  /** The items a selection by query stands for, so it shows on those at once too. Not sent. */
+  shown?: number[];
+} & HttpapiCollectionMediaFormInput;
+/** One action on many items, shown on them at once; those Studio refuses are put back. */
+export function useBulk() {
+  const bulk = useMutation(
+    () => ({
+      mutationFn: async ({ action, shown: _shown, ...selection }: Bulk) => {
+        const results: HttpapiBulkResult[] = [];
+        const parts = requestsOf(selection);
+        for (const [i, part] of parts.entries()) {
+          try {
+            results.push(
+              ...((await api.request("POST /api/media/bulk", { body: { action, ...part } })) ?? []),
+            );
+          } catch (e) {
+            if (!i) throw e;
+            // The hundreds before it are done, so only the rest failed.
+            const error = (e as Error).message;
+            const rest = parts.slice(i).flatMap((p) => p.ids ?? []);
+            return [...results, ...rest.map((id): HttpapiBulkResult => ({ id, error }))];
+          }
         }
-      }
-      return results;
+        return results;
+      },
+    }),
+    () => queryClient,
+  );
+  return merge(bulk, {
+    mutate: (vars: Bulk) => {
+      const ids = vars.ids ?? vars.shown ?? [];
+      const putBack = applyBulk(queryClient, vars.action, ids);
+      flush();
+      return bulk.mutate(vars).then(
+        (results) => {
+          putBack(results.filter((r) => r.error).map((r) => r.id));
+          return results;
+        },
+        (error: unknown) => {
+          putBack(ids);
+          throw error;
+        },
+      );
     },
-  }));
-export const useRename = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, title, notes }: { id: number; title?: string; notes?: string }) =>
-      api.request("PATCH /api/media/{id}", { params: { id: String(id) }, body: { title, notes } }),
-    // Title & Notes shows the failure in place.
-    meta: { inlineError: true },
-  }));
+  });
+}
+/** Renames at once, keeping the pending state and failure its dialog shows. */
+export function useRename() {
+  const { onError, onMutate, ...options } = renameMutation(queryClient);
+  const rename = useMutation(() => options);
+  return merge(rename, {
+    mutate: optimistic(rename, (vars: Parameters<typeof rename.mutate>[0]) => {
+      const change = onMutate!(vars, undefined as never);
+      return (error: Error) => onError!(error, vars, change as never, undefined as never);
+    }),
+    get error() {
+      return rename.error as Error | null;
+    },
+  });
+}
 /** Shows one of an item's upscales in its place, or the original without one. */
-export const useShowUpscale = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, upscaleId }: { id: number; upscaleId?: number }) =>
-      api.request("PUT /api/media/{id}/upscale", {
-        params: { id: String(id) },
-        body: { upscaleId: upscaleId ?? null },
-      }),
-  }));
+export const useShowUpscale = () => useRollback(showUpscaleMutation(queryClient));
 
 const ACTIVE_STATUSES = queueStatuses.slice(0, 3);
 /** Parent IDs currently being edited, shared once across all grids and menus so non-edit job ticks never wake them. */
@@ -324,12 +364,8 @@ export const likeSources = (kind: string, references: StoreJobInputInput["refere
       .flatMap((r) => cachedMedia(r.id) ?? []),
   );
 
-/** Deletes an item and its files for good; its event removes it from every list. */
-export const useDelete = () =>
-  useMutation(() => ({
-    mutationFn: (id: number) =>
-      api.request("DELETE /api/media/{id}", { params: { id: String(id) } }),
-  }));
+/** Deletes an item and its files for good, taking it out of every list at once. */
+export const useDelete = () => useRollback(deleteMutation(queryClient));
 const [shareChanges, setShareChanges] = createSignal(0, { ownedWrite: true });
 queryClient.getQueryCache().subscribe((event) => {
   if (event.query.queryKey[2] === "shares" && event.type !== "observerResultsUpdated")

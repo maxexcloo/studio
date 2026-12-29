@@ -1,4 +1,6 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { media, pages } from "../data/fixtures";
 
 vi.mock("./events", () => ({ onEvent: () => {} }));
 vi.mock("./models", () => ({ useVisionModel: () => () => undefined }));
@@ -38,4 +40,157 @@ test("useMediaList sees cache writes that land in the same millisecond", async (
   } finally {
     now.mockRestore();
   }
+});
+
+const load = async () => {
+  Object.assign(globalThis, { window: globalThis });
+  const solid = await import("solid-js");
+  const { keys, queries } = await import("../data/core");
+  const { queryClient } = await import("./client");
+  return { ...solid, ...(await import("./media")), keys, queries, queryClient };
+};
+const turn = () => new Promise((resolve) => setTimeout(resolve));
+const answer = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" }, status });
+/** Holds every request open until the test answers it, by the address it asked for. */
+function held() {
+  const open: { url: string; answer: (status: number, body: unknown) => void }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    (url: string) =>
+      new Promise<Response>((resolve) =>
+        open.push({ url, answer: (status, body) => resolve(answer(status, body)) }),
+      ),
+  );
+  return open;
+}
+afterEach(() => vi.unstubAllGlobals());
+
+test("a list waits for its first page, then keeps it, marked as such, while a changed filter loads", async () => {
+  const { createEffect, createRoot, createSignal, flush, useMediaList } = await load();
+  const requests = held();
+  const seen: number[][] = [];
+  const [q, setQ] = createSignal("first");
+  let list!: ReturnType<typeof useMediaList>;
+  const dispose = createRoot((dispose) => {
+    list = useMediaList(() => ({ kind: "image", q: q() }));
+    createEffect(
+      () => list.items().map((m) => m.id),
+      (ids) => void seen.push(ids),
+    );
+    return dispose;
+  });
+  flush();
+  await turn();
+  expect(seen).toEqual([]);
+  expect(list.isPending).toBe(true);
+  expect(requests).toHaveLength(1);
+  requests[0]!.answer(200, { items: [media(2), media(1)], close: [1], ranked: true });
+  await turn();
+  flush();
+  expect(seen).toEqual([[2, 1]]);
+  expect([list.isPlaceholderData, list.ranked(), [...list.close()]]).toEqual([false, true, [1]]);
+
+  setQ("second");
+  flush();
+  await turn();
+  expect(requests).toHaveLength(2);
+  expect(list.items().map((m) => m.id)).toEqual([2, 1]);
+  expect([list.isPlaceholderData, list.isPending, list.hasNextPage]).toEqual([true, false, false]);
+  requests[1]!.answer(200, { items: [media(3)] });
+  await turn();
+  flush();
+  expect(seen).toEqual([[2, 1], [3]]);
+  expect(list.isPlaceholderData).toBe(false);
+  dispose();
+});
+
+test("a next page starting to load leaves the items as they are", async () => {
+  const { createEffect, createRoot, flush, keys, queryClient, useMediaList } = await load();
+  const requests = held();
+  const filter = { kind: "image", q: "paging" };
+  queryClient.setQueryData(keys.media(filter), pages([[media(9)]], "next"));
+  let runs = 0,
+    list!: ReturnType<typeof useMediaList>;
+  const dispose = createRoot((dispose) => {
+    list = useMediaList(() => filter);
+    createEffect(
+      () => list.items(),
+      () => void runs++,
+    );
+    return dispose;
+  });
+  flush();
+  expect([runs, list.hasNextPage]).toEqual([1, true]);
+  void list.fetchNextPage();
+  flush();
+  await turn();
+  expect([runs, list.isFetchingNextPage]).toEqual([1, true]);
+  requests[0]!.answer(200, { items: [media(8)] });
+  await turn();
+  flush();
+  expect([runs, list.isFetchingNextPage]).toEqual([2, false]);
+  expect(list.items().map((m) => m.id)).toEqual([9, 8]);
+  // The pages are the cache's own, so nothing is copied as they grow.
+  expect(list.data).toBe(queryClient.getQueryData(keys.media(filter)));
+  dispose();
+});
+
+test("a list whose first page fails throws to its reader", async () => {
+  const { createEffect, createRoot, flush, useMediaList } = await load();
+  const requests = held();
+  const failed = vi.fn();
+  const dispose = createRoot((dispose) => {
+    const list = useMediaList(() => ({ kind: "image", q: "refused" }));
+    createEffect(() => list.items(), { effect: () => {}, error: failed });
+    return dispose;
+  });
+  flush();
+  await turn();
+  requests[0]!.answer(400, { error: "No such filter" });
+  await turn();
+  flush();
+  expect(failed).toHaveBeenCalled();
+  expect(String(failed.mock.calls[0]![0])).toContain("No such filter");
+  dispose();
+});
+
+test("a bulk action shows at once and puts back only what Studio refused", async () => {
+  const { createRoot, flush, keys, queryClient, useBulk } = await load();
+  const requests = held();
+  const key = keys.media({ kind: "image", set: "7" });
+  const listed = () =>
+    queryClient
+      .getQueryData<ReturnType<typeof pages<ReturnType<typeof media>>>>(key)!
+      .pages.flatMap((p) => p.items!.map((m) => [m.id, m.verdict]));
+  queryClient.setQueryData(key, pages([[33, 32, 31].map((id) => media(id, { setId: 7 }))]));
+  const { bulk, dispose } = createRoot((dispose) => ({ bulk: useBulk(), dispose }));
+  flush();
+  const liked = bulk.mutate({ action: "star", ids: [33, 32] });
+  expect(listed()).toEqual([
+    [33, "star"],
+    [32, "star"],
+    [31, "neutral"],
+  ]);
+  await turn();
+  requests[0]!.answer(200, [{ id: 33 }, { id: 32, error: "Item not found" }]);
+  await liked;
+  expect(listed()).toEqual([
+    [33, "star"],
+    [32, "neutral"],
+    [31, "neutral"],
+  ]);
+
+  // Select All names no items, so what it stands for is given apart and never sent.
+  const removed = bulk.mutate({ action: "delete", query: "kind=image", shown: [33, 31] });
+  expect(listed()).toEqual([[32, "neutral"]]);
+  await turn();
+  requests[1]!.answer(500, { error: "Studio could not complete the request" });
+  await expect(removed).rejects.toThrow();
+  expect(listed()).toEqual([
+    [33, "star"],
+    [32, "neutral"],
+    [31, "neutral"],
+  ]);
+  dispose();
 });
