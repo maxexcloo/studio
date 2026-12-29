@@ -54,7 +54,7 @@ type script struct {
 	// show writes the scene of an idea in place of scene, where a test gives it; again says the writer
 	// was asked a second time.
 	show func(idea string, again bool) string
-	// reword rewords a prompt that opens or ends like others.
+	// reword rewords a prompt that repeats an earlier one.
 	reword func(prompt string, end <-chan struct{}) string
 
 	// plan is the reply naming an idea for each of several scenes, none unless a test gives it.
@@ -165,8 +165,8 @@ func (s *script) serve(t *testing.T) string {
 			return
 		}
 		switch system := body.Messages[0].Content; {
-		case strings.Contains(system, "no longer opens or ends with the words"):
-			reply, _ := json.Marshal(map[string]string{"prompt": s.reword(body.Messages[1].Content, r.Context().Done())})
+		case strings.Contains(system, "nearly copy earlier ones"):
+			reply, _ := json.Marshal(map[string][]string{"prompts": {s.reword(body.Messages[1].Content, r.Context().Done())}})
 			apitest.ChatReply(w, string(reply))
 		case strings.Contains(system, "ideas for pictures or clips"):
 			s.mu.Lock()
@@ -717,24 +717,24 @@ func TestChatWritesScenesToTheGuideOfTheModelThatRuns(t *testing.T) {
 	}
 }
 
-// A first batch's prompts that open alike are reworded but for the first, while those that pass
-// queue at once, whether the call queues as it streams or once it is whole.
-func TestChatRewordsAFirstBatchThatOpensAlike(t *testing.T) {
+// A first batch's prompt that repeats one before it is reworded, while those that pass, though they open
+// alike, queue at once, whether the call queues as it streams or once it is whole.
+func TestChatRewordsAFirstBatchsRepeats(t *testing.T) {
 	t.Parallel()
 	const alike = "A quiet candid portrait of a"
 	given := []string{
 		alike + " welder lifting her mask beside a half-built boat.",
+		alike + " welder raising her mask beside a half-finished boat.",
 		alike + " postman sheltering from hail under a chapel porch.",
-		pictures[5],
 	}
-	reworded := "Under a chapel porch, a postman shelters from hail with his satchel held close."
+	reworded := "A welder in a leather apron eats lunch on a slipway, sparks still glowing on the steel behind her."
 	for name, before := range map[string]string{"streaming": opening("", 3), "whole": `{"prompts":[`} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			release := make(chan struct{})
 			s := &script{
 				reword: func(prompt string, end <-chan struct{}) string {
-					if prompt != given[1] {
+					if prompt != "["+quoted(given[1])+"]" {
 						t.Errorf("reworded %q", prompt)
 					}
 					select {

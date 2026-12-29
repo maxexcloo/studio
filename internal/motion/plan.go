@@ -53,12 +53,13 @@ func lighter(values []string, rare ...string) []prompts.Option[string] {
 }
 
 // Parts are the parts of a clip its request already decides, which its plan leaves alone.
-// Silent is speech decided by ruling it out.
-type Parts struct{ Events, Camera, Speech, Silent bool }
+// Silent is speech decided by ruling it out, and Mood an energy and tone taken from the opening
+// picture itself.
+type Parts struct{ Events, Camera, Speech, Silent, Mood bool }
 
 // With is the parts either decides.
 func (p Parts) With(other Parts) Parts {
-	return Parts{p.Events || other.Events, p.Camera || other.Camera, p.Speech || other.Speech, p.Silent || other.Silent}
+	return Parts{p.Events || other.Events, p.Camera || other.Camera, p.Speech || other.Speech, p.Silent || other.Silent, p.Mood || other.Mood}
 }
 
 // Settle adds what a template or modifier decides to the brief. Applied in turn, a later one's word
@@ -133,9 +134,10 @@ func (b *Brief) Direct(recent []Plan, rng *rand.Rand) {
 		}
 		return prompts.Balanced(kept, had, nil, rng)
 	}
-	plan := Plan{
-		Energy: draw(energies, func(p Plan) string { return p.Energy }, nil),
-		Tone:   draw(prompts.Even(Tones), func(p Plan) string { return p.Tone }, nil),
+	var plan Plan
+	if !b.Decided.Mood {
+		plan.Energy = draw(energies, func(p Plan) string { return p.Energy }, nil)
+		plan.Tone = draw(prompts.Even(Tones), func(p Plan) string { return p.Tone }, nil)
 	}
 	if !b.Decided.Events && len(b.LeadLoRAs) == 0 && !b.chatLed() {
 		shapes := opened

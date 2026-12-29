@@ -23,23 +23,40 @@ export function templateFolders(styles: LibraryTemplate[]) {
   );
 }
 
+/** The templates that sit above the folders, in none themselves, A–Z. */
+export const looseTemplates = (styles: LibraryTemplate[]) =>
+  byLabel(styles.filter((s) => !s.group && !s.uncensored));
+
 /** What a template's row says under its name. */
 export const templateLine = (s: LibraryTemplate) =>
   recordLine(s.description, firstLine(s.instruction));
 
-/** Library templates as a submenu per folder, each row with what `press` makes it do. */
+/**
+ * Library templates as a menu's rows, each with what `press` makes it do: those in no folder, then a row per folder.
+ * A folder's row runs its Pick for Me, whose line it carries, and its arrow opens the rest; one without opens alone.
+ */
 export const templateGroups = (
   styles: LibraryTemplate[],
   press: (s: LibraryTemplate) => Pick<MenuItem, "onSelect" | "several">,
-): MenuItem[] =>
-  templateFolders(styles).map(({ label, list }) => ({
-    label,
-    items: list.map((s) => ({
-      label: s.name,
-      description: templateLine(s),
-      ...press(s),
-    })),
-  }));
+): MenuItem[] => {
+  const row = (s: LibraryTemplate): MenuItem => ({
+    label: s.name,
+    description: templateLine(s),
+    ...press(s),
+  });
+  return [
+    ...looseTemplates(styles).map(row),
+    ...templateFolders(styles).map(({ label, list }): MenuItem => {
+      const pick = list.find((s) => s.pick),
+        rest = list.filter((s) => s !== pick).map(row);
+      return {
+        ...(pick && { ...row(pick), split: true }),
+        label,
+        items: rest.length ? rest : undefined,
+      };
+    }),
+  ];
+};
 
 /** Whether a change template may run for an action; one naming no actions allows both. */
 export const allows = (s: LibraryTemplate, action: "edit" | "recreate") =>

@@ -132,6 +132,8 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
     ].filter(Boolean);
   };
   const isNew = () => !!props.request.isNew;
+  // Studio says only of its own templates whether they are customised.
+  const builtIn = () => !isNew() && props.request.entry.customised !== undefined;
   const id = () => entry.id || slug(entry.name);
   const existing = useLibraryItems(() => entry.kind as LibraryKind);
   const taken = () => !!props.request.isNew && !!existing.data?.some((e) => e.id === id());
@@ -145,7 +147,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
     !!entry.name.trim() &&
     !taken() &&
     !save.isPending &&
-    !(entry.kind === "styles" && needsFolder(data(), !!entry.uncensored));
+    !(entry.kind === "styles" && needsFolder(data(), !!entry.uncensored, builtIn()));
   // What an administrator writes by hand is reviewed, so saving a reviewed record keeps it so;
   // one waiting (never reviewed, or changed since) stays waiting until Save & Mark Reviewed.
   const reviewing = () => !isNew() && waiting(props.request.entry);
@@ -332,6 +334,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
           kind={entry.kind}
           data={data()}
           uncensored={entry.uncensored}
+          builtIn={builtIn()}
           set={setData}
         />
         <Group collapsible defaultOpen={false} title="Advanced JSON">

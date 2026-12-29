@@ -26,7 +26,7 @@ import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { WrittenArea } from "../../ui/written-area";
 import type { Written } from "../browse/new-project";
-import { templateFolders } from "../gallery/template-menu";
+import { looseTemplates, templateFolders } from "../gallery/template-menu";
 import { ProjectCast } from "./project-cast";
 import { ProjectLimits } from "./project-limits";
 import { nameProject, saveProject, writeBrief } from "./project-queries";
@@ -92,12 +92,13 @@ const gone = (saved: string) => (saved.startsWith("animate:") ? "Unavailable" : 
 export function useAnimateChoices(saved: () => string) {
   const offered = useAnimateOffered(saved);
   const value = () => named(offered(), saved())?.id ?? saved();
-  // After Automatic, each folder's templates sit under its heading.
+  // After Automatic, the templates in no folder, then each folder's under its heading.
   const options = () => [
     { value: "", label: "Automatic" },
     ...(offered().some((t) => t.id === value()) || !value()
       ? []
       : [{ value: value(), label: gone(value()) }]),
+    ...looseTemplates(offered()).map((t) => ({ value: t.id, label: t.name })),
     ...templateFolders(offered()).flatMap(({ label, list }) =>
       list.map((t, i) => ({ value: t.id, label: titled(t), section: i ? undefined : label })),
     ),
