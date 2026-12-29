@@ -61,6 +61,14 @@ func (s *service) listConversations(ctx context.Context, a store.Account, in con
 	if _, ok := listOrders[l.Sort]; len(l.Query) > 200 || !ok {
 		return page, assistant.ErrInput
 	}
+	if l.Query != "" {
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+			l.found, err = find(ctx, tx, a.ID, l.Query)
+			return err
+		}); err != nil {
+			return page, err
+		}
+	}
 	// The first page starts with every pinned conversation; the cursor pages the rest.
 	if in.After == "" {
 		pinned, _, err := s.list(ctx, a.ID, true, l, "", 1000)
@@ -389,6 +397,7 @@ func (s *service) deleteConversation(ctx context.Context, a store.Account, in co
 		return err
 	})
 	if err == nil {
+		s.sweepFiles(ctx)
 		plugin.ChatDeleted.Publish(s.Publish, a.ID, store.Removed{ID: in.ID})
 	}
 	return plugin.None{}, err

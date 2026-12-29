@@ -2,11 +2,14 @@ package chat
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
+	"log/slog"
 	"mime"
 	"net/http"
 	"slices"
@@ -65,31 +68,22 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Problem(w, 400, errFile.Error())
 		return
 	}
-	now := time.Now().UnixMilli()
-	clean := false
-	if prev := s.lastCleaned.Load(); now-prev >= int64(time.Hour/time.Millisecond) {
-		clean = s.lastCleaned.CompareAndSwap(prev, now)
-	}
-	err = s.Store.Write(r.Context(), func(tx *sql.Tx) error {
-		if clean {
-			if err := clearUnattached(r.Context(), tx); err != nil {
-				return err
-			}
+	now := time.Now()
+	if prev := s.lastCleaned.Load(); now.UnixMilli()-prev >= time.Hour.Milliseconds() && s.lastCleaned.CompareAndSwap(prev, now.UnixMilli()) {
+		if err := s.Store.Write(r.Context(), func(tx *sql.Tx) error { return clearUnattached(r.Context(), tx) }); !respond(w, err) {
+			return
 		}
-		return tx.QueryRowContext(r.Context(), `INSERT INTO chat_files(account_id,name,mime,data,created_at) VALUES (?,?,?,?,?) RETURNING id`,
-			a.ID, f.Name, f.MIME, data, now).Scan(&f.ID)
-	})
-	if respond(w, err) {
+		s.sweepFiles(r.Context())
+	}
+	if f.ID, err = s.keepFile(r.Context(), a.ID, f, data, now); respond(w, err) {
 		plugin.JSON(w, 201, f)
 	}
 }
 
 // clearUnattached removes files uploaded over a day ago that no message attaches.
 func clearUnattached(ctx context.Context, tx *sql.Tx) error {
-	// One uncorrelated list of attached IDs, read once rather than once per file; a null ID would
-	// make NOT IN match nothing.
-	_, err := tx.ExecContext(ctx, `DELETE FROM chat_files WHERE created_at<? AND id NOT IN (SELECT f.value->>'id' FROM chat_messages m,
-		json_each(m.value,'$.files') f WHERE m.value LIKE '%"files"%' AND f.value->>'id' IS NOT NULL)`, time.Now().Add(-24*time.Hour).UnixMilli())
+	_, err := tx.ExecContext(ctx, `DELETE FROM chat_files WHERE created_at<?
+		AND NOT EXISTS (SELECT 1 FROM chat_message_files m WHERE m.file_id=chat_files.id)`, time.Now().Add(-24*time.Hour).UnixMilli())
 	return err
 }
 
@@ -98,26 +92,33 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, a store.Account) 
 	if !ok {
 		return
 	}
-	f, data, err := s.fileData(r.Context(), a.ID, id)
+	var f storedFile
+	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
+		return f.scan(tx.QueryRowContext(r.Context(), "SELECT "+storedFields+" FROM chat_files WHERE id=? AND account_id=?", id, a.ID))
+	})
 	if !respond(w, err) {
 		return
 	}
+	content, err := s.openFile(f)
+	if errors.Is(err, fs.ErrNotExist) {
+		slog.Error("A chat file is missing from disk", "file", f.ID, "error", err)
+		plugin.Problem(w, http.StatusNotFound, "Chat file not found")
+		return
+	}
+	if !respond(w, err) {
+		return
+	}
+	defer content.Close()
 	w.Header().Set("Content-Type", f.MIME+map[string]string{text: "; charset=utf-8"}[f.MIME])
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": f.Name}))
 	if f.MIME == pdf {
 		w.Header().Set("Content-Security-Policy", "sandbox")
 	}
-	_, _ = w.Write(data)
-}
-
-func (s *service) fileData(ctx context.Context, account, id int64) (File, []byte, error) {
-	f := File{ID: id}
-	var data []byte
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT name,mime,data FROM chat_files WHERE id=? AND account_id=?`, id, account).Scan(&f.Name, &f.MIME, &data)
-	})
-	f.Size = int64(len(data))
-	return f, data, err
+	// A file never changes, but another account on this browser may not read it.
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Vary", "Cookie")
+	w.Header().Set("ETag", `"`+cmp.Or(f.hash, hashOf(f.data))+`"`)
+	http.ServeContent(w, r, "", time.Time{}, content)
 }
 
 // attachedFiles reads the files a message attaches, up to 8 of the account's own.
@@ -136,7 +137,7 @@ func (s *service) attachedFiles(ctx context.Context, account int64, ids []int64)
 	rawIDs, _ := json.Marshal(ids)
 	found := map[int64]File{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,name,mime,length(data) FROM chat_files
+		rows, err := tx.QueryContext(ctx, `SELECT id,name,mime,iif(hash='',length(data),size) FROM chat_files
 			WHERE account_id=? AND id IN (SELECT value FROM json_each(?))`, account, string(rawIDs))
 		if err != nil {
 			return err
@@ -176,45 +177,46 @@ func (s *service) withFiles(ctx context.Context, account int64, m *Message, docu
 		ids[i] = ref.ID
 	}
 	rawIDs, _ := json.Marshal(ids)
-	type loaded struct {
-		file File
-		data []byte
-	}
-	found := map[int64]loaded{}
+	found := map[int64]storedFile{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,name,mime,data FROM chat_files
+		rows, err := tx.QueryContext(ctx, "SELECT "+storedFields+` FROM chat_files
 			WHERE account_id=? AND id IN (SELECT value FROM json_each(?))`, account, string(rawIDs))
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var f File
-			var data []byte
-			if err := rows.Scan(&f.ID, &f.Name, &f.MIME, &data); err != nil {
-				return err
-			}
-			f.Size = int64(len(data))
-			found[f.ID] = loaded{f, data}
-		}
-		return rows.Err()
+		_, err = store.Collect(rows, func(rows *sql.Rows) (f storedFile, err error) {
+			err = f.scan(rows)
+			found[f.ID] = f
+			return f, err
+		})
+		return err
 	})
 	if err != nil {
 		return err
 	}
 	for _, ref := range m.Files {
-		entry, ok := found[ref.ID]
+		f, ok := found[ref.ID]
 		if !ok {
 			continue
 		}
-		f, data := entry.file, entry.data
-		switch {
-		case documents:
-			m.ChatMessage.Files = append(m.ChatMessage.Files, radiance.File{Name: f.Name, MIME: f.MIME, Data: data})
-		case f.MIME == text:
-			m.ChatMessage.Content += "\n\n" + f.Name + ":\n```\n" + string(data) + "\n```"
-		default:
+		if !documents && f.MIME != text {
 			m.ChatMessage.Content += "\n\n(" + f.Name + " is a PDF this model cannot read.)"
+			continue
+		}
+		data, err := s.readFile(f)
+		if errors.Is(err, fs.ErrNotExist) {
+			// The rest of the chat still gets its reply.
+			slog.Error("A chat file is missing from disk", "file", f.ID, "error", err)
+			m.ChatMessage.Content += "\n\n(" + f.Name + " is no longer in Studio.)"
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if documents {
+			m.ChatMessage.Files = append(m.ChatMessage.Files, radiance.File{Name: f.Name, MIME: f.MIME, Data: data})
+		} else {
+			m.ChatMessage.Content += "\n\n" + f.Name + ":\n```\n" + string(data) + "\n```"
 		}
 	}
 	return nil
