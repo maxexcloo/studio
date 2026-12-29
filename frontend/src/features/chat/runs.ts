@@ -2,12 +2,14 @@ import type { StoreJob } from "../../api/types.gen";
 
 /** What of a card's jobs its controls act on: what waits, what runs, and what failed and Activity still lists. */
 export function cardWork(jobs: (StoreJob | undefined)[], queue: Pick<StoreJob, "id">[]) {
-  const listed = new Set(queue.map((job) => job.id));
   const own = jobs.filter((job): job is StoreJob => !!job);
+  const failed = own.filter((job) => job.status === "failed");
+  // Most cards have nothing failed, so nothing of the queue to look through.
+  const listed = failed.length ? new Set(queue.map((job) => job.id)) : undefined;
   return {
     waiting: own.filter((job) => job.status === "queued"),
     running: own.filter((job) => job.status === "running"),
-    failed: own.filter((job) => job.status === "failed" && listed.has(job.id)),
+    failed: failed.filter((job) => listed!.has(job.id)),
   };
 }
 

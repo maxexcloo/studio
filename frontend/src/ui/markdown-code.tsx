@@ -14,22 +14,30 @@ const load = () =>
   (loading ??= import("lowlight").then((m) => void setGrammar(m.createLowlight(m.common))));
 
 /** Text highlighted in the theme's colours once its language's grammar has loaded, plain until then. */
-export function Highlighted(props: { text: string; lang?: string }) {
+export function Highlighted(props: {
+  text: string;
+  lang?: string;
+  /** Still being written, so it stays plain rather than being highlighted again at each word. */
+  growing?: boolean;
+}) {
   void load();
+  // A reply lexed again as it grows gives its earlier blocks the words they had.
+  const text = createMemo(() => props.text);
+  const lang = createMemo(() => (props.growing ? undefined : props.lang?.toLowerCase()));
   const tree = createMemo(() => {
     const l = grammar(),
-      lang = props.lang?.toLowerCase();
-    return l && lang && l.registered(lang) ? l.highlight(lang, props.text).children : undefined;
+      named = lang();
+    return l && named && l.registered(named) ? l.highlight(named, text()).children : undefined;
   });
   return (
-    <Show when={tree()} fallback={props.text}>
+    <Show when={tree()} fallback={text()}>
       {(nodes) => <Hast nodes={nodes()} />}
     </Show>
   );
 }
 
 /** A code block: highlighted once its language's grammar has loaded, scrolling sideways within itself. */
-export function Code(props: { text: string; lang?: string }) {
+export function Code(props: { text: string; lang?: string; growing?: boolean }) {
   return (
     <div class="overflow-hidden rounded-md border border-border bg-surface">
       <div class="flex items-center justify-between pl-3 text-xs text-muted">
@@ -38,7 +46,7 @@ export function Code(props: { text: string; lang?: string }) {
       </div>
       <pre class="overflow-x-auto px-3 pb-3 text-sm">
         <code>
-          <Highlighted text={props.text} lang={props.lang} />
+          <Highlighted text={props.text} lang={props.lang} growing={props.growing} />
         </code>
       </pre>
     </div>

@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -89,27 +91,82 @@ func (s *service) listConversations(ctx context.Context, a store.Account, in con
 	return page, nil
 }
 
-type newConversation struct {
-	Title string `json:"title,omitempty"`
-	// Model may be a preset's ID, which sets the whole chat up.
-	Model string `json:"model"`
-	// Instructions start as the preset's, else the account's Chat Instructions, unless given.
+// conversationSettings are what a conversation starts with or changes, each left out staying as it
+// is: a new one's as its preset or the account sets it.
+type conversationSettings struct {
 	Instructions *string `json:"instructions,omitempty"`
+	Thinking     *string `json:"thinking,omitempty"`
+	Variety      *string `json:"variety,omitempty"`
+	// Temperature, TopP and FallbackModel are a preset's. An open conversation's are set only with
+	// its model; left out, they are unset with it.
+	Temperature   *float64 `json:"temperature,omitempty"`
+	TopP          *float64 `json:"topP,omitempty"`
+	FallbackModel *string  `json:"fallbackModel,omitempty"`
+	// Servers replaces the outside MCP servers the chat may call; an empty list drops them all.
+	Servers *[]string `json:"servers,omitempty"`
+	// Characters replaces the saved characters the chat keeps; an empty list keeps none.
+	Characters *[]int64 `json:"characters,omitempty"`
 }
 
+// valid trims the settings and reports whether a conversation can take them.
+func (c *conversationSettings) valid() bool {
+	if c.Instructions != nil {
+		*c.Instructions = strings.TrimSpace(*c.Instructions)
+	}
+	return (c.Instructions == nil || len(*c.Instructions) <= store.MaxChatInstructions) &&
+		(c.Thinking == nil || slices.Contains(store.Thinkings, *c.Thinking)) &&
+		(c.Variety == nil || slices.Contains(store.Varieties, *c.Variety)) &&
+		(c.Servers == nil || len(*c.Servers) <= maxServers) &&
+		(c.Characters == nil || len(*c.Characters) <= queue.MaxReferences) &&
+		store.PresetsValid([]store.ChatPreset{{Name: "chat", Temperature: c.Temperature, TopP: c.TopP, FallbackModel: *cmp.Or(c.FallbackModel, new(""))}})
+}
+
+// servers is the Servers column's new value, nil to keep the one it has.
+func (c *conversationSettings) servers() *string {
+	if c.Servers == nil {
+		return nil
+	}
+	raw, _ := json.Marshal(append([]string{}, *c.Servers...))
+	return new(string(raw))
+}
+
+// openingMessage is the message a new conversation starts with, as sending one takes it.
+type openingMessage struct {
+	Content  string  `json:"content"`
+	Images   []int64 `json:"images,omitempty"`
+	Files    []int64 `json:"files,omitempty"`
+	TimeZone string  `json:"timeZone,omitempty"`
+}
+
+type newConversation struct {
+	// ID is one the browser made up, so it can show the chat before Studio answers; left out, Studio
+	// makes it.
+	ID    string `json:"id,omitempty"`
+	Title string `json:"title,omitempty"`
+	// Model may be a preset's ID, which sets the whole chat up before the settings given.
+	Model string `json:"model"`
+	// Instructions start as the preset's, else the account's Chat Instructions, unless given.
+	conversationSettings
+	// Message is answered at once. One that can't be sent makes no conversation.
+	Message *openingMessage `json:"message,omitempty"`
+}
+
+// conversationID matches an ID as rand.Text makes them.
+var conversationID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
+
 func (s *service) createConversation(ctx context.Context, a store.Account, in newConversation) (Conversation, error) {
-	c := Conversation{ID: rand.Text(), Title: "New Conversation", Status: "idle", UpdatedAt: time.Now().UnixMilli()}
-	given := in.Instructions != nil
-	if !given {
+	c := Conversation{ID: cmp.Or(in.ID, rand.Text()), Title: "New Conversation", Status: "idle", UpdatedAt: time.Now().UnixMilli()}
+	if !conversationID.MatchString(c.ID) || !in.valid() {
+		return c, assistant.ErrInput
+	}
+	if in.Instructions != nil {
+		c.Instructions = *in.Instructions
+	} else {
 		prefs, err := s.Store.Preferences(ctx, a.ID)
 		if err != nil {
 			return c, err
 		}
-		in.Instructions = cmp.Or(prefs.ChatInstructions, new(string))
-	}
-	c.Instructions = strings.TrimSpace(*in.Instructions)
-	if len(c.Instructions) > store.MaxChatInstructions {
-		return c, assistant.ErrInput
+		c.Instructions = strings.TrimSpace(*cmp.Or(prefs.ChatInstructions, new(string)))
 	}
 	if strings.TrimSpace(in.Title) != "" {
 		c.Title = strings.TrimSpace(in.Title)
@@ -117,8 +174,15 @@ func (s *service) createConversation(ctx context.Context, a store.Account, in ne
 	if len(c.Title) > 160 {
 		return c, assistant.ErrInput
 	}
-	// A conversation nobody chose a model for answers on the text default.
+	var opening Message
 	var err error
+	if in.Message != nil {
+		if opening, err = s.userMessage(ctx, a.ID, in.Message.Content, in.Message.Images, in.Message.Files); err != nil {
+			return c, err
+		}
+		opening.TimeZone = in.Message.TimeZone
+	}
+	// A conversation nobody chose a model for answers on the text default.
 	if c.Model, err = s.TextModel(ctx, a, in.Model); err != nil {
 		return c, err
 	}
@@ -128,31 +192,58 @@ func (s *service) createConversation(ctx context.Context, a store.Account, in ne
 	}
 	c.Model = model.ID
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions)
-			VALUES (?,?,?,?,?,?,?,?,1,?)`, c.ID, a.ID, c.Title, c.Model, c.Status, "", "", c.UpdatedAt, c.Instructions)
-		if err != nil || model.Preset == nil {
+		added, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at,title_auto,instructions)
+			VALUES (?,?,?,?,?,?,?,?,1,?) ON CONFLICT(id) DO NOTHING`, c.ID, a.ID, c.Title, c.Model, c.Status, "", "", c.UpdatedAt, c.Instructions)
+		if err != nil {
 			return err
 		}
-		setup := model.Preset.ChatPreset
-		if given {
-			setup.Instructions = c.Instructions
+		if n, err := added.RowsAffected(); err != nil || n != 1 {
+			return cmp.Or(err, errMade)
 		}
-		if err = setUp(ctx, tx, c.ID, setup); err != nil {
-			return err
+		if model.Preset != nil {
+			if err = setUp(ctx, tx, c.ID, model.Preset.ChatPreset); err != nil {
+				return err
+			}
 		}
-		c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE id=?", c.ID))
+		if in.Characters != nil {
+			if err = setCharacters(ctx, tx, a.ID, c.ID, *in.Characters); err != nil {
+				return err
+			}
+		}
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET instructions=coalesce(?2,instructions),thinking=coalesce(?3,thinking),
+			variety=coalesce(?4,variety),temperature=coalesce(?5,temperature),top_p=coalesce(?6,top_p),fallback_model=coalesce(?7,fallback_model),
+			servers=coalesce(?8,servers) WHERE id=?1 RETURNING `+fields,
+			c.ID, in.Instructions, in.Thinking, in.Variety, in.Temperature, in.TopP, in.FallbackModel, in.servers()))
 		return err
 	})
 	if err != nil {
 		return c, err
 	}
-	s.changed(a.ID, c)
-	return c, nil
+	if in.Message == nil {
+		return s.changed(a.ID, c), nil
+	}
+	s.Queue.Attend()
+	begun, err := s.begin(ctx, a, c.ID, "", radiance.Loading(ctx), func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		return nil, []Message{opening}, nil
+	})
+	if err != nil {
+		// No event has told of it yet, so it goes as if never made.
+		ctx := context.WithoutCancel(ctx)
+		if gone := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, "DELETE FROM chat_conversations WHERE id=? AND account_id=? AND head=0", c.ID, a.ID)
+			return err
+		}); gone != nil {
+			slog.Warn("Remove a chat whose first message wasn't sent", "conversation", c.ID, "error", gone)
+		}
+	}
+	return begun, err
 }
 
 type threadQuery struct {
 	conversationPath
-	After string `json:"-" query:"after"`
+	// After pages from the first message on; Before pages back from the newest, which "0" asks for.
+	After  string `json:"-" query:"after"`
+	Before string `json:"-" query:"before"`
 }
 
 // threadPage is a conversation with up to 100 of its messages, and the reply streaming into it.
@@ -160,29 +251,42 @@ type threadPage struct {
 	Conversation Conversation `json:"conversation"`
 	Messages     []Message    `json:"messages"`
 	NextAfter    int64        `json:"nextAfter"`
-	Draft        *draft       `json:"draft"`
+	// NextBefore pages on to the messages before these, on a page read back from the newest.
+	NextBefore int64  `json:"nextBefore,omitempty"`
+	Draft      *draft `json:"draft"`
+}
+
+// messageCursor is a message's ID from a query, 0 when it is left out.
+func messageCursor(raw string) (int64, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id < 0 {
+		return 0, assistant.ErrInput
+	}
+	return id, nil
 }
 
 func (s *service) openConversation(ctx context.Context, a store.Account, in threadQuery) (threadPage, error) {
+	after, afterErr := messageCursor(in.After)
+	before, beforeErr := messageCursor(in.Before)
+	if err := cmp.Or(afterErr, beforeErr); err != nil || in.After != "" && in.Before != "" {
+		return threadPage{}, assistant.ErrInput
+	}
 	c, err := s.lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return threadPage{}, err
 	}
-	var after int64
-	if in.After != "" {
-		after, err = strconv.ParseInt(in.After, 10, 64)
-		if err != nil || after < 0 {
-			return threadPage{}, assistant.ErrInput
-		}
+	page := threadPage{}
+	if in.Before != "" {
+		page.Messages, page.NextBefore, err = s.recordsBefore(ctx, a.ID, in.ID, before)
+	} else if page.Messages, err = s.records(ctx, a.ID, in.ID, after, false); len(page.Messages) > pageSize {
+		page.Messages = page.Messages[:pageSize]
+		page.NextAfter = page.Messages[pageSize-1].ID
 	}
-	items, err := s.records(ctx, a.ID, in.ID, after, false)
 	if err != nil {
 		return threadPage{}, err
-	}
-	var next int64
-	if len(items) > 100 {
-		items = items[:100]
-		next = items[99].ID
 	}
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT draft FROM chat_conversations WHERE id=?`, in.ID).Scan(&c.Unsent)
@@ -193,7 +297,8 @@ func (s *service) openConversation(ctx context.Context, a store.Account, in thre
 	s.mu.Lock()
 	c.Waiting = s.waiting[in.ID]
 	s.mu.Unlock()
-	return threadPage{Conversation: c, Messages: items, NextAfter: next, Draft: s.draftOf(in.ID)}, nil
+	page.Conversation, page.Draft = c, s.draftOf(in.ID)
+	return page, nil
 }
 
 // conversationEdit changes a conversation, keeping each field left out. Renaming or changing the
@@ -202,21 +307,10 @@ func (s *service) openConversation(ctx context.Context, a store.Account, in thre
 // and a model without them drops the sampling and fallback a preset left.
 type conversationEdit struct {
 	conversationPath
-	Title        *string `json:"title,omitempty"`
-	Model        *string `json:"model,omitempty"`
-	Instructions *string `json:"instructions,omitempty"`
-	Thinking     *string `json:"thinking,omitempty"`
-	Variety      *string `json:"variety,omitempty"`
-	Pinned       *bool   `json:"pinned,omitempty"`
-	// Temperature, TopP and FallbackModel are a preset's, set only with Model; left out, they are
-	// unset with it.
-	Temperature   *float64 `json:"temperature,omitempty"`
-	TopP          *float64 `json:"topP,omitempty"`
-	FallbackModel *string  `json:"fallbackModel,omitempty"`
-	// Servers replaces the outside MCP servers the chat may call; an empty list drops them all.
-	Servers *[]string `json:"servers,omitempty"`
-	// Characters replaces the saved characters the chat keeps; an empty list keeps none.
-	Characters *[]int64 `json:"characters,omitempty"`
+	Title  *string `json:"title,omitempty"`
+	Model  *string `json:"model,omitempty"`
+	Pinned *bool   `json:"pinned,omitempty"`
+	conversationSettings
 }
 
 func (s *service) editConversation(ctx context.Context, a store.Account, in conversationEdit) (Conversation, error) {
@@ -228,16 +322,7 @@ func (s *service) editConversation(ctx context.Context, a store.Account, in conv
 	if in.Title != nil {
 		*in.Title = strings.TrimSpace(*in.Title)
 	}
-	if in.Instructions != nil {
-		*in.Instructions = strings.TrimSpace(*in.Instructions)
-	}
-	if in.Title != nil && (*in.Title == "" || len(*in.Title) > 160) ||
-		in.Instructions != nil && len(*in.Instructions) > store.MaxChatInstructions ||
-		in.Thinking != nil && !slices.Contains(store.Thinkings, *in.Thinking) ||
-		in.Variety != nil && !slices.Contains(store.Varieties, *in.Variety) ||
-		in.Servers != nil && len(*in.Servers) > maxServers ||
-		in.Characters != nil && len(*in.Characters) > queue.MaxReferences ||
-		!store.PresetsValid([]store.ChatPreset{{Name: "chat", Temperature: in.Temperature, TopP: in.TopP, FallbackModel: *cmp.Or(in.FallbackModel, new(""))}}) {
+	if !in.valid() || in.Title != nil && (*in.Title == "" || len(*in.Title) > 160) {
 		return c, assistant.ErrInput
 	}
 	// Renaming keeps a model that has since gone.
@@ -248,11 +333,6 @@ func (s *service) editConversation(ctx context.Context, a store.Account, in conv
 			return c, err
 		}
 		in.Model, preset = &chosen.ID, chosen.Preset
-	}
-	var servers *string
-	if in.Servers != nil {
-		raw, _ := json.Marshal(append([]string{}, *in.Servers...))
-		servers = new(string(raw))
 	}
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if in.Characters != nil {
@@ -281,7 +361,7 @@ func (s *service) editConversation(ctx context.Context, a store.Account, in conv
 			instructions=coalesce(?6,instructions),thinking=coalesce(?7,thinking),pinned=coalesce(?9,pinned),variety=coalesce(?10,variety),
 			servers=coalesce(?11,servers)
 			WHERE account_id=?4 AND id=?5 AND (NOT ?8 OR status<>'running') RETURNING `+fields,
-			in.Title, in.Model, time.Now().UnixMilli(), a.ID, in.ID, in.Instructions, in.Thinking, moves, in.Pinned, in.Variety, servers, in.Temperature, in.TopP, in.FallbackModel))
+			in.Title, in.Model, time.Now().UnixMilli(), a.ID, in.ID, in.Instructions, in.Thinking, moves, in.Pinned, in.Variety, in.servers(), in.Temperature, in.TopP, in.FallbackModel))
 		if err == sql.ErrNoRows {
 			return errRunning
 		}

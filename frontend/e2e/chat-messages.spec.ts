@@ -234,6 +234,77 @@ test("Chat keeps the newest reply in view across sends with a growing message bo
   await expect(page.getByRole("button", { name: "Newest", exact: true })).toBeHidden();
 });
 
+test("A message shows before Studio answers, and goes with its text put back when refused @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await createChat(request, "Sending");
+  await openChat(page, chat);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const path = `**/api/plugins/chat/conversations/${chat.id}/messages`;
+  await page.route(path, async (route) => {
+    await held;
+    await route.fulfill({ status: 400, json: { error: "Refused for now" } });
+  });
+  await say(page, "fixture:reply Arrived.");
+  const sent = log(page).getByText("fixture:reply Arrived.", { exact: true });
+  await expect(sent).toBeVisible();
+  await expect(log(page).getByText("Replying…", { exact: true })).toBeVisible();
+  answer();
+  await expect(page.getByText("Refused for now", { exact: true })).toBeVisible();
+  await expect(sent).toHaveCount(0);
+  await expect(messageBox(page)).toHaveValue("fixture:reply Arrived.");
+  // Sent again, it shows once, before and after it is saved.
+  await page.unroute(path);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(sent).toHaveCount(1);
+  await answered(page, "Arrived.");
+  await expect(sent).toHaveCount(1);
+});
+
+test("A long chat opens on its newest messages and reads earlier ones on the way up", async ({
+  page,
+  request,
+}) => {
+  const chat = await createChat(request, "Paged");
+  const path = `/api/plugins/chat/conversations/${chat.id}`;
+  const lines = Array.from({ length: 30 }, (_, line) => `Line ${line + 1}.`).join("\n\n");
+  for (const turn of [1, 2, 3]) {
+    await request.post(`${path}/messages`, {
+      data: { content: `fixture:reply Start of ${turn}.\n\n${lines}` },
+    });
+    await expect
+      .poll(async () => (await (await request.get(path)).json()).messages.length)
+      .toBe(turn * 2);
+  }
+  // Studio pages a hundred messages at a time; here each turn is a page.
+  const asked: string[] = [];
+  await page.route(new RegExp(`${path}\\?before=`), async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before")!;
+    asked.push(before);
+    const thread = await (await request.get(path)).json();
+    const older = (thread.messages as { id: number }[]).filter(
+      (m) => before === "0" || m.id < Number(before),
+    );
+    const messages = older.slice(-2);
+    await route.fulfill({
+      json: { ...thread, messages, nextBefore: older.length > 2 ? messages[0]!.id : undefined },
+    });
+  });
+  await openChat(page, chat);
+  await expect(log(page).getByText("Start of 3.", { exact: true })).toBeAttached();
+  await expect(log(page).getByText("Line 30.", { exact: true }).last()).toBeInViewport();
+  await expect
+    .poll(async () => {
+      await toTop(page);
+      return log(page).getByText("Start of 1.", { exact: true }).count();
+    })
+    .toBe(1);
+  expect(asked).toHaveLength(3);
+  expect(asked[0]).toBe("0");
+});
+
 test("A running reply stops and keeps what it had, marked Stopped", async ({ page, request }) => {
   const { id, title } = await createChat(request, "Stopping");
   await openChat(page, { id, title });
@@ -250,7 +321,7 @@ test("A running reply stops and keeps what it had, marked Stopped", async ({ pag
 test("A chat whose model is gone answers on an available one", async ({ page, request }) => {
   const { id, title } = await createChat(request, "Imported");
   // An imported chat can name a model Radiance no longer lists, which the fake Radiance can't.
-  await page.route(`**/api/plugins/chat/conversations/${id}`, async (route) => {
+  await page.route(new RegExp(`/api/plugins/chat/conversations/${id}(\\?.*)?$`), async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const body = await (await route.fetch()).json();
     await route.fulfill({

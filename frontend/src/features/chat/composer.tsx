@@ -18,7 +18,7 @@ import { TextArea } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { CharactersChip } from "../characters/chip";
 import { AttachChip } from "./attach";
-import { Attachments, useAttachments } from "./attachments";
+import { type Attachment, Attachments, useAttachments } from "./attachments";
 import { askEdit, chatPrefs, draftPicked, pickDraft, saveChatPrefs } from "./current";
 import { messagesOf } from "./keys";
 import { ChatModelChip, useChatModel } from "./model-chip";
@@ -36,10 +36,11 @@ import {
 } from "./presets";
 import {
   type ChatChange,
-  createChat,
+  forgetChat,
+  type Outgoing,
   sendMessage,
+  startChat,
   titleFrom,
-  updateChat,
   useSaveSharedPreset,
   useSharedPresets,
   useStop,
@@ -49,7 +50,8 @@ import { ChatSettingsChip } from "./settings-chip";
 import { ToolsChip } from "./tools-chip";
 import { keepUnsent, saveAllUnsent, saveUnsent } from "./unsent";
 
-export type Failure = { message: string; retry: () => void };
+/** A failed send, shown in the chat it was sent from ("new" for one that never started). */
+export type Failure = { chat: string; message: string; retry: () => void };
 
 /**
  * The message box: grows in place above the keyboard. While the model replies, Stop joins Send,
@@ -224,90 +226,133 @@ export function Composer(props: {
       ? saveShared.mutate({ preset })
       : savePrefs.mutate({ chatPresets: withPreset(prefs.data?.chatPresets, preset) });
 
+  /** Attachments put back after a failed send, a refused kind marked with the reason. */
+  const putBack = (items: Attachment[], e: unknown) => {
+    const refused = e instanceof StudioError && e.field;
+    return items.map((a) =>
+      (refused === "files" && a.file) || (refused === "images" && a.url)
+        ? { ...a, error: (e as Error).message }
+        : a,
+    );
+  };
+  const joined = (...parts: (string | undefined)[]) =>
+    parts.filter((part) => part?.trim()).join("\n\n");
+  /** The chat Studio is still making, which takes its next message once it has. */
+  const [making, setMaking] = createSignal<string>();
+  /** The chat Studio refused to make, put right once its address has gone. */
+  let refused: { id: string; items: Attachment[]; failure: Failure } | undefined;
+
   const send = async (steer = false) => {
     const content = text().trim(),
-      items = readable();
-    if ((!content && !items.length) || !model() || uploading()) return;
-    const body =
-      content +
-      items
-        .filter((a) => a.text !== undefined)
-        .map((a) => `\n\n\`\`\`${a.name}\n${a.text}\n\`\`\``)
-        .join("");
+      items = readable(),
+      using = model();
+    if ((!content && !items.length) || !using || uploading() || making() === props.id) return;
+    const message: Outgoing = {
+      content:
+        content +
+        items
+          .filter((a) => a.text !== undefined)
+          .map((a) => `\n\n\`\`\`${a.name}\n${a.text}\n\`\`\``)
+          .join(""),
+      images: items.flatMap((a) => (a.id ? [a.id] : [])),
+      files: items.flatMap((a) => (a.stored ? [a.stored] : [])),
+    };
     clearTimeout(timer);
     pending = undefined;
     setText("");
     setAttachments((l) => l.filter((a) => !items.includes(a)));
     keepUnsent(props.id, "");
-    // Sending clears a chat's saved message; a new chat's is the account's to clear.
-    if (fresh()) void saveUnsent("new");
-    const characters = freshCharacters();
-    const using = model();
-    setHandover(undefined);
     props.onFailure(undefined);
     props.onSend();
-    // The chat the message belongs to, which may no longer be the open one once a request ends.
-    let id = props.id;
+    if (fresh()) return start(content, message, items, using);
+    // The chat the message belongs to, which may no longer be the open one once the request ends.
+    const id = props.id;
     try {
-      if (id === "new") {
-        const own: ChatChange = {
-          ...(Object.values(extras()).some((v) => v !== undefined) && {
-            model: using,
-            ...extras(),
-          }),
-          ...(setup.thinking && { thinking: setup.thinking }),
-          ...(setup.variety && { variety: setup.variety }),
-          ...(freshServers().length && { servers: freshServers() }),
-          ...(characters.length && { characters }),
-          ...((freshInstructions() !== undefined || starting()) && {
-            instructions: setup.instructions,
-          }),
-        };
-        const made = await createChat(using, titleFrom(content));
-        if (Object.keys(own).length) await updateChat(made.id, own);
-        setFreshModel(undefined);
-        setFreshThinking(undefined);
-        setFreshVariety(undefined);
-        setFreshExtras(undefined);
-        setFreshServers(undefined);
-        setFreshInstructions(undefined);
-        setFreshCharacters([]);
-        id = made.id;
-        if (props.id === "new")
-          navigate(`/chat/${id}`, {
-            replace: true,
-            scroll: false,
-            state: history.state?.fromChats ? { fromChats: true } : undefined,
-          });
-      }
-      await sendMessage(id, {
-        content: body,
-        images: items.flatMap((a) => (a.id ? [a.id] : [])),
-        files: items.flatMap((a) => (a.fileId ? [a.fileId] : [])),
-        model: using,
-        steer: steer || undefined,
-      });
+      await sendMessage(id, { ...message, model: using, steer: steer || undefined });
       // After any save still under way, whose text this message has just sent.
       void saveUnsent(id);
     } catch (e) {
-      saveUnsentNow(id, content);
-      if (id === "new") setFreshCharacters(characters);
+      const reason = (e as Error).message;
       // Another chat open by now stays as it is; the text waits in its own.
       if (props.id !== id) {
-        toast.error(`Your message wasn't sent and waits in its chat. ${(e as Error).message}`);
+        saveUnsentNow(id, joined(content, chatPrefs.drafts[id]));
+        toast.error(`Your message wasn't sent and waits in its chat. ${reason}`);
         return;
       }
-      // A failed send puts the text and attachments back, a refused kind marked with the reason.
-      const refused = e instanceof StudioError && e.field;
-      setText(content);
-      setAttachments(
-        items.map((a) =>
-          (refused === "files" && a.file) || (refused === "images" && a.url)
-            ? { ...a, error: (e as Error).message }
-            : a,
-        ),
-      );
-      props.onFailure({ message: (e as Error).message, retry: () => void send(steer) });
+      // A failed send puts the text and attachments back, before any typed since.
+      const back = joined(content, text());
+      saveUnsentNow(id, back);
+      setText(back);
+      setAttachments((l) => [...putBack(items, e), ...l]);
+      props.onFailure({ chat: id, message: reason, retry: () => void send(steer) });
+    }
+  };
+  /** Starts a chat with its first message; it opens at once, and one Studio refuses goes back to New Chat. */
+  const start = async (content: string, message: Outgoing, items: Attachment[], using: string) => {
+    // Sending clears a chat's saved message; a new chat's is the account's to clear.
+    void saveUnsent("new");
+    const characters = freshCharacters();
+    const was = {
+      extras: freshExtras(),
+      instructions: freshInstructions(),
+      model: freshModel(),
+      servers: pickedServers(),
+      thinking: freshThinking(),
+      variety: freshVariety(),
+    };
+    const setFresh = (to: Partial<typeof was>, kept: number[]) => {
+      setFreshModel(to.model);
+      setFreshThinking(to.thinking);
+      setFreshVariety(to.variety);
+      setFreshExtras(to.extras);
+      setFreshServers(to.servers);
+      setFreshInstructions(to.instructions);
+      setFreshCharacters(kept);
+    };
+    const own: ChatChange = {
+      ...(Object.values(extras()).some((v) => v !== undefined) && extras()),
+      ...(setup.thinking && { thinking: setup.thinking }),
+      ...(setup.variety && { variety: setup.variety }),
+      ...(freshServers().length && { servers: freshServers() }),
+      ...(characters.length && { characters }),
+      ...((freshInstructions() !== undefined || starting()) && {
+        instructions: setup.instructions,
+      }),
+    };
+    const { id, made } = startChat({ ...own, model: using, title: titleFrom(content) }, message);
+    setMaking(id);
+    setHandover(undefined);
+    setFresh({}, []);
+    const go = (to: string) =>
+      navigate(`/chat/${to}`, {
+        replace: true,
+        scroll: false,
+        state: history.state?.fromChats ? { fromChats: true } : undefined,
+      });
+    go(id);
+    try {
+      await made;
+      setMaking((now) => (now === id ? undefined : now));
+      void saveUnsent(id);
+    } catch (e) {
+      setMaking((now) => (now === id ? undefined : now));
+      const reason = (e as Error).message;
+      const open = props.id === id;
+      flushPending();
+      setFresh(was, characters);
+      // With what was typed in either chat since.
+      saveUnsentNow("new", joined(content, chatPrefs.drafts[id], chatPrefs.drafts.new));
+      const { [id]: _, ...drafts } = chatPrefs.drafts;
+      const { [id]: __, ...unsaved } = chatPrefs.unsaved;
+      saveChatPrefs({ drafts, unsaved });
+      if (!open) {
+        forgetChat(id);
+        toast.error(`Your message wasn't sent and waits in New Chat. ${reason}`);
+        return;
+      }
+      const failure = { chat: "new", message: reason, retry: () => void send() };
+      refused = { id, items: putBack(items, e), failure };
+      go("new");
     }
   };
   // A handover that asks to send goes as soon as a chat model is chosen.
@@ -322,10 +367,19 @@ export function Composer(props: {
   let lastPicked = "";
   createEffect(
     () => props.id,
-    () => {
+    (id) => {
       flushPending();
       typedIn = "";
       lastPicked = "";
+      if (refused && id !== refused.id) {
+        const { failure, id: gone, items } = refused;
+        refused = undefined;
+        setTimeout(() => forgetChat(gone));
+        if (id === "new") {
+          setAttachments((l) => [...items, ...l]);
+          props.onFailure(failure);
+        }
+      }
       if (!touchOnly) focus(box);
     },
   );
@@ -498,7 +552,12 @@ export function Composer(props: {
             <Button
               type="submit"
               label="Send"
-              disabled={(!text().trim() && !readable().length) || !model() || uploading()}
+              disabled={
+                (!text().trim() && !readable().length) ||
+                !model() ||
+                uploading() ||
+                making() === props.id
+              }
               onPointerDown={(e: PointerEvent) => e.preventDefault()}
             >
               <Icon of={ArrowUp} />

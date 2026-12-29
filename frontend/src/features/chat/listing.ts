@@ -1,11 +1,12 @@
 import { useLocation } from "@solidjs/router";
 import { useQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { ChatMessage, StoreJob } from "../../api/types.gen";
-import { ready } from "../../queries/client";
+import { queryClient, ready } from "../../queries/client";
 import { same, useJobs } from "../../queries/job-batch";
 import { isViewer, listing, setListing } from "../viewer/link";
+import { loadBackTo } from "./cache";
 import { chatResults } from "./queries";
 import { toolOutcome } from "./tools";
 
@@ -33,6 +34,8 @@ export function shownItems(
 /** Keeps what the open chat shows as its page's `listing`, for a viewer opened over it. */
 export function useChatListing(
   chat: () => string,
+  /** Whether every message is read; the earlier ones are, once a viewer opens. */
+  complete: () => boolean,
   messages: () => ChatMessage[],
   /** The replies of the calls that make something. */
   results: () => string[],
@@ -42,6 +45,15 @@ export function useChatListing(
   const made = useQuery(() => chatResults(chat()));
   // A long chat's jobs are many, so they are read only once a viewer pages through what they made.
   const open = createMemo(() => isViewer(location.pathname));
+  const [failed, setFailed] = createSignal<string>();
+  createEffect(
+    () => (open() && !complete() ? chat() : undefined),
+    (id) => {
+      if (!id) return;
+      setFailed(undefined);
+      loadBackTo(queryClient, id, 0).catch(() => setFailed(id));
+    },
+  );
   const outcomes = createMemo(() => (open() ? results().map(toolOutcome) : []));
   const jobs = useJobs(() => [
     ...outcomes().flatMap((outcome) => outcome.jobs),
@@ -55,7 +67,9 @@ export function useChatListing(
   // open keeps the list it has while more is read.
   const whole = createMemo<{ at: string; ids?: number[] }>((was) => {
     const at = `${chat()} ${open()}`;
-    if (made.isPending || jobs.loading()) return was?.at === at ? was : { at };
+    // Earlier messages that couldn't be read leave the list with those that were.
+    const reading = open() && !complete() && failed() !== chat();
+    if (made.isPending || jobs.loading() || reading) return was?.at === at ? was : { at };
     return { at, ids: ids() };
   });
   const known = () => whole().ids;

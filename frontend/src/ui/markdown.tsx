@@ -1,11 +1,21 @@
 import { Dynamic } from "@solidjs/web";
 import type Katex from "katex";
 import type { Token, Tokens } from "marked";
-import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+  useContext,
+} from "solid-js";
 
 import { Checkbox } from "./checkbox";
 import { Code } from "./markdown-code";
-import { tailLexer } from "./markdown-lex";
+import { openFence, tailLexer } from "./markdown-lex";
 import { TextLink } from "./text-link";
 
 const style = [
@@ -16,13 +26,23 @@ const style = [
   "[&_table]:w-full [&_table]:text-sm [&_th,&_td]:border-b [&_th,&_td]:border-separator [&_th,&_td]:px-3 [&_th,&_td]:py-1.5 [&_th]:text-left [&_th]:font-medium",
 ].join(" ");
 
-/** A reply's markdown as elements, never HTML: raw HTML shows as text and only web links are followed. */
-export function Markdown(props: { text: string }) {
+/** Whether the words are still arriving, so code and formulas not yet whole wait to be drawn. */
+const Streaming = createContext<() => boolean>(() => false);
+
+/**
+ * A reply's markdown as elements, never HTML: raw HTML shows as text and only web links are
+ * followed. While `streaming`, a code block is highlighted once it closes and a formula drawn once
+ * it stops changing.
+ */
+export function Markdown(props: { text: string; streaming?: boolean }) {
   const lex = tailLexer();
+  const streaming = createMemo(() => !!props.streaming);
   return (
-    <div class={`select-text ${style}`}>
-      <Blocks tokens={lex(props.text)} />
-    </div>
+    <Streaming value={streaming}>
+      <div class={`select-text ${style}`}>
+        <Blocks tokens={lex(props.text)} />
+      </div>
+    </Streaming>
   );
 }
 
@@ -36,6 +56,7 @@ const Blocks = (props: { tokens: Token[] }) => (
 
 function Block(props: { token: Token }) {
   const t = () => props.token;
+  const streaming = useContext(Streaming);
   return (
     <Switch fallback={<Inline tokens={[t()]} />}>
       <Match when={t().type === "space"}>{null}</Match>
@@ -54,7 +75,11 @@ function Block(props: { token: Token }) {
         </Dynamic>
       </Match>
       <Match when={t().type === "code"}>
-        <Code text={(t() as Tokens.Code).text} lang={(t() as Tokens.Code).lang} />
+        <Code
+          text={(t() as Tokens.Code).text}
+          lang={(t() as Tokens.Code).lang}
+          growing={streaming() && openFence(t().raw)}
+        />
       </Match>
       <Match when={t().type === "mathBlock"}>
         <Maths text={(t() as Tokens.Generic).text} display />
@@ -225,15 +250,36 @@ const load = () =>
     ([m]) => void setKatex(() => m.default),
   ));
 
-/** A formula, shown as its TeX until KaTeX has loaded; a displayed one scrolls sideways when wide. */
+/** How long a formula in a reply still arriving stays the same before it is drawn, in milliseconds. */
+const STEADY = 250;
+
+/**
+ * A formula, shown as its TeX until KaTeX has loaded and, in a reply still arriving, until it has
+ * held still a moment; a displayed one scrolls sideways when wide.
+ */
 export function Maths(props: { text: string; display?: boolean }) {
   void load();
   let el!: HTMLElement;
+  const streaming = useContext(Streaming);
+  // Each word that arrives lexes the paragraph again, giving its formulas the text they had.
+  const text = createMemo(() => props.text);
+  const display = createMemo(() => !!props.display);
+  let drawn: string | undefined;
   createEffect(
-    () => [katex(), props.text, !!props.display] as const,
-    ([k, text, display]) => {
-      if (k) k.render(text, el, { displayMode: display, throwOnError: false });
-      else el.textContent = text;
+    () => [katex(), text(), display(), streaming()] as const,
+    ([k, tex, displayMode, waits]) => {
+      const key = `${displayMode} ${tex}`;
+      if (drawn === key) return;
+      const draw = () => {
+        drawn = key;
+        k!.render(tex, el, { displayMode, throwOnError: false });
+      };
+      if (k && !waits) return draw();
+      drawn = undefined;
+      el.textContent = tex;
+      if (!k) return;
+      const timer = setTimeout(draw, STEADY);
+      return () => clearTimeout(timer);
     },
   );
   return (

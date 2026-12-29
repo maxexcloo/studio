@@ -5,9 +5,11 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 import { leave } from "../../lib/back";
 import { setHandover } from "../../lib/handover";
 import { leftAt, onLeave } from "../../lib/left";
+import { onScrollFrame } from "../../lib/scroll-frame";
 import { goingTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useChatModels } from "../../queries/assistant";
+import { queryClient, reportError } from "../../queries/client";
 import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -18,12 +20,14 @@ import { Page } from "../../ui/page";
 import { DetailHeader } from "../../ui/sidebar";
 import { page, scrollers } from "../shell/pages";
 import { Failed } from "./bubbles";
+import { loadBackTo } from "./cache";
 import { Composer, type Failure } from "./composer";
 import { chatAtList, jump, setJump } from "./current";
 import { Messages, NEW_CHAT } from "./messages";
 import { useProjectMenu } from "./project-menu";
 import { useChat, useChatResults, useShowVersion } from "./queries";
 import { chatMenu, NewChat } from "./rows";
+import { isSending } from "./sending";
 import { useChatLinks } from "./share";
 import { useUnread } from "./unread";
 
@@ -61,14 +65,60 @@ export function Thread(props: { id: string }) {
   let lastTop = 0,
     lastHeight = 0,
     lastLeft = 0,
-    changed = -Infinity;
-  const toEnd = () => {
+    used = -Infinity;
+  const pin = () => {
     if (!live()) return;
-    const s = scroller();
-    s.scrollTop = s.scrollHeight;
-    lastTop = s.scrollTop;
-    lastHeight = s.clientHeight;
+    // Read together, then written once: a scroll that lands where this put it reads nothing more.
+    const { clientHeight, scrollHeight } = pane;
+    pane.scrollTop = scrollHeight;
+    lastTop = Math.max(0, scrollHeight - clientHeight);
+    lastHeight = clientHeight;
     lastLeft = 0;
+  };
+  /** Goes to the end in the next frame, once however often it is asked. */
+  let endFrame = 0;
+  const toEnd = () => {
+    endFrame ||= requestAnimationFrame(() => {
+      endFrame = 0;
+      if (atEnd) pin();
+    });
+  };
+  // Away from the end, the first message in view stays put as what is above it changes size:
+  // earlier messages mount, tiles arrive.
+  let anchor: { el: HTMLElement; at: number } | undefined;
+  const placeOf = (el: HTMLElement) =>
+    el.getBoundingClientRect().top - content.getBoundingClientRect().top;
+  const mark = () => {
+    const rows = content.querySelector('[role="log"]')?.children as
+      | HTMLCollectionOf<HTMLElement>
+      | undefined;
+    if (!rows) return;
+    const { top } = pane.getBoundingClientRect();
+    let first = 0,
+      end = rows.length;
+    while (first < end) {
+      const middle = (first + end) >> 1;
+      if (rows[middle]!.getBoundingClientRect().bottom > top) end = middle;
+      else first = middle + 1;
+    }
+    while (rows[first] && !rows[first]!.dataset.message) first++;
+    const el = rows[first];
+    anchor = el && { at: placeOf(el), el };
+  };
+  /** Puts the anchor back where it was; returns how far that scrolled. */
+  const hold = () => {
+    if (!anchor?.el.isConnected) {
+      mark();
+      return 0;
+    }
+    const at = placeOf(anchor.el),
+      by = at - anchor.at;
+    anchor.at = at;
+    // One on the way to the top, or already there, goes on to the start.
+    if (!by || goingTop(pane) || pane.scrollTop <= 0) return 0;
+    pane.scrollTop += by;
+    lastTop = pane.scrollTop;
+    return by;
   };
   // A reload partway up comes back to the message being read, held there as those around it load
   // until the reader takes over. Read at its end, a chat opens there as any other.
@@ -81,11 +131,15 @@ export function Thread(props: { id: string }) {
         el.getBoundingClientRect().top - pane.getBoundingClientRect().top - left!.top;
       lastTop = pane.scrollTop;
       lastHeight = pane.clientHeight;
-      markAway();
-    } else if (pane.querySelector("[data-message]")) {
+      markAway(lastTop, lastHeight, pane.scrollHeight);
+    } else if (
+      pane.querySelector("[data-message]") &&
+      // Unless the page that holds it is still being read.
+      !(chat.isSuccess && (chat.data.nextBefore ?? 0) > left!.message)
+    ) {
       returning = false;
       atEnd = true;
-      toEnd();
+      pin();
     }
   };
   onSettled(() =>
@@ -104,10 +158,8 @@ export function Thread(props: { id: string }) {
       );
     }),
   );
-  const markAway = () => {
-    const s = scroller();
-    setAway(!atEnd && s.scrollHeight - s.scrollTop - s.clientHeight > s.clientHeight / 2);
-  };
+  const markAway = (top: number, view: number, full: number) =>
+    setAway(!atEnd && full - top - view > view / 2);
   const firstUnread = () => pane.querySelector<HTMLElement>(`[data-message="${unread()?.first}"]`);
   // The pill goes once the first new message has scrolled into view; coalesced per frame so scroll
   // events never force synchronous getBoundingClientRect layout reads at 120 Hz.
@@ -125,33 +177,38 @@ export function Thread(props: { id: string }) {
     });
   };
   createEffect(unread, () => seenUnread());
-  const scrolled = () => {
-    if (!live() || returning) return;
+  // Once a frame, with the offset read for every listener.
+  const scrolled = (at: number) => {
+    if (!live() || returning || Math.abs(at - lastTop) < 1) return;
+    // Messages that mounted since the last frame go above the place read, before it is taken anew.
+    const top = atEnd || at < 0 || !anchor ? at : at + hold();
     const s = scroller(),
-      top = s.scrollTop;
+      { clientHeight: view, scrollHeight: full } = s;
     // Ignore elastic overscroll past either end on iOS so bounce doesn't look like scrolling up.
-    if (top < 0 || top + s.clientHeight > s.scrollHeight + 1) return;
-    const left = s.scrollHeight - top - s.clientHeight;
+    if (top < 0 || top + view > full + 1) return;
+    const left = full - top - view;
     // The very top of a short page is a jump to it, though its end is near too.
     if (left < 80 && (top || left < 1)) atEnd = true;
     // A card swapping its parts can shrink a short thread for a moment, which clamps it to its top;
     // back at its size, it has no resize to follow, so the end is kept here. A tap to the top, or a
-    // drag there, which passes through the places between, is the reader's own.
+    // press or key just before, is the reader's own.
     else if (
       atEnd &&
       !top &&
       lastLeft < 1 &&
       !goingTop(s) &&
-      lastTop < s.clientHeight &&
-      performance.now() - changed < 100
+      lastTop < view &&
+      performance.now() - used > 1000
     )
-      return toEnd();
+      return pin();
     // A box shrinking after a send grows the pane, which clamps its scroll up.
-    else if (top < lastTop && s.clientHeight <= lastHeight) atEnd = false;
+    else if (top < lastTop && view <= lastHeight) atEnd = false;
     lastTop = top;
-    lastHeight = s.clientHeight;
+    lastHeight = view;
     lastLeft = left;
-    markAway();
+    if (atEnd) anchor = undefined;
+    else mark();
+    markAway(top, view, full);
     seenUnread();
   };
   createEffect(
@@ -159,27 +216,50 @@ export function Thread(props: { id: string }) {
     (id, was) => {
       returning = !was && id === left?.chat;
       atEnd = !returning;
+      anchor = undefined;
       setAway(false);
-      setFailure(undefined);
+      // A new chat Studio refused comes back here with why.
+      setFailure((f) => (f?.chat === id ? f : undefined));
     },
   );
   // Another chat settles in; one just started carries on from New Chat.
   createEffect(
     () => (props.id === "new" || chat.isSuccess ? props.id : undefined),
     (id) => {
-      if (id === "new" || (id && chat.data?.messages?.length)) fadeIn(content);
+      if (id === "new" || (id && chat.data?.messages?.some((m) => !isSending(m)))) fadeIn(content);
     },
   );
   // A search result opens at the message it matched, which flashes once in view.
   const found = () => (jump()?.chat === props.id ? jump()!.message : undefined);
   const shows = (id: number) =>
     chat.isSuccess && !!chat.data.messages?.some((m) => m.id === id && !m.queue);
+  // One before what the thread has read, or the message a reload comes back to, is read back to first.
+  const unreadPage = (id: number) =>
+    chat.isSuccess && chat.data.nextBefore ? id < chat.data.nextBefore : false;
+  createEffect(
+    () => {
+      if (conversation()?.id !== props.id) return undefined;
+      const at = found() ?? (props.id === left?.chat ? left.message : undefined);
+      return at && unreadPage(at) ? at : undefined;
+    },
+    (at) => {
+      if (at)
+        loadBackTo(queryClient, props.id, at).catch((error) => {
+          if (found()) reportError(error);
+          setJump(undefined);
+          if (!returning) return;
+          returning = false;
+          atEnd = true;
+          toEnd();
+        });
+    },
+  );
   // One in a version the thread isn't showing has the thread switch to it first.
   const showVersion = useShowVersion();
   createEffect(
     () => {
       const id = conversation()?.id === props.id ? found() : undefined;
-      return id && !shows(id) ? id : undefined;
+      return id && !shows(id) && !unreadPage(id) ? id : undefined;
     },
     (messageId) => {
       if (messageId)
@@ -223,22 +303,28 @@ export function Thread(props: { id: string }) {
     const follow = new ResizeObserver(() => {
       if (returning) {
         if (live()) goBack();
-      } else if (atEnd) toEnd();
-      else if (live()) markAway();
+      } else if (atEnd) pin();
+      else if (live()) {
+        hold();
+        markAway(pane.scrollTop, pane.clientHeight, pane.scrollHeight);
+      }
       seenUnread();
     });
     follow.observe(content);
     follow.observe(pane);
-    const changes = new MutationObserver(() => (changed = performance.now()));
-    changes.observe(content, { childList: true, subtree: true });
-    const taken = () => (returning = false);
+    const unscroll = onScrollFrame(pane, scrolled);
+    const taken = () => {
+      used = performance.now();
+      returning = false;
+    };
     const takes = ["touchstart", "wheel", "keydown", "pointerdown"];
     for (const type of takes) addEventListener(type, taken, { capture: true, passive: true });
     return () => {
       for (const type of takes) removeEventListener(type, taken, { capture: true });
       cancelAnimationFrame(unreadFrame);
+      cancelAnimationFrame(endFrame);
+      unscroll();
       follow.disconnect();
-      changes.disconnect();
     };
   });
   const sent = () => {
@@ -283,7 +369,6 @@ export function Thread(props: { id: string }) {
         <div
           ref={pane}
           data-anchored
-          onScroll={scrolled}
           class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
         >
           <Page width="reading" class="flex flex-1 flex-col">
@@ -304,7 +389,7 @@ export function Thread(props: { id: string }) {
                   </p>
                 )}
               </Show>
-              <Show when={failure()}>
+              <Show when={failure()?.chat === props.id && failure()}>
                 {(f) => <Failed error={f().message} onRetry={f().retry} />}
               </Show>
             </div>

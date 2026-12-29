@@ -5,6 +5,7 @@ import { assistantKeys } from "../../data/cache/assistant.ts";
 import { invalidate, patch, queriesUnder } from "../../data/cache/lists.ts";
 import type { StudioPlugin } from "../../data/plugins/define.ts";
 import {
+  changedWhileReading,
   chatKeys,
   type Conversation,
   type ConversationPage,
@@ -12,6 +13,7 @@ import {
   setDraft,
   type Thread,
 } from "./cache.ts";
+import { withMessage } from "./sending.ts";
 
 type Results = { ids?: number[] };
 type List = InfiniteData<ConversationPage, string | undefined>;
@@ -55,13 +57,14 @@ function patchLists(
 }
 
 /**
- * Changes an open thread. A load under way read the thread before this change, so the change is
+ * Changes an open thread. A load under way, of the thread or its earlier messages, read the thread before this change, so the change is
  * made again on what it brings; each change can be made twice.
  */
 function patchThread(client: QueryClient, id: string, change: (thread: Thread) => Thread) {
   const key = chatKeys.conversation(id);
   const apply = () => client.setQueryData<Thread>(key, (thread) => thread && change(thread));
   apply();
+  changedWhileReading(id, change);
   const query = client.getQueryCache().find({ queryKey: key, exact: true });
   if (query?.state.fetchStatus === "fetching") void query.fetch().then(apply, () => {});
 }
@@ -142,12 +145,10 @@ export default {
       // A queued message comes again when it is sent into the running turn.
       patchThread(client, conversationId, (thread) => {
         const messages = thread.messages ?? [];
-        return {
-          ...thread,
-          messages: messages.some((each) => each.id === message.id)
-            ? messages.map((each) => (each.id === message.id ? message : each))
-            : [...messages, message],
-        };
+        // One before what the thread has read comes with its page.
+        const unread =
+          message.id < (thread.nextBefore ?? 0) && !messages.some((each) => each.id === message.id);
+        return unread ? thread : { ...thread, messages: withMessage(messages, message) };
       });
     },
     "chat.messages.deleted": ({ conversationId, ids }, client) =>
@@ -161,6 +162,8 @@ export default {
         ...thread,
         messages:
           thread.messages?.filter((message) => message.id <= after || message.queue) ?? null,
+        // What takes their place comes as events, so the page before starts from there.
+        nextBefore: thread.nextBefore && after ? Math.min(thread.nextBefore, after + 1) : 0,
       })),
     "gallery.purged": ({ ids }, client) => dropResults(client, ids ?? []),
     // What a chat makes joins what it has made as it finishes, for its viewer and its counts.

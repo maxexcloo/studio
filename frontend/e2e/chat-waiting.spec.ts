@@ -8,7 +8,7 @@ test("A reply waiting on its model says why, in the thread and the list, and sto
   const chat = await chatWithReply(request, "Waiting", "Earlier answer.");
   // The fake loads no models, so the chat reads as waiting on one here.
   const waiting = { status: "running", turn: "t-wait", waiting: "Loading Fixture Chat" };
-  await page.route(`**/api/plugins/chat/conversations/${chat.id}`, async (route) => {
+  await page.route(new RegExp(`/conversations/${chat.id}(\\?.*)?$`), async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const thread = await (await route.fetch()).json();
     await route.fulfill({
