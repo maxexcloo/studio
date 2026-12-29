@@ -508,7 +508,7 @@ const SCREENS: Screen[] = [
     "administration-loras-listed",
     async (c) => (await withLoras(c.page, c.seeded), administration("loras")(c)),
   ],
-  ..."loras models templates about assistant connections dream generation performance plugins quality radiance upkeep usage workers"
+  ..."loras models templates about connections dream generation performance plugins quality radiance upkeep usage workers"
     .split(" ")
     .map((id): Screen => [`administration-${id}`, administration(id)]),
   [
