@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -119,7 +120,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 	}
 	return plugin.Contribution{
 		Migrations: files,
-		Shares:     &plugin.Shares{Run: s.runLink},
+		Offers:     domains.Offers{Shares: offered{s}},
 		Observe:    observe,
 		Tasks:      []func(context.Context){s.shutdown},
 		Tools:      map[string]plugin.Tool{"share": tool, "shared_links": links},

@@ -11,7 +11,7 @@ import (
 // learn teaches Taste from what the person asked in a turn, once the chat makes pictures or video.
 // A message and its edits share the message they follow, so they count as one request.
 func (s *service) learn(account int64, c Conversation) {
-	if !s.Enabled("taste") || s.Taste == nil {
+	if !s.On("taste") {
 		return
 	}
 	type request struct{ source, text string }

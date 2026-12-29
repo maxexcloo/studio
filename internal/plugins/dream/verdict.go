@@ -244,12 +244,12 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 			}
 		}
 	}
-	if err := s.Taste.Pass(ctx, tx, account, id, passed); err != nil {
+	if err := s.Taste().Pass(ctx, tx, account, id, passed); err != nil {
 		return out, err
 	}
 	var rating *int64
 	if len(weights) != 0 {
-		n, err := s.Taste.Rate(ctx, tx, account, weights)
+		n, err := s.Taste().Rate(ctx, tx, account, weights)
 		if err != nil {
 			return out, err
 		}
@@ -401,7 +401,7 @@ func (s *service) teaching(ctx context.Context, tx *sql.Tx, account int64, proje
 	if !project {
 		return false, nil
 	}
-	return s.Taste.Applies(ctx, tx, account, "dream")
+	return s.Taste().Applies(ctx, tx, account, "dream")
 }
 
 func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64, error) {
@@ -472,14 +472,14 @@ func (s *service) undo(ctx context.Context, a store.Account, in named) (plugin.N
 		}
 		rows.Close()
 		if rating != nil {
-			if err := s.Taste.Unrate(ctx, tx, a.ID, []int64{*rating}); err != nil {
+			if err := s.Taste().Unrate(ctx, tx, a.ID, []int64{*rating}); err != nil {
 				return err
 			}
 		}
 		if err := s.restoreVerdicts(ctx, tx, a.ID, in.ID); err != nil {
 			return err
 		}
-		if err := s.Taste.Unpass(ctx, tx, a.ID, in.ID); err != nil {
+		if err := s.Taste().Unpass(ctx, tx, a.ID, in.ID); err != nil {
 			return err
 		}
 		if c.Source == "character" {
@@ -771,7 +771,7 @@ func (s *service) acceptDiscard(ctx context.Context, a store.Account, in named) 
 			return err
 		}
 		if rating != nil {
-			if err := s.Taste.Unrate(ctx, tx, a.ID, []int64{*rating}, in.ID); err != nil {
+			if err := s.Taste().Unrate(ctx, tx, a.ID, []int64{*rating}, in.ID); err != nil {
 				return err
 			}
 		}
@@ -785,7 +785,7 @@ func (s *service) acceptDiscard(ctx context.Context, a store.Account, in named) 
 		if err != nil {
 			return err
 		}
-		return s.Taste.Unpass(ctx, tx, a.ID, card, disliked...)
+		return s.Taste().Unpass(ctx, tx, a.ID, card, disliked...)
 	})
 	if err == nil {
 		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: card, Status: "decided", TasteChanged: true, GalleryAdded: &[]int64{in.ID}})

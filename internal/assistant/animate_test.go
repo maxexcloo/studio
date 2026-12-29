@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -35,7 +36,7 @@ func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 	if err := s.Store.MigratePlugin(ctx, "taste", tastes.Migrations); err != nil {
 		t.Fatal(err)
 	}
-	s.Enabled, s.Taste = func(id string) bool { return id == "taste" }, tastes.Taste
+	s.Enabled, s.Core = func(id string) bool { return id == "taste" }, domains.New(tastes.Offers)
 	var mediaID int64
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,json_object(

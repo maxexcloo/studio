@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -817,19 +817,19 @@ func attributes(model string, params map[string]any) []string {
 // halfLife is how long a comparison answer takes to count half as much.
 const halfLife = 60 * 24 * time.Hour
 
-// axisScores learns from the account's answered comparisons, and with picks (Compare's) from the
-// winners picked there: the things that differed between sides gain where the liked sides had them and lose
-// where the passed ones did, while an accepted side neither gains nor loses; passing every side
+// axisScores learns from the account's answered comparisons, and from the winners picked in Compare:
+// the things that differed between sides gain where the liked sides had them and lose where the
+// passed ones did, while an accepted side neither gains nor loses; passing every side
 // lowers them together, while liking or accepting every side prefers none, so what Dream shows
 // most never gains by being shown. Dream reads the scores to
 // choose models, LoRAs, strengths and guidance. A comparison Dream's screen passed teaches nothing,
 // nor does one answered before since.
-func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks picker, since int64) (map[string]float64, error) {
+func axisScores(ctx context.Context, tx *sql.Tx, account int64, compare domains.Compare, since int64) (map[string]float64, error) {
 	const answered = 500
 	type answer struct {
 		decided          int64
 		chosen, accepted []int64
-		sides            []plugin.PickSide
+		sides            []domains.PickSide
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT c.decided_at,(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice='like'),
 		(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice='keep'),
@@ -853,19 +853,17 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks picker, si
 	if err != nil {
 		return nil, err
 	}
-	if picks != nil {
-		picked, err := picks(ctx, tx, account, answered)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range picked {
-			if p.At >= since {
-				answers = append(answers, answer{decided: p.At, chosen: []int64{p.Winner}, sides: p.Sides})
-			}
-		}
-		slices.SortStableFunc(answers, func(a, b answer) int { return cmp.Compare(b.decided, a.decided) })
-		answers = answers[:min(len(answers), answered)]
+	picked, err := compare.Picks(ctx, tx, account, answered)
+	if err != nil {
+		return nil, err
 	}
+	for _, p := range picked {
+		if p.At >= since {
+			answers = append(answers, answer{decided: p.At, chosen: []int64{p.Winner}, sides: p.Sides})
+		}
+	}
+	slices.SortStableFunc(answers, func(a, b answer) int { return cmp.Compare(b.decided, a.decided) })
+	answers = answers[:min(len(answers), answered)]
 	scores := map[string]float64{}
 	now := time.Now()
 	for _, answer := range answers {
@@ -915,9 +913,6 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks picker, si
 	}
 	return scores, nil
 }
-
-// picker reads Compare's picked winners (plugin.Compare.Picks).
-type picker func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.Pick, error)
 
 // loraCatalogue reads the LoRAs Radiance offers each model, without the uncensored ones for an
 // account that may not use them: of an open model those Radiance applies, and of a closed one those

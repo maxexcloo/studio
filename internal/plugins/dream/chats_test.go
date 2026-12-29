@@ -1,15 +1,15 @@
 package dream
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/plugin"
 )
 
@@ -24,12 +24,7 @@ func TestDraftsFromKeptResultsAndALikedChat(t *testing.T) {
 	s.Enabled = func(name string) bool { return name == "chat" }
 	s.Publish = func(int64, string, any) error { return nil }
 	s.scheduler = newScheduler()
-	s.Chats = &plugin.Chats{Conversations: func(_ context.Context, _ *sql.Tx, _ int64, ids []string) ([]plugin.Conversation, error) {
-		if slices.Contains(ids, "c1") {
-			return []plugin.Conversation{{ID: "c1", Title: "Harbour Light"}}, nil
-		}
-		return nil, nil
-	}}
+	s.Core = domains.New(domains.Offers{Chats: domainstest.Chats{Kept: []domains.Conversation{{ID: "c1", Title: "Harbour Light"}}}})
 	var project project
 	err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
 		now := time.Now().UnixMilli()

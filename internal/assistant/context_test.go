@@ -6,14 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// chatLines are what the Chat plugin says of an item a chat made (plugin.Chats.Origin).
+// chatLines are what the Chat plugin says of an item a chat made (domains.Chats.Origin).
 var chatLines = []string{
 	"Chat direction: Keep to a winter palette. Never show snowmen.",
 	"User request in chat: A picture book about a lighthouse keeper's winter. " + strings.Repeat("Every page is hand painted in gouache with soft edges. ", 8) + "The last page is always at dawn.",
@@ -36,7 +37,7 @@ func fromChat(t *testing.T, s *Service, a store.Account, origin func() []string)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.Chats = &plugin.Chats{Origin: func(context.Context, int64, store.Media, store.Media) []string { return origin() }}
+	s.Core = domains.New(domains.Offers{Chats: domainstest.Chats{Traces: func(_, _ store.Media) []string { return origin() }}})
 	item, err := s.Store.Media(ctx, a.ID, made)
 	if err != nil {
 		t.Fatal(err)

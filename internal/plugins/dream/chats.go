@@ -47,7 +47,7 @@ func (s *service) chats(ctx context.Context, a store.Account, _ plugin.None) (at
 				ids[i] = c.ChatID
 			}
 			// The chats' order, newest first, with their titles.
-			chats, err := s.Chats.Conversations(ctx, tx, a.ID, ids)
+			chats, err := s.Chats().Conversations(ctx, tx, a.ID, ids)
 			for _, c := range chats {
 				i := slices.IndexFunc(attached, func(d attachedChat) bool { return d.ChatID == c.ID })
 				list = append(list, attachedChat{ChatID: c.ID, ProjectID: attached[i].ProjectID, Title: c.Title})
@@ -95,7 +95,7 @@ func (s *service) attachChat(ctx context.Context, a store.Account, in chatAttach
 			a.ID, in.ProjectID).Scan(&found); err != nil {
 			return err
 		}
-		chats, err := s.Chats.Conversations(ctx, tx, a.ID, []string{in.Chat})
+		chats, err := s.Chats().Conversations(ctx, tx, a.ID, []string{in.Chat})
 		if err != nil {
 			return err
 		}

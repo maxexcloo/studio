@@ -152,7 +152,7 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	proposals := newScheduler()
-	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler(), Enabled: func(string) bool { return false }, proposals: &proposals}
+	s := &service{Store: db, Core: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler(), Enabled: func(string) bool { return false }, proposals: &proposals}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, name := range []string{"Tide", "Dunes"} {
 			var project int64
@@ -417,7 +417,7 @@ func TestSuggestNow(t *testing.T) {
 	db, a := dreamStore(t)
 	var published []proposalChange
 	proposals := newScheduler()
-	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(_ int64, event string, value any) error {
+	s := &service{Store: db, Core: tasted(db, nil), Publish: func(_ int64, event string, value any) error {
 		if p, ok := value.(proposalChange); ok && event == proposalChanged.Name() {
 			published = append(published, p)
 		}
@@ -597,7 +597,7 @@ func TestProposalsReArm(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	proposals := newScheduler()
-	s := &service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }, proposals: &proposals}
+	s := &service{Store: db, Core: tasted(db, nil), Enabled: func(string) bool { return false }, proposals: &proposals}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_inbox_runs VALUES (?,0,?)`, a.ID, time.Now().Add(time.Hour).UnixMilli())
 		return err
@@ -623,7 +623,7 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	b := builder{s: &service{Store: db, Taste: tasted(db, nil)}, ctx: ctx}
+	b := builder{s: &service{Store: db, Core: tasted(db, nil)}, ctx: ctx}
 	themes, err := library.Templates(ctx, db, b.account, "animate")
 	if err != nil {
 		t.Fatal(err)
@@ -674,7 +674,7 @@ func TestNoSuggestionsForAnAccountWithoutDream(t *testing.T) {
 	t.Parallel()
 	db, a := dreamStore(t)
 	proposals := newScheduler()
-	s := &service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }, proposals: &proposals}
+	s := &service{Store: db, Core: tasted(db, nil), Enabled: func(string) bool { return false }, proposals: &proposals}
 	if err := s.proposalStep(t.Context(), a.ID); err != nil {
 		t.Fatal(err)
 	}

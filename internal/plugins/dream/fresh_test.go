@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
@@ -274,9 +275,7 @@ func TestNeverRulesOutWhatAnImageShows(t *testing.T) {
 func TestAPictureGetsOneLovePair(t *testing.T) {
 	t.Parallel()
 	g := newShelf(t)
-	tastes := tasted(g.db, nil)
-	tastes.Applies = func(context.Context, *sql.Tx, int64, string) (bool, error) { return false, nil }
-	s := &service{Store: g.db, Taste: tastes}
+	s := &service{Store: g.db, Core: domains.New(domains.Offers{Taste: unapplied{tasted(g.db, nil).Taste()}})}
 	picture, other := g.image("a lantern", star), g.image("a pier", star)
 	like := func(source string, picture int64) int64 {
 		t.Helper()
@@ -453,3 +452,8 @@ func TestTheBasisGoesRoundEverythingLiked(t *testing.T) {
 		t.Errorf("basis %q, want the least used, longest ago", got)
 	}
 }
+
+// unapplied is Taste turned on, but not for any area.
+type unapplied struct{ domains.Taste }
+
+func (unapplied) Applies(context.Context, *sql.Tx, int64, string) (bool, error) { return false, nil }

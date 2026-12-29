@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -41,7 +41,7 @@ func TestVariationsAndStoryboardsReadTheirModelsGuide(t *testing.T) {
 			if err := s.Store.SaveWork(t.Context(), a, store.WorkDefaults{TextModel: "cloud/talker"}, nil); err != nil {
 				return err
 			}
-			_, err := s.writeShots(t.Context(), a, plugin.ShotBrief{Brief: "A sailor leaves", Count: 1, ImageModel: radiancefake.ImageModel, VideoModel: radiancefake.VideoModel})
+			_, err := s.writeShots(t.Context(), a, domains.ShotBrief{Brief: "A sailor leaves", Count: 1, ImageModel: radiancefake.ImageModel, VideoModel: radiancefake.VideoModel})
 			return err
 		}, []string{"guide for " + radiancefake.ImageModel, "guide for " + radiancefake.VideoModel, "write plain prose"}},
 	} {
@@ -85,7 +85,7 @@ func TestStoryboardClipsTakeTheirModelsFormat(t *testing.T) {
 	const prompt = "A sailor casts off, wide shot"
 	clip := func(model, prompt string) (string, string) {
 		t.Helper()
-		got, writer, err := s.Clip(t.Context(), a, plugin.ClipBrief{Prompt: prompt, Model: model, Still: item.ID, Seconds: 5})
+		got, writer, err := s.Clip(t.Context(), a, domains.ClipBrief{Prompt: prompt, Model: model, Still: item.ID, Seconds: 5})
 		if err != nil {
 			t.Fatal(err)
 		}

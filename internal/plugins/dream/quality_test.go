@@ -30,7 +30,7 @@ func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	quality := newScheduler()
-	s := &service{Store: db, Taste: tasted(db, nil), quality: &quality}
+	s := &service{Store: db, Core: tasted(db, nil), quality: &quality}
 	var media int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		var card, job int64
@@ -130,7 +130,7 @@ func TestABadlyPlacedImageIsSetAsideAndMadeOnceMore(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	s.Store, s.Taste = db, tasted(db, s.Radiance)
+	s.Store, s.Core = db, tasted(db, s.Radiance)
 	card := func(parent any) (id int64) {
 		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,source,parent_card,inputs,created_at)

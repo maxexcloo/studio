@@ -14,11 +14,11 @@ import (
 
 func (s services) queueActions() []string {
 	actions := []string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_smaller"}
-	if s.enabled("cloud") {
+	if s.On("cloud") {
 		actions = append(actions, "run_locally")
 	}
 	actions = append(actions, "retry_failed", "retry_held", "switch_held", "clear_failed", "move", "speed", "pause_all", "resume_all")
-	if s.enabled("dream") {
+	if s.On("dream") {
 		actions = append(actions, "pause_dream", "resume_dream")
 	}
 	return actions
@@ -26,11 +26,11 @@ func (s services) queueActions() []string {
 
 func (s services) queueTools() map[string]plugin.Tool {
 	localDesc, localIDs, dreamDesc := "", "", ""
-	if s.enabled("cloud") {
+	if s.On("cloud") {
 		localDesc = ", run_locally a failed cloud video on a local model"
 		localIDs = ", run_locally"
 	}
-	if s.enabled("dream") {
+	if s.On("dream") {
 		dreamDesc = "; pause_dream and resume_dream pause or resume only Dream for every account, leaving each account's own pause of it (judge_dream) as it is, and are for administrators"
 	}
 	return map[string]plugin.Tool{
@@ -150,7 +150,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		}
 		return s.Queue.RetryEach(ctx, a, args.IDs), nil
 	case "retry_smaller", "run_locally":
-		if args.Action == "run_locally" && !s.enabled("cloud") {
+		if args.Action == "run_locally" && !s.On("cloud") {
 			return nil, plugin.Choose(s.queueActions())
 		}
 		if len(args.IDs) != 1 {
@@ -193,7 +193,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		}
 		return map[string]bool{"held": args.Action == "pause_all"}, nil
 	case "pause_dream", "resume_dream":
-		if !s.enabled("dream") {
+		if !s.On("dream") {
 			return nil, plugin.Choose(s.queueActions())
 		}
 		if a.Role != store.Administrator {

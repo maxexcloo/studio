@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -88,21 +89,35 @@ func (l library) shutdown(ctx context.Context) {
 	l.bg.wg.Wait()
 }
 
+// offering is what Library offers the rest of Studio (domains.Library).
+type offering struct{ l library }
+
+// Download starts a file download where Studio has studio-agent, which callers check first with
+// MayManageFiles.
+func (o offering) Download(ctx context.Context, request agent.Request) (agent.Download, error) {
+	if o.l.Agent == nil {
+		return agent.Download{}, plugin.Refuse(http.StatusServiceUnavailable, "Model downloads are unavailable")
+	}
+	return o.l.download(ctx, request)
+}
+
+func (o offering) Export(w http.ResponseWriter, r *http.Request, a store.Account) {
+	o.l.export(w, r, a)
+}
+
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	hub, err := remote.New("https://huggingface.co", "", 20*time.Second)
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
 	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, following: &sync.Map{}, hub: hub, bg: &bgTasks{}, loaded: &atomic.Value{}, installed: &keptListing{}}
-	shared := &plugin.Library{Export: l.export}
 	tasks := []func(context.Context){l.normaliseOnStart, l.shutdown}
 	if l.Agent != nil {
-		shared.Download = l.download
 		tasks = append(tasks, l.followRunning, l.followLoras, l.syncModels)
 	}
 	return plugin.Contribution{
 		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,
-		Library: shared, Tools: l.tools(), Tasks: tasks,
+		Offers: domains.Offers{Library: offering{l}}, Tools: l.tools(), Tasks: tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: plugin.Handle(l.models)},
 			{Method: "GET", Path: "/loras", Handler: plugin.Handle(l.loras)},

@@ -59,8 +59,8 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Inp
 		text = append(text, "A picture of them: "+description)
 	}
 	instruction, never := prompts.WriteCharacter, []string(nil)
-	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
-		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
+	if s.On("taste") {
+		steering, err := s.Taste().Steering(ctx, a.ID, "writing")
 		if err != nil {
 			return Draft{}, err
 		}

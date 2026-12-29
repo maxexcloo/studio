@@ -466,7 +466,7 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, words str
 	if words != "" {
 		user = append(user, "Words: "+words)
 	} else {
-		liked, err := s.Taste.Inspiration(ctx, m.lean.facts, a.ID, "dream")
+		liked, err := s.Taste().Inspiration(ctx, m.lean.facts, a.ID, "dream")
 		if err != nil {
 			return none, err
 		}
@@ -600,7 +600,7 @@ func (s *service) decideCharacter(ctx context.Context, tx *sql.Tx, account int64
 	}
 	reason := cmp.Or(vote.Reason, map[bool]string{false: "skip"}[kept])
 	if c.teaches && (kept || disliking(reason)) {
-		if err := s.Taste.Judged(ctx, tx, account, characterTaught(c.ID), appearance, kept); err != nil {
+		if err := s.Taste().Judged(ctx, tx, account, characterTaught(c.ID), appearance, kept); err != nil {
 			return out, err
 		}
 	}
@@ -619,7 +619,7 @@ func characterTaught(card int64) string { return fmt.Sprintf("dream:%d", card) }
 // unsaveCharacter takes back what a character card's verdict did: the character it saved goes from
 // Characters, returning their ID, and is refused where they have changed since.
 func (s *service) unsaveCharacter(ctx context.Context, tx *sql.Tx, account int64, c cardRow) (int64, error) {
-	if err := s.Taste.Unjudged(ctx, tx, account, characterTaught(c.ID)); err != nil {
+	if err := s.Taste().Unjudged(ctx, tx, account, characterTaught(c.ID)); err != nil {
 		return 0, err
 	}
 	var in inputs

@@ -5,6 +5,7 @@ import (
 	"embed"
 	"io/fs"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -30,7 +31,7 @@ func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribu
 			return nil
 		},
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepare, Expand: s.expand,
-		Writer:  &plugin.Writer{Shots: s.Shots, Clip: s.Clip},
+		Offers:  domains.Offers{Writer: s},
 		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.PreloadNextSteps},
 		Tasks:   []func(context.Context){s.Shutdown},
 		Routes: []plugin.Route{

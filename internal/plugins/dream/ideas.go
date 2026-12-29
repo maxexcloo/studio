@@ -214,7 +214,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	var prompts []taste.Liked
 	var err error
 	if steering {
-		if prompts, err = s.Taste.Inspiration(ctx, lean.facts, a.ID, "dream"); err != nil {
+		if prompts, err = s.Taste().Inspiration(ctx, lean.facts, a.ID, "dream"); err != nil {
 			return card{}, err
 		}
 	}
@@ -261,7 +261,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				Scan(&b.count, &b.kindCount); err != nil {
 				return err
 			}
-			if b.learnt.scores, err = axisScores(ctx, tx, a.ID, s.picks, 0); err != nil {
+			if b.learnt.scores, err = axisScores(ctx, tx, a.ID, s.Compare(), 0); err != nil {
 				return err
 			}
 			if b.learnt.subjects, b.learnt.spread, err = subjectRecords(ctx, tx, a.ID); err != nil {
@@ -568,7 +568,7 @@ func (b builder) finish(c *card) {
 		c.clip.excluded = b.steering.Phrases()
 		var notes []taste.Note
 		if b.steering.On {
-			notes, _ = b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
+			notes, _ = b.s.Taste().Notes(b.ctx, b.tx, b.account.ID, shownNotes)
 		}
 		c.clip.taste = clipTasteLines(b.steering, b.rng, notes)
 		c.clip.avoided = softDislikes(b.steering)
@@ -1473,10 +1473,10 @@ func (b builder) chatted() (card, error) {
 // chatBases are the images of recent chats a clip may start from, the least used first: those liked,
 // kept or collected, and never animated.
 func (b builder) chatBases() ([]base, error) {
-	if b.s == nil || b.s.Chats == nil || b.s.Chats.RecentConversations == nil {
+	if b.s == nil {
 		return nil, nil
 	}
-	chats, err := b.s.Chats.RecentConversations(b.ctx, b.tx, b.account.ID, time.Now().Add(-recentChat).UnixMilli(), recentChats)
+	chats, err := b.s.Chats().RecentConversations(b.ctx, b.tx, b.account.ID, time.Now().Add(-recentChat).UnixMilli(), recentChats)
 	if err != nil || len(chats) == 0 {
 		return nil, err
 	}

@@ -28,29 +28,29 @@ const galleryIDs = `"ids":{"type":"array","items":{"type":"integer"},"minItems":
 func (s services) searchSchema() json.RawMessage {
 	origins := []string{"composer"}
 	originText := []string{"Studio's composer"}
-	if s.enabled("chat") {
+	if s.On("chat") {
 		origins = append(origins, "chat")
 		originText = append(originText, "its chat")
 	}
-	if s.enabled("mcp") {
+	if s.On("mcp") {
 		origins = append(origins, "mcp")
 		originText = append(originText, "an MCP client")
 	}
-	if s.enabled("dream") {
+	if s.On("dream") {
 		origins = append(origins, "dream")
 		originText = append(originText, "Dream")
 	}
-	if s.enabled("compare") {
+	if s.On("compare") {
 		origins = append(origins, "compare")
 		originText = append(originText, "Compare")
 	}
 	origins = append(origins, "upload", "share", "import")
 	external := []string{"a URL"}
-	if s.enabled("civitai") {
+	if s.On("civitai") {
 		origins = append(origins, "civitai")
 		external = append(external, "Civitai")
 	}
-	if s.enabled("reddit") {
+	if s.On("reddit") {
 		origins = append(origins, "reddit")
 		external = append(external, "Reddit")
 	}
@@ -65,7 +65,7 @@ func (s services) searchSchema() json.RawMessage {
 	importedDesc := "Only what the Imported view lists (" + externalList + "), narrowed by origins when given."
 	uploadsDesc := "Only what the Uploads view lists (files uploaded, shared, or imported from a URL), narrowed by origins when given."
 	comparison := ""
-	if s.enabled("compare") {
+	if s.On("compare") {
 		comparison = `"comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},` + "\n"
 	}
 	sorts, bestDesc := []string{"newest", "oldest", "liked", "shuffle"}, ""
@@ -78,7 +78,7 @@ func (s services) searchSchema() json.RawMessage {
 		sizes = append(sizes, band.ID)
 	}
 	discards := ""
-	if s.enabled("dream") {
+	if s.On("dream") {
 		discards = `"discards":{"type":"boolean","description":"Search what Dream's deck discarded instead of the gallery."},` + "\n"
 	}
 	return plugin.Schema(`
@@ -117,10 +117,10 @@ func (s services) searchSchema() json.RawMessage {
 
 // actions are the gallery's reads and changes, which the app's routes share.
 func (s services) actions() gallery.Actions {
-	actions := gallery.Actions{DB: s.Store, Files: s.Media, Queue: s.Queue, Publish: s.Publish, Models: s.Gallery, Compare: s.enabled("compare"),
+	actions := gallery.Actions{DB: s.Store, Files: s.Media, Queue: s.Queue, Publish: s.Publish, Models: s.Gallery, Compare: s.On("compare"),
 		Families: func(ctx context.Context) gallery.Families { return library.LoadModelFamilies(ctx, s.Radiance, s.Store) }}
-	if s.enabled("dream") && s.Dream != nil {
-		actions.Discarded = s.Dream.Discarded
+	if s.On("dream") {
+		actions.Discarded = s.Dream().Discarded
 	}
 	return actions
 }
@@ -202,7 +202,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 // importTool offers a Reddit post's link only while Reddit runs, which reads the post.
 func importTool(s services) plugin.Tool {
 	link, saves := "A public link to an image or video.", "Save an image or video from a public link into the user's gallery as an import."
-	if s.enabled("reddit") {
+	if s.On("reddit") {
 		link = "A public link to an image or video, or to a Reddit post, whose images and videos all import."
 		saves = "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."
 	}

@@ -217,14 +217,14 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 
 // withShareLink gives an MCP client the public page that shows the variants as they finish.
 func (s *service) withShareLink(ctx context.Context, a store.Account, out submission) (any, error) {
-	if len(out.JobIDs) == 0 || queue.From(ctx).Kind != "mcp" || s.Shares == nil || s.Shares.Run == nil {
+	if len(out.JobIDs) == 0 || queue.From(ctx).Kind != "mcp" || !s.On("shares") {
 		return out, nil
 	}
 	job, err := s.Store.Job(ctx, a.ID, out.JobIDs[0])
 	if err != nil {
 		return nil, err
 	}
-	link, err := s.Shares.Run(ctx, a.ID, cmp.Or(job.GroupID, job.ID))
+	link, err := s.Shares().Run(ctx, a.ID, cmp.Or(job.GroupID, job.ID))
 	return struct {
 		submission
 		Link string `json:"link"`

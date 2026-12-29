@@ -68,7 +68,7 @@ func planIdeas(t *testing.T, liked []taste.Liked, n int) ([]writing, []string) {
 		var c card
 		var draft writing
 		err := db.Read(ctx, func(tx *sql.Tx) error {
-			b := builder{s: &service{Store: db, Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+			b := builder{s: &service{Store: db, Core: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
 				models: models, catalogue: catalogue, prompts: liked, steering: taste.Steering{On: true}, draft: &draft, rng: rng,
 				dropSteers: new(bool), learnt: learnt{scores: map[string]float64{}}}
 			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(*) FROM dream_cards WHERE account_id=?`, a.ID).Scan(&b.count, &b.kindCount); err != nil {

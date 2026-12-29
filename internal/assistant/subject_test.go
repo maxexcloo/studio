@@ -7,10 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -38,15 +39,13 @@ const redShed = "A gum tree beside a red shed"
 func tasted(t *testing.T, replies ...string) (*Service, store.Account, *[][]radiance.ChatMessage) {
 	s, a, asked := replying(t, replies...)
 	s.Enabled = func(id string) bool { return id == "taste" }
-	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
-		words := func(id string, always, never bool) taste.Side {
-			return taste.Side{Refs: []taste.Ref{{Kind: "words", ID: id, Always: always, Never: never}}}
-		}
-		likes, dislikes := words("a welder", false, false), words("clutter", false, false)
-		likes.Text, dislikes.Text = "Shipyards at night", "Busy scenes"
-		return taste.Steering{On: true, Likes: likes, Dislikes: dislikes, Learnt: "Likes portraits.",
-			Always: words("film grain", true, false), Never: words("hats", false, true)}, nil
-	}}
+	words := func(id string, always, never bool) taste.Side {
+		return taste.Side{Refs: []taste.Ref{{Kind: "words", ID: id, Always: always, Never: never}}}
+	}
+	likes, dislikes := words("a welder", false, false), words("clutter", false, false)
+	likes.Text, dislikes.Text = "Shipyards at night", "Busy scenes"
+	s.Core = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{On: true, Likes: likes, Dislikes: dislikes, Learnt: "Likes portraits.",
+		Always: words("film grain", true, false), Never: words("hats", false, true)}}})
 	return s, a, asked
 }
 

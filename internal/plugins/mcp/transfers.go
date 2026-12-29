@@ -101,12 +101,12 @@ func (s *service) libraryExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	account, err := s.Store.EnabledAccount(r.Context(), id)
-	if err != nil || s.Library.Export == nil {
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	r.SetPathValue("kind", kind)
-	s.Library.Export(w, r, account)
+	s.Library().Export(w, r, account)
 }
 
 func (s *service) uploadLink(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

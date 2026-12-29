@@ -30,7 +30,7 @@ func TestNewClipsExploreWhilePicturesWait(t *testing.T) {
 	const turns = 200
 	for i := range turns {
 		g.read(func(ctx context.Context, tx *sql.Tx) error {
-			c, err := builder{s: &service{Store: g.db, Taste: tasted(g.db, nil)}, tx: tx, ctx: ctx, account: g.a, kind: "video", provider: store.ProviderRadiance,
+			c, err := builder{s: &service{Store: g.db, Core: tasted(g.db, nil)}, tx: tx, ctx: ctx, account: g.a, kind: "video", provider: store.ProviderRadiance,
 				models: []string{"quick", "full"}, cloud: []string{"cloud"}, kindCount: i, draft: &writing{}, rng: rand.New(rand.NewPCG(uint64(i), 1)),
 				prompts: []taste.Liked{{Prompt: "a pier"}}, settings: personal{DraftFirst: true, Exploration: "balanced"},
 				steering: taste.Steering{On: true}, mix: mix{kind: "video", judged: map[string]tally{"model:full": {1, 20}}},
@@ -80,7 +80,7 @@ func TestTasteIdeasRotateOverusedLoRAs(t *testing.T) {
 		var draft writing
 		var in inputs
 		g.read(func(ctx context.Context, tx *sql.Tx) error {
-			c, err := builder{s: &service{Store: g.db, Taste: tasted(g.db, nil)}, tx: tx, ctx: ctx, account: g.a, kind: "image", provider: store.ProviderRadiance,
+			c, err := builder{s: &service{Store: g.db, Core: tasted(g.db, nil)}, tx: tx, ctx: ctx, account: g.a, kind: "image", provider: store.ProviderRadiance,
 				models: []string{"other", "theirs"}, count: 1, draft: &draft, rng: seeded(), steering: taste.Steering{On: true},
 				mix:     mix{kind: "image", used: map[string]int{"lora:grain": used}, made: 10},
 				prompts: []taste.Liked{{ID: id, Prompt: "a harbour"}}, catalogue: map[string][]string{"theirs": {"grain", "ink", "glow"}}}.idea()
@@ -230,7 +230,7 @@ func TestLoveClipsSayWhatDiffers(t *testing.T) {
 			}
 			return err
 		})
-		jobs, err := (&service{Store: s.Store, Taste: s.Taste, Radiance: s.Radiance, Queue: queue.New(ctx, s.Store, nil, nil, map[string]queue.Provider{"video": idle{}})}).makeJobs(ctx, a, c0, c.selected, nil, nil, c.seconds, leaning{})
+		jobs, err := (&service{Store: s.Store, Core: s.Core, Radiance: s.Radiance, Queue: queue.New(ctx, s.Store, nil, nil, map[string]queue.Provider{"video": idle{}})}).makeJobs(ctx, a, c0, c.selected, nil, nil, c.seconds, leaning{})
 		if err != nil || len(jobs) != 2 || jobs[0].Model != jobs[1].Model || seedOf(jobs[0]) == seedOf(jobs[1]) {
 			t.Errorf("%s: the takes should run on one model, each on its own seed: %v %+v", name, err, jobs)
 		}

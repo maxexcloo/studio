@@ -8,9 +8,11 @@
 // MCP tool input schemas are JSON Schema documents. MCP transport is a consumer of the
 // registered tool definitions.
 //
-// A plugin names the plugins it can't run without in Needs and reaches any other only through the
-// slots in Services, never by importing it or reading its tables. Library and the assistant are part of
-// every Studio, not plugins.
+// A plugin names the plugins it can't run without in Needs and reaches any other only through
+// Services, never by importing it or reading its tables. Studio's own domains (Library, the assistant's
+// writing, Taste, Dream, Chat, Compare and Shares) are interfaces in internal/domains, which answer as
+// off while their plugin is. Only what an optional plugin adds (Cloud, Civitai, Reddit, MCP) is a slot of
+// functions here, nil without it. Library and the assistant are part of every Studio, not plugins.
 //
 // Routes serve JSON through Handle, whose compiler-checked types can't drift from the contract
 // cmd/studiocontract generates; Raw is for files, streams and headers. An event is declared once,
@@ -31,18 +33,17 @@ import (
 	"io/fs"
 	"log/slog"
 	"maps"
-	"net/http"
 	"net/url"
 	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -53,6 +54,9 @@ type Plugin interface {
 }
 
 type Services struct {
+	// Core is Studio's own domains, each called through its interface: s.Taste().Steering(…). A plugin
+	// reads another's data through these, never its tables.
+	*domains.Core
 	Media     *media.Files
 	PublicURL string
 	// DataDir is Studio's data directory, for a plugin's own files.
@@ -76,10 +80,6 @@ type Services struct {
 	Queue   *queue.Queue
 	Store   *store.Store
 	Publish func(account int64, event string, payload any) error
-	// Library is filled in when Library, part of every Studio, loads.
-	Library *Library
-	// Writer is filled in when the assistant, part of every Studio, loads.
-	Writer *Writer
 	// Cloud is filled in when the Cloud plugin loads, its chat functions only with a chat gateway;
 	// its functions stay nil otherwise.
 	Cloud *Cloud
@@ -94,14 +94,6 @@ type Services struct {
 	Installs *Installs
 	// Servers is filled in when the MCP plugin loads; its function stays nil otherwise.
 	Servers *Servers
-	// Shares is filled in when the Shares plugin loads; its function stays nil otherwise.
-	Shares *Shares
-	// Taste, Dream, Chats and Compare are filled in when their plugins load; their functions stay
-	// nil otherwise. A plugin reads another's data through these, never its tables.
-	Taste   *Taste
-	Dream   *Dream
-	Chats   *Chats
-	Compare *Compare
 	// Ideas keeps what the ideas every surface comes up with are steered and compared by (Compiler).
 	Ideas *ideas.Memory
 	// Assistant chooses the chat model that writes next steps.
@@ -111,6 +103,9 @@ type Services struct {
 	// Admin is filled in once Studio's server is built.
 	Admin *Admin
 }
+
+// On reports whether a plugin or part of every Studio is on, false in a test that sets no Enabled.
+func (s Services) On(id string) bool { return s.Enabled != nil && s.Enabled(id) }
 
 // StudioModels are Administration › Models' as they stand now, or the ones Studio started with where
 // nothing has set them since.
@@ -237,164 +232,6 @@ type Servers struct {
 	Allow func(ctx context.Context, a store.Account, ids []string, name string) error
 }
 
-// Shares lets core tools link a run's results for people who aren't signed in.
-type Shares struct {
-	// Run is a public link to the page that shows what a group of jobs has made so far.
-	Run func(ctx context.Context, account, group int64) (string, error)
-}
-
-// Taste is what the Taste plugin offers: an account's rules and steering, and what it learns from.
-type Taste struct {
-	// Broken is every word or tag the account never wants that text names, and every one it always
-	// wants that text lacks.
-	Broken func(ctx context.Context, account int64, text string) (never, missing []string, err error)
-	// Steering is an account's steering for an area: chats, dream, suggestions or writing.
-	Steering func(ctx context.Context, account int64, area string) (taste.Steering, error)
-	// Applies reports whether an account's taste is on for an area.
-	Applies func(ctx context.Context, tx *sql.Tx, account int64, area string) (bool, error)
-	// Facts are what Radiance's cards and the Library say of models and LoRAs.
-	Facts func(ctx context.Context) (taste.Facts, error)
-	// Inspiration lists an account's best-liked prompts for an area, none while it is off there.
-	Inspiration func(ctx context.Context, f taste.Facts, account int64, area string) ([]taste.Liked, error)
-	// Notes are an account's latest notes on its taste, newest first.
-	Notes func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]taste.Note, error)
-	// Heard learns from a request in the person's own words, which source names, reporting whether
-	// what they keep asking for changed.
-	Heard func(ctx context.Context, account int64, source, text string) (bool, error)
-	// Judged learns from an item outside Studio the account saved (liked) or hid, by its prompt,
-	// which source names; Unjudged takes it back.
-	Judged   func(ctx context.Context, tx *sql.Tx, account int64, source, prompt string, liked bool) error
-	Unjudged func(ctx context.Context, tx *sql.Tx, account int64, source string) error
-	// Browsed are the latest outside items the account saved from sites that taught Taste, newest first, at most limit.
-	Browsed func(ctx context.Context, tx *sql.Tx, account int64, sites []string, limit int) ([]taste.Browsed, error)
-	// Rate records weighed media as one rating, returning its ID; Unrate takes ratings back, or only
-	// what they say of the media named.
-	Rate   func(ctx context.Context, tx *sql.Tx, account int64, weights map[int64]float64) (int64, error)
-	Unrate func(ctx context.Context, tx *sql.Tx, account int64, ratings []int64, media ...int64) error
-	// Pass learns from the media a Dream card passed as not their taste; Unpass takes it back,
-	// but for what the media in except show.
-	Pass   func(ctx context.Context, tx *sql.Tx, account, card int64, media []int64) error
-	Unpass func(ctx context.Context, tx *sql.Tx, account, card int64, except ...int64) error
-}
-
-// Dream is what the Dream plugin offers chats.
-type Dream struct {
-	// Brief is what a chat attached to a project keeps to, as lines for a system prompt; "" for a
-	// chat attached to none.
-	Brief func(ctx context.Context, account int64, chat string) (string, error)
-	// Origin is what Dream knows of an item it made, or of the project an item's origin belongs
-	// to, as lines of context for a writer.
-	Origin func(ctx context.Context, account int64, item, origin store.Media) []string
-	// Unreviewed counts the images Dream made lately that wait for a review, everyone's; nil while
-	// Dream reviews are off.
-	Unreviewed func(ctx context.Context) (int, error)
-	// Discarded narrows a gallery filter to what the account's deck discarded, newest first, each with
-	// why where Dream set it aside itself.
-	Discarded func(ctx context.Context, account int64, f *store.GalleryFilter) error
-}
-
-// Chats is what the Chat plugin offers.
-type Chats struct {
-	// Conversations are those of the account's chats ids name, most recently updated first.
-	Conversations func(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]Conversation, error)
-	// RecentConversations are up to limit of the account's chats updated since a time in Unix
-	// milliseconds, most recently updated first, leaving out those the person has said nothing in.
-	RecentConversations func(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]Conversation, error)
-	// Thread is an account's chat as it shows now: its title and its messages, in order.
-	Thread func(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []ThreadMessage, err error)
-	// Said is what those of messages the chat still holds show the person, in order, with the items
-	// messages name rather than any made since.
-	Said func(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []ThreadMessage) ([]Said, error)
-	// Origin is what Chat knows of an item whose origin is a chat or Iterate trail, as lines of
-	// context for a writer.
-	Origin func(ctx context.Context, account int64, item, origin store.Media) []string
-}
-
-// Writer is what the assistant, part of every Studio, writes for plugins.
-type Writer struct {
-	// Shots has the account's text model write a storyboard's shots, and a title for them.
-	Shots func(ctx context.Context, a store.Account, brief ShotBrief) (ShotList, error)
-	// Clip puts a shot's prompt in the format its video model takes, as Animate does, and names the
-	// text model that wrote it, "" where the prompt runs as it is.
-	Clip func(ctx context.Context, a store.Account, clip ClipBrief) (prompt, writer string, err error)
-}
-
-// ClipBrief is a shot to film: its prompt, the still it opens on, and the model and length it is made with.
-type ClipBrief struct {
-	Prompt, Model string
-	Still         int64
-	Seconds       int
-}
-
-// ShotBrief is what a storyboard's shots are written from: its story or idea, how many to write and
-// the saved characters they may show. ImageModel and VideoModel make its stills and clips, each empty
-// for the account's default.
-type ShotBrief struct {
-	Brief                  string
-	Count                  int
-	Characters             []store.Character
-	ImageModel, VideoModel string
-}
-
-type ShotList struct {
-	Title string `json:"title"`
-	Shots []Shot `json:"shots"`
-	// Idea is how the story was chosen to be told, as each shot's Prompt History says it.
-	Idea store.PromptStep `json:"-"`
-}
-
-// Shot is one shot as the text model wrote it, naming the characters it shows.
-type Shot struct {
-	Prompt     string   `json:"prompt"`
-	Camera     string   `json:"camera"`
-	Seconds    float64  `json:"seconds"`
-	Characters []string `json:"characters"`
-}
-
-// ThreadMessage is a message in a chat's thread and the items it attaches, or lists as made.
-type ThreadMessage struct {
-	ID    int64   `json:"id"`
-	Media []int64 `json:"media,omitempty"`
-}
-
-type Conversation struct {
-	ID, Title, Instructions string
-}
-
-// Said is a message, by "user" or "assistant", as its thread shows it: its text, and the items it
-// attaches or made, which may since have been deleted.
-type Said struct {
-	Role, Text string
-	Media      []int64
-}
-
-// Compare is what the Compare plugin offers.
-type Compare struct {
-	// Picks are the account's comparisons with a winner still in the gallery, latest first, at most limit.
-	Picks func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]Pick, error)
-}
-
-// Pick is a comparison's picked winner, when it was picked, and each side as the job that made it.
-type Pick struct {
-	At     int64
-	Winner int64
-	Sides  []PickSide
-}
-
-type PickSide struct {
-	Model   string         `json:"model"`
-	Request map[string]any `json:"request"`
-	Media   []int64        `json:"media"`
-}
-
-// Library is what the Library plugin offers other plugins.
-type Library struct {
-	// Download starts a file download and tells administrators how it goes.
-	Download func(ctx context.Context, request agent.Request) (agent.Download, error)
-	// Export is Library's route that serves a collection's records (path value kind) as a file.
-	Export func(http.ResponseWriter, *http.Request, store.Account)
-}
-
 type Contribution struct {
 	Mounts     []Mount
 	Init       func(context.Context) error
@@ -410,18 +247,13 @@ type Contribution struct {
 	Connections []Connection
 	// Core marks a part of every Studio (Library, the assistant): it can't be turned off, isn't listed as a plugin
 	// and serves below /api/<id>. Load sets it.
-	Core     bool
-	Library  *Library
-	Writer   *Writer
+	Core bool
+	// Offers are the domains the part keeps, which Load gives every other part as Services.Core.
+	domains.Offers
 	Cloud    *Cloud
 	Posts    *Posts
 	Installs *Installs
 	Servers  *Servers
-	Shares   *Shares
-	Taste    *Taste
-	Dream    *Dream
-	Chats    *Chats
-	Compare  *Compare
 }
 
 // Connection is an outside service Studio reaches: its name, where it is, what uses it (a row's label), the settings that
@@ -524,12 +356,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			return nil, err
 		}
 		part.Core = isCore(registered[id])
-		if part.Library != nil {
-			*services.Library = *part.Library
-		}
-		if part.Writer != nil {
-			*services.Writer = *part.Writer
-		}
+		services.Core.Add(part.Offers)
 		if part.Cloud != nil {
 			*services.Cloud = *part.Cloud
 			if services.Queue != nil {
@@ -544,21 +371,6 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		}
 		if part.Servers != nil {
 			*services.Servers = *part.Servers
-		}
-		if part.Shares != nil {
-			*services.Shares = *part.Shares
-		}
-		if part.Taste != nil {
-			*services.Taste = *part.Taste
-		}
-		if part.Dream != nil {
-			*services.Dream = *part.Dream
-		}
-		if part.Chats != nil {
-			*services.Chats = *part.Chats
-		}
-		if part.Compare != nil {
-			*services.Compare = *part.Compare
 		}
 		if part.Migrations != nil {
 			migrations = append(migrations, store.PluginMigrations{Plugin: id, Source: part.Migrations})
@@ -625,12 +437,11 @@ func isCore(p Plugin) bool {
 	return ok && c.Core()
 }
 
-// share gives every plugin the same empty slots for what plugins offer each other, which each
-// owner fills in as it loads, and says which plugins (and parts of every Studio) are on.
+// share gives every plugin the same domains and empty slots for what optional plugins offer, which
+// each owner fills in as it loads, and says which plugins (and parts of every Studio) are on.
 func (s *Services) share(registered map[string]Plugin, configs map[string]config.Plugin) {
-	s.Library, s.Writer, s.Cloud, s.Posts, s.Servers, s.Shares = &Library{}, &Writer{}, &Cloud{}, &Posts{}, &Servers{}, &Shares{}
-	s.Installs = &Installs{}
-	s.Taste, s.Dream, s.Chats, s.Compare = &Taste{}, &Dream{}, &Chats{}, &Compare{}
+	s.Core = &domains.Core{}
+	s.Cloud, s.Posts, s.Servers, s.Installs = &Cloud{}, &Posts{}, &Servers{}, &Installs{}
 	s.Enabled = func(id string) bool { return configs[id].Enabled || isCore(registered[id]) }
 }
 

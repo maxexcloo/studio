@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -28,7 +28,7 @@ const clipWriters = 4
 
 // Shots are the jobs that make each shot in the aspect, unqueued: all stills or all clips, on the
 // model, or without one on the account's default, an edit model where a still's characters have
-// pictures to follow. A clip's prompt is put in the format its model takes (plugin.Writer.Clip). For Chat and MCP they keep to Taste's Always and Never rules, as generate does.
+// pictures to follow. A clip's prompt is put in the format its model takes (domains.Writer.Clip). For Chat and MCP they keep to Taste's Always and Never rules, as generate does.
 func (s Service) Shots(ctx context.Context, a store.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
 	kind := "image"
 	if len(shots) > 0 && shots[0].Still != 0 {
@@ -113,7 +113,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 		}
 		takes[i] = take{on, settings, history, prompt}
 	}
-	if kind == "video" && s.Writer != nil && s.Writer.Clip != nil {
+	if kind == "video" {
 		errs := make([]error, len(takes))
 		slots := make(chan struct{}, clipWriters)
 		var wg sync.WaitGroup
@@ -122,7 +122,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 				slots <- struct{}{}
 				defer func() { <-slots }()
 				t := &takes[i]
-				prompt, writer, err := s.Writer.Clip(ctx, a, plugin.ClipBrief{Prompt: t.prompt, Model: t.on.model, Still: shots[i].Still, Seconds: shots[i].Seconds})
+				prompt, writer, err := s.Writer().Clip(ctx, a, domains.ClipBrief{Prompt: t.prompt, Model: t.on.model, Still: shots[i].Still, Seconds: shots[i].Seconds})
 				if errs[i] = err; err == nil && prompt != t.prompt {
 					t.prompt, t.history = prompt, t.history.With(store.PromptStep{Step: store.StepAdapted, Model: writer, Prompt: prompt})
 				}

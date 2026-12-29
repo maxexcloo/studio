@@ -120,7 +120,7 @@ func clipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note)
 func (b builder) history(w *writing) error {
 	w.steering, w.excluded, w.avoided = b.steering.Sampled(b.rng, plugin.SampledTaste).Lines(), b.steering.Phrases(), softDislikes(b.steering)
 	if b.steering.On {
-		notes, err := b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
+		notes, err := b.s.Taste().Notes(b.ctx, b.tx, b.account.ID, shownNotes)
 		if err != nil {
 			return err
 		}
@@ -918,7 +918,7 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 			return err
 		}
 		if steering.On {
-			notes, _ = s.Taste.Notes(ctx, tx, a.ID, shownNotes)
+			notes, _ = s.Taste().Notes(ctx, tx, a.ID, shownNotes)
 		}
 		if p, err = (builder{s: s, tx: tx, ctx: ctx, account: a}).project(c.ProjectID); err != nil {
 			return err

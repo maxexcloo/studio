@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net/http"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -55,14 +56,21 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "POST", Path: "/comparisons/{id}/variants", Handler: plugin.HandleStatus(http.StatusAccepted, s.variants)},
 			{Method: "POST", Path: "/comparisons/{id}/variants/{position}/retry", Handler: plugin.HandleStatus(http.StatusAccepted, s.retryVariant)},
 		},
-		Tools:   s.tools(),
-		Compare: &plugin.Compare{Picks: picks},
+		Tools:  s.tools(),
+		Offers: domains.Offers{Compare: offered{}},
 	}, nil
 }
 
-// picks reads an account's picked winners for plugin.Compare. A variant comparing existing media
+// offered is what Compare offers the rest of Studio (domains.Compare).
+type offered struct{}
+
+func (offered) Picks(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]domains.Pick, error) {
+	return picks(ctx, tx, account, limit)
+}
+
+// picks reads an account's picked winners for domains.Compare. A variant comparing existing media
 // stands for the job that made it.
-func picks(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.Pick, error) {
+func picks(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]domains.Pick, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.picked_at,c.winner_id,(SELECT json_group_array(json_object('model',j.model,
 		'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))
 		FROM comparison_variants v JOIN jobs j ON j.id=coalesce(v.job_id,(SELECT job_id FROM media WHERE id=v.media_id)) WHERE v.comparison_id=c.id)
@@ -70,7 +78,7 @@ func picks(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (p plugin.Pick, err error) {
+	return store.Collect(rows, func(rows *sql.Rows) (p domains.Pick, err error) {
 		var sides []byte
 		if err := rows.Scan(&p.At, &p.Winner, &sides); err != nil {
 			return p, err

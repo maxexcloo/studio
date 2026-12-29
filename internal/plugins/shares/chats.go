@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/frontend"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -36,9 +37,6 @@ type chatLink struct {
 func (s *service) chats(ctx context.Context, a store.Account, _ plugin.None) ([]chatLink, error) {
 	links := []chatLink{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		if s.Chats.Conversations == nil {
-			return nil
-		}
 		rows, err := tx.QueryContext(ctx, `SELECT chat_id,title,created_at,id,salt,token_hash FROM shares_chats WHERE account_id=? ORDER BY created_at DESC,chat_id`, a.ID)
 		if err != nil {
 			return err
@@ -56,7 +54,7 @@ func (s *service) chats(ctx context.Context, a store.Account, _ plugin.None) ([]
 		for i, link := range all {
 			ids[i] = link.ChatID
 		}
-		kept, err := s.Chats.Conversations(ctx, tx, a.ID, ids)
+		kept, err := s.Chats().Conversations(ctx, tx, a.ID, ids)
 		exists := map[string]bool{}
 		for _, c := range kept {
 			exists[c.ID] = true
@@ -92,10 +90,7 @@ func (s *service) shareChat(ctx context.Context, a store.Account, in chatRef) (c
 		token = s.token(made)
 	}
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if s.Chats.Thread == nil {
-			return sql.ErrNoRows
-		}
-		title, messages, err := s.Chats.Thread(ctx, tx, a.ID, link.ChatID)
+		title, messages, err := s.Chats().Thread(ctx, tx, a.ID, link.ChatID)
 		if err != nil {
 			return err
 		}
@@ -182,13 +177,13 @@ type sharedItem struct {
 type snapshot struct {
 	account     int64
 	chat, title string
-	messages    []plugin.ThreadMessage
+	messages    []domains.ThreadMessage
 }
 
 // snapshot reads a chat's link while its owner's account is available.
 func (s *service) snapshot(ctx context.Context, tx *sql.Tx, token string) (link snapshot, err error) {
 	var list []byte
-	if s.Chats.Said == nil {
+	if !s.On("chat") {
 		return link, sql.ErrNoRows
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT account_id,chat_id,title,messages FROM shares_chats WHERE token_hash=?
@@ -200,8 +195,8 @@ func (s *service) snapshot(ctx context.Context, tx *sql.Tx, token string) (link 
 }
 
 // show reads what those of messages the chat still holds show, with their items still in the gallery.
-func (s *service) show(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []plugin.ThreadMessage) ([]sharedMessage, error) {
-	said, err := s.Chats.Said(ctx, tx, account, chat, messages)
+func (s *service) show(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []domains.ThreadMessage) ([]sharedMessage, error) {
+	said, err := s.Chats().Said(ctx, tx, account, chat, messages)
 	if err != nil {
 		return nil, err
 	}
@@ -268,10 +263,10 @@ func (s *service) chatItem(ctx context.Context, token string, id int64) (item st
 		if err != nil {
 			return err
 		}
-		var naming []plugin.ThreadMessage
+		var naming []domains.ThreadMessage
 		for _, m := range link.messages {
 			if slices.Contains(m.Media, id) {
-				naming = append(naming, plugin.ThreadMessage{ID: m.ID, Media: []int64{id}})
+				naming = append(naming, domains.ThreadMessage{ID: m.ID, Media: []int64{id}})
 			}
 		}
 		shown, err := s.show(ctx, tx, link.account, link.chat, naming)

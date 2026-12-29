@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -21,13 +23,12 @@ const (
 )
 
 // recentChatsOf are what Chat offers while the account's recent chats are ids.
-func recentChatsOf(ids ...string) *plugin.Chats {
-	return &plugin.Chats{RecentConversations: func(context.Context, *sql.Tx, int64, int64, int) (out []plugin.Conversation, err error) {
-		for _, id := range ids {
-			out = append(out, plugin.Conversation{ID: id})
-		}
-		return out, nil
-	}}
+func recentChatsOf(ids ...string) *domains.Core {
+	var chats domainstest.Chats
+	for _, id := range ids {
+		chats.Kept = append(chats.Kept, domains.Conversation{ID: id})
+	}
+	return domains.New(domains.Offers{Chats: chats})
 }
 
 func inChat(chat string, more map[string]any) map[string]any {
@@ -35,10 +36,10 @@ func inChat(chat string, more map[string]any) map[string]any {
 }
 
 // drafting drafts a clip with draft on a model that starts and ends on a picture.
-func (g shelf) drafting(chats *plugin.Chats, draft func(b builder) (card, error)) (c card, in inputs) {
+func (g shelf) drafting(core *domains.Core, draft func(b builder) (card, error)) (c card, in inputs) {
 	g.t.Helper()
 	g.read(func(ctx context.Context, tx *sql.Tx) (err error) {
-		c, err = draft(builder{s: &service{Store: g.db, Chats: chats}, tx: tx, ctx: ctx, account: g.a, kind: "video", models: []string{"keys"},
+		c, err = draft(builder{s: &service{Store: g.db, Core: core}, tx: tx, ctx: ctx, account: g.a, kind: "video", models: []string{"keys"},
 			cards: map[string]queue.Capabilities{"keys": {StartFrame: true, EndFrame: true}}, steering: taste.Steering{On: true}, rng: seeded()})
 		return err
 	})
@@ -69,8 +70,8 @@ func TestClipsStartFromLikedImagesOfRecentChats(t *testing.T) {
 	g.image("a composed pier", star)
 	g.image("an older chat's quay", inChat("older", nil))
 	g.image("left as made", inChat("recent", map[string]any{"verdict": "neutral"}))
-	for name, chats := range map[string]*plugin.Chats{"no plugin": nil, "Chat is off": {}, "no recent chat": recentChatsOf()} {
-		if c, _ := g.drafting(chats, builder.chatted); c.Prompt != "" {
+	for name, core := range map[string]*domains.Core{"no domains": nil, "Chat is off": {}, "no recent chat": recentChatsOf()} {
+		if c, _ := g.drafting(core, builder.chatted); c.Prompt != "" {
 			t.Errorf("%s: made a clip from a chat: %+v", name, c)
 		}
 	}
@@ -129,12 +130,12 @@ func TestAClipJoinsTwoImagesOfOneChat(t *testing.T) {
 
 // chatOrigin has Chat say an item made in a chat was followed by a request.
 func chatOrigin(s *service) {
-	s.Chats = &plugin.Chats{Origin: func(_ context.Context, _ int64, _, origin store.Media) []string {
+	s.Core = domains.New(domains.Offers{Chats: domainstest.Chats{Traces: func(_, origin store.Media) []string {
 		if origin.Origin != "chat" {
 			return nil
 		}
 		return []string{plugin.ChatFollowed + "Then the storm breaks over " + origin.Prompt}
-	}}
+	}}})
 }
 
 func TestImageWritersAreToldOfTheChat(t *testing.T) {

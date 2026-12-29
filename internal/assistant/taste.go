@@ -51,17 +51,17 @@ func (s *Service) writingWith(ctx context.Context, account int64, area string, k
 
 // TasteOf is taste with only what keep leaves of the steering.
 func (s *Service) TasteOf(ctx context.Context, account int64, area string, keep func(taste.Steering) taste.Steering) (string, error) {
-	if !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
+	if !s.On("taste") {
 		return "", nil
 	}
-	steering, err := s.Taste.Steering(ctx, account, area)
+	steering, err := s.Taste().Steering(ctx, account, area)
 	if err != nil {
 		return "", err
 	}
 	lines := keep(steering).Lines()
-	if area == "chats" && steering.On && s.Taste.Notes != nil {
+	if area == "chats" && steering.On {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			notes, err := s.Taste.Notes(ctx, tx, account, 5)
+			notes, err := s.Taste().Notes(ctx, tx, account, 5)
 			for _, n := range notes {
 				lines = append(lines, "Their note: "+n.Text)
 			}
@@ -79,13 +79,13 @@ func (s *Service) TasteOf(ctx context.Context, account int64, area string, keep 
 // Heard passes the person's own words to Taste. A change to a picture has no source of its own, so
 // the same words count once a day.
 func (s *Service) Heard(ctx context.Context, account int64, source, text string) {
-	if !s.Enabled("taste") || s.Taste == nil || text == "" {
+	if !s.On("taste") || text == "" {
 		return
 	}
 	if source == "" {
 		source = "change:" + time.Now().UTC().Format(time.DateOnly) + ":" + text
 	}
-	changed, err := s.Taste.Heard(ctx, account, source, text)
+	changed, err := s.Taste().Heard(ctx, account, source, text)
 	if err != nil {
 		slog.Warn("Teach Taste from a request", "error", err)
 	} else if changed {

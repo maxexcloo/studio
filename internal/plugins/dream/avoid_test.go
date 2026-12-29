@@ -38,7 +38,7 @@ func TestDreamWithdrawsAWaitingCardTheyNowAvoid(t *testing.T) {
 	}
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s := service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+	s := service{Store: db, Core: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
 		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10,
 		library: dreaming(radiancefake.ImageModel), scheduler: newScheduler()}
 	cards := map[string]int64{"A sailor in a wide hat": 0, "A sailor on that chat show": 0}
@@ -82,7 +82,7 @@ func TestLearntAvoidancesReachEveryDreamWriter(t *testing.T) {
 	ctx := t.Context()
 	db, a := screenStore(t)
 	avoidHats(t, db, a.ID)
-	steering, err := tasted(db, nil).Steering(ctx, a.ID, "dream")
+	steering, err := tasted(db, nil).Taste().Steering(ctx, a.ID, "dream")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
-	s := &service{Store: db, Taste: tasted(db, nil), Context: ctx, scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Core: tasted(db, nil), Context: ctx, scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
 	var last int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		for i := range 8 {
@@ -171,7 +171,7 @@ func TestUndoKeepsALaterVerdict(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
-	s := &service{Store: db, Taste: tasted(db, nil), Context: ctx, scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Core: tasted(db, nil), Context: ctx, scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
 	var card int64
 	var ids []int64
 	if err := db.Write(ctx, func(tx *sql.Tx) (err error) {
@@ -201,7 +201,7 @@ func TestComparisonSideNotMyTasteTeachesAndLocalTasteLikeStarsMedia(t *testing.T
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
-	s := &service{Store: db, Taste: tasted(db, nil), Context: ctx, scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Core: tasted(db, nil), Context: ctx, scheduler: newScheduler(), Publish: func(int64, string, any) error { return nil }}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		for range 6 {
 			card := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), angled(1)})
@@ -277,7 +277,7 @@ func TestAPlainClipGivesWayToAnAnimation(t *testing.T) {
 	}
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s := service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+	s := service{Store: db, Core: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
 		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, VideoLimit: 10,
 		library: dreaming(radiancefake.VideoModel), scheduler: newScheduler()}
 	var plain, picture int64

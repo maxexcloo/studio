@@ -127,11 +127,11 @@ func (l leaning) allows(key string) bool { return l.of(key) > 0 }
 
 // readLeaning reads the account's Taste steering for Dream and the facts its references match.
 func (s *service) readLeaning(ctx context.Context, account int64) (leaning, error) {
-	steering, err := s.Taste.Steering(ctx, account, "dream")
+	steering, err := s.Taste().Steering(ctx, account, "dream")
 	if err != nil {
 		return leaning{}, err
 	}
-	facts, err := s.Taste.Facts(ctx)
+	facts, err := s.Taste().Facts(ctx)
 	return leaning{steering, facts}, err
 }
 

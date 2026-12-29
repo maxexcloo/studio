@@ -148,7 +148,7 @@ func (s *service) closest(ctx context.Context, account, skip int64, name, descri
 // another project suggests widening that one. One naming what the account never wants goes too.
 // Then two projects grown alike suggest a merge.
 func (s *service) overlaps(ctx context.Context, a store.Account, drafted []proposal) ([]proposal, error) {
-	steering, err := s.Taste.Steering(ctx, a.ID, "dream")
+	steering, err := s.Taste().Steering(ctx, a.ID, "dream")
 	if err != nil {
 		return nil, err
 	}

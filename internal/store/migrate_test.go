@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -43,6 +44,69 @@ func TestMigrationNamesIncrease(t *testing.T) {
 	for _, bad := range [][]Migration{{{Name: "001_a.sql"}, {Name: "001_b.sql"}}, {{Name: "0015_b.sql"}, {Name: "002_a.sql"}}, {{Name: "next.sql"}}} {
 		if checkMigrationNames(bad) == nil {
 			t.Errorf("accepted %v", bad)
+		}
+	}
+}
+
+// tableStep is a statement that makes a table, names one anew or drops it.
+var tableStep = regexp.MustCompile(`(?im)^\s*(?:CREATE\s+(?:VIRTUAL\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?|DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?|ALTER\s+TABLE\s+"?(\w+)"?\s+RENAME\s+TO\s+)"?(\w+)`)
+
+// handedOver are the tables that changed owner after the migrations making them were frozen, with the
+// sets that make or drop each. Library's old LoRA ratings go to Taste, whose first start reads and drops
+// them, making an empty table to read where Library never ran; Library can't drop them itself, as it runs
+// first and ratings Taste has yet to read would go. Chat's recreations are the assistant's, which keeps
+// them under Chat's name with Chat off (internal/plugins/chat/migrations.go).
+var handedOver = map[string][]string{
+	"chat_recreations":     {"assistant", "chat"},
+	"library_lora_ratings": {"library", "taste"},
+}
+
+// Every other table belongs to one set of migrations, and no other makes or drops it.
+func TestEachTableHasOneOwner(t *testing.T) {
+	t.Parallel()
+	sets := migrationSets(t)
+	sets["assistant"], sets["store"] = "../assistant/migrations", "migrations"
+	touched := map[string][]string{}
+	for _, scope := range slices.Sorted(maps.Keys(sets)) {
+		source := os.DirFS(sets[scope])
+		steps, err := Migrations(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		folded, err := history(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if steps = steps[len(folded):]; len(folded) > 0 {
+			baseline, err := os.ReadFile(filepath.Join(sets[scope], "baseline.sql"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			steps = append([]Migration{{"baseline.sql", string(baseline)}}, steps...)
+		}
+		seen := map[string]bool{}
+		for _, step := range steps {
+			for _, m := range tableStep.FindAllStringSubmatch(step.SQL, -1) {
+				// A table made only to take another's name is no table of its own.
+				delete(seen, m[1])
+				seen[m[2]] = true
+			}
+		}
+		for table := range seen {
+			touched[table] = append(touched[table], scope)
+		}
+	}
+	if len(touched) < 50 {
+		t.Fatalf("read only %d tables", len(touched))
+	}
+	for table, scopes := range touched {
+		if len(scopes) > 1 && !slices.Equal(scopes, handedOver[table]) {
+			t.Errorf("%v all make or drop table %s, which only one may", scopes, table)
+		}
+	}
+	for table, scopes := range handedOver {
+		if !slices.Equal(touched[table], scopes) {
+			t.Errorf("%s is made or dropped by %v, no longer %v", table, touched[table], scopes)
 		}
 	}
 }

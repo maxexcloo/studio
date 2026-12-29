@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -108,7 +109,7 @@ func TestTastePromptsKeepToNever(t *testing.T) {
 			return answered(messages[:2]), nil
 		},
 	}
-	s.Taste = &plugin.Taste{Steering: s.steering}
+	s.Core = domains.New(domains.Offers{Taste: offered{s}})
 	r := httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"cloud/text"}`))
 	w := httptest.NewRecorder()
 	a := account

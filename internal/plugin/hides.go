@@ -98,21 +98,21 @@ func (h Hides) change(ctx context.Context, a store.Account, in HideKey, hide *Hi
 		(hide != nil && (hide.Name == "" || len(hide.Name) > 300 || len(hide.Thumbnail) > 2000)) {
 		return HiddenList{}, InputError("Name what to hide")
 	}
-	taught := kind == h.Kinds[0] && h.Enabled("taste") && h.Taste.Judged != nil
+	taught := kind == h.Kinds[0] && h.On("taste")
 	from := judgedSource(h.Source, kind, key)
 	err := h.Store.Write(ctx, func(tx *sql.Tx) error {
 		if hide == nil {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM "+h.Table+" WHERE account_id=? AND kind=? AND key=?", a.ID, kind, key); err != nil || !taught {
 				return err
 			}
-			return h.Taste.Unjudged(ctx, tx, a.ID, from)
+			return h.Taste().Unjudged(ctx, tx, a.ID, from)
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO "+h.Table+"(account_id,kind,key,name,thumbnail,hidden_at) VALUES (?,?,?,?,?,?)"+
 			" ON CONFLICT DO UPDATE SET name=excluded.name,thumbnail=excluded.thumbnail",
 			a.ID, kind, key, hide.Name, hide.Thumbnail, time.Now().UnixMilli()); err != nil || !taught || hide.Prompt == "" {
 			return err
 		}
-		return h.Taste.Judged(ctx, tx, a.ID, from, hide.Prompt, false)
+		return h.Taste().Judged(ctx, tx, a.ID, from, hide.Prompt, false)
 	})
 	if err != nil {
 		return HiddenList{}, err
@@ -131,16 +131,16 @@ func judgedSource(source, kind, key string) string {
 // Judge teaches Taste from an outside item the account saved or stopped saving, by its prompt,
 // where Taste is on; source, kind and key name the item as Hides does.
 func Judge(ctx context.Context, tx *sql.Tx, s Services, account int64, source, kind, key, prompt string, saved bool) error {
-	if !s.Enabled("taste") || s.Taste.Judged == nil {
+	if !s.On("taste") {
 		return nil
 	}
 	if !saved {
-		return s.Taste.Unjudged(ctx, tx, account, judgedSource(source, kind, key))
+		return s.Taste().Unjudged(ctx, tx, account, judgedSource(source, kind, key))
 	}
 	if prompt == "" {
 		return nil
 	}
-	return s.Taste.Judged(ctx, tx, account, judgedSource(source, kind, key), prompt, true)
+	return s.Taste().Judged(ctx, tx, account, judgedSource(source, kind, key), prompt, true)
 }
 
 // BringLike likes an item just imported when liked, a query for whether the account likes it on its

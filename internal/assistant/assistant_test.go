@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -296,9 +297,7 @@ func TestVaryAppliesWritingTaste(t *testing.T) {
 	t.Parallel()
 	s, a, asked := compiling(t, []string{"a neon sign", "a red coat", "a linen suit"}, func(idea string) string { return "a woman in " + idea })
 	s.Enabled = func(id string) bool { return id == "taste" }
-	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
-		return taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "neon", Never: true}}}}, nil
-	}}
+	s.Core = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "neon", Never: true}}}}}})
 	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "outfits", Variants: 2}, nil, queue.Capabilities{Kind: "image"}, nil)
 	if err != nil || !slices.Equal(draft.Variations, []string{"a woman in a red coat", "a woman in a linen suit"}) || strings.Contains(asked()[0][0].Content, "neon") {
 		t.Fatalf("vary should leave out what Taste never includes, without naming it: %+v %v", draft, err)

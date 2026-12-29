@@ -54,11 +54,11 @@ func (s Services) IdeasBrief(ctx context.Context, a store.Account, area, kind st
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		b.Recent, err = store.RecentPrompts(ctx, tx, a.ID)
 		return err
-	}); err != nil || s.Enabled == nil || !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
+	}); err != nil || !s.On("taste") {
 		return b, err
 	}
 	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	steering, err := s.Taste.Steering(ctx, a.ID, area)
+	steering, err := s.Taste().Steering(ctx, a.ID, area)
 	if err != nil {
 		return b, err
 	}
@@ -75,27 +75,20 @@ func (s Services) IdeasBrief(ctx context.Context, a store.Account, area, kind st
 	for _, t := range steering.Away {
 		b.Away = append(b.Away, t.Example)
 	}
-	if s.Taste.Notes != nil {
-		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			notes, err := s.Taste.Notes(ctx, tx, a.ID, shownNotes)
-			for _, note := range notes {
-				b.Taste = append(b.Taste, "Their note: "+note.Text)
-			}
-			return err
-		}); err != nil {
-			return b, err
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		notes, err := s.Taste().Notes(ctx, tx, a.ID, shownNotes)
+		for _, note := range notes {
+			b.Taste = append(b.Taste, "Their note: "+note.Text)
 		}
+		return err
+	}); err != nil {
+		return b, err
 	}
-	if s.Taste.Inspiration == nil {
-		return b, nil
+	facts, err := s.Taste().Facts(ctx)
+	if err != nil {
+		return b, err
 	}
-	var facts taste.Facts
-	if s.Taste.Facts != nil {
-		if facts, err = s.Taste.Facts(ctx); err != nil {
-			return b, err
-		}
-	}
-	liked, err := s.Taste.Inspiration(ctx, facts, a.ID, area)
+	liked, err := s.Taste().Inspiration(ctx, facts, a.ID, area)
 	// Likes come in runs of near-copies, so a larger draw is thinned to those least alike.
 	var drawn []string
 	for _, item := range prompts.Sample(rng, liked, drawnLikes) {

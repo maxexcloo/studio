@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -53,20 +55,13 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 		t.Fatal(err)
 	}
 	const cloud = "grok-imagine-image"
-	var never []taste.Ref
+	tastes := &domainstest.Taste{Knows: taste.Facts{Families: map[string]string{radiancefake.ImageModel: "sdxl"}}}
 	s := Service{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, ""), Enabled: func(string) bool { return true },
 		Cloud: &plugin.Cloud{
 			GenerationModels: func(context.Context) ([]string, error) { return []string{cloud}, nil },
 			Generation:       func(string) (queue.Capabilities, bool) { return queue.Capabilities{Kind: "image"}, true },
 		},
-		Taste: &plugin.Taste{
-			Steering: func(context.Context, int64, string) (taste.Steering, error) {
-				return taste.Steering{Never: taste.Side{Refs: never}}, nil
-			},
-			Facts: func(context.Context) (taste.Facts, error) {
-				return taste.Facts{Families: map[string]string{radiancefake.ImageModel: "sdxl"}}, nil
-			},
-		}}}
+		Core: domains.New(domains.Offers{Taste: tastes})}}
 	list := func(kind string, guides bool) (map[string]ModelEntry, string) {
 		t.Helper()
 		out, err := s.ListModels(ctx, a, kind, guides)
@@ -108,7 +103,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 		"cloud":    {taste.Ref{Kind: "traits", ID: "cloud"}, []string{cloud}},
 		"no LoRAs": {taste.Ref{Kind: "traits", ID: "no-loras"}, nil},
 	} {
-		never = []taste.Ref{c.never}
+		tastes.Steers.Never.Refs = []taste.Ref{c.never}
 		left, _ := list("image", false)
 		for id := range models {
 			if _, listed := left[id]; listed == slices.Contains(c.gone, id) {
@@ -122,7 +117,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 			}
 		}
 	}
-	never = []taste.Ref{{Kind: "traits", ID: "local"}}
+	tastes.Steers.Never.Refs = []taste.Ref{{Kind: "traits", ID: "local"}}
 	if chat, _ := list("chat", false); len(chat) == 0 {
 		t.Error("a rule on generated results left out the chat models")
 	}

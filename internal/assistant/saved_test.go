@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -103,11 +105,9 @@ func TestSuggestionsOutliveARestartAndGoWithTheirItem(t *testing.T) {
 
 	// Its chat's direction changing has them written again.
 	changed := New(s.Services)
-	chats := *s.Chats
-	chats.Origin = func(context.Context, int64, store.Media, store.Media) []string {
+	changed.Core = domains.New(domains.Offers{Chats: domainstest.Chats{Traces: func(_, _ store.Media) []string {
 		return []string{"Chat direction: Summer now."}
-	}
-	changed.Chats = &chats
+	}}})
 	reply = fogReply
 	opened(t, changed, a, item, ActionEdit, 202)
 	<-events

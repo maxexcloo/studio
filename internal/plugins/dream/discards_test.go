@@ -27,7 +27,7 @@ func TestDeleteDiscardsKeepsWhatThePassTaught(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "x"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, Taste: tasted(db, nil), Media: files, Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Core: tasted(db, nil), Media: files, Publish: func(int64, string, any) error { return nil }}
 	var card int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		card = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil})
@@ -76,7 +76,7 @@ func TestDeleteDiscardsKeepsUnreviewedAutoDiscardsUnlessAsked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, Taste: tasted(db, nil), Media: files, Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Core: tasted(db, nil), Media: files, Publish: func(int64, string, any) error { return nil }}
 	var unreviewedMedia, reviewedMedia int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		makeAuto := func(path string, viewed bool) int64 {
@@ -144,7 +144,7 @@ func TestAcceptingADiscardUnlearnsOnlyIt(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
-	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Core: tasted(db, nil), Publish: func(int64, string, any) error { return nil }}
 	learnt := func(card int64) (phrases string, choices int) {
 		t.Helper()
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
@@ -204,7 +204,7 @@ func TestAcceptingADiscardKeepsALaterVerdict(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
-	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Core: tasted(db, nil), Publish: func(int64, string, any) error { return nil }}
 	for name, test := range map[string]struct {
 		since []string
 		want  string

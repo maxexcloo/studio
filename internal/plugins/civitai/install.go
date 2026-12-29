@@ -54,7 +54,7 @@ func (s *service) install(ctx context.Context, a store.Account, in installation)
 		}
 	}
 	metadata, _ := json.Marshal(details)
-	d, err := s.Library.Download(ctx, agent.Request{URL: file.DownloadURL, Directory: "loras",
+	d, err := s.Library().Download(ctx, agent.Request{URL: file.DownloadURL, Directory: "loras",
 		Name: name, SHA256: file.Hashes.SHA256, Metadata: metadata})
 	return d, plugin.DownloadError(err)
 }

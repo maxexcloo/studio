@@ -165,7 +165,7 @@ func (s *service) changeBookmarks(ctx context.Context, a store.Account, input bo
 		return plugin.None{}, plugin.Missing(err, listNotFound)
 	}
 	bookmarksChanged.Publish(s.Publish, a.ID, struct{}{})
-	if mediaChanged && s.Enabled("taste") && s.Taste.Judged != nil {
+	if mediaChanged && s.On("taste") {
 		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "asks"})
 	}
 	return plugin.None{}, nil

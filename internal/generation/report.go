@@ -65,12 +65,12 @@ func (s Service) report(ctx context.Context, a store.Account, jobs []store.Job) 
 	out.Paused = state.Paused || state.Held || slices.ContainsFunc(jobs, func(j store.Job) bool {
 		return slices.Contains(state.HeldGroups, j.GroupID) || slices.ContainsFunc(stopped, func(p queue.PausedModel) bool { return p.Model == j.Model })
 	})
-	if queue.From(ctx).Kind == "mcp" && s.Shares != nil && s.Shares.Run != nil {
+	if queue.From(ctx).Kind == "mcp" && s.On("shares") {
 		// Each group has its own page, named by its set's title where there are several.
 		out.Links = map[string]string{}
 		for _, job := range jobs {
 			if _, done := out.Links[job.SetTitle]; !done {
-				if out.Links[job.SetTitle], err = s.Shares.Run(ctx, a.ID, cmp.Or(job.GroupID, job.ID)); err != nil {
+				if out.Links[job.SetTitle], err = s.Shares().Run(ctx, a.ID, cmp.Or(job.GroupID, job.ID)); err != nil {
 					return nil, err
 				}
 			}
