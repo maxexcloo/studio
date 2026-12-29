@@ -42,7 +42,7 @@ test("A tile puts its LoRAs under its model, and the viewer's bar keeps one heig
   });
   await openResults(page, prompt, 2);
   const model = tile(page, id).getByText("Fixture Image", { exact: true }).last();
-  const lora = tile(page, id).getByText("Harbour Ink", { exact: true });
+  const lora = tile(page, id).getByText("0.8 Harbour Ink", { exact: true });
   await expect(lora).toBeVisible();
   const above = (await model.boundingBox())!;
   expect((await lora.boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
