@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -62,7 +63,7 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 	if got := apitest.ReadJSON[httpapi.Performance](t, apitest.Request(t, f, "GET", "/api/admin/performance", "", nil, 200)); got.Gateway != nil || got.Models == nil || got.Fleet == nil {
 		t.Fatalf("performance: %+v", got)
 	}
-	if got := apitest.ReadJSON[[]httpapi.Card](t, apitest.Request(t, f, "GET", "/api/admin/cards", "", nil, 200)); got == nil || len(got) != 0 {
+	if got := apitest.ReadJSON[httpapi.Cards](t, apitest.Request(t, f, "GET", "/api/admin/cards", "", nil, 200)); got.Cards == nil || len(got.Cards) != 0 {
 		t.Fatalf("cards with Radiance away: %+v", got)
 	}
 	apitest.Exec(t, f, "UPDATE accounts SET role='user' WHERE id=1")
@@ -102,19 +103,21 @@ func TestCardsExposeTotalMemoryAndWaitPressure(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"version":"1.0","models":[{"id":"qwen","state":"waiting","waiting":2,"waiting_for":"accelerator"},`+
 			`{"id":"flux","state":"loading","doing":"restoring","vram_bytes_by_card":{"1":4096}},`+
+			`{"id":"krea","state":"parked","vram_bytes_by_card":{"1":512}},`+
 			`{"id":"qwen:lora","adapter":true,"state":"waiting","waiting":2}],`+
 			`"cards":[{"card":0,"free_bytes":2147483648,"vram_bytes":34359738368},{"card":1,"free_bytes":17179869184}]}`)
 	}))
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	got := apitest.ReadJSON[[]httpapi.Card](t, apitest.Request(t, f, "GET", "/api/admin/cards", "", nil, 200))
-	if len(got) != 2 || got[0].TotalBytes != 34359738368 || got[0].FreeBytes != 2147483648 || got[0].Waiting != 2 ||
-		got[1].TotalBytes != 0 || got[1].FreeBytes != 17179869184 || got[1].Waiting != 2 {
-		t.Fatalf("cards: %+v", got)
+	all := apitest.ReadJSON[httpapi.Cards](t, apitest.Request(t, f, "GET", "/api/admin/cards", "", nil, 200))
+	got := all.Cards
+	if all.Waiting != 2 || len(got) != 2 || got[0].TotalBytes != 34359738368 || got[0].FreeBytes != 2147483648 ||
+		got[1].TotalBytes != 0 || got[1].FreeBytes != 17179869184 {
+		t.Fatalf("cards: %+v", all)
 	}
-	// A model Radiance is moving is on each card's list, with what it holds there.
-	if want := (httpapi.CardModel{Model: "flux", Bytes: 4096, Doing: "restoring"}); len(got[0].Models) != 1 || got[0].Models[0].Bytes != 0 ||
-		len(got[1].Models) != 1 || got[1].Models[0] != want {
+	// A model Radiance is moving is on each card's list, with what it holds there, and a parked one says so.
+	if want := []httpapi.CardModel{{Model: "flux", State: "loading", Bytes: 4096, Doing: "restoring"}, {Model: "krea", State: "parked", Bytes: 512}}; len(got[0].Models) != 1 ||
+		got[0].Models[0].Bytes != 0 || !slices.Equal(got[1].Models, want) {
 		t.Fatalf("models on the cards: %+v", got)
 	}
 }
@@ -142,5 +145,22 @@ func TestRunAllBenchmarksQueuesWhatFitsTheModel(t *testing.T) {
 	// No text benchmark is installed here, so a text model has nothing to run.
 	if _, err := run(radiancefake.ChatModel); err == nil {
 		t.Fatal("a text model ran a media benchmark")
+	}
+}
+
+func TestServicesStatusCountsParkedModels(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"id":"a","state":"parked","capabilities":{"image_generation":true}},{"id":"b","state":"resident","capabilities":{"image_generation":true}}]}`)
+	}))
+	defer upstream.Close()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	rows := apitest.ReadJSON[[]struct{ Models, Resident, Parked int }](t, apitest.Request(t, f, "GET", "/api/services/status", "", nil, 200))
+	if rows[0].Models != 2 || rows[0].Resident != 1 || rows[0].Parked != 1 {
+		t.Fatalf("images: %+v", rows[0])
 	}
 }

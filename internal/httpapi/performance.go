@@ -115,55 +115,62 @@ func (a API) fleetPerformance(ctx context.Context) []FleetPerformance {
 	return rows
 }
 
-// Card is one of Radiance's accelerators, its memory, whether requests are waiting for room and the
-// models holding memory on it or that Radiance is moving on or off the cards.
+// Cards is Radiance's accelerators and how many requests wait for room on them, which belong to no
+// one card until their model loads.
+type Cards struct {
+	Cards   []Card `json:"cards"`
+	Waiting int    `json:"waiting,omitempty"`
+}
+
+// Card is one of Radiance's accelerators, its memory and the models holding memory on it or that
+// Radiance is moving on or off the cards.
 type Card struct {
 	Card       int         `json:"card"`
 	FreeBytes  int64       `json:"freeBytes"`
 	TotalBytes int64       `json:"totalBytes,omitempty"`
-	Waiting    int         `json:"waiting,omitempty"`
 	Models     []CardModel `json:"models,omitempty"`
 }
 
-// CardModel is what a model holds on one card and what Radiance is doing with it, such as restoring.
+// CardModel is what a model holds on one card, its state, such as resident or parked, and what
+// Radiance is doing with it, such as restoring.
 type CardModel struct {
 	Model string `json:"model"`
+	State string `json:"state"`
 	Bytes int64  `json:"bytes,omitempty"`
 	Doing string `json:"doing,omitempty"`
 }
 
 // cards answers each accelerator's memory and fleet wait pressure for Administration › Workers,
 // empty while Radiance doesn't answer.
-func (a API) cards(ctx context.Context, account store.Account, _ plugin.None) ([]Card, error) {
+func (a API) cards(ctx context.Context, account store.Account, _ plugin.None) (Cards, error) {
+	out := Cards{Cards: []Card{}}
 	if err := administrators(account); err != nil {
-		return nil, err
+		return out, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cards := []Card{}
 	if fleet, err := a.Radiance.FleetLoad(ctx); err == nil {
-		waiting := 0
 		for _, m := range fleet.Models {
 			if m.Adapter {
 				continue
 			}
 			if m.Waiting > 0 {
-				waiting += m.Waiting
+				out.Waiting += m.Waiting
 			} else if m.State == "waiting" || m.WaitingFor != "" {
-				waiting++
+				out.Waiting++
 			}
 		}
 		for _, c := range fleet.Cards {
-			card := Card{Card: c.Card, FreeBytes: c.FreeBytes, TotalBytes: c.TotalBytes, Waiting: waiting}
+			card := Card{Card: c.Card, FreeBytes: c.FreeBytes, TotalBytes: c.TotalBytes}
 			for _, m := range fleet.Models {
 				if held := m.VRAMByCard[strconv.Itoa(c.Card)]; held > 0 || m.Doing != "" {
-					card.Models = append(card.Models, CardModel{m.ID, held, m.Doing})
+					card.Models = append(card.Models, CardModel{m.ID, m.State, held, m.Doing})
 				}
 			}
-			cards = append(cards, card)
+			out.Cards = append(out.Cards, card)
 		}
 	}
-	return cards, nil
+	return out, nil
 }
 
 // Benchmarks is every stored result, newest first, with what the runner offers and is doing.

@@ -106,7 +106,8 @@ func (p imageProvider) holdReason(db *store.Store, model string) func(context.Co
 // HoldReason asks Radiance why it holds a request for model it hasn't started: the model, or a
 // member of its pool while none is resident, loading, being restored, waiting for room or failed to load; empty
 // while it only waits its turn. failure is what the run fails with if the load keeps failing,
-// empty unless Radiance's last try to load the model failed.
+// empty unless Radiance's last try to load the model failed. One that found no memory waits for it
+// only while other models hold some (crowded): on idle cards it would only fail again.
 func HoldReason(client *radiance.Client, db *store.Store, model string) func(context.Context) (why, failure string) {
 	return func(ctx context.Context) (string, string) {
 		fleet, err := client.FleetLoad(ctx)
@@ -117,6 +118,10 @@ func HoldReason(client *radiance.Client, db *store.Store, model string) func(con
 		rows := modelRows(fleet, cards, model)
 		if slices.ContainsFunc(rows, resident) {
 			return "", ""
+		}
+		// A pool's failed member says nothing while another loads.
+		if i := slices.IndexFunc(rows, func(m radiance.FleetModel) bool { return m.State == "loading" || m.State == "waiting" }); i > 0 {
+			rows = rows[i:]
 		}
 		for _, m := range rows {
 			switch m.State {
@@ -129,18 +134,68 @@ func HoldReason(client *radiance.Client, db *store.Store, model string) func(con
 				return WaitingForCard, ""
 			case "failed":
 				// Radiance's fleet fails a model it can't fit beside other models' memory as unsupported.
-				if m.ErrorCode == "unsupported" {
+				if m.ErrorCode == "unsupported" && hostCrowded(fleet, cards, m) {
 					return WaitingForMemory, radiance.LoadRefusal
 				}
-				failure := cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
+				failure := cmp.Or(radiance.LoadFailure(m.ErrorCode), loadFailed)
 				if m.ErrorCode == "insufficient_memory" {
-					return WaitingForCard, failure
+					if crowded(fleet, cards, m) {
+						return WaitingForCard, failure
+					}
+					failure = loadFailed
 				}
 				return failure, failure
 			}
 		}
 		return "", ""
 	}
+}
+
+// loadFailed is why a run fails whose model couldn't load for a reason of its own.
+var loadFailed = radiance.LoadFailure("load_failed")
+
+// beside are the other models of m's server, without adapters and pools, which repeat a model's row.
+func beside(fleet radiance.Fleet, cards map[string]radiance.Model, m radiance.FleetModel) []radiance.FleetModel {
+	return slices.DeleteFunc(slices.Clone(fleet.Models), func(o radiance.FleetModel) bool {
+		return o.Adapter || o.ID == m.ID || o.TextServer != m.TextServer || cards[o.ID].Virtual
+	})
+}
+
+// crowded reports whether other models leave m fewer free cards than it spans, so its load may find
+// memory once they go. A parked model is in the machine's memory and keeps no card. A model open on
+// cards Radiance doesn't name may hold any of them.
+func crowded(fleet radiance.Fleet, cards map[string]radiance.Model, m radiance.FleetModel) bool {
+	held := map[string]bool{}
+	for _, o := range beside(fleet, cards, m) {
+		if o.State == "parked" {
+			continue
+		}
+		if o.VRAMByCard == nil && (resident(o) || o.State == "loading") {
+			return true
+		}
+		for card, bytes := range o.VRAMByCard {
+			if bytes > 0 {
+				held[card] = true
+			}
+		}
+	}
+	if m.TP == 0 || len(fleet.Cards) == 0 || m.TextServer {
+		return len(held) > 0
+	}
+	free := 0
+	for _, c := range fleet.Cards {
+		if !held[strconv.Itoa(c.Card)] {
+			free++
+		}
+	}
+	return free < m.TP
+}
+
+// hostCrowded reports whether other models hold any of the machine's memory.
+func hostCrowded(fleet radiance.Fleet, cards map[string]radiance.Model, m radiance.FleetModel) bool {
+	return slices.ContainsFunc(beside(fleet, cards, m), func(o radiance.FleetModel) bool {
+		return slices.Contains([]string{"resident", "loading", "parked", "closing"}, o.State) || o.VRAM() > 0
+	})
 }
 
 // loadLine says Radiance is loading model m, named name, or restoring it from where it was parked:
@@ -295,6 +350,9 @@ func (p imageProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 			// A request Radiance couldn't take yet goes again, unless some images were already saved or
 			// Radiance has refused it for refusalLimit; Dream's first goes back to wait instead.
 			delay, again := resend(err, refusals)
+			if saved == 0 && completed == 0 && reporter.sidestep(err, !again) {
+				return err
+			}
 			if !again || completed > 0 || time.Since(first) > refusalLimit {
 				break
 			}
@@ -428,7 +486,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	if err != nil {
 		return err
 	}
-	reason := HoldReason(p.client, reporter.queue.db, job.Model)
+	reason := HoldReason(p.client, reporter.queue.db, cmp.Or(job.Member, job.Model))
 	parts := ClipParts(request)
 	delete(request, partsField)
 	if len(parts) > 0 {
@@ -555,6 +613,7 @@ func resend(err error, refusals int) (time.Duration, bool) {
 // memoryWait reports a run that failed only because its model couldn't load beside what other
 // models hold: Radiance refusing the load, finding too little memory, or holding it waiting for
 // memory past HoldLimit or LoadFailLimit. Another try may well succeed once that memory is freed.
+// A load that found no memory with no other model holding any fails as loadFailed instead (HoldReason).
 func memoryWait(err error) bool {
 	return hostMemory(err) || cardMemory(err)
 }
@@ -595,7 +654,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 				return video.ID, err
 			})
 			delay, again := resend(err, refusals)
-			if !again || time.Since(first) > refusalLimit {
+			if reporter.sidestep(err, !again) || !again || time.Since(first) > refusalLimit {
 				return id, err
 			}
 			if reporter.Yield() {
@@ -609,6 +668,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 				continue
 			}
 			if err := reporter.checkHold(ctx, reason); err != nil {
+				reporter.sidestep(err, false)
 				return "", err
 			}
 			if err := wait(ctx, delay); err != nil {
@@ -665,6 +725,7 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 					return context.Canceled
 				}
 				if err := reporter.checkHold(ctx, reason); err != nil {
+					reporter.sidestep(err, false)
 					return err
 				}
 			case "in_progress":

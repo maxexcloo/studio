@@ -25,7 +25,8 @@ type Breaker struct {
 	For   time.Duration
 }
 
-// PausedModel is a model whose work waits after repeated failures, until Until in Unix milliseconds.
+// PausedModel is a model whose work waits after repeated failures, or a pool's member whose work goes
+// to the others, until Until in Unix milliseconds.
 type PausedModel struct {
 	Model    string `json:"model"`
 	Failures int    `json:"failures"`
@@ -60,12 +61,18 @@ func (q *Queue) Paused() []PausedModel {
 	return out
 }
 
-// ResumeModel ends a model's pause and starts its waiting work.
+// ResumeModel ends the pause of a model, and of a pool's members, and starts its waiting work.
 func (q *Queue) ResumeModel(ctx context.Context, model string) error {
 	q.mu.Lock()
 	_, ok := q.paused[model]
-	delete(q.paused, model)
-	delete(q.streaks, model)
+	q.forgetFailures(model)
+	if q.view != nil {
+		for _, member := range q.view.cards[model].Pool {
+			_, paused := q.paused[member]
+			ok = ok || paused
+			q.forgetFailures(member)
+		}
+	}
 	q.mu.Unlock()
 	if !ok {
 		return nil
@@ -74,27 +81,55 @@ func (q *Queue) ResumeModel(ctx context.Context, model string) error {
 	return q.releaseJobs(ctx, 0, q.db.ReleasableAll)
 }
 
-// succeeded clears a model's run of failures.
-func (q *Queue) succeeded(model string) {
+// succeeded clears the run of failures of a model and of the pool member that ran, empty for none.
+func (q *Queue) succeeded(model, member string) {
 	q.mu.Lock()
-	delete(q.streaks, model)
+	for _, id := range []string{model, member} {
+		delete(q.streaks, id)
+		delete(q.failedAt, id)
+	}
 	q.mu.Unlock()
 }
 
 // failed counts a run's failure towards pausing its model, unless cause says nothing of the model.
+// One on a pool's named member counts against that member, and against the pool only while no other
+// member works, so a broken member doesn't stop the rest. A load that kept failing on idle cards
+// would only do so again, so it pauses such a member at once and a model after half as many.
 func (q *Queue) failed(job store.Job, cause error) {
 	if !breaks(cause) {
 		return
 	}
+	held, _ := errors.AsType[HeldError](cause)
+	broken := held.Failed && !memoryWait(cause)
 	q.mu.Lock()
-	b := q.breaker
-	q.streaks[job.Model]++
-	_, paused := q.paused[job.Model]
-	trip := b.After > 0 && q.streaks[job.Model] >= b.After && !paused
-	var until time.Time
-	if trip {
-		until = time.Now().Add(b.For)
-		q.paused[job.Model] = until
+	limit := q.breaker.After
+	if job.Member != "" && job.Member != job.Model {
+		if unloaded(cause) {
+			q.markFailed(job.Member)
+		}
+		// Whether the pool still works doesn't go by what this job asked.
+		plain := job
+		plain.RequestSummary = nil
+		works := q.sibling(plain) != ""
+		after := limit
+		if works && broken {
+			after = min(after, 1)
+		}
+		tripped := q.count(job.Member, after)
+		if works {
+			q.mu.Unlock()
+			if tripped {
+				// The pool's work goes on, so no one is told that it waits.
+				q.announcePauses(q.ctx, "")
+			}
+			return
+		}
+	}
+	if broken {
+		limit = (limit + 1) / 2
+	}
+	tripped := q.count(job.Model, limit)
+	if tripped {
 		// Its waiting jobs can't load it now, so other models wait for neither them nor its turn.
 		maps.DeleteFunc(q.deferred, func(_ int64, d deferral) bool { return d.model == job.Model })
 		if q.turn.model == job.Model {
@@ -102,21 +137,30 @@ func (q *Queue) failed(job store.Job, cause error) {
 		}
 	}
 	q.mu.Unlock()
-	if !trip {
-		return
+	if tripped {
+		q.announcePauses(q.ctx, q.modelName(job.Model))
 	}
-	name := q.modelName(job.Model)
-	slog.Warn("pause a model after repeated failures", "model", job.Model, "failures", b.After, "until", until)
-	q.announcePauses(q.ctx, name)
+}
+
+// count adds a failure to the run of a model or pool member and pauses it once that reaches limit, 0
+// for never, reporting whether it did; q.mu is held.
+func (q *Queue) count(id string, limit int) bool {
+	q.streaks[id]++
+	if _, paused := q.paused[id]; paused || limit <= 0 || q.streaks[id] < limit {
+		return false
+	}
+	pause := q.breaker.For
+	until := time.Now().Add(pause)
+	q.paused[id] = until
+	slog.Warn("pause a model after repeated failures", "model", id, "failures", q.streaks[id], "until", until)
 	q.wg.Go(func() {
-		if wait(q.ctx, b.For) != nil {
+		if wait(q.ctx, pause) != nil {
 			return
 		}
 		q.mu.Lock()
-		ended := q.paused[job.Model].Equal(until)
+		ended := q.paused[id].Equal(until)
 		if ended {
-			delete(q.paused, job.Model)
-			delete(q.streaks, job.Model)
+			q.forgetFailures(id)
 		}
 		q.mu.Unlock()
 		if ended && q.ctx.Err() == nil {
@@ -124,6 +168,17 @@ func (q *Queue) failed(job store.Job, cause error) {
 			q.releaseNext()
 		}
 	})
+	return true
+}
+
+// forgetFailures ends a model's pause and has its next job try it afresh; q.mu is held. Its fleet row
+// may still say it failed, so the time that was found is put past memberRest rather than dropped.
+func (q *Queue) forgetFailures(id string) {
+	delete(q.paused, id)
+	delete(q.streaks, id)
+	if _, seen := q.failedAt[id]; seen {
+		q.failedAt[id] = time.Time{}
+	}
 }
 
 // announcePauses tells administrators which models are paused, naming one just paused.

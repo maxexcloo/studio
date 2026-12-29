@@ -8,7 +8,9 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -138,7 +140,7 @@ func TestARunWaitsForAGraphicsCardToFree(t *testing.T) {
 					case "/v1/models":
 						_, _ = fmt.Fprintf(w, `{"data":[{"id":"m","capabilities":{"%[1]s_generation":true}},{"id":"other","capabilities":{"%[1]s_generation":true}}]}`, kind)
 					case "/admin/fleet":
-						_, _ = io.WriteString(w, `{"models":[{"id":"m","state":"failed","error_code":"insufficient_memory"},{"id":"other","state":"cold"}]}`)
+						_, _ = io.WriteString(w, `{"models":[{"id":"m","state":"failed","error_code":"insufficient_memory"},{"id":"other","state":"cold"},{"id":"app","state":"resident","vram_bytes_by_card":{"0":4096}}]}`)
 					case "/v1/images/generations", "/v1/videos":
 						var request struct{ Model string }
 						_ = json.NewDecoder(r.Body).Decode(&request)
@@ -194,4 +196,108 @@ func TestARunWaitsForAGraphicsCardToFree(t *testing.T) {
 			})
 		})
 	}
+}
+
+// brokenPool is a pool whose two-card member finds no memory on idle cards, serving anything the
+// one-card member is asked for; asked hears each request's model.
+func brokenPool(asked func(string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			_, _ = io.WriteString(w, `{"data":[{"id":"krea","virtual":true,"pool":["krea-1card","krea-fast"],"capabilities":{"image_generation":true}},`+
+				`{"id":"krea-1card","capabilities":{"image_generation":true}},{"id":"krea-fast","capabilities":{"image_generation":true}}]}`)
+		case "/admin/fleet":
+			_, _ = io.WriteString(w, `{"cards":[{"card":0},{"card":1}],"models":[{"id":"krea-1card","state":"cold","tp":1},`+
+				`{"id":"krea-fast","state":"failed","tp":2,"error_code":"insufficient_memory","error":"vram ceiling below the model"}]}`)
+		case "/v1/images/generations":
+			var request struct{ Model string }
+			_ = json.NewDecoder(r.Body).Decode(&request)
+			_, _ = io.Copy(io.Discard, r.Body)
+			asked(request.Model)
+			<-r.Context().Done()
+		default:
+			_, _ = io.WriteString(w, `{}`)
+		}
+	}
+}
+
+// A load that finds no memory on idle cards fails as soon as Studio withdraws it, saying the model
+// failed to load, rather than being sent again for ten minutes as if another model held the cards.
+func TestALoadThatFailsOnIdleCardsIsNotSentAgain(t *testing.T) {
+	for _, kind := range []string{"image", "video"} {
+		t.Run(kind, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var sent atomic.Int32
+				q, db, account := pipedQueue(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch r.URL.Path {
+					case "/v1/models":
+						_, _ = fmt.Fprintf(w, `{"data":[{"id":"m","capabilities":{"%s_generation":true}}]}`, kind)
+					case "/admin/fleet":
+						_, _ = io.WriteString(w, `{"cards":[{"card":0}],"models":[{"id":"m","state":"failed","error_code":"insufficient_memory"},{"id":"idle","state":"parked"}]}`)
+					case "/v1/images/generations", "/v1/videos":
+						sent.Add(1)
+						_, _ = io.Copy(io.Discard, r.Body)
+						<-r.Context().Done()
+					default:
+						_, _ = io.WriteString(w, `{}`)
+					}
+				}))
+				job, err := q.Admit(t.Context(), account, store.Job{Kind: kind, Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep((LoadFailLimit + 1) * HoldPoll)
+				synctest.Wait()
+				got, err := db.Job(t.Context(), account.ID, job.ID)
+				if err != nil || got.Status != "failed" || got.Error != loadFailed || sent.Load() != 1 {
+					t.Fatalf("the run is %s, %q, sent %d times: %v", got.Status, got.Error, sent.Load(), err)
+				}
+			})
+		})
+	}
+}
+
+// A job whose pool member can't load goes on to the working one without failing, and only the broken
+// member is paused; the next job never asks for it.
+func TestAJobLeavesAPoolMemberThatCannotLoad(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		var asked []string
+		q, db, account := pipedQueue(t, brokenPool(func(model string) {
+			mu.Lock()
+			asked = append(asked, model)
+			mu.Unlock()
+		}))
+		q.SetBreaker(Breaker{After: 5, For: time.Hour})
+		// The member was found failed long enough ago to be tried again.
+		q.failedAt["krea-fast"] = time.Now().Add(-memberRest)
+		admit := func() store.Job {
+			job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return job
+		}
+		job := admit()
+		time.Sleep((LoadFailLimit + 1) * HoldPoll)
+		synctest.Wait()
+		got, err := db.Job(t.Context(), account.ID, job.ID)
+		if err != nil || got.Status == "failed" {
+			t.Fatalf("the job is %s, %q: %v", got.Status, got.Error, err)
+		}
+		mu.Lock()
+		if !slices.Equal(asked, []string{"krea-fast", "krea-1card"}) {
+			t.Fatalf("Radiance was asked for %v", asked)
+		}
+		mu.Unlock()
+		if paused := q.Paused(); len(paused) != 1 || paused[0].Model != "krea-fast" {
+			t.Fatalf("paused %+v, want only the broken member", paused)
+		}
+		if placed, _ := q.place(admit()); placed.Member != "krea-1card" {
+			t.Fatalf("the next job names %q", placed.Member)
+		}
+		if err := q.ResumeModel(t.Context(), "krea"); err != nil || len(q.Paused()) != 0 {
+			t.Fatalf("after resuming the pool, paused %+v: %v", q.Paused(), err)
+		}
+	})
 }

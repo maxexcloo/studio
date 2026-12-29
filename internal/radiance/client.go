@@ -80,6 +80,8 @@ type Client struct {
 	// fleetCache keeps the latest GET /admin/fleet snapshot for fleetTTL.
 	fleetCache Fleet
 	fleetAt    time.Time
+	// failedLoads is the failure last logged of each model that hasn't opened since (logFailedLoads).
+	failedLoads map[string]string
 }
 
 // loadWait bounds a call that Radiance answers only after loading a cold model without streaming
