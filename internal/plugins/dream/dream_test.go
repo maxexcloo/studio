@@ -117,19 +117,12 @@ func dreamWrites(body []byte) bool {
 		func(asked string) bool { return bytes.Contains(body, []byte(asked)) })
 }
 
+// dreamIdea is an idea unlike every other in all but two words. Parallel tests share the count, so
+// ideas drawn from a list would repeat in one test by chance, and Dream waits a minute once its writer
+// repeats itself twice.
 func dreamIdea() string {
 	n := dreamIdeas.Add(1)
-	scenes := []string{
-		"a coral reef at dawn",
-		"a windswept highland moor at dusk",
-		"a lantern-lit canal bridge in rain",
-		"a terracotta rooftop garden under midday sun",
-		"a timber boathouse on misty fjord water",
-		"a sandstone canyon arch in late afternoon",
-		"a cedar forest clearing after fresh snowfall",
-		"a quiet copper foundry beside brick arches",
-	}
-	return fmt.Sprintf(`{"prompt":"Fixture idea %d, %s"}`, n, scenes[int(n-1)%len(scenes)])
+	return fmt.Sprintf(`{"prompt":"Fixture idea %[1]d, subject%[1]d, place%[1]d, weather%[1]d, prop%[1]d"}`, n)
 }
 
 func dreamEmbeddings(w http.ResponseWriter, r *http.Request) {
