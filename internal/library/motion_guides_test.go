@@ -31,7 +31,7 @@ func TestAnimateTemplatesKeepClipsMoving(t *testing.T) {
 				t.Errorf("%s doesn't ask for %q: %s", s.ID, want, s.Instruction)
 			}
 		}
-		if !s.open && strings.Contains(s.Instruction, "the picture's own energy") == slices.Contains(brisk, strings.TrimPrefix(s.ID, "animate:")) {
+		if !s.Open && strings.Contains(s.Instruction, "the picture's own energy") == slices.Contains(brisk, strings.TrimPrefix(s.ID, "animate:")) {
 			t.Errorf("%s sets the wrong energy: %s", s.ID, s.Instruction)
 		}
 		if !regexp.MustCompile(`visibly different from the opening|what the action changed|End with something`).MatchString(s.Instruction) {
@@ -82,7 +82,7 @@ func TestEachModelReadsItsOwnFamilysGuide(t *testing.T) {
 		models = append(models, m)
 	}
 	fast := radiance.Model{ID: "fasth3-iq8r"}
-	fast.Metadata.FamilyName = motion.H3Family
+	fast.Metadata.FamilyName = "minimax_h3"
 	pool := radiance.Model{ID: "klein-pool", Virtual: true, Pool: []string{"klein-a"}}
 	pool.Metadata.FamilyName = "flux2"
 	models = append(models, fast, pool, radiance.Model{ID: "klein-a"}, radiance.Model{ID: "wan-pool", Virtual: true, Pool: []string{"wan-model-8step"}},

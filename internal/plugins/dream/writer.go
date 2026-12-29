@@ -1082,8 +1082,12 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		resetLong()
 		return err
 	}
-	brief.Family = radiance.FamilyOf(models, in.Model)
-	if brief.Family == motion.H3Family && w.opening != 0 && c.Source != "animate" {
+	if brief.Prompting, err = s.Store.Prompting(ctx, radiance.Kin(models, in.Model)); err != nil {
+		slog.Warn("Dream's motion writer could not read the model's prompt format; the clip keeps its prompt", "model", in.Model, "error", err)
+		resetLong()
+		return err
+	}
+	if motion.Structured(brief.Prompting) && w.opening != 0 && c.Source != "animate" {
 		c.Prompt = trimPrompt(motion.Unwritten(c.Prompt))
 	}
 	capabilities, err := library.Capabilities(ctx, s.Store, models)
@@ -1227,7 +1231,11 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 		return err
 	}
 	targetFamily, sourceFamily := radiance.FamilyOf(models, in.Model), radiance.FamilyOf(models, sourceModel)
-	if motion.Adapted(c.Prompt, targetFamily) && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
+	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, in.Model))
+	if err != nil {
+		return err
+	}
+	if motion.Adapted(c.Prompt, prompting) && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
 		return nil
 	}
 	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model))
@@ -1235,7 +1243,7 @@ func (s *service) writeRemasterPrompt(ctx context.Context, a store.Account, c *c
 		slog.Warn("Dream's remaster adapter could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
 	capabilities, _ := library.Capabilities(ctx, s.Store, models)
-	brief := motion.Brief{Model: in.Model, Family: targetFamily, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
+	brief := motion.Brief{Model: in.Model, Prompting: prompting, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
 	if len(in.References) > 0 {
 		brief.Opening = &store.Media{Kind: "image"}
 	}

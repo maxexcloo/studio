@@ -76,7 +76,11 @@ func (s *Service) adaptMotion(ctx context.Context, a store.Account, job *store.J
 			from = append(from, family(first.Model))
 		}
 	}
-	if motion.Adapted(prompt, target) && !slices.ContainsFunc(from, func(f string) bool { return f != target }) {
+	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, job.Model))
+	if err != nil {
+		return err
+	}
+	if motion.Adapted(prompt, prompting) && !slices.ContainsFunc(from, func(f string) bool { return f != target }) {
 		return nil
 	}
 	send := func(text, model string) {
@@ -84,7 +88,7 @@ func (s *Service) adaptMotion(ctx context.Context, a store.Account, job *store.J
 		queue.Note(job, params, store.StepAdapted, model, "")
 	}
 	ctx, writers := radiance.WithWriters(ctx)
-	written, err := s.adapted(ctx, a, models, *job, target, params, prompt)
+	written, err := s.adapted(ctx, a, models, *job, prompting, params, prompt)
 	switch {
 	case err == nil:
 		send(written, writers.Last())
@@ -92,15 +96,15 @@ func (s *Service) adaptMotion(ctx context.Context, a store.Account, job *store.J
 		return err
 	default:
 		slog.Warn("write a moved clip's prompt for its new model", "job", job.ID, "model", job.Model, "error", err)
-		if target != motion.H3Family && !motion.Adapted(prompt, target) {
+		if !motion.Structured(prompting) && !motion.Adapted(prompt, prompting) {
 			send(strings.Join(strings.Fields(h3.Descriptive(prompt)), " "), "")
 		}
 	}
 	return nil
 }
 
-// movedFrom is the family of the model a job last switched from, by the name its Fallback gives it: a
-// cloud model's where Radiance lists none so named, and the job's own where a default changed.
+// movedFrom is the family of the model a job last switched from, by the name its Fallback gives it: that
+// name itself, as a cloud model's is, where Radiance lists none so named, and the job's own where a default changed.
 func (s *Service) movedFrom(ctx context.Context, models []radiance.Model, job store.Job) string {
 	name, switched := strings.CutPrefix(job.Fallback, "Switched from ")
 	if !switched {
@@ -111,10 +115,10 @@ func (s *Service) movedFrom(ctx context.Context, models []radiance.Model, job st
 			return radiance.Kin(models, m.ID)[0]
 		}
 	}
-	return radiance.CloudFamily
+	return name
 }
 
-func (s *Service) adapted(ctx context.Context, a store.Account, models []radiance.Model, job store.Job, family string, params map[string]json.RawMessage, prompt string) (string, error) {
+func (s *Service) adapted(ctx context.Context, a store.Account, models []radiance.Model, job store.Job, prompting store.Prompting, params map[string]json.RawMessage, prompt string) (string, error) {
 	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return "", err
@@ -123,7 +127,7 @@ func (s *Service) adapted(ctx context.Context, a store.Account, models []radianc
 	if err != nil {
 		return "", err
 	}
-	b := motion.Brief{Model: job.Model, Family: family, Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
+	b := motion.Brief{Model: job.Model, Prompting: prompting, Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
 	var seconds json.Number
 	if json.Unmarshal(params["seconds"], &seconds) == nil {
 		b.Seconds, _ = seconds.Float64()
@@ -158,7 +162,11 @@ func (s *Service) writeParts(ctx context.Context, a store.Account, job store.Job
 	if err != nil {
 		return err
 	}
-	brief := motion.Brief{Model: job.Model, Family: radiance.FamilyOf(models, job.Model), Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
+	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, job.Model))
+	if err != nil {
+		return err
+	}
+	brief := motion.Brief{Model: job.Model, Prompting: prompting, Audio: video.Audio, Explicit: a.Access.Features["uncensoredModels"]}
 	if brief.Guides, err = s.Guides(ctx, a, models, job.Model); err != nil {
 		return err
 	}

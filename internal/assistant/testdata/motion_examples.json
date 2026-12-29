@@ -1,7 +1,7 @@
 [
   {
     "name": "café portrait",
-    "family": "minimax_h3",
+    "format": "sections",
     "seconds": 6,
     "theme": "animate:living",
     "people": true,
@@ -13,7 +13,7 @@
   },
   {
     "name": "lighthouse keeper",
-    "family": "minimax_h3",
+    "format": "sections",
     "seconds": 8,
     "theme": "animate:arc",
     "people": true,
@@ -25,7 +25,7 @@
   },
   {
     "name": "golden retriever",
-    "family": "minimax_h3",
+    "format": "sections",
     "seconds": 5,
     "theme": "animate:action",
     "people": false,
@@ -37,7 +37,6 @@
   },
   {
     "name": "neon umbrella",
-    "family": "ltx2",
     "seconds": 8,
     "theme": "animate:twist",
     "people": true,
@@ -49,7 +48,7 @@
   },
   {
     "name": "family dinner",
-    "family": "minimax_h3",
+    "format": "sections",
     "seconds": 8,
     "theme": "animate:dialogue",
     "people": true,

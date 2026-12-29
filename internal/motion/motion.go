@@ -19,19 +19,16 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const (
-	H3Family     = radiance.H3Family
-	H3FirstFrame = h3.FirstFrame
-)
-
 // Natural keeps a clip's movement believable and running from its first frame to its last, for every
 // writer of a video prompt. The faults it names are the writer's to avoid, not the prompt's to list.
 const Natural = `Unless the theme or request asks otherwise, keep every video's movement physically real. Anyone walking or running takes smooth, grounded, alternating strides, each foot landing heel to toe and staying planted as the weight shifts onto it, in continuous contact with the ground at a walk: never double steps, sliding feet, hops or a bouncy, elastic gait; animals keep their own natural gait. Give each beat one clear, achievable path, without abrupt turns, quick reversals or competing limb actions, and match the camera's speed to the subject's rather than stacking pans and zooms on it. Hands, fingers, limbs, clothing, held props and where things stand stay consistent, with nothing morphing, duplicating or vanishing. The first frame is already mid-motion, with no opening hold, pause or establishing beat, and the action or its natural carry-through keeps moving through the final frame, never finishing early, stopping dead, settling or holding a final pose. Word all this in the prompt as the movement seen, never as a list of faults to avoid.`
 
 // Brief is what the motion writer knows of a clip.
 type Brief struct {
-	// Model names the video model to the writer; Family, its model family, decides the format.
-	Model, Family string
+	// Model names the video model to the writer, and Prompting is what its Library guide says of its
+	// prompts' format and its cuts.
+	Model     string
+	Prompting store.Prompting
 	// Audio is a model that makes sound and speech with the picture.
 	Audio bool
 	// Seconds is the clip's length, 0 when unknown.
@@ -98,13 +95,13 @@ func Shots(seconds float64) int {
 	return max(1, min(4, int(seconds/2.5)))
 }
 
-// Words is how long a motion prompt for a clip of seconds runs, unless its guide says; H3's
+// Words is how long a motion prompt for a clip of seconds runs, unless its guide says; a
 // sectioned timeline runs longer than a paragraph.
-func Words(seconds float64, h3 bool) int {
-	if h3 && seconds >= LongSeconds {
+func Words(seconds float64, sectioned bool) int {
+	if sectioned && seconds >= LongSeconds {
 		return min(450, int(80+14*seconds))
 	}
-	if h3 {
+	if sectioned {
 		return min(200, int(60+12*seconds))
 	}
 	return min(160, int(35+10*seconds))
@@ -190,7 +187,7 @@ func (b Brief) shots() int {
 	switch {
 	case b.ManyShots || slices.ContainsFunc(asks, wantsCut):
 		return shots
-	case b.Opening != nil && !(b.Fresh && Cuts(b.Family, seconds)):
+	case b.Opening != nil && !(b.Fresh && Cuts(b.Prompting, seconds)):
 		return 1
 	case b.Fresh && seconds < cutSeconds:
 		return 1
@@ -230,7 +227,7 @@ func (b Brief) Instruction() string {
 	add := func(text string) { parts = append(parts, text) }
 	seconds := b.clipSeconds()
 	length := strconv.FormatFloat(seconds, 'f', -1, 64)
-	h3 := b.Family == H3Family
+	sectioned := Structured(b.Prompting)
 	opening := b.opening()
 	switch {
 	case b.Opening == nil:
@@ -317,7 +314,7 @@ func (b Brief) Instruction() string {
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
-	if h3 {
+	if sectioned {
 		firstFrame, shotOne := " Studio adds H3's first-frame line itself, so don't write it.", "a brief anchor to <Picture 1> in one short clause (style, who is there, and any distinctive build or silhouette traits that must stay consistent, in the form \"[Shot 1] {style}, {shot size} of {who or what} shown in <Picture 1>.\")—do not re-describe routine outfit, hair, room, or lighting details—then immediately describe the motion"
 		if b.Opening == nil {
 			firstFrame, shotOne = "", "the style and the opening composition in full (\"[Shot 1] {style}, {shot size} of {who or what, and where} ...\")"
@@ -365,7 +362,7 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 	if guided {
 		add(fmt.Sprintf("Write as long and as detailed as the guide below asks, in proportion to %s seconds where it names a length for another duration, giving every beat its action and its sound.", length))
 	} else {
-		add(fmt.Sprintf("Write about %d words.", Words(seconds, h3)))
+		add(fmt.Sprintf("Write about %d words.", Words(seconds, sectioned)))
 	}
 	add(prompts.AmericanEnglish + " Spoken dialogue uses the speaker's own natural accent and phrasing.")
 	if loras := prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs); loras != "" {
@@ -539,7 +536,7 @@ func ActionPreview(prompt string) string {
 	if text == "" {
 		return ""
 	}
-	if i := strings.Index(text, "overall_soundscape:"); i >= 0 {
+	if i := strings.Index(text, h3.Soundscape); i >= 0 {
 		text = text[:i]
 	}
 	hasPic := strings.Contains(text, "<Picture 1>")
@@ -555,9 +552,6 @@ func ActionPreview(prompt string) string {
 	return radiance.Line(text, 220)
 }
 
-// h3Sections are H3's section labels, in the order its prompt holds them.
-var h3Sections = []string{"integrated_multimodal_description:", "overall_soundscape:", "non_diegetic_music:"}
-
 // Check readies a written prompt for the video model (Finish), keeping an H3 prompt from its first
 // section on, and says what to ask the writer for again, or "". The prompt is unusable when it is
 // empty, holds what the person's taste never includes, or is an H3 prompt without a section or a
@@ -565,9 +559,9 @@ var h3Sections = []string{"integrated_multimodal_description:", "overall_soundsc
 func (b Brief) Check(w *Written) string {
 	text := strings.TrimSpace(w.Prompt)
 	var problems []string
-	if b.Family == H3Family {
+	if Structured(b.Prompting) {
 		at := 0
-		for _, label := range h3Sections {
+		for _, label := range h3.Labels {
 			i := strings.Index(text[at:], label)
 			if i < 0 {
 				return "Your prompt lacks H3's " + strings.TrimSuffix(label, ":") + " section; write the three sections in order and nothing before them."
@@ -579,7 +573,7 @@ func (b Brief) Check(w *Written) string {
 			}
 			at += len(label)
 		}
-		description, rest, _ := strings.Cut(text, h3Sections[1])
+		description, rest, _ := strings.Cut(text, h3.Soundscape)
 		if b.Opening != nil && !strings.Contains(description, "<Picture 1>") {
 			return "Your integrated_multimodal_description never names <Picture 1>; open [Shot 1] on what <Picture 1> shows."
 		}
@@ -587,7 +581,7 @@ func (b Brief) Check(w *Written) string {
 			return "Your integrated_multimodal_description never names <Picture 2>; end [Shot 1] on what <Picture 2> shows."
 		}
 		description = nameSpeaker(description)
-		text = description + h3Sections[1] + rest
+		text = description + h3.Soundscape + rest
 		if b.Opening != nil && b.shots() == 2 && strings.Contains(description, "[Shot 3]") {
 			problems = append(problems, "Your prompt cuts more than once, but the clip may cut only once; write it as [Shot 1] and at most [Shot 2].")
 		}
@@ -794,7 +788,7 @@ func (b Brief) unaskedSlow(prompt string) []cue {
 // unspoken is a prompt's action without its sound sections, its speech blanked at its own length,
 // which keeps every other word's place.
 func unspoken(prompt string) string {
-	action, _, _ := strings.Cut(prompt, h3Sections[1])
+	action, _, _ := strings.Cut(prompt, h3.Soundscape)
 	return spoken.ReplaceAllStringFunc(action, func(speech string) string { return strings.Repeat(".", len(speech)) })
 }
 
@@ -815,17 +809,17 @@ func (b Brief) Finish(reply string) string {
 		// Only enclosing quotes go: a prompt may end on a quoted line.
 		text = strings.TrimSpace(text[1 : len(text)-1])
 	}
-	if b.Family != H3Family || b.Opening == nil || text == "" {
+	if !Structured(b.Prompting) || b.Opening == nil || text == "" {
 		return text
 	}
-	return H3FirstFrame + "\n\n" + strings.TrimSpace(strings.TrimPrefix(text, H3FirstFrame))
+	return h3.FirstFrame + "\n\n" + strings.TrimSpace(strings.TrimPrefix(text, h3.FirstFrame))
 }
 
 // Unwritten is the prompt of an H3 clip that opens on a picture while no writer has written one:
 // its source's prompt up to any cut or sound, as one take that continues from the picture.
 func Unwritten(prompt string) string {
 	prompt, _, _ = strings.Cut(prompt, "[Shot 2]")
-	prompt, _, _ = strings.Cut(prompt, h3Sections[1])
+	prompt, _, _ = strings.Cut(prompt, h3.Soundscape)
 	scene := strings.Join(strings.Fields(h3.Descriptive(prompt)), " ")
-	return H3FirstFrame + "\n\n" + h3Sections[0] + " [Shot 1] Continuing directly from <Picture 1> in one continuous take at real-time speed, everyone and everything in it moving from the first frame through the last: " + scene
+	return h3.FirstFrame + "\n\n" + h3.Description + " [Shot 1] Continuing directly from <Picture 1> in one continuous take at real-time speed, everyone and everything in it moving from the first frame through the last: " + scene
 }

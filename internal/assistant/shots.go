@@ -118,8 +118,11 @@ func (s *Service) Clip(ctx context.Context, a store.Account, clip plugin.ClipBri
 	if err != nil {
 		return "", "", err
 	}
-	family := radiance.FamilyOf(models, clip.Model)
-	if !motion.Structured(family) || motion.Adapted(clip.Prompt, family) || !a.Access.Features["promptAssistant"] {
+	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, clip.Model))
+	if err != nil {
+		return "", "", err
+	}
+	if !motion.Structured(prompting) || motion.Adapted(clip.Prompt, prompting) || !a.Access.Features["promptAssistant"] {
 		return clip.Prompt, "", nil
 	}
 	video, err := s.Generation(ctx, models, clip.Model)
@@ -130,7 +133,7 @@ func (s *Service) Clip(ctx context.Context, a store.Account, clip plugin.ClipBri
 	if err != nil {
 		return "", "", err
 	}
-	brief := animateBrief{Brief: motion.Brief{Model: clip.Model, Family: family, Audio: video.Audio, Seconds: float64(clip.Seconds),
+	brief := animateBrief{Brief: motion.Brief{Model: clip.Model, Prompting: prompting, Audio: video.Audio, Seconds: float64(clip.Seconds),
 		Explicit: a.Access.Features["uncensoredModels"], Opening: &still, Theme: directedTheme + clip.Prompt, Directed: true,
 		Decided: motion.Named(clip.Prompt).With(motion.Parts{Events: true, Mood: true}), Modifiers: []string{"Film it as one continuous take."}}}
 	if brief.writerModel, err = s.Writer(ctx, a, ""); err != nil {

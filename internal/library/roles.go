@@ -318,9 +318,17 @@ func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model)
 	if err != nil {
 		return nil, err
 	}
+	promptings, err := db.Promptings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]queue.Capabilities, len(models))
 	for _, m := range models {
 		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps, defaults[m.ID].Size, defaults[m.ID].Speed)
+		if c := out[m.ID]; c.Kind == "video" {
+			c.Cuts = promptings.Of(radiance.Kin(models, m.ID)).Cuts
+			out[m.ID] = c
+		}
 	}
 	return out, nil
 }

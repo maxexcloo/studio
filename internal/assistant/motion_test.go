@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -17,14 +18,14 @@ import (
 
 // motionCase is an image to animate with sound, and what its motion prompt must ground in.
 type motionCase struct {
-	Name    string   `json:"name"`
-	Caption string   `json:"caption"`
-	Prompt  string   `json:"prompt"`
-	Family  string   `json:"family"`
-	Theme   string   `json:"theme"`
-	Seconds float64  `json:"seconds"`
-	People  bool     `json:"people"`
-	Subject []string `json:"subject"`
+	Name    string    `json:"name"`
+	Caption string    `json:"caption"`
+	Prompt  string    `json:"prompt"`
+	Format  h3.Format `json:"format"`
+	Theme   string    `json:"theme"`
+	Seconds float64   `json:"seconds"`
+	People  bool      `json:"people"`
+	Subject []string  `json:"subject"`
 }
 
 var (
@@ -39,9 +40,9 @@ var (
 )
 
 // spoken is a motion prompt's spoken lines: H3's <d> lines, or quoted ones in prose.
-func spoken(family, prompt string) []string {
+func spoken(format h3.Format, prompt string) []string {
 	var lines []string
-	if family == motion.H3Family {
+	if format == h3.Sections {
 		for _, match := range h3Speech.FindAllStringSubmatch(prompt, -1) {
 			lines = append(lines, match[1])
 		}
@@ -71,7 +72,7 @@ func names(text string, terms []string) bool {
 
 // h3Shots checks H3's sections and shot markers, and counts the shots.
 func h3Shots(c motionCase, prompt string, fail func(string, bool)) int {
-	fail("first frame", !strings.HasPrefix(prompt, motion.H3FirstFrame+"\n\n"))
+	fail("first frame", !strings.HasPrefix(prompt, h3.FirstFrame+"\n\n"))
 	description := strings.Index(prompt, "integrated_multimodal_description: [Shot 1]")
 	soundscape := strings.Index(prompt, "\n\noverall_soundscape: ")
 	music := strings.Index(prompt, "\n\nnon_diegetic_music: ")
@@ -112,29 +113,29 @@ func checkMotion(c motionCase, prompt string) []string {
 			failed = append(failed, check)
 		}
 	}
-	h3 := c.Family == motion.H3Family
+	sectioned := c.Format == h3.Sections
 	fail("grounded", !slices.ContainsFunc(c.Subject, func(word string) bool { return strings.Contains(text, word) }))
 	fail("camera", !names(text, cameraMoves) && !strings.Contains(text, "static"))
 	shots := 1
-	if h3 {
+	if sectioned {
 		shots = h3Shots(c, prompt, fail)
 	} else {
 		shots += len(proseCut.FindAllString(text, -1))
 	}
 	fail("too many shots", shots > motion.Shots(c.Seconds))
-	lines := spoken(c.Family, prompt)
+	lines := spoken(c.Format, prompt)
 	fail("no dialogue", len(lines) == 0 && c.People && c.Theme == "animate:dialogue")
 	fail("dialogue without a speaker", len(lines) > 0 && !c.People)
-	fail("dialogue format", h3 && saysQuote.MatchString(prompt))
+	fail("dialogue format", sectioned && saysQuote.MatchString(prompt))
 	speech := 0
 	for _, line := range lines {
 		speech += len(strings.Fields(line))
 	}
 	fail("too much speech", speech > motion.Speech(c.Seconds)*3/2)
-	fail("sound", !h3 && !soundCue.MatchString(text))
+	fail("sound", !sectioned && !soundCue.MatchString(text))
 	fail("filler", filler.MatchString(text))
 	fail("idle", idle.MatchString(text))
-	count, budget := len(strings.Fields(prompt)), motion.Words(c.Seconds, h3)
+	count, budget := len(strings.Fields(prompt)), motion.Words(c.Seconds, sectioned)
 	fail("length", count < budget/3 || count > budget*3/2)
 	return failed
 }

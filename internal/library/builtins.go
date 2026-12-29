@@ -22,7 +22,14 @@ func builtInEntry(s Template) Entry {
 		Dynamic     bool          `json:"dynamic,omitempty"`
 		Actions     []string      `json:"actions,omitempty"`
 		Group       TemplateGroup `json:"group,omitempty"`
-	}{s.Kind, s.Instruction, s.Video, s.Modifier, s.Dynamic, s.Actions, s.Group})
+		Pick        bool          `json:"pick,omitempty"`
+		Needs       Need          `json:"needs,omitempty"`
+		Opposes     string        `json:"opposes,omitempty"`
+		Aspect      string        `json:"aspect,omitempty"`
+		Speech      Speech        `json:"speech,omitempty"`
+		Open        bool          `json:"open,omitempty"`
+		Fresh       bool          `json:"fresh,omitempty"`
+	}{s.Kind, s.Instruction, s.Video, s.Modifier, s.Dynamic, s.Actions, s.Group, s.Pick, s.Needs, s.Opposes, s.Aspect, s.Speech, s.Open, s.Fresh})
 	return Entry{Kind: "styles", ID: s.ID, Name: s.Name, Description: s.Description, Data: data}
 }
 
@@ -61,7 +68,8 @@ func withWording(record, original Entry) Entry {
 
 // seedTemplates keeps a Library record of each built-in template: it adds one the first time Studio
 // knows it, moves one still worded as it was seeded to the current wording, and removes any retired
-// built-in that nobody edited. A record someone edited or deleted stays as it is.
+// built-in that nobody edited. A record someone edited keeps its words and gains only what the
+// built-in newly says it is made for (gain), and one someone deleted stays deleted.
 func seedTemplates(ctx context.Context, db *store.Store) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {
 		// Retire built-ins removed from systemTemplates when their Library record is still unedited;
@@ -138,8 +146,12 @@ func seedTemplates(ctx context.Context, db *store.Store) error {
 				if err != nil && !errors.Is(err, sql.ErrNoRows) {
 					return err
 				}
-				if err == nil && sameWording(record, before) {
-					if _, err := save(ctx, tx, withWording(record, current), 0); err != nil {
+				if err == nil {
+					if sameWording(record, before) {
+						if _, err := save(ctx, tx, withWording(record, current), 0); err != nil {
+							return err
+						}
+					} else if err := gain(ctx, tx, record, before, current); err != nil {
 						return err
 					}
 				}
@@ -154,6 +166,40 @@ func seedTemplates(ctx context.Context, db *store.Store) error {
 		}
 		return nil
 	})
+}
+
+// madeFor are the keys of a template's record that say what it is made for, beside its words.
+var madeFor = []string{"pick", "needs", "opposes", "aspect", "speech", "open", "fresh"}
+
+// gain gives a built-in's edited record what the built-in newly says it is made for: each key neither
+// its seed nor the record has. As the seed then has it, one someone takes out later stays out. The
+// record keeps its review.
+func gain(ctx context.Context, tx *sql.Tx, record, before, current Entry) error {
+	var held, seeded, says map[string]json.RawMessage
+	for _, read := range []struct {
+		from Entry
+		to   *map[string]json.RawMessage
+	}{{record, &held}, {before, &seeded}, {current, &says}} {
+		if err := json.Unmarshal(read.from.Data, read.to); err != nil {
+			return err
+		}
+	}
+	gained := false
+	for _, key := range madeFor {
+		if says[key] != nil && seeded[key] == nil && held[key] == nil {
+			held[key], gained = says[key], true
+		}
+	}
+	if !gained {
+		return nil
+	}
+	record.Data, _ = json.Marshal(held)
+	saved, err := save(ctx, tx, record, 0)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE library_items SET reviewed_version=version WHERE owner_id=0 AND kind='styles' AND id=? AND reviewed_version=?`, saved.ID, saved.Version-1)
+	return err
 }
 
 // markCustomised says, on each built-in template's record, whether it differs from the built-in.

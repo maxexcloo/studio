@@ -243,17 +243,40 @@ func validate(e *Entry) error {
 		}
 	case "styles":
 		var style struct {
-			Kind     string
-			Modifier bool
-			Group    TemplateGroup
+			Kind              string
+			Modifier, Dynamic bool
+			Group             TemplateGroup
+			Pick, Open, Fresh bool
+			Needs             Need
+			Opposes, Aspect   string
+			Speech            Speech
 		}
 		if json.Unmarshal(e.Data, &style) != nil {
 			return errInvalid
 		}
 		groups, grouped := folders[style.Kind]
 		switch {
-		case style.Group != "" && !slices.Contains(groups, style.Group), grouped && style.Group == "" && !style.Modifier && !e.Uncensored && !topLevel(e.ID):
+		case style.Group != "" && !slices.Contains(groups, style.Group), grouped && style.Group == "" && !style.Modifier && !e.Uncensored && !style.Open:
 			return errFolder
+		case style.Needs != "" && !slices.Contains(style.Needs.Choices(), style.Needs):
+			return plugin.InputError("Needs is cuts or sound")
+		case style.Speech != "" && !slices.Contains(style.Speech.Choices(), style.Speech):
+			return plugin.InputError("Speech is open, talk, silent or asked")
+		case len(style.Opposes) > MaxEntryID || style.Opposes != "" && style.Opposes == e.ID:
+			return plugin.InputError("A modifier opposes another modifier, by its ID")
+		case style.Pick && (style.Group == "" || style.Modifier):
+			return plugin.InputError("Only a template in a folder can pick from it")
+		}
+		if _, ok := queue.Ratio(style.Aspect); style.Aspect != "" && !ok {
+			return plugin.InputError("Give the shape as width:height, such as 9:16")
+		}
+	case "guides":
+		var says store.GuidePrompting
+		if json.Unmarshal(e.Data, &says) != nil {
+			return errInvalid
+		}
+		if !says.Format.Known() {
+			return plugin.InputError("A guide's prompt format is prose or sections")
 		}
 	}
 	return nil

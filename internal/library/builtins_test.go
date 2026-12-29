@@ -56,6 +56,46 @@ func TestBuiltInTemplatesFollowNewWordingUnlessEdited(t *testing.T) {
 	}
 }
 
+// A record edited before templates said what they are made for gains it once, keeping its words and
+// its review.
+func TestAnEditedBuiltInGainsWhatItIsMadeForOnce(t *testing.T) {
+	ctx, db := t.Context(), templateStore(t)
+	const id = "animate:quick-cuts"
+	strip := func(table, column string) string {
+		return "UPDATE " + table + " SET " + column + "=json_remove(" + column + ",'$." + map[bool]string{true: "data."}[column == "entry"] + "needs','$." + map[bool]string{true: "data."}[column == "entry"] + "speech') WHERE id=?"
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		for _, query := range []string{strip("library_items", "data"), strip("library_style_seeds", "entry"), "UPDATE library_items SET name='Mine' WHERE id=?"} {
+			if _, err := tx.Exec(query, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	read := func() Template {
+		t.Helper()
+		if err := seedTemplates(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		found, err := FindTemplate(ctx, db, store.Account{}, "animate", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	if got := read(); got.Name != "Mine" || got.Needs != NeedCuts || got.Speech != SpeechOpen || got.Unreviewed {
+		t.Fatalf("an edited built-in gained %+v", got)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error { _, err := tx.Exec(strip("library_items", "data"), id); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got.Needs != "" || got.Speech != "" {
+		t.Fatalf("what someone took out came back: %+v", got)
+	}
+}
+
 func TestRetiredBuiltInsRemoveUneditedAndKeepCustomAndNonBuiltIns(t *testing.T) {
 	ctx := t.Context()
 	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))

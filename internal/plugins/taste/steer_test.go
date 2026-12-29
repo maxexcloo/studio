@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/motion"
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
@@ -86,7 +86,7 @@ func TestOnlyAdministratorsResetAnotherAccount(t *testing.T) {
 
 func TestLearntWordsLeaveOutTheMotionFormat(t *testing.T) {
 	t.Parallel()
-	prompt := motion.H3FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] Live-action, a fisherman mends a net. [Shot 2] At 00:03.000, the fisherman (S1) says: <d>[English] Tide's turning.</d>\n\noverall_soundscape: Gulls.\n\nnon_diegetic_music: N/A"
+	prompt := h3.FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] Live-action, a fisherman mends a net. [Shot 2] At 00:03.000, the fisherman (S1) says: <d>[English] Tide's turning.</d>\n\noverall_soundscape: Gulls.\n\nnon_diegetic_music: N/A"
 	liked, _ := traits([]sample{{prompt: prompt, weight: 1}}, defaultPreferences())
 	words := map[string]bool{}
 	for _, t := range liked {

@@ -1009,7 +1009,7 @@ func (s *Service) askChange(ctx context.Context, a store.Account, input Input, m
 		reply += `
 Reply with JSON only: an object holding "action", the action you chose, and just the settings the request changes`
 	}
-	editing, open := input.Mode == ActionEdit, input.template.Open()
+	editing, open := input.Mode == ActionEdit, input.template.Open
 	varies, varying := !open && (editing || input.Mode == ActionRecreate), ""
 	if varies {
 		varying = `
@@ -1090,7 +1090,7 @@ Only when the person lists several separate changes to make one picture each of,
 		}
 		loras = prompts.LoRASelection(about, nil)
 	}
-	if input.template.Fresh() {
+	if input.template.Fresh {
 		latest, err := s.recentChanges(ctx, a.ID, capabilities.Kind, input.MediaID, input.Prompt)
 		if err != nil {
 			return Draft{}, err

@@ -135,7 +135,11 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 	if err != nil || video.Kind != "video" {
 		return animateBrief{}, ErrGeneration
 	}
-	brief := animateBrief{Brief: motion.Brief{Model: input.GenerationModel, Family: radiance.FamilyOf(models, input.GenerationModel), Audio: video.Audio, Seconds: input.Seconds, Explicit: a.Access.Features["uncensoredModels"]}, writerModel: input.Model}
+	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
+	if err != nil {
+		return animateBrief{}, err
+	}
+	brief := animateBrief{Brief: motion.Brief{Model: input.GenerationModel, Prompting: prompting, Audio: video.Audio, Seconds: input.Seconds, Explicit: a.Access.Features["uncensoredModels"]}, writerModel: input.Model}
 	if input.Seconds < 0 || input.Seconds > 60 || len(input.Instruction) > 2000 || len(input.Context) > 2000 || len(input.Modifiers) > maxModifiers {
 		return brief, ErrInput
 	}
@@ -183,7 +187,7 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 			return brief, err
 		}
 		brief.Settle(style.Decides())
-		if style.Open() {
+		if style.Open {
 			// Its words name nothing the person asked for, so Never keeps covering them.
 			names := make([]string, len(input.LoRAs))
 			for i, l := range input.LoRAs {
@@ -195,14 +199,14 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 		} else {
 			own = append(own, style.Instruction)
 		}
-		if style.Fresh() {
+		if style.Fresh {
 			brief.Recent = s.recentMotions(ctx, a.ID)
 		}
 		if input.Instruction != "" {
 			brief.Theme += "\nThe person adds: " + input.Instruction
 		}
 	}
-	var kept []string
+	var kept []library.Template
 	for i, id := range input.Modifiers {
 		if slices.Contains(input.Modifiers[:i], id) {
 			continue
@@ -218,10 +222,10 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if !style.Modifier {
 			return brief, library.ErrTemplate
 		}
-		if style.Opposes != "" && slices.Contains(kept, style.Opposes) || !style.Suits(video) {
+		if slices.ContainsFunc(kept, style.Clashes) || !style.Suits(video) {
 			continue
 		}
-		kept, own = append(kept, id), append(own, style.Instruction)
+		kept, own = append(kept, style), append(own, style.Instruction)
 		brief.Modifiers = append(brief.Modifiers, style.Instruction)
 		brief.Settle(style.Decides())
 	}
@@ -433,7 +437,11 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	// A raw prose prompt sent to a model with a format of its own (for example from Chat's animate
 	// tool) goes through the motion writer as a custom direction; one already in that format stays.
 	if input.Prompt != "" && a.Access.Features["promptAssistant"] {
-		if family := radiance.FamilyOf(models, input.GenerationModel); motion.Structured(family) && !motion.Adapted(input.Prompt, family) {
+		prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, input.GenerationModel))
+		if err != nil {
+			return result, err
+		}
+		if motion.Structured(prompting) && !motion.Adapted(input.Prompt, prompting) {
 			if input.Model == "" {
 				if writer, wErr := s.Writer(ctx, a, ""); wErr == nil {
 					input.Model = writer

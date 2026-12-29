@@ -31,8 +31,12 @@ func (s *Service) IdeasBy(ctx context.Context, a store.Account, id string) ideas
 // brief's own check comes first, then the form a video model takes its prompts in.
 func (s *Service) ideasFor(ctx context.Context, a store.Account, b *ideas.Brief, models []radiance.Model, model string, loras []string, run prompts.GuideRun) (guide string, err error) {
 	b.Model = model
-	if family := radiance.FamilyOf(models, model); b.Kind == "video" && motion.Structured(family) {
-		b.Check = ideas.Checks(b.Check, b.Unwanted, func(prompt string) string { return motion.FormProblem(prompt, family) })
+	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, model))
+	if err != nil {
+		return "", err
+	}
+	if b.Kind == "video" && motion.Structured(prompting) {
+		b.Check = ideas.Checks(b.Check, b.Unwanted, func(prompt string) string { return motion.FormProblem(prompt, prompting) })
 	}
 	about, err := s.aboutLoRAs(ctx, a, loras)
 	if err != nil || model == "" {

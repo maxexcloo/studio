@@ -279,8 +279,12 @@ func (s *service) ideasGuide(ctx context.Context, a store.Account, b *ideas.Brie
 		return "", err
 	}
 	b.Model, b.About, b.Guide = model, prompts.Strengths(model, strengths), prompts.GuideIn(model, guides, prompts.GuideRun{Kind: b.Kind})
-	if family := radiance.FamilyOf(models, model); b.Kind == "video" && motion.Structured(family) {
-		b.Check = ideas.Checks(b.Unwanted, func(prompt string) string { return motion.FormProblem(prompt, family) })
+	prompting, err := s.Store.Prompting(ctx, kin)
+	if err != nil {
+		return "", err
+	}
+	if b.Kind == "video" && motion.Structured(prompting) {
+		b.Check = ideas.Checks(b.Unwanted, func(prompt string) string { return motion.FormProblem(prompt, prompting) })
 	}
 	return library.GuideName(ctx, s.Store, a, kin)
 }

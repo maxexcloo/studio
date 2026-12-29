@@ -32,34 +32,28 @@ type Template struct {
 	Modifier bool     `json:"modifier,omitempty"`
 	Actions  []string `json:"actions,omitempty"`
 	// Group is the folder an Animate or change template sits under in its menus. Uncensored ones sit
-	// under Uncensored instead, whatever their group, and only they, modifiers and the built-ins that
-	// lead their menus above its folders (topLevel) may have none.
+	// under Uncensored instead, whatever their group, and only they, modifiers and Open ones, which
+	// lead their menus above its folders, may have none.
 	Group      TemplateGroup `json:"group,omitempty"`
 	Uncensored bool          `json:"uncensored,omitempty"`
 	// Dynamic makes the instruction a direction the writer adapts to each picture, not a script.
 	Dynamic bool `json:"dynamic,omitempty"`
-	// Pick is a built-in that has the writer choose among its folder's dynamic templates.
+	// Pick has the writer choose among its folder's dynamic templates.
 	Pick bool `json:"pick,omitempty"`
-	// Needs is what a built-in modifier takes of a video model, and Opposes the modifier it can't
-	// join.
+	// Needs is what a modifier takes of a video model, and Opposes the modifier it can't join, by ID.
 	Needs   Need   `json:"needs,omitempty"`
 	Opposes string `json:"opposes,omitempty"`
-	// aspect is the shape a built-in made for one screen asks for on Recreate, and speech what a
-	// built-in settles of who talks.
-	aspect string
-	speech speech
-	// open is a built-in whose writer finds the idea in the picture itself, so nothing is drawn for
-	// it, and fresh one that also keeps apart from the account's latest work.
-	open, fresh bool
+	// Aspect is the shape a template made for one screen asks for on Recreate, as 9:16, and Speech
+	// what an Animate one settles of who talks.
+	Aspect string `json:"aspect,omitempty"`
+	Speech Speech `json:"speech,omitempty"`
+	// Open has the writer find the idea in the picture itself, so nothing is drawn for it, and Fresh
+	// also keeps it apart from the account's latest work.
+	Open  bool `json:"open,omitempty"`
+	Fresh bool `json:"fresh,omitempty"`
 	// Unreviewed says no administrator has reviewed it, so choosers leave it out.
 	Unreviewed bool `json:"unreviewed,omitempty"`
 }
-
-// Open reports whether the template's writer finds its idea in the picture itself, with nothing drawn.
-func (t Template) Open() bool { return t.open }
-
-// Fresh reports whether the template's idea keeps apart from the account's latest work.
-func (t Template) Fresh() bool { return t.fresh }
 
 // Need is what a modifier takes of a video model.
 type Need string
@@ -77,19 +71,29 @@ func (t Template) Suits(c queue.Capabilities) bool {
 	return (t.Needs != NeedCuts || c.Cuts) && (t.Needs != NeedSound || c.Audio)
 }
 
-// speech is what a template settles of who talks: people do, nobody does, or as its words ask.
-type speech int
+// Clashes reports whether two modifiers can't join, whichever of them says so.
+func (t Template) Clashes(other Template) bool {
+	return t.Opposes != "" && t.Opposes == other.ID || other.Opposes != "" && other.Opposes == t.ID
+}
+
+// Speech is what a template settles of who talks. One that says nothing is read for it.
+type Speech string
 
 const (
-	speechOpen speech = iota
-	speechTalk
-	speechSilent
-	speechAsked
+	// SpeechOpen leaves speech to the scene, SpeechTalk has people talk, SpeechSilent has nobody
+	// talk, and SpeechAsked has them talk as the template's words ask.
+	SpeechOpen   Speech = "open"
+	SpeechTalk   Speech = "talk"
+	SpeechSilent Speech = "silent"
+	SpeechAsked  Speech = "asked"
 )
 
+// Choices lists every Speech a template may state.
+func (Speech) Choices() []Speech { return []Speech{SpeechOpen, SpeechTalk, SpeechSilent, SpeechAsked} }
+
 // Decides are the parts of a clip an Animate template or modifier settles, and whether it asks for
-// people to speak: a Camera template only the move and any other what happens. A built-in states
-// its speech; a person's own template is read for it.
+// people to speak: a Camera template only the move and any other what happens. A modifier or People
+// template that doesn't state its Speech is read for it.
 func (t Template) Decides() (parts motion.Parts, talk bool) {
 	if t.Instruction == "" {
 		return motion.Parts{}, false
@@ -98,37 +102,26 @@ func (t Template) Decides() (parts motion.Parts, talk bool) {
 	switch {
 	case t.Modifier:
 		parts.Camera = named.Camera
-	case t.open:
+	case t.Open:
 		parts.Events, parts.Camera, parts.Mood = true, true, true
 	case t.Group == GroupCamera:
 		parts.Camera = true
 	default:
 		parts.Events = true
 	}
-	says := t.speech
-	if says == speechOpen && (t.Modifier || t.Group == GroupPeople) && !t.builtIn() {
+	says := cmp.Or(t.Speech, SpeechOpen)
+	if t.Speech == "" && (t.Modifier || t.Group == GroupPeople) {
 		switch {
 		case named.Silent:
-			says = speechSilent
+			says = SpeechSilent
 		case t.Group == GroupPeople:
-			says = speechTalk
+			says = SpeechTalk
 		case named.Speech:
-			says = speechAsked
+			says = SpeechAsked
 		}
 	}
-	parts.Speech, parts.Silent = says != speechOpen, says == speechSilent
-	return parts, says == speechTalk
-}
-
-// topLevel reports whether an ID is a built-in's that lists above its menu's folders.
-func topLevel(id string) bool {
-	return slices.ContainsFunc(systemTemplates, func(s Template) bool {
-		return s.ID == id && s.Group == "" && !s.Modifier && folders[s.Kind] != nil
-	})
-}
-
-func (t Template) builtIn() bool {
-	return slices.ContainsFunc(systemTemplates, func(s Template) bool { return s.ID == t.ID })
+	parts.Speech, parts.Silent = says != SpeechOpen, says == SpeechSilent
+	return parts, says == SpeechTalk
 }
 
 // TemplateGroup is a folder Animate and change templates sit under.
@@ -162,12 +155,12 @@ var errFolder error = plugin.InputError("Choose a folder for this template")
 // and what to tell its writer of it, both empty for any other. The writer otherwise words the
 // picture it is shown.
 func (t Template) Shape(c queue.Capabilities, provider store.Provider) (s store.Settings, words string) {
-	ratio, ok := queue.Ratio(t.aspect)
+	ratio, ok := queue.Ratio(t.Aspect)
 	switch {
 	case !ok || c.Kind != "image":
 		return s, ""
 	case provider == store.ProviderCloud:
-		s.Aspect = t.aspect
+		s.Aspect = t.Aspect
 	default:
 		s.Size = c.Fit(ratio, c.Area())
 	}
@@ -178,7 +171,7 @@ func (t Template) Shape(c queue.Capabilities, provider store.Provider) (s store.
 	case ratio > 1:
 		way = "horizontal"
 	}
-	return s, "The result is a " + way + " " + t.aspect + " picture, whatever shape the current picture or prompt has. Compose for that shape and never call it another."
+	return s, "The result is a " + way + " " + t.Aspect + " picture, whatever shape the current picture or prompt has. Compose for that shape and never call it another."
 }
 
 // adapted turns a dynamic template's instruction into a direction the writer finds its own way to
@@ -217,7 +210,7 @@ func (t Template) Direction(ctx context.Context, db *store.Store, a store.Accoun
 	if t.Kind == "change" {
 		text = keptSubject + text
 	}
-	if t.Dynamic && !t.open {
+	if t.Dynamic && !t.Open {
 		text += adapted
 	}
 	return text, nil
@@ -234,6 +227,10 @@ func templateOf(e Entry) (Template, bool) {
 		Dynamic                  bool
 		Actions                  []string
 		Group                    TemplateGroup
+		Pick, Open, Fresh        bool
+		Needs                    Need
+		Opposes, Aspect          string
+		Speech                   Speech
 	}
 	if json.Unmarshal(e.Data, &data) != nil || data.Instruction == "" || data.Enabled != nil && !*data.Enabled {
 		return Template{}, false
@@ -242,14 +239,9 @@ func templateOf(e Entry) (Template, bool) {
 	if name == "" {
 		name = data.Label
 	}
-	t := Template{ID: e.ID, Name: name, Description: e.Description, Kind: data.Kind, Instruction: data.Instruction, Video: data.Video,
-		Modifier: data.Modifier, Dynamic: data.Dynamic, Actions: data.Actions, Group: data.Group, Uncensored: e.Uncensored, Unreviewed: e.Version > 0 && e.Reviewed == nil}
-	// What a built-in is made for stays with it however its wording is edited.
-	if i := slices.IndexFunc(systemTemplates, func(s Template) bool { return s.ID == e.ID }); i >= 0 {
-		s := systemTemplates[i]
-		t.Pick, t.Needs, t.Opposes, t.aspect, t.speech, t.open, t.fresh = s.Pick, s.Needs, s.Opposes, s.aspect, s.speech, s.open, s.fresh
-	}
-	return t, true
+	return Template{ID: e.ID, Name: name, Description: e.Description, Kind: data.Kind, Instruction: data.Instruction, Video: data.Video,
+		Modifier: data.Modifier, Dynamic: data.Dynamic, Actions: data.Actions, Group: data.Group, Uncensored: e.Uncensored, Unreviewed: e.Version > 0 && e.Reviewed == nil,
+		Pick: data.Pick, Open: data.Open, Fresh: data.Fresh, Needs: data.Needs, Opposes: data.Opposes, Aspect: data.Aspect, Speech: data.Speech}, true
 }
 
 // Templates lists the enabled Library templates of one kind (improve, animate or change) the account

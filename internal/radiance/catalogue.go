@@ -20,9 +20,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// H3Family is MiniMax H3's model family (H3 and FastH3), whose prompts take its own format.
-const H3Family = "minimax_h3"
-
 type Model struct {
 	ID string `json:"id"`
 	// State is the model's place in Radiance's router: cold, loading, resident, closing, failed or parked.

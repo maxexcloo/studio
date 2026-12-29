@@ -524,10 +524,9 @@ func (p videoProvider) start(ctx context.Context, job store.Job, request map[str
 	return p.client.StartVideo(ctx, sent)
 }
 
-// alignFrames is the request sent for an H3 clip with a start or end picture: its prompt led by
-// the line MiniMax's guide gives for those pictures. Radiance numbers reference pictures 1..M,
-// then first_frame as M+1 and last_frame as M+2 (or M+1 without a first frame). The job keeps
-// the prompt as written.
+// alignFrames is the request sent for a clip with a start or end picture on a model that takes its
+// prompts in sections: its prompt led by the line for those pictures (h3.Aligned). The job keeps the
+// prompt as written.
 func (p videoProvider) alignFrames(ctx context.Context, job store.Job, request map[string]json.RawMessage) (map[string]json.RawMessage, error) {
 	var start, end bool
 	var refImages int
@@ -548,32 +547,31 @@ func (p videoProvider) alignFrames(ctx context.Context, job store.Job, request m
 	if err != nil {
 		return nil, err
 	}
-	return frameLine(cards[job.Model], start, end, refImages, request), nil
+	models := slices.Collect(maps.Values(cards))
+	var prompting store.Prompting
+	if p.client.Fits != nil {
+		if prompting, err = p.client.Fits.Prompting(ctx, radiance.Kin(models, job.Model)); err != nil {
+			return nil, err
+		}
+	}
+	return frameLine(cards[job.Model], prompting, start, end, refImages, request), nil
 }
 
-func frameLine(card radiance.Model, start, end bool, refImages int, request map[string]json.RawMessage) map[string]json.RawMessage {
-	if card.Metadata.FamilyName != radiance.H3Family {
+func frameLine(card radiance.Model, prompting store.Prompting, start, end bool, refImages int, request map[string]json.RawMessage) map[string]json.RawMessage {
+	if prompting.Format != h3.Sections {
 		return request
 	}
-	firstNum := refImages + 1
-	line := fmt.Sprintf("For the target video, at 0.00 seconds into the target video, <Picture %d> (from [Shot 1]) is fully referenced.", firstNum)
+	var seconds float64
 	if end {
-		seconds, ok := clipSeconds(card, request["seconds"])
-		if !ok {
+		var ok bool
+		if seconds, ok = clipSeconds(card, request["seconds"]); !ok {
 			return request
-		}
-		last := fmt.Sprintf("%.2f", seconds)
-		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 <Picture %d> (from [Shot 1]) aligns with the %s-second mark of the target video.", firstNum, last)
-		if start {
-			line = fmt.Sprintf("How the reference pictures align with the target video \u2014 Picture %d (from Shot 1) aligns with the 0.00-second mark of the target video; Picture %d (from Shot 1) aligns with the %s-second mark of the target video.", firstNum, firstNum+1, last)
 		}
 	}
 	var prompt string
 	_ = json.Unmarshal(request["prompt"], &prompt)
-	// The motion writer already leads a first-frame prompt with the line.
-	prompt = strings.TrimSpace(strings.TrimPrefix(prompt, h3.FirstFrame))
 	sent := maps.Clone(request)
-	sent["prompt"], _ = json.Marshal(line + "\n\n" + prompt)
+	sent["prompt"], _ = json.Marshal(h3.Aligned(prompt, start, end, refImages, seconds))
 	return sent
 }
 
