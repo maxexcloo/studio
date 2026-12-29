@@ -2,7 +2,6 @@ import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
-import { useQueueJobs } from "../../queries/jobs";
 import { useLoraTitles } from "../../queries/library";
 import { useMarks } from "../../queries/media";
 import { useModelName } from "../../queries/models";
@@ -24,6 +23,7 @@ import { DeckEmpty, readyOf } from "./deck-empty";
 import { takeCard, undoLast } from "./deck-head";
 import { prefs } from "./deck-prefs";
 import { Details } from "./details";
+import { useMaking } from "./making";
 import { useDeckMenus } from "./menus";
 import { cardGone, mediaOf, prefetchCards, sendVerdict, useCards, useDreamCount } from "./queries";
 import {
@@ -99,21 +99,8 @@ export function DreamDeck() {
     liked = () => false;
   const menus = useDeckMenus({ onCompose: () => accept() });
   const marks = useMarks();
-  const activeParents = useQueueJobs(
-    (list) =>
-      list
-        .filter((j) => (j.status === "queued" || j.status === "running") && j.parentId)
-        .map((j) => j.parentId!)
-        .sort((a, b) => a - b),
-    () => page() === "dream",
-  );
   const sent = new Set<number>();
-  // A new version of the shown card is on its way, so judging waits for it.
-  const making = (card?: DreamCard) =>
-    !!card &&
-    (activeParents.isSuccess ? (activeParents.data ?? []) : []).some((parentId) =>
-      mediaOf(card).some((m) => m.id === parentId),
-    );
+  const making = useMaking();
   const idOf = (e: Entry) => deckId(e.card, e.several ? e.media?.id : undefined);
   const deckCard = (e: Entry): DeckCard => {
     const who = e.card.character;

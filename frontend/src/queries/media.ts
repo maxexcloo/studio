@@ -264,6 +264,12 @@ const editedParents = shared(() => {
   return createMemo(() => new Set(ids()));
 });
 
+/** Whether an edit is making a new version of an item, which its ratings wait for; other jobs make items of their own. */
+export function useEdited() {
+  const edited = editedParents();
+  return (m: StoreMedia) => edited().has(m.id);
+}
+
 /**
  * Like and Dislike over Studio's verdicts; Dislike drops any like. Each toggles back to neutral. Report
  * records an issue and takes off any like.
@@ -271,9 +277,7 @@ const editedParents = shared(() => {
 export function useRating() {
   const verdict = useVerdict(),
     report = useReportMutation();
-  // Ratings wait while an edit makes a new version of the item; other jobs make items of their own.
-  const edited = editedParents();
-  const held = (m: StoreMedia) => edited().has(m.id);
+  const held = useEdited();
   return {
     held,
     star: (m: StoreMedia) => {

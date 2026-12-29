@@ -112,6 +112,16 @@ export function useRollback<TData, TError, TVars, TContext>(
 }
 
 /**
+ * Closes a dialog and shows it closed before `send` starts its mutations, whose transactions would
+ * otherwise keep it open, over what lies beneath, until every one of them was answered.
+ */
+export const closeThen = (close: () => void, send: () => void) => {
+  close();
+  flush();
+  send();
+};
+
+/**
  * Runs `apply` and shows it before `mutation` starts. Solid Query runs each mutation as an action,
  * whose transaction takes every write still unflushed when it opens, `onMutate`'s included, and
  * holds them until the request settles. An `apply` that returns a function runs it as the undo if the request fails.

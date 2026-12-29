@@ -4,7 +4,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { collate } from "../../lib/sort";
 import { useReadsImages } from "../../queries/assistant";
-import { noop } from "../../queries/client";
+import { closeThen, noop } from "../../queries/client";
 import { useInspect, useRating } from "../../queries/media";
 import { useMediaModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -56,9 +56,12 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
   // A like comes off the moment Report opens, and returns if nothing is reported.
   let liked = false;
   const close = () => {
-    if (liked) rating.star({ ...props.item, verdict: "neutral" });
+    const { item } = props,
+      relike = liked;
     liked = false;
-    props.onClose();
+    closeThen(props.onClose, () => {
+      if (relike) rating.star({ ...item, verdict: "neutral" });
+    });
   };
   // Each opening starts afresh.
   createEffect(
@@ -83,12 +86,18 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
       .join(", ");
   const issue = () => said();
   const send = (fix: boolean) => {
-    const m = props.item;
+    const m = props.item,
+      found = issue(),
+      want = said(reasons());
     liked = false;
-    rating.report(m, issue());
-    if (fix) {
-      const want = said(reasons()),
-        fixed = withChange(m.prompt, want);
+    toast(fix ? "Reported · running again" : "Reported");
+    closeThen(props.onClose, () => request(m, found, fix ? want : undefined));
+  };
+  /** Reports the item and, given what to fix, runs it again. */
+  const request = (m: StoreMedia, found: string, want?: string) => {
+    rating.report(m, found);
+    if (want !== undefined) {
+      const fixed = withChange(m.prompt, want);
       // A clip's prompt is its words, so its fix goes in its instructions where the model takes
       // them, and it is otherwise another take. The rest keep their seed and settings, so the fix
       // changes only what was reported.
@@ -114,8 +123,6 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
         });
       else void again(m);
     }
-    toast(fix ? "Reported · running again" : "Reported");
-    props.onClose();
   };
   const look = () =>
     inspect.mutate(props.item.id).then((r) => {
