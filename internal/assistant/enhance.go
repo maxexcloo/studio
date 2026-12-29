@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"cmp"
@@ -49,11 +49,11 @@ type enhanceKey struct {
 
 type enhancement struct{ prompt, negative, model, guide string }
 
-// prepareEnhance settles a job's enhancement when it's admitted: the level and add-ons the job
+// PrepareEnhance settles a job's enhancement when it's admitted: the level and add-ons the job
 // names, else, for a prompt a person typed in Studio, the account's, which drop a style that's gone
 // or every add-on when the prompt assistant isn't allowed. Prompts from Chat, MCP or Dream are
 // already written.
-func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (s *Service) PrepareEnhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	_ = json.Unmarshal(params["prompt"], &prompt)
 	style, chosen := job.Enhance, job.Enhance != ""
@@ -77,7 +77,7 @@ func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *stor
 		}
 		// Nobody asked for the default level, so a Studio with no text model runs without it.
 		if !chosen && preferences.Enhance == "" {
-			_, err := s.writer(ctx, a, "")
+			_, err := s.Writer(ctx, a, "")
 			if _, none := errors.AsType[plugin.ToolError](err); none {
 				style = enhanceOff
 			}
@@ -127,10 +127,10 @@ func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *stor
 // writes reports whether an add-on has the writer write something; Follow Guides only steers it.
 func writes(addOn string) bool { return addOn != store.AddOnGuides }
 
-// enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
+// Enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
 // level or an add-on that writes, just before it runs. A failed rewrite fails the job, saying why,
 // rather than running the prompt as typed.
-func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt, negative string
 	style := job.Enhance
 	if style == "" && !slices.ContainsFunc(job.EnhanceAddOns, writes) || json.Unmarshal(params["prompt"], &prompt) != nil {
@@ -175,22 +175,22 @@ func unenhanced(err error) error {
 	switch {
 	case errors.Is(err, radiance.ErrRefused):
 		return queue.Permanent{Err: failed("The text model declined to enhance this prompt — edit it")}
-	case none, errors.Is(err, errModel), errors.Is(err, errUnavailable), errors.Is(err, radiance.ErrNoModel):
+	case none, errors.Is(err, ErrModel), errors.Is(err, ErrUnavailable), errors.Is(err, radiance.ErrNoModel):
 		return failed("Enhance has no text model to write with — try again later")
 	case radiance.Busy(err):
 		return failed("The text model Enhance uses is busy or not answering — try again later")
-	case errors.Is(err, errReply):
+	case errors.Is(err, ErrReply):
 		return failed("The text model's rewrite of this prompt wasn't usable — try again")
 	}
 	return failed("Enhance couldn't rewrite this prompt — try again")
 }
 
-func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, prompt, negative string) (enhancement, error) {
-	writer, err := s.writer(ctx, a, "")
+func (s *Service) rewrite(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, prompt, negative string) (enhancement, error) {
+	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return enhancement{}, err
 	}
-	input := assistantInput{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: job.Enhance, GenerationModel: job.Model}
+	input := AssistantInput{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: job.Enhance, GenerationModel: job.Model}
 	if job.EnhanceAddOns != nil {
 		input.AddOns = &job.EnhanceAddOns
 	}
@@ -201,34 +201,37 @@ func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 		input.ReferenceIDs = append(input.ReferenceIDs, ref.ID)
 	}
 	ctx, writers := radiance.WithWriters(ctx)
-	draft, err := s.assist(ctx, a, input)
+	draft, err := s.Assist(ctx, a, input)
 	if err != nil {
 		return enhancement{}, err
 	}
 	out := enhancement{prompt: strings.TrimSpace(draft.Text), negative: draft.Negative, model: writers.Last(), guide: draft.Guide}
 	if out.prompt == "" {
-		return enhancement{}, errReply
+		return enhancement{}, ErrReply
 	}
 	return out, nil
 }
 
 // negativeOnly is a rewrite with no level or style: the prompt as typed, with a negative prompt
 // written for a model that applies one when Negative Prompt asks for it.
-func (s *service) negativeOnly(ctx context.Context, a store.Account, input assistantInput, write bool) (assistantDraft, error) {
-	out := assistantDraft{Text: input.Prompt}
+func (s *Service) negativeOnly(ctx context.Context, a store.Account, input AssistantInput, write bool) (AssistantDraft, error) {
+	out := AssistantDraft{Text: input.Prompt}
 	if !write || input.GenerationModel == "" {
 		return out, nil
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return assistantDraft{}, err
+		return AssistantDraft{}, err
 	}
-	c, err := s.generation(ctx, models, input.GenerationModel)
+	c, err := s.Generation(ctx, models, input.GenerationModel)
 	if err != nil || !c.Negative {
 		return out, err
 	}
-	written, err := s.assist(ctx, a, assistantInput{Action: "negative", Model: input.Model, Prompt: input.Prompt, GenerationModel: input.GenerationModel,
+	written, err := s.Assist(ctx, a, AssistantInput{Action: "negative", Model: input.Model, Prompt: input.Prompt, GenerationModel: input.GenerationModel,
 		Context: input.Context, LoRAs: input.LoRAs, ReferenceIDs: input.ReferenceIDs})
 	out.Negative = written.Text
 	return out, err
 }
+
+// maxChange is how much of the change asked for a step keeps, in bytes.
+const maxChange = 300

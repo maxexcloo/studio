@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -80,7 +80,7 @@ func TestMoreRunsWhatTheWriterGetsRight(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			calls := 0
-			s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+			s, a := testService(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 				reply := c.replies[calls]
 				calls++
 				if reply == nil {
@@ -88,7 +88,7 @@ func TestMoreRunsWhatTheWriterGetsRight(t *testing.T) {
 				}
 				data, _ := json.Marshal(map[string]any{"prompts": reply})
 				return radiance.ChatMessage{Role: "assistant", Content: string(data)}, nil
-			}, func(string, any) {})
+			})
 			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
 			hub := events.New()
 			files, err := media.New(filepath.Join(t.TempDir(), "studio"), s.Store, hub)

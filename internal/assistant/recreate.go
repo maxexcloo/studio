@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -39,7 +39,7 @@ const (
 	videoSampleCount = 4
 )
 
-var errNoVision = errors.New("No text model can read this image")
+var ErrNoVision = errors.New("No text model can read this image")
 
 // recreation is a prompt written to recreate an item on a generation model, or why Studio could not
 // write it.
@@ -52,24 +52,24 @@ type recreation struct {
 	Size string `json:"size,omitempty"`
 	// Seconds is a video's target length in seconds, clamped to the model's limits.
 	Seconds float64    `json:"seconds,omitempty"`
-	LoRAs   []loraPick `json:"loras,omitempty"`
+	LoRAs   []LoraPick `json:"loras,omitempty"`
 	// Writer is the text model that wrote the prompt.
 	Writer string `json:"writer,omitempty"`
 	Error  string `json:"error,omitempty"`
 }
 
-type recreateQuery struct {
+type RecreateQuery struct {
 	Model string `json:"-" query:"model"`
 }
 
-// recreateAnswer is an item's saved recreation, or that it is being written.
-type recreateAnswer struct{}
+// RecreateAnswer is an item's saved recreation, or that it is being written.
+type RecreateAnswer struct{}
 
-func (recreateAnswer) TypeScript() string { return "ChatRecreation | { status: string }" }
+func (RecreateAnswer) TypeScript() string { return "ChatRecreation | { status: string }" }
 
-// recreate answers with the item's recreation for a model when Studio has written it. Otherwise it
+// ServeRecreate answers with the item's recreation for a model when Studio has written it. Otherwise it
 // starts writing it and answers 202 at once, and a "recreation" event brings it.
-func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
@@ -95,9 +95,9 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 	if !respond(w, err) {
 		return
 	}
-	c, err := s.generation(ctx, models, model)
+	c, err := s.Generation(ctx, models, model)
 	if err != nil || (item.Kind == "image" && c.Kind != "image") || (item.Kind == "video" && c.Kind != "image" && c.Kind != "video") {
-		respond(w, errGeneration)
+		respond(w, ErrGeneration)
 		return
 	}
 	description, saved, err := s.recreation(ctx, item.ID, model)
@@ -109,11 +109,11 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 		return
 	}
 	if _, local := s.Assistant.LocalVision(ctx, models, true); description == "" && item.Caption == "" && !local && !radiance.CloudModel(s.Assistant.Model) {
-		respond(w, errNoVision)
+		respond(w, ErrNoVision)
 		return
 	}
 	if s.Assistant.CloudOut(s.PreferUncensored(ctx, a)) {
-		if _, err := s.localModel(ctx, a, ""); !respond(w, err) {
+		if _, err := s.LocalModel(ctx, a, ""); !respond(w, err) {
 			return
 		}
 	}
@@ -132,7 +132,7 @@ func (s *service) recreate(w http.ResponseWriter, r *http.Request, a store.Accou
 }
 
 // recreation is an item's saved description and its recreation for a model, if written.
-func (s *service) recreation(ctx context.Context, media int64, model string) (string, recreation, error) {
+func (s *Service) recreation(ctx context.Context, media int64, model string) (string, recreation, error) {
 	var description, saved string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT description, recreation FROM chat_recreations WHERE media_id=?1 ORDER BY model=?2 DESC LIMIT 1", media, model).Scan(&description, &saved)
@@ -149,7 +149,7 @@ func (s *service) recreation(ctx context.Context, media int64, model string) (st
 
 // backgroundRecreation writes a recreation apart from the request that asked for it, and tells the
 // account's viewers.
-func (s *service) backgroundRecreation(a store.Account, item store.Media, model, key string) {
+func (s *Service) backgroundRecreation(a store.Account, item store.Media, model, key string) {
 	ctx, cancel := context.WithTimeout(radiance.WithTrace(s.Context), recreateBudget)
 	defer cancel()
 	ctx = queue.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
@@ -158,7 +158,7 @@ func (s *service) backgroundRecreation(a store.Account, item store.Media, model,
 	delete(s.recreating, key)
 	s.mu.Unlock()
 	switch {
-	case errors.Is(err, errUnavailable), errors.Is(err, errNoVision), errors.Is(err, radiance.ErrRefused):
+	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrNoVision), errors.Is(err, radiance.ErrRefused):
 		out = recreation{MediaID: item.ID, Model: model, Error: err.Error()}
 	case err != nil:
 		slog.Warn("Studio could not write a prompt to recreate an image", "media", item.ID, "trace", radiance.Trace(ctx), "error", err)
@@ -169,7 +169,7 @@ func (s *service) backgroundRecreation(a store.Account, item store.Media, model,
 
 // writeRecreation describes the item unless Studio already has, writes the prompt for the model
 // and keeps both.
-func (s *service) writeRecreation(ctx context.Context, a store.Account, item store.Media, model string) (recreation, error) {
+func (s *Service) writeRecreation(ctx context.Context, a store.Account, item store.Media, model string) (recreation, error) {
 	ctx = radiance.WithUncensored(s.PreferUncensored(ctx, a), a.Access.Features["uncensoredModels"])
 	description, _, err := s.recreation(ctx, item.ID, model)
 	if err != nil {
@@ -177,7 +177,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	}
 	keep := description
 	if description == "" {
-		if description, err = s.describe(ctx, a, item); errors.Is(err, errNoVision) && item.Caption != "" {
+		if description, err = s.describe(ctx, a, item); errors.Is(err, ErrNoVision) && item.Caption != "" {
 			// Without a model that reads images, the gallery's caption is all Studio knows of it.
 			description, err = item.Caption, nil
 		} else {
@@ -191,7 +191,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 	if err != nil {
 		return recreation{}, err
 	}
-	capabilities, err := s.generation(ctx, models, model)
+	capabilities, err := s.Generation(ctx, models, model)
 	if err != nil {
 		return recreation{}, err
 	}
@@ -214,7 +214,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 
 // describe has a chat model that reads images describe the item (or sampled keyframes of a video):
 // a cloud one (AskVision), else a Radiance one.
-func (s *service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
+func (s *Service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "describe"))
 	defer done()
 	var images []string
@@ -236,7 +236,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 		images = []string{image}
 	}
 	if item.Title != "" {
-		instruction += "\nIt was posted with the title, as data: " + menuText(item.Title, 300)
+		instruction += "\nIt was posted with the title, as data: " + MenuText(item.Title, 300)
 	}
 	reply, ok, err := s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}})
 	if err != nil {
@@ -249,7 +249,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 		}
 		model, found := s.Assistant.LocalVision(ctx, models, true)
 		if !found {
-			return "", errNoVision
+			return "", ErrNoVision
 		}
 		if reply, err = s.Radiance.VisionReply(ctx, model, instruction, images); err != nil {
 			return "", err
@@ -259,17 +259,17 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 		return "", radiance.ErrRefused
 	}
 	if reply == "" {
-		return "", errReply
+		return "", ErrReply
 	}
 	return reply, nil
 }
 
 // writePrompt has the assistant model write the prompt, negative prompt and LoRAs that recreate a
 // described image or video on a model, in the style its prompting guides ask for.
-func (s *service) writePrompt(ctx context.Context, a store.Account, models []radiance.Model, item store.Media, description, model string, c queue.Capabilities) (recreation, error) {
+func (s *Service) writePrompt(ctx context.Context, a store.Account, models []radiance.Model, item store.Media, description, model string, c queue.Capabilities) (recreation, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "recreate"))
 	defer done()
-	guides, err := s.guides(ctx, a, models, model)
+	guides, err := s.Guides(ctx, a, models, model)
 	if err != nil {
 		return recreation{}, err
 	}
@@ -335,7 +335,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	instruction, text := prompts.Lines(parts...)+steering, description
 	type reply struct {
 		Prompt, Negative string
-		LoRAs            []loraPick
+		LoRAs            []LoraPick
 	}
 	check := func(parsed *reply) string {
 		if parsed.Prompt = strings.TrimSpace(parsed.Prompt); parsed.Prompt == "" || len(parsed.Prompt) > 16384 {
@@ -343,13 +343,13 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		}
 		return unwanted(parsed.Prompt)
 	}
-	parsed, err := radiance.Write(ctx, written(a, instruction, text), s.askCloud, check)
-	if errors.Is(err, errCloudOut) {
+	parsed, err := radiance.Write(ctx, Written(a, instruction, text), s.AskCloud, check)
+	if errors.Is(err, ErrCloudOut) {
 		var local string
-		if local, err = s.localModel(ctx, a, ""); err != nil {
+		if local, err = s.LocalModel(ctx, a, ""); err != nil {
 			return recreation{}, err
 		}
-		parsed, err = writeAs(ctx, s, a, local, written(a, instruction, text), check)
+		parsed, err = WriteAs(ctx, s, a, local, Written(a, instruction, text), check)
 	}
 	if err != nil {
 		return recreation{}, err
@@ -361,7 +361,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		out.Size = recreateSize(item.Width, item.Height, c)
 	}
 	if c.Negative {
-		out.Negative = menuText(parsed.Negative, 600)
+		out.Negative = MenuText(parsed.Negative, 600)
 	}
 	var chosen []string
 	out.LoRAs = loraPicks(candidates, parsed.LoRAs, k.Of)
@@ -373,7 +373,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		if err != nil {
 			return recreation{}, err
 		}
-		out.LoRAs = slices.DeleteFunc(out.LoRAs, func(p loraPick) bool { return !slices.Contains(kept, p.Name) })
+		out.LoRAs = slices.DeleteFunc(out.LoRAs, func(p LoraPick) bool { return !slices.Contains(kept, p.Name) })
 	}
 	return out, nil
 }

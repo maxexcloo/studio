@@ -29,14 +29,15 @@ export function useCards() {
   };
   const maker = () =>
     usable().find((m) => work.isSuccess && m.id === work.data.imageModel) ?? firstReady(usable());
+  const fromPicture = () => editor() ?? usable().find(takesPictures);
+  /** What Automatic comes to: what makes a card from their picture, else from the description. */
+  const automatic = (m: Making) => (pictured(m) ? fromPicture() : undefined) ?? maker();
   /** What makes a card now: the model picked where it can, else an editor (or reference-capable model) from a picture, falling back to maker with an appearance prompt. */
   const modelFor = (m: Making) => {
     const picked = usable().find((x) => x.id === m.model);
     const written = m.appearance.trim() ? (picked ?? maker()) : undefined;
     if (!pictured(m)) return written;
-    return picked && takesPictures(picked)
-      ? picked
-      : (editor() ?? usable().find(takesPictures) ?? written);
+    return picked && takesPictures(picked) ? picked : (fromPicture() ?? written);
   };
   const make = (role: Role) => {
     const m = making()!,
@@ -103,6 +104,7 @@ export function useCards() {
     },
   );
   return {
+    automatic,
     make,
     can,
     models: usable,

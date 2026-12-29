@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -34,14 +35,14 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	for i := range listed {
 		listed[i].Capabilities.Chat = true
 	}
-	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(), Publish: func(int64, string, any) error { return nil },
+	s := &service{Service: assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(), Publish: func(int64, string, any) error { return nil },
 		Cloud: &plugin.Cloud{
-			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }}},
+			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }}}),
 		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
 	t.Cleanup(s.wg.Wait)
 
 	for id, reads := range map[string]bool{"cloud/blind": false, "cloud/sighted": true} {
-		m, err := s.model(ctx, a, id)
+		m, err := s.Model(ctx, a, id)
 		if err != nil || m.Capabilities.ImageInput != reads {
 			t.Fatalf("%s reads images: %v, %v", id, m.Capabilities.ImageInput, err)
 		}
@@ -71,23 +72,23 @@ func TestCloudModelsHonourRestrictedModels(t *testing.T) {
 	for i := range listed {
 		listed[i].Capabilities.Chat = true
 	}
-	s := &service{Services: plugin.Services{
+	s := &service{Service: assistant.New(plugin.Services{
 		Store: db,
 		Cloud: &plugin.Cloud{Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }},
-	}}
+	})}
 
 	ordinary := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
-	got, err := s.cloudModels(ctx, ordinary)
+	got, err := s.CloudModels(ctx, ordinary)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || got[0].ID != "cloud/safe" {
 		t.Fatalf("ordinary account cloudModels = %+v, want only cloud/safe", got)
 	}
-	if err := s.mayUse(ctx, ordinary, "cloud/custom-raw"); !errors.Is(err, errModel) {
+	if err := s.mayUse(ctx, ordinary, "cloud/custom-raw"); !errors.Is(err, assistant.ErrModel) {
 		t.Fatalf("restricted cloud model without access returned %v, want errModel", err)
 	}
-	if err := s.mayUse(ctx, ordinary, "cloud/suffix-uncensored"); !errors.Is(err, errModel) {
+	if err := s.mayUse(ctx, ordinary, "cloud/suffix-uncensored"); !errors.Is(err, assistant.ErrModel) {
 		t.Fatalf("uncensored-suffixed cloud model without access returned %v, want errModel", err)
 	}
 	if err := s.mayUse(ctx, ordinary, "cloud/safe"); err != nil {
@@ -95,7 +96,7 @@ func TestCloudModelsHonourRestrictedModels(t *testing.T) {
 	}
 
 	unrestricted := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": true}}}
-	got, err = s.cloudModels(ctx, unrestricted)
+	got, err = s.CloudModels(ctx, unrestricted)
 	if err != nil {
 		t.Fatal(err)
 	}

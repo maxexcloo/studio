@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -54,7 +56,7 @@ func TestVersionsKeepFlatChats(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db}
+	s := &service{Service: assistant.New(plugin.Services{Store: db})}
 	after, err := s.records(ctx, account, "c", 0, false)
 	if err != nil || !reflect.DeepEqual(after, before) {
 		t.Fatalf("after versions:\n%+v\nwant\n%+v (%v)", after, before, err)

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -55,7 +56,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 	listed := []radiance.Model{{ID: "cloud/talker"}}
 	listed[0].Capabilities.Chat = true
 	turns := make(chan plugin.ChatTurn, 4)
-	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
+	s := &service{Service: assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
 		Publish: func(_ int64, kind string, value any) error {
 			switch kind {
 			case "chat.delta":
@@ -69,7 +70,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil },
 			Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
 				return gateway.Chat(ctx, model, messages, tools, delta)
-			}}},
+			}}}),
 		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
 	t.Cleanup(s.wg.Wait)
 

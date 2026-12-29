@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 )
 
 // neverHats is a service whose account never wants hats, with its writer's replies.
-func neverHats(t *testing.T, replies ...string) (*service, store.Account, func() []string) {
+func neverHats(t *testing.T, replies ...string) (*Service, store.Account, func() []string) {
 	s, a, asked := replying(t, replies...)
 	s.Enabled = func(id string) bool { return id == "taste" }
 	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
@@ -39,17 +39,17 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 		plain  = `{"prompt":"a sailor at dusk","variations":["a sailor at dusk","a sailor hauling an orange net"]}`
 	)
 	image := queue.Capabilities{Kind: "image"}
-	change := func(mode changeAction) func(*service, store.Account, assistantInput) (string, error) {
-		return func(s *service, a store.Account, input assistantInput) (string, error) {
+	change := func(mode ChangeAction) func(*Service, store.Account, AssistantInput) (string, error) {
+		return func(s *Service, a store.Account, input AssistantInput) (string, error) {
 			input.Mode = mode
 			draft, err := s.askChange(t.Context(), a, input, nil, image)
 			return string(draft.Patch["prompt"]) + strings.Join(draft.Variations, " "), err
 		}
 	}
-	for name, write := range map[string]func(*service, store.Account, assistantInput) (string, error){
-		"recreate": change(actionRecreate),
-		"edit":     change(actionEdit),
-		"iterate": func(s *service, a store.Account, input assistantInput) (string, error) {
+	for name, write := range map[string]func(*Service, store.Account, AssistantInput) (string, error){
+		"recreate": change(ActionRecreate),
+		"edit":     change(ActionEdit),
+		"iterate": func(s *Service, a store.Account, input AssistantInput) (string, error) {
 			draft, err := s.vary(t.Context(), a, input, image)
 			return strings.Join(draft.Variations, " "), err
 		},
@@ -65,7 +65,7 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 			t.Run(name+" "+c.name, func(t *testing.T) {
 				t.Parallel()
 				s, a, said := neverHats(t, hatted, plain)
-				got, err := write(s, a, assistantInput{Model: "cloud/talker", Prompt: c.prompt, Change: c.change})
+				got, err := write(s, a, AssistantInput{Model: "cloud/talker", Prompt: c.prompt, Change: c.change})
 				if err != nil {
 					t.Fatal(err)
 				}

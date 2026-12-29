@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -24,14 +24,14 @@ func TestWriteCharacter(t *testing.T) {
 	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
 		return taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "eyepatch", Never: true}}}}, nil
 	}}
-	draft, err := s.assist(t.Context(), a, assistantInput{Action: "character", Model: "cloud/talker", Prompt: "an old sailor"})
+	draft, err := s.Assist(t.Context(), a, AssistantInput{Action: "character", Model: "cloud/talker", Prompt: "an old sailor"})
 	if err != nil || draft.Name != "Tom" || draft.Text != "a retired sailor with a silver beard" {
 		t.Fatalf("draft = %+v, %v", draft, err)
 	}
 	if len(*asked) != 2 || !strings.Contains((*asked)[0][0].Content, "eyepatch") {
 		t.Fatalf("asked %+v", *asked)
 	}
-	if _, err := s.assist(t.Context(), a, assistantInput{Action: "character", Model: "cloud/talker"}); err == nil {
+	if _, err := s.Assist(t.Context(), a, AssistantInput{Action: "character", Model: "cloud/talker"}); err == nil {
 		t.Fatal("nothing to write from should be refused")
 	}
 }

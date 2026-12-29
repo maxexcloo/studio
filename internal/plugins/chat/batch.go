@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -103,7 +104,7 @@ type batchCall struct {
 }
 
 func (s *service) newBatch(ctx context.Context, a store.Account, c Conversation, call batchCall) *batch {
-	b := &batch{service: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(menuText(call.asked, 60), c.Title),
+	b := &batch{service: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(assistant.MenuText(call.asked, 60), c.Title),
 		ready: make(chan int, maxPrompts), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
 	if b.written, _ = ctx.Value(writingsKey{}).(*writings); b.written == nil {
 		ctx, b.written = withWritings(ctx, c.Model)
@@ -233,7 +234,7 @@ func (b *batch) add(prompt string) {
 	case i >= maxPrompts:
 		b.rejected[i] = fmt.Sprintf("one call queues at most %d prompts; queue the rest in further calls", maxPrompts)
 	case slices.ContainsFunc(b.cut, func(other string) bool {
-		return verbatim(prompt, other) || b.c.Variety != "low" && overlap(prompt, other, nil) >= samePrompt
+		return verbatim(prompt, other) || b.c.Variety != "low" && assistant.Overlap(prompt, other, nil) >= samePrompt
 	}):
 		b.rejected[i] = "already queued by the call that was cut short"
 	}

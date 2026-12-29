@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"cmp"
@@ -115,7 +115,7 @@ type motionAsk struct {
 	cuts    bool
 	// shown are ideas the account's menus lately held, and clips what its latest videos show, which
 	// keep checks the ideas against.
-	shown []nextStep
+	shown []NextStep
 	clips []string
 }
 
@@ -135,7 +135,7 @@ func newMotionAsk(rng *rand.Rand, last []string, seconds float64, sound bool) *m
 
 // motionAsk paces a menu's ideas to the clip the account's Animate menu makes, and draws them apart
 // from the menu's last ones.
-func (s *service) motionAsk(ctx context.Context, a store.Account, key savedKey) *motionAsk {
+func (s *Service) motionAsk(ctx context.Context, a store.Account, key savedKey) *motionAsk {
 	var last []string
 	before, _ := s.saved.get(key)
 	for _, step := range before.Motion {
@@ -145,7 +145,7 @@ func (s *service) motionAsk(ctx context.Context, a store.Account, key savedKey) 
 	if s.Queue != nil && s.Radiance != nil {
 		if model, _, err := tools.PickModel(ctx, s.Services, a, "video", ""); err == nil {
 			if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
-				if video, err := s.generation(ctx, models, model); err == nil {
+				if video, err := s.Generation(ctx, models, model); err == nil {
 					sound = video.Audio
 					if usual, err := s.clipSeconds(ctx, a, video, model); err == nil && usual > 0 {
 						seconds = usual
@@ -155,7 +155,7 @@ func (s *service) motionAsk(ctx context.Context, a store.Account, key savedKey) 
 			}
 		}
 	}
-	ask := newMotionAsk(seeded(), last, seconds, sound)
+	ask := newMotionAsk(Seeded(), last, seconds, sound)
 	ask.cuts, ask.shown, ask.clips = cuts, s.saved.ideas(key), s.recentMotions(ctx, a.ID)
 	return ask
 }
@@ -219,8 +219,8 @@ func kindIDs(kinds []motionKind) []string {
 	return ids
 }
 
-// words are text's lowercase words.
-func words(text string) []string {
+// Words are text's lowercase words.
+func Words(text string) []string {
 	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '-'
 	})
@@ -231,19 +231,19 @@ func quotes(text string) bool {
 	return strings.Count(text, `"`) >= 2 || strings.Contains(text, "“") || strings.Contains(text, "<d>")
 }
 
-// minorWords carry no idea of their own, so two ideas sharing them still differ.
-var minorWords = map[string]bool{"a": true, "an": true, "and": true, "as": true, "at": true, "her": true, "his": true,
+// MinorWords carry no idea of their own, so two ideas sharing them still differ.
+var MinorWords = map[string]bool{"a": true, "an": true, "and": true, "as": true, "at": true, "her": true, "his": true,
 	"in": true, "into": true, "is": true, "it": true, "its": true, "of": true, "on": true, "the": true, "their": true,
 	"then": true, "to": true, "with": true, "while": true, "from": true, "by": true, "over": true, "up": true,
 	"camera": true, "shot": true, "cuts": true, "cut": true, "close-up": true}
 
-// overlap is the share of two texts' distinct content words they have in common (Jaccard), leaving
+// Overlap is the share of two texts' distinct content words they have in common (Jaccard), leaving
 // out the words to ignore.
-func overlap(a, b string, ignore map[string]bool) float64 {
+func Overlap(a, b string, ignore map[string]bool) float64 {
 	set := func(text string) map[string]bool {
 		out := map[string]bool{}
-		for _, word := range words(text) {
-			if !minorWords[word] && !ignore[word] {
+		for _, word := range Words(text) {
+			if !MinorWords[word] && !ignore[word] {
 				out[word] = true
 			}
 		}
@@ -276,7 +276,7 @@ type motionIdea struct {
 }
 
 // step is the idea as the menu offers it, its beats in order and then its camera as the request.
-func (i motionIdea) step() nextStep {
+func (i motionIdea) step() NextStep {
 	var request []string
 	for _, line := range append(slices.Clone(i.Beats), i.Camera) {
 		if line = strings.TrimSpace(line); line == "" {
@@ -287,7 +287,7 @@ func (i motionIdea) step() nextStep {
 		}
 		request = append(request, line)
 	}
-	return nextStep{Label: menuText(i.Label, 40), Brief: menuText(i.Brief, 34), Request: menuText(strings.Join(request, " "), 1200)}
+	return NextStep{Label: MenuText(i.Label, 40), Brief: MenuText(i.Brief, 34), Request: MenuText(strings.Join(request, " "), 1200)}
 }
 
 // cameraBeat opens a beat that only moves the camera.
@@ -299,7 +299,7 @@ func (i motionIdea) events() int {
 	var kept []string
 	for _, beat := range i.Beats {
 		if strings.TrimSpace(beat) != "" && !cameraBeat.MatchString(beat) &&
-			!slices.ContainsFunc(kept, func(other string) bool { return overlap(other, beat, nil) >= sameIdea }) {
+			!slices.ContainsFunc(kept, func(other string) bool { return Overlap(other, beat, nil) >= sameIdea }) {
 			kept = append(kept, beat)
 		}
 	}
@@ -328,11 +328,11 @@ func (i motionIdea) fits() bool {
 // keep is a reply's usable ideas, as many as each slot takes and no two of one kind or camera, and
 // the kinds they use: scenes of several events that fit the clip and repeat neither one another nor
 // what the account has lately seen or made.
-func (m *motionAsk) keep(ideas []motionIdea) (kept []nextStep, used []string) {
+func (m *motionAsk) keep(ideas []motionIdea) (kept []NextStep, used []string) {
 	_, most := motion.Beats(m.seconds)
 	had := slices.Clone(m.shown)
 	for _, clip := range m.clips {
-		had = append(had, nextStep{Request: clip})
+		had = append(had, NextStep{Request: clip})
 	}
 	filled := make([]int, len(motionSlots))
 	var cameras []string
@@ -340,8 +340,8 @@ func (m *motionAsk) keep(ideas []motionIdea) (kept []nextStep, used []string) {
 		kind, step, camera := strings.ToLower(strings.TrimSpace(idea.Approach)), idea.step(), prompts.MenuKey(idea.Camera)
 		if step.Label == "" || slices.Contains(used, kind) || !idea.fits() || filled[slotOf(kind)] == slotSize(slotOf(kind)) ||
 			slices.Contains(cameras, camera) || idea.events() < 2 || len(idea.Beats) > most ||
-			slices.ContainsFunc(had, func(other nextStep) bool {
-				return prompts.MenuKey(other.Label) == prompts.MenuKey(step.Label) || overlap(other.Request, step.Request, nil) >= sameIdea
+			slices.ContainsFunc(had, func(other NextStep) bool {
+				return prompts.MenuKey(other.Label) == prompts.MenuKey(step.Label) || Overlap(other.Request, step.Request, nil) >= sameIdea
 			}) {
 			continue
 		}
@@ -350,7 +350,7 @@ func (m *motionAsk) keep(ideas []motionIdea) (kept []nextStep, used []string) {
 		kept, used, had, cameras = append(kept, step), append(used, kind), append(had, step), append(cameras, camera)
 	}
 	// A second reply fills the first one's gaps, so the menu goes back in its slots' order.
-	slices.SortStableFunc(kept, func(a, b nextStep) int { return slotOf(a.kind) - slotOf(b.kind) })
+	slices.SortStableFunc(kept, func(a, b NextStep) int { return slotOf(a.kind) - slotOf(b.kind) })
 	return kept, used
 }
 

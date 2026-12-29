@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"context"
@@ -15,10 +15,10 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// inspection is what the vision model saw: "clear", or an "issue" it found; for a fault a person
+// Inspection is what the vision model saw: "clear", or an "issue" it found; for a fault a person
 // named, "found" with its Area and the instruction that puts it right (Repair), or "not-found"; else
 // "unavailable". Reason says why there is no more.
-type inspection struct {
+type Inspection struct {
 	Status string `json:"status"`
 	Issue  string `json:"issue,omitempty"`
 	Reason string `json:"reason,omitempty"`
@@ -26,35 +26,35 @@ type inspection struct {
 	Repair string `json:"repair,omitempty"`
 }
 
-type inspectRequest struct {
+type InspectRequest struct {
 	MediaID int64 `json:"mediaId"`
 	// Fault is what a person says is wrong, to find where it is.
 	Fault string `json:"fault,omitempty"`
 }
 
-func (s *service) inspect(ctx context.Context, a store.Account, in inspectRequest) (inspection, error) {
+func (s *Service) ServeInspect(ctx context.Context, a store.Account, in InspectRequest) (Inspection, error) {
 	return s.Inspect(ctx, a, in.MediaID, in.Fault)
 }
 
 // Inspect has the assistant's vision model look for a clear defect in a gallery image or a miss of
 // its prompt or, given the fault a person names, for where that is.
-func (s *service) Inspect(ctx context.Context, a store.Account, id int64, fault string) (inspection, error) {
+func (s *Service) Inspect(ctx context.Context, a store.Account, id int64, fault string) (Inspection, error) {
 	if !a.Access.Features["promptAssistant"] {
-		return inspection{}, store.FeatureError("promptAssistant")
+		return Inspection{}, store.FeatureError("promptAssistant")
 	}
 	fault = strings.TrimSpace(fault)
-	if id < 1 || len([]rune(fault)) > maxFault {
-		return inspection{}, errInput
+	if id < 1 || len([]rune(fault)) > MaxFault {
+		return Inspection{}, ErrInput
 	}
 	if safety.Refused(fault) {
-		return inspection{}, queue.FieldError{Field: "fault", Err: safety.ErrRefused}
+		return Inspection{}, queue.FieldError{Field: "fault", Err: safety.ErrRefused}
 	}
 	item, err := s.Store.Media(ctx, a.ID, id)
 	if err != nil {
-		return inspection{}, err
+		return Inspection{}, err
 	}
 	if item.Kind != "image" || item.Hidden {
-		return inspection{}, sql.ErrNoRows
+		return Inspection{}, sql.ErrNoRows
 	}
 	var image string
 	if fault != "" {
@@ -64,7 +64,7 @@ func (s *service) Inspect(ctx context.Context, a store.Account, id int64, fault 
 	}
 	if err != nil {
 		slog.Warn("Inspect Image could not read the image", "media", id, "error", err)
-		return inspection{Status: "unavailable", Reason: "Studio could not read this image"}, nil
+		return Inspection{Status: "unavailable", Reason: "Studio could not read this image"}, nil
 	}
 	if fault != "" {
 		return s.locateImage(ctx, a, item.Prompt, fault, image), nil
@@ -73,8 +73,8 @@ func (s *service) Inspect(ctx context.Context, a store.Account, id int64, fault 
 }
 
 // look asks about an image as chat's image reads do: a cloud model that reads images (AskVision),
-// else a Radiance one (LocalVision); errNoVision without either.
-func (s *service) look(ctx context.Context, a store.Account, instruction, image string) (string, error) {
+// else a Radiance one (LocalVision); ErrNoVision without either.
+func (s *Service) look(ctx context.Context, a store.Account, instruction, image string) (string, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "inspect"))
 	defer done()
 	reply, ok, err := s.lookCloud(ctx, instruction, image)
@@ -85,31 +85,31 @@ func (s *service) look(ctx context.Context, a store.Account, instruction, image 
 }
 
 // lookCloud is look's cloud half; ok is false where no cloud model can answer now.
-func (s *service) lookCloud(ctx context.Context, instruction, image string) (reply string, ok bool, err error) {
+func (s *Service) lookCloud(ctx context.Context, instruction, image string) (reply string, ok bool, err error) {
 	return s.Assistant.AskVision(ctx, []radiance.ChatMessage{{Role: "user", Content: instruction, Images: []string{image}}})
 }
 
 // lookLocal is look's Radiance half.
-func (s *service) lookLocal(ctx context.Context, a store.Account, instruction, image string) (string, error) {
+func (s *Service) lookLocal(ctx context.Context, a store.Account, instruction, image string) (string, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", err
 	}
 	model, found := s.Assistant.LocalVision(ctx, models, true)
 	if !found {
-		return "", errNoVision
+		return "", ErrNoVision
 	}
 	return s.Radiance.VisionReply(ctx, model, instruction, []string{image})
 }
 
 // inspectImage looks for a clear defect, or a miss of the prompt, in an image.
-func (s *service) inspectImage(ctx context.Context, a store.Account, prompt, image string) inspection {
+func (s *Service) inspectImage(ctx context.Context, a store.Account, prompt, image string) Inspection {
 	input := []rune(prompt)
 	summary, _ := json.Marshal(string(input[:min(4096, len(input))]))
 	reply, err := s.look(ctx, a, prompts.Lines("Look for a significant visual defect or mismatch with the generation prompt, and name it in one short line in Australian English; an empty string when there is no clear problem.",
 		prompts.Data("the quoted prompt"), prompts.JSON(`{"issue": "<the problem, or empty>"}`), "Original generation prompt: "+string(summary)), image)
-	if errors.Is(err, errNoVision) {
-		return inspection{Status: "unavailable", Reason: "No model can read images right now"}
+	if errors.Is(err, ErrNoVision) {
+		return Inspection{Status: "unavailable", Reason: "No model can read images right now"}
 	}
 	var outcome struct {
 		Issue *string `json:"issue"`
@@ -119,11 +119,11 @@ func (s *service) inspectImage(ctx context.Context, a store.Account, prompt, ima
 	}
 	if err != nil || outcome.Issue == nil {
 		slog.Warn("Inspect Image got no inspection", "error", err)
-		return inspection{Status: "unavailable", Reason: "Studio could not inspect this image right now"}
+		return Inspection{Status: "unavailable", Reason: "Studio could not inspect this image right now"}
 	}
 	issue := []rune(strings.TrimSpace(*outcome.Issue))
 	if len(issue) == 0 {
-		return inspection{Status: "clear", Reason: "No clear problem found"}
+		return Inspection{Status: "clear", Reason: "No clear problem found"}
 	}
-	return inspection{Status: "issue", Issue: string(issue[:min(200, len(issue))])}
+	return Inspection{Status: "issue", Issue: string(issue[:min(200, len(issue))])}
 }

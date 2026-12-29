@@ -19,6 +19,7 @@ import { TextArea, TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { WrittenArea } from "../../ui/written-area";
 import { referenceFailed } from "../composer/draft";
+import { modelLabel } from "../composer/profile";
 import { ReferencePreview } from "../composer/reference-preview";
 import { ModelSelect } from "../settings/model-select";
 import { useCards } from "./cards";
@@ -98,6 +99,10 @@ function Steps(props: {
   const steps = () => (writes() && !m().id ? STEPS : STEPS.slice(1));
   const step = () => (steps().some((s) => s.value === m().step) ? m().step : "details");
   const last = () => step() === "pictures";
+  const automatic = () => {
+    const model = cards.automatic(m());
+    return model ? `Automatic · ${modelLabel(model, cards.models())}` : "Automatic";
+  };
 
   const [writing, setWriting] = createSignal(false);
   // The start the current appearance was written from, so changing it alone writes another.
@@ -293,7 +298,7 @@ function Steps(props: {
                 label="Model"
                 models={cards.models()}
                 value={m().model}
-                unset="Automatic"
+                unset={automatic()}
                 onChange={(model) => change({ model: model ?? "" })}
               />
             </div>

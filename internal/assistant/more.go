@@ -1,4 +1,4 @@
-package chat
+package assistant
 
 import (
 	"cmp"
@@ -36,7 +36,7 @@ var moreInstruction = prompts.Lines(
 )
 
 // More queues new results like an item or its set from written prompt variations.
-func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([]store.Job, error) {
+func (s *Service) More(ctx context.Context, a store.Account, input MoreInput) ([]store.Job, error) {
 	ctx = radiance.WithJob(ctx, "more")
 	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if input.Count == 0 {
@@ -46,7 +46,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		input.Scope = "image"
 	}
 	if input.ID < 1 || input.Count < 1 || input.Count > 4 || input.Scope != "image" && input.Scope != "set" {
-		return nil, errInput
+		return nil, ErrInput
 	}
 	if !a.Access.Features["promptAssistant"] {
 		return nil, store.FeatureError("promptAssistant")
@@ -56,12 +56,12 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, err
 	}
 	if strings.TrimSpace(item.Prompt) == "" || item.Model == "" {
-		return nil, fmt.Errorf("%w: this item has no prompt to vary", errInput)
+		return nil, fmt.Errorf("%w: this item has no prompt to vary", ErrInput)
 	}
 	if err := s.Queue.SourceKept(ctx, a.ID, item); err != nil {
 		return nil, err
 	}
-	if _, err := s.model(ctx, a, input.Model); err != nil {
+	if _, err := s.Model(ctx, a, input.Model); err != nil {
 		return nil, err
 	}
 	earlier, err := s.earlierMorePrompts(ctx, a.ID, item, input.Scope)
@@ -73,7 +73,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	if err != nil {
 		return nil, err
 	}
-	rng := seeded()
+	rng := Seeded()
 	scenes, err := s.scenes(ctx, a.ID, rng, input.Count)
 	if err != nil {
 		return nil, err
@@ -95,7 +95,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	ctx, writers := radiance.WithWriters(ctx)
 	// The second reply adds to what the first got right, and two that fall short run what they have.
 	var offered, variations []string
-	_, err = writeAs(ctx, s, a, input.Model, written(a, instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
+	_, err = WriteAs(ctx, s, a, input.Model, Written(a, instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
 		why := ""
 		for _, prompt := range reply.Prompts {
 			if ruled := unwanted(prompt); ruled != "" {
@@ -140,7 +140,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 
 // earlierMorePrompts gathers prompts already made from item (its direct children and set siblings)
 // so repeated More Like This runs stay fresh.
-func (s *service) earlierMorePrompts(ctx context.Context, account int64, item store.Media, scope string) ([]string, error) {
+func (s *Service) earlierMorePrompts(ctx context.Context, account int64, item store.Media, scope string) ([]string, error) {
 	earlier := []string{}
 	add := func(p string) {
 		p = strings.TrimSpace(p)
