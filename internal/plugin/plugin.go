@@ -311,14 +311,26 @@ type Chats struct {
 type Writer struct {
 	// Shots has the account's text model write a storyboard's shots, and a title for them.
 	Shots func(ctx context.Context, a store.Account, brief ShotBrief) (ShotList, error)
+	// Clip puts a shot's prompt in the format its video model takes, as Animate does, and names the
+	// text model that wrote it, "" where the prompt runs as it is.
+	Clip func(ctx context.Context, a store.Account, clip ClipBrief) (prompt, writer string, err error)
+}
+
+// ClipBrief is a shot to film: its prompt, the still it opens on, and the model and length it is made with.
+type ClipBrief struct {
+	Prompt, Model string
+	Still         int64
+	Seconds       int
 }
 
 // ShotBrief is what a storyboard's shots are written from: its story or idea, how many to write and
-// the saved characters they may show.
+// the saved characters they may show. ImageModel and VideoModel make its stills and clips, each empty
+// for the account's default.
 type ShotBrief struct {
-	Brief      string
-	Count      int
-	Characters []store.Character
+	Brief                  string
+	Count                  int
+	Characters             []store.Character
+	ImageModel, VideoModel string
 }
 
 type ShotList struct {

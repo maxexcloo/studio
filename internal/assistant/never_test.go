@@ -50,7 +50,7 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 		"recreate": change(ActionRecreate),
 		"edit":     change(ActionEdit),
 		"iterate": func(s *Service, a store.Account, input Input) (string, error) {
-			draft, err := s.vary(t.Context(), a, input, image)
+			draft, err := s.vary(t.Context(), a, input, nil, image)
 			return strings.Join(draft.Variations, " "), err
 		},
 	} {

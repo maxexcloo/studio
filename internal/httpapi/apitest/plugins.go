@@ -107,6 +107,7 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	for _, option := range options {
 		option(&services)
 	}
+	db.SetModels(store.Models(services.Models))
 	enabled, err := plugin.Load(ctx, registered, flags, services, hub, tools.Studio)
 	if err != nil {
 		t.Fatal(err)

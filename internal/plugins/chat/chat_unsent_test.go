@@ -31,9 +31,9 @@ func TestChatKeepsUnsentMessagesOnTheAccount(t *testing.T) {
 	if got := apitest.ReadJSON[struct{ Conversation struct{ Unsent string } }](t, apitest.Request(t, f, "GET", path, "", nil, 200)); got.Conversation.Unsent != "" {
 		t.Fatalf("a sent message stayed unsent: %q", got.Conversation.Unsent)
 	}
-	prefs := apitest.ReadJSON[struct{ ChatDraft, ChatModel string }](t, apitest.Request(t, f, "PATCH", "/api/preferences", `{"chatDraft":"Next idea","chatModel":"fixture-chat"}`, nil, 200))
-	if prefs.ChatDraft != "Next idea" || prefs.ChatModel != "fixture-chat" {
-		t.Fatalf("new chat's draft and model saved as %+v", prefs)
+	prefs := apitest.ReadJSON[struct{ ChatDraft string }](t, apitest.Request(t, f, "PATCH", "/api/preferences", `{"chatDraft":"Next idea"}`, nil, 200))
+	if prefs.ChatDraft != "Next idea" {
+		t.Fatalf("new chat's draft saved as %+v", prefs)
 	}
 }
 

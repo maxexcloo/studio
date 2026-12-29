@@ -222,7 +222,7 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 		}
 	}
 	// The assistant is part of every Studio, so its arguments are always offered.
-	for name, needle := range map[string]string{"set_preferences": "enhance", "set_settings": "textModel", "generate": "enhance_add_ons", "reuse": "enhance"} {
+	for name, needle := range map[string]string{"set_preferences": "enhance", "set_settings": "imageCount", "generate": "enhance_add_ons", "reuse": "enhance"} {
 		if !strings.Contains(string(bare[name].InputSchema), needle) {
 			t.Errorf("%s schema left out %q", name, needle)
 		}

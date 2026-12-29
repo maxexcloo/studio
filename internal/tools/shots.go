@@ -1,10 +1,12 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -21,9 +23,12 @@ type Shot struct {
 	Seconds int
 }
 
+// clipWriters bounds how many clips' prompts are put in their model's format at once.
+const clipWriters = 4
+
 // Shots are the jobs that make each shot in the aspect, unqueued: all stills or all clips, on the
 // model, or without one on the account's default, an edit model where a still's characters have
-// pictures to follow. For Chat and MCP they keep to Taste's Always and Never rules, as generate does.
+// pictures to follow. A clip's prompt is put in the format its model takes (plugin.Writer.Clip). For Chat and MCP they keep to Taste's Always and Never rules, as generate does.
 func Shots(ctx context.Context, deps plugin.Services, a store.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
 	s := services{deps}
 	kind := "image"
@@ -41,13 +46,19 @@ func Shots(ctx context.Context, deps plugin.Services, a store.Account, model, as
 		card     queue.Capabilities
 	}
 	picked := map[string]pick{}
-	jobs := make([]store.Job, 0, len(shots))
-	for _, shot := range shots {
+	type take struct {
+		on       pick
+		settings store.Settings
+		history  store.PromptHistory
+		prompt   string
+	}
+	takes := make([]take, len(shots))
+	for i, shot := range shots {
 		prompt := shot.Prompt
 		names := make([]string, len(shot.Characters))
-		for i, character := range slices.Backward(shot.Characters) {
+		for n, character := range slices.Backward(shot.Characters) {
 			prompt = character.Prompt(prompt)
-			names[i] = character.Name
+			names[n] = character.Name
 		}
 		if assistant {
 			if err := s.wanted(ctx, a, true, prompt); err != nil {
@@ -94,21 +105,47 @@ func Shots(ctx context.Context, deps plugin.Services, a store.Account, model, as
 				return nil, err
 			}
 		}
-		job := store.JobInput{Settings: settings, Prompt: prompt, Enhance: "off"}.Job(kind, provider)
-		job.Model, job.History, job.Characters = on.model, shot.History, store.CharacterIDs(shot.Characters)
-		if !job.History.Began() {
-			job.History = s.Queue.Beginning(ctx, shot.Prompt, "")
+		history := shot.History
+		if !history.Began() {
+			history = s.Queue.Beginning(ctx, shot.Prompt, "")
 		}
 		if len(names) > 0 {
-			job.History = job.History.With(store.PromptStep{Step: store.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt})
+			history = history.With(store.PromptStep{Step: store.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt})
 		}
+		takes[i] = take{on, settings, history, prompt}
+	}
+	if kind == "video" && s.Writer != nil && s.Writer.Clip != nil {
+		errs := make([]error, len(takes))
+		slots := make(chan struct{}, clipWriters)
+		var wg sync.WaitGroup
+		for i := range takes {
+			wg.Go(func() {
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				t := &takes[i]
+				prompt, writer, err := s.Writer.Clip(ctx, a, plugin.ClipBrief{Prompt: t.prompt, Model: t.on.model, Still: shots[i].Still, Seconds: shots[i].Seconds})
+				if errs[i] = err; err == nil && prompt != t.prompt {
+					t.prompt, t.history = prompt, t.history.With(store.PromptStep{Step: store.StepAdapted, Model: writer, Prompt: prompt})
+				}
+			})
+		}
+		wg.Wait()
+		if err := cmp.Or(errs...); err != nil {
+			return nil, err
+		}
+	}
+	jobs := make([]store.Job, len(takes))
+	for i, t := range takes {
+		provider := s.Queue.ProviderOf(kind, t.on.model)
+		job := store.JobInput{Settings: t.settings, Prompt: t.prompt, Enhance: "off"}.Job(kind, provider)
+		job.Model, job.History, job.Characters = t.on.model, t.history, store.CharacterIDs(shots[i].Characters)
 		if kind == "video" {
-			job.ParentID, job.Action = &shot.Still, "animate"
+			job.ParentID, job.Action = &shots[i].Still, "animate"
 		}
-		if on.switched {
+		if t.on.switched {
 			job = s.Queue.Switched(job, "", "")
 		}
-		jobs = append(jobs, job)
+		jobs[i] = job
 	}
 	return jobs, nil
 }

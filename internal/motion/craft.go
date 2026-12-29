@@ -9,16 +9,16 @@ var (
 	// ImageStories are physical progressions that fit a short clip opening on an image.
 	ImageStories = []string{
 		"setup, turn, payoff: an action is already under way, one thing knocks it off course, and they wrestle it to a visible result",
-		"reveal: something is pulled open, knocked aside or driven past, and what it uncovers sets off a scramble",
+		"reveal: something is pulled open, knocked aside or driven past, and what it uncovers changes what they do next",
 		"interruption: something crashes or bursts in on what is under way, and whoever is there jumps to deal with it",
-		"arrival: someone or something bursts into the place and upends what was going on",
-		"departure: they grab what they came for and rush out, leaving something swinging, spilling or toppling behind them",
-		"discovery: something hidden is dug out, pried open or yanked free, and they put it to use at once",
+		"arrival: someone or something comes into the place and changes what was going on",
+		"departure: they take what they came for and go, and what they leave behind is still moving as they do",
+		"discovery: something hidden is dug out, unwrapped or opened up, and they put it to use",
 		"gamble: they throw themselves into a risky move, and it pays off or goes wrong in full view",
 		"transformation: someone or something visibly changes state through a physical cause in the scene",
 		"wind-up and release: something is stretched, stacked, swung or filled further and further, then it lets go",
 		"exchange: something is tossed, snatched or handed over between two in the scene, and whoever ends up with it runs with it",
-		"ritual: a practiced task done with quick, sure hands, each move setting up the next, through to its finish",
+		"ritual: a practiced task done with sure hands, each move setting up the next, through to its finish",
 		"aftermath: it opens just as something has crashed, spilled or burst, and they scramble to deal with it before it gets worse",
 		"callback: the opening action comes round again, bigger, and this time it ends differently",
 		"reaction: something flies, falls or charges into the frame, and they dodge, catch or grab it",
@@ -28,6 +28,9 @@ var (
 		"rescue: someone or something is about to fall, spill or be lost, and is saved with a lunge",
 		"prank: a small trick is set, springs, and whoever it was meant for gets even or gives in",
 		"race against time: something is running out, closing or getting away, and they beat it or just miss",
+		"approach: two in the scene, or one and a thing, draw closer by degrees until they meet",
+		"tending: a person, an animal or a thing is looked after with care, and answers to it",
+		"response: one small change in the place is noticed, and someone goes to it and answers it",
 	}
 	// Stories are shapes a clip can hold, adding longer or text-to-video arcs beyond ImageStories.
 	Stories = append(append([]string(nil), ImageStories...),
@@ -61,6 +64,7 @@ var (
 		"a start on busy hands or feet that swings up to show what they are doing",
 		"a camera that lets someone pass close to the lens and turns with them",
 		"a camera that travels with a thrown or falling thing",
+		"a gentle push in, closer as a small action unfolds",
 	}
 	// Lenses are the optics a text-to-video clip is seen through (image-to-video keeps frame 1's lens).
 	Lenses = []string{
@@ -77,9 +81,9 @@ var (
 	}
 	// Tones are film registers for performance, pacing and sound.
 	Tones = []string{
-		"candid: unguarded and busy, caught mid-task, nobody performing",
+		"candid: unguarded, caught mid-task, nobody performing",
 		"tense: quick hands, brisk guarded moves, a close call that has to be dealt with now",
-		"intimate: close and physical, always in motion, hands and bodies busy",
+		"intimate: close and physical, small sure touches, looks held and returned",
 		"kinetic: brisk momentum, physical weight, decisive follow-through",
 		"wry: dry humor played out in actions, without winking or mugging",
 		"elemental: wind, water, light or weather shoving at people and things, and everyone pushing back",
@@ -87,8 +91,10 @@ var (
 		"suspenseful: trouble closing in fast, every move only just ahead of it",
 		"triumphant: effort pays off, big gestures, breath let go",
 		"chaotic: too much at once, hands full, everything needing saving",
-		"romantic: drawn together and in motion, pulling close, spinning, chasing, laughing",
-		"eerie: something in an ordinary place moves when it shouldn't, and people act on it fast",
+		"romantic: drawn together, pulling close, swaying, laughing",
+		"eerie: something in an ordinary place moves when it shouldn't, and people act on it",
+		"serene: unforced and quiet, breath, breeze and water moving as much as anyone",
+		"tender: careful hands, low voices, someone looked after",
 	}
 	// Speeches are uses of spoken dialogue between people visibly in frame (or into a phone clearly in
 	// view), never solo self-talk.
@@ -109,7 +115,7 @@ var (
 	}
 )
 
-const lockedOff = "a locked-off camera while the action charges through the frame, toward the lens and past it"
+const lockedOff = "a locked-off camera, with the action playing out within the frame"
 
 // LensFits reports whether camera and lens are physically compatible on text-to-video.
 func LensFits(camera, lens string) bool {

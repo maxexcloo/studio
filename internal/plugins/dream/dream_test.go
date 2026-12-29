@@ -40,12 +40,12 @@ type dreamCard struct {
 
 func dreamFixture(t *testing.T, url string, limit int) apitest.Fixture {
 	t.Helper()
-	return apitest.PluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-image-a", "fixture-image-b", "fixture-video"}, "daily-limit-images": limit,
+	return apitest.UseInDream(t, apitest.PluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": limit,
 			"daily-limit-videos": 1, "unseen-limit": 60,
 			"idle-minutes": 0}},
 		"taste": {Enabled: true},
-	})
+	}), "fixture-image-a", "fixture-image-b", "fixture-video")
 }
 
 func dreamCards(t *testing.T, f apitest.Fixture) []dreamCard {
@@ -573,10 +573,10 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 		starts = append(starts, pictured)
 	})
 	defer upstream.Close()
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-video"}, "daily-limit-videos": 5}},
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-videos": 5}},
 		"taste": {Enabled: true},
-	})
+	}), "fixture-video")
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":100,"mixComparisons":0,"mixExisting":0,"targetLength":20,"pauseAfterUnseenImages":1,"pauseAfterUnseenVideos":1}`, nil, 200).Body.Close()
 	events := apitest.Stream(t, f, "")
@@ -612,10 +612,10 @@ func TestDreamMakesTheOtherKindWhereOneHasNothing(t *testing.T) {
 	t.Parallel()
 	upstream := clipUpstream(func(bool) {})
 	defer upstream.Close()
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-image-a", "fixture-video"}, "daily-limit-images": 50, "daily-limit-videos": 5}},
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 50, "daily-limit-videos": 5}},
 		"taste": {Enabled: true},
-	})
+	}), "fixture-image-a", "fixture-video")
 	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":0,"videoLimit":null}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":100,"mixComparisons":0,"mixExisting":0,"pauseAfterUnseenVideos":1}`, nil, 200).Body.Close()
 	events := apitest.Stream(t, f, "")
@@ -638,10 +638,10 @@ func TestDreamJudgesACardMissingADeletedResult(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "daily-limit-images": 1}},
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 1}},
 		"taste": {Enabled: true},
-	})
+	}), radiancefake.ImageModel)
 	events := apitest.Stream(t, f, "")
 	apitest.Exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'pair',2,'image','ready','a lantern in fog','New idea',1)`)
 	var media []int64
@@ -710,12 +710,12 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 	defer cliproxy.Close()
 	local := httptest.NewServer(radiancefake.New())
 	defer local.Close()
-	f := apitest.PluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": cliproxy.URL, "api-key-env": "STUDIO_TEST_CLOUD",
 			"grok-usage": map[string]any{"url": cliproxy.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "daily-limit-images": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 1}},
 		"taste": {Enabled: true},
-	})
+	}), radiancefake.ImageModel, "grok-imagine-image")
 	credits := apitest.ReadJSON[struct {
 		Providers []struct {
 			Label    string

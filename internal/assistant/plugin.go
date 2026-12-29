@@ -25,8 +25,12 @@ func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribu
 		return plugin.Contribution{}, err
 	}
 	return plugin.Contribution{
+		Init: func(context.Context) error {
+			deps.Queue.SetRewriters(s.rewriters)
+			return nil
+		},
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepare, Expand: s.expand,
-		Writer:  &plugin.Writer{Shots: s.Shots},
+		Writer:  &plugin.Writer{Shots: s.Shots, Clip: s.Clip},
 		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.PreloadNextSteps},
 		Tasks:   []func(context.Context){s.Shutdown},
 		Routes: []plugin.Route{

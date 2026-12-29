@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // An image call that names no model is a draft, a Fast model at about 1K, unless the account's default
@@ -74,26 +75,29 @@ func TestImagesStartAsDrafts(t *testing.T) {
 	picture := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "a pier"}})[0]
 	check(fmt.Sprintf(`,"references":[%d]`, picture), quality, "")
 
-	// An uncensored model goes before the standard one of its slot alone, while it can run, edits
-	// included, and only for an account that may use it.
+	// A default gives way to its uncensored version while that can run, edits included, only for an
+	// account that prefers those and may use them, and never a model named for the run.
 	access := func(on bool) {
 		t.Helper()
 		apitest.Request(t, f, "PUT", "/api/me/features", fmt.Sprintf(`{"uncensoredModels":%t}`, on), nil, 200).Body.Close()
 	}
-	prefer(fmt.Sprintf(`{"imageModel":%q,"imageModelUncensored":%q}`, quality, fast))
+	version := func(model, uncensored string) {
+		t.Helper()
+		apitest.Exec(t, f, `UPDATE library_items SET data=json_set(data,'$.uncensoredVersion',?) WHERE kind='models' AND id=?`, uncensored, model)
+	}
+	version(quality, fast)
+	prefer(fmt.Sprintf(`{"imageModel":%q}`, quality))
+	check(``, quality, "")
+	prefer(`{"preferUncensored":true}`)
 	check(``, fast, "")
-	check(`,"tier":"quality"`, quality, "")
+	check(fmt.Sprintf(`,"models":[%q]`, quality), quality, "")
 	check(fmt.Sprintf(`,"references":[%d]`, picture), quality, "")
 	access(false)
 	check(``, quality, "")
 	access(true)
 	check(``, fast, "")
-	prefer(`{"imageModelUncensored":"gone"}`)
+	version(quality, "gone")
 	check(``, quality, "")
-	prefer(fmt.Sprintf(`{"imageModel":"","imageModelUncensored":"","imageModelFastUncensored":%q}`, quality))
-	check(``, quality, "")
-	access(false)
-	check(``, fast, "1024x1024")
 }
 
 // The app, the models tool and generate read one class for a model, and pick the same model for a
@@ -190,7 +194,8 @@ func TestFastAndQualityAreOneClassEverywhere(t *testing.T) {
 	}
 
 	// A default that names a class follows the model Settings choose for it.
-	apitest.Request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"imageModel":"quality","imageModelQuality":%q}`, radiancefake.InpaintModel), nil, 200).Body.Close()
+	f.DB.SetModels(store.Models{ImageQuality: radiancefake.InpaintModel})
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"imageModel":"quality"}`, nil, 200).Body.Close()
 	for _, arguments := range []string{`{"prompt":"a pier","dry_run":true}`, `{"prompt":"a pier","dry_run":true,"tier":"quality"}`, `{"prompt":"a pier","dry_run":true,"models":["quality"]}`} {
 		if got := runsOn(arguments); got != radiancefake.InpaintModel {
 			t.Errorf("%s ran on %q", arguments, got)
@@ -199,7 +204,7 @@ func TestFastAndQualityAreOneClassEverywhere(t *testing.T) {
 	if got := tool()[radiancefake.InpaintModel]; !slices.Equal(got, []string{"quality", "image", "edit", "quality"}) {
 		t.Errorf("the default's roles: %v", got)
 	}
-	// A class can't stand for itself.
+	// A class's model is Studio's alone to choose.
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"imageModelFast":"quality"}`, nil, 400).Body.Close()
 
 	// The Library's class wins over the card's, for every reader.

@@ -307,8 +307,8 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 		kind    string
 		retried float64
 	}{{"chat-plan", 1}, {"chat-prompts", 0}} {
-		if p := got[i]; p.Kind != want.kind || p.Model != "cloud/writer-uncensored" || p.Samples != 2 || p.RetryRate != want.retried ||
-			!slices.Equal(p.Reasons, []store.ModelReason{store.ReasonUncensored}) {
+		if p := got[i]; p.Kind != want.kind || p.Model != "cloud/talker" || p.Samples != 2 || p.RetryRate != want.retried ||
+			!slices.Equal(p.Reasons, []store.ModelReason{store.ReasonNamed}) {
 			t.Errorf("want %+v, got %+v", want, p)
 		}
 	}

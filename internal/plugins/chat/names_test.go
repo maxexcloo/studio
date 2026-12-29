@@ -22,9 +22,7 @@ func TestChatIsToldLibraryNames(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Store.SaveSetting(t.Context(), a.ID, "work", store.WorkDefaults{ImageModel: radiancefake.ImageModel}, nil); err != nil {
-		t.Fatal(err)
-	}
+	s.Store.SetModels(store.Models{ImageFast: radiancefake.ImageModel})
 	told, _, err := s.generationModels(t.Context(), a.ID, false)
 	if want := "Images run on Quiet Moss v1.0 (model ID " + radiancefake.ImageModel + ")"; err != nil || !strings.Contains(told, want) {
 		t.Fatalf("instructions %q %v, want %q", told, err, want)

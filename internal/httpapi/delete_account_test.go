@@ -68,7 +68,7 @@ func TestDeleteUserErasesEverythingOfTheirs(t *testing.T) {
 		map[string]plugin.Plugin{"chat": chat.Plugin{}, "civitai": civitai.Plugin{}, "compare": compare.Plugin{}, "dream": dream.Plugin{}, "mcp": mcp.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "compare": {Enabled: true}, "taste": {Enabled: true},
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
-			"dream":   {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}}},
+			"dream":   {Enabled: true},
 			"mcp":     {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}},
 		func(s *plugin.Services) { s.DataDir = t.TempDir() })
 	ctx := t.Context()

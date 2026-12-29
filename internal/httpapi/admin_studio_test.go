@@ -108,10 +108,9 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		t.Fatalf("wrong work defaults: %+v", got)
 	}
 	apitest.Request(t, f, "PUT", "/api/admin/work", `{"videoSeconds":61}`, nil, 400).Body.Close()
-	saved := work{ImageModel: "image-model", VideoModel: "video-model", TextModel: "text-model", VideoSeconds: 8}
-	body, _ := json.Marshal(map[string]any{"imageModel": saved.ImageModel, "videoModel": saved.VideoModel,
-		"textModel": saved.TextModel, "videoSeconds": 8})
-	apitest.Request(t, f, "PUT", "/api/admin/work", string(body), nil, 200).Body.Close()
+	saved := work{TextModel: "text-model", VideoSeconds: 8}
+	f.DB.SetModels(store.Models{Text: saved.TextModel})
+	apitest.Request(t, f, "PUT", "/api/admin/work", `{"videoSeconds":8}`, nil, 200).Body.Close()
 	if got := apitest.ReadJSON[work](t, apitest.Request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
 		t.Fatalf("work defaults not saved: %+v", got)
 	}
@@ -224,9 +223,9 @@ func TestUsageStatisticsEveryoneForAdministrators(t *testing.T) {
 	apitest.Request(t, f, "GET", fmt.Sprintf("/api/usage-statistics?owner=%d", other.ID), "", nil, 403).Body.Close()
 }
 
-// The uncensored default models are shown to, and set by, only accounts with Uncensored Models, and an
-// administrator without them saves the rest around them.
-func TestUncensoredDefaultsNeedUncensoredModels(t *testing.T) {
+// Prefer Uncensored is set by and for only accounts with Uncensored Models, and one without them
+// never hears of a restricted model Studio uses.
+func TestPreferUncensoredNeedsUncensoredModels(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
 	other, err := f.DB.Account(t.Context(), "other", "Other")
@@ -247,36 +246,28 @@ func TestUncensoredDefaultsNeedUncensoredModels(t *testing.T) {
 	}
 	access := func(on bool) { send("PUT", "/api/me/features", fmt.Sprintf(`{"uncensoredModels":%t}`, on), 200) }
 
-	send("PUT", "/api/admin/work", `{"imageModel":"usual","imageModelFastUncensored":"studio-open"}`, 200)
-	send("PATCH", "/api/preferences", `{"textModelUncensored":"own-open"}`, 200)
-	send("PATCH", path, `{"imageModelUncensored":"theirs-open"}`, 403)
+	f.DB.SetModels(store.Models{ImageFast: "studio-uncensored", ImageQuality: "studio-usual"})
+	send("PATCH", "/api/preferences", `{"preferUncensored":true}`, 200)
+	send("PATCH", path, `{"preferUncensored":true}`, 403)
 	if got := send("GET", path, "", 200); !strings.Contains(got, `"uncensored":false`) {
-		t.Errorf("an account without access may be set uncensored models: %s", got)
+		t.Errorf("an account without access may prefer uncensored models: %s", got)
+	}
+	if got := send("GET", "/api/settings/work", "", 200); !strings.Contains(got, "studio-uncensored") {
+		t.Errorf("an account with access sees %s", got)
 	}
 
 	events := apitest.Stream(t, f, "")
 	access(false)
-	send("PUT", "/api/admin/work", `{"imageModelUncensored":"new-open"}`, 403)
-	send("PATCH", "/api/preferences", `{"imageModelUncensored":"new-open"}`, 403)
-	seen := send("PUT", "/api/admin/work", `{"imageModel":"changed"}`, 200) + send("GET", "/api/settings/work", "", 200) + send("GET", "/api/preferences", "", 200) +
+	send("PATCH", "/api/preferences", `{"preferUncensored":true}`, 403)
+	seen := send("PUT", "/api/admin/work", `{"imageCount":2}`, 200) + send("GET", "/api/settings/work", "", 200) +
 		string(apitest.EventOf(t, events, "settings.work").Data)
-	if strings.Contains(seen, "-open") {
+	if strings.Contains(seen, "studio-uncensored") || !strings.Contains(seen, "studio-usual") {
 		t.Errorf("an account without access sees %s", seen)
 	}
 
 	access(true)
-	if got := send("GET", "/api/settings/work", "", 200); !strings.Contains(got, "studio-open") || !strings.Contains(got, "changed") {
-		t.Errorf("saving around the uncensored defaults left %s", got)
-	}
-	if got := send("GET", "/api/preferences", "", 200); !strings.Contains(got, "own-open") {
-		t.Errorf("the account's own uncensored model is gone: %s", got)
-	}
 	apitest.Exec(t, f, `UPDATE account_groups SET features='{"uncensoredModels":true}'`)
-	if got := send("PATCH", path, `{"imageModelUncensored":"theirs-open"}`, 200); !strings.Contains(got, "theirs-open") || !strings.Contains(got, `"uncensored":true`) {
+	if got := send("PATCH", path, `{"preferUncensored":true}`, 200); !strings.Contains(got, `"preferUncensored":true`) || !strings.Contains(got, `"uncensored":true`) {
 		t.Errorf("an account with access got %s", got)
-	}
-	access(false)
-	if got := send("GET", path, "", 200); strings.Contains(got, "-open") {
-		t.Errorf("an administrator without access sees another's %s", got)
 	}
 }

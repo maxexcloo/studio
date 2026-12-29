@@ -220,7 +220,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	if err != nil || !strings.Contains(lines, "What they like: Warm palettes") || !strings.Contains(lines, "What they dislike: Busy scenes") ||
 		!strings.Contains(lines, "Never include these or anything equivalent, not even negated: Clown, neon") ||
 		!strings.Contains(lines, "Use these models less: fixture-image") || !strings.Contains(lines, "Favorite shapes: Portrait") ||
-		!strings.Contains(steering.Learnt, "Likes ") {
+		!strings.Contains(lines, "learned it: Likes ") {
 		t.Fatalf("wrong steering: %s %+v %v", lines, steering, err)
 	}
 	rewrite := func() string {

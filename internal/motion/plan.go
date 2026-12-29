@@ -28,29 +28,25 @@ const PlanHistory = 20
 // What a plan draws from, beside the craft catalogues.
 var (
 	energies = []prompts.Option[string]{
+		{Value: "calm: small, natural movements by people and things, with room for a look or a breath", Share: 15},
+		{Value: "gentle: soft, easy movement with one clear change", Share: 15},
+		{Value: "measured: deliberate, unhurried action at real-time speed, each move carried through", Share: 20},
 		{Value: "lively: quick, light, constant real-time movement by people and things, with one clear physical change", Share: 15},
-		{Value: "moderate: purposeful, vivid physical action at real-time speed with real weight and follow-through", Share: 50},
-		{Value: strongEnergy, Share: 35},
+		{Value: "moderate: purposeful, vivid physical action at real-time speed with real weight and follow-through", Share: 20},
+		{Value: "high: energetic, full-body movement and headlong momentum, with everything loose in the scene set moving", Share: 15},
 	}
 	textShots = []prompts.Option[int]{{Value: 1, Share: 70}, {Value: 2, Share: 30}}
-	stories   = lighter(Stories, "ritual:", "departure:")
-	opened    = lighter(ImageStories, "ritual:", "departure:")
+	stories   = prompts.Even(Stories)
+	opened    = prompts.Even(ImageStories)
 	// Half of clips on a model that speaks carry a line, used only where someone can say it.
 	speeches = append(prompts.Even(Speeches), prompts.Option[string]{Share: float64(len(Speeches))})
 )
 
-const strongEnergy = "high: energetic, full-body movement and headlong momentum, with everything loose in the scene set moving"
-
-// lighter are values of equal share, a quarter of it for one that starts with any of rare.
-func lighter(values []string, rare ...string) []prompts.Option[string] {
-	out := prompts.Even(values)
-	for i, o := range out {
-		if slices.ContainsFunc(rare, func(start string) bool { return strings.HasPrefix(o.Value, start) }) {
-			out[i].Share = .25
-		}
-	}
-	return out
-}
+// What a plan's parts are like, so a quiet clip draws no chase and a headlong one no lull.
+var (
+	quietPart = regexp.MustCompile(`^(?:calm|gentle|measured|serene|tender|approach|tending):|^a gentle `)
+	boldPart  = regexp.MustCompile(`^(?:lively|high|interruption|gamble|aftermath|reaction|pursuit|chain reaction|contest|rescue|race against time|escalation|kinetic|chaotic|suspenseful|triumphant):|^a (?:brisk push|whip pan|crash zoom|follow at a run|fast circle|camera that travels with a thrown)`)
+)
 
 // Parts are the parts of a clip its request already decides, which its plan leaves alone.
 // Silent is speech decided by ruling it out, and Mood an energy and tone taken from the opening
@@ -135,21 +131,30 @@ func (b *Brief) Direct(recent []Plan, rng *rand.Rand) {
 		return prompts.Balanced(kept, had, nil, rng)
 	}
 	var plan Plan
+	// A clip asked or needed to be fast, or asked to be calm, is drawn as one.
+	fast := b.forceful()
+	calm := !fast && !b.Decided.Mood && (b.wantsCalm() || b.wantsSlow())
 	if !b.Decided.Mood {
-		plan.Energy = draw(energies, func(p Plan) string { return p.Energy }, nil)
-		plan.Tone = draw(prompts.Even(Tones), func(p Plan) string { return p.Tone }, nil)
+		plan.Energy = draw(energies, func(p Plan) string { return p.Energy }, func(energy string) bool {
+			return !(fast && quietPart.MatchString(energy) || calm && boldPart.MatchString(energy))
+		})
+		fast, calm = fast || strings.HasPrefix(plan.Energy, "high:"), calm || quietPart.MatchString(plan.Energy)
+	}
+	suits := func(part string) bool {
+		return !(fast && quietPart.MatchString(part) || calm && boldPart.MatchString(part))
+	}
+	if !b.Decided.Mood {
+		plan.Tone = draw(prompts.Even(Tones), func(p Plan) string { return p.Tone }, suits)
 	}
 	if !b.Decided.Events && len(b.LeadLoRAs) == 0 && !b.chatLed() {
 		shapes := opened
 		if b.Opening == nil || seconds >= LongSeconds {
 			shapes = stories
 		}
-		plan.Story = draw(shapes, func(p Plan) string { return p.Story }, nil)
+		plan.Story = draw(shapes, func(p Plan) string { return p.Story }, suits)
 	}
 	if !b.Decided.Camera {
-		// A camera that never moves suits only a clip whose action fills the frame.
-		plan.Camera = draw(lighter(Cameras, lockedOff), func(p Plan) string { return p.Camera },
-			func(move string) bool { return move != lockedOff || plan.Energy == strongEnergy })
+		plan.Camera = draw(prompts.Even(Cameras), func(p Plan) string { return p.Camera }, suits)
 	}
 	if b.Opening == nil {
 		plan.Lens = draw(prompts.Even(Lenses), func(p Plan) string { return p.Lens }, func(lens string) bool { return LensFits(plan.Camera, lens) })

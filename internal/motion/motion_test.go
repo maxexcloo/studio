@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -23,7 +22,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	for _, want := range []string{"caption, tags and source prompt", "name any distinctive build once", "Match the opening image's mood", "It may cut once",
 		"unless the theme, a modifier or the request asks otherwise: atmospheric: expressive moment", "2 to 3 connected physical beats",
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
-		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
+		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "(S1) says: <d>[English] {their words}.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
 		"distinctive build or silhouette traits that must stay consistent", "no morphing",
 		"Shape this clip as a reveal:", "play it as tense:", "lead camera move is a crane up",
@@ -152,6 +151,10 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 	if got := grok.Check(&Written{Prompt: "She turns as a low voice from off frame answers quietly."}); !strings.Contains(got, "off-screen voice") {
 		t.Errorf("invented off-screen voice should be rejected: %q", got)
 	}
+	if got := grok.Check(&Written{Prompt: "She turns slowly while the background remains still."}); got != "" {
+		t.Errorf("a clip nothing asks to be fast may be as quiet as its picture: %q", got)
+	}
+	grok.Theme = "A fast, energetic dance."
 	if got := grok.Check(&Written{Prompt: "She lifts the cup with a soft lag as her sleeve lags a beat behind."}); !strings.Contains(got, "real-time speed") {
 		t.Errorf("unintended lag/slow-motion phrasing should be rejected: %q", got)
 	}
@@ -171,7 +174,8 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 	}
 }
 
-// Slow wording is refused by name in a clip's action alone, unless the request asks for it.
+// Slow wording is refused by name in the action of a clip asked to run fast, or without slow motion,
+// alone, and never where the request asks for it.
 func TestCheckRefusesOnlyUnaskedSlowAction(t *testing.T) {
 	t.Parallel()
 	h3 := func(action string) string {
@@ -211,6 +215,7 @@ func TestCheckRefusesOnlyUnaskedSlowAction(t *testing.T) {
 		{"a creeping plant", Brief{}, "She tears the creeping vine off the wall.", nil},
 		{"only in the context", Brief{Context: "User request in chat: the slowly sinking ship"}, "She turns slowly.", []string{`"slowly"`}},
 	} {
+		c.brief.Modifiers = append(c.brief.Modifiers, "Fast and full of energy.")
 		got := c.brief.Check(&Written{Prompt: c.prompt})
 		if len(c.want) == 0 && got != "" || len(c.want) > 0 && !strings.Contains(got, "says "+strings.Join(c.want, ", ")+", but") {
 			t.Errorf("%s: got %q, want %v refused", c.name, got, c.want)
@@ -298,9 +303,6 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 	if strings.Contains(beforeTaste, "low angle") || strings.Contains(beforeTaste, "high angle") {
 		t.Errorf("Instruction camera guidance should omit avoided angles:\n%s", beforeTaste)
 	}
-	if !strings.Contains(beforeTaste, `"A hard cut to a medium shot on ..."`) {
-		t.Errorf("Instruction should use a neutral cut example when low angle is avoided:\n%s", beforeTaste)
-	}
 
 	freeText := Brief{Model: "LTX", Family: "ltx2", Seconds: 8, Scene: "A runner crosses a bridge.",
 		Avoided: []string{"no low-angle shots"}, Taste: []string{"What they dislike: no low-angle shots"}}
@@ -364,7 +366,7 @@ func TestDirectVariesClipsOfOnePicture(t *testing.T) {
 		b := Brief{Model: "LTX", Family: "ltx2", Audio: true, Seconds: 5, Opening: opens("image")}
 		b.Direct(plans, rng)
 		p := *b.Plan
-		if p.Lens != "" || p.Shots != 0 || p.Camera == lockedOff && p.Energy != strongEnergy {
+		if p.Lens != "" || p.Shots != 0 {
 			t.Fatalf("an unfit plan for a clip opening on a picture: %+v", p)
 		}
 		stories[p.Story], cameras[p.Camera] = true, true
@@ -547,7 +549,7 @@ func TestAWriterFailsOnlyOverAnUnusablePrompt(t *testing.T) {
 	sections := func(description string) string {
 		return "integrated_multimodal_description: [Shot 1] The keeper in <Picture 1> " + description + "\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
 	}
-	h3, ltx := Brief{Family: H3Family, Seconds: 8, Opening: image}, Brief{Family: "ltx2", Seconds: 8, Opening: image}
+	h3, ltx := Brief{Family: H3Family, Seconds: 8, Opening: image, Theme: "Fast."}, Brief{Family: "ltx2", Seconds: 8, Opening: image, Theme: "Fast."}
 	never := ltx
 	never.Never = []string{"hats"}
 	const hat = "A keeper in a hat turns."
@@ -614,14 +616,14 @@ func TestDropSlowLeavesASentenceThatReads(t *testing.T) {
 		"She turns slowly as the music slowly ends.": "She turns as the music slowly ends.",
 	} {
 		w := Written{Prompt: prompt}
-		if (Brief{}).Check(&w); w.Prompt != want {
+		if (Brief{Theme: "Fast."}).Check(&w); w.Prompt != want {
 			t.Errorf("%q became %q, want %q", prompt, w.Prompt, want)
 		}
 	}
 }
 
-// A prompt that has people pose or nothing move is asked for again by name, unless the request asks
-// for that, and stays usable.
+// A prompt that has people pose or nothing move in a clip asked to run fast is asked for again by
+// name, unless the request asks for that, and stays usable.
 func TestCheckNamesWhatStandsStill(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -636,49 +638,105 @@ func TestCheckNamesWhatStandsStill(t *testing.T) {
 		{"a still cat that leaps", "", "The cat stays still, then it leaps onto the shelf.", ""},
 	} {
 		w := Written{Prompt: c.prompt}
-		got := (Brief{Theme: c.theme}).Check(&w)
+		got := (Brief{Theme: c.theme, Modifiers: []string{"Fast and full of energy."}}).Check(&w)
 		if !w.Usable() || (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
 			t.Errorf("%s: got %q, want %q named", c.name, got, c.want)
 		}
 	}
 }
 
-// Everything a plan draws from has something happen, and nothing in it is slow.
-func TestPlansOnlyDrawAction(t *testing.T) {
+// Plans reach every energy and tone, a quiet clip is given no chase nor a headlong one a lull, and
+// what the clip asks for or its model needs decides which it may be.
+func TestPlansDrawEveryRegister(t *testing.T) {
 	t.Parallel()
-	passive := regexp.MustCompile(`(?i)\b(?:atmospheric|observational|hesitat\w*|waits?|waiting|glances?|gaz\w+|stares?|notices?|noticed|takes it in|realiz\w+|dawns|still|static|gentle|subtle|slow\w*|linger\w*)\b`)
-	drawn := slices.Concat(Stories, Cameras, Tones, Speeches)
-	for _, o := range energies {
-		drawn = append(drawn, o.Value)
-	}
-	for _, text := range drawn {
-		if found := passive.FindString(text); found != "" || Slow(text) {
-			t.Errorf("%q is passive or slow: %q", text, found)
+	rng := rand.New(rand.NewPCG(7, 8))
+	for name, c := range map[string]struct {
+		brief       Brief
+		quiet, bold bool
+	}{
+		"open":           {Brief{}, true, true},
+		"fast":           {Brief{Theme: "A fast chase."}, false, true},
+		"calm":           {Brief{Theme: "A calm, gentle morning."}, true, false},
+		"forceful guide": {Brief{Guides: []string{"The model needs strong, full-body motion."}}, false, true},
+	} {
+		energies, tones := map[string]bool{}, map[string]bool{}
+		var plans []Plan
+		var quiet, bold bool
+		for range 200 {
+			b := c.brief
+			b.Opening = opens("image")
+			b.Direct(plans, rng)
+			p := *b.Plan
+			parts := []string{p.Energy, p.Tone, p.Story, p.Camera}
+			calm := quietPart.MatchString(p.Energy)
+			if calm && slices.ContainsFunc(parts, boldPart.MatchString) || strings.HasPrefix(p.Energy, "high:") && slices.ContainsFunc(parts, quietPart.MatchString) {
+				t.Fatalf("%s: the parts clash: %+v", name, p)
+			}
+			quiet, bold = quiet || calm, bold || boldPart.MatchString(p.Energy)
+			energies[p.Energy], tones[p.Tone] = true, true
+			plans = append([]Plan{p}, plans...)
+		}
+		if quiet != c.quiet || bold != c.bold {
+			t.Errorf("%s: drew quiet %v and bold %v energies", name, quiet, bold)
+		}
+		if name == "open" && (len(energies) != 6 || len(tones) != len(Tones)) {
+			t.Errorf("drew %d energies and %d tones", len(energies), len(tones))
 		}
 	}
 }
 
-// The writer is told to keep people busy at real speed, whatever the model's guide leans on, and
-// neither where the request asks for slow motion.
-func TestInstructionKeepsTheClipMoving(t *testing.T) {
+// Slow or still wording is refused only where the request asks for speed or the model's guide needs
+// force, and the guide never outweighs a call for calm or the picture's own mood.
+func TestOnlyAForcefulClipRefusesQuiet(t *testing.T) {
 	t.Parallel()
-	const pace, speed = "The guide decides the prompt's form, not its pace", "real-time 1x speed"
+	forceful := []string{"The model needs forceful, full-body motion."}
+	for name, c := range map[string]struct {
+		brief   Brief
+		refused bool
+	}{
+		"nothing asked":       {Brief{}, false},
+		"fast":                {Brief{Theme: "High-energy sprint."}, true},
+		"fast asleep":         {Brief{Theme: "The cat is fast asleep."}, false},
+		"not fast":            {Brief{Theme: "Nothing fast or frantic."}, false},
+		"a slow guide":        {Brief{Guides: []string{"Use slow, gentle camera moves."}}, false},
+		"a forceful guide":    {Brief{Guides: forceful}, true},
+		"asked calm":          {Brief{Guides: forceful, Theme: "A calm morning."}, false},
+		"the picture's mood":  {Brief{Guides: forceful, Decided: Parts{Mood: true}}, false},
+		"slow motion refused": {Brief{Theme: "No slow motion."}, true},
+	} {
+		if got := c.brief.Check(&Written{Prompt: "She slowly lifts her eyes to the window."}); (got != "") != c.refused {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+// The writer keeps the model's guide as the Library has it, at the scene's own pace, and is offered
+// slow motion only where it is asked for.
+func TestInstructionFollowsTheGuideAndThePicture(t *testing.T) {
+	t.Parallel()
+	const guide, speed = "Use slow, gentle camera moves.", "real-time 1x speed"
 	for _, family := range []string{H3Family, "ltx2", "wan", "grok-imagine"} {
-		b := Brief{Model: "M", Family: family, Seconds: 8, Opening: opens("image"), Guides: []string{"Use slow, gentle camera moves."}}
+		b := Brief{Model: "M", Family: family, Seconds: 8, Opening: opens("image"), Guides: []string{guide}}
 		got := b.Instruction()
-		for _, want := range []string{pace, speed, "turn in place", "gaze at the camera", "in which nothing happens"} {
+		for _, want := range []string{guide, speed, "as gentle or as brisk as the scene really is", "as calm or as wild as it is", "in which nothing happens"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s lacks %q:\n%s", family, want, got)
 			}
 		}
-		if strings.Contains(got, "at slow speed") {
-			t.Errorf("%s is offered slow motion nobody asked for:\n%s", family, got)
+		for _, no := range []string{"not its pace", "brisk and decisive", "Never let anyone", "at slow speed"} {
+			if strings.Contains(got, no) {
+				t.Errorf("%s has %q:\n%s", family, no, got)
+			}
 		}
-		if adapt := b.Adapt("She runs.")[0].Content; !strings.Contains(adapt, pace) {
-			t.Errorf("%s adapts at the guide's pace:\n%s", family, adapt)
+		if adapt := b.Adapt("She runs.")[0].Content; !strings.Contains(adapt, guide) || strings.Contains(adapt, "not its pace") {
+			t.Errorf("%s adapts without the guide as it is:\n%s", family, adapt)
+		}
+		b.Theme = "A fast chase."
+		if got := b.Instruction(); !strings.Contains(got, "brisk and decisive") {
+			t.Errorf("%s ignores the speed asked for:\n%s", family, got)
 		}
 		b.Theme = "Play it in slow motion."
-		if got := b.Instruction(); strings.Contains(got, pace) || strings.Contains(got, speed) || strings.Contains(got, "at slow speed") != (family == H3Family) {
+		if got := b.Instruction(); strings.Contains(got, speed) || strings.Contains(got, "at slow speed") != (family == H3Family) {
 			t.Errorf("%s ignores the slow motion asked for:\n%s", family, got)
 		}
 	}
@@ -736,7 +794,7 @@ func TestAPicturesOwnMoodDrawsNothing(t *testing.T) {
 				t.Errorf("the writer isn't told %q", want)
 			}
 		}
-		for _, no := range []string{"spilled, chased, broken", "brisk and decisive", "brisk real-time action", "Shape this clip as", "play it as", "Aim for this energy", "lead camera move is"} {
+		for _, no := range []string{"spilled, chased, broken", "brisk and decisive", "brisk real-time action", "Shape this clip as", "play it as", "Lean toward this energy", "lead camera move is"} {
 			if strings.Contains(told, no) {
 				t.Errorf("the writer is told %q", no)
 			}

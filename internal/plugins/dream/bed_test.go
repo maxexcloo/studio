@@ -125,19 +125,19 @@ func TestExperimentsVaryHowAModelRuns(t *testing.T) {
 }
 
 // A LoRA the Library describes as a subject, pose or motion leads the idea it is loaded for, in place of
-// a drawn subject, action and framing; a style explored leads the look; others leave the draw alone.
+// a drawn face and framing; a style explored leads the look; others leave the draw alone.
 func TestLoadedLoRAsLeadTheIdea(t *testing.T) {
 	t.Parallel()
 	known := library.LoRAs{"leap": {Role: library.RoleMotion, Description: "Leaping over things"}, "ink": {Role: library.RoleStyle, Description: "Ink wash"},
 		"glow": {Role: library.RoleEnhancer, Description: "Soft light"}, "blank": {Role: library.RoleConcept}}
-	drawn := look{Action: "reading", Subject: "a heron", Framing: "a close-up", Medium: "a 3D render", Lighting: "candlelight"}
+	drawn := look{Expression: "a wry smile", Framing: "a close-up", Medium: "a 3D render", Lighting: "candlelight"}
 	for name, c := range map[string]struct {
 		lora, aim string
 		want      look
 		leads     bool
 	}{
 		"motion":         {"leap", "", look{Medium: "a 3D render", Lighting: "candlelight"}, true},
-		"explored style": {"ink", "the ink LoRA", look{Action: "reading", Subject: "a heron", Framing: "a close-up", Lighting: "candlelight"}, true},
+		"explored style": {"ink", "the ink LoRA", look{Expression: "a wry smile", Framing: "a close-up", Lighting: "candlelight"}, true},
 		"style":          {"ink", "", drawn, false},
 		"enhancer":       {"glow", "", drawn, false},
 		"undescribed":    {"blank", "the blank LoRA", drawn, false},

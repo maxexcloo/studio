@@ -73,16 +73,16 @@ func dreamUpstream(t *testing.T, review string) string {
 // over that.
 func depthFixture(t *testing.T, url string, limit int, vision string, policy ...map[string]any) apitest.Fixture {
 	t.Helper()
-	settings := map[string]any{"models": []string{"fixture-image-a", "fixture-image-b", "fixture-video"}, "daily-limit-images": limit,
+	settings := map[string]any{"daily-limit-images": limit,
 		"daily-limit-videos": 1, "unseen-limit": 60,
 		"idle-minutes": 0}
 	for _, p := range policy {
 		maps.Copy(settings, p)
 	}
-	return apitest.PluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+	return apitest.UseInDream(t, apitest.PluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: settings},
 		"taste": {Enabled: true},
-	}, func(s *plugin.Services) { s.Models.Vision = vision })
+	}, func(s *plugin.Services) { s.Models.Vision = vision }), "fixture-image-a", "fixture-image-b", "fixture-video")
 }
 
 // dreamProposal puts a new project's suggestion in the Inbox, as Dream's batch would, and answers its ID.

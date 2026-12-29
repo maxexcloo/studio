@@ -19,12 +19,6 @@ type Axis struct {
 // The axes new prompts draw from; every person in one is an adult. Dream learns how each value keeps, so a value's words stay as
 // they are once used.
 var (
-	Subjects = Axis{"subject", []string{
-		"an adult at work at their craft", "a group of adult friends sharing one moment", "an animal in its element", "an adult absorbed in a pastime",
-		"an elderly person with a lifetime in their hands", "a crowd of adults seen as one shape", "a still life of everyday objects",
-		"a building or interior with no one in it", "a vehicle or machine in use", "a landscape shaped by weather",
-		"a creature from folklore", "two adult strangers meeting", "adults making or sharing food", "an adult performer mid-performance",
-	}}
 	// Expressions are a face and a small gesture with it, balanced across neutral, quiet, intense
 	// and restrained warm registers.
 	Expressions = Axis{"expression", []string{

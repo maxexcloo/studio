@@ -3,17 +3,20 @@ package assistant
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 const shotInstruction = `Write the shot list of one short video from the story or idea in the user message: exactly %d shot(s), in playing order, that together tell it from start to finish.
 For each shot write:
-- "prompt": what the shot shows as it opens and what then happens in it, a few seconds of one continuous physical action at real-time speed, already under way, that visibly changes something. Nobody only stands, poses, turns or looks, unless the story asks for it. A generation model reads each prompt alone, so say again in every one the setting, time of day, light, look and what people wear that carry over from other shots.
+- "prompt": what the shot shows as it opens and what then happens in it, a few seconds of one continuous action in real time, already under way and as quiet or as wild as the story calls for there, that leaves something changed, however small. A generation model reads each prompt alone, so say again in every one the setting, time of day, light, look and what people wear that carry over from other shots.
 - "camera": the framing and camera movement in a few words, such as "push in, medium close-up". Leave the camera out of "prompt".
 - "seconds": the shot's length in whole seconds, from 2 to 10.
 - "characters": the names of the people listed below that it shows, or [].
@@ -41,7 +44,11 @@ func (s *Service) writeShots(ctx context.Context, a store.Account, brief plugin.
 	if err != nil {
 		return plugin.ShotList{}, err
 	}
-	instruction := prompts.Lines(fmt.Sprintf(shotInstruction, brief.Count), prompts.Craft, steering, people,
+	models, err := s.shotModels(ctx, a, brief)
+	if err != nil {
+		return plugin.ShotList{}, err
+	}
+	instruction := prompts.Lines(fmt.Sprintf(shotInstruction, brief.Count), prompts.Craft, models, steering, people,
 		prompts.Data("the story and the people"), prompts.JSON(`{"title": "<title>", "shots": [{"prompt": "<prompt>", "camera": "<camera>", "seconds": 5, "characters": ["<name>"]}]}`))
 	ctx = radiance.WithJob(radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"]), "storyboard")
 	ctx = radiance.WithPrompts(ctx, brief.Count)
@@ -62,4 +69,67 @@ func (s *Service) writeShots(ctx context.Context, a store.Account, brief plugin.
 		}
 		return ""
 	})
+}
+
+// shotModels is what a storyboard's writer is told of the models that make its stills and clips. A
+// model that takes a format of its own gets each clip put into it as it is filmed (Clip).
+func (s *Service) shotModels(ctx context.Context, a store.Account, brief plugin.ShotBrief) (string, error) {
+	models := s.known(ctx, a)
+	named := func(kind, choice string) string {
+		if choice != "" && !store.IsSpeed(choice) {
+			return choice
+		}
+		r, err := tools.ResolveModel(ctx, s.Services, a, tools.Role(kind), choice)
+		if err != nil {
+			slog.Warn("Studio could not tell which model a storyboard's shots are for", "kind", kind, "error", err)
+		}
+		return r.Model
+	}
+	image, video := named("image", brief.ImageModel), named("video", brief.VideoModel)
+	still, err := s.aboutModel(ctx, a, models, image, prompts.GuideRun{Kind: "image"})
+	if err != nil {
+		return "", err
+	}
+	clip, err := s.aboutModel(ctx, a, models, video, prompts.GuideRun{Kind: "video", Opens: true})
+	if err != nil || still == "" && clip == "" {
+		return "", err
+	}
+	return prompts.Lines("Each prompt first makes its shot's opening picture and then films the clip from it, so write plain prose that suits both models below, in this reply's own shape. Take their wording, detail and what they do well from their guides, but none of their section labels, tags or timecodes, which Studio adds.",
+		still, clip), nil
+}
+
+// Clip puts a storyboard's shot in its video model's own format for plugin.Writer, as Animate does a
+// prose prompt: one already in it, or for a model that takes prose, stays as it is.
+func (s *Service) Clip(ctx context.Context, a store.Account, clip plugin.ClipBrief) (prompt, writer string, err error) {
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return "", "", err
+	}
+	family := radiance.FamilyOf(models, clip.Model)
+	if !motion.Structured(family) || motion.Adapted(clip.Prompt, family) || !a.Access.Features["promptAssistant"] {
+		return clip.Prompt, "", nil
+	}
+	video, err := s.Generation(ctx, models, clip.Model)
+	if err != nil {
+		return "", "", Answer(err)
+	}
+	still, err := s.Store.Media(ctx, a.ID, clip.Still)
+	if err != nil {
+		return "", "", err
+	}
+	brief := animateBrief{Brief: motion.Brief{Model: clip.Model, Family: family, Audio: video.Audio, Seconds: float64(clip.Seconds),
+		Explicit: a.Access.Features["uncensoredModels"], Opening: &still, Theme: directedTheme + clip.Prompt, Directed: true,
+		Decided: motion.Named(clip.Prompt).With(motion.Parts{Events: true, Mood: true}), Modifiers: []string{"Film it as one continuous take."}}}
+	if brief.writerModel, err = s.Writer(ctx, a, ""); err != nil {
+		return "", "", Answer(err)
+	}
+	if brief.Guides, err = s.Guides(ctx, a, models, clip.Model); err != nil {
+		return "", "", err
+	}
+	if err := s.steerMotion(ctx, a, &brief.Brief, clip.Prompt); err != nil {
+		return "", "", err
+	}
+	ctx, writers := radiance.WithWriters(ctx)
+	written, err := s.writeMotion(ctx, a, brief, still)
+	return written.Prompt, writers.Last(), Answer(err)
 }

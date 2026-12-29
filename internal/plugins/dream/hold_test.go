@@ -41,11 +41,11 @@ func TestAdministratorPausesDreamForEveryone(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}, "mcp": mcp.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-image-a", "fixture-image-b"}, "daily-limit-images": 1, "daily-limit-videos": 0, "idle-minutes": 0}},
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}, "mcp": mcp.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 1, "daily-limit-videos": 0, "idle-minutes": 0}},
 		"taste": {Enabled: true},
 		"mcp":   {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
-	})
+	}), "fixture-image-a", "fixture-image-b")
 	likedImage(t, f)
 	own := made.Load()
 	hold := func(paused bool) store.QueueState {

@@ -72,10 +72,13 @@ func studio(t *testing.T, dir string) apitest.Fixture {
 	t.Helper()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	return apitest.PluginStudioIn(t, dir, upstream.URL,
+	f := apitest.PluginStudioIn(t, dir, upstream.URL,
 		map[string]plugin.Plugin{"chat": chat.Plugin{}, "mcp": mcp.Plugin{}, "storyboard": storyboard.Plugin{}},
 		map[string]config.Plugin{"chat": {Enabled: true}, "storyboard": {Enabled: true},
 			"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
+	// Studio's own Fast pick, the cold fixture, makes no pictures.
+	apitest.Request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"imageModel":%q}`, radiancefake.ImageModel), nil, 200).Body.Close()
+	return f
 }
 
 func send(t *testing.T, f apitest.Fixture, method, path, body string, status int) board {

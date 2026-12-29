@@ -42,7 +42,7 @@ plugins:
 		t.Fatal(err)
 	}
 	err = db.KeepSettings(t.Context(), map[string]json.RawMessage{
-		"assistant.model":       json.RawMessage(`"cloud/text-model"`),
+		"models.text":           json.RawMessage(`"cloud/text-model"`),
 		"plugins.cloud.enabled": json.RawMessage("true"),
 	})
 	db.Close()
@@ -124,7 +124,7 @@ plugins:
 	// Editing a waiting plugin's URL still validates it, and switching the plugin off succeeds once nothing needs it.
 	request("PUT", "/api/admin/settings/plugins.civitai.url", `{"value":"not-a-url"}`, 400, nil)
 	request("PUT", "/api/admin/settings/plugins.civitai.url", `{"value":"https://civitai.example.org/api/v1"}`, 200, nil)
-	request("PUT", "/api/admin/settings/assistant.model", `{"value":null}`, 200, nil)
+	request("PUT", "/api/admin/settings/models.text", `{"value":null}`, 200, nil)
 	request("PUT", "/api/admin/settings/plugins.cloud.enabled", `{"value":false}`, 200, nil)
 
 	// The saved choice stands, so the keys bring the still-enabled plugin back.

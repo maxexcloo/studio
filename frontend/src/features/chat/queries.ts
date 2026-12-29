@@ -39,7 +39,7 @@ export const useChat = (id: () => string) =>
   });
 /** The IDs of the items a chat has made. */
 export const chatResults = (id: string) => ({
-  queryKey: ["plugin", "chat", "results", id],
+  queryKey: chatKeys.results(id),
   // Oldest first, the order the viewer steps through them.
   queryFn: async () => {
     const r = await api.request("GET /api/media", {

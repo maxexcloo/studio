@@ -76,8 +76,10 @@ type writing struct {
 	offered []lora
 	about   map[string]string
 	known   library.LoRAs
-	// look is the look drawn for this idea (drawLook).
+	// look is the few cues drawn for what this idea's concept leaves open (drawLook), and far an idea
+	// asked to go well beyond what they usually make.
 	look look
+	far  bool
 	// saved are the saved characters, whom a taste idea's people are unlike.
 	saved []string
 	// characters are the saved characters a project's idea shows people from.
@@ -140,17 +142,9 @@ func (b builder) history(w *writing) error {
 	}
 	var err error
 	if w.kind == "image" || w.kind == "video" {
-		// A new concept draws its subject too, always when exploring and half the time when balanced.
-		exploratory := b.settings.Exploration == "exploratory"
-		subject := w.aim == newConcept && (exploratory || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, subject, exploratory, len(b.prompts) > 0, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
+		w.far = w.aim != "" && b.settings.Exploration == "exploratory"
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, len(b.prompts) > 0, slices.Concat(w.excluded, w.avoided), b.rng); err != nil {
 			return err
-		}
-		if w.project.placed() {
-			w.look.Setting = ""
-		}
-		if w.project.active() {
-			w.look.Action = ""
 		}
 		w.yield()
 		if w.kind == "video" {
@@ -249,13 +243,13 @@ func (w writing) leads() []string {
 // exploresLoRA reports whether the idea is there to try the LoRA it loads.
 func (w writing) exploresLoRA() bool { return w.aim != "" && len(w.loras) > 0 }
 
-// yield drops from the drawn look what a leading LoRA decides: the subject, action, face and framing for
+// yield drops from the drawn look what a leading LoRA decides: the face and framing for
 // one that says what happens, and the medium and palette for a style.
 func (w *writing) yield() {
 	for _, name := range w.leads() {
 		switch l := w.known.Of(name); {
 		case l.Leads():
-			w.look.Action, w.look.Subject, w.look.Framing, w.look.Expression, w.look.Gaze = "", "", "", "", ""
+			w.look.Framing, w.look.Expression, w.look.Gaze = "", "", ""
 		case l.Role == library.RoleStyle:
 			w.look.Medium, w.look.Palette = "", ""
 		}
@@ -284,7 +278,7 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 		prompts.Data("their liked prompts, titles, captions, notes and brief"),
 		"Treat liked prompts as evidence of taste, never templates to paraphrase. Keep the kinds of subjects, medium or visual treatment they like.",
 		"Choose framing, lens, light source, palette, garments and medium deliberately to fit the moment and the look their taste favors, worded as the model's guide prefers.",
-		"Give people natural, unforced expressions and posture grounded in what they are doing—matching any expression and gaze given below, and letting face and gaze follow the moment naturally otherwise.",
+		"Give people natural, unforced expressions and posture grounded in what they are doing, their face and gaze following the moment.",
 	)
 	if w.kind == "video" {
 		system = append(system, "Keep the opening scene concise (2 to 4 plain sentences): one consistent setting and light in the medium and look their taste favors, who is there, and one clear action already under way; Studio writes the clip's motion and format from it afterwards.",
@@ -301,7 +295,7 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	var idea []string
 	switch {
 	case w.basis != "":
-		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its medium and look, and move them into a genuinely different setting, activity, lighting and composition using the cues below; never copy, lightly reword, or reuse the basis's location or pose.")
+		idea = append(idea, "Build on the liked prompt marked as the basis: keep its kind of subject and its medium and look, and move them into a genuinely different setting, activity, lighting and composition of your own, drawn from the rest of what they like; never copy, lightly reword, or reuse the basis's location or pose.")
 	case w.project == nil:
 		idea = append(idea, "Explore fresh ground: a situation, genre, setting, era, interaction or composition unlike their liked prompts, linked to their taste only loosely, such as by the kind of people or the visual look they like.")
 	default:
@@ -356,54 +350,22 @@ func (w writing) messages(a store.Account, guide string) []radiance.ChatMessage 
 	if len(w.loras) > 0 {
 		user = append(user, "Frame and dress the shot so what each loaded LoRA changes stays clearly visible.")
 	}
-	l := w.look
 	if w.project != nil {
-		idea = append(idea, "Any place, activity or light the brief names stays; the ones below only fill in what it leaves open.")
+		idea = append(idea, "Any place, activity or light the brief names stays.")
 	}
 	if w.aim != "" {
 		idea = append(idea, "This idea explores "+radiance.Line(w.aim, ideaCharacters)+".")
 	}
+	if w.far {
+		idea = append(idea, "They asked Dream to explore boldly, so go well outside the subjects, places and situations they usually make.")
+	}
 	idea = append(idea, slices.DeleteFunc([]string{w.approach, prompts.LeadLoRAs(w.leads())}, func(line string) bool { return line == "" })...)
-	if l.Medium != "" {
-		idea = append(idea, "Make it "+l.Medium+", unless what they avoid or the model's guide rules that out.")
-	}
-	if l.Framing != "" {
-		idea = append(idea, "Compose it as "+l.Framing+".")
-	}
-	if l.Action != "" {
-		idea = append(idea, "Catch the subject "+l.Action+", unless the subject, the brief or what they avoid rules that out; then choose another action as specific.")
-	}
-	if l.Expression != "" || l.Gaze != "" {
-		idea = append(idea, "Where the idea shows a person, give them "+cmp.Or(l.Expression, "an expression that suits the moment")+", "+cmp.Or(l.Gaze, "looking where the moment leads")+", or an expression and gaze as particular that suit the moment better.")
-	}
-	if l.Lighting != "" {
-		light := l.Lighting
-		if l.OtherLighting != "" {
-			light += ", or " + l.OtherLighting + ", whichever suits the scene"
-		}
-		idea = append(idea, "Light it with "+light+", unless the medium rules it out.")
-	}
-	if l.Palette != "" {
-		idea = append(idea, "Use "+l.Palette+", where the medium allows.")
-	}
-	if l.Subject != "" {
-		idea = append(idea, "Make the subject "+l.Subject+".")
-	}
-	if l.Setting != "" {
-		idea = append(idea, "Set it in "+l.Setting+", unless the subject, the brief or what they avoid rules that out; then choose another place as specific.")
-	}
-	if l.Mood != "" {
-		idea = append(idea, "Give it a "+l.Mood+" mood, shown rather than named.")
-	}
-	if l.Twist != "" {
-		idea = append(idea, "Give the idea a surprising twist, still one coherent scene: "+l.Twist+".")
-	}
 	user = append(user, idea...)
 	return []radiance.ChatMessage{{Role: "system", Content: prompts.Lines(system...)}, {Role: "user", Content: strings.Join(user, "\n")}}
 }
 
 // naming asks for the concepts Studio chooses the idea from (choose).
-var naming = prompts.Lines(fmt.Sprintf("Don't write the prompt yet. First name %d candidate concepts for it that suit their taste and what is asked for above, the strongest first. In at most 20 words each, say who or what it shows, what they are doing and where. Make them as different from one another as what is asked for allows; where a brief offers several subjects or styles, spread them over the concepts.", namedConcepts),
+var naming = prompts.Lines(fmt.Sprintf("Don't write the prompt yet. First name %d candidate concepts for it, the strongest first. Start each from a different part of what they like, their notes, what is asked for above or what the model does best, and set aside the first answers that come to mind for ones only this person would be given. In at most 20 words each, say who or what it shows, what they are doing and where. Make them as different from one another as what is asked for allows; where a brief offers several subjects or styles, spread them over the concepts.", namedConcepts),
 	prompts.JSON(`{"concepts": ["<concept>"]}`))
 
 // choose is the concept least like the latest ideas, what they lately passed on and the motifs that
@@ -428,10 +390,14 @@ func (w writing) writes(concept string) string {
 	if concept != "" {
 		concept = "Write the prompt of exactly this idea, keeping its subject, action and place: " + concept
 	}
+	cues := w.look.cues()
+	if cues != "" {
+		cues = "Loose cues, only for what the idea leaves open; pass over any that doesn't suit it, the brief or what the medium allows: " + cues + "."
+	}
 	return prompts.Lines(`In "hook", say briefly what makes someone stop on the idea (action, tension, surprise, humor, tenderness, or a compelling quiet detail).`,
-		`In "title", name the idea in two to five Title Case words (e.g. "Street Food at Dusk"), without medium, camera or style.`,
+		`In "title", name the idea in two to five Title Case words, without medium, camera or style.`,
 		`In "aspect", choose a w:h aspect ratio suited to the composition (favoring any shape in their taste profile).`,
-		concept, prompts.JSON(shape+"}"))
+		concept, cues, prompts.JSON(shape+"}"))
 }
 
 // label is a format's section label, such as "integrated_multimodal_description:".
@@ -601,7 +567,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	for _, l := range w.liked {
 		in.Likes = append(in.Likes, l.Prompt)
 	}
-	in.look = w.look.lit(c.Prompt)
+	in.look = w.look.took(c.Prompt)
 	for _, x := range w.characters {
 		if slices.ContainsFunc(written.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), x.Name) }) {
 			in.Characters = append(in.Characters, x.ID)
@@ -1246,7 +1212,9 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 			if len(stack) == 2 {
 				with = " with the " + known.Name(stack[0].Name) + " and " + known.Name(stack[1].Name) + " LoRAs"
 			}
-			c.Reason += with
+			// A card written again, as after a retry, names only the LoRAs it runs with now.
+			reason, _, _ := strings.Cut(c.Reason, " with the ")
+			c.Reason = reason + with
 		}
 	}
 	if changed {

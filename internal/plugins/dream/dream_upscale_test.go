@@ -21,11 +21,11 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "daily-limit-images": 0,
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 0,
 			"daily-limit-videos": 0, "unseen-limit": 60, "idle-minutes": 0}},
 		"taste": {Enabled: true},
-	})
+	}), radiancefake.ImageModel)
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"upscaleKept":"8x"}`, nil, 400).Body.Close()
 	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"upscaleKept":"4x"}`, nil, 200).Body.Close()
 	events := apitest.Stream(t, f, "")
@@ -69,11 +69,11 @@ func TestLikedDraftsWaitForDreamsHours(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	opens := time.Now().UTC().Add(6 * time.Hour)
-	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "daily-limit-images": 0, "daily-limit-videos": 0,
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 0, "daily-limit-videos": 0,
 			"unseen-limit": 60, "idle-minutes": 0, "window": opens.Format("15:04") + "-" + opens.Add(time.Hour).Format("15:04")}},
 		"taste": {Enabled: true},
-	}, func(services *plugin.Services) { services.Switches.Location = time.UTC })
+	}, func(services *plugin.Services) { services.Switches.Location = time.UTC }), radiancefake.ImageModel)
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"a lantern in fog"}}`, nil, 202).Body.Close()
 	var made store.Job

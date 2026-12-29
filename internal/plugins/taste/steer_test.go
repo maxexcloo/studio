@@ -1,9 +1,12 @@
 package taste
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/motion"
@@ -221,5 +224,48 @@ func TestAWrittenPromptNamesWhatItCallsFree(t *testing.T) {
 	steering := taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "denim", Never: true}}}}
 	if got := steering.Allowing("a denim-free outfit").Phrases(); len(got) != 0 {
 		t.Errorf("the person's own word should stand: %q", got)
+	}
+}
+
+// A place or an activity is learnt as any other word is, and what writers are told of the learnt words
+// is a fresh draw from more of them than the profile shows.
+func TestPlacesAndActivitiesAreLearntAndDrawn(t *testing.T) {
+	t.Parallel()
+	var samples []sample
+	for i := range 40 {
+		item := sample{prompt: "dancing kitchen harbor", weight: 1}
+		if i%2 == 1 {
+			item = sample{prompt: "marble statue", weight: -1}
+		}
+		samples = append(samples, item)
+	}
+	liked, _ := traits(samples, defaultPreferences())
+	var words []string
+	for _, l := range liked {
+		words = append(words, l.Name)
+	}
+	if !slices.Equal(words, []string{"dancing", "harbor", "kitchen"}) {
+		t.Errorf("learnt %q", words)
+	}
+
+	steering := taste.Steering{On: true}
+	for i := range steeredLimits["words"] {
+		steering.LearntWords = append(steering.LearntWords, fmt.Sprintf("word%02d", i))
+	}
+	rng, seen := rand.New(rand.NewPCG(1, 2)), map[string]bool{}
+	for range 40 {
+		drawn := steering.Sampled(rng, 12)
+		if len(drawn.LearntWords) != 12 || !strings.Contains(strings.Join(drawn.Lines(), "\n"), "Likes "+strings.Join(drawn.LearntWords, ", ")+".") {
+			t.Fatalf("a writer is told of %q: %q", drawn.LearntWords, drawn.Lines())
+		}
+		for _, word := range drawn.LearntWords {
+			seen[word] = true
+		}
+	}
+	if len(seen) != len(steering.LearntWords) {
+		t.Errorf("40 draws reached %d of %d words", len(seen), len(steering.LearntWords))
+	}
+	if limits := steering.Limits(); len(limits.Lines()) != 0 {
+		t.Errorf("a direct edit is told of learnt words: %q", limits.Lines())
 	}
 }

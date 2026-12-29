@@ -33,13 +33,13 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := apitest.PluginStudio(t, upstream.URL,
+	f := apitest.UseInDream(t, apitest.PluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{},
 			"dream": dream.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 			"chat": {Enabled: true}, "compare": {Enabled: true},
-			"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "daily-limit-images": 1}},
-			"taste": {Enabled: true}})
+			"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 1}},
+			"taste": {Enabled: true}}), radiancefake.ImageModel)
 	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
@@ -520,8 +520,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	// Settings › Models' default, and the Edit menu's own model, pick the model when none is named.
-	apitest.Request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"imageModel":%q}`,
-		radiancefake.ColdModel), nil, 200).Body.Close()
+	f.DB.SetModels(store.Models{ImageFast: radiancefake.ColdModel})
 	apitest.Request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"editModel":%q}`, radiancefake.PoolModel), nil, 200).Body.Close()
 	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ColdModel,
 		fmt.Sprintf(`{"prompt":"waves","references":[%d]}`, uploaded.Media.ID): radiancefake.PoolModel} {

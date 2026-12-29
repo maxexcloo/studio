@@ -168,7 +168,10 @@ export const Attachments = (props: { items: Attachment[]; onRemove: (key: number
   </Show>
 );
 
-/** A sent message's images, which open in the viewer, and files, which open in a new tab. */
+/**
+ * A sent message's images, which open in the viewer among all the chat shows, and files, which open
+ * in a new tab.
+ */
 export function Sent(props: { message: ChatMessage; small?: boolean }) {
   const openViewer = useOpenViewer();
   return (
@@ -177,10 +180,9 @@ export function Sent(props: { message: ChatMessage; small?: boolean }) {
         <For each={props.message.images}>
           {(id) => (
             <a
-              href={openViewer.href({ id, kind: "image" }, props.message.images)}
-              onClick={(e) =>
-                follow(e, () => openViewer({ id, kind: "image" }, props.message.images))
-              }
+              href={openViewer.href({ id, kind: "image" })}
+              data-id={id}
+              onClick={(e) => follow(e, () => openViewer({ id, kind: "image" }))}
               draggable="false"
               aria-label="Open Image"
               class="overflow-hidden rounded-md outline-none focus-visible:status-focused"

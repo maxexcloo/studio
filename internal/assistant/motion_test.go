@@ -234,7 +234,7 @@ func TestMotionIdeasInstructionAsksForKinds(t *testing.T) {
 	t.Parallel()
 	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	ideas := nextStepsInstruction(item, "", newMotionAsk(rand.New(rand.NewPCG(1, 1)), nil, 5, true), true, "Dream project: stormy coast")
-	for _, want := range []string{"suggest 6 ideas for a 5 second video clip", `"beats": 2 or 3 in time order`, "Never add a child", "never write slow", " Camera: ", "one continuous take", "What it shows: An older man", "Dream project: stormy coast", "attached finished image"} {
+	for _, want := range []string{"suggest 6 ideas for a 5 second video clip", `"beats": 2 or 3 in time order`, "Never add a child", "the picture's own register", "as gentle or as brisk as the scene really is", " Camera: ", "one continuous take", "What it shows: An older man", "Dream project: stormy coast", "attached finished image"} {
 		if !strings.Contains(ideas, want) {
 			t.Errorf("next steps lack %q:\n%s", want, ideas)
 		}
@@ -280,10 +280,9 @@ func TestMotionIdeasKeepLivelyDistinctOnes(t *testing.T) {
 		"longer clip":         {motionAsk{seconds: 10}, motionIdea{Approach: "twist", Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...), Camera: pans}, true},
 		"no camera":           {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull}, false},
 		"plain camera":        {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera follows him."}, true},
-		"slow":                {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera slowly pans."}, false},
-		"gradual":             {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera gradually pans."}, false},
+		"slow":                {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera slowly pans."}, true},
 		"only standing":       {motionAsk{}, motionIdea{Approach: "action", Label: "Lookout", Beats: []string{"The keeper stands at the rail.", "He turns to the sea and smiles."}, Camera: pans}, false},
-		"one event, one look": {motionAsk{}, motionIdea{Approach: "action", Label: "Lookout", Beats: []string{"A wave smashes the rail.", "He looks up, surprised."}, Camera: pans}, false},
+		"one event, one look": {motionAsk{}, motionIdea{Approach: "action", Label: "Lookout", Beats: []string{"A wave smashes the rail.", "He looks up, surprised."}, Camera: pans}, true},
 		"a look with events":  {motionAsk{}, motionIdea{Approach: "action", Label: "Crank", Beats: []string{"He turns the crank and the lamp flares.", "He looks up as the shutters slam open."}, Camera: pans}, true},
 		"smiles at us":        {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: []string{gull[0], "The keeper swats at it and smiles at the camera."}, Camera: pans}, false},
 		"vlog to us":          {motionAsk{}, motionIdea{Approach: "vlog", Label: "Tour", Beats: []string{"He climbs the stairs, looks at the camera and says, \"Mind the gull.\"", "He throws the shutters open."}, Camera: pans}, true},
@@ -384,12 +383,12 @@ func TestMotionIdeasAskOnceMoreWhenTooFewAreLeft(t *testing.T) {
 	}
 }
 
-// No kind of idea asks for a look, a wait or a mood by itself.
+// No kind of idea asks for a look or a wait by itself.
 func TestMotionKindsAreEvents(t *testing.T) {
 	t.Parallel()
 	for _, kinds := range motionSlots {
 		for _, kind := range kinds {
-			if motion.Slow(kind.text+" "+kind.camera) || idles(kind.text) || names(kind.text, []string{"wait", "waits", "responds", "atmosphere", "mood"}) {
+			if idles(kind.text) || names(kind.text, []string{"wait", "waits", "responds", "atmosphere", "mood"}) {
 				t.Errorf("%s has nothing happen: %s", kind.id, kind.text)
 			}
 		}

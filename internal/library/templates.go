@@ -183,7 +183,7 @@ func (t Template) Shape(c queue.Capabilities, provider store.Provider) (s store.
 
 // adapted turns a dynamic template's instruction into a direction the writer finds its own way to
 // carry out.
-const adapted = " This is a direction, not a script. Look at the picture and think of three different ways to do it with the people, objects and place you see, and write only the most vivid. Keep the others out of the reply."
+const adapted = " This is a direction, not a script. Look at the picture and think of three different ways to do it with the people, objects and place you see, and write only the one that suits it best. Keep the others out of the reply."
 
 // keptSubject leads a change template's direction. Most speak of a face, a hand or an outfit, which
 // writers add a person for unless told first that the picture's own subject stays; said after the

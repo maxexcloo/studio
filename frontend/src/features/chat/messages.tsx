@@ -29,6 +29,7 @@ import {
   setDeletingMessage,
   setRegeneratingMessage,
 } from "./current";
+import { useChatListing } from "./listing";
 import { madeRuns } from "./made";
 import { ChatModelList, useChatModel } from "./model-chip";
 import {
@@ -167,6 +168,12 @@ export function Messages(props: {
       turnResults,
     };
   });
+  useChatListing(
+    () => props.id,
+    () => chat.data.messages ?? [],
+    () => [...derived().turnResults.values()].flat(),
+    followUps,
+  );
   // The chat's runs in the gallery, for each reply's Show in Gallery.
   const runs = useThreadRuns(() => ({ origin: "chat", "origin-ref": props.id }));
   const made = (turn: string, jobs: (StoreJob | undefined)[]) =>
