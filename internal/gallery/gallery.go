@@ -3,6 +3,8 @@
 // for captions. A finished job's results and imports are outlined from their prompt at once, until the vision
 // pass describes them. Work follows media events and known retry times, paced by Radiance's Background;
 // no request waits on Radiance.
+//
+// Actions hold the gallery's reads and changes, which the app's routes and Chat's and MCP's tools share.
 package gallery
 
 import (

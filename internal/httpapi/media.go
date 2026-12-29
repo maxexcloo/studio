@@ -16,19 +16,7 @@ import (
 )
 
 func (a API) getMedia(ctx context.Context, account store.Account, in mediaID) (store.Media, error) {
-	item, err := a.DB.Media(ctx, account.ID, in.ID)
-	if err == nil {
-		item.Timing, err = a.DB.MediaTiming(ctx, account.ID, in.ID)
-		if err == nil {
-			item.History, err = a.DB.MediaPromptHistory(ctx, account.ID, in.ID)
-			item.History = radiance.ShownHistory(ctx, a.DB, item.History)
-		}
-		item.FileName, item.FileSize = media.FileName(item), a.Media.OriginalSize(item)
-		if item.Kind == "video" {
-			// A file ffprobe can't read goes without its frame rate.
-			item.FrameRate, _ = a.Media.FrameRate(ctx, item)
-		}
-	}
+	item, err := a.actions().Item(ctx, account.ID, in.ID)
 	return item, itemError(err)
 }
 

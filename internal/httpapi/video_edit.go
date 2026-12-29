@@ -6,7 +6,6 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -21,17 +20,7 @@ type videoEditForm struct {
 }
 
 func (a API) videoEdit(ctx context.Context, account store.Account, in videoEditForm) (store.Media, error) {
-	if !slices.Contains(media.Edits, in.Edit) {
-		return store.Media{}, plugin.ToolError{Message: "Unknown video edit"}
-	}
-	item, err := a.DB.Media(ctx, account.ID, in.ID)
-	if err != nil {
-		return store.Media{}, itemError(err)
-	}
-	if item.Kind != "video" {
-		return store.Media{}, plugin.Refuse(422, "Select an available video")
-	}
-	result, err := a.Media.EditVideo(ctx, item, in.Edit)
+	result, err := a.actions().EditVideo(ctx, account.ID, in.ID, in.Edit)
 	return result, editError(err)
 }
 
@@ -52,7 +41,7 @@ func editError(err error) error {
 	} else if errors.Is(err, media.ErrEditBusy) {
 		err = plugin.ConflictError(err.Error())
 	}
-	return itemError(err)
+	return galleryError(err)
 }
 
 // gif downloads one of the account's videos as a looping GIF.

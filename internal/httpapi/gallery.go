@@ -1,29 +1,48 @@
 package httpapi
 
 import (
-	"cmp"
 	"context"
-	"database/sql"
 	"errors"
+	"net/http"
 	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
-
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func validVerdict(v string) bool { return v == "star" || v == "hide" || v == "neutral" }
+// actions are the gallery's reads and changes, which the tools share.
+func (a API) actions() gallery.Actions {
+	actions := gallery.Actions{DB: a.DB, Files: a.Media, Queue: a.Queue, Publish: a.Events.Publish, Models: a.Gallery,
+		Families: func(ctx context.Context) gallery.Families { return library.LoadModelFamilies(ctx, a.Radiance, a.DB) }}
+	_, actions.Compare = a.Plugins["compare"]
+	if dream := a.Plugins["dream"].Dream; dream != nil {
+		actions.Discarded = dream.Discarded
+	}
+	return actions
+}
 
-func (a API) filterValid(f store.GalleryFilter) bool {
-	_, compare := a.Plugins["compare"]
-	return f.Valid(compare)
+// galleryError answers what the gallery's actions refuse, and names a missing record as an item.
+func galleryError(err error) error {
+	switch refused, _ := errors.AsType[gallery.Refusal](err); {
+	case refused == gallery.ErrNoSimilar:
+		return plugin.ConflictError(refused.Error())
+	case refused == gallery.ErrNotImage:
+		return plugin.Refuse(http.StatusUnprocessableEntity, refused.Error())
+	case refused == gallery.ErrNotVideo:
+		return plugin.Refuse(http.StatusUnprocessableEntity, "Select an available video")
+	case refused != "", errors.Is(err, store.ErrDetails), errors.Is(err, store.ErrIssue), errors.Is(err, media.ErrFramePosition):
+		return plugin.ToolError{Message: err.Error()}
+	case errors.Is(err, media.ErrFrame), errors.Is(err, media.ErrNoVideo):
+		return plugin.Refuse(http.StatusUnprocessableEntity, err.Error())
+	}
+	return itemError(err)
 }
 
 // filterQuery is a gallery filter as an address's query gives it.
@@ -150,20 +169,7 @@ func (a API) parseGallery(ctx context.Context, account int64, q filterQuery) (st
 			*out = b
 		}
 	}
-	if !a.filterValid(f) {
-		return f, errors.New("Invalid gallery filter")
-	}
-	if len(f.Families) > 0 {
-		library.LoadModelFamilies(ctx, a.Radiance, a.DB).Apply(&f)
-	}
-	if discards {
-		dream := a.Plugins["dream"].Dream
-		if dream == nil {
-			return f, errors.New("Discards need Dream")
-		}
-		return f, dream.Discarded(ctx, account, &f)
-	}
-	return f, nil
+	return f, a.actions().Resolve(ctx, account, &f, discards)
 }
 
 // listing reads a listing's filter from its query; empty is true when similar finds nothing alike,
@@ -187,30 +193,17 @@ func (a API) listing(ctx context.Context, owner int64, q mediaQuery) (f store.Ga
 		f.Ranked = len(q.IDs) == 0 && store.Ranks(f.Search)
 		return f, false, false, nil
 	}
-	if len(q.Similar) > gallery.MaxSimilar {
-		return f, false, false, plugin.ToolError{Message: "Too many items to find similar ones to"}
-	}
 	to := make([]int64, 0, len(q.Similar))
 	for _, raw := range q.Similar {
 		id, err := positive(raw)
 		if err != nil {
 			return f, false, false, plugin.ToolError{Message: "Invalid item ID"}
 		}
-		if _, err := a.DB.Media(ctx, owner, id); err != nil {
-			return f, false, false, itemError(err)
-		}
 		to = append(to, id)
 	}
-	strictness := cmp.Or(q.Strictness, "similar")
-	if gallery.Strictness[strictness] == 0 {
-		return f, false, false, plugin.ToolError{Message: "Choose a strictness of close, similar or loose"}
-	}
-	f.IDs, pending, err = a.Gallery.Similar(ctx, owner, to, strictness)
-	if errors.Is(err, gallery.ErrOff) {
-		return f, false, false, plugin.ConflictError("Similar needs a gallery embedding model")
-	}
+	pending, err = a.actions().Alike(ctx, owner, &f, to, q.Strictness)
 	if err != nil {
-		return f, false, false, itemError(err)
+		return f, false, false, galleryError(err)
 	}
 	empty = len(f.IDs) == 0
 	return f, empty, empty && pending, nil
@@ -251,21 +244,12 @@ func (a API) listMedia(ctx context.Context, account store.Account, in mediaListi
 	}
 	if in.All == "true" {
 		result.IDs, err = a.DB.GalleryIDs(ctx, account.ID, f)
-		return result, itemError(err)
+		return result, galleryError(err)
 	}
-	chronological := f.Chronological()
 	result.Ranked = f.Ranked
-	cursor, ok := store.ParseGalleryCursor(in.Cursor, chronological)
-	if !ok {
-		return mediaPage{}, plugin.ToolError{Message: "Invalid cursor"}
-	}
-	result.Items, err = a.DB.Gallery(ctx, account.ID, f, cursor, limit+1)
+	result.Items, result.NextCursor, err = a.actions().Page(ctx, account.ID, f, in.Cursor, limit)
 	if err != nil {
-		return mediaPage{}, itemError(err)
-	}
-	if len(result.Items) > limit {
-		result.Items = result.Items[:limit]
-		result.NextCursor = store.NextGalleryCursor(result.Items[limit-1], cursor, limit, chronological)
+		return mediaPage{}, galleryError(err)
 	}
 	for _, item := range result.Items {
 		if f.Ranked && item.Close {
@@ -280,33 +264,18 @@ type mediaID struct {
 }
 
 func (a API) versions(ctx context.Context, account store.Account, in mediaID) ([]store.Media, error) {
-	if _, err := a.DB.Media(ctx, account.ID, in.ID); err != nil {
-		return nil, itemError(err)
-	}
-	versions, err := a.DB.Versions(ctx, account.ID, in.ID)
-	return versions, itemError(err)
+	versions, err := a.actions().Versions(ctx, account.ID, in.ID)
+	return versions, galleryError(err)
 }
 
-// upscales lists an item's upscaled copies, newest first, each upscaler named as its card would be.
 func (a API) upscales(ctx context.Context, account store.Account, in mediaID) ([]store.Upscale, error) {
-	upscales, err := a.DB.Upscales(ctx, account.ID, in.ID)
-	if err != nil {
-		return nil, itemError(err)
-	}
-	if len(upscales) > 0 {
-		nameOf := radiance.ModelNamer(ctx, a.DB)
-		for i, u := range upscales {
-			if u.ModelName == "" && u.Model != "" {
-				upscales[i].ModelName = nameOf(u.Model)
-			}
-		}
-	}
-	return upscales, nil
+	upscales, err := a.actions().Upscales(ctx, account.ID, in.ID)
+	return upscales, galleryError(err)
 }
 
 func (a API) derived(ctx context.Context, account store.Account, in mediaID) ([]store.Media, error) {
 	derived, err := a.DB.Derived(ctx, account.ID, in.ID)
-	return derived, itemError(err)
+	return derived, galleryError(err)
 }
 
 type detailsForm struct {
@@ -316,14 +285,8 @@ type detailsForm struct {
 }
 
 func (a API) editMedia(ctx context.Context, account store.Account, in detailsForm) (store.Media, error) {
-	if err := store.CheckDetails(in.Title, in.Notes); err != nil {
-		return store.Media{}, plugin.ToolError{Message: err.Error()}
-	}
-	item, err := a.DB.EditMedia(ctx, account.ID, in.ID, in.Title, in.Notes)
-	if err == nil {
-		store.MediaUpdated.Publish(a.Events.Publish, account.ID, item)
-	}
-	return item, itemError(err)
+	item, err := a.actions().Edit(ctx, account.ID, in.ID, in.Title, in.Notes)
+	return item, galleryError(err)
 }
 
 type upscaleForm struct {
@@ -331,13 +294,9 @@ type upscaleForm struct {
 	UpscaleID *int64 `json:"upscaleId"`
 }
 
-// showUpscale shows one of an item's upscaled copies in its place, or the original without one.
 func (a API) showUpscale(ctx context.Context, account store.Account, in upscaleForm) (store.Media, error) {
-	item, err := a.DB.ShowUpscale(ctx, account.ID, in.ID, in.UpscaleID)
-	if err == nil {
-		store.MediaUpdated.Publish(a.Events.Publish, account.ID, item)
-	}
-	return item, itemError(err)
+	item, err := a.actions().ShowUpscale(ctx, account.ID, in.ID, in.UpscaleID)
+	return item, galleryError(err)
 }
 
 type verdictForm struct {
@@ -346,22 +305,13 @@ type verdictForm struct {
 }
 
 func (a API) rate(ctx context.Context, account store.Account, in verdictForm) (store.Media, error) {
-	if !validVerdict(in.Verdict) {
-		return store.Media{}, plugin.ToolError{Message: "Choose star, hide or neutral"}
-	}
-	item, _, err := a.setVerdict(ctx, account, in.ID, &in.Verdict)
-	return item, err
+	item, _, err := a.actions().Rate(ctx, account, in.ID, &in.Verdict)
+	return item, galleryError(err)
 }
 
 func (a API) undoVerdict(ctx context.Context, account store.Account, in mediaID) (store.Media, error) {
-	item, _, err := a.setVerdict(ctx, account, in.ID, nil)
-	return item, err
-}
-
-// setVerdict also answers the verdict the item had.
-func (a API) setVerdict(ctx context.Context, account store.Account, id int64, verdict *string) (store.Media, string, error) {
-	item, was, err := a.Queue.Rate(ctx, account, id, verdict)
-	return item, was, itemError(err)
+	item, _, err := a.actions().Rate(ctx, account, in.ID, nil)
+	return item, galleryError(err)
 }
 
 type reportForm struct {
@@ -369,17 +319,9 @@ type reportForm struct {
 	Issue string `json:"issue"`
 }
 
-// report records what is wrong with an item, which Taste and Dream read as a signal.
 func (a API) report(ctx context.Context, account store.Account, in reportForm) (store.Media, error) {
-	issue, err := store.CleanIssue(in.Issue)
-	if err != nil {
-		return store.Media{}, plugin.ToolError{Message: err.Error()}
-	}
-	item, err := a.DB.ReportMedia(ctx, account.ID, in.ID, issue)
-	if err == nil {
-		store.MediaMarked.Publish(a.Events.Publish, account.ID, item)
-	}
-	return item, itemError(err)
+	item, err := a.actions().Report(ctx, account.ID, in.ID, in.Issue)
+	return item, galleryError(err)
 }
 
 type setListing struct {
@@ -400,19 +342,11 @@ func (a API) listSets(ctx context.Context, account store.Account, in setListing)
 	if err != nil {
 		return none, err
 	}
-	cursor, ok := store.ParseGalleryCursor(in.Cursor, false)
-	if !ok {
-		return none, plugin.ToolError{Message: "Invalid cursor"}
-	}
-	offset := 0
-	if cursor != nil {
-		offset = cursor.Offset
-	}
-	items, err := a.DB.Sets(ctx, account.ID, f, offset, limit+1)
+	sets, next, err := a.actions().Sets(ctx, account.ID, f, in.Cursor, limit)
 	if err != nil {
-		return none, itemError(err)
+		return none, galleryError(err)
 	}
-	return pageOf(items, limit, func(store.GallerySet) int64 { return int64(offset + limit) }), nil
+	return listPage[store.GallerySet]{Items: sets, NextCursor: next}, nil
 }
 
 type setForm struct {
@@ -423,28 +357,11 @@ type setForm struct {
 }
 
 func (a API) updateSet(ctx context.Context, account store.Account, in setForm) (store.GallerySet, error) {
-	if in.Title != nil {
-		*in.Title = strings.TrimSpace(*in.Title)
-		if len(*in.Title) > store.MaxTitle {
-			return store.GallerySet{}, plugin.ToolError{Message: "Keep the set title within its length limit"}
+	for _, words := range []*string{in.Title, in.Notes} {
+		if words != nil {
+			*words = strings.TrimSpace(*words)
 		}
 	}
-	if in.Notes != nil {
-		*in.Notes = strings.TrimSpace(*in.Notes)
-		if len(*in.Notes) > store.MaxNotes {
-			return store.GallerySet{}, plugin.ToolError{Message: "Keep the set notes within their length limit"}
-		}
-	}
-	if err := a.DB.UpdateSet(ctx, account.ID, in.Set, in.Title, in.Notes, in.Pinned); err != nil {
-		return store.GallerySet{}, itemError(err)
-	}
-	found, err := a.DB.Sets(ctx, account.ID, store.GalleryFilter{Set: in.Set}, 0, 1)
-	if err == nil && len(found) == 0 {
-		err = sql.ErrNoRows
-	}
-	if err != nil {
-		return store.GallerySet{}, itemError(err)
-	}
-	store.SetUpdated.Publish(a.Events.Publish, account.ID, found[0])
-	return found[0], nil
+	set, err := a.actions().UpdateSet(ctx, account.ID, in.Set, in.Title, in.Notes, in.Pinned)
+	return set, galleryError(err)
 }
