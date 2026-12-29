@@ -521,7 +521,7 @@ type builder struct {
 // out the labels of a model's format.
 func excluded(prompt string, never []string) bool {
 	text := h3.Descriptive(prompt)
-	return slices.ContainsFunc(never, func(e string) bool { return taste.Mentions(text, e) })
+	return slices.ContainsFunc(never, func(e string) bool { return taste.Names(text, e) })
 }
 
 // unwanted reports whether any prompt a card would run names what the account's Taste never includes.

@@ -101,7 +101,7 @@ func (s Steering) Phrases() []string { return s.Never.Phrases() }
 func (s Steering) Allowing(own ...string) Steering {
 	s.Never.Refs = slices.DeleteFunc(slices.Clone(s.Never.Refs), func(r Ref) bool {
 		return (r.Kind == "words" || r.Kind == "tags") &&
-			slices.ContainsFunc(own, func(text string) bool { return Mentions(h3.Descriptive(text), r.ID) })
+			slices.ContainsFunc(own, func(text string) bool { return Names(h3.Descriptive(text), r.ID) })
 	})
 	return s
 }
@@ -112,14 +112,14 @@ func Unwanted(prompt string, never []string) string {
 	prompt = h3.Descriptive(prompt)
 	var named []string
 	for _, phrase := range never {
-		if Mentions(prompt, phrase) {
+		if Names(prompt, phrase) {
 			named = append(named, `"`+phrase+`"`)
 		}
 	}
 	if len(named) == 0 {
 		return ""
 	}
-	return "Your prompt includes " + strings.Join(named, ", ") + ", which the person's taste says never to include; rewrite it without them."
+	return "Your prompt includes " + strings.Join(named, ", ") + ", which the person's taste says never to include; rewrite it leaving them out, never naming or negating them, and describe what is there instead."
 }
 
 // Complete is a prompt with each word or tag the account always includes that it doesn't name,
@@ -390,13 +390,24 @@ var negations = map[string]bool{"no": true, "not": true, "without": true, "never
 // Mentions reports whether text names phrase as whole words, ignoring case, plurals and mentions
 // that say to leave it out: "cat" matches "two black cats" but not "category", "no cats" or "cat-free".
 func Mentions(text, phrase string) bool {
+	return found(text, phrase, false)
+}
+
+// Names is Mentions for a prompt a model draws from, where "denim-free" names denim too: the model
+// draws the word it reads.
+func Names(text, phrase string) bool {
+	return found(text, phrase, true)
+}
+
+// found looks for phrase in text as Mentions does, counting one followed by "free" with free.
+func found(text, phrase string, free bool) bool {
 	want := stems(phrase)
 	if len(want) == 0 {
 		return false
 	}
 	have := stemmed(part.FindAllString(strings.ToLower(text), -1))
 	for i := 0; i+len(want) <= len(have); i++ {
-		if slices.Equal(have[i:i+len(want)], want) && !negated(have[:i]) && !trailingFree(have[i+len(want):]) {
+		if slices.Equal(have[i:i+len(want)], want) && !negated(have[:i]) && (free || !trailingFree(have[i+len(want):])) {
 			return true
 		}
 	}

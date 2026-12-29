@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -181,11 +182,15 @@ func writes(addOn string) bool { return addOn != store.AddOnGuides }
 // level or an add-on that writes, just before it runs. A failed rewrite fails the job, saying why,
 // rather than running the prompt as typed. A prompt that is only adapted to its model's guide
 // (store.EnhanceGuides) is finished already, so it runs as written where the model has no guide or the
-// text model can't adapt it. adapted reports whether it was.
+// text model can't adapt it. adapted reports whether it was. A motion prompt an assistant already
+// wrote (finishedMotion) runs as it is.
 func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) (adapted bool, err error) {
 	var prompt, negative string
 	style, adds := job.Enhance, slices.ContainsFunc(job.EnhanceAddOns, writes)
 	if style == "" && !adds || json.Unmarshal(params["prompt"], &prompt) != nil {
+		return false, nil
+	}
+	if style != store.EnhanceGuides && s.finishedMotion(ctx, a, *job, prompt) {
 		return false, nil
 	}
 	_ = json.Unmarshal(params["negative_prompt"], &negative)
@@ -234,6 +239,21 @@ func (s *Service) Enhance(ctx context.Context, a store.Account, job *store.Job, 
 		queue.Note(job, params, store.StepNegative, written.model, "")
 	}
 	return adapted, nil
+}
+
+// finishedMotion reports whether an assistant already wrote the prompt of a clip a person queued, in
+// the form the job's model reads. Enhancing it again would hold the clip up and pad its motion, so it
+// is only enhanced once edited, or by a Chat or MCP call that asks for it.
+func (s *Service) finishedMotion(ctx context.Context, a store.Account, job store.Job, prompt string) bool {
+	screen := job.Origin == "" || job.Origin == store.OriginComposer || job.Origin == "compare"
+	if job.Kind != "video" || !screen || !job.History.Finished(prompt) {
+		return false
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		slog.Warn("Look up a clip's model", "job", job.ID, "model", job.Model, "error", err)
+	}
+	return motion.Adapted(prompt, radiance.Kin(models, job.Model)[0])
 }
 
 // guideFor is the text of a generation model's prompting guide, or "" without one. With negative, it

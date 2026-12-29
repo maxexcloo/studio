@@ -78,3 +78,25 @@ func TestPromptHistoryTakesOnlyAScreensOwnSteps(t *testing.T) {
 		}
 	}
 }
+
+func TestAFinishedPromptIsOneAnAssistantWroteAndNobodyEdited(t *testing.T) {
+	step := func(kind PromptStepKind, prompt string) PromptStep { return PromptStep{Step: kind, Prompt: prompt} }
+	for name, c := range map[string]struct {
+		h    PromptHistory
+		want bool
+	}{
+		"written":               {PromptHistory{step(StepWritten, "a fox runs")}, true},
+		"enhanced":              {PromptHistory{step(StepTyped, "a fox"), step(StepEnhanced, "a fox runs")}, true},
+		"adapted, then moved":   {PromptHistory{step(StepAsked, "a fox"), step(StepAdapted, "a fox runs"), step(StepSwitched, "")}, true},
+		"written, then changed": {PromptHistory{step(StepWritten, "a fox"), step(StepChanged, "a fox runs")}, true},
+		"typed":                 {PromptHistory{step(StepTyped, "a fox runs")}, false},
+		"typed, then changed":   {PromptHistory{step(StepTyped, "a fox"), step(StepChanged, "a fox runs")}, false},
+		"written, then edited":  {PromptHistory{step(StepWritten, "a fox"), step(StepEdited, "a fox runs")}, false},
+		"another prompt":        {PromptHistory{step(StepWritten, "a fox sits")}, false},
+		"no steps":              {nil, false},
+	} {
+		if got := c.h.Finished(" a fox runs\n"); got != c.want {
+			t.Errorf("%s: finished %v, want %v", name, got, c.want)
+		}
+	}
+}

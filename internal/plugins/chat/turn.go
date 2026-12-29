@@ -823,7 +823,7 @@ func (s *service) instruction() string {
 
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
 // conversation.
-const tasteHolds = " Once asked to follow their taste, keep it in force for the rest of the chat (re-reading taste if needed) unless a later request overrides it. Excluded Taste words are checked literally word-for-word, so keep them and their homonyms completely out of every prompt."
+const tasteHolds = " Once asked to follow their taste, keep it in force for the rest of the chat (re-reading taste if needed) unless a later request overrides it. Excluded Taste words are checked literally word-for-word, so keep them and their homonyms completely out of every prompt. Keep to dislikes the same way, close synonyms included: show what suits them instead, never naming or negating what they dislike."
 
 var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " " +
 	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish

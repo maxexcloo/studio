@@ -193,3 +193,39 @@ func TestEnhanceAddOnsJoinTheLevelInOneRewrite(t *testing.T) {
 		t.Fatalf("a run should follow the account's add-ons: %q %q", prompt, negative)
 	}
 }
+
+// A motion prompt an assistant wrote runs as it is, whatever Enhance is set to; one typed or edited
+// since, or in another model's form, is still enhanced.
+func TestEnhanceLeavesAWrittenMotionPromptAlone(t *testing.T) {
+	t.Parallel()
+	rec, url := recordingRadiance(t)
+	f := actionStudioAt(t, url)
+	events := apitest.Stream(t, f, "")
+	const words = `fixture:reply {"text":"a rewritten clip"}`
+	const h3 = "integrated_multimodal_description: [Shot 1] " + words
+	step := func(kind, prompt string) string {
+		return `{"step":"` + kind + `","prompt":` + strconv.Quote(prompt) + `}`
+	}
+	for _, c := range []struct {
+		name, prompt, rest string
+		enhanced           bool
+	}{
+		{"typed", words, ``, true},
+		{"written", words, `,"history":[` + step("written", words) + `]`, false},
+		{"written, with a level left on", words, `,"enhance":"improve:creative","enhanceAddOns":["guides","negative","improve:fix"],"history":[` + step("written", words) + `]`, false},
+		{"enhanced already", words, `,"history":[` + step("typed", "a boat") + `,` + step("enhanced", words) + `]`, false},
+		{"edited since", words, `,"history":[` + step("written", "a boat sails") + `]`, true},
+		{"written for another model", h3, `,"history":[` + step("written", h3) + `]`, true},
+	} {
+		apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":`+strconv.Quote(c.prompt)+c.rest+`}}`, nil, 202).Body.Close()
+		if ev := apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "job.done" || ev.Kind == "job.failed" }); ev.Kind != "job.done" {
+			t.Fatalf("%s: job failed: %s", c.name, ev.Data)
+		}
+		received, _ := rec.sent("/v1/videos")
+		var ran string
+		_ = json.Unmarshal(received["prompt"], &ran)
+		if (ran != c.prompt) != c.enhanced {
+			t.Errorf("%s: enhanced %v, want %v: ran %q", c.name, ran != c.prompt, c.enhanced, ran)
+		}
+	}
+}

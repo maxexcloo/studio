@@ -328,7 +328,7 @@ func (s *service) broken(ctx context.Context, account int64, text string) (never
 		return err
 	})
 	for _, phrase := range p.Dislikes.Phrases() {
-		if taste.Mentions(text, phrase) {
+		if taste.Names(text, phrase) {
 			never = append(never, phrase)
 		}
 	}

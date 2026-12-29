@@ -28,3 +28,20 @@ func TestOfferedCapsWhatAWriterSees(t *testing.T) {
 		t.Errorf("offered %q, want tidy labels of at most 40 characters", got)
 	}
 }
+
+func TestTasteIsKeptToByLeavingOut(t *testing.T) {
+	if Taste(nil) != "" {
+		t.Error("no taste should say nothing")
+	}
+	got := Taste([]string{"Less of: denim, baggy clothes"})
+	if !strings.Contains(got, Dislikes) || !strings.HasSuffix(got, "\nLess of: denim, baggy clothes") {
+		t.Errorf("taste should say how to keep to its lines: %q", got)
+	}
+	for _, rule := range []string{Craft, Dislikes} {
+		for _, form := range []string{`"no X"`, `"without X"`, `"X-free"`} {
+			if !strings.Contains(rule, form) {
+				t.Errorf("%q should rule out %s", rule, form)
+			}
+		}
+	}
+}
