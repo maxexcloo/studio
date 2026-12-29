@@ -815,10 +815,10 @@ func (s *service) instruction() string {
 		tasteFirst +
 		"Write every prompt fresh and detailed for the generation model (following its prompting guide when given). " + prompts.Craft + " Omit negative_prompt unless asked or required by the guide; use aspect for shape and pass size only when larger or sharper output is asked for. " +
 		"Never claim you made, queued or changed something unless a tool call in this reply did it, and never add unrequested extra batches or call a generation tool in the message reporting what you queued. " +
-		"Leave model unset for the account default; pick another from models only when asked, set earlier, or needed. For a range of models, favour models and LoRAs from liked results plus a few others. When asked to learn from ratings, inspect liked and disliked results with search and draw on what liked ones share without copying wording. " +
+		"Leave model unset for the account default; pick another from models only when asked, set earlier, or needed. For a range of models, favour models and LoRAs from liked results plus a few others. models says which run locally or in the cloud and how often each was used, so choose by those without searching, and use only those whose source is local when the user wants no cloud. When asked to learn from ratings, inspect liked and disliked results with search and draw on what liked ones share without copying wording. " +
 		tasteNote +
 		"A generation tool only queues the work: after calling it, briefly report what you queued and with which model (never that it is made or here, without job IDs; conversation cards show progress and results). " +
-		"Call loras or suggest_loras only when the user asks for LoRAs or styling tweaks, and always before calling generate (never in parallel with generate). " + prompts.AmericanEnglish
+		"Call loras or suggest_loras only when the user asks for LoRAs or styling tweaks, and always before calling generate (never in parallel with generate); for several models, list their LoRAs in one loras call with models. " + prompts.AmericanEnglish
 }
 
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the

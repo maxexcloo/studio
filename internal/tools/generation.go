@@ -150,10 +150,12 @@ var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
-	modelsDesc := "List available Radiance models with capabilities, tiers (fast or quality), account defaults and prompting guides."
+	modelsDesc := "List available Radiance models"
+	source := ""
 	if s.enabled("cloud") {
-		modelsDesc = "List available Radiance and cloud models with capabilities, tiers (fast or quality), account defaults and prompting guides."
+		modelsDesc, source = "List available Radiance and cloud models", "source (local or cloud), "
 	}
+	modelsDesc += " with capabilities, " + source + "family (models of one share LoRAs and a prompting guide), tier (fast or quality), account defaults, and used and lastUsedAt: how many of the account's gallery items each made and when it last did, so finding unused models needs no search. Models the user's taste never uses are left out, as generate refuses them. generate adapts prompts to each model's prompting guide by itself, so ask for guides only to read them."
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(fmt.Sprintf(enhanceSchema, "Omit to adapt the prompt for each model whose prompting guide you haven't been given; off runs it word for word, as to compare models on one prompt")+","+generateSchema, ""), Call: s.generate,
 			Description: "Queue image, video or audio generation from finished prompts on one or more models, with optional references, LoRAs and settings. Returns queued jobs and result links."},
@@ -189,7 +191,8 @@ func (s services) generationTools() map[string]plugin.Tool {
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."},
 "strength":{"type":"number","minimum":0,"maximum":1,"description":"Lower blends the original back in, softening over-sharpened detail, on an upscaler that takes it; omit for the account's own, else 1."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
-		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{`+plugin.Enum(append(slices.Clone(store.Kinds), "chat")...)+`,"description":"Only models of this kind."}`, ""),
+		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{`+plugin.Enum(append(slices.Clone(store.Kinds), "chat")...)+`,"description":"Only models of this kind."},
+"guides":{"type":"boolean","description":"Also return each model's full prompting guide, which is long (default false). Only to read or explain a guide."}`, ""),
 			Description: modelsDesc},
 	}
 }
@@ -912,25 +915,41 @@ func (s services) wantedReuse(ctx context.Context, a store.Account, ids []int64,
 	return nil
 }
 
-// wantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
-// account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
-func (s services) wantedSettings(ctx context.Context, a store.Account, model string, settings store.Settings, card queue.Capabilities) error {
+// never is what the account's Taste marks never, with the facts that say what it covers.
+func (s services) never(ctx context.Context, a store.Account) (never taste.Side, facts taste.Facts, err error) {
 	if s.Taste == nil || s.Taste.Steering == nil {
-		return nil
+		return never, facts, nil
 	}
 	steering, err := s.Taste.Steering(ctx, a.ID, "")
 	if err != nil {
+		return never, facts, err
+	}
+	if len(steering.Never.Refs) > 0 && s.Taste.Facts != nil {
+		facts, err = s.Taste.Facts(ctx)
+	}
+	return steering.Never, facts, err
+}
+
+// neverModel reports whether wantedSettings refuses a model whatever settings it runs with: itself,
+// its family or one of its traits is marked never. Whether a run has LoRAs is no trait of the model.
+func neverModel(never taste.Side, facts taste.Facts, model string) bool {
+	if taste.HasFold(never.IDs("models"), model) {
+		return true
+	}
+	if family := facts.Family(model); family != "" && taste.HasFold(never.IDs("families"), family) {
+		return true
+	}
+	return slices.ContainsFunc(facts.ResultTraits(model, nil), func(trait string) bool {
+		return trait != "no-loras" && taste.HasFold(never.IDs("traits"), trait)
+	})
+}
+
+// wantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
+// account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
+func (s services) wantedSettings(ctx context.Context, a store.Account, model string, settings store.Settings, card queue.Capabilities) error {
+	never, facts, err := s.never(ctx, a)
+	if err != nil || len(never.Refs) == 0 {
 		return err
-	}
-	never := steering.Never
-	if len(never.Refs) == 0 {
-		return nil
-	}
-	var facts taste.Facts
-	if s.Taste.Facts != nil {
-		if facts, err = s.Taste.Facts(ctx); err != nil {
-			return err
-		}
 	}
 	var problems []string
 	add := func(label, value string) {
@@ -1550,15 +1569,29 @@ func imageTier(resolution string) int {
 	return 0
 }
 
+// The sources a modelEntry names.
+const (
+	sourceLocal = "local"
+	sourceCloud = "cloud"
+)
+
 type modelEntry struct {
 	ID string `json:"id"`
+	// Source is where the model runs: local (Radiance) or cloud.
+	Source string `json:"source"`
+	// Family is the family whose LoRAs and prompting guide the model shares, empty when none is known.
+	Family string `json:"family,omitempty"`
 	// Tier is the model's class, fast or quality (Capabilities.Speed), as generate's tier takes it.
 	Tier         string             `json:"tier,omitempty"`
 	Capabilities queue.Capabilities `json:"capabilities"`
 	Edits        bool               `json:"editsImages,omitempty"`
 	Chat         bool               `json:"chat,omitempty"`
-	// Guides are Library's prompting guides for the model, which models adds, written out on the
-	// first model that follows them and named by that model's ID on the rest.
+	// Used is how many of the account's gallery items the model made, and LastUsedAt when it made
+	// the newest (Unix milliseconds), which models adds.
+	Used       int   `json:"used"`
+	LastUsedAt int64 `json:"lastUsedAt,omitempty"`
+	// Guides are Library's prompting guides for the model, which models adds when asked, written out
+	// on the first model that follows them and named by that model's ID on the rest.
 	Guides []string `json:"guides,omitempty"`
 	// DefaultFor lists the kinds (image, edit, video, chat) the model is the account's default for,
 	// and fast or quality where it is the one the account's Settings choose for that class.
@@ -1742,7 +1775,7 @@ func (s services) entries(ctx context.Context, a store.Account, kind string) ([]
 		if !parts {
 			card = card.WithoutParts()
 		}
-		entry := modelEntry{ID: m.ID, Capabilities: card, Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State,
+		entry := modelEntry{ID: m.ID, Source: sourceLocal, Family: radiance.FamilyOf(models, m.ID), Capabilities: card, Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State,
 			name: library.ModelName(m, names[m.ID])}
 		if card.Generates() {
 			entry.Tier, entry.rank = card.Speed, card.Tier(0)
@@ -2112,7 +2145,10 @@ func firstFit(models []modelEntry, proven map[string]bool) (string, bool) {
 }
 
 func (s services) models(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args struct{ Kind string }
+	var args struct {
+		Kind   string `json:"kind"`
+		Guides bool   `json:"guides"`
+	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
@@ -2129,20 +2165,34 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	models = slices.DeleteFunc(append(models, cloud...), func(m modelEntry) bool { return withheld[m.ID] })
+	// Nor is one generate would refuse for the account's Taste.
+	never, facts, err := s.never(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	models = slices.DeleteFunc(append(models, cloud...), func(m modelEntry) bool {
+		return withheld[m.ID] || m.Capabilities.Kind != "chat" && neverModel(never, facts, m.ID)
+	})
+	uses, err := s.Store.ModelUses(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
 	first := map[string]string{}
 	for i, m := range models {
-		guides, err := library.GuideTexts(ctx, s.Store, a, m.kin)
-		if err != nil {
-			return nil, err
+		models[i].Used, models[i].LastUsedAt = uses[m.ID].Count, uses[m.ID].LastAt
+		if args.Guides {
+			guides, err := library.GuideTexts(ctx, s.Store, a, m.kin)
+			if err != nil {
+				return nil, err
+			}
+			key := strings.Join(guides, "\x00")
+			if id, seen := first[key]; seen && key != "" {
+				guides = []string{"Same as " + id}
+			} else {
+				first[key] = m.ID
+			}
+			models[i].Guides = guides
 		}
-		key := strings.Join(guides, "\x00")
-		if id, seen := first[key]; seen && key != "" {
-			guides = []string{"Same as " + id}
-		} else {
-			first[key] = m.ID
-		}
-		models[i].Guides = guides
 		if m.Capabilities.VoiceLibrary {
 			if voices, err := s.Radiance.Voices(ctx, m.ID); err == nil {
 				models[i].Voices = voices
@@ -2185,7 +2235,7 @@ func (s services) cloudModels(ctx context.Context, a store.Account, kind string)
 		if restricted.Has(id) {
 			continue
 		}
-		entry := modelEntry{ID: id, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: radiance.CloudModelName(id)}
+		entry := modelEntry{ID: id, Source: sourceCloud, Family: radiance.CloudFamilyOf(id), Tier: card.Speed, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: radiance.CloudModelName(id)}
 		entry.DefaultFor = chosen.roles(card.Kind, id)
 		out = append(out, entry)
 	}

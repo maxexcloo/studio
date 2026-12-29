@@ -123,3 +123,15 @@ func TestSceneInstructionsAskForNoTrades(t *testing.T) {
 		}
 	}
 }
+
+// Subjects named in the plural are a series' own, one to a picture, unless people are asked for together.
+func TestSceneInstructionsShowOnePersonOfAPlural(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{"plan": planInstruction, "scene": sceneInstruction} {
+		for _, phrase := range []string{"named in the plural", "one of them, alone", "unless a couple"} {
+			if !strings.Contains(text, phrase) {
+				t.Errorf("the %s instruction leaves out %q", name, phrase)
+			}
+		}
+	}
+}

@@ -514,7 +514,7 @@ func (s *service) generationModels(ctx context.Context, account int64, video boo
 		switch {
 		case len(guides) == 0:
 		case picked.kind == "video" && !video:
-			out.WriteString(" Read its prompting guide with models before writing a video prompt.")
+			out.WriteString(" Studio adapts its prompts to its prompting guide as they run.")
 		default:
 			out.WriteString("\n" + prompts.Guide(picked.id, guides))
 			given = append(given, guides)
