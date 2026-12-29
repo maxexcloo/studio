@@ -28,7 +28,7 @@ const PlanHistory = 20
 // What a plan draws from, beside the craft catalogues.
 var (
 	energies = []prompts.Option[string]{
-		{Value: "atmospheric: an expressive real-time moment with clear visual change in movement, light, and environment", Share: 15},
+		{Value: "lively: quick, light, constant real-time movement by people and things, with one clear physical change", Share: 15},
 		{Value: "moderate: purposeful, vivid physical action at real-time speed with real weight and follow-through", Share: 50},
 		{Value: strongEnergy, Share: 35},
 	}
@@ -39,7 +39,7 @@ var (
 	speeches = append(prompts.Even(Speeches), prompts.Option[string]{Share: float64(len(Speeches))})
 )
 
-const strongEnergy = "high: energetic, full-body movement or dramatic momentum where the picture supports it"
+const strongEnergy = "high: energetic, full-body movement and headlong momentum, with everything loose in the scene set moving"
 
 // lighter are values of equal share, a quarter of it for one that starts with any of rare.
 func lighter(values []string, rare ...string) []prompts.Option[string] {

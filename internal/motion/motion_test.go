@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -195,6 +197,18 @@ func TestCheckRefusesOnlyUnaskedSlowAction(t *testing.T) {
 		{"ruled out", Brief{Theme: "Dance. Avoid slow motion or bullet time."}, "She spins in slow motion.", []string{`"slow motion"`}},
 		{"ruled out by a modifier", Brief{Modifiers: []string{"Real-time speed, no slow motion"}}, "She spins slowly.", []string{`"slowly"`}},
 		{"asked beside another exclusion", Brief{Theme: "No music, play it in slow motion."}, "She spins in slow motion.", nil},
+		{"ruled out after", Brief{Theme: "She dances. Slow motion is not wanted."}, "She spins slowly.", []string{`"slowly"`}},
+		{"ruled out in a list", Brief{Theme: "She dances with no cuts, music or slow motion."}, "She spins slowly.", []string{`"slowly"`}},
+		{"ruled out in a longer list", Brief{Theme: "Avoid cuts, text, or any slow motion."}, "She spins slowly.", []string{`"slowly"`}},
+		{"a refusal in another sentence", Brief{Theme: "No music. Fast, sharp or slow motion."}, "She spins slowly.", nil},
+		{"one slow thing asked for", Brief{Theme: "A slow push in on her hands."}, "The camera slowly pushes in as she ties the knot.", nil},
+		{"asked by a modifier", Brief{Modifiers: []string{"Play it in slow motion."}}, "She spins slowly.", nil},
+		{"single-quoted speech", Brief{}, "The coach says, 'Don't rush, go slowly.' and claps.", nil},
+		{"an apostrophe isn't speech", Brief{}, "The dogs' owner turns slowly to the cats' bowl.", []string{`"slowly"`}},
+		{"sound after the word", Brief{}, "She leaps the gate over slowly building music.", nil},
+		{"action beside sound", Brief{}, "She turns slowly as the music swells.", []string{`"slowly"`}},
+		{"what hangs in the air", Brief{}, "He slams the door and the dust lingers in the light.", nil},
+		{"a creeping plant", Brief{}, "She tears the creeping vine off the wall.", nil},
 		{"only in the context", Brief{Context: "User request in chat: the slowly sinking ship"}, "She turns slowly.", []string{`"slowly"`}},
 	} {
 		got := c.brief.Check(&Written{Prompt: c.prompt})
@@ -581,6 +595,70 @@ func TestDropSlowLeavesASentenceThatReads(t *testing.T) {
 		w := Written{Prompt: prompt}
 		if (Brief{}).Check(&w); w.Prompt != want {
 			t.Errorf("%q became %q, want %q", prompt, w.Prompt, want)
+		}
+	}
+}
+
+// A prompt that has people pose or nothing move is asked for again by name, unless the request asks
+// for that, and stays usable.
+func TestCheckNamesWhatStandsStill(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, theme, prompt, want string
+	}{
+		{"pose", "", "She lifts the box and holds her pose.", "holds her pose"},
+		{"gaze", "", "She gazes into the camera.", "gazes into the camera"},
+		{"nothing moves", "", "Rain falls and nothing else moves.", "nothing else moves"},
+		{"asked for", "She poses for the camera.", "She holds a pose.", ""},
+		{"ruled out", "Nobody holds still, never posing.", "She holds a pose.", "holds a pose"},
+		{"spoken", "", `He says, "Nothing moves here." and kicks the door open.`, ""},
+		{"a still cat that leaps", "", "The cat stays still, then it leaps onto the shelf.", ""},
+	} {
+		w := Written{Prompt: c.prompt}
+		got := (Brief{Theme: c.theme}).Check(&w)
+		if !w.Usable() || (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: got %q, want %q named", c.name, got, c.want)
+		}
+	}
+}
+
+// Everything a plan draws from has something happen, and nothing in it is slow.
+func TestPlansOnlyDrawAction(t *testing.T) {
+	t.Parallel()
+	passive := regexp.MustCompile(`(?i)\b(?:atmospheric|observational|hesitat\w*|waits?|waiting|glances?|gaz\w+|stares?|notices?|noticed|takes it in|realiz\w+|dawns|still|static|gentle|subtle|slow\w*|linger\w*)\b`)
+	drawn := slices.Concat(Stories, Cameras, Tones, Speeches)
+	for _, o := range energies {
+		drawn = append(drawn, o.Value)
+	}
+	for _, text := range drawn {
+		if found := passive.FindString(text); found != "" || Slow(text) {
+			t.Errorf("%q is passive or slow: %q", text, found)
+		}
+	}
+}
+
+// The writer is told to keep people busy at real speed, whatever the model's guide leans on, and
+// neither where the request asks for slow motion.
+func TestInstructionKeepsTheClipMoving(t *testing.T) {
+	t.Parallel()
+	const pace, speed = "The guide decides the prompt's form, not its pace", "real-time 1x speed"
+	for _, family := range []string{H3Family, "ltx2", "wan", "grok-imagine"} {
+		b := Brief{Model: "M", Family: family, Seconds: 8, Opening: opens("image"), Guides: []string{"Use slow, gentle camera moves."}}
+		got := b.Instruction()
+		for _, want := range []string{pace, speed, "turn in place", "gaze at the camera", "in which nothing happens"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s lacks %q:\n%s", family, want, got)
+			}
+		}
+		if strings.Contains(got, "at slow speed") {
+			t.Errorf("%s is offered slow motion nobody asked for:\n%s", family, got)
+		}
+		if adapt := b.Adapt("She runs.")[0].Content; !strings.Contains(adapt, pace) {
+			t.Errorf("%s adapts at the guide's pace:\n%s", family, adapt)
+		}
+		b.Theme = "Play it in slow motion."
+		if got := b.Instruction(); strings.Contains(got, pace) || strings.Contains(got, speed) || strings.Contains(got, "at slow speed") != (family == H3Family) {
+			t.Errorf("%s ignores the slow motion asked for:\n%s", family, got)
 		}
 	}
 }

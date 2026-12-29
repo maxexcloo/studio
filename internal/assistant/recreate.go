@@ -329,7 +329,7 @@ func (s *Service) writePrompt(ctx context.Context, a store.Account, models []rad
 		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the `+c.Kind+`, at strengths from 0.6 to 1; none is fine: `+string(list))
 		fields += `, "loras": [{"name": "<name>", "strength": 0.8}]`
 	}
-	parts = append(parts, prompts.JSON("{"+fields+"}"), prompts.Guide(model, guides))
+	parts = append(parts, prompts.JSON("{"+fields+"}"), prompts.GuideIn(model, guides, prompts.GuideRun{Kind: c.Kind}))
 	instruction, text := prompts.Lines(parts...)+steering, description
 	type reply struct {
 		Prompt, Negative string

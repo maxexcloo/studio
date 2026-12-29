@@ -530,18 +530,36 @@ func Brands(models []Model) map[string]string {
 // CloudFamily is the family every cloud generation model is in: each is a grok-imagine- model.
 const CloudFamily = "grok-imagine"
 
-// Kin is the key a model's prompting guide is filed under: its card's family, the cloud models'
-// family, or its own ID when it has neither.
+// FamilyOf is a model's family as its card states it, or else a pool that lists it or a member of the
+// pool it is; "" where none does.
+func FamilyOf(models []Model, id string) string {
+	card := ModelNamed(models, id)
+	if card.Metadata.FamilyName != "" {
+		return card.Metadata.FamilyName
+	}
+	for _, m := range models {
+		if m.Metadata.FamilyName != "" && (slices.Contains(m.Pool, id) || slices.Contains(card.Pool, m.ID)) {
+			return m.Metadata.FamilyName
+		}
+	}
+	return ""
+}
+
+// Kin are the keys a model's prompting guide may be filed under, the first that has one winning: its
+// family (FamilyOf), the Grok Imagine models' family, or its own ID when it has neither, then for a
+// model Radiance doesn't list, as another cloud model is, the family its ID names (CloudFamilyOf).
 func Kin(models []Model, id string) []string {
 	if strings.HasPrefix(id, CloudFamily+"-") {
 		return []string{CloudFamily}
 	}
-	for _, m := range models {
-		if m.ID == id && m.Metadata.FamilyName != "" {
-			return []string{m.Metadata.FamilyName}
-		}
+	if family := FamilyOf(models, id); family != "" {
+		return []string{family}
 	}
-	return []string{id}
+	kin := []string{id}
+	if named := CloudFamilyOf(id); named != "" && named != id && !slices.ContainsFunc(models, func(m Model) bool { return m.ID == id }) {
+		kin = append(kin, named)
+	}
+	return kin
 }
 
 // fewer reports whether one capabilities object lists fewer fields than another.

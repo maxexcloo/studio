@@ -127,12 +127,7 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 	if err != nil || video.Kind != "video" {
 		return animateBrief{}, ErrGeneration
 	}
-	brief := animateBrief{Brief: motion.Brief{Model: input.GenerationModel, Audio: video.Audio, Seconds: input.Seconds, Explicit: a.Access.Features["uncensoredModels"]}, writerModel: input.Model}
-	for _, m := range models {
-		if m.ID == input.GenerationModel {
-			brief.Family = m.Metadata.FamilyName
-		}
-	}
+	brief := animateBrief{Brief: motion.Brief{Model: input.GenerationModel, Family: radiance.FamilyOf(models, input.GenerationModel), Audio: video.Audio, Seconds: input.Seconds, Explicit: a.Access.Features["uncensoredModels"]}, writerModel: input.Model}
 	if input.Seconds < 0 || input.Seconds > 60 || len(input.Instruction) > 2000 || len(input.Context) > 2000 || len(input.Modifiers) > maxModifiers {
 		return brief, ErrInput
 	}
@@ -389,19 +384,14 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 	// required sections and <Picture 1> anchor: route it through the motion writer as a custom
 	// direction so H3 receives its own format, while keeping already-formatted H3 prompts as-is.
 	if input.Prompt != "" && a.Access.Features["promptAssistant"] {
-		for _, m := range models {
-			if m.ID == input.GenerationModel && m.Metadata.FamilyName == motion.H3Family {
-				if !strings.Contains(input.Prompt, "integrated_multimodal_description:") {
-					if input.Model == "" {
-						if writer, wErr := s.Writer(ctx, a, ""); wErr == nil {
-							input.Model = writer
-						}
-					}
-					if input.Model != "" {
-						input.Theme, input.Instruction, input.Prompt = customTheme, input.Prompt, ""
-					}
+		if family := radiance.FamilyOf(models, input.GenerationModel); family == motion.H3Family && !motion.Adapted(input.Prompt, family) {
+			if input.Model == "" {
+				if writer, wErr := s.Writer(ctx, a, ""); wErr == nil {
+					input.Model = writer
 				}
-				break
+			}
+			if input.Model != "" {
+				input.Theme, input.Instruction, input.Prompt = customTheme, input.Prompt, ""
 			}
 		}
 	}

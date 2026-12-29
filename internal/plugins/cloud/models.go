@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -229,19 +228,6 @@ func matchesGrok(kind, model string) bool {
 	return model == prefix || strings.HasPrefix(model, prefix+"-")
 }
 
-var (
-	imageModelPrefixes = []string{
-		"dall-e", "gpt-image", "imagen", "flux", "ideogram", "recraft", "midjourney",
-		"sd3", "sdxl", "stable-diffusion", "seedream", "qwen-image", "nano-banana",
-		"gpt-4o-image", "hidream", "aura-flow", "playground-v",
-	}
-	videoModelPrefixes = []string{
-		"sora", "veo", "kling", "runway", "luma", "ray-2", "minimax-video", "hailuo",
-		"wan-", "wan2", "seedance", "pika", "gen-3", "gen-4", "vidu", "cogvideo",
-		"hunyuan-video", "ltx-video", "mochi",
-	}
-)
-
 // mediaKindByID infers "image" or "video" from well-known model ID prefixes when a gateway omits
 // architecture.output_modalities (as standard OpenAI and LiteLLM /v1/models responses do).
 func mediaKindByID(id string) string {
@@ -255,12 +241,12 @@ func mediaKindByID(id string) string {
 	if i := strings.LastIndex(base, "/"); i >= 0 {
 		base = base[i+1:]
 	}
-	for _, p := range videoModelPrefixes {
+	for _, p := range radiance.CloudVideoModels {
 		if base == p || strings.HasPrefix(base, p+"-") || strings.HasPrefix(base, p+"_") || strings.HasPrefix(base, p+".") || strings.HasPrefix(base, p) && strings.HasSuffix(p, "-") {
 			return "video"
 		}
 	}
-	for _, p := range imageModelPrefixes {
+	for _, p := range radiance.CloudImageModels {
 		if base == p || strings.HasPrefix(base, p+"-") || strings.HasPrefix(base, p+"_") || strings.HasPrefix(base, p+".") || strings.HasPrefix(base, p) && strings.HasSuffix(p, "-") {
 			return "image"
 		}
@@ -277,34 +263,4 @@ func mediaKindByID(id string) string {
 		}
 	}
 	return ""
-}
-
-// cloudFamily derives the prompting-guide family key for a cloud generation model.
-// Grok Imagine models keep radiance.CloudFamily ("grok-imagine"); other models take their
-// normalised model family prefix (for example "dall-e", "gpt-image", "flux", "imagen", "sora").
-func cloudFamily(id string) string {
-	if isGrokModel(id) {
-		return radiance.CloudFamily
-	}
-	base := strings.ToLower(strings.TrimPrefix(id, "cloud/"))
-	if i := strings.LastIndex(base, "/"); i >= 0 {
-		base = base[i+1:]
-	}
-	for _, p := range append(slices.Clone(imageModelPrefixes), videoModelPrefixes...) {
-		stem := strings.TrimSuffix(p, "-")
-		if base == stem || strings.HasPrefix(base, stem+"-") || strings.HasPrefix(base, stem+"_") || strings.HasPrefix(base, stem+".") {
-			return stem
-		}
-	}
-	// Strip trailing version segments (digits/dots) for generic model IDs.
-	parts := strings.Split(base, "-")
-	for len(parts) > 1 {
-		last := parts[len(parts)-1]
-		if last != "" && (unicode.IsDigit(rune(last[0])) || last == "pro" || last == "lite" || last == "fast" || last == "mini" || last == "turbo" || last == "preview") {
-			parts = parts[:len(parts)-1]
-			continue
-		}
-		break
-	}
-	return strings.Join(parts, "-")
 }

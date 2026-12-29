@@ -33,19 +33,19 @@ var motionSlots = [][]motionKind{
 	{
 		{id: "arrival", text: "someone or something that belongs here bursts in and changes what was going on"},
 		{id: "chain", text: "one small accident sets off the next, each through a physical cause"},
-		{id: "reveal", text: "something hidden comes into view and changes what the scene means"},
-		{id: "twist", text: "a mishap, discovery or change of plan turns the moment around"},
+		{id: "reveal", text: "something hidden is yanked, dug or blown into view, and they have to deal with it"},
+		{id: "twist", text: "a mishap or a sudden change of plan sends everyone scrambling"},
 	},
 	{
 		{id: "conversation", text: "two people trade a short line each about what is in front of them, and it sets off an action", speaks: true},
-		{id: "interaction", text: "two of them deal with each other: handing over, helping, teasing, competing or making up"},
+		{id: "interaction", text: "two of them tussle over one thing: tossing, snatching, hauling, helping or tricking each other out of it"},
 	},
 	{
-		{id: "point-of-view", text: "we see it through someone's eyes, their hands in view", camera: "a point-of-view shot through someone's eyes"},
-		{id: "focus", text: "the focus shifts from one thing to another and links them", camera: "a rack focus between the foreground and the background"},
+		{id: "point-of-view", text: "we see it through someone's eyes as their hands grab, open, climb or build something", camera: "a point-of-view shot through someone's eyes"},
+		{id: "focus", text: "an action up close sets off another further back, and the focus follows from the first to the second", camera: "a rack focus between the foreground and the background"},
 		{id: "travel", text: "someone sets off through the place and the camera travels with them, past what is in the way", camera: "a gliding follow from behind, through the space"},
-		{id: "camera-reveal", text: "the camera itself uncovers what changes the scene", camera: "a move out from behind something close to the lens"},
-		{id: "match", text: "one shape or movement in the scene turns up again in another thing", camera: "a move that swings from the first thing to the one it matches"},
+		{id: "camera-reveal", text: "the camera swings out from cover onto something already crashing, charging or spilling through the scene", camera: "a move out from behind something close to the lens"},
+		{id: "match", text: "one movement sets off its match: a swing, spin or splash in one thing starts the same in another", camera: "a move that swings from the first thing to the one it matches"},
 	},
 	{
 		{id: "action", text: "a bold feat carried through with the props and surroundings"},
@@ -54,10 +54,10 @@ var motionSlots = [][]motionKind{
 	},
 	{
 		{id: "comic", text: "a joke told in actions, with good timing"},
-		{id: "tense", text: "something is about to go wrong, and we wait for it"},
-		{id: "atmosphere", text: "weather or light takes over the place and everyone in it responds"},
-		{id: "vlog", text: "someone talks to the viewer and shows them round, holding the camera", speaks: true, camera: "a handheld shot at arm's length"},
-		{id: "interview", text: "someone with a microphone asks one question and gets a funny or honest answer", speaks: true},
+		{id: "tense", text: "a near miss: something tips, snaps or breaks loose, and they stop it with no time to spare"},
+		{id: "atmosphere", text: "wind, rain, water or a blackout slams into the place, and everyone grabs, runs or holds on"},
+		{id: "vlog", text: "someone talks to the viewer on the move, holding the camera, and tries out what they show", speaks: true, camera: "a handheld shot at arm's length"},
+		{id: "interview", text: "someone with a microphone asks one question and gets a funny or honest answer, acted out with what is at hand", speaks: true},
 		{id: "trend", text: "a short, sharp routine performed to the camera, with a beat to move to"},
 		{id: "satisfying", text: "crisp close-ups of textures and sounds: a slice, a pour, a perfect fit", camera: "a close, low move along the surface"},
 		{id: "alive", text: "things in the scene start moving with a mind of their own"},
@@ -189,10 +189,10 @@ func (m *motionAsk) instruction() string {
 		fmt.Sprintf(`Under "motion", suggest %d ideas for a %s second video clip%s that opens on this image as its first frame. Each is a small scene in which things happen:`,
 			motionIdeasCount, strconv.FormatFloat(m.seconds, 'f', -1, 64), sound),
 		`- "beats": ` + m.count() + ` in time order, each one present-tense sentence of 8 to 16 words showing one clear event. The first starts something, each next one happens because of it, and the last leaves things visibly different from the opening. An event takes 2 to 3 seconds to see, so never pack two into a beat.`,
-		"- Move people and animals through the place, use its props, let them deal with one another, and let the world act back: wind, animals, a crowd, something falling, opening, spilling or arriving. A pose, a glance or a camera move is not an event.",
+		"- Move people and animals through the place, use its props, let them deal with one another, and let the world act back: wind, animals, a crowd, something falling, opening, spilling or arriving. A pose, a glance, a turn, a smile, a change of expression or a camera move is not an event, so never suggest someone only standing, turning, looking, waiting or smiling at the camera.",
 		"- Keep everyone's identity, build and outfit, and the place, style and light. Whatever comes in must belong there. Never add a child. " + speech,
 		`- "camera": one sentence starting "The camera" that uses the move given with the idea's kind, fitted to its action; choose another only where the picture rules it out, and never use one move twice. Where the technique is the point, name it in the "brief". ` + take,
-		"- Everything moves at real-time speed: never write slow or slowly.",
+		"- Everything moves at brisk, real-time speed from the first frame: never write slow, slowly, gradually or lingers.",
 		"Use these kinds, one idea each, in this order. Where one can't fit this picture, swap in another of its own line's alternatives; never use a kind twice:",
 	}
 	for i, kind := range m.kinds {
@@ -293,12 +293,12 @@ func (i motionIdea) step() NextStep {
 // cameraBeat opens a beat that only moves the camera.
 var cameraBeat = regexp.MustCompile(`(?i)^\s*(?:the |a )?(?:camera|view|shot|frame|lens)\b`)
 
-// events is how many different things happen in an idea, leaving out beats that move the camera or
-// say another again.
+// events is how many different things happen in an idea, leaving out beats that move the camera,
+// say another again or have someone only stand, turn, look or wait.
 func (i motionIdea) events() int {
 	var kept []string
 	for _, beat := range i.Beats {
-		if strings.TrimSpace(beat) != "" && !cameraBeat.MatchString(beat) &&
+		if strings.TrimSpace(beat) != "" && !cameraBeat.MatchString(beat) && !idles(beat) &&
 			!slices.ContainsFunc(kept, func(other string) bool { return Overlap(other, beat, nil) >= sameIdea }) {
 			kept = append(kept, beat)
 		}
@@ -306,23 +306,46 @@ func (i motionIdea) events() int {
 	return len(kept)
 }
 
-// slowIdea is slow wording, which a finished prompt refuses too.
-var slowIdea = regexp.MustCompile(`(?i)\b(?:slow(?:ly)?|slow[- ]?mo(?:tion)?)\b`)
+// slowIdea is slow wording beside what a finished prompt refuses (motion.Slow).
+var slowIdea = regexp.MustCompile(`(?i)\bslow(?:ly)?\b`)
+
+var (
+	// idleVerb is what someone does while nothing happens. A turn is one only of themselves: turning a
+	// crank is an event.
+	idleVerb = regexp.MustCompile(`(?i)\b(?:(?:sit|wait|pause|hesitate|pose|smile|grin|nod|blink|breathe|gaze|stare|glance|look|watch|think|realize|notice|wonder)s?\b|watches\b|stands?(?: (?:still|there|motionless|quietly|alone|tall|at|in|on|by|beside|near|under|before|facing)\b|\W*$)|leans? (?:in|back|against)\b|turns?(?: (?:around|round|away|back|to|toward|towards|(?:her|his|their|its) (?:head|face|body|gaze|eyes|shoulders))\b|\W*$)|expression (?:changes|shifts|softens)\b)`)
+	// clauses divides a beat into the things it says happen.
+	clauses = regexp.MustCompile(`(?i)[,;.:]|\b(?:and|as|before|then|until|when|while)\b`)
+	// atViewer is a look or pose for the viewer, which only a kind played to them may hold.
+	atViewer = regexp.MustCompile(`(?i)\b(?:gazes?|grins?|looks?|poses?|smiles?|stares?)\b[^.,;]{0,20}\b(?:at|for|into|to|toward) the (?:camera|lens|viewer)\b`)
+)
+
+// idles reports whether a beat only has someone stand, turn, look, smile or wait: no part of it of
+// three words or more says anything else.
+func idles(beat string) bool {
+	beat = quotedLine.ReplaceAllString(beat, "something aloud")
+	return idleVerb.MatchString(beat) && !slices.ContainsFunc(clauses.Split(beat, -1), func(part string) bool {
+		return len(strings.Fields(part)) >= 3 && !idleVerb.MatchString(part)
+	})
+}
 
 // quotedLine is a spoken line, which may say anything.
 var quotedLine = regexp.MustCompile(`"[^"]*"|“[^”]*”`)
 
 // fits reports whether an idea is of a known kind and delivers it: people who speak are quoted, a
-// camera move goes with it, and nothing is slow.
+// camera move goes with it, something happens, nobody only looks or poses at the viewer unless the
+// kind is played to them, and nothing is slow.
 func (i motionIdea) fits() bool {
 	kind := strings.ToLower(strings.TrimSpace(i.Approach))
 	slot := slotOf(kind)
-	if slot < 0 || strings.TrimSpace(i.Camera) == "" {
+	if slot < 0 || strings.TrimSpace(i.Camera) == "" || i.events() == 0 {
 		return false
 	}
 	request := i.step().Request
 	at := slices.IndexFunc(motionSlots[slot], func(k motionKind) bool { return k.id == kind })
-	return (!motionSlots[slot][at].speaks || quotes(request)) && !slowIdea.MatchString(quotedLine.ReplaceAllString(request, ""))
+	if kind != "vlog" && kind != "trend" && atViewer.MatchString(request) {
+		return false
+	}
+	return (!motionSlots[slot][at].speaks || quotes(request)) && !slowIdea.MatchString(quotedLine.ReplaceAllString(request, "")) && !motion.Slow(request)
 }
 
 // keep is a reply's usable ideas, as many as each slot takes and no two of one kind or camera, and
@@ -371,6 +394,6 @@ func (m *motionAsk) more(used []string) string {
 			left = append(left, fmt.Sprintf("%d of %s", short, strings.Join(open, ", ")))
 		}
 	}
-	return fmt.Sprintf("Only %d of your ideas can be used: the others hold a single event or too many, name no camera move, say slow, or repeat an idea, a kind or a camera. Write %d new ones with %s beats each: %s.",
+	return fmt.Sprintf("Only %d of your ideas can be used: the others hold a single event or too many, only have someone stand, turn, look, smile or wait, name no camera move, say slow, or repeat an idea, a kind or a camera. Write %d new ones with %s beats each: %s.",
 		len(used), motionIdeasCount-len(used), m.count(), strings.Join(left, "; "))
 }
