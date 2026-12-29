@@ -3,7 +3,6 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from "soli
 
 import type { StoreMedia } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
-import { isDecided, sendReview, type ReviewAction } from "../../queries/dream";
 import { useLoraTitles } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
 import { setReviewDrop, setReviewTop, setReviewUndo } from "../gallery/deck-undo";
@@ -13,6 +12,7 @@ import { ReviewDetails } from "../viewer/review-details";
 import { mediaCaption, titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
 import { useDeckMenus } from "./menus";
+import { isDecided, sendReview, type ReviewAction } from "./queries";
 
 /** What Undo takes back: one verdict, or the rest marked viewed in one go. */
 type Done =

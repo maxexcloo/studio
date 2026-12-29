@@ -7,17 +7,6 @@ import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
 import { handover, setHandover } from "../../lib/handover";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { useMcpServers } from "../../queries/account";
-import {
-  type ChatChange,
-  createChat,
-  sendMessage,
-  titleFrom,
-  updateChat,
-  useSaveSharedPreset,
-  useSharedPresets,
-  useStop,
-  useUpdateChat,
-} from "../../queries/chat";
 import { ready } from "../../queries/client";
 import { connection } from "../../queries/events";
 import { offered } from "../../queries/models";
@@ -32,8 +21,7 @@ import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
 import { askEdit, chatPrefs, draftPicked, pickDraft, saveChatPrefs } from "./current";
 import { messagesOf } from "./keys";
-import { useChatModel } from "./model";
-import { ChatModelChip } from "./model-chip";
+import { ChatModelChip, useChatModel } from "./model-chip";
 import {
   activePreset,
   type Extras,
@@ -46,6 +34,17 @@ import {
   setupOf,
   withPreset,
 } from "./presets";
+import {
+  type ChatChange,
+  createChat,
+  sendMessage,
+  titleFrom,
+  updateChat,
+  useSaveSharedPreset,
+  useSharedPresets,
+  useStop,
+  useUpdateChat,
+} from "./queries";
 import { ChatSettingsChip } from "./settings-chip";
 import { ToolsChip } from "./tools-chip";
 import { keepUnsent, saveAllUnsent, saveUnsent } from "./unsent";

@@ -3,12 +3,12 @@ import { GitFork, ImagePlus, Trash2 } from "lucide";
 
 import type { ChatMessage, ChatStats } from "../../api/types.gen";
 import { elapsed } from "../../lib/format";
-import { sendMessage, useForkChat } from "../../queries/chat";
 import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import type { Stat } from "../../ui/stat-table";
 import { setDeletingMessage } from "./current";
+import { sendMessage, useForkChat } from "./queries";
 import { useOpenChat } from "./rows";
 
 /** How a reply was written, as labelled figures; what wasn't measured has no value. */

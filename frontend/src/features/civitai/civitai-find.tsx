@@ -2,13 +2,13 @@ import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { whole } from "../../lib/format";
-import { useCivitaiPlaces } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import type { Pages } from "../../ui/load-more";
-import { Pending } from "../browse/pending";
+import { Pending } from "../browse/frame";
 import { isMedia, SCREENFUL, view } from "./civitai-options";
+import { useCivitaiPlaces } from "./queries";
 
 /** Whether an image or video's prompt, creator, base model or tags hold every word of a search. */
 export function matches(item: CivitaiItem, q: string) {

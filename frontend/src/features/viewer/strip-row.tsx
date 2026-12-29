@@ -1,12 +1,14 @@
 import type { JSX } from "@solidjs/web";
 import { Play } from "lucide";
-import { createEffect, onCleanup, Show } from "solid-js";
+import { createEffect, For, onCleanup, Show } from "solid-js";
 
+import { thumbUrl } from "../../api/media";
 import { follow } from "../../lib/link";
 import { attached } from "../../lib/ref";
 import { reducedMotion } from "../../theme/motion";
 import { Icon } from "../../ui/icon";
 import { Poster } from "../../ui/tile-media";
+import { useOpenViewer } from "./link";
 
 export const THUMB = "3.25rem";
 /** The strip's height with the space the viewer leaves around it, which the media's own controls keep clear of. */
@@ -148,5 +150,30 @@ export function StripThumb(props: {
         </a>
       )}
     </Show>
+  );
+}
+
+/** A row of small image thumbnails, each opening the viewer over the page and paging through the rest. */
+export function ThumbStrip(props: { ids: number[]; size?: "sm" }) {
+  const openViewer = useOpenViewer();
+  return (
+    <div class="flex gap-1">
+      <For each={props.ids}>
+        {(id) => (
+          <a
+            href={openViewer.href({ id, kind: "image" }, props.ids)}
+            onClick={(e) => follow(e, () => openViewer({ id, kind: "image" }, props.ids))}
+            draggable="false"
+            aria-label="Open Result"
+            class={[
+              "overflow-hidden rounded-sm bg-default focus-visible:status-focused",
+              props.size === "sm" ? "size-10" : "size-14",
+            ]}
+          >
+            <img src={thumbUrl({ id })} alt="" loading="lazy" class="size-full object-cover" />
+          </a>
+        )}
+      </For>
+    </div>
   );
 }

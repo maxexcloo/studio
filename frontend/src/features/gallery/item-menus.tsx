@@ -47,7 +47,6 @@ import {
 } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu, useEditSettings } from "./edit-menu";
-import { useFindSimilar } from "./find-similar";
 import { useFix } from "./fix-job";
 import {
   useItemChoices,
@@ -60,6 +59,7 @@ import { useLoraRows, useLoraSetting } from "./lora-rows";
 import { runMenu, useRecreateMenu, useRecreateSettings } from "./recreate-menu";
 import { withChange } from "./rerun";
 import { type Checked, reviewPrompt } from "./review-prompt";
+import { useFindSimilar } from "./show-results";
 import { chatOf, ofChats, stacked } from "./stack";
 import { openReview, type Kind } from "./state";
 import { itemContext, useSuggestions } from "./suggestions";

@@ -1,11 +1,12 @@
 import { ChevronDown, CircleAlert, Ellipsis, Pencil, Repeat2, Shuffle } from "lucide";
-import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Errored, flush, For, Loading, Show } from "solid-js";
 
 import type { RadianceChatCall, StoreJob } from "../../api/types.gen";
+import { queries } from "../../data/core";
 import { count } from "../../lib/format";
 import { useAppNavigate } from "../../lib/navigate";
 import { desktop } from "../../lib/viewport";
-import { useChatTools, useRunCall } from "../../queries/chat";
+import { queryClient } from "../../queries/client";
 import { same, useJobs } from "../../queries/job-batch";
 import { useLoraStrength, useLoraTitle } from "../../queries/library";
 import { fetchItem } from "../../queries/media";
@@ -19,22 +20,37 @@ import { Highlighted } from "../../ui/markdown-code";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { composeDraft, recreate, updateDraft } from "../composer/draft";
 import { askedSize } from "../composer/profile";
+import { pickCharacter } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
 import { isHeld, Own, thread } from "./ask";
-import { type CallInputs, callInputs, callVerbs } from "./call";
-import { takeCharacters } from "./call-characters";
+import { callCharacters, type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Fold } from "./call-fold";
 import { Inputs } from "./call-inputs";
 import { Act } from "./card-actions";
 import { Links } from "./links";
+import { useChatTools, useRunCall } from "./queries";
 import { Found, Results } from "./results";
 import { runContext, toolInfo } from "./tool-info";
 import { ChatMedia, ToolDetails } from "./tool-view";
 import { NON_GENERATION, toolLine, toolOutcome, toolTitle } from "./tools";
 import { fold, Unfolded } from "./unfolded";
 import { Writers, writtenBy } from "./writers";
+
+/**
+ * Puts a generate call's characters in the draft opened from it, as the call's own words and
+ * pictures leave out what Studio added for them: those its result shows, else those it names.
+ */
+async function takeCharacters(json: string | undefined, result?: number) {
+  const item = result && (await fetchItem(result));
+  const named = callCharacters(json);
+  const saved = (await queryClient.fetchQuery(queries.characters())) ?? [];
+  flush();
+  for (const c of saved)
+    if (item ? item.characters?.includes(c.id) : named.includes(c.name.toLowerCase()))
+      pickCharacter(c, true);
+}
 
 type SharedActions = ReturnType<typeof useItemActions>;
 

@@ -1,9 +1,9 @@
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { dateTime, duration, strengthFirst } from "../../lib/format";
-import { mediaOf } from "../../queries/dream";
 import { mediaLoraNames } from "../viewer/facts";
 import { mediaCaption, ownLabel, plainPrompt, sideLabel, titleOf } from "./caption";
+import { mediaOf } from "./queries";
 
 const SOURCES: Record<string, string> = {
   animate: "Animates an image",

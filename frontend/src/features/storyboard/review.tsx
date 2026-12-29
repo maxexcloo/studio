@@ -6,7 +6,6 @@ import type { StoreMedia, StoryboardShot, StoryboardStoryboard } from "../../api
 import { duration } from "../../lib/format";
 import { useRating, useShownItems } from "../../queries/media";
 import { isAdmin, useMe } from "../../queries/settings";
-import { useApproveStills, useMakeStills } from "../../queries/storyboard";
 import { NamedAction } from "../../ui/action-bar";
 import { DeckActions } from "../../ui/deck-actions";
 import { CardFace, type DeckMedia, FullScreen } from "../../ui/deck-card";
@@ -22,6 +21,7 @@ import { openReport } from "../viewer/report";
 import { ReviewDetails } from "../viewer/review-details";
 import { Header } from "./header";
 import { nameOf } from "./menu";
+import { useApproveStills, useMakeStills } from "./queries";
 import { ShotForm } from "./shot-form";
 import { approvedOf, making, unseen } from "./stills";
 

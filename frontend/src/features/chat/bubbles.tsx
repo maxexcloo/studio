@@ -3,7 +3,7 @@ import { ChevronDown, Images, Layers, Pencil, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
-import { thoughts, useEditMessage, useRegenerate } from "../../queries/chat";
+import { desktop } from "../../lib/viewport";
 import { useJobs } from "../../queries/job-batch";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -18,11 +18,26 @@ import { Actions, makeImages, replyStats } from "./actions";
 import { Sent } from "./attachments";
 import { askEdit, editAsked, setRegeneratingMessage } from "./current";
 import type { MadeRun } from "./made";
-import { useTapToShow } from "./tap-to-show";
+import { thoughts, useEditMessage, useRegenerate } from "./queries";
 import { Tools } from "./tool";
 import { fold, Unfolded } from "./unfolded";
 import { VersionSteps } from "./versions";
 import { useWriterNames } from "./writers";
+
+/** A message's actions show on hover on desktop and on phones once it is tapped, until tapped again. */
+function useTapToShow() {
+  const [on, setOn] = createSignal(false);
+  return {
+    shows: () => desktop() || on(),
+    toggle: (e: MouseEvent) => {
+      const at = e.target as HTMLElement;
+      // A menu the actions opened reaches the message through its portal, so only the message's own taps count.
+      const own = (e.currentTarget as HTMLElement).contains(at);
+      if (!desktop() && own && !at.closest("button,a,[role=button],textarea,summary,details"))
+        setOn(!on());
+    },
+  };
+}
 
 /** What a call that was cut short shows in place of a result. */
 const STOPPED = JSON.stringify({ error: "Stopped" });

@@ -25,13 +25,21 @@ import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { Page } from "../../ui/page";
+import { PILL } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import type { useItemActions } from "../gallery/actions";
-import { CORNER } from "../gallery/clip";
 import { ItemPromptHistory, JobPromptHistory } from "../viewer/prompt-history";
-import { ABOUT } from "./about";
 import type { Step } from "./join";
 import { writer } from "./trail";
+
+/** What a step's actions do, said the same in its menu and in the session's own. */
+export const ABOUT = {
+  fork: "Starts a new session from it.",
+  rewrite: "Runs your rewritten prompt.",
+  vary: "Several takes on one change.",
+};
+
+const CORNER = `absolute top-(--tile-inset) left-(--tile-inset) ${PILL}`;
 
 const status = (step: Step) => {
   const made = step.items.length;

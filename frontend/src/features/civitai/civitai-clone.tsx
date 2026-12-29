@@ -2,14 +2,6 @@ import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { useCharacters } from "../../queries/characters";
-import {
-  importCivitaiMedia,
-  useCancelCivitaiRun,
-  useCivitaiMetadata,
-  useCivitaiResources,
-  useCivitaiRuns,
-  useCivitaiRunWhenReady,
-} from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
@@ -27,6 +19,14 @@ import { ModelSelect } from "../settings/model-select";
 import { cloning, isModel, refsOf, setCloning, useInstalls, withMade } from "./civitai-actions";
 import type { Mine } from "./civitai-mine";
 import { cloneLoras, cloneRequest, recast, type CloneLora } from "./clone-plan";
+import {
+  importCivitaiMedia,
+  useCancelCivitaiRun,
+  useCivitaiMetadata,
+  useCivitaiResources,
+  useCivitaiRuns,
+  useCivitaiRunWhenReady,
+} from "./queries";
 
 type CloneProps = { item: CivitaiItem; mine: Mine };
 

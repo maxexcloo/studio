@@ -1,6 +1,5 @@
 import { createSignal } from "solid-js";
 
-import { importCivitaiMedia } from "../../queries/civitai";
 import { toast } from "../../ui/toast";
 import { useAddToProject } from "../browse/add-to-project";
 import { importEach } from "../browse/bulk-import";
@@ -10,6 +9,7 @@ import { SelectedActions } from "../browse/selected-actions";
 import { mediaToAdd } from "./civitai-actions";
 import type { Saved } from "./civitai-lists";
 import { hideOf, refOf, type Entry } from "./civitai-menu";
+import { importCivitaiMedia } from "./queries";
 
 /** The selection bar: imports the images and videos chosen, and likes, collects or hides anything. */
 export function SelectedBar(props: {

@@ -11,7 +11,6 @@ import {
 } from "lucide";
 
 import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "../../api/types.gen";
-import { civitaiKeys, civitaiQueries } from "../../data/plugins/civitai/queries";
 import { queryClient } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -28,6 +27,7 @@ import type { Mine } from "./civitai-mine";
 import { installable, mature, showOnly, type Tab } from "./civitai-options";
 import { isSaved, toggleSaved } from "./civitai-saved-places";
 import { mediaName } from "./civitai-tiles";
+import { civitaiKeys, civitaiQueries } from "./queries";
 
 /** Prompt and Civitai tags combined so Taste learns even when a post omits its prompt. */
 export const civitaiPromptOf = (item: CivitaiItem) => {

@@ -3,7 +3,6 @@ import { Upload } from "lucide";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_LINK } from "../../api/types.gen";
-import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { bytes } from "../../lib/format";
 import { createSearch } from "../../lib/search";
 import { ready } from "../../queries/client";
@@ -21,6 +20,7 @@ import { fileTitle, FOLDERS } from "../activity/transfers";
 import { civitaiLink, civitaiVersion } from "../civitai/civitai-link";
 import { useMine } from "../civitai/civitai-mine";
 import { installable } from "../civitai/civitai-options";
+import { civitaiQueries } from "../civitai/queries";
 import { diskOf, SourceSearch } from "./source-search";
 
 const KINDS = { loras: "lora", models: "model" } as const;

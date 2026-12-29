@@ -1,13 +1,16 @@
 import type { JSX } from "@solidjs/web";
-import { Layers, LayoutGrid, SquareCheck } from "lucide";
+import { ArrowLeft, Layers, LayoutGrid, SquareCheck } from "lucide";
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
+import { StudioError } from "../../api/client";
+import { useBack } from "../../lib/back";
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
 import { pinch } from "../../lib/pinch";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { Button, CountBadge } from "../../ui/button";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
@@ -330,5 +333,60 @@ export function BarTabs<T extends string>(props: {
         )}
       </For>
     </NavPill>
+  );
+}
+
+/** One address gone through, whose history entry Back takes before leaving Browse. */
+export function Step(props: { back: () => void }) {
+  useBack(
+    () => true,
+    () => props.back(),
+  );
+  return null;
+}
+
+/**
+ * Back along a browser's own trail: always there on desktop, so nothing moves once there is somewhere
+ * to go back to; a phone's narrow toolbar shows it only then.
+ */
+export const BackButton = (props: { steps: number; onBack: () => void }) => (
+  <Show when={desktop() || props.steps}>
+    <Button
+      variant="ghost"
+      label="Back"
+      class="shrink-0"
+      disabled={!props.steps}
+      onClick={() => props.onBack()}
+    >
+      <Icon of={ArrowLeft} />
+    </Button>
+  </Show>
+);
+
+/** A source still loading, or its error message and Try Again once it failed, such as Civitai rate-limiting or Redlib answering 502. */
+export function Pending(props: {
+  what: string;
+  query: { isError: boolean; error?: unknown; refetch: () => unknown };
+}) {
+  const message = () => {
+    const err = props.query.error;
+    if (err instanceof StudioError && err.message) {
+      const text = err.message.trim();
+      return /[.!?]$/.test(text) ? text : `${text}.`;
+    }
+    return `Couldn't load ${props.what}.`;
+  };
+  return (
+    <Show when={props.query.isError} fallback={<LoadingState label={`Loading ${props.what}`} />}>
+      <Empty
+        action={
+          <Button variant="secondary" onClick={() => void props.query.refetch()}>
+            Try Again
+          </Button>
+        }
+      >
+        {message()}
+      </Empty>
+    </Show>
   );
 }

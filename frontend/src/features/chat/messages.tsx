@@ -11,25 +11,18 @@ import {
 } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
-import {
-  thoughts,
-  thoughtSecs,
-  useChat,
-  useDeleteMessage,
-  useDraft,
-  useRegenerate,
-  useUpdateChat,
-} from "../../queries/chat";
 import { ready } from "../../queries/client";
 import { cachedMedia } from "../../queries/media";
 import { useThreadRuns } from "../../queries/runs";
+import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Markdown } from "../../ui/markdown";
 import { Modal } from "../../ui/modal";
 import { MOST_CHARACTERS } from "../characters/chip";
 import { useItemActions } from "../gallery/actions";
-import { Failed, Mine, Reply, Thinking } from "./bubbles";
+import { Sent } from "./attachments";
+import { Failed, Mine, Reply, Said, Thinking } from "./bubbles";
 import {
   deletingMessage,
   regeneratingMessage,
@@ -37,9 +30,17 @@ import {
   setRegeneratingMessage,
 } from "./current";
 import { madeRuns } from "./made";
-import { useChatModel } from "./model";
-import { ChatModelList } from "./model-chip";
-import { Queued } from "./queued";
+import { ChatModelList, useChatModel } from "./model-chip";
+import {
+  thoughts,
+  thoughtSecs,
+  useChat,
+  useDeleteMessage,
+  useDraft,
+  useRegenerate,
+  useSteer,
+  useUpdateChat,
+} from "./queries";
 import { NON_GENERATION, toolOutcome } from "./tools";
 
 const kindOf = (media: number) => cachedMedia(media)?.kind;
@@ -473,6 +474,43 @@ export function Messages(props: {
           )}
         </Show>
       </Modal>
+    </div>
+  );
+}
+
+/**
+ * A message waiting for the reply to end. Steer sends it into the reply at its next step, or
+ * straight away when none is running; Remove drops it.
+ */
+function Queued(props: { id: string; message: ChatMessage }) {
+  const remove = useDeleteMessage();
+  const steer = useSteer();
+  return (
+    <div class="flex flex-col items-end gap-1 opacity-60">
+      <Sent message={props.message} small />
+      <Said message={props.message} />
+      <div class="flex gap-0.5 text-muted">
+        <Show when={props.message.queue !== "steer"}>
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Sends this into the reply at its next step."
+            disabled={steer.isPending}
+            onClick={() => steer.mutate({ id: props.id, messageId: props.message.id })}
+          >
+            Steer
+          </Button>
+        </Show>
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Drops this queued message."
+          disabled={remove.isPending}
+          onClick={() => remove.mutate({ id: props.id, messageId: props.message.id })}
+        >
+          Remove
+        </Button>
+      </div>
     </div>
   );
 }

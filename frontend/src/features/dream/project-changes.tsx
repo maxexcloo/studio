@@ -3,11 +3,11 @@ import { For, Show } from "solid-js";
 
 import type { DreamProject, DreamProjectChange } from "../../api/types.gen";
 import { ago } from "../../lib/format";
-import { useProjectChanges, useUndoProjectChange } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { Group, Preview } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Words } from "../../ui/long-text";
+import { useProjectChanges, useUndoProjectChange } from "./project-queries";
 
 const BY: Record<string, string> = { chat: "Chat", dream: "Dream", you: "You" };
 const FIELDS: Record<string, string> = {

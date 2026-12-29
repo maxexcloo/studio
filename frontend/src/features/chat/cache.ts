@@ -1,8 +1,10 @@
+// Chat's cache keys and reads, apart from the hooks in queries.ts, as the first load and the event
+// handlers need only these.
 import type { QueryClient } from "@tanstack/query-core";
 
-import { api } from "../../../api/client.ts";
-import type { ChatConversation, StudioResponse, StudioRoutes } from "../../../api/types.gen.ts";
-import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
+import { api } from "../../api/client.ts";
+import type { ChatConversation, StudioResponse, StudioRoutes } from "../../api/types.gen.ts";
+import { infiniteQueryOptions, queryOptions } from "../../data/cache/options.ts";
 
 export type Conversation = ChatConversation;
 export type Thread = StudioResponse<"GET /api/plugins/chat/conversations/{id}">;

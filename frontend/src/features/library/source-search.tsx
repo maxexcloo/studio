@@ -6,7 +6,6 @@ import { createSignal, For, Show } from "solid-js";
 import { api } from "../../api/client";
 import type { LibraryFileListing, LibraryHubRepo } from "../../api/types.gen";
 import { libraryQueries } from "../../data/cache/library";
-import { civitaiKeys } from "../../data/plugins/civitai/queries";
 import { bytes, compact } from "../../lib/format";
 import { ready } from "../../queries/client";
 import { gated } from "../../queries/gate";
@@ -17,6 +16,7 @@ import { ErrorMessage } from "../../ui/error-message";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Stats } from "../../ui/stat-table";
+import { civitaiKeys } from "../civitai/queries";
 
 /** A result's picture, or its kind's icon where it has none or it fails to load. */
 const Picture = (props: { src?: string; icon: IconNode }) => (

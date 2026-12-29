@@ -5,7 +5,6 @@ import { StudioError } from "../../api/client";
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { handover } from "../../lib/handover";
 import { desktop, wide } from "../../lib/viewport";
-import { useDeleteChats } from "../../queries/chat";
 import { refetchFailed } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -22,7 +21,8 @@ import {
 } from "./current";
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list";
-import { selecting, setSelected, setSelecting } from "./selection";
+import { useDeleteChats } from "./queries";
+import { selecting, setSelected, setSelecting } from "./rows";
 import { Thread } from "./thread";
 
 /**

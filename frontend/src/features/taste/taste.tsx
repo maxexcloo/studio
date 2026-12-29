@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
-import { useLikeRates } from "../../queries/dream";
+import { useLikeRates } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useSuggestionCounts } from "../../queries/suggestions";
 import { Button } from "../../ui/button";

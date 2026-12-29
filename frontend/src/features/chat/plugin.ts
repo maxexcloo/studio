@@ -2,9 +2,9 @@ import { MessageSquare } from "lucide";
 import { lazy } from "solid-js";
 
 import { assistantQueries } from "../../data/core";
-import { chatQueries } from "../../data/plugins/chat/queries";
 import type { PluginUI } from "../../data/plugins/define";
 import { queryClient } from "../../queries/client";
+import { chatQueries } from "./cache";
 import { current } from "./current";
 
 export default {

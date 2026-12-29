@@ -23,8 +23,8 @@ import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { createAction, useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
 import { BOARD, confirmDelete, openMoodboard } from "./dialogs";
+import { selectAll } from "./keys";
 import { keptSeed } from "./recreate-menu";
-import { selectAll } from "./select-all";
 import {
   animateDefault,
   animateItems,

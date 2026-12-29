@@ -2,9 +2,9 @@ import { Match, Switch } from "solid-js";
 
 import type { StoryboardStoryboard } from "../../api/types.gen";
 import { noop } from "../../queries/client";
-import { useMakeStills, useMakeVideo } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
 import { useOpenViewer } from "../viewer/link";
+import { useMakeStills, useMakeVideo } from "./queries";
 import { nextStep } from "./stills";
 
 /** What a storyboard with shots needs next, as one filled button. */
