@@ -16,6 +16,9 @@ import {
   viewerReady,
 } from "./helpers";
 
+/** The viewer's time, such as "13:04, Today"; a run may pass midnight. */
+const madeAt = /^\d{2}:\d{2}, (Today|Yesterday)$/;
+
 test("Report records its reasons and fixes the image as a new version @shared", async ({
   page,
   request,
@@ -188,6 +191,28 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   await expect(page.getByRole("status", { name: "Current Result", exact: true })).toHaveText(
     "1 / 3",
   );
+  // The time made sits under the count, apart from its status.
+  await expect(page.locator("header[data-chrome]").getByText(madeAt)).toBeVisible();
+});
+
+test("A lone item keeps its time without a count, and its header names the model and size @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A lone reed");
+  await generate(request, { prompt });
+  const [only] = await matching(request, prompt);
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  await tile(page, only!).click();
+  await viewerReady(page);
+  const header = page.locator("header[data-chrome]");
+  await expect(header.getByText(madeAt)).toBeVisible();
+  await expect(header.getByRole("status", { name: "Current Result", exact: true })).toHaveCount(0);
+  const heading = header.locator("p").first();
+  await expect(heading.locator("> span").first()).toHaveText(/^Fixture /);
+  await expect(heading.locator("> span").nth(1)).toHaveText(/\d+ × \d+/);
+  await expect(heading).not.toContainText(madeAt);
 });
 
 test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page, request }) => {

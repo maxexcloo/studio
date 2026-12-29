@@ -1,8 +1,10 @@
-import { shown } from "../../api/media";
+import { mediaLabel, shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
-import { bytes, dateTime, duration, elapsed, strengthFirst } from "../../lib/format";
+import { bytes, dateTime, duration, elapsed, stepsLabel, strengthFirst } from "../../lib/format";
+import type { Model } from "../../queries/models";
 import { qualityLabel, resolutionLabel, samplerName } from "../composer/profile";
+import { originName } from "../gallery/origins";
 
 type Row = [string, string | undefined];
 
@@ -21,6 +23,28 @@ export const mediaLoraNames = (
       return name ? strengthFirst(name, l.strength) : "";
     })
     .filter(Boolean);
+/**
+ * The viewer header's words beside the item's model: `title` heads it, unset where the model does
+ * instead (an untitled picture or video), and `meta` is its origin, non-default steps, size and length.
+ */
+export function headingParts(m: StoreMedia, model: { id?: string; name?: string; listed?: Model }) {
+  const caps = model.listed?.capabilities;
+  const steps = m.settings.steps;
+  return {
+    title: m.title || m.kind === "audio" || !model.id ? mediaLabel(m) : undefined,
+    meta: [
+      m.origin === "composer" ? "" : originName(m.origin),
+      steps && steps !== (caps?.defaultSteps ?? caps?.fixedSteps)
+        ? stepsLabel(steps, model.name ?? model.id ?? "")
+        : "",
+      // Audio's size is its picture's, which says nothing about it.
+      m.kind !== "audio" && m.width && m.height ? `${m.width} × ${m.height}` : "",
+      m.duration ? duration(m.duration) : "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  };
+}
 /** A stretch of time, left out when nothing was measured. */
 const took = (ms: number) => (ms > 0 ? elapsed(ms) : undefined);
 
