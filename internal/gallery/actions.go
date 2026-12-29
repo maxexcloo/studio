@@ -1,0 +1,313 @@
+package gallery
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Actions are what a person reads and changes in their gallery. The app's routes and the tools Chat
+// and MCP offer both call them, so each only reads its caller's words and shapes the answer. A
+// request they refuse fails with a Refusal, store.ErrDetails or store.ErrIssue, and one for a record
+// the account doesn't have with sql.ErrNoRows.
+type Actions struct {
+	DB      *store.Store
+	Files   *media.Files
+	Queue   *queue.Queue
+	Publish func(account int64, event string, payload any) error
+	// Models finds items that look alike; nil without gallery models.
+	Models *Service
+	// Families reads the model families known now.
+	Families func(context.Context) Families
+	// Discarded narrows a filter to what Dream's deck discarded; nil while Dream is off.
+	Discarded func(ctx context.Context, account int64, f *store.GalleryFilter) error
+	// Compare reports whether the Compare plugin, which comparison filters need, is on.
+	Compare bool
+}
+
+// Families are the model families a filter names and Facets counts, as Library reads them.
+type Families interface {
+	Apply(*store.GalleryFilter)
+	Distinct(families, chosen []string) []string
+	Family(model string) string
+	Label(family string) string
+}
+
+// Refusal is a request the gallery refuses, in the words the app's routes answer. A tool gives its
+// own words where a model needs to hear which argument to change.
+type Refusal string
+
+func (r Refusal) Error() string { return string(r) }
+
+const (
+	ErrBulk            Refusal = "Choose a bulk action"
+	ErrCollection      Refusal = "Provide a collection name and up to 100 unique media IDs"
+	ErrCursor          Refusal = "Invalid cursor"
+	ErrEdit            Refusal = "Unknown video edit"
+	ErrFilter          Refusal = "Invalid gallery filter"
+	ErrKind            Refusal = "Choose image, video or audio"
+	ErrNoDiscards      Refusal = "Discards need Dream"
+	ErrNoSimilar       Refusal = "Similar needs a gallery embedding model"
+	ErrNoUpscale       Refusal = "This item has no upscale; upscale makes one"
+	ErrNotImage        Refusal = "Choose an image as a reference"
+	ErrNotVideo        Refusal = "Choose an available video"
+	ErrNothingSelected Refusal = "Nothing matches the selection"
+	ErrReview          Refusal = "Supply a valid review state"
+	ErrSelection       Refusal = "Choose up to 100 unique media IDs"
+	ErrSetNotes        Refusal = "Keep the set notes within their length limit"
+	ErrSetTitle        Refusal = "Keep the set title within its length limit"
+	ErrStrictness      Refusal = "Choose a strictness of close, similar or loose"
+	ErrTimeline        Refusal = "Choose a gallery filter sorted by date, a time zone and a day, month or year period"
+	ErrTooManySimilar  Refusal = "Too many items to find similar ones to"
+	ErrVerdict         Refusal = "Choose star, hide or neutral"
+	ErrView            Refusal = "Provide a view name and valid filters"
+	ErrViewID          Refusal = "Invalid view ID"
+)
+
+// published is an item a change left as it is now, told to the account's open pages unless it failed.
+func (a Actions) published(event events.Kind[store.Media], account int64, item store.Media, err error) (store.Media, error) {
+	if err == nil {
+		event.Publish(a.Publish, account, item)
+	}
+	return item, err
+}
+
+// Item is one item whole: its record with its timing, prompt history and file.
+func (a Actions) Item(ctx context.Context, account, id int64) (store.Media, error) {
+	item, err := a.DB.Media(ctx, account, id)
+	if err != nil {
+		return item, err
+	}
+	if item.Timing, err = a.DB.MediaTiming(ctx, account, id); err != nil {
+		return item, err
+	}
+	if item.History, err = a.DB.MediaPromptHistory(ctx, account, id); err != nil {
+		return item, err
+	}
+	item.History = radiance.ShownHistory(ctx, a.DB, item.History)
+	item.FileName, item.FileSize = media.FileName(item), a.Files.OriginalSize(item)
+	if item.Kind == "video" {
+		// A file ffprobe can't read goes without its frame rate.
+		item.FrameRate, _ = a.Files.FrameRate(ctx, item)
+	}
+	return item, nil
+}
+
+// Shown is an item, or with show "original" or "upscale" that copy in its place.
+func (a Actions) Shown(ctx context.Context, account, id int64, show string) (store.Media, error) {
+	item, err := a.DB.Media(ctx, account, id)
+	switch {
+	case err != nil:
+	case show == "upscale" && item.Action != "upscale":
+		if item.UpscaleID == nil {
+			return store.Media{}, ErrNoUpscale
+		}
+		return a.DB.Media(ctx, account, *item.UpscaleID)
+	case show == "original":
+		for err == nil && item.Action == "upscale" && item.ParentID != nil {
+			item, err = a.DB.Media(ctx, account, *item.ParentID)
+		}
+	}
+	return item, err
+}
+
+// Versions lists an item's lineage, oldest first.
+func (a Actions) Versions(ctx context.Context, account, id int64) ([]store.Media, error) {
+	if _, err := a.DB.Media(ctx, account, id); err != nil {
+		return nil, err
+	}
+	return a.DB.Versions(ctx, account, id)
+}
+
+// Upscales lists an item's upscaled copies, newest first, each upscaler named as its card would be.
+func (a Actions) Upscales(ctx context.Context, account, id int64) ([]store.Upscale, error) {
+	upscales, err := a.DB.Upscales(ctx, account, id)
+	if err != nil || len(upscales) == 0 {
+		return upscales, err
+	}
+	nameOf := radiance.ModelNamer(ctx, a.DB)
+	for i, u := range upscales {
+		if u.ModelName == "" && u.Model != "" {
+			upscales[i].ModelName = nameOf(u.Model)
+		}
+	}
+	return upscales, nil
+}
+
+// Rate gives an item a verdict of star, hide or neutral, or undoes its last with a nil one. It also
+// answers the verdict the item had.
+func (a Actions) Rate(ctx context.Context, account store.Account, id int64, verdict *string) (store.Media, string, error) {
+	if verdict != nil && !slices.Contains([]string{"star", "hide", "neutral"}, *verdict) {
+		return store.Media{}, "", ErrVerdict
+	}
+	return a.Queue.Rate(ctx, account, id, verdict)
+}
+
+// Report records what is wrong with an item, which Taste and Dream read as a signal.
+func (a Actions) Report(ctx context.Context, account, id int64, issue string) (store.Media, error) {
+	issue, err := store.CleanIssue(issue)
+	if err != nil {
+		return store.Media{}, err
+	}
+	item, err := a.DB.ReportMedia(ctx, account, id, issue)
+	return a.published(store.MediaMarked, account, item, err)
+}
+
+// Edit changes an item's title and notes, leaving a nil one as it is.
+func (a Actions) Edit(ctx context.Context, account, id int64, title, notes *string) (store.Media, error) {
+	if err := store.CheckDetails(title, notes); err != nil {
+		return store.Media{}, err
+	}
+	item, err := a.DB.EditMedia(ctx, account, id, title, notes)
+	return a.published(store.MediaUpdated, account, item, err)
+}
+
+// Mark marks an item viewed or not, and its review as pending or reviewed.
+func (a Actions) Mark(ctx context.Context, account, id int64, marks store.MediaMarks) (store.Media, error) {
+	if marks.Review != nil && *marks.Review != "pending" && *marks.Review != "reviewed" {
+		return store.Media{}, ErrReview
+	}
+	item, err := a.DB.MarkMedia(ctx, account, id, marks)
+	return a.published(store.MediaMarked, account, item, err)
+}
+
+// ShowUpscale shows one of an item's upscaled copies in its place, or the original with a nil one.
+func (a Actions) ShowUpscale(ctx context.Context, account, id int64, upscale *int64) (store.Media, error) {
+	item, err := a.DB.ShowUpscale(ctx, account, id, upscale)
+	return a.published(store.MediaUpdated, account, item, err)
+}
+
+// AddReference keeps an image among the account's saved references.
+func (a Actions) AddReference(ctx context.Context, account, id int64) (store.Media, error) {
+	item, err := a.DB.AddReference(ctx, account, id)
+	if errors.Is(err, store.ErrNotImage) {
+		return store.Media{}, ErrNotImage
+	}
+	return a.published(store.ReferenceSaved, account, item, err)
+}
+
+// EditVideo saves an edited copy of a video.
+func (a Actions) EditVideo(ctx context.Context, account, id int64, edit string) (store.Media, error) {
+	if !slices.Contains(media.Edits, edit) {
+		return store.Media{}, ErrEdit
+	}
+	item, err := a.DB.Media(ctx, account, id)
+	if err != nil {
+		return store.Media{}, err
+	}
+	if item.Kind != "video" {
+		return store.Media{}, ErrNotVideo
+	}
+	return a.Files.EditVideo(ctx, item, edit)
+}
+
+// FrameSource is the video a frame at a position in seconds is read from. It fails with
+// media.ErrFramePosition for no such position, or media.ErrNoVideo where the item has no such frame.
+func (a Actions) FrameSource(ctx context.Context, account, id int64, at float64) (store.Media, error) {
+	if err := media.CheckFrame(store.Media{Kind: "video"}, at); err != nil {
+		return store.Media{}, err
+	}
+	item, err := a.DB.Media(ctx, account, id)
+	if err != nil {
+		return store.Media{}, err
+	}
+	return item, media.CheckFrame(item, at)
+}
+
+// SaveFrame saves a video's frame at a position in seconds, or its last with a nil one, as an image.
+func (a Actions) SaveFrame(ctx context.Context, account, id int64, at *float64) (store.Media, error) {
+	// A position before the start reads the last frame.
+	position, check := -1.0, 0.0
+	if at != nil {
+		position, check = *at, *at
+	}
+	item, err := a.FrameSource(ctx, account, id, check)
+	if err != nil {
+		return store.Media{}, err
+	}
+	return a.Files.SaveFrame(ctx, item, position)
+}
+
+// BulkActions are what Bulk does to a selection.
+var BulkActions = []string{"delete", "star", "hide", "neutral", "reference", "unviewed", "viewed"}
+
+// Changed is what a bulk action came to for one item.
+type Changed struct {
+	ID    int64
+	Error string
+	// Was is the verdict a rated item had, which Undo gives back.
+	Was string
+}
+
+// Bulk does one of BulkActions to each item, reporting one's failure beside the others' results.
+func (a Actions) Bulk(ctx context.Context, account store.Account, ids []int64, action string) ([]Changed, error) {
+	if !slices.Contains(BulkActions, action) {
+		return nil, ErrBulk
+	}
+	if action == "viewed" || action == "unviewed" {
+		return a.markViewed(ctx, account.ID, ids, action == "viewed")
+	}
+	results := make([]Changed, 0, len(ids))
+	for _, id := range ids {
+		item := Changed{ID: id}
+		var err error
+		switch action {
+		case "delete":
+			err = a.Files.Delete(ctx, account.ID, id)
+			// One already gone, such as an upscaled copy whose item went first, is deleted.
+			if errors.Is(err, sql.ErrNoRows) {
+				err = nil
+			}
+		case "star", "hide", "neutral":
+			_, item.Was, err = a.Rate(ctx, account, id, &action)
+		case "reference":
+			_, err = a.AddReference(ctx, account.ID, id)
+		}
+		if refused, ok := errors.AsType[Refusal](err); ok {
+			item.Error = refused.Error()
+		} else if errors.Is(err, sql.ErrNoRows) {
+			item.Error = notFound
+		} else if err != nil {
+			item.Error = "Studio could not update this item"
+		}
+		results = append(results, item)
+	}
+	return results, nil
+}
+
+const notFound = "Item not found"
+
+// markViewed marks every item viewed, or not, in one write.
+func (a Actions) markViewed(ctx context.Context, account int64, ids []int64, viewed bool) ([]Changed, error) {
+	updated, err := a.DB.MarkViewed(ctx, account, ids, viewed)
+	if err != nil {
+		return nil, err
+	}
+	if len(updated) > 0 {
+		event := store.GalleryViewed
+		if !viewed {
+			event = store.GalleryUnviewed
+		}
+		event.Publish(a.Publish, account, store.IDs{IDs: updated})
+	}
+	done := make(map[int64]bool, len(updated))
+	for _, id := range updated {
+		done[id] = true
+	}
+	results := make([]Changed, 0, len(ids))
+	for _, id := range ids {
+		item := Changed{ID: id}
+		if !done[id] {
+			item.Error = notFound
+		}
+		results = append(results, item)
+	}
+	return results, nil
+}

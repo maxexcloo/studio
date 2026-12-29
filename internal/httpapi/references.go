@@ -3,7 +3,6 @@ package httpapi
 import (
 	"bytes"
 	"context"
-	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -30,14 +29,8 @@ func (a API) saveReference(ctx context.Context, account store.Account, in refere
 }
 
 func (a API) addReference(ctx context.Context, account, id int64) (store.Media, error) {
-	item, err := a.DB.AddReference(ctx, account, id)
-	if errors.Is(err, store.ErrNotImage) {
-		return store.Media{}, plugin.Refuse(422, "Choose an image as a reference")
-	}
-	if err == nil {
-		store.ReferenceSaved.Publish(a.Events.Publish, account, item)
-	}
-	return item, itemError(err)
+	item, err := a.actions().AddReference(ctx, account, id)
+	return item, galleryError(err)
 }
 
 func (a API) uploadReference(w http.ResponseWriter, r *http.Request, account store.Account) {
@@ -73,8 +66,8 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, account store.Account
 		plugin.Problem(w, 400, "Provide a frame position in seconds")
 		return
 	}
-	item, err := a.frameSource(r.Context(), account.ID, n, at)
-	if !lookup(w, err) {
+	item, err := a.actions().FrameSource(r.Context(), account.ID, n, at)
+	if !lookup(w, galleryError(err)) {
 		return
 	}
 	data, err := a.Media.Frame(r.Context(), item, at)
@@ -88,30 +81,9 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, account store.Account
 	http.ServeContent(w, r, "frame.webp", time.Time{}, bytes.NewReader(data))
 }
 
-func (a API) frameSource(ctx context.Context, account, id int64, at float64) (store.Media, error) {
-	if errors.Is(media.CheckFrame(store.Media{Kind: "video"}, at), media.ErrFramePosition) {
-		return store.Media{}, plugin.ToolError{Message: media.ErrFramePosition.Error()}
-	}
-	item, err := a.DB.Media(ctx, account, id)
-	if err != nil {
-		return store.Media{}, itemError(err)
-	}
-	if err := media.CheckFrame(item, at); err != nil {
-		return store.Media{}, plugin.Refuse(422, err.Error())
-	}
-	return item, nil
-}
-
 func (a API) saveFrame(ctx context.Context, account, id int64, at float64) (store.Media, error) {
-	item, err := a.frameSource(ctx, account, id, at)
-	if err != nil {
-		return store.Media{}, err
-	}
-	saved, err := a.Media.SaveFrame(ctx, item, at)
-	if errors.Is(err, media.ErrFrame) {
-		err = plugin.Refuse(422, err.Error())
-	}
-	return saved, itemError(err)
+	saved, err := a.actions().SaveFrame(ctx, account, id, &at)
+	return saved, galleryError(err)
 }
 
 type frameForm struct {

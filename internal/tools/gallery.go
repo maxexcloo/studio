@@ -1,16 +1,12 @@
 package tools
 
 import (
-	"cmp"
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"log/slog"
 	"net/url"
 	"slices"
@@ -21,6 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -116,6 +114,45 @@ func (s services) searchSchema() json.RawMessage {
 "strictness":{"enum":["close","similar","loose"],"description":"similar: how alike; defaults to similar."},
 "cursor":{"type":"string","description":"The nextCursor of the previous page, to read the next one."},
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, "")
+}
+
+// actions are the gallery's reads and changes, which the app's routes share.
+func (s services) actions() gallery.Actions {
+	actions := gallery.Actions{DB: s.Store, Files: s.Media, Queue: s.Queue, Publish: s.Publish, Models: s.Gallery, Compare: s.enabled("compare"),
+		Families: func(ctx context.Context) gallery.Families { return library.LoadModelFamilies(ctx, s.Radiance, s.Store) }}
+	if s.enabled("dream") && s.Dream != nil {
+		actions.Discarded = s.Dream.Discarded
+	}
+	return actions
+}
+
+// argumentWords are the refusals a caller fixes by changing an argument, in the words that say which.
+var argumentWords = map[gallery.Refusal]string{
+	gallery.ErrCollection:     "keep the collection name within 120 characters",
+	gallery.ErrCursor:         "pass the nextCursor the previous page returned",
+	gallery.ErrFilter:         "use the listed filter values; comparison needs the Compare plugin",
+	gallery.ErrNoDiscards:     "discards need the Dream plugin",
+	gallery.ErrReview:         "choose pending or reviewed",
+	gallery.ErrSetNotes:       store.ErrDetails.Error(),
+	gallery.ErrSetTitle:       store.ErrDetails.Error(),
+	gallery.ErrStrictness:     "choose a strictness of close, similar or loose",
+	gallery.ErrTooManySimilar: "give up to 10 items as similar",
+	gallery.ErrView:           "give the new name within 80 characters",
+}
+
+// refusal is an error of the gallery's actions as a tool gives it.
+func refusal(err error) error {
+	if errors.Is(err, store.ErrDetails) || errors.Is(err, store.ErrIssue) {
+		return invalid(err.Error())
+	}
+	refused, ok := errors.AsType[gallery.Refusal](err)
+	if !ok {
+		return err
+	}
+	if words := argumentWords[refused]; words != "" {
+		return invalid(words)
+	}
+	return plugin.ToolError{Message: refused.Error()}
 }
 
 func (s services) galleryTools() map[string]plugin.Tool {
@@ -224,19 +261,12 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	if len(filter.Families) > 0 {
-		library.LoadModelFamilies(ctx, s.Radiance, s.Store).Apply(&filter)
+	actions := s.actions()
+	if args.Discards && actions.Discarded != nil && (args.Sets || len(args.Similar) > 0) {
+		return nil, invalid("search discards apart from sets and similar")
 	}
-	if args.Discards {
-		if !s.enabled("dream") || s.Dream == nil || s.Dream.Discarded == nil {
-			return nil, invalid("discards need the Dream plugin")
-		}
-		if args.Sets || len(args.Similar) > 0 {
-			return nil, invalid("search discards apart from sets and similar")
-		}
-		if err := s.Dream.Discarded(ctx, a.ID, &filter); err != nil {
-			return nil, err
-		}
+	if err := actions.Resolve(ctx, a.ID, &filter, args.Discards); err != nil {
+		return nil, refusal(err)
 	}
 	names := make([]string, 0, len(views))
 	for _, view := range views {
@@ -252,45 +282,20 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		if !store.ValidSetSort(filter.Sort) {
 			filter.Sort = ""
 		}
-		cursor, ok := store.ParseGalleryCursor(args.Cursor, false)
-		if !ok {
-			return nil, invalid("pass the nextCursor the previous page returned")
-		}
-		offset := 0
-		if cursor != nil {
-			offset = cursor.Offset
-		}
-		sets, err := s.Store.Sets(ctx, a.ID, filter, offset, args.Limit+1)
+		sets, next, err := actions.Sets(ctx, a.ID, filter, args.Cursor, args.Limit)
 		if err != nil {
-			return nil, err
+			return nil, refusal(err)
 		}
-		if len(sets) > args.Limit {
-			sets = sets[:args.Limit]
-			result["nextCursor"] = strconv.Itoa(offset + args.Limit)
+		if next != "" {
+			result["nextCursor"] = next
 		}
 		result["items"] = sets
 		return result, nil
 	}
 	if len(args.Similar) > 0 {
-		strictness := cmp.Or(args.Strictness, "similar")
-		if gallery.Strictness[strictness] == 0 {
-			return nil, invalid("choose a strictness of close, similar or loose")
-		}
-		if len(args.Similar) > gallery.MaxSimilar {
-			return nil, invalid("give up to 10 items as similar")
-		}
-		for _, id := range args.Similar {
-			if _, err := s.Store.Media(ctx, a.ID, id); err != nil {
-				return nil, err
-			}
-		}
-		var pending bool
-		filter.IDs, pending, err = s.Gallery.Similar(ctx, a.ID, args.Similar, strictness)
-		if errors.Is(err, gallery.ErrOff) {
-			return nil, plugin.ToolError{Message: "Similar needs a gallery embedding model"}
-		}
+		pending, err := actions.Alike(ctx, a.ID, &filter, args.Similar, args.Strictness)
 		if err != nil {
-			return nil, err
+			return nil, refusal(err)
 		}
 		if pending {
 			result["note"] = "Studio hasn't read that item yet; try again shortly."
@@ -300,21 +305,15 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		}
 	}
 	filter.Ranked = len(args.Similar) == 0 && store.Ranks(filter.Search)
-	chronological := filter.Chronological()
-	cursor, ok := store.ParseGalleryCursor(args.Cursor, chronological)
-	if !ok {
-		return nil, invalid("pass the nextCursor the previous page returned")
-	}
-	items, err := s.Store.Gallery(ctx, a.ID, filter, cursor, args.Limit+1)
+	items, next, err := actions.Page(ctx, a.ID, filter, args.Cursor, args.Limit)
 	if err != nil {
-		return nil, err
+		return nil, refusal(err)
+	}
+	if next != "" {
+		result["nextCursor"] = next
 	}
 	if result["total"], err = s.Store.CountGallery(ctx, a.ID, filter); err != nil {
 		return nil, err
-	}
-	if len(items) > args.Limit {
-		items = items[:args.Limit]
-		result["nextCursor"] = store.NextGalleryCursor(items[args.Limit-1], cursor, args.Limit, chronological)
 	}
 	for _, m := range items {
 		out = append(out, brief(m))
@@ -327,13 +326,8 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 func (s services) filter(ctx context.Context, a store.Account, args searchArgs, views []store.View, collections []store.Collection) (store.GalleryFilter, error) {
 	filter := store.GalleryFilter{}
 	if args.View != "" {
-		found := false
-		for _, view := range views {
-			if strings.EqualFold(view.Name, args.View) {
-				found = json.Unmarshal(view.Filters, &filter) == nil
-			}
-		}
-		if !found {
+		view, found := gallery.ViewNamed(views, args.View)
+		if !found || json.Unmarshal(view.Filters, &filter) != nil {
 			return filter, invalid("no saved view is named " + args.View + "; search lists the saved views")
 		}
 	}
@@ -413,19 +407,18 @@ func (s services) filter(ctx context.Context, a store.Account, args searchArgs, 
 	if filter.Collection != "" && !slices.ContainsFunc(collections, func(c store.Collection) bool { return c.ID == filter.Collection }) {
 		return filter, invalid("the collection " + args.View + " was saved in is deleted")
 	}
-	if !filter.Valid(s.enabled("compare")) {
+	if !s.actions().Valid(filter) {
 		return filter, invalid("use the listed filter values; comparison needs the Compare plugin")
 	}
 	return filter, nil
 }
 
 func collectionNamed(collections []store.Collection, name string) (store.Collection, error) {
-	for _, c := range collections {
-		if strings.EqualFold(c.Name, name) {
-			return c, nil
-		}
+	c, ok := gallery.CollectionNamed(collections, name)
+	if !ok {
+		return c, invalid("no collection is named " + name + "; search lists the collections")
 	}
-	return store.Collection{}, invalid("no collection is named " + name + "; search lists the collections")
+	return c, nil
 }
 
 // brief is an item as a search lists it, with its links: enough to tell it from the others and to
@@ -517,10 +510,7 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 		if len(args.IDs) != 1 {
 			return nil, invalid("give versions one item")
 		}
-		if _, err := s.Store.Media(ctx, a.ID, args.IDs[0]); err != nil {
-			return nil, err
-		}
-		versions, err := s.Store.Versions(ctx, a.ID, args.IDs[0])
+		versions, err := s.actions().Versions(ctx, a.ID, args.IDs[0])
 		if err != nil {
 			return nil, err
 		}
@@ -550,19 +540,7 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 			return nil, err
 		}
 		return each(args.IDs, func(id int64) (any, error) {
-			item, err := s.Store.Media(ctx, a.ID, id)
-			switch {
-			case err != nil:
-			case args.Show == "upscale" && item.Action != "upscale":
-				if item.UpscaleID == nil {
-					return nil, plugin.ToolError{Message: "This item has no upscale; upscale makes one"}
-				}
-				item, err = s.Store.Media(ctx, a.ID, *item.UpscaleID)
-			case args.Show == "original":
-				for err == nil && item.Action == "upscale" && item.ParentID != nil {
-					item, err = s.Store.Media(ctx, a.ID, *item.ParentID)
-				}
-			}
+			item, err := s.actions().Shown(ctx, a.ID, id, args.Show)
 			if err != nil {
 				return nil, err
 			}
@@ -625,6 +603,7 @@ func each(ids []int64, act func(int64) (any, error)) (any, error) {
 	results := []any{}
 	for _, id := range ids {
 		result, err := act(id)
+		err = refusal(err)
 		if errors.Is(err, plugin.ErrToolArguments) {
 			return nil, err
 		}
@@ -644,7 +623,7 @@ func refusalText(err error) string {
 	}
 	_, editRefusal := errors.AsType[media.EditRefusal](err)
 	if editRefusal || errors.Is(err, media.ErrFrame) || errors.Is(err, media.ErrEditBusy) || errors.Is(err, media.ErrNoVideo) ||
-		errors.Is(err, media.ErrFramePosition) || errors.Is(err, store.ErrDetails) || errors.Is(err, store.ErrIssue) {
+		errors.Is(err, media.ErrFramePosition) {
 		return err.Error()
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -699,39 +678,25 @@ func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 }
 
 func (s services) galleryAction(ctx context.Context, a store.Account, id int64, args galleryArgs) (any, error) {
-	verdict := func(value *string) (any, error) {
-		item, _, err := s.Queue.Rate(ctx, a, id, value)
-		return brief(item), err
-	}
-	mark := func(marks store.MediaMarks) (any, error) {
-		item, err := s.Store.MarkMedia(ctx, a.ID, id, marks)
-		if err == nil {
-			store.MediaMarked.Publish(s.Publish, a.ID, item)
-		}
-		if marks.Review != nil {
-			return changed(item, "review", item.Review), err
-		}
-		return changed(item, "viewedAt", item.ViewedAt), err
-	}
-	yes := true
+	actions := s.actions()
 	switch args.Action {
-	case "like", "dislike", "unrate":
-		value := verdicts[args.Action]
-		return verdict(&value)
-	case "undo_rating":
-		return verdict(nil)
+	case "like", "dislike", "unrate", "undo_rating":
+		var verdict *string
+		if value, ok := verdicts[args.Action]; ok {
+			verdict = &value
+		}
+		item, _, err := actions.Rate(ctx, a, id, verdict)
+		return brief(item), err
 	case "report":
-		issue, err := store.CleanIssue(args.Issue)
-		if err != nil {
-			return nil, invalid(err.Error())
-		}
-		item, err := s.Store.ReportMedia(ctx, a.ID, id, issue)
-		if err == nil {
-			store.MediaMarked.Publish(s.Publish, a.ID, item)
-		}
+		item, err := actions.Report(ctx, a.ID, id, args.Issue)
 		return changed(item, "issue", item.Issue), err
 	case "viewed":
-		return mark(store.MediaMarks{Viewed: &yes})
+		yes := true
+		item, err := actions.Mark(ctx, a.ID, id, store.MediaMarks{Viewed: &yes})
+		return changed(item, "viewedAt", item.ViewedAt), err
+	case "review":
+		item, err := actions.Mark(ctx, a.ID, id, store.MediaMarks{Review: &args.Review})
+		return changed(item, "review", item.Review), err
 	case "show_upscale":
 		if args.Upscale == nil {
 			return nil, invalid("give upscale an ID from result versions, or 0 for the original")
@@ -740,48 +705,21 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		if *upscale == 0 {
 			upscale = nil
 		}
-		item, err := s.Store.ShowUpscale(ctx, a.ID, id, upscale)
-		if err == nil {
-			store.MediaUpdated.Publish(s.Publish, a.ID, item)
-		}
+		item, err := actions.ShowUpscale(ctx, a.ID, id, upscale)
 		return changed(item, "upscaleId", item.UpscaleID), err
-	case "review":
-		if args.Review != "pending" && args.Review != "reviewed" {
-			return nil, invalid("choose pending or reviewed")
-		}
-		return mark(store.MediaMarks{Review: &args.Review})
 	case "details":
-		if err := store.CheckDetails(args.Title, args.Notes); err != nil {
-			return nil, invalid(err.Error())
-		}
-		item, err := s.Store.EditMedia(ctx, a.ID, id, args.Title, args.Notes)
-		if err == nil {
-			store.MediaUpdated.Publish(s.Publish, a.ID, item)
-		}
+		item, err := actions.Edit(ctx, a.ID, id, args.Title, args.Notes)
 		return changed(item, "notes", item.Notes), err
-	case "save_frame", "video_edit":
-		item, err := s.Store.Media(ctx, a.ID, id)
-		if err != nil {
-			return nil, err
+	case "video_edit":
+		edited, err := actions.EditVideo(ctx, a.ID, id, args.Edit)
+		return plugin.MediaLinks(edited), err
+	case "save_frame":
+		at := args.At
+		if at != nil && *at < 0 {
+			// A position before the start reads the last frame.
+			at = nil
 		}
-		if args.Action == "video_edit" {
-			if item.Kind != "video" {
-				return nil, plugin.ToolError{Message: "Choose an available video"}
-			}
-			edited, err := s.Media.EditVideo(ctx, item, args.Edit)
-			return plugin.MediaLinks(edited), err
-		}
-		// A position before the start reads the last frame.
-		at := -1.0
-		if args.At != nil {
-			at = *args.At
-		} else if item.Kind != "video" {
-			return nil, plugin.ToolError{Message: media.ErrNoVideo.Error()}
-		}
-		if err := media.CheckFrame(item, max(at, 0)); err != nil {
-			return nil, plugin.ToolError{Message: err.Error()}
-		}
-		frame, err := s.Media.SaveFrame(ctx, item, at)
+		frame, err := actions.SaveFrame(ctx, a.ID, id, at)
 		return plugin.MediaLinks(frame), err
 	}
 	return nil, plugin.Choose(galleryActions)
@@ -795,20 +733,14 @@ func (s services) organise(ctx context.Context, a store.Account, args galleryArg
 		if args.Set < 1 {
 			return nil, invalid("name the set")
 		}
-		if args.Title != nil || args.Notes != nil || args.Pinned == nil {
-			if err := store.CheckDetails(args.Title, args.Notes); err != nil {
-				return nil, invalid(err.Error())
-			}
+		if args.Title == nil && args.Notes == nil && args.Pinned == nil {
+			return nil, refusal(store.ErrDetails)
 		}
-		if err := s.Store.UpdateSet(ctx, a.ID, args.Set, args.Title, args.Notes, args.Pinned); err != nil {
-			return nil, err
+		set, err := s.actions().UpdateSet(ctx, a.ID, args.Set, args.Title, args.Notes, args.Pinned)
+		if err != nil {
+			return nil, refusal(err)
 		}
-		sets, err := s.Store.Sets(ctx, a.ID, store.GalleryFilter{Set: args.Set}, 0, 1)
-		if err != nil || len(sets) == 0 {
-			return nil, cmp.Or(err, sql.ErrNoRows)
-		}
-		store.SetUpdated.Publish(s.Publish, a.ID, sets[0])
-		return sets[0], nil
+		return set, nil
 	case "save_view", "rename_view", "delete_view":
 		return s.saveView(ctx, a, args)
 	}
@@ -821,80 +753,60 @@ func (s services) organise(ctx context.Context, a store.Account, args galleryArg
 		return nil, err
 	}
 	found, err := collectionNamed(collections, name)
+	actions := s.actions()
 	var saved store.Collection
 	switch {
 	case args.Action == "collect" && err != nil:
-		if len(name) > 120 {
-			return nil, invalid("keep the collection name within 120 characters")
-		}
-		saved, err = s.Store.SaveCollection(ctx, a.ID, store.Collection{ID: rand.Text(), Name: name}, &args.IDs)
+		saved, err = actions.SaveCollection(ctx, a.ID, "", name, &args.IDs)
 	case err != nil:
 		return nil, err
 	case args.Action == "collect" || args.Action == "uncollect":
-		saved, err = s.Store.ChangeCollectionMedia(ctx, a.ID, found.ID, args.IDs, args.Action == "collect")
+		saved, err = actions.ChangeCollection(ctx, a.ID, found.ID, args.IDs, args.Action == "collect")
 	case args.Action == "rename_collection":
-		renamed := strings.TrimSpace(args.Name)
-		if renamed == "" || len(renamed) > 120 {
+		if saved, err = actions.SaveCollection(ctx, a.ID, found.ID, args.Name, nil); errors.Is(err, gallery.ErrCollection) {
 			return nil, invalid("give the new name within 120 characters")
 		}
-		saved, err = s.Store.SaveCollection(ctx, a.ID, store.Collection{ID: found.ID, Name: renamed}, nil)
 	default:
-		if err := s.Store.DeleteCollection(ctx, a.ID, found.ID); err != nil {
+		if err := actions.DeleteCollection(ctx, a.ID, found.ID); err != nil {
 			return nil, err
 		}
-		store.CollectionDeleted.Publish(s.Publish, a.ID, store.Removed{ID: found.ID})
 		return map[string]any{"deleted": found.Name}, nil
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, plugin.ToolError{Message: "Name visible items of your own"}
 	}
 	if err != nil {
-		return nil, err
+		return nil, refusal(err)
 	}
-	store.CollectionSaved.Publish(s.Publish, a.ID, saved)
 	return saved, nil
 }
 
 // saveView saves search's filters under a name, replacing the view of that name, or deletes one.
 func (s services) saveView(ctx context.Context, a store.Account, args galleryArgs) (any, error) {
 	name := strings.TrimSpace(args.View)
-	if name == "" || len(name) > 80 {
+	if name == "" || len(name) > gallery.MaxViewName {
 		return nil, invalid("name the view within 80 characters")
 	}
 	views, err := s.Store.Views(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
-	view := store.View{ID: rand.Text(), Name: name}
-	found := false
-	for _, v := range views {
-		if strings.EqualFold(v.Name, name) {
-			view.ID, view.Filters, found = v.ID, v.Filters, true
-		}
+	view, found := gallery.ViewNamed(views, name)
+	if args.Action != "save_view" && !found {
+		return nil, invalid("no saved view is named " + name + "; search lists the saved views")
 	}
-	if args.Action == "rename_view" {
-		renamed := strings.TrimSpace(args.Name)
-		switch {
-		case !found:
-			return nil, invalid("no saved view is named " + name + "; search lists the saved views")
-		case renamed == "" || len(renamed) > 80:
-			return nil, invalid("give the new name within 80 characters")
+	actions := s.actions()
+	switch args.Action {
+	case "rename_view":
+		renamed, err := actions.RenameView(ctx, a.ID, view, args.Name)
+		if err != nil {
+			return nil, refusal(err)
 		}
-		view.Name = renamed
-		if err := s.Store.PutView(ctx, a.ID, view); err != nil {
+		return map[string]any{"name": renamed.Name}, nil
+	case "delete_view":
+		if err := actions.DeleteView(ctx, a.ID, view.ID); err != nil {
 			return nil, err
 		}
-		store.ViewSaved.Publish(s.Publish, a.ID, view)
-		return map[string]any{"name": view.Name}, nil
-	}
-	if args.Action == "delete_view" {
-		if !found {
-			return nil, invalid("no saved view is named " + name + "; search lists the saved views")
-		}
-		if err := s.Store.DeleteView(ctx, a.ID, view.ID); err != nil {
-			return nil, err
-		}
-		store.ViewDeleted.Publish(s.Publish, a.ID, store.Removed{ID: view.ID})
 		return map[string]any{"deleted": name}, nil
 	}
 	var search searchArgs
@@ -914,30 +826,14 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	if err != nil {
 		return nil, err
 	}
-	// The gallery opens on one of these at a time.
-	opens := 0
-	for _, on := range []bool{filter.Collection != "", filter.Review != "", filter.Imported, filter.Uploads} {
-		if on {
-			opens++
-		}
-	}
-	if search.Set > 0 || search.From != "" || search.Until != "" || filter.Review != "" && filter.Review != "archived" || opens > 1 {
+	if !gallery.Opens(filter) {
 		return nil, invalid("save what the gallery can open: no set, from or until (use days), no review but archived, and only one of collection, archived, imported and uploads")
 	}
-	if view.Filters, err = json.Marshal(filter); err != nil {
-		return nil, err
+	saved, err := actions.SaveView(ctx, a.ID, view.ID, name, filter)
+	if err != nil {
+		return nil, refusal(err)
 	}
-	if err := s.Store.PutView(ctx, a.ID, view); err != nil {
-		return nil, err
-	}
-	if len(filter.Families) > 0 {
-		library.LoadModelFamilies(ctx, s.Radiance, s.Store).Apply(&filter)
-	}
-	if view.Count, err = s.Store.CountGallery(ctx, a.ID, filter); err != nil {
-		return nil, err
-	}
-	store.ViewSaved.Publish(s.Publish, a.ID, view)
-	return map[string]any{"name": view.Name, "count": view.Count}, nil
+	return map[string]any{"name": saved.Name, "count": saved.Count}, nil
 }
 
 func (s services) deleteMedia(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

@@ -1,0 +1,165 @@
+package gallery
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+const (
+	// MaxCollectionName and MaxViewName bound the names people give, in bytes.
+	MaxCollectionName = 120
+	MaxViewName       = 80
+	// maxRecordID bounds the ID an address gives a collection or view.
+	maxRecordID = 128
+)
+
+// CollectionNamed finds a collection by its name in any case.
+func CollectionNamed(collections []store.Collection, name string) (store.Collection, bool) {
+	for _, c := range collections {
+		if strings.EqualFold(c.Name, name) {
+			return c, true
+		}
+	}
+	return store.Collection{}, false
+}
+
+// ViewNamed finds a saved view by its name in any case.
+func ViewNamed(views []store.View, name string) (found store.View, ok bool) {
+	for _, v := range views {
+		if strings.EqualFold(v.Name, name) {
+			found, ok = v, true
+		}
+	}
+	return found, ok
+}
+
+// SaveCollection names the collection with an ID, or a new one without, and with ids makes them all
+// it holds.
+func (a Actions) SaveCollection(ctx context.Context, account int64, id, name string, ids *[]int64) (store.Collection, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > MaxCollectionName || len(id) > maxRecordID || ids != nil && len(*ids) > 0 && !store.ValidSelection(*ids) {
+		return store.Collection{}, ErrCollection
+	}
+	saved, err := a.DB.SaveCollection(ctx, account, store.Collection{ID: cmp.Or(id, rand.Text()), Name: name}, ids)
+	if err == nil {
+		store.CollectionSaved.Publish(a.Publish, account, saved)
+	}
+	return saved, err
+}
+
+// ChangeCollection adds items to a collection, or takes them out.
+func (a Actions) ChangeCollection(ctx context.Context, account int64, id string, ids []int64, add bool) (store.Collection, error) {
+	saved, err := a.DB.ChangeCollectionMedia(ctx, account, id, ids, add)
+	if err == nil {
+		store.CollectionSaved.Publish(a.Publish, account, saved)
+	}
+	return saved, err
+}
+
+// DeleteCollection deletes a collection, keeping its items.
+func (a Actions) DeleteCollection(ctx context.Context, account int64, id string) error {
+	err := a.DB.DeleteCollection(ctx, account, id)
+	if err == nil {
+		store.CollectionDeleted.Publish(a.Publish, account, store.Removed{ID: id})
+	}
+	return err
+}
+
+// Views lists the account's saved views, each with how many items it keeps now.
+func (a Actions) Views(ctx context.Context, account int64) ([]store.View, error) {
+	var families Families
+	return a.DB.Views(ctx, account, func(f *store.GalleryFilter) {
+		if len(f.Families) == 0 {
+			return
+		}
+		if families == nil {
+			families = a.Families(ctx)
+		}
+		families.Apply(f)
+	})
+}
+
+// SaveView saves a filter as the view with an ID, or as a new one without.
+func (a Actions) SaveView(ctx context.Context, account int64, id, name string, f store.GalleryFilter) (store.View, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > MaxViewName || !a.Valid(f) {
+		return store.View{}, ErrView
+	}
+	if len(id) > maxRecordID {
+		return store.View{}, ErrViewID
+	}
+	raw, err := json.Marshal(f)
+	if err != nil {
+		return store.View{}, err
+	}
+	view := store.View{ID: cmp.Or(id, rand.Text()), Name: name, Filters: raw}
+	if err := a.DB.PutView(ctx, account, view); err != nil {
+		return store.View{}, err
+	}
+	a.applyFamilies(ctx, &f)
+	if view.Count, err = a.DB.CountGallery(ctx, account, f); err != nil {
+		return store.View{}, err
+	}
+	store.ViewSaved.Publish(a.Publish, account, view)
+	return view, nil
+}
+
+// RenameView gives a saved view a new name.
+func (a Actions) RenameView(ctx context.Context, account int64, view store.View, name string) (store.View, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > MaxViewName {
+		return store.View{}, ErrView
+	}
+	renamed := store.View{ID: view.ID, Name: name, Filters: view.Filters}
+	if err := a.DB.PutView(ctx, account, renamed); err != nil {
+		return store.View{}, err
+	}
+	store.ViewSaved.Publish(a.Publish, account, renamed)
+	return renamed, nil
+}
+
+// DeleteView deletes a saved view.
+func (a Actions) DeleteView(ctx context.Context, account int64, id string) error {
+	err := a.DB.DeleteView(ctx, account, id)
+	if err == nil {
+		store.ViewDeleted.Publish(a.Publish, account, store.Removed{ID: id})
+	}
+	return err
+}
+
+// Opens reports whether the gallery can open on a filter saved as a view: it keeps no set or dates,
+// and opens on one of a collection, the archive, imports and uploads at a time.
+func Opens(f store.GalleryFilter) bool {
+	places := 0
+	for _, on := range []bool{f.Collection != "", f.Review != "", f.Imported, f.Uploads} {
+		if on {
+			places++
+		}
+	}
+	return f.Set == 0 && f.From == nil && f.Until == nil && (f.Review == "" || f.Review == "archived") && places <= 1
+}
+
+// UpdateSet names, notes or pins a result set, leaving a nil field as it is.
+func (a Actions) UpdateSet(ctx context.Context, account, id int64, title, notes *string, pinned *bool) (store.GallerySet, error) {
+	if title != nil && len(*title) > store.MaxTitle {
+		return store.GallerySet{}, ErrSetTitle
+	}
+	if notes != nil && len(*notes) > store.MaxNotes {
+		return store.GallerySet{}, ErrSetNotes
+	}
+	if err := a.DB.UpdateSet(ctx, account, id, title, notes, pinned); err != nil {
+		return store.GallerySet{}, err
+	}
+	sets, err := a.DB.Sets(ctx, account, store.GalleryFilter{Set: id}, 0, 1)
+	if err != nil || len(sets) == 0 {
+		return store.GallerySet{}, cmp.Or(err, sql.ErrNoRows)
+	}
+	store.SetUpdated.Publish(a.Publish, account, sets[0])
+	return sets[0], nil
+}
