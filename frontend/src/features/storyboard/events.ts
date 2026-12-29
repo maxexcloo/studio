@@ -44,6 +44,7 @@ export default {
     "media.deleted": ({ id }, client) =>
       holding(client, (s) => s.still?.id === id || s.clip?.id === id, id),
     "preferences.changed": refresh,
+    "preferences.patched": refresh,
     "settings.work": refresh,
     "storyboard.changed": changed,
   },

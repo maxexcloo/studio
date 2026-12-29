@@ -6,6 +6,7 @@ import type {
   ChatConversation,
   ChatFile,
   ChatMessage,
+  ChatRead,
   JSONValue,
   StoreChatPreset,
   StudioRequest,
@@ -23,6 +24,7 @@ import {
   chatQueries,
   type ConversationPage,
   type Drafts,
+  type Reads,
   type Thread,
 } from "./cache";
 import {
@@ -76,6 +78,38 @@ export const useChatTools = shared(() =>
     () => queryClient,
   ),
 );
+/** How far each chat was read on any of the account's devices. */
+export const useReads = shared(() =>
+  useQuery(
+    () => chatQueries.reads(),
+    () => queryClient,
+  ),
+);
+/** Saves how far a chat was read, which every list shows at once. */
+export const useSaveRead = () => {
+  const save = useMutation(() => ({
+    mutationFn: async ({ id, read }: { id: string; read: ChatRead }) => {
+      // A chat just started has somewhere to keep it once Studio has made it.
+      await sent(id);
+      try {
+        await api.request("PUT /api/plugins/chat/conversations/{id}/read", {
+          params: { id },
+          body: read,
+        });
+      } catch (error) {
+        // A deleted chat has nothing left to mark.
+        if (!(error instanceof StudioError && error.status === 404)) throw error;
+      }
+    },
+  }));
+  return {
+    mutate: optimistic(
+      save,
+      ({ id, read }) =>
+        patchCached<Reads>(chatKeys.reads, (reads) => ({ ...reads, [id]: read })).rollBack,
+    ),
+  };
+};
 /** The presets administrators offer to everyone, of those the account may use. */
 export const useSharedPresets = () =>
   useQuery(() => ({ ...chatQueries.presets(), select: (list) => list ?? [] }));

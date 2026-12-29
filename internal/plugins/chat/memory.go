@@ -27,10 +27,11 @@ func (s *service) keepMemory(ctx context.Context, account int64, raw string) (an
 	if len(memory) > store.MaxChatInstructions {
 		return map[string]string{"error": "Keep the memory shorter"}, nil
 	}
-	prefs, err := s.Store.PatchPreferences(ctx, account, store.Preferences{ChatMemory: &memory})
+	patch := store.Preferences{ChatMemory: &memory}
+	prefs, err := s.Store.PatchPreferences(ctx, account, patch)
 	if err != nil {
 		return nil, err
 	}
-	store.PreferencesChanged.Publish(s.Publish, account, prefs)
+	store.PreferencesPatched.Publish(s.Publish, account, prefs.Only(patch))
 	return map[string]string{"saved": memory}, nil
 }

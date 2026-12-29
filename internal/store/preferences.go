@@ -5,10 +5,18 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/events"
 )
+
+// PreferencesPatched carries only the settings a change set (Preferences.Only), so a switch or a last
+// seen time doesn't send every preset and an unsent message again. PreferencesChanged carries them all
+// and replaces what the browser holds, as a reset needs and as pages opened before this event expect.
+var PreferencesPatched = events.Of[Preferences]("preferences.patched")
 
 // Preferences are the account's own settings; a patch changes only the fields it sets. A field
 // with a tool tag is one Chat and MCP may change, described by the tag.
@@ -24,9 +32,6 @@ type Preferences struct {
 	// ChatMemory is what the person asked Chat to remember across chats, one line each, which every
 	// chat reads.
 	ChatMemory *string `json:"chatMemory,omitempty"`
-	// ChatRead is where each conversation was last viewed, by its ID, so unread chats follow the
-	// account across devices; a patch changes only the conversations it names.
-	ChatRead map[string]ChatRead `json:"chatRead,omitempty"`
 	// ChatReadFrom is when unread tracking began, in milliseconds: a conversation never viewed is
 	// unread only for what changed after it.
 	ChatReadFrom int64 `json:"chatReadFrom,omitempty"`
@@ -118,12 +123,6 @@ const (
 // Choices lists every TileShow.
 func (TileShow) Choices() []TileShow {
 	return []TileShow{TileShowAlways, TileShowHover, TileShowNever}
-}
-
-// ChatRead is a conversation as last viewed: its update time in milliseconds and its last message.
-type ChatRead struct {
-	At      int64 `json:"at"`
-	Message int64 `json:"message"`
 }
 
 // Appearance is how the app looks for the account; each unset setting takes its default.
@@ -242,6 +241,22 @@ const (
 // Choices lists every Motion.
 func (Motion) Choices() []Motion {
 	return []Motion{MotionOff, MotionFast, MotionStandard}
+}
+
+// Only is these preferences with just the ones a patch sets, each as it now stands.
+func (p Preferences) Only(patch Preferences) Preferences {
+	keepSet(reflect.ValueOf(&p).Elem(), reflect.ValueOf(patch))
+	return p
+}
+
+func keepSet(fields, patch reflect.Value) {
+	for i := range patch.NumField() {
+		if patch.Type().Field(i).Anonymous {
+			keepSet(fields.Field(i), patch.Field(i))
+		} else if patch.Field(i).IsZero() {
+			fields.Field(i).SetZero()
+		}
+	}
 }
 
 // ErrPreferences explains what a preference accepts.
@@ -528,13 +543,13 @@ func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Prefe
 }
 
 // ResetPreferences puts the account's settings back to their defaults. What isn't a setting stays:
-// the unsent chat message and what was last read and seen.
+// the unsent chat message, when unread tracking began and what was last seen.
 func (s *Store) ResetPreferences(ctx context.Context, account int64) (Preferences, error) {
 	prefs, err := s.Preferences(ctx, account)
 	if err != nil {
 		return Preferences{}, err
 	}
-	kept := Preferences{ChatDraft: prefs.ChatDraft, ChatRead: prefs.ChatRead, ChatReadFrom: prefs.ChatReadFrom,
+	kept := Preferences{ChatDraft: prefs.ChatDraft, ChatReadFrom: prefs.ChatReadFrom,
 		SeenAudio: prefs.SeenAudio, SeenImages: prefs.SeenImages, SeenVideos: prefs.SeenVideos}
 	raw, err := json.Marshal(kept)
 	if err != nil {

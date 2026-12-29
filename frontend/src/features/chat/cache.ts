@@ -3,7 +3,12 @@
 import type { QueryClient } from "@tanstack/query-core";
 
 import { api } from "../../api/client.ts";
-import type { ChatConversation, StudioResponse, StudioRoutes } from "../../api/types.gen.ts";
+import type {
+  ChatConversation,
+  ChatRead,
+  StudioResponse,
+  StudioRoutes,
+} from "../../api/types.gen.ts";
 import { infiniteQueryOptions, queryOptions } from "../../data/cache/options.ts";
 import { isSending, keepRow, sentAs, underWayIn } from "./sending.ts";
 
@@ -12,6 +17,8 @@ export type Thread = StudioResponse<"GET /api/plugins/chat/conversations/{id}">;
 export type ConversationPage = StudioResponse<"GET /api/plugins/chat/conversations">;
 /** What the conversation list shows: a search, filters, and a sort other than latest change first. */
 export type ChatView = Omit<StudioRoutes["GET /api/plugins/chat/conversations"]["query"], "after">;
+/** How far each chat was read on any of the account's devices, by its ID. */
+export type Reads = Record<string, ChatRead>;
 /** Assistant text, and the reasoning before it, streaming in for a running turn, by conversation ID. */
 export type Drafts = Record<string, { text: string; thinking: string; turn: string }>;
 
@@ -27,6 +34,7 @@ export const chatKeys = {
   conversations: ["plugin", "chat", "conversations"],
   drafts: ["plugin", "chat", "drafts"],
   presets: ["plugin", "chat", "presets"],
+  reads: ["plugin", "chat", "reads"],
   /** The IDs of the items a chat has made; those of every chat without one. */
   results: (id?: string) =>
     id === undefined ? ["plugin", "chat", "results"] : ["plugin", "chat", "results", id],
@@ -168,6 +176,12 @@ export const chatQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/chat/presets"),
       queryKey: chatKeys.presets,
+    }),
+  /** How far each chat was read, kept apart from the list as events tell of it alone. */
+  reads: () =>
+    queryOptions({
+      queryFn: async (): Promise<Reads> => (await api.request("GET /api/plugins/chat/reads")) ?? {},
+      queryKey: chatKeys.reads,
     }),
   /** The tools chat offers, by name, with their titles. */
   tools: () =>

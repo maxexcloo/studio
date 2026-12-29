@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 
-import type { StoreJob, StoreMedia, StudioEvent } from "../../api/types.gen.ts";
+import type { StoreJob, StoreMedia, StorePreferences, StudioEvent } from "../../api/types.gen.ts";
 import { gallerySet, ids, job, media, pages, queueState } from "../fixtures.ts";
 import { assistantKeys } from "./assistant.ts";
 import { applyEvent } from "./events.ts";
@@ -450,6 +450,43 @@ test("changed preferences replace the cached ones", () => {
   client.setQueryData(keys.preferences, { promptHistory: true });
   send(client, { payload: { tileCaptions: "always" }, type: "preferences.changed" });
   expect(client.getQueryData(keys.preferences)).toEqual({ tileCaptions: "always" });
+});
+
+test("a patch changes only the settings it carries, and one that names a model reads the models again", () => {
+  const client = new QueryClient();
+  const patch = (payload: StorePreferences) =>
+    send(client, { payload, type: "preferences.patched" });
+  // Alone, a patch isn't the preferences.
+  patch({ seenImages: 1 });
+  expect(client.getQueryData(keys.preferences)).toBeUndefined();
+  const before = { appearance: { accent: "teal" }, chatDraft: "Half", textModel: "one" } as const;
+  client.setQueryData(keys.preferences, before);
+  client.setQueryData(assistantKeys.models, { data: [] });
+  client.setQueryData(keys.models, []);
+  const stale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
+  patch({ appearance: { accent: "teal", preset: "bloom" }, seenImages: 2 });
+  expect(client.getQueryData(keys.preferences)).toEqual({
+    ...before,
+    appearance: { accent: "teal", preset: "bloom" },
+    seenImages: 2,
+  });
+  expect([stale(assistantKeys.models), stale(keys.models)]).toEqual([false, false]);
+  patch({ textModel: "two" });
+  expect([stale(assistantKeys.models), stale(keys.models)]).toEqual([true, false]);
+  patch({ videoModel: "clip" });
+  expect(stale(keys.models)).toBe(true);
+});
+
+test("a patch that arrives while the preferences load is kept", async () => {
+  const client = new QueryClient();
+  const load = Promise.withResolvers<StorePreferences>();
+  const read = client.fetchQuery({ queryFn: () => load.promise, queryKey: keys.preferences });
+  send(client, { payload: { seenImages: 2 }, type: "preferences.patched" });
+  load.resolve({ promptHistory: true, seenImages: 1 });
+  await read;
+  await vi.waitFor(() =>
+    expect(client.getQueryData(keys.preferences)).toEqual({ promptHistory: true, seenImages: 2 }),
+  );
 });
 
 test("changed presets read the text models again, and other preferences leave them", () => {

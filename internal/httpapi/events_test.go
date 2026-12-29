@@ -23,7 +23,7 @@ func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
 	missed := apitest.Until(t, reader, func(apitest.Event) bool { return true })
 	caughtUp := apitest.EventOf(t, reader, "heartbeat")
 	reconnected.Body.Close()
-	if missed.Kind != "preferences.changed" || missed.ID != caughtUp.ID || missed.ID == first.ID {
+	if missed.Kind != "preferences.patched" || missed.ID != caughtUp.ID || missed.ID == first.ID {
 		t.Fatalf("opening heartbeat skipped or failed to cover a missed event: %+v %+v", missed, caughtUp)
 	}
 
@@ -35,7 +35,7 @@ func TestAccountStreamResumesFromOpeningHeartbeatAndReset(t *testing.T) {
 		t.Fatalf("reset did not give the account's current cursor: %+v", reset)
 	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"promptHistory":true}`, nil, 200).Body.Close()
-	missed = apitest.EventOf(t, apitest.Stream(t, f, reset.ID), "preferences.changed")
+	missed = apitest.EventOf(t, apitest.Stream(t, f, reset.ID), "preferences.patched")
 	if missed.ID == "" || missed.ID == reset.ID {
 		t.Fatalf("reset cursor lost a missed event: %+v", missed)
 	}

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -19,15 +20,23 @@ func (a API) preferences(ctx context.Context, account store.Account, _ plugin.No
 	return a.DB.Preferences(ctx, account.ID)
 }
 
-func (a API) editPreferences(ctx context.Context, account store.Account, in store.Preferences) (store.Preferences, error) {
-	prefs, err := a.DB.PatchPreferences(ctx, account.ID, in)
+type preferencesEdit struct {
+	store.Preferences
+	// ChatRead is taken and dropped: pages opened before Chat kept what was read still send it.
+	ChatRead json.RawMessage `json:"chatRead,omitempty"`
+}
+
+func (a API) editPreferences(ctx context.Context, account store.Account, in preferencesEdit) (store.Preferences, error) {
+	prefs, err := a.DB.PatchPreferences(ctx, account.ID, in.Preferences)
 	if errors.Is(err, store.ErrPreferences) || errors.Is(err, store.ErrPresetHidden) {
 		return store.Preferences{}, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
 		return store.Preferences{}, err
 	}
-	store.PreferencesChanged.Publish(a.Events.Publish, account.ID, prefs)
+	if changed := prefs.Only(in.Preferences); changed != (store.Preferences{}) {
+		store.PreferencesPatched.Publish(a.Events.Publish, account.ID, changed)
+	}
 	return prefs, nil
 }
 

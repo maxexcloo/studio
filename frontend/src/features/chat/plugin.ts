@@ -11,6 +11,7 @@ export default {
   preload: (path) => {
     void queryClient.prefetchQuery(assistantQueries.models());
     void queryClient.prefetchInfiniteQuery(chatQueries.conversations());
+    void queryClient.prefetchQuery(chatQueries.reads());
     const id = path ? /^\/chat\/([^/]+)/.exec(path)?.[1] : current();
     if (id && id !== "new") void queryClient.prefetchQuery(chatQueries.conversation(id));
   },

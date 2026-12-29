@@ -1,10 +1,17 @@
-import type { StoreChatRead } from "../../api/types.gen.ts";
-
-/** How far a chat was read to by its last change and message, by its ID. */
-export type Reads = Record<string, StoreChatRead>;
+import type { ChatRead } from "../../api/types.gen.ts";
+import type { Reads } from "./cache.ts";
 
 /**
- * Saves how far chats were read in one request, `wait` ms after the last change, so a reply arriving
+ * Whether a chat changed since it was read; one never read is unread only for what changed after
+ * unread tracking began.
+ */
+export const isUnread = (updatedAt: number, read?: ChatRead, from?: number) => {
+  const since = read?.at ?? from;
+  return since !== undefined && updatedAt > since;
+};
+
+/**
+ * Saves how far chats were read together, `wait` ms after the last change, so a reply arriving
  * message by message doesn't send one for each; `hold` keeps a chat's until its reply ends. `flush`
  * saves at once, as when the reader leaves.
  */
@@ -19,7 +26,7 @@ export function readSaver(save: (reads: Reads) => void, wait = 1000) {
   };
   return {
     flush,
-    note: (chat: string, read: StoreChatRead, hold: boolean) => {
+    note: (chat: string, read: ChatRead, hold: boolean) => {
       waiting = { ...waiting, [chat]: read };
       clearTimeout(timer);
       if (!hold) timer = setTimeout(flush, wait);

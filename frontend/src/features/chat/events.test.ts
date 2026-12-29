@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
 
 import { createRegistry } from "../../data/plugins/registry.ts";
-import { chatKeys, chatQueries, type Drafts, type Thread } from "./cache.ts";
+import { chatKeys, chatQueries, type Drafts, type Reads, type Thread } from "./cache.ts";
 import chat from "./events.ts";
 
 const conversation = {
@@ -208,4 +208,24 @@ test("what a chat makes joins what it has made as it finishes, and leaves once d
   emit("media.deleted", { id: 1 });
   emit("gallery.purged", { ids: [2] });
   expect(made()).toEqual([]);
+});
+
+test("a chat read on another device reads so here, and a deleted one is forgotten", async () => {
+  const client = new QueryClient();
+  const registry = createRegistry([chat]);
+  const emit = (type: string, payload: unknown) =>
+    registry.handle(client, { payload, type } as Parameters<typeof registry.handle>[1]);
+  const reads = () => client.getQueryData<Reads>(chatKeys.reads);
+  const load = Promise.withResolvers<Reads>();
+  const read = client.fetchQuery({ queryFn: () => load.promise, queryKey: chatKeys.reads });
+  // The load under way may have read the chat's place before this.
+  emit("chat.read", { at: 2, conversationId: "c1", message: 7 });
+  expect(reads()).toBeUndefined();
+  load.resolve({ c1: { at: 1, message: 3 }, c2: { at: 1, message: 1 } });
+  await read;
+  await vi.waitFor(() =>
+    expect(reads()).toEqual({ c1: { at: 2, message: 7 }, c2: { at: 1, message: 1 } }),
+  );
+  emit("chat.conversation.deleted", { id: "c1" });
+  expect(reads()).toEqual({ c2: { at: 1, message: 1 } });
 });

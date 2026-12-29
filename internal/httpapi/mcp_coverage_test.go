@@ -142,6 +142,7 @@ var reach = map[string]string{
 	"PUT /api/plugins/chat/conversations/{id}":                               "no: Chat's own conversation; an MCP client keeps its own",
 	"DELETE /api/plugins/chat/conversations/{id}":                            "no: Chat's own conversation; an MCP client keeps its own",
 	"PUT /api/plugins/chat/conversations/{id}/draft":                         "no: Chat's own conversation; an MCP client keeps its own",
+	"PUT /api/plugins/chat/conversations/{id}/read":                          "no: where the person has read to, which their own viewing says",
 	"POST /api/plugins/chat/conversations/{id}/fork":                         "no: Chat's own conversation; an MCP client keeps its own",
 	"POST /api/plugins/chat/conversations/{id}/messages":                     "no: Chat's own conversation; an MCP client keeps its own",
 	"PUT /api/plugins/chat/conversations/{id}/messages/{messageId}":          "no: Chat's own conversation; an MCP client keeps its own",

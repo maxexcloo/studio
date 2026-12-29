@@ -10,6 +10,7 @@ import {
   type Conversation,
   type ConversationPage,
   type Drafts,
+  type Reads,
   setDraft,
   type Thread,
 } from "./cache.ts";
@@ -66,6 +67,14 @@ function patchThread(client: QueryClient, id: string, change: (thread: Thread) =
   apply();
   changedWhileReading(id, change);
   const query = client.getQueryCache().find({ queryKey: key, exact: true });
+  if (query?.state.fetchStatus === "fetching") void query.fetch().then(apply, () => {});
+}
+
+/** Changes how far chats were read, and what a load of it under way brings, as `patchThread` does. */
+function patchReads(client: QueryClient, change: (reads: Reads) => Reads) {
+  const apply = () => client.setQueryData<Reads>(chatKeys.reads, (reads) => reads && change(reads));
+  apply();
+  const query = client.getQueryCache().find({ queryKey: chatKeys.reads, exact: true });
   if (query?.state.fetchStatus === "fetching") void query.fetch().then(apply, () => {});
 }
 
@@ -134,6 +143,7 @@ export default {
       relist(client, id);
       setDraft(client, id);
       client.removeQueries({ queryKey: chatKeys.conversation(id) });
+      patchReads(client, ({ [id]: _, ...rest }) => rest);
     },
     "chat.delta": ({ conversationId, text, turn }, client) =>
       stream(client, conversationId, turn, "text", text),
@@ -156,6 +166,8 @@ export default {
         ...thread,
         messages: thread.messages?.filter((message) => !ids?.includes(message.id)) ?? null,
       })),
+    "chat.read": ({ at, conversationId, message }, client) =>
+      patchReads(client, (reads) => ({ ...reads, [conversationId]: { at, message } })),
     // Regenerating or editing replaces a conversation's messages after a point; queued ones still wait.
     "chat.messages.removed": ({ after, conversationId }, client) =>
       patchThread(client, conversationId, (thread) => ({

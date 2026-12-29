@@ -183,6 +183,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(200, s.remove)},
 			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/steer", Handler: handle(202, s.steer)},
 			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/version", Handler: handle(200, s.version)},
+			{Method: "PUT", Path: "/conversations/{id}/read", Handler: handle(200, s.markRead)},
 			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: handle(202, s.regenerate)},
 			{Method: "POST", Path: "/conversations/{id}/stop", Handler: handle(202, s.stop)},
 			{Method: "POST", Path: "/files", Handler: plugin.Raw[fileUpload, File]("json", s.upload)},
@@ -190,6 +191,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "GET", Path: "/presets", Handler: handle(200, s.sharedPresets)},
 			{Method: "PUT", Path: "/presets", Handler: handle(200, s.savePreset)},
 			{Method: "DELETE", Path: "/presets", Handler: handle(200, s.deletePreset)},
+			{Method: "GET", Path: "/reads", Handler: handle(200, s.reads)},
 			{Method: "GET", Path: "/tools", Handler: handle(200, s.listTools)},
 		},
 	}, nil
