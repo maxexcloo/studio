@@ -76,7 +76,7 @@ func (q *Queue) TwoWays(model string) bool {
 // Radiance. Automatic moves a person's image to the one-card member while text holds a card, if that
 // member can make it, and keeps background work on the member already resident while the images its
 // group has waiting would finish before the other one loads, so the cards don't change over for a
-// few. q.mu is held.
+// few. A member that can't load (down) gives way to a working one that can make the job. q.mu is held.
 func (q *Queue) member(job store.Job, waiting int, typical float64) (string, bool) {
 	side := q.sideBySide(job)
 	one, two := q.members(job.Model)
@@ -94,10 +94,102 @@ func (q *Queue) member(job store.Job, waiting int, typical float64) (string, boo
 		_, wantWarm := q.warm(want)
 		_, otherWarm := q.warm(other)
 		if otherWarm && !wantWarm && float64(waiting)*typical < q.loadSeconds(want) {
-			return other, other == one
+			want, side = other, other == one
+		}
+	}
+	if q.down(want) {
+		job.Member = want
+		if id := q.sibling(job); id != "" {
+			return id, q.fleetRow(id).TP == 1
 		}
 	}
 	return want, side
+}
+
+// memberRest is how long a pool's member whose load failed is passed over before a job tries it
+// again: Radiance keeps saying it failed until something asks for it.
+const memberRest = 30 * time.Minute
+
+// fleetRow is a model's row in Radiance's fleet as last read, empty while there is none; q.mu is held.
+func (q *Queue) fleetRow(id string) radiance.FleetModel {
+	if q.view != nil {
+		for _, m := range q.view.fleet.Models {
+			if m.ID == id && !m.Adapter {
+				return m
+			}
+		}
+	}
+	return radiance.FleetModel{}
+}
+
+// down reports whether a pool's member can't be counted on to load: it is paused, or its load failed
+// within memberRest and it hasn't opened since. q.mu is held.
+func (q *Queue) down(id string) bool {
+	row := q.fleetRow(id)
+	if resident(row) {
+		return false
+	}
+	if _, paused := q.paused[id]; paused {
+		return true
+	}
+	if at, seen := q.failedAt[id]; seen {
+		return time.Since(at) < memberRest
+	}
+	return row.State == "failed"
+}
+
+// noteFailed records when the members Radiance's fleet shows failed were first seen so, and forgets
+// those that have opened since; q.mu is held.
+func (q *Queue) noteFailed(fleet radiance.Fleet) {
+	for _, m := range fleet.Models {
+		_, seen := q.failedAt[m.ID]
+		switch {
+		case m.Adapter:
+		case m.State == "failed" && !seen:
+			q.markFailed(m.ID)
+		case m.State == "resident" || m.State == "parked":
+			delete(q.failedAt, m.ID)
+		}
+	}
+}
+
+func (q *Queue) markFailed(id string) {
+	if q.failedAt == nil {
+		q.failedAt = map[string]time.Time{}
+	}
+	q.failedAt[id] = time.Now()
+}
+
+// sibling is a working member of job's pool, other than the one it names, that can make it, a
+// resident one first; empty for none. q.mu is held.
+func (q *Queue) sibling(job store.Job) string {
+	if q.view == nil {
+		return ""
+	}
+	found := ""
+	pool := q.view.cards[job.Model]
+	for _, id := range pool.Pool {
+		row, card := q.fleetRow(id), q.view.cards[id]
+		if id == job.Member || row.ID == "" || q.down(id) || !makes(card, job) || job.Kind == "video" && !makesVideos(card, pool) {
+			continue
+		}
+		if resident(row) {
+			return id
+		}
+		found = cmp.Or(found, id)
+	}
+	return found
+}
+
+// makesVideos reports whether a pool's member can make every video its pool's card offers, which is
+// what a job was admitted by.
+func makesVideos(card, pool radiance.Model) bool {
+	if !card.Stated() {
+		return true
+	}
+	c, p := card.Capabilities, pool.Capabilities
+	return c.Video && c.VideoMaxFrames >= p.VideoMaxFrames && c.VideoMaxLongFrames >= p.VideoMaxLongFrames &&
+		videoInputsOf(card) == videoInputsOf(pool)
 }
 
 // keepsWarm reports whether job is a background image Automatic places, which may stay on the member
@@ -125,11 +217,17 @@ func (q *Queue) textHoldsCard() bool {
 
 // makes reports whether a pool's member can make an image job: a pool's card states its widest
 // member's limits, and Radiance refuses a job past those of the member it names. A limit the card
-// doesn't state holds nothing back.
+// doesn't state holds nothing back. Of a video's it reads only the LoRAs (makesVideos).
 func makes(card radiance.Model, job store.Job) bool {
 	asked, c := job.RequestSummary, card.Capabilities
+	if job.Kind == "image" && card.Stated() && !c.Image && !c.ImageEdit {
+		return false
+	}
 	if asked == nil {
 		return true
+	}
+	if job.Kind == "video" {
+		return len(asked.Loras) == 0 || !card.NoLoRAs()
 	}
 	if n := len(asked.References); n > 0 && card.Stated() && (!c.ImageEdit || c.ImageMaxRefs > 0 && n > int(c.ImageMaxRefs)) {
 		return false
@@ -260,7 +358,7 @@ func (q *Queue) textMember(ctx context.Context, model string) string {
 	// Images run side by side while one runs that way or did within a minute, between a batch's jobs.
 	images := q.side && (time.Since(q.placed) < time.Minute || slices.ContainsFunc(slices.Collect(maps.Values(q.active)), func(r *run) bool { return r.paced }))
 	side := q.gpuUse == config.GPUSideBySide || images && q.gpuUse != config.GPUFullSpeed
-	if one, _ := q.members(model); side && one != "" {
+	if one, _ := q.members(model); side && one != "" && !q.down(one) {
 		return one
 	}
 	return model

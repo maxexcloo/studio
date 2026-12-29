@@ -101,6 +101,7 @@ func (q *Queue) readFleet(ctx context.Context) {
 				q.mu.Lock()
 				q.view = &fleetView{fleet, cards, time.Now()}
 				q.fleetDirty = false
+				q.noteFailed(fleet)
 				q.mu.Unlock()
 			}
 			return

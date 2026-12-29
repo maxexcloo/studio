@@ -3,6 +3,9 @@ package queue
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"sync/atomic"
@@ -356,5 +359,115 @@ func TestPreloadResolvesPoolAndSkipsBusyServer(t *testing.T) {
 	}
 	if got := <-stub.loaded; got != "krea-1" {
 		t.Fatalf("preloaded %q for background work, want one card's krea-1", got)
+	}
+}
+
+// A member that can't load gives way to a working one of its pool that can make the job, until it
+// opens again or has rested.
+func TestAFailedMemberGivesWayToAWorkingOne(t *testing.T) {
+	t.Parallel()
+	own := store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}
+	large := own
+	size := "2048x2048"
+	large.RequestSummary = &store.JobRequestSummary{Size: &size}
+	dream, video := own, own
+	dream.Origin, video.Kind = "dream", "video"
+	for name, c := range map[string]struct {
+		job      store.Job
+		one, two string
+		seen     time.Duration
+		paused   string
+		want     string
+	}{
+		"both working":                    {job: own, want: "krea-fast"},
+		"two-card member failed":          {job: own, two: "failed", want: "krea-1card"},
+		"too large for the working one":   {job: large, two: "failed", want: "krea-fast"},
+		"a video the other can't make":    {job: video, two: "failed", want: "krea-fast"},
+		"Dream's, one-card member failed": {job: dream, one: "failed", want: "krea-fast"},
+		"both failed":                     {job: own, one: "failed", two: "failed", want: "krea-fast"},
+		"failed long ago":                 {job: own, two: "failed", seen: 2 * memberRest, want: "krea-fast"},
+		"failed lately, cold since":       {job: own, two: "cold", seen: time.Minute, want: "krea-1card"},
+		"failed lately, open since":       {job: own, two: "resident", seen: time.Minute, want: "krea-fast"},
+		"two-card member paused":          {job: own, paused: "krea-fast", want: "krea-1card"},
+		"the working one paused, too":     {job: own, two: "failed", paused: "krea-1card", want: "krea-fast"},
+	} {
+		q := &Queue{view: kreaPool(), paused: map[string]time.Time{}, failedAt: map[string]time.Time{}}
+		for i, state := range []string{"", c.one, c.two} {
+			if state != "" {
+				q.view.fleet.Models[i].State = state
+			}
+		}
+		if c.seen > 0 {
+			q.failedAt["krea-fast"] = time.Now().Add(-c.seen)
+		}
+		if c.paused != "" {
+			q.paused[c.paused] = time.Now().Add(time.Hour)
+		}
+		if member, side := q.member(c.job, 40, 4); member != c.want || side != (c.want == "krea-1card") {
+			t.Errorf("%s: runs on %q, side by side %v; want %q", name, member, side, c.want)
+		}
+	}
+}
+
+// Only a load that found the cards or the machine's memory held by others waits for it; on idle ones
+// it failed for a reason of its own.
+func TestHoldReasonTellsABrokenLoadFromACrowdedOne(t *testing.T) {
+	t.Parallel()
+	const short = "Not enough memory right now"
+	row := func(code string, tp int) string {
+		return fmt.Sprintf(`{"id":"krea","state":"failed","error_code":%q,"tp":%d}`, code, tp)
+	}
+	for name, c := range map[string]struct{ models, why, failure string }{
+		"alone":                       {row("insufficient_memory", 2), loadFailed, loadFailed},
+		"beside a parked model":       {row("insufficient_memory", 2) + `,{"id":"o","state":"parked","vram_bytes_by_card":{"0":9}}`, loadFailed, loadFailed},
+		"beside one on a card":        {row("insufficient_memory", 2) + `,{"id":"o","state":"resident","vram_bytes_by_card":{"0":9}}`, WaitingForCard, short},
+		"with a card to itself":       {row("insufficient_memory", 1) + `,{"id":"o","state":"resident","vram_bytes_by_card":{"0":9}}`, loadFailed, loadFailed},
+		"beside one on cards unnamed": {row("insufficient_memory", 1) + `,{"id":"o","state":"resident"}`, WaitingForCard, short},
+		"refused beside a parked one": {row("unsupported", 1) + `,{"id":"o","state":"parked"}`, WaitingForMemory, radiance.LoadRefusal},
+		"refused alone":               {row("unsupported", 1), "Not supported on this machine", "Not supported on this machine"},
+		"files missing":               {row("weights_unavailable", 1), "Model files missing", "Model files missing"},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/admin/fleet" {
+				fmt.Fprintf(w, `{"cards":[{"card":0},{"card":1}],"models":[%s]}`, c.models)
+				return
+			}
+			fmt.Fprint(w, `{"data":[{"id":"krea"}]}`)
+		}))
+		why, failure := HoldReason(radiance.New(server.URL, ""), nil, "krea")(t.Context())
+		server.Close()
+		if why != c.why || failure != c.failure {
+			t.Errorf("%s: held for %q (%q), want %q (%q)", name, why, failure, c.why, c.failure)
+		}
+	}
+}
+
+// A named member's failures pause it alone while another works, and the pool once none does.
+func TestFailuresCountAgainstThePoolOnlyOnceNoMemberWorks(t *testing.T) {
+	t.Parallel()
+	f := newAffinityFixture(t)
+	f.q.SetBreaker(Breaker{After: 2, For: time.Hour})
+	f.q.mu.Lock()
+	f.q.view = kreaPool()
+	f.q.mu.Unlock()
+	paused := func() (ids []string) {
+		for _, p := range f.q.Paused() {
+			ids = append(ids, p.Model)
+		}
+		return ids
+	}
+	crash := &radiance.HTTPError{Status: 500, Message: "engine crashed"}
+	fast, single := store.Job{Kind: "image", Model: "krea", Member: "krea-fast"}, store.Job{Kind: "image", Model: "krea", Member: "krea-1card"}
+	f.q.failed(fast, crash)
+	if got := paused(); len(got) != 0 {
+		t.Fatalf("one crash paused %v", got)
+	}
+	f.q.failed(fast, crash)
+	if got := paused(); !slices.Equal(got, []string{"krea-fast"}) {
+		t.Fatalf("a crashing member paused %v", got)
+	}
+	f.q.failed(single, HeldError{Why: loadFailed, Failed: true})
+	if got := paused(); !slices.Contains(got, "krea") {
+		t.Fatalf("with no member working, paused %v", got)
 	}
 }

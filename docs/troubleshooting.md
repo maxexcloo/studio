@@ -91,7 +91,7 @@ Radiance advertises the model, but its weight files are missing from the path in
 
 ### Paused After Repeated Failures
 
-A model that fails `generation.pause-after-failures` times in a row is automatically paused for `generation.pause-minutes` so a broken model does not stall the queue. An administrator can resume it early in **Administration › Workers**.
+A model that fails `generation.pause-after-failures` times in a row is automatically paused for `generation.pause-minutes` so a broken model does not stall the queue, sooner when it cannot load at all. Where a model runs as a pool, its work moves to another member that can make it, and only the broken member is paused. Studio logs what Radiance says went wrong as `Radiance failed to load a model`. An administrator can resume it early in **Administration › Workers**.
 
 ### The Generator Is Busy Right Now
 

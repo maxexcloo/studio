@@ -46,7 +46,9 @@ export async function isolateTourScreen(page: Page, name: string, lastMedia: num
   // The fake's fleet reports free memory alone, as its budget tests need; Radiance adds the total.
   if (name === "administration-workers")
     await page.route("**/api/admin/cards", (route) =>
-      route.fulfill({ json: [{ card: 0, freeBytes: 10 * 2 ** 30, totalBytes: 24 * 2 ** 30 }] }),
+      route.fulfill({
+        json: { cards: [{ card: 0, freeBytes: 10 * 2 ** 30, totalBytes: 24 * 2 ** 30 }] },
+      }),
     );
   // Recent Prompts is off by default, which would leave its list empty.
   if (name === "composer-recent") {

@@ -33,9 +33,10 @@ type serviceDiagnostic struct {
 	ID     string `json:"id"`
 	State  string `json:"state"`
 	Models int    `json:"models"`
-	// Resident counts the models Radiance has loaded; Failed those that could not load; Loading
-	// those it is loading now.
+	// Resident counts the models Radiance has loaded; Parked those it keeps in the machine's memory,
+	// ready to return; Failed those that could not load; Loading those it is loading now.
 	Resident int `json:"resident"`
+	Parked   int `json:"parked"`
 	Failed   int `json:"failed"`
 	Loading  int `json:"loading"`
 	Queued   int `json:"queued"`
@@ -66,6 +67,8 @@ func (a API) servicesStatus(ctx context.Context, account store.Account, _ plugin
 			switch model.State {
 			case "resident":
 				rows[i].Resident++
+			case "parked":
+				rows[i].Parked++
 			case "failed":
 				rows[i].Failed++
 			case "loading":

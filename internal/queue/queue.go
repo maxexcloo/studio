@@ -95,11 +95,13 @@ type Queue struct {
 	side   bool
 	placed time.Time
 
-	// breaker pauses a model after repeated failures: streaks are each model's failures in a row
-	// and paused when each paused model resumes. q.mu guards them.
-	breaker Breaker
-	streaks map[string]int
-	paused  map[string]time.Time
+	// breaker pauses a model after repeated failures: streaks are each model's and pool member's
+	// failures in a row, paused when each paused one resumes, and failedAt when each model whose load
+	// failed was found so (down). q.mu guards them.
+	breaker  Breaker
+	streaks  map[string]int
+	paused   map[string]time.Time
+	failedAt map[string]time.Time
 
 	// retryMu guards the automatic retry settings (delay and maximum).
 	retryMu sync.Mutex
@@ -170,8 +172,8 @@ type run struct {
 	expansion *expansion
 	finishing bool
 	// requeue stops a request and puts it back to wait: Dream's, which a person's work needs the
-	// GPUs for, a video Radiance hasn't started while an image waits, or one not sent when Studio's
-	// storage failed.
+	// GPUs for, a video Radiance hasn't started while an image waits, one whose pool member can't
+	// load (sidestep), or one not sent when Studio's storage failed.
 	requeue  bool
 	previews map[int]Preview
 	// stepped is when the run's progress was last sent between saves, and shown when each tile's
@@ -206,7 +208,7 @@ var deadlines = map[string]time.Duration{
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
 		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, runWaits: map[int64]runWait{}, turns: map[int64]time.Time{}, upgradeTried: map[int64]time.Time{},
-		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}),
+		streaks: map[string]int{}, paused: map[string]time.Time{}, failedAt: map[string]time.Time{}, stopped: map[int64]int{}, textWake: make(chan struct{}),
 		storagePoll: 10 * time.Second, saveDelays: []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}, preloaded: map[string]time.Time{}}
 }
 
@@ -1157,7 +1159,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		if kept != nil {
 			q.dropRemote(job.ID, kept)
 		}
-		q.succeeded(job.Model)
+		q.succeeded(job.Model, active.member)
 		q.settled(job)
 		if upscale {
 			q.wg.Go(func() { q.upscaleAfter(job) })
@@ -1180,6 +1182,8 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 func (q *Queue) fail(active *run, job store.Job, cause error) error {
 	err := q.update(active, job, silent)
 	failed := active.job
+	// The database keeps no member.
+	failed.Member = active.member
 	active.finishing = false
 	active.mu.Unlock()
 	if err != nil {

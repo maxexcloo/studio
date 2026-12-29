@@ -26,6 +26,8 @@ type Reporter struct {
 	checked   time.Time
 	// failedLoads counts the times this hold found the model's last load failed, guarded by run.mu.
 	failedLoads int
+	// crowdedLoad is whether the last of them found other models holding the memory, guarded by run.mu.
+	crowdedLoad bool
 	// look has watchHold ask why Radiance holds the run now; nil for a run nothing watches.
 	look chan struct{}
 	// part is which of a long clip's parts is being made, from 0; parts is 0 for a clip made in one go.
@@ -194,6 +196,36 @@ func (r *Reporter) Yield() bool {
 		r.run.mu.Unlock()
 	}
 	return yields
+}
+
+// sidestep puts a run whose pool member can't load back to wait, reporting true, when a working
+// member of its pool can make it instead: once Studio has withdrawn the request for its load failing,
+// or, with spent, for any failed load it won't ask for again. The failure counts against the member.
+func (r *Reporter) sidestep(err error, spent bool) bool {
+	held, _ := errors.AsType[HeldError](err)
+	if !held.Failed && !(spent && unloaded(err)) {
+		return false
+	}
+	q := r.queue
+	r.run.mu.Lock()
+	job := r.run.job
+	r.run.mu.Unlock()
+	if job.Member = r.run.member; job.Member == "" || job.Status == "cancelling" {
+		return false
+	}
+	q.ensureFleet(q.ctx)
+	q.mu.Lock()
+	other := q.sibling(job)
+	q.mu.Unlock()
+	if other == "" {
+		return false
+	}
+	slog.Warn("run a job on another member of its pool, as its own can't load", "id", job.ID, "member", job.Member, "other", other, "error", err)
+	q.failed(job, err)
+	r.run.mu.Lock()
+	r.run.requeue = true
+	r.run.mu.Unlock()
+	return true
 }
 
 // Waiting records that Radiance still holds the run in its queue, which the deadline doesn't count.
@@ -421,7 +453,8 @@ func (r *Reporter) loads(why string) {
 }
 
 // holdFor holds the run for why, as hold does, and counts a load found failed, returning
-// HeldError with failure once that has happened LoadFailLimit times since the hold began.
+// HeldError with failure once that has happened LoadFailLimit times since the hold began, counted
+// afresh once a load that found others holding the memory fails with it free.
 func (r *Reporter) holdFor(why, failure string) error {
 	if err := r.hold(why); err != nil {
 		return err
@@ -432,6 +465,11 @@ func (r *Reporter) holdFor(why, failure string) error {
 	case why == "":
 		r.failedLoads = 0
 	case failure != "":
+		crowded := memoryWait(HeldError{Why: failure, Failed: true})
+		if r.crowdedLoad && !crowded {
+			r.failedLoads = 0
+		}
+		r.crowdedLoad = crowded
 		r.failedLoads++
 	}
 	if failure != "" && r.failedLoads >= LoadFailLimit {

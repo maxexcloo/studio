@@ -502,7 +502,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Array<HttpapiCard> | null;
+    response: HttpapiCards;
     transport: "json";
   };
   "GET /api/admin/connections": {
@@ -3869,9 +3869,11 @@ export type HttpapiBulkFormInput = { "action": string; "except"?: Array<number> 
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; "was"?: string; };
 
-export type HttpapiCard = { "card": number; "freeBytes": number; "models"?: Array<HttpapiCardModel>; "totalBytes"?: number; "waiting"?: number; };
+export type HttpapiCard = { "card": number; "freeBytes": number; "models"?: Array<HttpapiCardModel>; "totalBytes"?: number; };
 
-export type HttpapiCardModel = { "bytes"?: number; "doing"?: string; "model": string; };
+export type HttpapiCardModel = { "bytes"?: number; "doing"?: string; "model": string; "state": string; };
+
+export type HttpapiCards = { "cards": Array<HttpapiCard> | null; "waiting"?: number; };
 
 export type HttpapiCatalogue = { "data": Array<HttpapiModelEntry> | null; "object": string; "speeds": Record<string, Record<string, string> | null> | null; };
 
@@ -3983,7 +3985,7 @@ export type HttpapiReferenceFormInput = { "at"?: number | null; "mediaId": numbe
 
 export type HttpapiReportFormInput = { "issue": string; };
 
-export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; };
+export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "parked": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; };
 
 export type HttpapiSetFormInput = { "notes"?: string | null; "pinned"?: boolean | null; "title"?: string | null; };
 

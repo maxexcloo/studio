@@ -2,6 +2,7 @@ package radiance
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -20,8 +21,10 @@ type FleetModel struct {
 	State   string   `json:"state"`
 	// ErrorCode is why a failed model failed, one of the load failure codes.
 	ErrorCode string `json:"error_code"`
-	InFlight  int    `json:"in_flight"`
-	Waiting   int    `json:"waiting"`
+	// Error is what went wrong in Radiance's own words, for its administrator rather than a person.
+	Error    string `json:"error"`
+	InFlight int    `json:"in_flight"`
+	Waiting  int    `json:"waiting"`
 	// WaitingFor is what a model waiting for room lacks: "accelerator" or "host memory".
 	WaitingFor string `json:"waiting_for"`
 	// Doing is what Radiance is doing with the model now: loading, restoring, leaving, unloading,
@@ -173,6 +176,7 @@ func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 			}
 		}
 	}
+	c.logFailedLoads(fleet)
 	if ttl > 0 {
 		c.mu.Lock()
 		c.fleetCache = cloneFleet(fleet)
@@ -180,6 +184,27 @@ func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 		c.mu.Unlock()
 	}
 	return fleet, nil
+}
+
+// logFailedLoads logs why each model that failed to load did, once until it opens or fails otherwise,
+// as Radiance tries a failed load again every 15 seconds while a request waits.
+func (c *Client) logFailedLoads(fleet Fleet) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, m := range fleet.Models {
+		why := m.ErrorCode + " " + m.Error
+		switch {
+		case m.Adapter:
+		case m.State == "resident" || m.State == "parked":
+			delete(c.failedLoads, m.ID)
+		case m.State == "failed" && c.failedLoads[m.ID] != why:
+			if c.failedLoads == nil {
+				c.failedLoads = map[string]string{}
+			}
+			c.failedLoads[m.ID] = why
+			slog.Warn("Radiance failed to load a model", "model", m.ID, "code", m.ErrorCode, "error", Truncate(m.Error, 2000))
+		}
+	}
 }
 
 // Version reads the build Radiance runs from its fleet: a fleet's /version belongs to one model and

@@ -63,7 +63,9 @@ export default function Workers() {
       .toSorted(byName);
   /** A model's state, being restored apart from loading, and the GPU memory it holds. */
   const holds = (id: string, state: string) => {
-    const on = (cards.data ?? []).flatMap((c) => c.models?.filter((m) => m.model === id) ?? []);
+    const on = (cards.data?.cards ?? []).flatMap(
+      (c) => c.models?.filter((m) => m.model === id) ?? [],
+    );
     const bytes = on.reduce((sum, m) => sum + (m.bytes ?? 0), 0);
     const doing =
       state === "resident"
@@ -103,7 +105,7 @@ export default function Workers() {
             {(m) => (
               <Row
                 label={modelName(m().model)}
-                hint={`Paused after ${m().failures} failures in a row until ${timeLabel(m().until)}.`}
+                hint={`Paused after ${count(m().failures, "failure")}${m().failures > 1 ? " in a row" : ""} until ${timeLabel(m().until)}.`}
               >
                 <Button size="sm" variant="secondary" onClick={() => resume.mutate(m().model)}>
                   Resume
@@ -124,6 +126,7 @@ export default function Workers() {
                       stats={[
                         ["Running", s().running ? String(s().running) : undefined],
                         ["Waiting", s().queued ? String(s().queued) : undefined],
+                        ["Parked", s().parked ? String(s().parked) : undefined],
                         ["Failed", s().failed ? String(s().failed) : undefined],
                         [
                           "Models Loaded",
@@ -216,38 +219,33 @@ export default function Workers() {
               </>
             )}
           </For>
-          <Show when={cards.data?.length}>
+          <Show when={cards.data?.cards?.length}>
             <Row
               label="GPU Memory"
               hint={
-                (cards.data?.[0]?.waiting ?? 0) > 0
-                  ? `${count(cards.data![0]!.waiting!, "request")} waiting for memory.`
+                cards.data?.waiting
+                  ? `${count(cards.data.waiting, "request")} waiting for memory.`
                   : undefined
               }
             >
               <div class="flex flex-col items-end gap-2 text-sm text-muted tabular-nums">
-                <For each={cards.data!} keyed={(c) => c.card}>
+                <For each={cards.data!.cards!} keyed={(c) => c.card}>
                   {(c) => {
                     const total = () => c().totalBytes ?? 0;
                     const used = () => Math.max(0, total() - c().freeBytes);
-                    const waiting = () => c().waiting ?? 0;
-                    // Requests waiting for memory warn, and with none free they are stalled.
-                    const fill = () => {
-                      if (waiting() > 0 && c().freeBytes <= 0)
-                        return { tone: "danger", cue: "Stalled" } as const;
-                      const full = cardFill(used(), total());
-                      return waiting() > 0 && full.tone === "default"
-                        ? ({ tone: "warning", cue: "" } as const)
-                        : full;
-                    };
+                    // Requests waiting for memory are stalled while a card has none free.
+                    const fill = () =>
+                      cards.data?.waiting && c().freeBytes <= 0
+                        ? ({ tone: "danger", cue: "Stalled" } as const)
+                        : cardFill(used(), total());
                     const cardName = () =>
-                      cards.data!.length > 1 ? `Card ${c().card}` : "GPU Memory";
+                      cards.data!.cards!.length > 1 ? `Card ${c().card}` : "GPU Memory";
                     return (
                       <Show
                         when={total() > 0}
                         fallback={
                           <span>
-                            {cards.data!.length > 1 && `Card ${c().card} · `}
+                            {cards.data!.cards!.length > 1 && `Card ${c().card} · `}
                             {gib(c().freeBytes / 2 ** 30)} Free
                             <FillCue {...fill()} />
                           </span>
@@ -255,7 +253,7 @@ export default function Workers() {
                       >
                         <div class="flex flex-col items-end gap-1">
                           <span>
-                            {cards.data!.length > 1 && `Card ${c().card} · `}
+                            {cards.data!.cards!.length > 1 && `Card ${c().card} · `}
                             {gib(used() / 2 ** 30)} of {gib(total() / 2 ** 30)}
                             <FillCue {...fill()} />
                           </span>
