@@ -155,6 +155,13 @@ func TestGenerateAdaptsAPromptToEachModelsGuide(t *testing.T) {
 	if sent, systems, _ = made("all", `{"prompt":"a ridge",`+one+`}`, 1); sent[radiancefake.InpaintModel][0] != "a ridge" || len(systems) != 0 {
 		t.Errorf("a model whose guide the conversation has was sent %q", sent)
 	}
+	// A conversation that asked for the guides has them before its first picture.
+	apitest.Request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"models","arguments":{"kind":"image","guides":true}}}`,
+		map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+			"MCP-Protocol-Version": "2025-11-25", "X-Studio-Conversation-Id": "read"}, 200).Body.Close()
+	if sent, systems, _ = made("read", `{"prompt":"a ford",`+one+`}`, 1); sent[radiancefake.InpaintModel][0] != "a ford" || len(systems) != 0 {
+		t.Errorf("a model whose guide the conversation read was sent %q", sent)
+	}
 	if sent, systems, _ = made("off", `{"prompt":"a gum tree","enhance":"off",`+all+`}`, 3); sent[radiancefake.ImageModel][0] != "a gum tree" || sent[radiancefake.InpaintModel][0] != "a gum tree" || len(systems) != 0 {
 		t.Errorf("enhance off sent %q", sent)
 	}

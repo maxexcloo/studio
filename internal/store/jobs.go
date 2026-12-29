@@ -124,6 +124,15 @@ type Job struct {
 	Member string `json:"-"`
 }
 
+// RewriteRun names the run whose jobs share the rewrites of their prompts: a chat's set, as its run is
+// a group for each model, else the group. A set's is negative, as sets and jobs number apart.
+func (j Job) RewriteRun() int64 {
+	if j.Origin == "chat" && j.SetID != nil {
+		return -*j.SetID
+	}
+	return cmp.Or(j.GroupID, j.ID)
+}
+
 // A job's ErrorCode: refused for its content, or short of memory, which a smaller size may fit.
 const (
 	ErrorContent = "content"

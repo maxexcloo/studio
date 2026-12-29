@@ -1012,7 +1012,7 @@ func quoted(words []string) []string {
 // guideKept is how long an MCP conversation is taken to still hold a guide it was sent.
 const guideKept = 30 * time.Minute
 
-// guidesSent is when each conversation's generate replies last carried each prompting guide.
+// guidesSent is when each conversation's generate or models replies last carried each prompting guide.
 var guidesSent = struct {
 	sync.Mutex
 	at map[string]time.Time
@@ -1046,7 +1046,7 @@ func WithGuides(ctx context.Context, guides ...[]string) context.Context {
 }
 
 // guided reports whether the writer of a call's prompts was given a model's guides: Chat's say so
-// (WithGuides), and an MCP conversation's came with an earlier call's reply (newGuides).
+// (WithGuides), and an MCP conversation's came with an earlier call's reply (newGuides, models).
 func (s services) guided(ctx context.Context, a store.Account, guides []string) bool {
 	if known, ok := ctx.Value(guidedKey{}).(map[string]bool); ok {
 		return known[strings.Join(guides, "\x00")]
@@ -2169,6 +2169,12 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 			guides, err := library.GuideTexts(ctx, s.Store, a, m.kin)
 			if err != nil {
 				return nil, err
+			}
+			// An MCP conversation that read a guide writes to it, so generate needn't adapt its prompts.
+			if len(guides) > 0 && queue.From(ctx).Kind == "mcp" {
+				guidesSent.Lock()
+				guidesSent.at[s.guideSentKey(ctx, a, guides)] = time.Now()
+				guidesSent.Unlock()
 			}
 			key := strings.Join(guides, "\x00")
 			if id, seen := first[key]; seen && key != "" {
