@@ -14,7 +14,7 @@ import { ideaSections, reviewRow } from "./idea-sections";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { reviewPrompt } from "./review-prompt";
 import type { useSuggestions } from "./suggestions";
-import { suits, templateGroups, toggled } from "./template-menu";
+import { joining, suits, templateGroups, toggled } from "./template-menu";
 
 const MAX_MODIFIERS = 3;
 
@@ -137,11 +137,11 @@ export function useAnimateMenu(
             items: byLabel(offered).map((t) => ({
               label: t.name,
               checked: ticked.includes(t.id),
-              disabled: toggled(ticked, t).length > MAX_MODIFIERS,
+              disabled: toggled(ticked, t, known).length > MAX_MODIFIERS,
               toggle: true,
               onSelect: () =>
                 choices.setModifiers(
-                  [...others.filter((id) => id !== t.opposes), ...toggled(ticked, t)].slice(
+                  [...joining(others, t, known), ...toggled(ticked, t, known)].slice(
                     -MAX_MODIFIERS,
                   ),
                 ),

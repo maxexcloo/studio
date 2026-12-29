@@ -106,8 +106,12 @@ test("a template marked uncensored lists only under Uncensored, with a folder or
 
 test("ticking a modifier unticks the one it opposes, and one needing sound needs a model with it", () => {
   const quick = template("quick", { needs: "cuts", opposes: "take" });
-  expect(toggled(["take", "music"], quick)).toEqual(["music", "quick"]);
-  expect(toggled(["music", "quick"], quick)).toEqual(["music"]);
+  const take = template("take"),
+    all = [quick, take, template("music")];
+  expect(toggled(["take", "music"], quick, all)).toEqual(["music", "quick"]);
+  expect(toggled(["music", "quick"], quick, all)).toEqual(["music"]);
+  // Only one of the two says so, and either way they never join.
+  expect(toggled(["quick", "music"], take, all)).toEqual(["music", "take"]);
   expect(suits(quick, { kind: "video", audio: true })).toBe(false);
   expect(suits(quick, { kind: "video", cuts: true })).toBe(true);
   expect(suits(template("music", { needs: "sound" }), { kind: "video" })).toBe(false);

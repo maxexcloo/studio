@@ -1,4 +1,9 @@
-import type { LibraryEntry, LibraryTemplateGroup } from "../../api/types.gen";
+import type {
+  LibraryEntry,
+  LibraryNeed,
+  LibrarySpeech,
+  LibraryTemplateGroup,
+} from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
 import { recordLine } from "../../lib/record-line";
 import type { Stat } from "../../ui/stat-table";
@@ -6,9 +11,23 @@ import type { Stat } from "../../ui/stat-table";
 /** The fields Library's record kinds keep in `data`; each kind uses its own. */
 export type RecordData = {
   actions?: string[];
+  /** The shape a template made for one screen asks for, as 9:16. */
+  aspect?: string;
   base?: string;
+  /** What a cloud model takes, over what Studio knows of it. */
+  cloud?: {
+    aspects?: string[];
+    audio?: boolean;
+    edit?: boolean;
+    endFrame?: boolean;
+    qualities?: string[];
+    references?: number;
+    resolutions?: string[];
+  };
   compareOnOff?: boolean;
   cover?: number;
+  /** A guide's models hold people and places across a cut. */
+  cuts?: boolean;
   defaults?: Record<string, string | number | boolean>;
   /** Use in Dream; unset, a local model joins in and a cloud one doesn't. */
   dream?: boolean;
@@ -18,6 +37,10 @@ export type RecordData = {
   family?: string;
   /** The fields Fill Details filled, each with who gave it (found or suggested) and its value. */
   filled?: Record<string, { by: "found" | "suggested"; value: unknown }>;
+  /** The form a guide's models take their prompts in. */
+  format?: "prose" | "sections";
+  /** A template that keeps apart from recent work. */
+  fresh?: boolean;
   group?: LibraryTemplateGroup;
   guidance?: string;
   instruction?: string;
@@ -25,14 +48,23 @@ export type RecordData = {
   loras?: { name: string; strength: number }[];
   model?: string;
   modifier?: boolean;
+  /** What a modifier takes of a video model, and the modifier it can't join. */
+  needs?: LibraryNeed;
   negative?: string;
   note?: string;
+  /** A template that leads its menu and finds its idea in the picture. */
+  open?: boolean;
+  opposes?: string;
   parts?: string[];
+  /** A template that chooses among its folder's. */
+  pick?: boolean;
   referenceIds?: number[];
   role?: string;
   section?: string;
   slider?: { positive: string; negative: string };
   source?: string;
+  /** Who talks in a clip an Animate template makes. */
+  speech?: LibrarySpeech;
   speed?: string;
   strength?: number;
   strengthRange?: number[];
