@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, open, test } from "./fixtures";
-import { answered, createChat, messageBox, newChat, openChat, send } from "./helpers-chat";
+import { createChat, log, messageBox, newChat, openChat, send } from "./helpers-chat";
 
 const presets = [
   {
@@ -141,10 +141,12 @@ test("A new chat starts with the preset picked for it @shared", async ({ page })
   await expect(chip(page, "Brief Helper")).toBeVisible();
   await messageBox(page).fill("fixture:reply Hello.");
   await send(page).click();
-  await answered(page, "Hello.");
+  await expect(log(page).getByText("fixture:reply Hello.", { exact: true })).toBeVisible();
   // One request makes the chat with its settings and first message.
   const { name: _, ...settings } = presets[0]!;
-  expect(asked).toMatchObject([{ ...settings, message: { content: "fixture:reply Hello." } }]);
+  await expect
+    .poll(() => asked)
+    .toMatchObject([{ ...settings, message: { content: "fixture:reply Hello." } }]);
 });
 
 test("Settings lists every preset with its model's name @shared", async ({ page }) => {

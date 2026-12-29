@@ -110,7 +110,7 @@ export function Row(props: {
         "below-bars [contain-intrinsic-size:auto_20rem]",
         {
           "animate-step-in": arriving(),
-          "[content-visibility:auto]": drawn() && props.rests && empty() === undefined,
+          "[content-visibility:auto]": drawn() && props.rests,
         },
       ]}
       style={{

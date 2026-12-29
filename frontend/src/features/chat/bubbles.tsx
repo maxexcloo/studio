@@ -26,9 +26,12 @@ import { fold, Unfolded } from "./unfolded";
 import { VersionSteps } from "./versions";
 import { useWriterNames } from "./writers";
 
-/** A message's actions show on hover on desktop and on phones once it is tapped, until tapped again. */
-function useTapToShow() {
-  const [on, setOn] = createSignal(false);
+/**
+ * A message's actions show on hover on desktop and on phones once it is tapped, until tapped again
+ * or another version takes its row.
+ */
+function useTapToShow(message: () => number) {
+  const [on, setOn] = createSignal(() => (message(), false));
   return {
     shows: () => desktop() || on(),
     toggle: (e: MouseEvent) => {
@@ -123,7 +126,7 @@ export function Reply(props: {
 }) {
   const regenerate = useRegenerate();
   const navigate = useNavigate();
-  const tap = useTapToShow();
+  const tap = useTapToShow(() => props.message.id);
   const names = useWriterNames();
   const me = useMe();
   const name = () => props.message.stats?.model && names(props.view.models);
@@ -253,7 +256,7 @@ export const Said = (props: { message: ChatMessage }) => (
 
 /** Your message; Edit answers it again as a new version, keeping this one. */
 export function Mine(props: { id: string; message: ChatMessage; model?: string; busy: boolean }) {
-  const tap = useTapToShow();
+  const tap = useTapToShow(() => props.message.id);
   const regenerate = useRegenerate();
   const [editing, setEditing] = createSignal(false);
   createEffect(

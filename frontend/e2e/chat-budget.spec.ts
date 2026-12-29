@@ -6,7 +6,7 @@ const CARDS = 24;
 const EACH = 6;
 
 // A long chat of results stays light on a slowed phone, with room to spare, so a later change
-// can't quietly undo it: what the page holds once read back to its start, and how long each event
+// can't quietly undo it: what the page holds on the way back to its start, and how long each event
 // from the jobs running meanwhile holds the page.
 test("A long chat of results stays light on a slowed phone", async ({
   page,
@@ -29,12 +29,18 @@ test("A long chat of results stays light on a slowed phone", async ({
   await openChat(page, chat);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 2 });
-  // Read back to the start, so every card is on the page.
+  // Read back to the start: every message has its place, and only the cards near the reader and the
+  // newest ones, which the thread follows, hold their tiles.
+  const rows = log(page).locator("[data-message]");
   const tiles = log(page).locator("a[data-id]");
+  const { messages } = await (await request.get(path)).json();
   await expect(async () => {
     await toTop(page);
-    await expect(tiles).toHaveCount(CARDS * EACH, { timeout: 1000 });
+    await expect(rows).toHaveCount(messages.length, { timeout: 1000 });
+    await expect(rows.first()).toContainText("A heron at dawn 0", { timeout: 1000 });
   }).toPass();
+  await expect.poll(() => tiles.count()).toBeGreaterThanOrEqual(EACH);
+  expect(await tiles.count()).toBeLessThan((CARDS * EACH) / 2);
   expect(await page.evaluate(() => document.getElementsByTagName("*").length)).toBeLessThan(6000);
 
   // The longest any server event's handling holds a frame (a long frame lists what ran in it).
