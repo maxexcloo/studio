@@ -1,0 +1,164 @@
+name: Extended Browser
+
+# The slow browser checks that hold up neither a merge nor a release: every phone spec in WebKit, and the screen
+# tour. They run on main only, apart from Studio (studio.yaml), whose runs alone decide what Release publishes.
+# A newer push cancels the run before it, so quick merges check only the latest commit; the daily run makes sure
+# one finishes. A failure here is still a failure on main to fix.
+on:
+  push:
+    branches: [main]
+  schedule:
+    # 3:17 or 4:17 am in Sydney.
+    - cron: "17 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: extended-browser-${{ github.ref }}
+
+jobs:
+  # Builds once what every job below runs, from the Go build cache Studio's Check saves.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          key: go-mod-${{ hashFiles('go.sum') }}
+          path: ~/go/pkg/mod
+          restore-keys: go-mod-
+      - uses: actions/cache@v6
+        with:
+          key: npm-${{ hashFiles('frontend/package-lock.json') }}
+          path: ~/.npm
+          restore-keys: npm-
+      - uses: actions/cache/restore@v6
+        with:
+          key: gobuild-check-${{ github.sha }}
+          path: ~/.cache/go-build
+          restore-keys: gobuild-check-
+      - name: Set Up Project Tools
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          base-tools: false
+          tools: go node
+      - run: mise run setup
+      - name: Build Browser Test Binaries
+        run: |
+          npm run build --prefix frontend
+          CGO_ENABLED=0 GOOS=linux go build -trimpath -o .studio-ci/e2e/ ./cmd/studio ./cmd/fake-radiance
+      - uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: e2e-bins
+          path: .studio-ci/e2e/
+          retention-days: 1
+
+  browser:
+    name: Browser (phone-webkit ${{ matrix.shard }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          key: npm-${{ hashFiles('frontend/package-lock.json') }}
+          path: ~/.npm
+          restore-keys: npm-
+      - name: Set Up Project Tools
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          base-tools: false
+          tools: node
+      - run: mise run setup
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-bins
+          path: .studio-ci/e2e
+      # Artifacts drop the executable bit.
+      - run: chmod +x .studio-ci/e2e/studio .studio-ci/e2e/fake-radiance
+      # WebKit's pages are heavy for the runner's four vCPUs: two at once starve each other's timing.
+      - env:
+          SHARD: ${{ matrix.shard }}
+          STUDIO_PREBUILT: 1
+        run: frontend/e2e/container.sh --project phone-webkit --shard "$SHARD" --workers 1
+      # A spec that fails then passes on its retry leaves the job green, and its trace is the evidence.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          if-no-files-found: ignore
+          name: browser-${{ strategy.job-index }}
+          path: frontend/test-results/
+
+  # Screenshots of every screen for review by eye.
+  tour-part:
+    name: Tour (${{ matrix.layout }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [desktop, phone, tablet]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        with:
+          key: npm-${{ hashFiles('frontend/package-lock.json') }}
+          path: ~/.npm
+          restore-keys: npm-
+      - name: Set Up Project Tools
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          base-tools: false
+          tools: node
+      - run: mise run setup
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-bins
+          path: .studio-ci/e2e
+      # Artifacts drop the executable bit.
+      - run: chmod +x .studio-ci/e2e/studio .studio-ci/e2e/fake-radiance
+      - env:
+          LAYOUT: ${{ matrix.layout }}
+          STUDIO_PREBUILT: 1
+        run: |
+          frontend/e2e/container.sh --config playwright.tour.config.ts --project "tour-$LAYOUT" --workers 3
+          rm -f .studio-ci/tour/seed.json
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: tour-${{ matrix.layout }}
+          path: .studio-ci/tour/
+
+  tour:
+    name: Tour
+    needs: tour-part
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: .studio-ci/tour
+          pattern: tour-*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tour
+          path: .studio-ci/tour/
