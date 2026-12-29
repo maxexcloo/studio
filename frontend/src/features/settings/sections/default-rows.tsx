@@ -172,6 +172,7 @@ function ClassRows(props: ModelProps & { kind: "image" | "video" }) {
                 .known(props.kind)
                 .filter((m) => m.cloud || m.caps.speed === speed || m.id === props.value[key])}
               automatic={ready(speeds)?.[props.kind]?.[speed]}
+              none={!!ready(speeds) && !ready(speeds)?.[props.kind]?.[speed]}
             />
           );
         }}
@@ -189,6 +190,8 @@ function ModelRow(
     models: MediaModel[];
     classes?: MediaModel[];
     automatic?: string;
+    /** Nothing stands in while unset, as for Fast without a fast model. */
+    none?: boolean;
   },
 ) {
   const modelName = useModelName();
@@ -196,6 +199,7 @@ function ModelRow(
   const unset = () => {
     const studioModel = props.account && props.name !== "editModel" && studio.data?.[props.name];
     if (studioModel) return line("Default", name(studioModel));
+    if (props.none) return "None";
     const model = props.automatic && name(props.automatic);
     // A gateway's router, named Auto, chooses by the work itself, so it names no model.
     return line("Automatic", model === "Auto" ? undefined : model);
