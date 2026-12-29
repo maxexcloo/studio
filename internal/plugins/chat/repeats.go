@@ -14,27 +14,36 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// samePrompt is the word overlap past which a prompt repeats another, a light rewording of one
-// scene rather than a new one; sameScene is the overlap of their scene words alone, once a thread
-// has enough earlier prompts to tell its look from its scenes.
+// A prompt repeats another when it swaps at most fewNew of its words and still shares samePrompt of
+// them: one scene lightly reworded. A series the person asked for shares its subject, build, outfit
+// and style, so neither their own words nor those of the thread's look count as shared.
 const (
 	samePrompt = 0.6
-	sameScene  = 0.4
+	fewNew     = 4
 )
 
-// lookedBack is how many of a thread's latest prompts are compared for a shared opening or ending, and
-// shown to a writer that takes from them what a prompt refers to.
+// inLook is how many earlier prompts use a word before it is the thread's look rather than a scene's.
+const inLook = 3
+
+// lookedBack is how many of a thread's latest prompts are shown to a writer that takes from them what
+// a prompt refers to.
 const lookedBack = 30
+
+// mostSaid is about how many bytes of the person's messages a rewriter is shown, the newest first.
+const mostSaid = 24000
 
 // eachRewritten is the reply of a writer rewriting several prompts.
 var eachRewritten = prompts.JSON(`{"prompts": ["<prompt>"]}`) + " Give one for each prompt given, in order."
 
-var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones with light changes. Rewrite each as a new scene: keep its look, style, medium and format, and change the subject, action and setting, moving away from those of the words named for it that say what it shows. Keep each about as long as it was.`,
-	prompts.Craft, eachRewritten)
+// keepAsked holds a rewriter to what the person asked for.
+const keepAsked = `Keep the subject as written, with their ethnicity, gender, age, build and hair, and keep the direction of the outfit, the style, medium and format. Keep everything the person asked for below, in any of their messages unless a later one changes it, and never add anything they rule out.`
+
+var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts nearly copy earlier ones. Rewrite each as another picture of the same subject: vary only its action, pose, setting and clothing details, and of those only what the person leaves open. Keep each about as long as it was.`,
+	keepAsked, prompts.Craft, eachRewritten)
 
 // closeInstruction is rewriteInstruction for a chat at low Variety, whose prompts stay close.
 var closeInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones word for word. Rewrite each with one or two small details changed, such as pose, expression or lighting, no two alike, and keep everything else as written.`,
-	eachRewritten)
+	keepAsked, eachRewritten)
 
 var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, and keep everything else as written.`,
 	eachRewritten)
@@ -77,93 +86,110 @@ func earlierPrompts(earlier []radiance.ChatCall) []string {
 	return out
 }
 
-// shared are the words every one of at least three earlier prompts uses, a thread's look rather
-// than its scenes; earlier prompts passed the check, so they are different scenes.
-func shared(prompts []string) map[string]bool {
-	if len(prompts) < 3 {
-		return nil
-	}
-	out := map[string]bool{}
-	for _, word := range assistant.Words(prompts[0]) {
-		out[word] = true
-	}
-	for _, prompt := range prompts[1:] {
-		has := map[string]bool{}
-		for _, word := range assistant.Words(prompt) {
-			has[word] = true
-		}
-		for word := range out {
-			if !has[word] {
-				delete(out, word)
-			}
-		}
-	}
-	return out
-}
-
 // verbatim reports whether two prompts are the same but for case and spacing.
 func verbatim(a, b string) bool {
 	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }
 
-// repeats are the 0-based positions of a generate call's prompts that repeat an earlier prompt or
-// an earlier one in the same call. A chat at low Variety asks for prompts close to one another, so
-// only the same words repeat one there.
-func repeats(variety string, before []string, arguments string) []int {
-	look, threshold := shared(before), samePrompt
-	if look != nil {
-		threshold = sameScene
+// scene is a prompt's distinct words, but for minor ones.
+func scene(prompt string) map[string]bool {
+	out := map[string]bool{}
+	for _, word := range assistant.Words(prompt) {
+		if !assistant.MinorWords[word] {
+			out[word] = true
+		}
 	}
-	var out []int
-	for i, prompt := range generatePrompts(arguments) {
-		for _, other := range before {
-			if verbatim(prompt, other) || variety != "low" && assistant.Overlap(prompt, other, look) >= threshold {
-				out = append(out, i)
-				break
+	return out
+}
+
+// rewords reports whether a prompt's words are another's lightly changed. Those of asked and look are
+// never counted as shared, and one of asked that only the prompt has makes it a scene of its own.
+func rewords(prompt, other, asked map[string]bool, look map[string]int) bool {
+	shared, fresh, kept := 0, 0, 0
+	for word := range prompt {
+		switch {
+		case other[word]:
+			kept++
+			if !asked[word] && look[word] < inLook {
+				shared++
+			}
+		case asked[word]:
+			return false
+		default:
+			fresh++
+		}
+	}
+	apart := fresh + len(other) - kept
+	return fresh <= fewNew && float64(shared) >= samePrompt*float64(shared+apart)
+}
+
+// repeats are the 0-based positions of the prompts of list that repeat one of before or an earlier one
+// of list. asked is what the person asked for in the thread. A chat at low Variety asks for prompts
+// close to one another, so only the same words repeat one there.
+func repeats(variety string, before, list []string, asked string) []int {
+	own, look := scene(asked), map[string]int{}
+	seen := make([]map[string]bool, 0, len(before)+len(list))
+	add := func(words map[string]bool, scenes bool) {
+		seen = append(seen, words)
+		if scenes {
+			for word := range words {
+				look[word]++
 			}
 		}
-		before = append(before[:len(before):len(before)], prompt)
+	}
+	for i, prompt := range before {
+		// The same prompt run again is still one scene.
+		add(scene(prompt), !slices.Contains(before[:i], prompt))
+	}
+	earlier := slices.Clone(before)
+	var out []int
+	for i, prompt := range list {
+		words := scene(prompt)
+		again := slices.ContainsFunc(earlier, func(other string) bool { return verbatim(prompt, other) }) ||
+			variety != "low" && slices.ContainsFunc(seen, func(other map[string]bool) bool { return rewords(words, other, own, look) })
+		if again {
+			out = append(out, i)
+		}
+		add(words, !again)
+		earlier = append(earlier, prompt)
 	}
 	return out
 }
 
-// inCommon are the words prompt shares with the one of before most like it, in order, but for those of
-// the thread's look and the person's own.
-func inCommon(prompt string, before []string, own string) []string {
-	look, closest, most := shared(before), "", -1.0
-	for _, other := range before {
-		if o := assistant.Overlap(prompt, other, look); o > most {
-			closest, most = other, o
-		}
+// theirWords is what a rewriter is told of what the person asked for: their messages, oldest first and
+// the oldest left out past mostSaid, then the chat's standing instructions.
+func theirWords(said []string, standing string) string {
+	from, size := len(said), 0
+	for from > 0 && (from == len(said) || size+len(said[from-1]) <= mostSaid) {
+		from--
+		size += len(said[from])
 	}
-	theirs, asked := assistant.Words(closest), assistant.Words(own)
-	var out []string
-	for _, word := range assistant.Words(prompt) {
-		if slices.Contains(theirs, word) && !assistant.MinorWords[word] && !look[word] && !slices.Contains(asked, word) && !slices.Contains(out, word) {
-			out = append(out, word)
-		}
+	var out string
+	if from < len(said) {
+		messages, _ := json.Marshal(said[from:])
+		out = "\nThe person's messages in this chat, oldest first, for what they want shown and left out: " + string(messages)
+	}
+	if standing = strings.TrimSpace(standing); standing != "" {
+		out += "\nThe person's standing instructions for this chat, which hold unless a message says otherwise:\n" + standing
 	}
 	return out
 }
 
-// rewriteRepeats has the prompts at positions, which repeat earlier ones, rewritten as new scenes, or
-// with a detail changed at low Variety. The writer is told only the words to move away from, as one
-// shown the earlier prompts copies them, and asked once more where a prompt still repeats one.
+// rewriteRepeats has the prompts at positions, which repeat earlier ones, varied where the person leaves
+// them open, or with a detail changed at low Variety. The writer is told all the person asked for, but
+// not the earlier prompts, as one shown them copies them, and asked once more where a prompt still
+// repeats one.
 func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model string, c Conversation, args json.RawMessage, positions []int, check promptCheck) (json.RawMessage, error) {
-	list, instruction := generatePrompts(string(args)), closeInstruction
-	if c.Variety != "low" {
-		away := make([]string, len(positions))
-		for i, p := range positions {
-			away[i] = strings.Join(inCommon(list[p], slices.Concat(check.before, list[:p]), check.request+"\n"+c.Instructions), ", ")
-		}
-		instruction = rewriteInstruction + "\nWords to move away from, for each prompt in order:\n" + prompts.Numbered(away)
+	list, instruction := generatePrompts(string(args)), rewriteInstruction
+	if c.Variety == "low" {
+		instruction = closeInstruction
 	}
-	return s.rewritePrompts(ctx, a, model, instruction, args, positions, func(fresh []string) string {
+	return s.rewritePrompts(ctx, a, model, instruction+theirWords(check.said, c.Instructions), args, positions, func(fresh []string) string {
 		for i, p := range positions {
 			list[p] = fresh[i]
 		}
 		if given, _ := json.Marshal(map[string][]string{"prompts": list}); len(check.repeats(c, string(given))) > 0 {
-			return "Some of your prompts still repeat an earlier one or each other."
+			return "Some of your prompts still repeat an earlier one or each other. Vary more of what the person leaves open, and nothing they asked for."
 		}
 		return ""
 	})

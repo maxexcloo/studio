@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"unicode"
 
 	"golang.org/x/sync/errgroup"
 
@@ -50,9 +48,6 @@ const mostSpares = 12
 
 // spareIdeas is how many more ideas than pictures a plan of n is asked for: half as many again.
 func spareIdeas(n int) int { return min(mostSpares, max(2, (n+1)/2)) }
-
-var skeletonInstruction = prompts.Lines(`Most of the person's recent visual generation prompts share the same words at the start or end, so their results come out alike. Rewrite the prompt (the user message) so it no longer opens or ends with the words named below: keep every subject, detail, style and look it describes, and change only the wording and order.`,
-	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 // scenePrompt is a writer's reply.
 type scenePrompt struct{ Prompt string }
@@ -397,71 +392,4 @@ func withPrompts(args map[string]json.RawMessage, list []string) (json.RawMessag
 	delete(args, "prompt")
 	args["prompts"], _ = json.Marshal(list)
 	return json.Marshal(args)
-}
-
-// clauseWords is how many words open or end a prompt for its skeleton.
-const clauseWords = 6
-
-// ends are a prompt's first and last clauseWords words, lowercase without punctuation, or empty
-// for a shorter prompt.
-func ends(prompt string) (opening, closing string) {
-	words := strings.FieldsFunc(strings.ToLower(prompt), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
-	if len(words) < 2*clauseWords {
-		return "", ""
-	}
-	return strings.Join(words[:clauseWords], " "), strings.Join(words[len(words)-clauseWords:], " ")
-}
-
-// skeleton are the 0-based positions of a generate call's prompts that open or end like most of
-// the call's and the thread's latest prompts, with the words they share, leaving out words the
-// person's own request or standing instructions give. A thread's first prompts have only each other
-// to go by, so two alike are enough there, and the first keeps its words.
-func skeleton(before []string, arguments, own string) map[int][]string {
-	pool := append(before[max(0, len(before)-lookedBack):len(before):len(before)], generatePrompts(arguments)...)
-	first := len(before) == 0
-	if len(pool) < 4 && (!first || len(pool) < 2) {
-		return nil
-	}
-	counts := map[string]int{}
-	for _, prompt := range pool {
-		opening, closing := ends(prompt)
-		counts["^"+opening]++
-		counts["$"+closing]++
-	}
-	asked := " " + strings.Join(strings.FieldsFunc(strings.ToLower(own), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ") + " "
-	out := map[int][]string{}
-	for i, prompt := range generatePrompts(arguments) {
-		if first && i == 0 {
-			continue
-		}
-		opening, closing := ends(prompt)
-		for _, clause := range []string{"^" + opening, "$" + closing} {
-			if len(clause) > 1 && 2*counts[clause] > len(pool) && !strings.Contains(asked, " "+clause[1:]+" ") {
-				out[i] = append(out[i], clause[1:])
-			}
-		}
-	}
-	return out
-}
-
-// rewriteSkeleton rewrites each prompt at positions, alone, away from the words it shares with
-// most of the thread.
-func (s *service) rewriteSkeleton(ctx context.Context, a store.Account, model string, arguments json.RawMessage, positions map[int][]string) (json.RawMessage, error) {
-	list := generatePrompts(string(arguments))
-	order := slices.Sorted(maps.Keys(positions))
-	messages := make([][]radiance.ChatMessage, len(order))
-	for i, p := range order {
-		messages[i] = assistant.Written(a, skeletonInstruction+"\nShared words: \""+strings.Join(positions[p], `" and "`)+`"`, list[p])
-	}
-	if err := s.eachPrompt(ctx, a, model, messages, func(int, string) string { return "" }, func(i int, prompt, model string) {
-		wrote(ctx, list[order[i]], prompt, store.StepReworded, model)
-		list[order[i]] = prompt
-	}); err != nil {
-		return nil, err
-	}
-	var args map[string]json.RawMessage
-	if err := json.Unmarshal(arguments, &args); err != nil {
-		return nil, err
-	}
-	return withPrompts(args, list)
 }

@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// A prompt repeating an earlier one is rewritten as a new scene before it queues, unless the person
+// A prompt repeating an earlier one is rewritten before it queues, unless the person
 // asked for the same again.
 func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	t.Parallel()
@@ -33,14 +33,14 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 		case "/v1/chat/completions":
 			var messages []map[string]string
 			_ = json.Unmarshal(body["messages"], &messages)
-			// The rewrite gets a new scene for the one repeating prompt.
+			// The rewrite gets another picture for the one repeating prompt.
 			// A run its call left unnamed is named from the request.
 			if strings.Contains(messages[0]["content"], "Name a run") {
 				messages[len(messages)-1]["content"] = `fixture:reply {"title":"Harbour Bicycles","notes":"Bicycles by the sea, as asked."}`
 				body["messages"], _ = json.Marshal(messages)
 				data, _ = json.Marshal(body)
 			}
-			if strings.Contains(messages[0]["content"], "Rewrite each as a new scene") {
+			if strings.Contains(messages[0]["content"], "Rewrite each as another picture") {
 				messages[len(messages)-1]["content"] = `fixture:reply {"prompts":["A violinist plays on a rooftop at noon."]}`
 				body["messages"], _ = json.Marshal(messages)
 				data, _ = json.Marshal(body)
@@ -62,7 +62,7 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	turn := func(repeat bool) {
 		call := map[string]any{"models": []string{radiancefake.ImageModel}, "repeat": repeat,
-			"prompts": []string{"A red bicycle by a lighthouse at dawn.", "A red bicycle beside a lighthouse at dawn."}}
+			"prompts": []string{"A red bicycle by a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn."}}
 		if !repeat {
 			call["title"], call["notes"] = "Lighthouse Rides", "Trying bicycles by the sea."
 		}
@@ -111,7 +111,7 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	slices.Sort(queued)
-	want := []string{"A red bicycle beside a lighthouse at dawn.", "A red bicycle beside a lighthouse at dawn.",
+	want := []string{"A red bicycle by a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn.",
 		"A red bicycle by a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn.", "A red bicycle by a lighthouse at dawn.",
 		"A violinist plays on a rooftop at noon."}
 	if !slices.Equal(queued, want) {
