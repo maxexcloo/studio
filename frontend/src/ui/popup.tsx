@@ -4,7 +4,7 @@ import { createSignal, merge, Show, untrack } from "solid-js";
 
 import { holdHeight } from "../lib/held";
 import { desktop } from "../lib/viewport";
-import { closeFocus, focus, topOnly, useOverlay } from "./overlay";
+import { closeFocus, firstControl, focus, openFocus, topOnly, useOverlay } from "./overlay";
 import { Sheet } from "./sheet";
 
 type PopupProps = {
@@ -91,6 +91,7 @@ export function Popup(props: PopupProps) {
             // A press or focus on a layer opened over it, such as a preview, is that layer's alone.
             onInteractOutside={topOnly(() => content)}
             onCloseAutoFocus={closeFocus}
+            onOpenAutoFocus={openFocus(firstControl())}
             onEscapeKeyDown={() => focus(trigger)}
             class="popover z-(--layer-popover)"
           >

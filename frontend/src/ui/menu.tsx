@@ -459,7 +459,7 @@ export const HeaderAction = (props: { label: string; icon: JSX.Element; onSelect
   <DropdownMenu.Item
     onSelect={() => props.onSelect()}
     onPointerUp={swallowClick}
-    class="flex h-8 shrink-0 items-center gap-1.5 rounded-field bg-default px-2.5 text-sm font-medium text-foreground outline-none no-highlight cursor-(--cursor-interactive) hover:bg-default-hover focus-visible:status-focused pointer-coarse:touch-target"
+    class="flex h-8 shrink-0 items-center gap-1.5 rounded-field bg-default px-2.5 text-sm font-medium text-foreground outline-none no-highlight cursor-(--cursor-interactive) hover:bg-default-hover in-data-keyed:focus-visible:status-focused pointer-coarse:touch-target"
   >
     {props.icon}
     <DropdownMenu.ItemLabel>{props.label}</DropdownMenu.ItemLabel>

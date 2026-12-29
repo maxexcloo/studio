@@ -3,15 +3,11 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
-import { desktop } from "../lib/viewport";
 import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { NoticeSlot } from "./notice-slot";
-import { backdropped, closeFocus, openFocus, topOnly, useOverlay } from "./overlay";
-
-const CONTROL =
-  "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+import { backdropped, closeFocus, firstControl, openFocus, topOnly, useOverlay } from "./overlay";
 
 const widths = {
   sm: "w-[min(26rem,calc(100vw-2rem))]",
@@ -151,15 +147,7 @@ export function Modal(props: {
                 {...backdropped}
                 onInteractOutside={topOnly(() => frame)}
                 onCloseAutoFocus={closeFocus}
-                // On desktop the body's first control before Close, so typing and Enter go to the form;
-                // on phones the dialog itself, so the keyboard stays down.
-                onOpenAutoFocus={openFocus((el) =>
-                  desktop()
-                    ? (el.querySelector<HTMLElement>("[autofocus]") ??
-                      body?.querySelector<HTMLElement>(CONTROL) ??
-                      el.querySelector<HTMLElement>(CONTROL))
-                    : null,
-                )}
+                onOpenAutoFocus={openFocus(firstControl(() => body))}
               >
                 <Show
                   when={!props.untitled}

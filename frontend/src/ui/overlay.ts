@@ -1,6 +1,7 @@
 import { createEffect } from "solid-js";
 
 import { useBack, useDismiss } from "../lib/back";
+import { desktop } from "../lib/viewport";
 import { tapOut } from "./backdrop";
 
 const dialogs = new Set<() => void>();
@@ -79,6 +80,30 @@ const press = (key: boolean) => (e: Event) => {
 };
 addEventListener("keydown", press(true), { capture: true, passive: true });
 addEventListener("pointerdown", press(false), { capture: true, passive: true });
+
+// A field to type words in. `:read-write` leaves out what can't be typed in: sliders, checkboxes,
+// files, and disabled or read-only fields. A number box is a setting to adjust, not a place to start.
+const TEXT =
+  ":is(input, textarea):read-write:not([inputmode=numeric], [inputmode=decimal], .slider__output *)";
+const CONTROL =
+  "button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+
+const seen = (within: HTMLElement | undefined, selector: string) =>
+  [...(within?.querySelectorAll<HTMLElement>(selector) ?? [])].find((el) => el.checkVisibility());
+
+/** The field typing goes to as an overlay opens on desktop; none on phones, so the keyboard stays down. */
+export const firstField = (overlay: HTMLElement) =>
+  desktop() ? (seen(overlay, "[autofocus]") ?? seen(overlay, TEXT)) : undefined;
+
+/**
+ * What takes focus as a dialog or popup opens on desktop: after a key its first control, `body`'s
+ * before those in a header, and after a click or tap only a text field, as browsers ring a button
+ * focused by script even then.
+ */
+export const firstControl = (body?: () => HTMLElement | undefined) => (overlay: HTMLElement) =>
+  desktop() && keyed
+    ? (seen(overlay, "[autofocus]") ?? seen(body?.(), CONTROL) ?? seen(overlay, CONTROL))
+    : firstField(overlay);
 
 /**
  * Kobalte's focus on closing: back to the trigger after a key, and nowhere after a tap or click,
