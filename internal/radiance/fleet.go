@@ -2,6 +2,7 @@ package radiance
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -117,6 +118,7 @@ func (c *Client) fleetTTL() time.Duration {
 func (c *Client) InvalidateFleet() {
 	c.mu.Lock()
 	c.fleetAt = time.Time{}
+	c.fleetWrites++
 	c.mu.Unlock()
 }
 
@@ -132,15 +134,33 @@ func cloneFleet(f Fleet) Fleet {
 // /admin/fleet), while Cards stays the media server's accelerators.
 func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 	ttl := c.fleetTTL()
-	if ttl > 0 {
-		c.mu.Lock()
-		if !c.fleetAt.IsZero() && time.Since(c.fleetAt) < ttl {
-			cached := cloneFleet(c.fleetCache)
-			c.mu.Unlock()
-			return cached, nil
-		}
-		c.mu.Unlock()
+	if ttl <= 0 {
+		return c.fetchFleet(ctx)
 	}
+	c.mu.Lock()
+	kept, writes := c.fleetCache, c.fleetWrites
+	fresh := !c.fleetAt.IsZero() && time.Since(c.fleetAt) < ttl
+	c.mu.Unlock()
+	if fresh {
+		return cloneFleet(kept), nil
+	}
+	// Callers that find it out of date share one request for the next, each with its own copy.
+	fleet, err := shared(ctx, c, fmt.Sprintf("fleet %d", writes), func(ctx context.Context) (Fleet, error) {
+		found, err := c.fetchFleet(ctx)
+		if err != nil {
+			return found, err
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.fleetWrites == writes {
+			c.fleetCache, c.fleetAt = found, time.Now()
+		}
+		return found, nil
+	})
+	return cloneFleet(fleet), err
+}
+
+func (c *Client) fetchFleet(ctx context.Context) (Fleet, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var fleet Fleet
@@ -179,12 +199,6 @@ func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 		}
 	}
 	c.logFailedLoads(fleet)
-	if ttl > 0 {
-		c.mu.Lock()
-		c.fleetCache = cloneFleet(fleet)
-		c.fleetAt = time.Now()
-		c.mu.Unlock()
-	}
 	return fleet, nil
 }
 

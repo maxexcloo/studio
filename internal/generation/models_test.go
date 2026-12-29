@@ -54,7 +54,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 	}
 	const cloud = "grok-imagine-image"
 	var never []taste.Ref
-	s := Service{plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, ""), Enabled: func(string) bool { return true },
+	s := Service{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, ""), Enabled: func(string) bool { return true },
 		Cloud: &plugin.Cloud{
 			GenerationModels: func(context.Context) ([]string, error) { return []string{cloud}, nil },
 			Generation:       func(string) (queue.Capabilities, bool) { return queue.Capabilities{Kind: "image"}, true },

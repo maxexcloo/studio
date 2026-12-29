@@ -78,12 +78,14 @@ func generationError(err error) error {
 }
 
 func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (catalogue, error) {
-	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
+	// Everything here reads one list, so what is offered and what each class comes to agree.
+	choices := a.generation().Once(ctx, account)
+	models, err := choices.Models(ctx, account)
 	if err != nil {
 		return catalogue{}, plugin.UpstreamError(err)
 	}
 	unread := plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's models")
-	offered, err := a.generation().Offered(ctx, account, models)
+	offered, err := choices.Offered(ctx, account)
 	if err != nil {
 		return catalogue{}, unread
 	}
@@ -95,11 +97,11 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 	if err != nil {
 		return catalogue{}, unread
 	}
-	speeds, err := a.generation().SpeedModels(ctx, account)
+	speeds, err := choices.SpeedModels(ctx, account)
 	if err != nil {
 		return catalogue{}, unread
 	}
-	defaults, err := a.generation().Resolved(ctx, account)
+	defaults, err := choices.Resolved(ctx, account)
 	if err != nil {
 		return catalogue{}, unread
 	}

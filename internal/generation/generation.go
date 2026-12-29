@@ -9,7 +9,11 @@ import (
 )
 
 // Service is Studio's generation, on the services plugins receive.
-type Service struct{ plugin.Services }
+type Service struct {
+	plugin.Services
+	// kept is what Once read; nil reads afresh for each choice.
+	kept *snapshot
+}
 
 // Invalid refuses a request for what it asks, which the caller can mend. A route answers it 400 and
 // a tool as wrong arguments.
