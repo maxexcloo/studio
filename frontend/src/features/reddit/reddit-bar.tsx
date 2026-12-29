@@ -14,6 +14,7 @@ import {
 import { Show } from "solid-js";
 
 import { copy } from "../../lib/clipboard";
+import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
@@ -157,18 +158,13 @@ function usePlaceActions(getReddit: () => Reddit) {
         go({ place: SAVED });
       },
     });
-  const deleteFeed = (id: string, name: string) =>
-    confirmAction({
-      title: "Delete Feed",
-      action: "Delete",
-      body: `“${name}” is removed from your feeds.`,
-      danger: true,
-      run: () => {
-        const reddit = getReddit();
-        void reddit.saveFeeds(reddit.feeds().filter((x) => x.id !== id));
-        open("");
-      },
-    });
+  const deleteFeed = (id: string, name: string) => {
+    const reddit = getReddit();
+    const gone = reddit.feeds().filter((x) => x.id === id);
+    void reddit.saveFeeds(reddit.feeds().filter((x) => x.id !== id));
+    open("");
+    undoable(`Deleted ${name}`, () => void reddit.saveFeeds([...reddit.feeds(), ...gone]));
+  };
   function items(): { top: MenuItem[]; danger: MenuItem[] } {
     const reddit = getReddit();
     const place = spot().place;

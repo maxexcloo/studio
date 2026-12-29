@@ -63,7 +63,7 @@ const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
   collate(l.get(a.value)!, l.get(b.value)!);
 
 /**
- * A facet's values, A–Z (Size small to large), Models grouped by class and LoRAs by family. Long
+ * A facet's values, A–Z (Size small to large), Models grouped by class and family and LoRAs by family. Long
  * ones have a search field and show the most used and the chosen until Show All. One with `more` values
  * than it was given searches them in Studio. Models Studio no longer offers fold under Earlier Models
  * at the end, open while one is chosen or a search finds one.
@@ -101,6 +101,23 @@ export function FacetValues(props: {
   const gone = (v: Joined) => !!offered() && !v.ids.some((id) => offered()!.has(id));
   const now = createMemo(() => values().filter((v) => !gone(v)));
   const [open, setOpen] = createSignal<boolean>();
+  // A LoRA's family is its base model's.
+  const loras = useLibraryItems(() => "loras");
+  const familyOf = (v: string) => {
+    if (props.facet === "model") {
+      if (ready(cloud)?.some((m) => m.id === v)) return "Cloud";
+      const m = ready(models)?.find((m) => m.id === v);
+      return m && headingOf({ family: m.familyName ?? "Other", caps: m.capabilities });
+    }
+    const family = (ready(loras)?.find((e) => e.id === v)?.data as { family?: string } | undefined)
+      ?.family;
+    return family && familyName(family);
+  };
+  /** Whether a search finds a value: by its name or, for a model, its heading. */
+  const finds = (v: Joined, needle: string) =>
+    [labels().get(v.value), props.facet === "model" && v.ids.map(familyOf).find(Boolean)].some(
+      (text) => text && text.toLowerCase().includes(needle),
+    );
   /** Values in the order they read; sizes already come small to large, families put Other and Cloud last. */
   const ordered = (values: Joined[]) => {
     if (props.facet === "size") return values;
@@ -117,7 +134,7 @@ export function FacetValues(props: {
       l = labels();
     const used = (a: Joined, b: Joined) => b.count - a.count || az(l, a, b);
     if (needle && props.more) return ordered(joined(ready(found) ?? [], name));
-    if (needle) return ordered(now().filter((v) => l.get(v.value)!.toLowerCase().includes(needle)));
+    if (needle) return ordered(now().filter((v) => finds(v, needle)));
     if (all() || now().length <= TOP) return ordered(now());
     // The chosen, then the most used, picked in one pass rather than sorting every value.
     const chosen = c()[props.facet];
@@ -134,24 +151,10 @@ export function FacetValues(props: {
   });
   const earlier = createMemo(() => {
     const needle = q().toLowerCase();
-    return ordered(
-      values().filter((v) => gone(v) && labels().get(v.value)!.toLowerCase().includes(needle)),
-    );
+    return ordered(values().filter((v) => gone(v) && finds(v, needle)));
   });
   const unfolded = () =>
     open() ?? earlier().some((v) => v.ids.some((id) => c()[props.facet].includes(id)));
-  // A LoRA's family is its base model's.
-  const loras = useLibraryItems(() => "loras");
-  const familyOf = (v: string) => {
-    if (props.facet === "model") {
-      if (ready(cloud)?.some((m) => m.id === v)) return "Cloud";
-      const m = ready(models)?.find((m) => m.id === v);
-      return m && headingOf({ family: m.familyName ?? "", caps: m.capabilities });
-    }
-    const family = (ready(loras)?.find((e) => e.id === v)?.data as { family?: string } | undefined)
-      ?.family;
-    return family && familyName(family);
-  };
   const groups = createMemo(() => {
     const values = long() ? shown() : ordered(now());
     if (props.facet !== "model" && props.facet !== "lora") return [{ family: "", values }];

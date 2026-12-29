@@ -58,19 +58,17 @@ export function ReviewMoreMenu(props: { kind: Kind; disabled?: boolean }) {
       refresh();
     }, noop);
   };
-  const run = (opts: { title: string; body: string; until?: number; except?: number[] }) =>
-    confirmAction({
-      title: opts.title,
-      action: "Mark Viewed",
-      body: opts.body,
-      run: () => mark(opts),
-    });
+  // Undo makes every item unviewed again, so it is offered only where all of them were.
+  const undoes = () => listFilter(props.kind).viewed === "false";
+  const run = (opts: { until?: number; except?: number[] } = {}) =>
+    mark({ ...opts, undo: undoes() });
   const markRest = () => {
-    // Undo makes every item unviewed again, so it is offered only where all of them were.
-    if (listFilter(props.kind).viewed === "false") return mark({ undo: true });
-    run({
+    if (undoes()) return run();
+    confirmAction({
       title: "Mark Rest Viewed",
+      action: "Mark Viewed",
       body: "Every item left in this Review will be marked viewed and reviewed.",
+      run,
     });
   };
 
@@ -86,12 +84,7 @@ export function ReviewMoreMenu(props: { kind: Kind; disabled?: boolean }) {
               onSelect: () => {
                 const shown = top();
                 if (!shown) return;
-                run({
-                  title: "Mark Older Viewed",
-                  body: "Items older than this card in the current review filter will be marked viewed and reviewed.",
-                  until: shown.createdAt,
-                  except: [shown.id],
-                });
+                run({ until: shown.createdAt, except: [shown.id] });
               },
             },
           ]
@@ -100,42 +93,23 @@ export function ReviewMoreMenu(props: { kind: Kind; disabled?: boolean }) {
         section: hasTop ? undefined : "Mark Older Viewed",
         label: "Older Than 1 Day",
         icon: <Icon of={Eye} />,
-        onSelect: () =>
-          run({
-            title: "Mark Older Viewed",
-            body: "Items older than 1 day in the current review filter will be marked viewed and reviewed.",
-            until: Date.now() - DAY,
-          }),
+        onSelect: () => run({ until: Date.now() - DAY }),
       },
       {
         label: "Older Than 7 Days",
         icon: <Icon of={Eye} />,
-        onSelect: () =>
-          run({
-            title: "Mark Older Viewed",
-            body: "Items older than 7 days in the current review filter will be marked viewed and reviewed.",
-            until: Date.now() - 7 * DAY,
-          }),
+        onSelect: () => run({ until: Date.now() - 7 * DAY }),
       },
       {
         label: "Older Than 30 Days",
         icon: <Icon of={Eye} />,
-        onSelect: () =>
-          run({
-            title: "Mark Older Viewed",
-            body: "Items older than 30 days in the current review filter will be marked viewed and reviewed.",
-            until: Date.now() - 30 * DAY,
-          }),
+        onSelect: () => run({ until: Date.now() - 30 * DAY }),
       },
       {
         divider: true,
         label: "Mark All Viewed",
         icon: <Icon of={CheckCheck} />,
-        onSelect: () =>
-          run({
-            title: "Mark All Viewed",
-            body: "All matching items in the current review filter will be marked viewed and reviewed.",
-          }),
+        onSelect: () => run(),
       },
     ];
   };

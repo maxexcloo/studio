@@ -129,17 +129,24 @@ export const byLabel = <
 
 /** How long an image or video model takes, as the server classes it (queue.SpeedOf), by name. */
 export const SPEEDS: Record<string, string> = { fast: "Fast", quality: "Quality" };
-/** A model as lists head it: by class, else by family, which is Cloud for the cloud's. */
+/** A model as lists head it: by class and family, which is Cloud for the cloud's. */
 type Headed = { name: string; family: string; caps?: { speed?: string } };
-/** The heading a model lists under: Fast or Quality, Cloud, or its family where it has no class (text and audio). */
-export const headingOf = (m: Pick<Headed, "caps" | "family">) =>
-  SPEEDS[m.caps?.speed ?? ""] ?? m.family;
-
-const rank = (f: string) => {
-  const at = ["Fast", "Quality", "", "Other", "Cloud"].indexOf(f);
-  return at < 0 ? 2 : at;
+/** The heading a model lists under: its class and family (`Fast · Krea 2`), Cloud, or its family alone where it has no class (text and audio). */
+export const headingOf = (m: Pick<Headed, "caps" | "family">) => {
+  const speed = SPEEDS[m.caps?.speed ?? ""];
+  return speed && m.family !== "Cloud" ? [speed, m.family].filter(Boolean).join(" · ") : m.family;
 };
-/** Fast, Quality, families A–Z, then Other and Cloud, as every model picker lists its headings. */
+
+const CLASSES = Object.values(SPEEDS);
+/** Where a heading goes: its class, then a class alone, families, Other and Cloud. */
+const rank = (heading: string) => {
+  const [head, family = ""] = heading.split(" · ");
+  const at = CLASSES.indexOf(head!);
+  const name = at < 0 ? heading : family;
+  const last = ["Other", "Cloud"].indexOf(name);
+  return (at < 0 ? CLASSES.length : at) * 4 + (name ? last + 2 : 0);
+};
+/** Fast's families A–Z then its Other, Quality's the same, families with no class A–Z, then Other and Cloud, as every model picker lists its headings. */
 export const familyOrder = (a: string, b: string) => rank(a) - rank(b) || collate(a, b);
 
 /** Models A–Z under their headings (`headingOf`), even a lone one, as every model picker lists them. */

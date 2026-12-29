@@ -83,9 +83,9 @@ function useBatchMedia(ids: () => number[]) {
 /**
  * A tool call's results as the gallery lays them out, a lone one as a compact tile: each made item
  * opens the viewer over all its chat shows and holds the gallery's item menu, and each result still
- * to come shows its progress and opens Activity, giving its place to what it makes. Below them, the
- * actions for the tile last pointed at, else the first, and its run's controls; runs they queue join
- * the grid. Small, for what a call found, is even squares without either.
+ * to come shows its progress and opens Activity, giving its place to what it makes. Over them, their
+ * run's controls; below, the actions for the tile last pointed at, else the first; runs they queue
+ * join the grid. Small, for what a call found, is even squares without either.
  */
 export function Results(props: {
   media: StoreMedia[];
@@ -102,7 +102,7 @@ export function Results(props: {
   small?: boolean;
   /** False hides the actions, as a message's own hide until it is tapped. */
   actions?: boolean;
-  /** What these are of the card's results, over them with their run's controls. */
+  /** What these are of the card's results, beside their run's controls. */
   heading?: string;
   /** What leads the actions' row and always shows, such as a call's Details. */
   lead?: JSX.Element;
@@ -265,23 +265,21 @@ export function Results(props: {
     const id = (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id;
     if (id) setPointed(Number(id));
   };
-  const controls = () => (
-    <Show when={!props.small && hasWork(jobs())}>
-      <RunControls jobs={jobs()} />
-    </Show>
-  );
   return (
     <div class="space-y-1.5">
-      <Show when={props.heading}>
-        {(heading) => (
-          <div class="flex min-h-8 items-center gap-2 pt-1">
+      {/* Over the results, so a long batch stops without scrolling past it. */}
+      <div class={["flex items-center gap-2 empty:hidden", props.heading && "min-h-8 pt-1"]}>
+        <Show when={props.heading}>
+          {(heading) => (
             <h3 class="min-w-0 truncate text-xs font-medium text-muted" title={heading()}>
               {heading()}
             </h3>
-            {controls()}
-          </div>
-        )}
-      </Show>
+          )}
+        </Show>
+        <Show when={!props.small && hasWork(jobs())}>
+          <RunControls jobs={jobs()} />
+        </Show>
+      </div>
       <ContextMenu
         items={() =>
           menuFor()
@@ -409,7 +407,6 @@ export function Results(props: {
             </div>
           )}
         </Show>
-        <Show when={!props.heading}>{controls()}</Show>
       </div>
     </div>
   );

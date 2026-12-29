@@ -357,12 +357,9 @@ test("A saved Civitai search says so, reopens under any kind and is renamed and 
   await places(page).click();
   await expect(saved(name)).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
-  await (await placeAction(page, "Delete Search")).click();
+  const remove = await placeAction(page, "Delete Search");
   const deleted = page.waitForResponse((r) => r.request().method() === "DELETE" && r.ok());
-  await page
-    .getByRole("dialog", { name: "Delete Search", exact: true })
-    .getByRole("button", { name: "Delete", exact: true })
-    .click();
+  await remove.click();
   await deleted;
   await places(page).click();
   await expect(saved(name)).toHaveCount(0);

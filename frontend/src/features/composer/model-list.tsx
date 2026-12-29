@@ -16,8 +16,8 @@ export const Dot = (props: { state: string }) => (
 );
 
 /**
- * Models to pick from, as every model picker lists them: a search, Fast, Quality, the families of
- * those with no class, then Other and Cloud, with a ready dot and usual time.
+ * Models to pick from, as every model picker lists them: a search, Fast's families, Quality's, the
+ * families of those with no class, then Other and Cloud, with a ready dot and usual time.
  */
 export function ModelList(props: {
   list: MediaModel[];

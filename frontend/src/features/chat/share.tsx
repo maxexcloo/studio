@@ -7,7 +7,6 @@ import { shareKeys } from "../../data/cache/queries";
 import { copy } from "../../lib/clipboard";
 import { queryClient, ready, reportError, shared } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
@@ -60,7 +59,7 @@ function share(chat: string) {
 }
 
 /**
- * A chat's public link in its menu: Share… until it has one, then Copy Public Link, Update Link and
+ * A chat's public link in its menu: Share until it has one, then Copy Public Link, Update Link and
  * Revoke Link. Its page stays as the chat was, so what is said later is public only by choice.
  */
 export function shareRows(c: ChatConversation): MenuItem[] {
@@ -71,17 +70,11 @@ export function shareRows(c: ChatConversation): MenuItem[] {
   if (!link)
     return [
       {
-        label: "Share…",
-        description: "Makes a page anyone can read.",
+        label: "Share",
+        description: "Public to anyone with the link.",
         icon: <Icon of={Share} />,
         disabled: noCommitted || !links,
-        onSelect: () =>
-          confirmAction({
-            title: "Share Chat",
-            action: "Share",
-            body: "Anyone with the link can read this chat without signing in: its title, the messages so far, and the pictures and videos attached to them or made in them. Your name, file names, the model's thinking, tool details and other versions aren't shown. Later messages, pictures and videos join only when you choose Update Link, and Revoke Link takes the page down.",
-            run: () => share(c.id),
-          }),
+        onSelect: () => share(c.id),
       },
     ];
   const url = link.url ?? made.get(linkKey(link));

@@ -253,9 +253,5 @@ test("Everyone's presets are changed in Administration and only listed in Settin
   await expect(more("Shared Helper")).toHaveCount(0);
   await more("Kind Helper").click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Delete Preset", exact: true })
-    .getByRole("button", { name: "Delete", exact: true })
-    .click();
   await expect(more("Kind Helper")).toHaveCount(0);
 });

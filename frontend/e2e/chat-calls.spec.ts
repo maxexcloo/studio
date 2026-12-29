@@ -92,6 +92,23 @@ test("A run still going stops from its card in Chat, and a picture shows no rati
   await expect(tile.getByRole("button", { name: "Like", exact: true })).toBeHidden();
 });
 
+test("A run of one model stops from over its results @shared", async ({ page, request }) => {
+  const { id, title } = await createChat(request, "Batch");
+  await openChat(page, { id, title });
+  const prompt = `fixture:slow ${unique("Herons at dusk")}`;
+  await say(
+    page,
+    `fixture:tool generate ${JSON.stringify({ prompt, count: 4, models: ["fixture-image"] })}`,
+  );
+  const controls = log(page).getByRole("toolbar", { name: "Run Actions", exact: true });
+  await expect(controls).toHaveCount(1);
+  const tile = log(page).locator("[data-job]").first();
+  await expect(tile).toBeVisible();
+  expect((await controls.boundingBox())!.y).toBeLessThan((await tile.boundingBox())!.y);
+  await controls.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(controls).toHaveCount(0);
+});
+
 test("A card keeps its height while its jobs are read, so the thread below it stays put @shared", async ({
   page,
   request,

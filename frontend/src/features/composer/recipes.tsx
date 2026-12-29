@@ -14,7 +14,7 @@ import {
 } from "../../queries/library";
 import { useModelNameOrId } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { askText, confirmAction, taken } from "../../ui/dialogs";
+import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
@@ -71,8 +71,8 @@ export function useSaveAsRecipe() {
 
 /**
  * Rows for the saved recipes of a kind, A–Z, each with LoRAs Only for `model`, which is all of one
- * saved without a model. One whose model or LoRA has gone says so, and asks before `run` gets its
- * closest replacement in its place.
+ * saved without a model. One whose model or LoRA has gone says so and what replaces it, and `run`
+ * gets that closest replacement in its place.
  */
 export function useRecipeRows(model: () => string | undefined) {
   const recipes = useRecipes(),
@@ -101,6 +101,10 @@ export function useRecipeRows(model: () => string | undefined) {
       },
     ];
   };
+  const about = (r: Pick<StoreRecipe, "model" | "settings">) =>
+    [modelName(r.model), r.settings.loras?.length && count(r.settings.loras.length, "LoRA")]
+      .filter(Boolean)
+      .join(" · ");
   const rows = (kind: string, run: Run): (MenuItem & { recipe: LibraryRecipe })[] =>
     sortedBy(
       (ready(recipes)?.items ?? []).filter((r) => r.kind === kind || !r.model),
@@ -118,20 +122,16 @@ export function useRecipeRows(model: () => string | undefined) {
         label: r.name,
         split: !!items.length,
         items: items.length ? items : undefined,
-        description: r.gone
-          ? "No longer available as saved."
-          : [modelName(r.model), held].filter(Boolean).join(" · "),
+        description: r.closest
+          ? `Closest: ${about(r.closest)}`
+          : r.gone
+            ? "No longer available as saved."
+            : about(r),
         onSelect: () =>
           r.gone && !r.closest
             ? void toast.error(r.gone)
-            : r.closest
-              ? confirmAction({
-                  title: "Use the Closest Replacement?",
-                  body: r.gone!,
-                  action: "Use Closest",
-                  run: () => run(r.closest!),
-                })
-              : run(r),
+            : // What was replaced, unless what the run says of itself takes the notice's place.
+              (r.gone && toast(r.gone), run(r.closest ?? r)),
       };
     });
   return { lorasOnly, rows };
