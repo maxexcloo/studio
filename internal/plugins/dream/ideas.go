@@ -105,7 +105,7 @@ func (b builder) theme(theme string) (library.Template, error) {
 	return library.Template{Instruction: theme}, nil
 }
 
-// category is the deck mix group a card's source belongs to. A new video idea animates a liked image
+// category is the deck mix group a card's source belongs to. A new video idea animates a gallery image
 // first, so an animation is new.
 func category(source string) string {
 	switch source {
@@ -292,10 +292,10 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				none := func() (card, error) { return card{}, nil }
 				steered, series = none, none
 			}
-			firsts := []func() (card, error){steered, series, b.continuation, b.remaster}
+			firsts := []func() (card, error){steered, series, b.pacedContinuation, b.remaster}
 			// A draft is remade in full before it would be continued.
 			if b.settings.DraftFirst {
-				firsts = []func() (card, error){steered, series, b.remaster, b.continuation}
+				firsts = []func() (card, error){steered, series, b.remaster, b.pacedContinuation}
 			}
 			// A clip written without a picture gives way to an image they like, as a new clip does.
 			if before.plain() {
@@ -368,6 +368,17 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					} else if err := b.history(&draft); err != nil {
 						return err
 					}
+					b.finish(&c)
+					return nil
+				}
+			}
+			// With nothing else to make, a continuation needn't take turns.
+			if !full("") {
+				if c, err = b.continuation(); err != nil {
+					return err
+				}
+				if c.Prompt != "" {
+					draft = writing{}
 					b.finish(&c)
 					return nil
 				}
@@ -512,13 +523,13 @@ func (c card) unwanted(never []string) bool {
 	return slices.ContainsFunc(append(in.Prompts, c.Prompt), func(prompt string) bool { return excluded(prompt, never) })
 }
 
-// usable keeps the sources new work may build on: none naming a Taste exclusion and, while
-// Dream's taste is off, only results liked in Dream rather than in the gallery. While Dream's
+// usable keeps the sources new work may build on: none whose prompt, caption or tags name a Taste
+// exclusion and, while Dream's taste is off, only results liked in Dream rather than in the gallery. While Dream's
 // taste is on, sources naming an explicit disliked word or tag are skipped unless none would
 // remain.
 func (b builder) usable(bases []base) []base {
 	bases = slices.DeleteFunc(bases, func(x base) bool {
-		return excluded(x.prompt, b.steering.Phrases()) || (!b.steering.On && !x.dreamLiked)
+		return excluded(strings.Join(append([]string{x.prompt, x.caption}, x.tags...), "\n"), b.steering.Phrases()) || (!b.steering.On && !x.dreamLiked)
 	})
 	disliked := softDislikes(b.steering)
 	if len(disliked) == 0 || len(bases) == 0 {
@@ -604,8 +615,8 @@ func (b builder) steered() (card, error) {
 // on a model drawn from the mix. Exploring takes turns over trying another model, an untried LoRA
 // and a new concept alone.
 func (b builder) idea() (card, error) {
-	// A new clip animates a liked image not yet animated, so it starts from what they like;
-	// only without one is a clip's opening scene written.
+	// A new clip animates a gallery image not yet animated, liked ones first; only without one is a
+	// clip's opening scene written.
 	if b.kind == "video" {
 		if c, err := b.animate(); err != nil || c.Prompt != "" {
 			return c, err
@@ -744,29 +755,49 @@ func (b builder) source(basis string) (base, error) {
 // newConcept is what an idea explores when it tries neither another model nor a LoRA.
 const newConcept = "a new concept"
 
-// basis is the liked prompt a taste idea builds on: one drawn from the likedPool most liked no taste
-// idea has built on lately, else the one built on longest ago, so ideas go round everything they like.
+// basis is the liked prompt a taste idea builds on: one none of Dream's standing cards built on, half
+// the time of the likedPool most liked of those and else of them all, or once each was, of those
+// built on least the one left longest, so ideas go round everything they like.
 func (b builder) basis() (string, error) {
-	used, err := column(b.ctx, b.tx, `SELECT inputs->>'$.likes[0]' FROM dream_cards WHERE account_id=? AND source='taste'
-		AND inputs->>'$.likes[0]' IS NOT NULL ORDER BY id DESC LIMIT ?`, b.account.ID, len(b.prompts))
+	type use struct {
+		prompt      string
+		times, last int64
+	}
+	// A new concept or a project's idea lists liked prompts its writer only saw.
+	rows, err := b.tx.QueryContext(b.ctx, `SELECT coalesce(c.inputs->>'$.likes[0]',m.prompt) AS basis,count(*),max(c.id) FROM dream_cards c LEFT JOIN media m ON m.id=c.source_id
+		WHERE c.account_id=? AND c.source NOT IN ('explore','project','character','love') AND c.status NOT IN ('withdrawn','failed') AND basis IS NOT NULL GROUP BY basis`, b.account.ID)
 	if err != nil {
 		return "", err
 	}
-	oldest, at := b.prompts[0].Prompt, -1
-	var unused []string
-	for _, l := range b.prompts {
-		i := slices.Index(used, l.Prompt)
-		if i < 0 && len(unused) < likedPool {
-			unused = append(unused, l.Prompt)
-		}
-		if i > at {
-			oldest, at = l.Prompt, i
-		}
+	all, err := store.Collect(rows, func(rows *sql.Rows) (u use, err error) { return u, rows.Scan(&u.prompt, &u.times, &u.last) })
+	if err != nil {
+		return "", err
 	}
-	if len(unused) > 0 {
-		return unused[b.rng.IntN(len(unused))], nil
+	used := map[string]use{}
+	for _, u := range all {
+		// The writer's prompts are trimmed, an item's may not be.
+		key := strings.TrimSpace(u.prompt)
+		had := used[key]
+		used[key] = use{times: had.times + u.times, last: max(had.last, u.last)}
 	}
-	return oldest, nil
+	least := slices.MinFunc(b.prompts, func(x, y taste.Liked) int {
+		ux, uy := used[strings.TrimSpace(x.Prompt)], used[strings.TrimSpace(y.Prompt)]
+		return cmp.Or(cmp.Compare(ux.times, uy.times), cmp.Compare(ux.last, uy.last))
+	})
+	unused := slices.DeleteFunc(slices.Clone(b.prompts), func(l taste.Liked) bool { return used[strings.TrimSpace(l.Prompt)].times > 0 })
+	if len(unused) == 0 {
+		return least.Prompt, nil
+	}
+	return unused[b.reach(len(unused))].Prompt, nil
+}
+
+// reach draws one of n liked prompts, best liked first: half the time from the likedPool best, else
+// from them all.
+func (b builder) reach(n int) int {
+	if b.rng.IntN(2) == 0 {
+		n = min(n, likedPool)
+	}
+	return b.rng.IntN(n)
 }
 
 // prefer sets what the account's comparisons and Taste favour on a new card for model (prefer).
@@ -967,8 +998,8 @@ func recipeParams(r store.Recipe, provider store.Provider) map[string]any {
 }
 
 // liked are the liked prompts a new idea's writer sees, with their rendered captions, drawn
-// afresh from the account's likedPool best liked so no idea works through them all: likedPrompts
-// of them, exploreLikedPrompts for a new concept. A taste idea's basis always comes first.
+// afresh from all the account's liked, its best liked more often (reach), so no idea works through
+// them all: likedPrompts of them, exploreLikedPrompts for a new concept. A taste idea's basis always comes first.
 func (b builder) liked(explore bool, basis string) []taste.Liked {
 	least, most := likedPrompts[0], likedPrompts[1]
 	if explore {
@@ -976,14 +1007,16 @@ func (b builder) liked(explore bool, basis string) []taste.Liked {
 	}
 	n := min(len(b.prompts), least+b.rng.IntN(most-least+1))
 	var out []taste.Liked
-	for _, i := range b.rng.Perm(len(b.prompts)) {
-		if b.prompts[i].Prompt == basis {
-			out = append([]taste.Liked{b.prompts[i]}, out...)
-		} else if len(out) < n && i < likedPool {
-			out = append(out, b.prompts[i])
+	picked := map[int]bool{}
+	if i := slices.IndexFunc(b.prompts, func(l taste.Liked) bool { return l.Prompt == basis }); i >= 0 {
+		out, picked[i], n = append(out, b.prompts[i]), true, max(n, 1)
+	}
+	for len(out) < n {
+		if i := b.reach(len(b.prompts)); !picked[i] {
+			out, picked[i] = append(out, b.prompts[i]), true
 		}
 	}
-	return out[:max(n, min(len(out), 1))]
+	return out
 }
 
 // How many liked prompts a new idea's writer sees, fewest and most; a new concept sees fewer, so
@@ -993,15 +1026,15 @@ var (
 	exploreLikedPrompts = [2]int{1, 3}
 )
 
-// likedPool is how many of the best liked prompts new ideas draw from.
+// likedPool is how many of the best liked prompts new ideas draw from half the time.
 const likedPool = 200
 
-// comparison is a liked image or clip made two or three ways with one seed, varying one
+// comparison is a gallery image or liked clip made two or three ways with one seed, varying one
 // thing; its project's limits bound every side. Clips take long to make, so theirs compare only two
 // sides, with and without a LoRA or at two of its strengths.
 func (b builder) comparison() (card, error) {
 	clips := b.kind == "video"
-	bases, err := likedBases(b.ctx, b.tx, b.account.ID, b.kind, "comparison", 20, clips)
+	bases, err := likedBases(b.ctx, b.tx, b.account.ID, b.kind, "comparison", basePool, clips)
 	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}
@@ -1026,11 +1059,11 @@ func (b builder) comparison() (card, error) {
 		}
 		x, sides := drawAxis(axes, available)
 		c := card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.question, Axis: x.name, Subject: x.subject, SourceID: &source.id,
-			Reason: "Comparing a result you liked", Prompt: trimPrompt(source.prompt)}
+			Reason: "Comparing a result you " + source.standing, Prompt: trimPrompt(source.prompt)}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
-		in := inputs{Sides: sides, SourceID: source.id, Likes: []string{source.prompt}}
+		in := inputs{Sides: sides, SourceID: source.id, Likes: source.likes()}
 		if clips {
 			// Every side starts from the clip's own pictures and runs as long.
 			in.References, in.Roles, in.Muted, in.Params = source.references, source.roles, source.muted, map[string]any{}
@@ -1098,7 +1131,7 @@ var outings = []struct {
 	{"One Day", []string{"early morning, soft low sun", "mid-morning", "midday", "early afternoon", "late afternoon", "golden hour"}},
 }
 
-// series follows a liked image's character through four places and times of one outing,
+// series follows a gallery image's character through four places and times of one outing,
 // on its model with its LoRAs, size and references, each shot building on the ones before.
 func (b builder) series() (card, error) {
 	if b.kind != "image" || b.settings.MixExisting == 0 || b.available < seriesLength || !turn(b.kindCount, seriesShare) {
@@ -1123,7 +1156,7 @@ func (b builder) series() (card, error) {
 		return card{}, err
 	}
 	first := b.rng.IntN(len(outing.times) - seriesLength + 1)
-	in := inputs{Series: outing.title, SourceID: source.id, Model: source.model, Likes: []string{source.prompt},
+	in := inputs{Series: outing.title, SourceID: source.id, Model: source.model, Likes: source.likes(),
 		Params: carried(source.params), References: source.references}
 	// Each shot moves the character to one place alone: naming the source's setting or the other
 	// places beside it makes a model draw them as a collage of panels.
@@ -1133,7 +1166,7 @@ func (b builder) series() (card, error) {
 		shots = append(shots, "Move the scene to "+scene.Place+", "+at+", and catch the character "+scene.Activity+", or doing something as specific where that clashes with them or the place: replace the whole setting, background and light, keep the same character with their look and clothing, and show one single scene."+p.within())
 		in.Prompts = append(in.Prompts, trimPrompt(source.prompt)+"\nThe same character, now at "+scene.Place+", "+at+".")
 	}
-	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: outing.title + " with a result you liked",
+	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: outing.title + " with a result you " + source.standing,
 		Prompt: trimPrompt(source.prompt)}
 	if p != nil {
 		c.ProjectID = &p.ID
@@ -1143,7 +1176,7 @@ func (b builder) series() (card, error) {
 	return withInputs(c, in), nil
 }
 
-// existing revisits a liked image on its model with its LoRAs and size, its prompt rewritten as a
+// existing revisits a gallery image on its model with its LoRAs and size, its prompt rewritten as a
 // fresh scene, changes one for
 // changeShare of image turns, or animates one; continueShareFor of clips extends a liked clip
 // instead.
@@ -1173,7 +1206,7 @@ func (b builder) existing() (card, error) {
 	if err != nil {
 		return card{}, err
 	}
-	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you liked", Prompt: trimPrompt(source.prompt)}
+	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you " + source.standing, Prompt: trimPrompt(source.prompt)}
 	scenes, err := newScenes(b.ctx, b.tx, b.account.ID, 1, b.steering.Avoided(), b.rng)
 	if err != nil {
 		return card{}, err
@@ -1182,16 +1215,21 @@ func (b builder) existing() (card, error) {
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
-	in := inputs{SourceID: source.id, Model: source.model, Likes: []string{source.prompt}, Params: carried(source.params), References: source.references}
+	// One from outside Studio brings no model of its own.
+	model := source.model
+	if model == "" {
+		model = b.mix.model(b.models, b.learnt.scores, b.rng)
+	}
+	in := inputs{SourceID: source.id, Model: model, Likes: source.likes(), Params: carried(source.params), References: source.references}
 	if moved {
 		in.Setting, in.Action = scenes[0].Place, scenes[0].Activity
 	}
-	*b.draft = writing{kind: b.kind, model: source.model, change: change, source: source.prompt, mode: "revisit",
+	*b.draft = writing{kind: b.kind, model: model, change: change, source: source.prompt, mode: "revisit",
 		loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 	return withInputs(c, in), nil
 }
 
-// changeShare is the share of Existing Work image turns that change a liked image.
+// changeShare is the share of Existing Work image turns that change an image.
 const changeShare = 1. / 3
 
 // continueShareFor is the share of Existing Work clips that extend a liked clip, scaling with the
@@ -1208,7 +1246,7 @@ func continueShareFor(longClips string) float64 {
 	}
 }
 
-// change applies a Library change template to a liked image: an edit on a model whose card
+// change applies a Library change template to a gallery image: an edit on a model whose card
 // edits pictures, with the image as its reference, or else, where the template allows, a
 // recreation on the image's own model with its seed and settings. The writer applies the change to
 // the image's prompt; without one, the change is named after the prompt.
@@ -1239,8 +1277,8 @@ func (b builder) change() (card, error) {
 		recreates := slices.Contains(b.models, source.model) && allowed(source.model)
 		for _, i := range b.rng.Perm(len(templates)) {
 			template := templates[i]
-			in := inputs{SourceID: source.id, Likes: []string{source.prompt}, Change: template.Name}
-			reason := "Editing an image you liked: "
+			in := inputs{SourceID: source.id, Likes: source.likes(), Change: template.Name}
+			reason := "Editing an image you " + source.standing + ": "
 			switch {
 			case len(editors) > 0 && template.Allows("edit"):
 				in.Mode, in.Model, in.References = "edit", b.mix.model(editors, b.learnt.scores, b.rng), []int64{source.id}
@@ -1252,7 +1290,7 @@ func (b builder) change() (card, error) {
 				if seed, ok := source.params["seed"]; ok {
 					in.Params["seed"] = seed
 				}
-				reason = "Recreating an image you liked: "
+				reason = "Recreating an image you " + source.standing + ": "
 			default:
 				continue
 			}
@@ -1360,17 +1398,23 @@ func (b builder) remaster() (card, error) {
 
 // remake is the remaster of a liked clip and the model that made the clip: of any when due, else of
 // one that Draft First remakes at once, or only of the clip named.
+//
+// A picture is remastered once, whichever of its clips was liked, and not while it rests from a love
+// pair or comparison (retakeRest); a draft Draft First remakes at once waits for neither, as its
+// remake is the clip they asked for.
 func (b builder) remake(due bool, clipID int64) (card, string, error) {
 	since := int64(math.MaxInt64)
 	if b.settings.DraftFirst {
 		since = time.Now().Add(-7 * 24 * time.Hour).UnixMilli()
 	}
+	rested := strconv.FormatInt(time.Now().Add(-retakeRest).UnixMilli(), 10)
 	rows, err := b.tx.QueryContext(b.ctx, `SELECT m.id,m.prompt,m.model,m.width,m.height,
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id) FROM job_references r WHERE r.job_id=m.job_id AND r.muted AND r.media_id IS NOT NULL),
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
-		EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND dm.choice='like' AND c.decided_at>=?2) AS recent
+		EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND dm.choice='like' AND c.decided_at>=?2) AS recent,
+		`+openingOf("m.job_id")+` IN `+retaken("'love','comparison'", rested)+` AS resting
 		FROM media m
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.action!='video-edit'
 		AND (?3=0 OR m.id=?3) AND EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
@@ -1378,7 +1422,8 @@ func (b builder) remake(due bool, clipID int64) (card, string, error) {
 		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
 			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
-		ORDER BY recent DESC,m.verdict='star' DESC,random() LIMIT 20`, b.account.ID, since, clipID)
+		AND `+openingOf("m.job_id")+` NOT IN `+retaken("'remaster'", "0")+`
+		ORDER BY recent DESC,resting,m.verdict='star' DESC,random() LIMIT 100`, b.account.ID, since, clipID)
 	if err != nil {
 		return card{}, "", err
 	}
@@ -1391,11 +1436,12 @@ func (b builder) remake(due bool, clipID int64) (card, string, error) {
 		muted         []int64
 		projectID     *int64
 		recent        bool
+		resting       bool
 	}
 	clips, err := store.Collect(rows, func(rows *sql.Rows) (clip, error) {
 		var c clip
 		var refs, roles, muted []byte
-		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &muted, &c.projectID, &c.recent)
+		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &muted, &c.projectID, &c.recent, &c.resting)
 		_ = json.Unmarshal(refs, &c.refs)
 		_ = json.Unmarshal(roles, &c.roles)
 		_ = json.Unmarshal(muted, &c.muted)
@@ -1405,7 +1451,7 @@ func (b builder) remake(due bool, clipID int64) (card, string, error) {
 		return card{}, "", err
 	}
 	for _, clip := range clips {
-		if excluded(clip.prompt, b.steering.Phrases()) || !due && !(clip.recent && b.shapes[clip.model].quick) {
+		if draft := clip.recent && b.shapes[clip.model].quick; excluded(clip.prompt, b.steering.Phrases()) || !draft && (!due || clip.resting) {
 			continue
 		}
 		p, err := b.project(clip.projectID)
@@ -1446,6 +1492,21 @@ func (b builder) continuation() (card, error) {
 		return card{}, nil
 	}
 	return b.extend(b.settings.TargetLength)
+}
+
+// pacedContinuation is a continuation unless the latest clip was one, so a run of kept clips never
+// holds back the pictures no clip was made from.
+func (b builder) pacedContinuation() (card, error) {
+	if b.kind != "video" {
+		return card{}, nil
+	}
+	var latest string
+	err := b.tx.QueryRowContext(b.ctx, `SELECT source FROM dream_cards WHERE account_id=? AND kind='video' AND source!='love' AND status NOT IN ('withdrawn','failed')
+		ORDER BY id DESC LIMIT 1`, b.account.ID).Scan(&latest)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) || latest == "extend" {
+		return card{}, err
+	}
+	return b.continuation()
 }
 
 // extend continues a liked clip from its last frame on its own model with its LoRAs and
@@ -1537,7 +1598,7 @@ func (s *service) modifiers(ctx context.Context, a store.Account) ([]library.Tem
 	return out, err
 }
 
-// animate turns a liked image into a clip, with its project's animation theme, on a
+// animate turns a gallery image into a clip, with its project's animation theme, on a
 // video model its project allows; an image whose project allows none is left. Without a writer the
 // clip keeps the image's prompt and the theme's video line.
 func (b builder) animate() (card, error) {
@@ -1583,7 +1644,7 @@ func (b builder) animated(limit int) (card, error) {
 				}
 			}
 		}
-		c := card{Source: "animate", SourceID: &source.id, Reason: "Animating an image you liked", Prompt: prompt}
+		c := card{Source: "animate", SourceID: &source.id, Reason: "Animating an image you " + source.standing, Prompt: prompt}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}

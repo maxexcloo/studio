@@ -178,7 +178,8 @@ type decision struct {
 }
 
 // decide records a verdict on a ready card: its members' choices, the taste rating, the media
-// verdicts a like or a disliking pass sets, and a variation card for the first liked result.
+// verdicts a like or a disliking pass sets, and a variation card for the first liked result, but for a
+// clip whose picture had its own (retakes).
 func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vote feedback) (decision, error) {
 	var out decision
 	c, err := readCard(ctx, tx, account, id)
@@ -263,12 +264,28 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		vote.Action, rating, now, reason, id); err != nil {
 		return out, err
 	}
+	if liked != 0 && c.Kind == "video" {
+		if again, err := retakes(ctx, tx, account, c, liked); err != nil || again {
+			return out, err
+		}
+	}
 	if liked != 0 {
 		err = tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,kind,status,prompt,reason,source_id,parent_card,created_at,project_id,provider,inputs)
 			VALUES (?,'pair',2,'love','Which take?',?,'pending',?,'Growing an idea you loved',?,?,?,?,?,json_object('sourceMedia',?)) RETURNING id`,
 			account, c.Kind, c.Prompt, liked, id, now, c.ProjectID, c.Provider, liked).Scan(&out.variation)
 	}
 	return out, err
+}
+
+// retakes reports whether a liked clip gets no love pair: it is one's take itself, or a standing card
+// already made more clips from its opening picture. So a picture gets one pair, however many of its
+// clips are liked. An image's takes are written as new scenes, so they need no such limit.
+func retakes(ctx context.Context, tx *sql.Tx, account int64, c cardRow, clip int64) (again bool, err error) {
+	if c.Source == "love" {
+		return true, nil
+	}
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(`+openingOf("m.job_id")+` IN `+retaken("'love','comparison','remaster'", "0")+`,0) FROM media m WHERE m.id=?2`, account, clip).Scan(&again)
+	return again, err
 }
 
 // setMember stores a member's choice and, for a like or disliking pass, its media verdict (star or hide), keeping

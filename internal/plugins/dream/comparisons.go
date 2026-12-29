@@ -80,10 +80,13 @@ func ladder(k library.LoRAs, name string) []float64 {
 	return out
 }
 
-// base is a liked image a comparison, revisit or series starts from, or a clip a comparison does.
+// base is an image a comparison, revisit, series or clip starts from, or a clip a comparison does.
 type base struct {
-	id         int64
+	id int64
+	// prompt is what it was made from, else its caption; caption and tags are what it shows.
 	prompt     string
+	caption    string
+	tags       []string
 	model      string
 	params     map[string]any
 	projectID  *int64
@@ -94,15 +97,23 @@ type base struct {
 	muted []int64
 	// dreamLiked is true when it was liked in Dream, rather than only in the gallery.
 	dreamLiked bool
-	// derived is true when the item already has derived work (an animation, edit, recreation, or
-	// active Dream card); hasContext is true when it carries Chat, set, item, or project context.
-	derived    bool
+	// standing is how the person has taken it.
+	standing string
+	// hasContext is true when it carries Chat, set, item, or project context.
 	hasContext bool
 	// created, unopened and vector are when it was made, whether it was never opened and what it
 	// shows, which spread draws apart by.
 	created  int64
 	unopened bool
 	vector   []float32
+}
+
+// likes are its prompt where they liked it, as a card's Why lists what it drew from.
+func (b base) likes() []string {
+	if b.standing != likedStanding {
+		return nil
+	}
+	return []string{b.prompt}
 }
 
 func (b base) loras() []lora { return stackOf(b.params["loras"]) }
@@ -123,109 +134,189 @@ func names(stack []lora) []string {
 	return out
 }
 
-// madeFrom is SQL for the IDs of the items made from the one whose ID is in column, as its children
-// or by a job that refers to it. Read from that side, it walks none of the account's other items. Its
-// aliases must differ from the queries' own, or column would name them.
-func madeFrom(column string) string {
-	return `(SELECT id FROM media WHERE parent_id=` + column + ` UNION ALL
-		SELECT made.id FROM job_references jr JOIN media made ON made.job_id=jr.job_id WHERE jr.media_id=` + column + `)`
-}
+// copies are the actions whose result shows its parent's picture again; any other Dream result made
+// from a picture (a revisit, a love take, a series shot) is a scene of its own.
+const copies = `('edit','recreate','upscale')`
 
-// unanimated is SQL for whether the image whose ID is in column was never animated: no clip still
-// kept was made from it, and no Dream card that stands animates it. ?1 is the account.
+// unanimated is SQL for whether the image whose ID is in column was never animated, nor any copy of
+// it: another picture up, down or beside it in its line of edits, recreations, upscales and comparison
+// sides. A clip counts from the moment its job waits, still counts once deleted (its job stays) and
+// counts whichever Dream card made it; a card that stands counts before its job does. ?1 is the account.
 func unanimated(column string) string {
-	return `(NOT EXISTS(SELECT 1 FROM media d WHERE d.id IN ` + madeFrom(column) + ` AND d.account_id=?1 AND d.kind='video' AND d.deleted_at IS NULL)
-		AND ` + column + ` NOT IN (SELECT r.value FROM dream_cards c, json_each(c.inputs,'$.referenceIds') r WHERE c.account_id=?1 AND c.source='animate'
-			AND c.status NOT IN ('withdrawn','failed') AND r.value IS NOT NULL))`
+	return column + ` NOT IN (WITH RECURSIVE shown(id) AS (
+			SELECT r.media_id FROM jobs j JOIN job_references r ON r.job_id=j.id WHERE j.account_id=?1 AND j.kind='video' AND j.status NOT IN ('failed','cancelled')
+			UNION SELECT parent_id FROM jobs WHERE account_id=?1 AND kind='video' AND status NOT IN ('failed','cancelled')
+			UNION SELECT parent_id FROM media WHERE account_id=?1 AND kind='video'
+			UNION SELECT r.value FROM dream_cards c, json_each(c.inputs,'$.referenceIds') r WHERE c.account_id=?1 AND c.kind='video' AND c.status NOT IN ('withdrawn','failed')),
+		edges(copy,original) AS (SELECT id,parent_id FROM media i WHERE account_id=?1 AND kind='image' AND parent_id IS NOT NULL AND (action IN ` + copies + `
+				OR EXISTS(SELECT 1 FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id WHERE d.job_id=i.job_id AND c.source='comparison'))
+			UNION SELECT upscale_id,id FROM media WHERE account_id=?1 AND kind='image' AND upscale_id IS NOT NULL),
+		near(id,other) AS MATERIALIZED (SELECT copy,original FROM edges UNION SELECT original,copy FROM edges),
+		animated(id) AS (SELECT m.id FROM shown JOIN media m ON m.id=shown.id WHERE m.kind='image'
+			UNION SELECT near.other FROM animated JOIN near ON near.id=animated.id)
+		SELECT id FROM animated)`
 }
 
-// likedBases are the account's liked items of a kind that can start new work (an accepted result is
-// not one), drawn from a pool of starred and Dream-liked history: generated here with a prompt,
-// not hidden or deleted, not used by `source` within the last week (an animation, ever — and never
-// an image that already has any non-deleted derived video), not used by another existing-work source
-// within the last two days, and with references only where `referenced` allows them. Items without
-// prior derived work and items carrying Chat, set, item, or project context are prioritised first.
+// openingOf is SQL for the picture the clip made by the job whose ID is in column starts on.
+func openingOf(column string) string {
+	return `(SELECT o.media_id FROM job_references o WHERE o.job_id=` + column + ` AND o.media_id IS NOT NULL ORDER BY o.role='start' DESC,o.position LIMIT 1)`
+}
+
+// retakeRest is how long Dream leaves a picture alone once a card has made more clips from it.
+const retakeRest = 30 * 24 * time.Hour
+
+// retaken is SQL for the pictures whose clips Dream made again: those the standing love, comparison
+// or remaster cards (sources) made since a time start on. ?1 is the account.
+func retaken(sources, since string) string {
+	return `(SELECT coalesce(` + openingOf("s.job_id") + `,c.inputs->>'$.referenceIds[0]') AS picture FROM dream_cards c LEFT JOIN media s ON s.id=c.source_id
+		WHERE c.account_id=?1 AND c.kind='video' AND c.source IN (` + sources + `) AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=` + since + ` AND picture IS NOT NULL)`
+}
+
+// likedStanding is the standing of an item the person liked; others are kept, collected and made,
+// each as a card's reason says it.
+const likedStanding = "liked"
+
+// basePool is how many items likedBases draws from, of which it spreads the unused apart.
+const basePool = 160
+
+// likedBases are the account's items of a kind that can start new work, in the order they should:
+// those never used go before any that was, and those by how often they were (use_count), then by how
+// long ago. The unused go by how the person took them: liked, then accepted from Dream or put in a
+// collection, then those they made in the composer or Chat and still have a day later, or starred
+// from outside Studio. Only liked clips start work.
+//
+// Nothing hidden, deleted, disliked or passed is offered, nor anything without a prompt or a caption
+// to check against Taste. An item isn't used by the same source twice within a week; an image is
+// animated once (unanimated), and a clip compared only after its picture's rest (retakeRest). Items
+// with references come only where `referenced` allows them, and those from outside only for an
+// animation or a revisit, which need neither their model nor their settings. A like's own takes
+// (love) come with every like, so they are no use.
 func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool) ([]base, error) {
 	now := time.Now()
 	since := now.Add(-7 * 24 * time.Hour).UnixMilli()
-	recentAny := now.Add(-48 * time.Hour).UnixMilli()
-	if source == "animate" {
-		since = 0
-	}
 	pool := limit
-	if pool > 0 && pool < 160 {
-		pool = 160
+	if pool > 0 {
+		pool = max(pool, basePool)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.prompt,m.model,m.settings,
+	allowed := "1"
+	switch {
+	case source == "animate":
+		allowed = unanimated("m.id")
+	case kind == "video":
+		allowed = `coalesce(` + openingOf("m.job_id") + ` NOT IN ` + retaken("'love','comparison','remaster'", strconv.FormatInt(now.Add(-retakeRest).UnixMilli(), 10)) + `,1)`
+	}
+	rows, err := tx.QueryContext(ctx, `WITH worked(id,job,at) AS (
+			SELECT j.parent_id,j.id,j.created_at FROM jobs j WHERE j.account_id=?1 AND j.parent_id IS NOT NULL AND j.kind!='upscale' AND j.action NOT IN ('upscale','frame')
+				AND j.status NOT IN ('failed','cancelled') AND NOT `+store.UpgradeJobSQL+`
+			UNION SELECT r.media_id,j.id,j.created_at FROM jobs j JOIN job_references r ON r.job_id=j.id WHERE j.account_id=?1 AND r.media_id IS NOT NULL
+				AND j.status NOT IN ('failed','cancelled') AND NOT `+store.UpgradeJobSQL+`),
+		used(id,at) AS (
+			SELECT id,at FROM worked WHERE NOT EXISTS(SELECT 1 FROM dream_jobs d JOIN dream_cards c ON c.id=d.card_id WHERE d.job_id=worked.job AND c.source_id=worked.id)
+			UNION ALL SELECT parent_id,created_at FROM media WHERE account_id=?1 AND job_id IS NULL AND parent_id IS NOT NULL AND action NOT IN ('upscale','frame')
+			UNION ALL SELECT source_id,created_at FROM dream_cards WHERE account_id=?1 AND source_id IS NOT NULL AND source!='love' AND status NOT IN ('withdrawn','failed')),
+		usage AS MATERIALIZED (SELECT id,count(*) AS use_count,max(at) AS last_used_at FROM used GROUP BY id),
+		found AS (SELECT m.id,coalesce(u.use_count,0) AS use_count,coalesce(u.last_used_at,0) AS last_used_at,
+				m.origin IN ('upload','share','import','civitai','reddit') AS outside,
+				CASE WHEN m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like') THEN 'liked'
+					WHEN m.origin IN ('upload','share','import','civitai','reddit') THEN ''
+					WHEN EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='keep') THEN 'kept'
+					WHEN EXISTS(SELECT 1 FROM gallery_collection_media g WHERE g.media_id=m.id) THEN 'collected'
+					WHEN m.origin IN ('composer','chat') AND m.created_at<?7 THEN 'made' ELSE '' END AS standing,
+				((m.origin='chat' AND m.origin_ref!='') OR trim(m.notes)!=''
+					OR EXISTS(SELECT 1 FROM sets s WHERE s.id=m.set_id AND trim(s.notes)!='')
+					OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)) AS context
+			FROM media m LEFT JOIN usage u ON u.id=m.id
+			WHERE m.account_id=?1 AND m.kind=?6 AND m.deleted_at IS NULL AND m.hidden=0 AND (m.prompt!='' OR m.kind='image' AND trim(m.caption)!='') AND m.action NOT IN ('frame','video-edit')
+			AND m.verdict!='hide' AND (m.verdict='star' OR NOT EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='pass'))
+			AND (?5 OR NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id))
+			AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?3)
+			AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
+			AND `+allowed+`),
+		tiered AS (SELECT *,CASE WHEN use_count>0 THEN 3 WHEN outside THEN 2 WHEN standing='liked' THEN 0 WHEN standing='made' THEN 2 ELSE 1 END AS tier
+			FROM found WHERE (standing='liked' OR standing!='' AND ?6='image') AND (NOT outside OR ?6='image' AND ?2 IN ('animate','revisit'))),
+		drawn AS (SELECT *,row_number() OVER (PARTITION BY tier,use_count,context ORDER BY random()) AS turn FROM tiered
+			ORDER BY tier,use_count,last_used_at,turn LIMIT ?4)
+		SELECT m.id,m.prompt,m.caption,m.tags,m.model,m.settings,
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id) FROM job_references r WHERE r.job_id=m.job_id AND r.muted AND r.media_id IS NOT NULL),
 		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'),
-		(EXISTS(SELECT 1 FROM media d WHERE d.id IN `+madeFrom("m.id")+` AND d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame'))
-			OR EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed'))),
-		((m.origin='chat' AND m.origin_ref!='') OR trim(m.notes)!=''
-			OR EXISTS(SELECT 1 FROM sets s WHERE s.id=m.set_id AND trim(s.notes)!='')
-			OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)),
-		m.created_at,m.viewed_at IS NULL,(SELECT v.vector FROM media_vectors v WHERE v.media_id=m.id LIMIT 1)
-		FROM media m WHERE m.account_id=?1 AND m.kind=?6 AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
-		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
-		AND (?5 OR NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id))
-		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?3)
-		AND (?2!='animate' OR `+unanimated("m.id")+`)
-		AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
-		ORDER BY (EXISTS(SELECT 1 FROM media d WHERE d.id IN `+madeFrom("m.id")+` AND d.account_id=?1 AND d.deleted_at IS NULL AND d.action NOT IN ('upscale','frame'))
-				OR EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed'))) ASC,
-			EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status NOT IN ('withdrawn','failed') AND c.created_at>=?7) ASC,
-			((m.origin='chat' AND m.origin_ref!='') OR trim(m.notes)!=''
-				OR EXISTS(SELECT 1 FROM sets s WHERE s.id=m.set_id AND trim(s.notes)!='')
-				OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL)) DESC,
-			m.verdict='star' DESC,random() LIMIT ?4`, account, source, since, pool, referenced, kind, recentAny)
+		d.tier,d.standing,d.outside,d.context,m.created_at,m.viewed_at IS NULL,
+		iif(?4>0,(SELECT v.vector FROM media_vectors v WHERE v.media_id=m.id LIMIT 1),NULL)
+		FROM drawn d JOIN media m ON m.id=d.id ORDER BY d.tier,d.use_count,d.last_used_at,d.turn`,
+		account, source, since, pool, referenced, kind, now.Add(-24*time.Hour).UnixMilli())
 	if err != nil {
 		return nil, err
 	}
-	out, err := store.Collect(rows, func(rows *sql.Rows) (base, error) {
+	var tiers [4][]base
+	if _, err := store.Collect(rows, func(rows *sql.Rows) (base, error) {
 		var b base
-		var settings []byte
-		var refs, roles, muted, vector []byte
-		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &muted, &b.dreamLiked, &b.derived, &b.hasContext, &b.created, &b.unopened, &vector); err != nil {
+		var tier int
+		var outside bool
+		var settings, tags, refs, roles, muted, vector []byte
+		if err := rows.Scan(&b.id, &b.prompt, &b.caption, &tags, &b.model, &settings, &b.projectID, &refs, &roles, &muted, &b.dreamLiked,
+			&tier, &b.standing, &outside, &b.hasContext, &b.created, &b.unopened, &vector); err != nil {
 			return b, err
 		}
 		b.vector = store.DecodeVector(vector)
+		_ = json.Unmarshal(tags, &b.tags)
 		_ = json.Unmarshal(refs, &b.references)
 		_ = json.Unmarshal(roles, &b.roles)
 		_ = json.Unmarshal(muted, &b.muted)
-		b.params = requestOf(settings, kind)
-		return b, nil
-	})
-	if err != nil || len(out) <= 1 {
-		return out, err
-	}
-	// Shuffle and spread within freshness/context priority tiers so fresh non-derived likes and
-	// items with Chat/notes/project context stay ahead of already-reused sources.
-	var tiers [4][]base
-	for _, b := range out {
-		tier := 0
-		if b.derived {
-			tier += 2
+		if strings.TrimSpace(b.prompt) == "" {
+			b.prompt = strings.TrimSpace(b.caption)
 		}
-		if !b.hasContext {
-			tier++
+		if outside {
+			// Its model and settings are another program's.
+			b.model = ""
+		} else {
+			b.params = requestOf(settings, kind)
 		}
 		tiers[tier] = append(tiers[tier], b)
+		return b, nil
+	}); err != nil {
+		return nil, err
 	}
-	ordered := make([]base, 0, len(out))
-	for _, tier := range tiers {
-		if len(tier) == 0 {
-			continue
+	var ordered []base
+	for i, tier := range tiers {
+		// The used keep their order; the unused of a tier are as good as each other, so they spread.
+		if i < len(tiers)-1 && limit > 0 {
+			tier = blended(tier)
 		}
-		rand.Shuffle(len(tier), func(i, j int) { tier[i], tier[j] = tier[j], tier[i] })
-		ordered = append(ordered, farApart(tier)...)
+		ordered = append(ordered, tier...)
 	}
 	if limit > 0 && len(ordered) > limit {
 		ordered = ordered[:limit]
 	}
 	return ordered, nil
+}
+
+// blended spreads bases apart, taking turns between those with context (a chat, notes or a project)
+// and those without, either going first, so neither waits for the other to run out.
+func blended(bases []base) []base {
+	var with, without []base
+	for _, b := range bases {
+		if b.hasContext {
+			with = append(with, b)
+		} else {
+			without = append(without, b)
+		}
+	}
+	with, without = farApart(with), farApart(without)
+	if rand.IntN(2) == 0 {
+		with, without = without, with
+	}
+	out := make([]base, 0, len(bases))
+	for i := range max(len(with), len(without)) {
+		if i < len(with) {
+			out = append(out, with[i])
+		}
+		if i < len(without) {
+			out = append(out, without[i])
+		}
+	}
+	return out
 }
 
 // baseOf reads one item of a kind as new work builds on it: its prompt, model, settings and the
