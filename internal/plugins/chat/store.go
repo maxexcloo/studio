@@ -36,6 +36,11 @@ type Conversation struct {
 	Thinking string `json:"thinking,omitempty"`
 	// Variety is how far a batch's prompts differ from one another: low or high; empty is between.
 	Variety string `json:"variety,omitempty"`
+	// Temperature and TopP are how freely the preset the chat was set up with has it write, unset for
+	// the model's own, and FallbackModel answers where Model fails or refuses.
+	Temperature   *float64 `json:"temperature,omitempty"`
+	TopP          *float64 `json:"topP,omitempty"`
+	FallbackModel string   `json:"fallbackModel,omitempty"`
 	// Servers are the outside MCP servers whose tools the chat offers.
 	Servers []string `json:"servers,omitempty"`
 	// Characters are the saved characters the chat keeps in what it generates, in the order picked.
@@ -99,7 +104,7 @@ type Stats struct {
 	Stopped       bool   `json:"stopped,omitempty"`
 }
 
-const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,servers,next,pinned,
+const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,temperature,top_p,fallback_model,servers,next,pinned,
 	(SELECT json_group_array(k.character_id ORDER BY k.id) FROM chat_characters k WHERE k.conversation_id=chat_conversations.id),
 	coalesce((SELECT substr(m.content,1,200) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id AND m.id<=chat_conversations.head
 		AND m.queue='' AND m.role IN ('user','assistant') AND m.content<>'' ORDER BY m.id DESC LIMIT 1),''),
@@ -116,7 +121,7 @@ func scan(row interface{ Scan(...any) error }, extra ...any) (Conversation, erro
 	var c Conversation
 	var servers, next, characters []byte
 	err := row.Scan(append([]any{&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions,
-		&c.Thinking, &c.Variety, &servers, &next, &c.Pinned, &characters, &c.Preview, &c.Cover}, extra...)...)
+		&c.Thinking, &c.Variety, &c.Temperature, &c.TopP, &c.FallbackModel, &servers, &next, &c.Pinned, &characters, &c.Preview, &c.Cover}, extra...)...)
 	if err == nil {
 		err = errors.Join(json.Unmarshal(servers, &c.Servers), json.Unmarshal(next, &c.Next), json.Unmarshal(characters, &c.Characters))
 	}

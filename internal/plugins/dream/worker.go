@@ -1119,10 +1119,13 @@ func unwrittenStatus(err error) string {
 // localWriter is the Radiance model that writes Dream's ideas while nobody is here, which it may
 // load then; "" while someone is or another model writes.
 func (s *service) localWriter(ctx context.Context, a store.Account) string {
-	if s.Assistant == nil || s.Assistant.Unattended == nil || !s.Assistant.Unattended(ctx) || s.namedWriter(ctx, a) != "" {
+	if s.Assistant == nil || s.Assistant.Unattended == nil || !s.Assistant.Unattended(ctx) {
 		return ""
 	}
-	model, _ := s.Assistant.For(radiance.WithSteadyModel(radiance.WithBackground(ctx)))
+	if named, _ := s.namedWriter(ctx, a); named != "" {
+		return ""
+	}
+	model, _ := s.Assistant.For(radiance.WithAccount(radiance.WithSteadyModel(radiance.WithBackground(ctx)), a))
 	if radiance.CloudModel(model) {
 		return ""
 	}

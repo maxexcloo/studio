@@ -267,7 +267,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
 		SingleUser: accounts.SingleUser(),
 		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Away: cfg.Assistant.AwayModel,
-			Unattended: jobs.Unattended}, Admin: &plugin.Admin{}}
+			Presets: db.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended}, Admin: &plugin.Admin{}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
 	} else if a != nil && a.ModelDir != "" && a.LoRADir != "" {

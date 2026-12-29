@@ -3,11 +3,13 @@ package chat
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -15,20 +17,22 @@ import (
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
-// presetsKey is the runtime setting holding the presets administrators offer to everyone.
-const presetsKey = "chat-presets"
+const errPresets = plugin.InputError("Give each preset its own name of up to 60 characters and a chat's settings, with a temperature of 0 to 2 and a top P above 0 to 1, for up to 50 presets")
 
-const errPresets = plugin.InputError("Give each preset its own name of up to 60 characters and a chat's settings, for up to 50 presets")
-
-func (s *service) presets(ctx context.Context) ([]store.ChatPreset, int64, error) {
-	presets := []store.ChatPreset{}
-	version, err := s.Store.Setting(ctx, presetsKey, &presets)
-	return presets, version, err
+// setUp sets a chat up as a preset does.
+func setUp(ctx context.Context, tx *sql.Tx, conversation string, p store.ChatPreset) error {
+	servers, err := json.Marshal(append([]string{}, p.Servers...))
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE chat_conversations SET model=?,thinking=?,instructions=?,variety=?,servers=?,temperature=?,top_p=?,fallback_model=? WHERE id=?`,
+		p.Model, p.Thinking, strings.TrimSpace(p.Instructions), p.Variety, string(servers), p.Temperature, p.TopP, p.FallbackModel, conversation)
+	return err
 }
 
 // sharedPresets are the presets offered to everyone that the account may use.
 func (s *service) sharedPresets(ctx context.Context, a store.Account, _ plugin.None) ([]store.ChatPreset, error) {
-	presets, _, err := s.presets(ctx)
+	presets, _, err := s.Store.SharedPresets(ctx)
 	return a.Shown(presets), err
 }
 
@@ -75,7 +79,7 @@ func (s *service) changePresets(ctx context.Context, a store.Account, change fun
 	if a.Role != store.Administrator {
 		return nil, store.ErrForbidden
 	}
-	presets, version, err := s.presets(ctx)
+	presets, version, err := s.Store.SharedPresets(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +94,7 @@ func (s *service) changePresets(ctx context.Context, a store.Account, change fun
 	if !store.PresetsValid(presets) {
 		return nil, errPresets
 	}
-	err = s.Store.SaveSetting(ctx, a.ID, presetsKey, presets, &version)
+	err = s.Store.SaveSetting(ctx, a.ID, store.PresetsKey, presets, &version)
 	if errors.Is(err, store.ErrStale) {
 		return nil, plugin.ConflictError(err.Error())
 	}
@@ -113,6 +117,18 @@ type presetList struct {
 	Everyone []store.ChatPreset `json:"everyone"`
 }
 
+// listed is the presets with the ID that names each in place of a text model.
+func (l presetList) listed() map[string][]store.OfferedPreset {
+	of := func(presets []store.ChatPreset, everyone bool) []store.OfferedPreset {
+		out := []store.OfferedPreset{}
+		for _, p := range presets {
+			out = append(out, store.OfferedPreset{ID: p.ID(everyone), Everyone: everyone, ChatPreset: p})
+		}
+		return out
+	}
+	return map[string][]store.OfferedPreset{"own": of(l.Own, false), "everyone": of(l.Everyone, true)}
+}
+
 // presetsTool lists chat presets, and saves or deletes the account's own or, for an administrator,
 // one offered to everyone, as Settings and Administration do.
 func (s *service) presetsTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -122,9 +138,13 @@ func (s *service) presetsTool(ctx context.Context, a store.Account, raw json.Raw
 		Rename       string    `json:"rename"`
 		Everyone     bool      `json:"everyone"`
 		Model        string    `json:"model"`
+		Fallback     *string   `json:"fallback_model"`
 		Thinking     *string   `json:"thinking"`
 		Instructions *string   `json:"instructions"`
 		Variety      *string   `json:"variety"`
+		Temperature  *float64  `json:"temperature"`
+		TopP         *float64  `json:"top_p"`
+		Clear        []string  `json:"clear"`
 		Servers      *[]string `json:"servers"`
 		Uncensored   *bool     `json:"uncensored"`
 	}
@@ -149,7 +169,7 @@ func (s *service) presetsTool(ctx context.Context, a store.Account, raw json.Raw
 				(*presets)[i].Instructions = radiance.Truncate((*presets)[i].Instructions, 200)
 			}
 		}
-		return list, nil
+		return list.listed(), nil
 	}
 	if args.Name == "" {
 		return nil, plugin.ToolError{Message: "Name the preset"}
@@ -182,6 +202,27 @@ func (s *service) presetsTool(ctx context.Context, a store.Account, raw json.Raw
 	}
 	if preset.Model == "" {
 		return nil, plugin.ToolError{Message: "Give a new preset a chat model"}
+	}
+	if args.Fallback != nil {
+		if preset.FallbackModel, err = tools.Model(ctx, s.Services, a, "chat", *args.Fallback); err != nil {
+			return nil, err
+		}
+	}
+	for _, field := range args.Clear {
+		switch field {
+		case "temperature":
+			preset.Temperature = nil
+		case "top_p":
+			preset.TopP = nil
+		default:
+			return nil, plugin.Choose(clearable)
+		}
+	}
+	if args.Temperature != nil {
+		preset.Temperature = args.Temperature
+	}
+	if args.TopP != nil {
+		preset.TopP = args.TopP
 	}
 	set(&preset.Thinking, args.Thinking)
 	set(&preset.Instructions, args.Instructions)

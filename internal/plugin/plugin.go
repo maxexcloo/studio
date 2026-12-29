@@ -114,9 +114,10 @@ func (s Services) UncensoredWriter(ctx context.Context, a store.Account) radianc
 	return s.Assistant.Prefers(ctx, s.Radiance, s.Store, a)
 }
 
-// PreferUncensored has the assistant's calls made with ctx try the account's UncensoredWriter first.
+// PreferUncensored has the assistant's calls made with ctx write for the account, trying its
+// UncensoredWriter first.
 func (s Services) PreferUncensored(ctx context.Context, a store.Account) context.Context {
-	return radiance.WithPreferred(ctx, s.UncensoredWriter(ctx, a))
+	return radiance.WithPreferred(radiance.WithAccount(ctx, a), s.UncensoredWriter(ctx, a))
 }
 
 // UncensoredOut reports whether err is an outage of the account's UncensoredWriter, model, which

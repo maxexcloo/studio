@@ -24,7 +24,7 @@ func (s services) workSchema() string {
 "videoModel":{"type":"string","description":"Default video model ID, or fast or quality."},
 "videoModelFast":{"type":"string","description":"Video model ID that fast comes to; empty leaves it to Studio."},
 "videoModelQuality":{"type":"string","description":"Video model ID that quality comes to; empty leaves it to Studio."},
-"textModel":{"type":"string","description":"Default text model ID for prompt writing."},
+"textModel":{"type":"string","description":"Default text model ID, or the ID chat_presets gives a preset offered to everyone, for new chats and prompt writing."},
 "imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
 "videoSeconds":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxVideoSeconds) + `,"description":"Starting video length; 0 keeps each model's own."}`
 }
@@ -352,7 +352,7 @@ func (s services) saveWork(ctx context.Context, a store.Account, work store.Work
 	if version == nil {
 		return store.SavedWork{}, plugin.ToolError{Message: "Pass the version settings returned"}
 	}
-	if !work.Valid() {
+	if !work.Valid() || !work.Shared() {
 		return store.SavedWork{}, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
 	}
 	err := s.Store.SaveSetting(ctx, a.ID, "work", work, version)

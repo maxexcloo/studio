@@ -96,6 +96,9 @@ func (a API) setAppSetting(ctx context.Context, account store.Account, in plugin
 			return nil, plugin.Refuse(http.StatusBadRequest, "Provide an environment variable name such as "+config.Variable(key))
 		}
 	}
+	if text, _ := value.(string); store.IsOwnPreset(text) {
+		return nil, plugin.Refuse(http.StatusBadRequest, "Choose a preset offered to everyone for "+key)
+	}
 	if text, _ := value.(string); key == "server.public-url" && text != "" {
 		if value, ok = origin(text); !ok {
 			return nil, plugin.Refuse(http.StatusBadRequest, "Give the whole address and nothing after it, such as https://studio.example.org")

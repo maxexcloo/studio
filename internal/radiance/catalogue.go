@@ -58,6 +58,16 @@ type Model struct {
 	// num_inference_steps and guidance_scale; a field the request sends wins.
 	RequestDefaults map[string]json.RawMessage `json:"request_defaults"`
 	Card            json.RawMessage            `json:"-"`
+	// Preset is the preset that chose the model, or nil where it was named itself.
+	Preset *Preset `json:"-"`
+}
+
+// Named is what names the model to a writer: the preset that chose it, else its ID.
+func (m Model) Named() string {
+	if m.Preset != nil {
+		return m.Preset.ID
+	}
+	return m.ID
 }
 
 // Capabilities is what a model's card says it can do.

@@ -1670,6 +1670,7 @@ func (s services) defaults(ctx context.Context, a store.Account) (defaultModels,
 // then quality.
 // A model a job recently finished on comes before one none has (a new model may not work yet), and
 // a loaded one before the rest.
+// A chat default may be a preset's ID, which stands for it here too, while the account may use it.
 // Without a chat default, a chat model is a cloud assistant.model, else the assistant's local pick,
 // else the first. It also tells whether it switched from a default Radiance no longer serves.
 func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, bool, error) {
@@ -1780,11 +1781,32 @@ func (s services) cloudAllowed(ctx context.Context, a store.Account, kind, model
 	return allowed
 }
 
+// presetRuns reports whether the account may write as a preset with its model, or its fallback, there.
+func (s services) presetRuns(ctx context.Context, a store.Account, id string) bool {
+	p, err := s.Store.Preset(ctx, a, id)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc([]string{p.Model, p.FallbackModel}, func(model string) bool {
+		if model == "" || radiance.CloudModel(model) {
+			return model != "" && s.cloudAllowed(ctx, a, "chat", model)
+		}
+		models, err := s.catalogue(ctx, a, "chat")
+		return err == nil && s.served(ctx, a, models, "chat", []string{model}) == nil
+	})
+}
+
 // pickFrom is pickModel without a class and with the kind's default given: a model, or none.
 func (s services) pickFrom(ctx context.Context, a store.Account, kind, chosen string) (string, bool, error) {
 	edit := kind == "edit"
 	if edit {
 		kind = "image"
+	}
+	if kind == "chat" && store.IsPreset(chosen) {
+		if s.presetRuns(ctx, a, chosen) {
+			return chosen, false, nil
+		}
+		chosen = ""
 	}
 	switchedCloud := false
 	if chosen != "" && (radiance.CloudModel(chosen) || s.Queue.ProviderOf(kind, chosen) == store.ProviderCloud) {
@@ -1821,16 +1843,18 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, chosen st
 		// Then studio.yaml's assistant.model while the cloud answers it, else as the assistant picks
 		// a local model (radiance.Assistant.Local), else any other.
 		assistant := cmp.Or(s.Assistant, &radiance.Assistant{})
-		if radiance.CloudModel(assistant.Model) && !assistant.CloudOut(ctx) && a.Access.Features["cloudModels"] &&
+		ctx = radiance.WithAccount(ctx, a)
+		set, usual := assistant.Default(ctx)
+		if radiance.CloudModel(usual) && !assistant.CloudOut(ctx) && a.Access.Features["cloudModels"] &&
 			s.Cloud != nil && s.Cloud.Converse != nil {
 			blocked := false
 			if !a.Access.Features["uncensoredModels"] {
-				if restricted, err := s.Store.RestrictedModel(ctx, assistant.Model); err != nil || restricted {
+				if restricted, err := s.Store.RestrictedModel(ctx, usual); err != nil || restricted {
 					blocked = true
 				}
 			}
 			if !blocked {
-				return assistant.Model, false, nil
+				return set, false, nil
 			}
 		}
 		listed := make([]radiance.Model, len(models))
@@ -1838,7 +1862,7 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, chosen st
 			listed[i].ID, listed[i].State, listed[i].Capabilities.Chat = m.ID, m.state, true
 		}
 		if model, ok := assistant.Local(ctx, listed, "", true); ok {
-			return model, false, nil
+			return assistant.Named(ctx, model), false, nil
 		}
 		if len(models) > 0 {
 			return models[0].ID, false, nil

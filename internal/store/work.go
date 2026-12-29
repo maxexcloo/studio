@@ -66,7 +66,7 @@ const MaxImageCount = 100
 const MaxVideoSeconds = 60
 
 // ErrWorkDefaults explains what Settings › Models accepts.
-var ErrWorkDefaults = fmt.Errorf("Choose model IDs, an image count of 0 to %d, and a video length of 0 to %d seconds", MaxImageCount, MaxVideoSeconds)
+var ErrWorkDefaults = fmt.Errorf("Choose model IDs, a text model or a preset offered to everyone, an image count of 0 to %d, and a video length of 0 to %d seconds", MaxImageCount, MaxVideoSeconds)
 
 // Work reads Settings › Models and its version.
 func (s *Store) Work(ctx context.Context) (WorkDefaults, int64, error) {
@@ -97,7 +97,7 @@ type WorkOverrides struct {
 	ImageModel        *string `json:"imageModel,omitempty" tool:"Own default image model ID, or fast or quality."`
 	ImageModelFast    *string `json:"imageModelFast,omitempty" tool:"Own image model ID that fast comes to."`
 	ImageModelQuality *string `json:"imageModelQuality,omitempty" tool:"Own image model ID that quality comes to."`
-	TextModel         *string `json:"textModel,omitempty" tool:"Own default text model ID for prompt writing."`
+	TextModel         *string `json:"textModel,omitempty" tool:"Own default text model ID, or a preset's ID from chat_presets, for new chats and prompt writing."`
 	VideoModel        *string `json:"videoModel,omitempty" tool:"Own default video model ID, or fast or quality."`
 	VideoModelFast    *string `json:"videoModelFast,omitempty" tool:"Own video model ID that fast comes to."`
 	VideoModelQuality *string `json:"videoModelQuality,omitempty" tool:"Own video model ID that quality comes to."`
@@ -137,6 +137,10 @@ func deref[T any](p *T) (v T) {
 	}
 	return v
 }
+
+// Shared reports whether the defaults suit every account, as Studio's own must: none names an
+// account's own preset.
+func (w WorkDefaults) Shared() bool { return !IsOwnPreset(w.TextModel) }
 
 // Valid reports whether the defaults name trimmed model IDs, each class's a model rather than a class, a count of 0 to MaxImageCount and a length of 0 to MaxVideoSeconds.
 func (w WorkDefaults) Valid() bool {

@@ -455,6 +455,7 @@ func (s *Service) prefer(ctx context.Context, account int64) context.Context {
 	if err != nil {
 		return ctx
 	}
+	ctx = radiance.WithAccount(ctx, a)
 	model := s.assistant.Prefers(ctx, s.radiance, s.db, a)
 	if model.ID == s.vision {
 		return ctx
@@ -481,10 +482,12 @@ func (s *Service) resident(ctx context.Context, account int64, messages []radian
 		return "", errNoWriter
 	}
 	err = s.background.Do(ctx, radiance.Text, model, func(ctx context.Context) error {
-		ctx, cancel := context.WithTimeout(radiance.FitTo(ctx, models, model), time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
-		message, err := s.radiance.Chat(ctx, model, messages, nil, nil)
-		reply = message.Content
+		reply, err = s.assistant.AsPreset(ctx, model, messages, func(ctx context.Context) (string, error) {
+			message, err := s.radiance.Chat(radiance.FitTo(ctx, models, model), model, messages, nil, nil)
+			return message.Content, err
+		})
 		return err
 	})
 	return reply, err

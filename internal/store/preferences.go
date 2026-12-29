@@ -79,8 +79,8 @@ type Preferences struct {
 	TileDifferences *TileShow `json:"tileDifferences,omitempty" tool:"Show what sets gallery tiles apart from their run: always or never."`
 }
 
-// ChatPreset is a saved chat setup: its model, thinking, standing instructions, Variety and
-// outside servers.
+// ChatPreset is a saved setup of a text model, for chats and Studio's own writing: its model,
+// thinking, standing instructions, Variety, sampling and, for chats alone, outside servers.
 type ChatPreset struct {
 	Name         string   `json:"name"`
 	Model        string   `json:"model"`
@@ -88,6 +88,12 @@ type ChatPreset struct {
 	Instructions string   `json:"instructions,omitempty"`
 	Variety      string   `json:"variety,omitempty"`
 	Servers      []string `json:"servers,omitempty"`
+	// FallbackModel answers in the model's place, set up the same, where it fails or refuses.
+	FallbackModel string `json:"fallbackModel,omitempty"`
+	// Temperature, 0 to 2, and TopP, above 0 to 1, are how freely it writes; unset leaves each to
+	// the model or the work at hand.
+	Temperature *float64 `json:"temperature,omitempty"`
+	TopP        *float64 `json:"topP,omitempty"`
 	// Uncensored presets are listed only to accounts with Uncensored Models access.
 	Uncensored bool `json:"uncensored,omitempty"`
 }
@@ -331,12 +337,18 @@ func PresetsValid(presets []ChatPreset) bool {
 		name := strings.ToLower(p.Name)
 		if p.Name == "" || len(p.Name) > 60 || strings.TrimSpace(p.Name) != p.Name || names[name] || len(p.Model) > 256 ||
 			len(p.Instructions) > MaxChatInstructions || len(p.Servers) > 50 ||
-			!slices.Contains(Thinkings, p.Thinking) || !slices.Contains(Varieties, p.Variety) {
+			!slices.Contains(Thinkings, p.Thinking) || !slices.Contains(Varieties, p.Variety) || !p.samples() ||
+			!validModel(p.FallbackModel) || IsPreset(p.Model) || IsPreset(p.FallbackModel) {
 			return false
 		}
 		names[name] = true
 	}
 	return len(presets) <= 50
+}
+
+// samples reports whether the preset's sampling is within what models take.
+func (p ChatPreset) samples() bool {
+	return (p.Temperature == nil || *p.Temperature >= 0 && *p.Temperature <= 2) && (p.TopP == nil || *p.TopP > 0 && *p.TopP <= 1)
 }
 
 // lorasValid reports whether LoRAs are as many as a run takes, each named and at a strength it takes.

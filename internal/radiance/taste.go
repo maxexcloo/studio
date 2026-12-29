@@ -106,6 +106,9 @@ func (c *Client) visionReply(ctx context.Context, model, instruction string, ima
 		}
 	}
 	defer done()
+	effort := cmp.Or(presetEffort(ctx, c.known(model)), "none")
+	ctx, prepared := Prepared(WithReasoningEffort(ctx, effort), c.known(model), []ChatMessage{{Role: "user", Content: instruction}})
+	instruction = prepared[0].Content
 	content := make([]map[string]any, 0, len(images)+1)
 	for _, image := range images {
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
@@ -114,8 +117,15 @@ func (c *Client) visionReply(ctx context.Context, model, instruction string, ima
 	req := map[string]any{
 		// reasoning_effort "none" turns thinking off on Radiance and the cloud gateway alike.
 		"model": asked, "max_completion_tokens": cmp.Or(MaxTokens(ctx), 400), "stream": true, "stream_options": map[string]bool{"include_usage": true},
-		"reasoning_effort": "none", "priority": priority(ctx),
+		"reasoning_effort": effort, "priority": priority(ctx),
 		"messages": []map[string]any{{"role": "user", "content": content}},
+	}
+	set, _ := ctx.Value(samplingKey{}).(sampling)
+	if set.temperature != nil {
+		req["temperature"] = *set.temperature
+	}
+	if set.topP != nil {
+		req["top_p"] = *set.topP
 	}
 	format := ReplyFormat(ctx)
 	if format == nil && wantJSONObject(ctx) {

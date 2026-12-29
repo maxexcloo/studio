@@ -49,6 +49,8 @@ const (
 	ReasonAway ModelReason = "away"
 	// ReasonDream is the one model Dream writes with whether or not anyone is here.
 	ReasonDream ModelReason = "dream"
+	// ReasonFallback is a preset's fallback model, whose own failed or refused.
+	ReasonFallback ModelReason = "fallback"
 	// ReasonIdle is a Radiance model open with nothing to do, for Chat's chores.
 	ReasonIdle ModelReason = "idle"
 	// ReasonOpen is a model open on Radiance while the one wanted couldn't answer.
@@ -63,7 +65,7 @@ const (
 
 // Choices lists every ModelReason.
 func (ModelReason) Choices() []ModelReason {
-	return []ModelReason{ReasonNamed, ReasonDefault, ReasonAway, ReasonDream, ReasonIdle, ReasonOpen, ReasonRefused, ReasonUncensored, ReasonVision}
+	return []ModelReason{ReasonNamed, ReasonDefault, ReasonAway, ReasonDream, ReasonFallback, ReasonIdle, ReasonOpen, ReasonRefused, ReasonUncensored, ReasonVision}
 }
 
 // Samples older than sampleDays, and all but the newest maxSamples, are pruned.

@@ -70,10 +70,20 @@ func MaxTokens(ctx context.Context) int {
 	}
 	set := jobSettings[Job(ctx)]
 	n, _ := ctx.Value(promptsKey{}).(int)
-	return min(mostTokens, max(set.least, set.tokens+set.each*n))
+	tokens := min(mostTokens, max(set.least, set.tokens+set.each*n))
+	if tokens == 0 {
+		return 0
+	}
+	return tokens + thinkingRoom[ReasoningEffort(ctx)]
 }
 
 const uncapped = -1
 
-// Temperature is the sampling temperature of ctx's job, or nil where the model keeps its own.
-func Temperature(ctx context.Context) *float64 { return jobSettings[Job(ctx)].temperature }
+// Temperature is the sampling temperature WithSampling set on ctx, else its job's, or nil where the
+// model keeps its own.
+func Temperature(ctx context.Context) *float64 {
+	if set, _ := ctx.Value(samplingKey{}).(sampling); set.temperature != nil {
+		return set.temperature
+	}
+	return jobSettings[Job(ctx)].temperature
+}

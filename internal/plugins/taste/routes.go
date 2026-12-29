@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
@@ -140,6 +141,19 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 	}
 	ctx = radiance.WithJob(ctx, "taste-ideas")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
+	ctx = radiance.WithAccount(ctx, a)
+	var preset *radiance.Preset
+	if store.IsPreset(in.Model) {
+		p, err := s.Store.Preset(ctx, a, in.Model)
+		if errors.Is(err, store.ErrPreset) {
+			return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model"}
+		}
+		if err != nil {
+			return promptIdeas{}, err
+		}
+		preset = &radiance.Preset{ID: in.Model, ChatPreset: p}
+		in.Model = p.Model
+	}
 	cloud := radiance.CloudModel(in.Model)
 	reads := false
 	if cloud {
@@ -236,9 +250,25 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 			return promptIdeas{}, err
 		}
 	}
+	// asPreset has call answer as the preset sets it up, then its fallback, which goes without the
+	// references where it can't read them.
+	asPreset := func(ctx context.Context, messages []radiance.ChatMessage, call func(context.Context) (string, error)) (string, error) {
+		reply, err := s.Assistant.Try(ctx, preset, messages, call)
+		if preset == nil || len(messages[1].Images) == 0 || err == nil && !radiance.Declined(reply, nil) {
+			return reply, err
+		}
+		blind := slices.Clone(messages)
+		blind[1].Images = nil
+		if other, ok := s.Assistant.Fallback(ctx, preset, blind, err); ok {
+			return other, nil
+		}
+		return reply, err
+	}
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if cloud {
-			reply, err := s.Cloud.Chat(ctx, in.Model, messages)
+			reply, err := asPreset(ctx, messages, func(ctx context.Context) (string, error) {
+				return s.Cloud.Chat(ctx, in.Model, messages)
+			})
 			if !s.UncensoredOut(ctx, a, in.Model, err) {
 				return reply, err
 			}
@@ -251,10 +281,12 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 		models, _ := s.Radiance.Catalogue(ctx, s.Store, a)
 		m := radiance.ModelNamed(models, in.Model)
 		local := func(limit time.Duration, leave bool) (string, error) {
-			reply, err := radiance.Begin(radiance.Fit(ctx, m), m, limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
-				return s.Radiance.Chat(ctx, m.ID, messages, nil, nil)
+			return asPreset(ctx, messages, func(ctx context.Context) (string, error) {
+				reply, err := radiance.Begin(radiance.Fit(ctx, m), m, limit, leave, func(ctx context.Context) (radiance.ChatMessage, error) {
+					return s.Radiance.Chat(ctx, m.ID, messages, nil, nil)
+				})
+				return reply.Content, err
 			})
-			return reply.Content, err
 		}
 		if a.Access.Features["cloudModels"] && !s.Assistant.CloudOut(ctx) {
 			reply, err := local(radiance.LocalWait, true)
