@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, open, ownAppearance, test, unique } from "./fixtures";
+import { expect, isPhone, noImageModel, open, ownAppearance, test, unique } from "./fixtures";
 import { pluginsOff } from "./helpers";
 
 /** Settings' and Administration's sections by their address, with the title each shows as its heading. */
@@ -448,6 +448,7 @@ test("Performance runs a smoke test on each model chosen and lists the runs", as
 test("Models holds the default models, picked as the composer picks one @shared", async ({
   page,
 }) => {
+  await noImageModel(page);
   await open(page, "/settings/models");
   // The picker sits in the row its label names.
   await page

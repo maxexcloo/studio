@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, open, test } from "./fixtures";
+import { expect, isPhone, noImageModel, open, test } from "./fixtures";
 
 const picker = (page: Page) => page.getByRole("dialog", { name: "Model", exact: true });
 const chip = (page: Page, name: RegExp) =>
@@ -34,9 +34,7 @@ test("The model picker heads models Fast, Quality, then Cloud, and Fast runs the
 
 test("Images start as Draft, and one press switches to Quality and back", async ({ page }) => {
   const asked: { model: string; request: { size?: string } }[] = [];
-  await page.route("**/api/preferences", (route) =>
-    route.fulfill({ json: { enhance: "off", imageModel: "" } }),
-  );
+  await noImageModel(page);
   await page.route("**/api/jobs", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     asked.push(route.request().postDataJSON());
@@ -52,8 +50,10 @@ test("Images start as Draft, and one press switches to Quality and back", async 
     return asked.at(-1)!;
   };
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("A pier at low tide");
+  // A phone's chips come back once its prompt is done.
+  if (isPhone(page)) await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(mode("Draft")).toBeChecked();
-  await expect(chip(page, /1:1 · 1K/)).toBeVisible();
+  await expect(chip(page, /^Size/)).toContainText("1:1 · 1K");
   expect(await generate()).toMatchObject({
     model: "fixture-cold",
     request: { size: "1024x1024" },
@@ -73,6 +73,7 @@ test("Settings lets Image Model be Fast, naming the model it comes to @shared", 
   page,
 }) => {
   let saved: unknown;
+  await noImageModel(page);
   await page.route("**/api/preferences", async (route) => {
     if (route.request().method() !== "PATCH") return route.fallback();
     saved = route.request().postDataJSON();

@@ -86,6 +86,16 @@ export async function ownAppearance(page: Page, appearance: object = {}) {
   });
 }
 
+/** Reads the account as one that never chose an image model, so images start as drafts. Held back, the event stream can't bring its own. */
+export async function noImageModel(page: Page) {
+  await page.route(/\/api\/events/, () => {});
+  await page.route("**/api/preferences", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), imageModel: "" } });
+  });
+}
+
 /** Waits for Studio to finish work it started; seeding is the only place that waits on it. */
 export async function until<T>(read: () => Promise<T>, done: (value: T) => boolean) {
   for (let attempt = 0; attempt < 500; attempt++) {

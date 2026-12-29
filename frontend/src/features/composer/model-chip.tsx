@@ -31,7 +31,8 @@ export function ModeSwitch() {
     <Show when={rows().length > 1}>
       <Segmented
         label="Mode"
-        class="shrink-0"
+        // Taller than the chips on touch, it takes a chip's room, so its row doesn't grow as it loads.
+        class="shrink-0 pointer-coarse:-my-1"
         value={mode()}
         onChange={(v) => v && choose(v)}
         options={[
