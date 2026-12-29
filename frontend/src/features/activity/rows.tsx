@@ -44,6 +44,7 @@ import { JobPromptHistory } from "../viewer/prompt-history";
 import { pauseRun } from "./about";
 import {
   heading,
+  isDreamHeld,
   jobTitle,
   runJobTitle,
   runState,
@@ -60,6 +61,8 @@ import { speedLabel, useSpeedItem } from "./speed";
 export type RowContext = {
   held: number[];
   heldModels: StoreHeldModel[];
+  /** An administrator paused Dream for every account. */
+  dreamHeld: boolean;
   line: Map<number, number>;
   wait: Map<number, number>;
   paused: boolean;
@@ -164,8 +167,9 @@ export function JobRow(props: {
   const navigate = useNavigate();
   const job = () => props.job;
   const held = () => props.ctx.held.includes(job().groupId);
-  // Its model is held in this run, which the run's heading says why.
+  // Its model is held in this run, which the run's heading says why, or Dream is for everyone.
   const stuck = () =>
+    isDreamHeld(job(), props.ctx.dreamHeld) ||
     props.ctx.heldModels.some((h) => h.group === job().groupId && h.model === job().model);
   const queued = () => job().status === "queued";
   const live = () => job().status === "running" || job().status === "cancelling";

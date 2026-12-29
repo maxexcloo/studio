@@ -198,7 +198,34 @@ func (q *Queue) Hold(ctx context.Context, held bool) error {
 			return err
 		}
 	}
-	// Every account's Status button shows the hold, not only those with waiting work.
+	return q.publishStates(ctx)
+}
+
+// HoldDream pauses or resumes Dream for every account: its running work finishes and its waiting
+// work stays, while everyone's own goes on. Accounts' own pauses of Dream stay as they are.
+func (q *Queue) HoldDream(ctx context.Context, held bool) error {
+	q.creating.Lock()
+	err := q.db.SetDreamHold(ctx, held)
+	q.creating.Unlock()
+	if err != nil {
+		return err
+	}
+	if !held && q.dreamResumed != nil {
+		q.dreamResumed()
+	}
+	// Holding it too may let go of work that waited on Dream's.
+	if err := q.releaseJobs(ctx, 0, q.db.ReleasableAll); err != nil {
+		return err
+	}
+	return q.publishStates(ctx)
+}
+
+// SetDreamResumed registers what wakes Dream once an administrator resumes it for every account.
+func (q *Queue) SetDreamResumed(resumed func()) { q.dreamResumed = resumed }
+
+// publishStates publishes every account's queue state, as each one's Status button shows a hold, not
+// only those with waiting work.
+func (q *Queue) publishStates(ctx context.Context) error {
 	accounts, err := q.db.WaitingAccounts(ctx)
 	if err != nil {
 		return err

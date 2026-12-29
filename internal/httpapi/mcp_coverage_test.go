@@ -108,6 +108,7 @@ var reach = map[string]string{
 	"PUT /api/admin/default-group":              "accounts",
 	"PUT /api/admin/work":                       "set_settings",
 	"PUT /api/admin/queue":                      "control_queue",
+	"PUT /api/admin/queue/dream":                "control_queue",
 	"POST /api/admin/jobs":                      "unfinished_items",
 	"DELETE /api/admin/paused-models":           "maintenance",
 	"POST /api/admin/services/{service}/pause":  "maintenance",

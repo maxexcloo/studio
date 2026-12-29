@@ -139,6 +139,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Init: func(context.Context) error {
 			deps.Queue.SetQuiet(cfg.idle())
 			deps.Queue.SetUpgradeHold(s.holdsUpgrades)
+			deps.Queue.SetDreamResumed(s.resumed)
 			return nil
 		},
 		Migrations: migrations, Tasks: tasks,

@@ -227,6 +227,9 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 			t.Errorf("%s schema left out %q", name, needle)
 		}
 	}
+	if strings.Contains(string(bare["control_queue"].InputSchema), "pause_dream") {
+		t.Error("control_queue offered pause_dream while Dream was off")
+	}
 	full := Studio(plugin.Services{
 		Enabled: func(string) bool { return true },
 		Admin: &plugin.Admin{

@@ -73,6 +73,7 @@ export function ids(client: QueryClient, key: readonly unknown[]) {
 /** Queue counts with nothing waiting, overridden by `counts`. */
 export const queueState = (counts: object) => ({
   done: null,
+  dreamHeld: false,
   failed: 0,
   held: false,
   heldGroups: [],

@@ -84,7 +84,9 @@ func validSettings(p personal, patch map[string]json.RawMessage) string {
 type accountState struct {
 	// Paused is whether Dream is stopped for the account: by its pause, or by the administrator's
 	// override turning Dream off for everyone.
-	Paused bool   `json:"paused"`
+	Paused bool `json:"paused"`
+	// Held is an administrator's pause of Dream for every account, which leaves Paused as it is.
+	Held   bool   `json:"held"`
 	Status string `json:"status"`
 	Error  string `json:"error"`
 	// ResumesAt is when a waiting Dream resumes, in Unix milliseconds, or 0 when unknown.
@@ -102,6 +104,9 @@ type accountState struct {
 	// limits are the account's own daily limits.
 	limits allocation
 }
+
+// stopped reports whether Dream starts nothing for the account: paused for it or for everyone.
+func (a accountState) stopped() bool { return a.Paused || a.Held }
 
 // makes reports whether the account has Dream make kind: a daily limit of 0 turns it off.
 func (a accountState) makes(rules settings, kind string) bool {
@@ -124,6 +129,9 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 		Scan(&a.Paused, &a.Status, &a.Error, &a.ResumesAt, &a.Version, &saved)
 	fresh := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !fresh {
+		return a, err
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT "+store.DreamHeldSQL).Scan(&a.Held); err != nil {
 		return a, err
 	}
 	// Settings › Models are read outside tx, so only once its snapshot has started; they are then
@@ -225,6 +233,9 @@ func (s *service) state(ctx context.Context, a store.Account, _ plugin.None) (st
 	}
 	if rules.Override == "off" {
 		out.Locked = append(out.Locked, "paused")
+	} else if out.Held {
+		// Only shown so: the saved status stands again once an administrator resumes Dream.
+		out.Status, out.Error, out.ResumesAt = paused, "Paused by an Administrator", 0
 	}
 	// A kind without a model for Dream offers no limit.
 	if !s.runs("image", s.home(out.accountState, "image")) {

@@ -13,7 +13,9 @@ import (
 type QueueState struct {
 	Paused bool `json:"paused"`
 	// Held is an administrator's hold on every account's waiting work.
-	Held       bool    `json:"held"`
+	Held bool `json:"held"`
+	// DreamHeld is an administrator's pause of Dream for every account, apart from each account's own.
+	DreamHeld  bool    `json:"dreamHeld"`
 	HeldGroups []int64 `json:"heldGroups"`
 	// HeldModels are the models whose waiting jobs in a run are held as they refused its first ones.
 	HeldModels []HeldModel `json:"heldModels"`
@@ -31,9 +33,17 @@ type HeldModel struct {
 	Error string `json:"error"`
 }
 
-// HeldJobSQL matches a queued job held by an account pause, group pause, held model, queue hold, or
-// paused Radiance service.
+// dreamHoldKey is the studio_settings row there while an administrator pauses Dream for every account.
+const dreamHoldKey = "dream-hold"
+
+// DreamHeldSQL is whether an administrator paused Dream for every account.
+const DreamHeldSQL = `EXISTS (SELECT 1 FROM studio_settings WHERE key='` + dreamHoldKey + `')`
+
+// HeldJobSQL matches a queued job held by an account pause, group pause, held model, queue hold,
+// paused Radiance service or, for Dream's own work, Dream's pause for everyone. A liked draft's
+// upgrade is the person's, so that last leaves it going, as their own pause of Dream does.
 const HeldJobSQL = `(EXISTS (SELECT 1 FROM queue_hold)
+	OR jobs.origin='dream' AND NOT ` + UpgradeJobSQL + ` AND ` + DreamHeldSQL + `
 	OR coalesce((SELECT paused FROM queue_controls WHERE account_id=jobs.account_id),0)
 	OR EXISTS (SELECT 1 FROM queue_group_holds h WHERE h.account_id=jobs.account_id AND h.group_id=coalesce(jobs.group_id,jobs.id))
 	OR EXISTS (SELECT 1 FROM queue_model_holds h WHERE h.account_id=jobs.account_id AND h.group_id=coalesce(jobs.group_id,jobs.id) AND h.model=jobs.model)
@@ -45,7 +55,7 @@ func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, erro
 	var state QueueState
 	var groups, models, done string
 	err := s.read.QueryRowContext(ctx, `SELECT coalesce((SELECT paused FROM queue_controls WHERE account_id=?1),0),
-	  EXISTS (SELECT 1 FROM queue_hold),
+	  EXISTS (SELECT 1 FROM queue_hold),`+DreamHeldSQL+`,
 	  (SELECT json_group_array(group_id) FROM (SELECT group_id FROM queue_group_holds WHERE account_id=?1 ORDER BY group_id)),
 	  (SELECT json_group_array(json_object('group',h.group_id,'model',h.model,'error',h.error)) FROM queue_model_holds h WHERE h.account_id=?1
 	    AND EXISTS (SELECT 1 FROM jobs j WHERE j.account_id=?1 AND coalesce(j.group_id,j.id)=h.group_id AND j.model=h.model AND j.status='queued')),
@@ -54,7 +64,7 @@ func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, erro
 	    FROM jobs WHERE account_id=?1 AND status IN ('queued','running','cancelling'))) WHERE n>0),
 	  coalesce(sum(status='queued'),0),coalesce(sum(status IN ('running','cancelling')),0),coalesce(sum(status='failed'),0)
 	  FROM jobs WHERE account_id=?1 AND archived_at IS NULL AND status IN ('queued','running','cancelling','failed') AND NOT `+UpgradeJobSQL, account).
-		Scan(&state.Paused, &state.Held, &groups, &models, &done, &state.Queued, &state.Running, &state.Failed)
+		Scan(&state.Paused, &state.Held, &state.DreamHeld, &groups, &models, &done, &state.Queued, &state.Running, &state.Failed)
 	if err == nil {
 		err = errors.Join(json.Unmarshal([]byte(groups), &state.HeldGroups), json.Unmarshal([]byte(models), &state.HeldModels),
 			json.Unmarshal([]byte(done), &state.Done))
@@ -172,6 +182,16 @@ func (s *Store) SetQueueHold(ctx context.Context, held bool) error {
 		query = `INSERT OR IGNORE INTO queue_hold VALUES (1)`
 	}
 	_, err := s.write.ExecContext(ctx, query)
+	return err
+}
+
+// SetDreamHold pauses or resumes Dream for every account, leaving each account's own pause as it is.
+func (s *Store) SetDreamHold(ctx context.Context, held bool) error {
+	query := `DELETE FROM studio_settings WHERE key=?`
+	if held {
+		query = `INSERT OR IGNORE INTO studio_settings(key,value) VALUES (?,'true')`
+	}
+	_, err := s.write.ExecContext(ctx, query, dreamHoldKey)
 	return err
 }
 

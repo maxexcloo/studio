@@ -406,6 +406,62 @@ test.describe(() => {
     await expect(queue.getByText("Paused by an administrator.")).toBeVisible();
   });
 
+  test("An administrator pauses and resumes Dream for everyone", async ({ page }) => {
+    // Held here alone, as the shared Studio's Dream is every spec's.
+    let dreamHeld = false;
+    const asked: boolean[] = [];
+    const state = () => ({
+      done: null,
+      dreamHeld,
+      failed: 0,
+      held: false,
+      heldGroups: [],
+      heldModels: [],
+      paused: false,
+      queued: 0,
+      running: 0,
+    });
+    await page.route(/\/api\/events(\?|$)/, () => {});
+    await page.route("**/api/queue", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ json: state() }) : route.fallback(),
+    );
+    await page.route("**/api/admin/queue/dream", (route) => {
+      dreamHeld = route.request().postDataJSON().paused;
+      asked.push(dreamHeld);
+      return route.fulfill({ json: state() });
+    });
+    if (isPhone(page)) await page.setViewportSize({ width: 320, height: 640 });
+    const queue = await openActivity(page);
+    const notice = queue.getByText("Dream is paused by an administrator.");
+    const pause = queue.getByRole("button", { name: "Pause Dream", exact: true });
+    await expect(pause).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    // A–Z, on one line with the title even on the narrowest phone.
+    const row = [
+      queue.getByRole("heading", { name: "Activity", exact: true }),
+      pause,
+      queue.getByRole("button", { name: "Pause Generations", exact: true }),
+      queue.getByRole("button", { name: "Stop All", exact: true }),
+      queue.getByRole("button", { name: /^GPU Use/ }),
+    ];
+    await expect(row.at(-1)!).toBeVisible();
+    const boxes = await Promise.all(row.map(async (part) => (await part.boundingBox())!));
+    boxes.slice(1).forEach((box, i) => {
+      const before = boxes[i]!;
+      expect(box.x).toBeGreaterThanOrEqual(before.x + before.width - 1);
+      expect(Math.abs(box.y + box.height / 2 - before.y - before.height / 2)).toBeLessThan(6);
+    });
+    const last = boxes.at(-1)!;
+    expect(last.x + last.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+    await pause.click();
+    await expect(notice).toBeVisible();
+    await queue.getByRole("button", { name: "Resume Dream", exact: true }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(pause).toBeVisible();
+    expect(asked).toEqual([true, false]);
+  });
+
   test("On a phone a waiting name shows whole, moves from its menu and, held, gives no time", async ({
     page,
   }) => {

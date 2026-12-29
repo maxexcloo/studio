@@ -252,6 +252,13 @@ describe("toolInfo", () => {
     ]);
   });
 
+  it("tells Dream's pause for everyone apart from the queue's own", () => {
+    const badge = (value: object) => info("control_queue", { action: "resume" }, value).badge;
+    expect(badge({ dreamHeld: true })).toBe("Paused");
+    expect(badge({ dreamHeld: false })).toBe("Running");
+    expect(badge({ dreamHeld: true, held: false, paused: false })).toBe("Running");
+  });
+
   it("shows the prompts the assistant wrote", () => {
     expect(
       info("rewrite_prompt", { prompt: "fog" }, { text: "Fog over a pier", negative: "text" })

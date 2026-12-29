@@ -45,6 +45,15 @@ func (s *service) worker(ctx context.Context) {
 	s.run(ctx, s.startup, s.step)
 }
 
+// resumed wakes every account's Dream that its own pause doesn't stop, once an administrator resumes
+// Dream for them all.
+func (s *service) resumed() {
+	if err := s.startup(s.Context); err != nil && s.Context.Err() == nil {
+		slog.Warn("Read Dream accounts", "error", err)
+		s.schedule(0, time.Now().Add(time.Second))
+	}
+}
+
 func (s *service) startup(ctx context.Context) error {
 	return s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT a.account_id FROM dream_accounts a WHERE a.paused=0 OR EXISTS
@@ -206,7 +215,8 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 // rerun runs each generating card's member that failed for a reason that may pass once more, in
 // its place on the card, while Dream runs and today's allowance has room. One that fails again, or
 // whose model couldn't load (radiance.LoadFailed), runs a last time on the closest working model
-// Dream may use; a comparison's side keeps its model.
+// Dream may use; a comparison's side keeps its model. While Dream is paused for every account none is
+// tried, so its card waits rather than fails.
 func (s *service) rerun(ctx context.Context, account int64) (tried []int64, err error) {
 	type member struct {
 		Card, Job  int64
@@ -218,7 +228,7 @@ func (s *service) rerun(ctx context.Context, account int64) (tried []int64, err 
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT d.card_id,d.job_id,d.label,c.source='comparison',d.rerun FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 			JOIN dream_cards c ON c.id=d.card_id WHERE c.account_id=? AND c.status='generating' AND d.active=1 AND d.rerun<iif(c.source='comparison',1,2)
-			AND j.status='failed' AND j.temporary=1`, account)
+			AND j.status='failed' AND j.temporary=1 AND NOT `+store.DreamHeldSQL, account)
 		if err != nil {
 			return err
 		}
@@ -285,7 +295,7 @@ func (s *service) readmit(ctx context.Context, a store.Account, card int64, labe
 		if err != nil {
 			return err
 		}
-		if state.Paused || allowed.available() == 0 {
+		if state.stopped() || allowed.available() == 0 {
 			return errConflict
 		}
 		result, err := tx.ExecContext(ctx, `UPDATE dream_jobs SET active=0 WHERE job_id=? AND active=1
@@ -505,7 +515,8 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	switch {
 	case state.off:
 		return s.transition(ctx, id, state.Version, off, "", time.Time{})
-	case state.Paused:
+	// Resuming Dream for every account wakes it (resumed).
+	case state.stopped():
 		return nil
 	case !a.Access.Features["dream"]:
 		return s.transition(ctx, id, state.Version, paused, "Dream Access Is Off", time.Time{})
@@ -866,7 +877,7 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		if err != nil {
 			return err
 		}
-		if stateNow.Paused || stateNow.Version != version {
+		if stateNow.stopped() || stateNow.Version != version {
 			return errConflict
 		}
 		// People may have asked for work since the snapshot, while ideas were written.

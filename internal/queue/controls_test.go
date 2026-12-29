@@ -387,3 +387,85 @@ func TestWaitingJobsLineUpImagesBeforeVideosThenByOrigin(t *testing.T) {
 		t.Fatalf("waiting %v, want %v", models, want)
 	}
 }
+
+// Pausing Dream for every account keeps its waiting work, and new work of its, through a restart,
+// while people's work and liked drafts' upgrades go on; resuming starts it and wakes Dream.
+func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &recorder{}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := db.Account(ctx, "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	woken := 0
+	q.SetDreamResumed(func() { woken++ })
+	_, _, stream, _, stop := hub.Subscribe(other.ID, "test", "")
+	defer stop()
+	if err := q.HoldDream(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	// Every account hears of it, those with nothing waiting too.
+	for told := false; !told; {
+		select {
+		case event := <-stream:
+			told = event.Type == "queue.state"
+		case <-time.After(5 * time.Second):
+			t.Fatal("an idle account wasn't told Dream is paused")
+		}
+	}
+	for _, job := range []store.Job{{Model: "dream", Origin: "dream"}, {Model: "own"}, {Model: "upgrade", Origin: store.UpgradeOrigin.Kind, OriginRef: store.UpgradeOrigin.Ref}} {
+		job.Kind, job.Request = "image", []byte(`{"prompt":"a gum tree"}`)
+		if _, err := q.Admit(ctx, account, job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recorded := func(want ...string) {
+		t.Helper()
+		q.Wait()
+		provider.mu.Lock()
+		defer provider.mu.Unlock()
+		if got := slices.Sorted(slices.Values(provider.models)); !slices.Equal(got, want) {
+			t.Fatalf("submitted %v, want %v", got, want)
+		}
+	}
+	recorded("own", "upgrade")
+	if state, err := db.QueueState(ctx, account.ID); err != nil || !state.DreamHeld || state.Held || state.Paused || state.Queued != 1 {
+		t.Fatalf("Dream's pause isn't told apart: %+v %v", state, err)
+	}
+	// A new queue over the same database, as after a restart, still holds it.
+	if err := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider}).Resume(); err != nil {
+		t.Fatal(err)
+	}
+	recorded("own", "upgrade")
+	if woken != 0 {
+		t.Fatal("Dream was woken while paused")
+	}
+	if err := q.HoldDream(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	recorded("dream", "own", "upgrade")
+	if state, err := db.QueueState(ctx, account.ID); err != nil || state.DreamHeld || woken != 1 {
+		t.Fatalf("Dream didn't resume: %+v, woken %d times, %v", state, woken, err)
+	}
+}

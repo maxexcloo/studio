@@ -2889,6 +2889,14 @@ export interface StudioRoutes {
     response: StoreQueueState;
     transport: "json";
   };
+  "PUT /api/admin/queue/dream": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: HttpapiPauseFormInput;
+    response: StoreQueueState;
+    transport: "json";
+  };
   "PUT /api/admin/settings/{key}": {
     params: { "key": string; };
     query: Record<string, never>;
@@ -3709,7 +3717,7 @@ export type CompareVariation = { "axis": string; "base": CompareVariantInput; "l
 
 export type CompareVariationInput = { "axis": string; "base": CompareVariantInputInput; "lora"?: string; "values": Array<JSONValue> | null; };
 
-export type DreamAccountState = { "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "paused": boolean; "resumesAt": number; "settings": DreamPersonal; "status": string; };
+export type DreamAccountState = { "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "held": boolean; "paused": boolean; "resumesAt": number; "settings": DreamPersonal; "status": string; };
 
 export type DreamAllocation = { "imageLimit": number | null; "videoLimit": number | null; };
 
@@ -3833,7 +3841,7 @@ export type DreamSpanInput = { "max"?: number | null; "min"?: number | null; };
 
 export type DreamSplit = { "comparison": number; "existing": number; "new": number; };
 
-export type DreamStateView = { "allocation": DreamAllocation; "cloud": DreamCloudStatus | null; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": DreamLimits; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
+export type DreamStateView = { "allocation": DreamAllocation; "cloud": DreamCloudStatus | null; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "held": boolean; "image": DreamQuota; "lastVisit": number | null; "limits": DreamLimits; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
 
 export type DreamUnlikedModel = { "model": string; "modelName"?: string; "results": number; "tookMs": number; };
 
@@ -4395,7 +4403,7 @@ export type StorePromptStepKind = "adapted" | "asked" | "changed" | "characters"
 
 export type StoreProvider = "cloud" | "radiance";
 
-export type StoreQueueState = { "done": Record<string, number> | null; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "heldModels": Array<StoreHeldModel> | null; "paused": boolean; "queued": number; "running": number; };
+export type StoreQueueState = { "done": Record<string, number> | null; "dreamHeld": boolean; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "heldModels": Array<StoreHeldModel> | null; "paused": boolean; "queued": number; "running": number; };
 
 export type StoreRecent = { "cloudJobs": number; "gpuMilliseconds": number; "images": number; "videos": number; };
 
