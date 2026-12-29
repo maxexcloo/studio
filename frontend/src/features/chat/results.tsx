@@ -37,6 +37,7 @@ import { TilePlay, TileThumbs } from "../gallery/tile-actions";
 import { listing, opening, useOpenViewer, viewerPath } from "../viewer/link";
 import { CardActions, without } from "./card-actions";
 import { chatPage } from "./listing";
+import { menuOpen } from "./menu-open";
 import { Pending, pendingCount } from "./pending";
 import { hasWork, RunControls } from "./run-controls";
 import { placed } from "./tiles";
@@ -250,6 +251,7 @@ export function Results(props: {
   /** The card's jobs still waiting or running. */
   const live = () =>
     jobs().filter((j) => j?.status === "queued" || j?.status === "running") as StoreJob[];
+  const [menuShows, watch] = menuOpen();
   const [pointed, setPointed] = createSignal<number>();
   const target = () =>
     made().find((m) => m.id === pointed())?.id ??
@@ -397,10 +399,16 @@ export function Results(props: {
         </Show>
         <Show when={!props.small && props.actions !== false && target()}>
           {(id) => (
-            <div class="md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-aria-expanded:opacity-100">
+            <div
+              class={[
+                "md:group-hover:opacity-100 md:focus-within:opacity-100",
+                { "md:[@media(hover:hover)]:opacity-0": !menuShows() },
+              ]}
+            >
               <CardActions
                 id={id()}
                 actions={actions}
+                watch={watch}
                 ready={hydrated(id())}
                 all={() => made().map((m) => m.id)}
               />

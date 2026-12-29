@@ -150,6 +150,8 @@ var errIdle = errors.New("No reply is running in this conversation")
 
 var errStopped = errors.New("stopped by the user")
 
+var errMade = errors.New("This chat has already been started")
+
 var errRunning = errors.New("A reply is already running in this conversation")
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
@@ -267,7 +269,7 @@ func answer(err error) error {
 		return queue.FieldError{Field: "images", Err: err}
 	case errors.Is(err, errFiles), errors.Is(err, errDocuments):
 		return queue.FieldError{Field: "files", Err: err}
-	case errors.Is(err, errRunning), errors.Is(err, errIdle):
+	case errors.Is(err, errRunning), errors.Is(err, errIdle), errors.Is(err, errMade):
 		return plugin.ConflictError(err.Error())
 	case errors.Is(err, sql.ErrNoRows):
 		return plugin.Missing(err, "Chat record not found")

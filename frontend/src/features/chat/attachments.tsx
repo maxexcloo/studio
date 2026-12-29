@@ -2,7 +2,7 @@ import { FileText, X } from "lucide";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { ChatMessage } from "../../api/types.gen";
+import type { ChatFile, ChatMessage } from "../../api/types.gen";
 import { follow } from "../../lib/link";
 import { useUpload } from "../../queries/media";
 import { Button } from "../../ui/button";
@@ -23,6 +23,8 @@ export type Attachment = {
   id?: number;
   file?: true;
   fileId?: number;
+  /** The file as Studio stored it, for its message to show before it is saved. */
+  stored?: ChatFile;
   pdf?: boolean;
   text?: string;
   /** Why the last send refused it. */
@@ -116,7 +118,9 @@ export function useAttachments(
         // A file Studio refuses (not text, say) drops off with its reason.
         uploadChatFile(file).then(
           (f) =>
-            setAttachments((l) => l.map((x) => (x.key === a.key ? { ...x, fileId: f.id } : x))),
+            setAttachments((l) =>
+              l.map((x) => (x.key === a.key ? { ...x, fileId: f.id, stored: f } : x)),
+            ),
           (e: Error) => {
             toast.error(`${file.name}: ${e.message}`);
             setAttachments((l) => l.filter((x) => x.key !== a.key));

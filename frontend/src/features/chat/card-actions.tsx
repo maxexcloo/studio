@@ -13,8 +13,10 @@ import { animateDefault, animateItems } from "../gallery/selection-menus";
 import type { Mode } from "../gallery/suggestions";
 import { useOpenViewer } from "../viewer/link";
 import { showVersions } from "../viewer/strip";
+import type { menuOpen } from "./menu-open";
 
 type Actions = ReturnType<typeof useItemActions>;
+type Watch = ReturnType<typeof menuOpen>[1];
 /** The actions the row shows; the rest, but Chat About This, are under More. */
 const SHOWN = new Set(["animate", "edit", "recreate", "upscale", "chat"]);
 
@@ -75,6 +77,7 @@ function ActMenu(props: {
   icon: JSX.Element;
   items: MenuItem[] | (() => MenuItem[]);
   want?: () => void;
+  watch: Watch;
 }) {
   const want = () => props.want?.();
   return (
@@ -83,7 +86,7 @@ function ActMenu(props: {
         label={props.label}
         placement="bottom-start"
         items={props.items}
-        trigger={(t) => <Act trigger={t} label={props.label} icon={props.icon} menu />}
+        trigger={(t) => <Act trigger={props.watch(t)} label={props.label} icon={props.icon} menu />}
       />
     </span>
   );
@@ -96,6 +99,8 @@ function ActMenu(props: {
 export function CardActions(props: {
   id: number;
   actions: Actions;
+  /** What the menus' triggers pass through, to tell the card one is open. */
+  watch: Watch;
   ready?: boolean;
   /** Every result on the card, which Animate All and Animate Liked run on together. */
   all: () => number[];
@@ -106,12 +111,12 @@ export function CardActions(props: {
   );
   return (
     <Show when={item.isSuccess && item.data}>
-      {(m) => <Row m={m()} actions={props.actions} all={props.all} />}
+      {(m) => <Row m={m()} actions={props.actions} all={props.all} watch={props.watch} />}
     </Show>
   );
 }
 
-function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
+function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; watch: Watch }) {
   const menus = () => props.actions.menus;
   const want = (mode: Mode) => () => props.actions.want(mode, props.m);
   // With several images on the card, Animate also runs on all of them, or on those liked.
@@ -158,6 +163,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
           icon={<Icon of={Clapperboard} />}
           items={animate}
           want={want("motion")}
+          watch={props.watch}
         />
       </Show>
       <Show when={props.m.kind !== "audio"}>
@@ -166,6 +172,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
           icon={<Icon of={Pencil} />}
           items={() => menus().edit(props.m)}
           want={want("edit")}
+          watch={props.watch}
         />
       </Show>
       <ActMenu
@@ -173,12 +180,14 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
         icon={<Icon of={RefreshCw} />}
         items={() => menus().recreate(props.m)}
         want={want("recreate")}
+        watch={props.watch}
       />
       <Show when={menus().upscale.available(props.m)}>
         <ActMenu
           label="Upscale"
           icon={<Icon of={Maximize2} />}
           items={() => menus().upscale(props.m)}
+          watch={props.watch}
         />
       </Show>
       {/* An edit has earlier versions, which the viewer steps through. */}
@@ -205,7 +214,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
                 }),
           )
         }
-        trigger={(t) => <MoreButton {...t} size="sm" tone="muted" />}
+        trigger={(t) => <MoreButton {...props.watch(t)} size="sm" tone="muted" />}
       />
     </div>
   );

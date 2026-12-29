@@ -1,8 +1,15 @@
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
+import { queryClient } from "../../queries/client";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { page } from "../shell/pages";
+import { loadBackTo } from "./cache";
 import type { Thread } from "./queries";
+import { type Reads, readSaver } from "./read-saver";
+import { isSending } from "./sending";
+
+/** What has been read and is yet to be saved, which every list shows as read meanwhile. */
+const [unsaved, setUnsaved] = createSignal<Reads>({}, { ownedWrite: true });
 
 /**
  * Whether a conversation changed since it was last viewed on any of the account's devices; one never
@@ -11,7 +18,7 @@ import type { Thread } from "./queries";
 export function useIsUnread() {
   const prefs = usePreferences();
   return (c: { id: string; updatedAt: number }) => {
-    const since = prefs.data?.chatRead?.[c.id]?.at ?? prefs.data?.chatReadFrom;
+    const since = (unsaved()[c.id] ?? prefs.data?.chatRead?.[c.id])?.at ?? prefs.data?.chatReadFrom;
     return since !== undefined && c.updatedAt > since;
   };
 }
@@ -23,6 +30,21 @@ export function useIsUnread() {
 export function useUnread(id: () => string, thread: () => Thread | undefined) {
   const prefs = usePreferences();
   const save = useSavePreferences();
+  const saver = readSaver((reads) => {
+    save.mutate({ chatRead: reads });
+    // The preferences say so from here on, or as before if the save fails.
+    setUnsaved((all) =>
+      Object.fromEntries(Object.entries(all).filter(([chat, read]) => reads[chat] !== read)),
+    );
+  });
+  const hide = () => document.hidden && saver.flush();
+  addEventListener("pagehide", saver.flush);
+  document.addEventListener("visibilitychange", hide);
+  onCleanup(() => {
+    removeEventListener("pagehide", saver.flush);
+    document.removeEventListener("visibilitychange", hide);
+    saver.flush();
+  });
   const [unread, setUnread] = createSignal<{ first: number; count: number }>();
   // Where the conversation was read to when it was opened; the thread may still be catching up then.
   let viewed = "";
@@ -39,28 +61,40 @@ export function useUnread(id: () => string, thread: () => Thread | undefined) {
     () => {
       const t = thread();
       const viewing = page() === "chat" && id() !== "new" && t !== undefined && prefs.isSuccess;
-      return [viewing ? id() : "", t?.conversation.updatedAt, t?.messages?.length] as const;
+      return [
+        viewing ? id() : "",
+        t?.conversation.updatedAt,
+        t?.messages?.length,
+        t?.conversation.status,
+      ] as const;
     },
-    ([chat, at]) => {
+    ([chat, at, , status]) => {
+      if (viewed && viewed !== chat) saver.flush();
       if (!chat) {
         viewed = "";
         setUnread(undefined);
         return;
       }
       const messages = thread()!.messages ?? [];
-      const last = messages.at(-1)?.id ?? 0;
-      const read = prefs.data!.chatRead?.[chat];
+      const last = messages.findLast((m) => !isSending(m))?.id ?? 0;
+      const read = unsaved()[chat] ?? prefs.data!.chatRead?.[chat];
       if (viewed !== chat) {
         viewed = chat;
         from = read?.message;
         open = true;
+        // What came since may start before the page the chat opened with.
+        if (from !== undefined && (thread()!.nextBefore ?? 0) > from + 1)
+          void loadBackTo(queryClient, chat, from + 1).catch(() => {});
       }
       if (open && from !== undefined) {
         const fresh = messages.filter((m) => m.role === "assistant" && m.content && m.id > from!);
         setUnread(fresh.length ? { first: fresh[0].id, count: fresh.length } : undefined);
       }
-      if (read?.at !== at || read?.message !== last)
-        save.mutate({ chatRead: { [chat]: { at: at!, message: last } } });
+      if (read?.at !== at || read?.message !== last) {
+        const now = { at: at!, message: last };
+        setUnsaved((all) => ({ ...all, [chat]: now }));
+        saver.note(chat, now, status === "running");
+      } else if (unsaved()[chat]) saver.note(chat, read, status === "running");
     },
   );
   return [

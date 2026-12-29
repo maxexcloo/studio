@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect } from "solid-js";
+import { createEffect, onCleanup } from "solid-js";
 
 import { CopyButton } from "../../ui/copy-button";
 
@@ -40,10 +40,17 @@ export function Unfolded(props: {
 }) {
   let box!: HTMLDivElement;
   let end = true;
+  // However many words a frame brings, the box is read and scrolled once.
+  let frame = 0;
+  onCleanup(() => cancelAnimationFrame(frame));
   createEffect(
     () => props.follow && props.text,
     (text) => {
-      if (text && end) box.scrollTop = box.scrollHeight;
+      if (text && end)
+        frame ||= requestAnimationFrame(() => {
+          frame = 0;
+          if (end) box.scrollTop = box.scrollHeight;
+        });
     },
   );
   return (

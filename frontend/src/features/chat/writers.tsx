@@ -1,29 +1,30 @@
 import { ChevronDown } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
 import { finished } from "../../data/core";
 import { useChatModels } from "../../queries/assistant";
+import { shared } from "../../queries/client";
+import { same } from "../../queries/job-batch";
 import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import type { PromptSteps } from "../composer/prompt-steps";
 import { JobPromptHistory } from "../viewer/prompt-history";
 
+/** The chat models' names by ID, read once for every reply and card. */
+const chatNames = shared(() => {
+  const models = useChatModels();
+  return createMemo(
+    () => new Map((models.isSuccess ? (models.data ?? []) : []).map((m) => [m.id, m.name])),
+  );
+});
+
 /** The names of text models, each once: a reply or prompt one began and another took over names both. */
 export function useWriterNames() {
-  const chatModels = useChatModels();
   const modelName = useModelName();
   return (models: string[]) =>
-    [
-      ...new Set(
-        models.map(
-          (id) =>
-            (chatModels.isSuccess ? chatModels.data?.find((m) => m.id === id)?.name : undefined) ??
-            modelName(id),
-        ),
-      ),
-    ]
+    [...new Set(models.map((id) => chatNames()().get(id) ?? modelName(id)))]
       .filter(Boolean)
       .join(" & ");
 }
@@ -41,12 +42,13 @@ export const Writers = (props: { models: string[]; jobs: StoreJob[] }) => (
 
 function Written(props: { models: string[]; jobs: StoreJob[] }) {
   const names = useWriterNames();
+  const who = createMemo(() => names(props.models));
   const [open, setOpen] = createSignal(false);
-  const done = () => props.jobs.filter(finished);
+  const done = createMemo(() => props.jobs.filter(finished), { equals: same });
   return (
     <>
       <div class="flex min-h-8 items-center gap-2 text-xs text-muted">
-        <Show when={names(props.models)}>
+        <Show when={who()}>
           {(who) => (
             <span class="min-w-0 truncate">
               {props.jobs.length > 1 ? "Prompts" : "Prompt"} by {who()}

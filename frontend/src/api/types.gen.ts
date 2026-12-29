@@ -1043,7 +1043,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/chat/conversations/{id}": {
     params: { "id": string; };
-    query: { "after"?: string; };
+    query: { "after"?: string; "before"?: string; };
     headers: Record<string, never>;
     request: void;
     response: ChatThreadPage;
@@ -3569,9 +3569,11 @@ export type ChatMatch = { "line": string; "messageId": number; };
 
 export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "timeZone"?: string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; "writers"?: Array<string>; };
 
-export type ChatNewConversationInput = { "instructions"?: string | null; "model": string; "title"?: string; };
+export type ChatNewConversationInput = { "characters"?: Array<number> | null; "fallbackModel"?: string | null; "id"?: string; "instructions"?: string | null; "message"?: ChatOpeningMessageInput | null; "model": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string | null; "title"?: string; "topP"?: number | null; "variety"?: string | null; };
 
 export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "timeZone"?: string; };
+
+export type ChatOpeningMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "timeZone"?: string; };
 
 export type ChatPresetFormInput = { "fallbackModel"?: string; "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "temperature"?: number | null; "thinking"?: string; "topP"?: number | null; "uncensored"?: boolean; "variety"?: string; };
 
@@ -3587,7 +3589,7 @@ export type ChatStreamedText = { "conversationId": string; "text": string; "turn
 
 export type ChatThreadMessage = { "conversationId": string; "message": ChatMessage; };
 
-export type ChatThreadPage = { "conversation": ChatConversation; "draft": ChatDraft | null; "messages": Array<ChatMessage> | null; "nextAfter": number; };
+export type ChatThreadPage = { "conversation": ChatConversation; "draft": ChatDraft | null; "messages": Array<ChatMessage> | null; "nextAfter": number; "nextBefore"?: number; };
 
 export type ChatUnsentMessageInput = { "unsent": string; };
 

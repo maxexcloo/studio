@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { ChevronDown, Images, Layers, Pencil, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
-import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
+import type { ChatMessage, StoreJob } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { useJobs } from "../../queries/job-batch";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -19,14 +19,19 @@ import { Sent } from "./attachments";
 import { askEdit, editAsked, setRegeneratingMessage } from "./current";
 import type { MadeRun } from "./made";
 import { thoughts, useEditMessage, useRegenerate } from "./queries";
+import type { ReplyView } from "./replies";
+import { isSending } from "./sending";
 import { Tools } from "./tool";
 import { fold, Unfolded } from "./unfolded";
 import { VersionSteps } from "./versions";
 import { useWriterNames } from "./writers";
 
-/** A message's actions show on hover on desktop and on phones once it is tapped, until tapped again. */
-function useTapToShow() {
-  const [on, setOn] = createSignal(false);
+/**
+ * A message's actions show on hover on desktop and on phones once it is tapped, until tapped again
+ * or another version takes its row.
+ */
+function useTapToShow(message: () => number) {
+  const [on, setOn] = createSignal(() => (message(), false));
   return {
     shows: () => desktop() || on(),
     toggle: (e: MouseEvent) => {
@@ -107,35 +112,25 @@ export const Thinking = (props: { text: string; secs?: number }) => (
 export function Reply(props: {
   id: string;
   message: ChatMessage;
-  results: Map<string, string>;
-  /** Who wrote each call's prompts, by message:call as the results are. */
-  writers: Map<string, string[]>;
-  /** The models that wrote the reply, more than one where it switched part-way. */
-  models: string[];
-  text: string;
+  /** What the thread adds to it. */
+  view: ReplyView;
   model?: string;
+  /** Whether its turn is finished, and is the newest one. */
   ends: boolean;
   last: boolean;
   busy: boolean;
-  /** The reply's versions, which its first message carries. */
-  versions?: ChatVersions;
-  /** The jobs the reply's turn queued, and the runs they made. */
-  jobs: number[];
+  /** The runs the reply's jobs made. */
   made: (jobs: (StoreJob | undefined)[]) => MadeRun[];
-  /** The call, as message:call, that shows the chat's media for runs whose results weren't kept. */
-  lost?: string;
-  /** The turn's newest plan call, as message:call. */
-  plan?: string;
   itemActions?: ReturnType<typeof useItemActions>;
   followUps?: () => StoreJob[];
 }) {
   const regenerate = useRegenerate();
   const navigate = useNavigate();
-  const tap = useTapToShow();
+  const tap = useTapToShow(() => props.message.id);
   const names = useWriterNames();
   const me = useMe();
-  const name = () => props.message.stats?.model && names(props.models);
-  const jobs = useJobs(() => (props.ends ? props.jobs : []));
+  const name = () => props.message.stats?.model && names(props.view.models);
+  const jobs = useJobs(() => (props.ends ? props.view.jobs : []));
   const made = createMemo(() => (props.ends ? props.made(jobs.list()) : []));
   /** A row that opens the reply's run, or lists its runs by name where it made several. */
   const runRow = (row: MenuItem, runs: MadeRun[], open: (run: MadeRun) => void): MenuItem[] =>
@@ -183,21 +178,13 @@ export function Reply(props: {
       <Tools
         calls={props.message.tool_calls ?? []}
         result={(call) =>
-          props.results.get(`${props.message.id}:${call}`) ??
+          props.view.results.get(call) ??
           // A call a stop or restart cut short has no result, and waits for none once its reply ends.
           (props.busy && props.last ? undefined : STOPPED)
         }
-        writers={(call) => props.writers.get(`${props.message.id}:${call}`)}
-        plan={
-          props.plan?.startsWith(`${props.message.id}:`)
-            ? props.plan.slice(`${props.message.id}:`.length)
-            : undefined
-        }
-        lost={
-          props.lost?.startsWith(`${props.message.id}:`)
-            ? props.lost.slice(`${props.message.id}:`.length)
-            : undefined
-        }
+        writers={(call) => props.view.writers.get(call)}
+        plan={props.view.plan}
+        lost={props.view.lost}
         conversation={props.id}
         busy={props.busy}
         answerable={props.last && !props.busy}
@@ -220,10 +207,10 @@ export function Reply(props: {
           <Actions
             id={props.id}
             message={props.message}
-            text={props.text}
+            text={props.view.text}
             busy={props.busy}
             extra={() => [
-              makeImages(props.id, props.text),
+              makeImages(props.id, props.view.text),
               {
                 label: "Regenerate With…",
                 description: "Rewrites it on another model.",
@@ -234,7 +221,7 @@ export function Reply(props: {
               ...runRows(),
             ]}
           >
-            <VersionSteps id={props.id} versions={props.versions} busy={props.busy} />
+            <VersionSteps id={props.id} versions={props.view.versions} busy={props.busy} />
             <Show when={props.last}>
               <Button
                 variant="ghost"
@@ -269,7 +256,7 @@ export const Said = (props: { message: ChatMessage }) => (
 
 /** Your message; Edit answers it again as a new version, keeping this one. */
 export function Mine(props: { id: string; message: ChatMessage; model?: string; busy: boolean }) {
-  const tap = useTapToShow();
+  const tap = useTapToShow(() => props.message.id);
   const regenerate = useRegenerate();
   const [editing, setEditing] = createSignal(false);
   createEffect(
@@ -281,21 +268,26 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
       }
     },
   );
-  const edit = useEditMessage(() => setEditing(false));
-  const [text, setText] = createSignal(() => props.message.content ?? "");
+  const edit = useEditMessage();
+  // Words Studio refused, for the editor to open again with.
+  const [refused, setRefused] = createSignal<string>();
+  const [text, setText] = createSignal(() => refused() ?? props.message.content ?? "");
   const changed = () => !!text().trim() && text() !== (props.message.content ?? "");
   const cancel = () => {
     setEditing(false);
+    setRefused(undefined);
     setText(props.message.content ?? "");
     edit.reset();
   };
-  const save = () =>
-    edit.mutate({
-      id: props.id,
-      message: props.message,
-      content: text().trim(),
-      model: props.model,
+  const save = () => {
+    const content = text().trim();
+    setEditing(false);
+    setRefused(undefined);
+    edit.mutate({ id: props.id, message: props.message, content, model: props.model }).catch(() => {
+      setRefused(content);
+      setEditing(true);
     });
+  };
   return (
     <div class="group relative flex flex-col items-end gap-1" onClick={tap.toggle}>
       <Sent message={props.message} />
@@ -304,7 +296,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
         fallback={
           <>
             <Said message={props.message} />
-            <Show when={tap.shows()}>
+            <Show when={tap.shows() && !isSending(props.message)}>
               <Actions
                 id={props.id}
                 message={props.message}

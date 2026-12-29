@@ -1,7 +1,7 @@
 import type { ChatConversation, StoreMedia } from "../../api/types.gen";
 import { assistantQueries } from "../../data/core";
 import { queryClient } from "../../queries/client";
-import { chatQueries } from "./cache";
+import { readWhole } from "./cache";
 import { askedBy } from "./call";
 import { chatResults } from "./queries";
 import { toolOutcome } from "./tools";
@@ -13,7 +13,7 @@ const link = (m: Pick<StoreMedia, "id" | "kind">) =>
 /** The chat's shown branch as Markdown: each message under who wrote it, a reply under its model, Studio media as links. */
 async function chatMarkdown(c: ChatConversation) {
   const [thread, models, results] = await Promise.all([
-    queryClient.fetchQuery(chatQueries.conversation(c.id)),
+    readWhole(queryClient, c.id),
     queryClient.fetchQuery(assistantQueries.models()),
     queryClient.fetchQuery(chatResults(c.id)),
   ]);

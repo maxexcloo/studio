@@ -56,7 +56,10 @@ export function RunControls(props: { jobs: (StoreJob | undefined)[] }) {
     cancel = useCancel(),
     retry = useRetry();
   const { listed, held } = queue();
-  const work = createMemo(() => cardWork(props.jobs, listed()));
+  const work = createMemo(() => cardWork(props.jobs, listed()), {
+    equals: (a, b) =>
+      same(a.waiting, b.waiting) && same(a.running, b.running) && same(a.failed, b.failed),
+  });
   const live = () => [...work().waiting, ...work().running];
   const retryable = () => work().failed.filter((job) => job.retryable);
   const shown = () => live()[0] ?? work().failed[0];

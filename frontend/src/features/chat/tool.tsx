@@ -265,28 +265,30 @@ export function Tools(props: {
         ),
     },
   );
-  const one = (call: () => RadianceChatCall) => (
-    <Show
-      when={
-        isHeld(props.result(call().id)) ||
-        (thread.has(call().function.name) && !toolOutcome(props.result(call().id)).error)
-      }
-      fallback={tool(call)}
-    >
-      <Own
-        call={call()}
-        conversation={props.conversation}
-        answerable={props.answerable}
-        plan={props.plan}
-        held={isHeld(props.result(call().id))}
-      />
-    </Show>
-  );
-  const tool = (call: () => RadianceChatCall) => [
+  // Each call reads its own result once, so one arriving wakes its card alone.
+  const one = (call: () => RadianceChatCall) => {
+    const result = createMemo(() => props.result(call().id));
+    const held = createMemo(() => isHeld(result()));
+    return (
+      <Show
+        when={held() || (thread.has(call().function.name) && !toolOutcome(result()).error)}
+        fallback={tool(call, result)}
+      >
+        <Own
+          call={call()}
+          conversation={props.conversation}
+          answerable={props.answerable}
+          plan={props.plan}
+          held={held()}
+        />
+      </Show>
+    );
+  };
+  const tool = (call: () => RadianceChatCall, result: () => string | undefined) => [
     <Tool
       name={call().function.name}
       arguments={call().function.arguments}
-      result={props.result(call().id)}
+      result={result()}
       writers={props.writers(call().id)}
       conversation={props.conversation}
       callId={call().id}
@@ -296,7 +298,7 @@ export function Tools(props: {
       itemActions={props.itemActions}
       followUps={props.followUps}
     />,
-    <Links name={call().function.name} result={props.result(call().id)} />,
+    <Links name={call().function.name} result={result()} />,
   ];
   return (
     <For each={runs()} keyed={(run) => run.calls[0]!.id}>

@@ -35,6 +35,7 @@ import { showResults } from "../gallery/show-results";
 import type { ChatView } from "./cache";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
+import { menuOpen } from "./menu-open";
 import { useProjectMenu } from "./project-menu";
 import { chatItems, updateChat, useChats } from "./queries";
 import { shareRows, useChatLinks } from "./share";
@@ -282,6 +283,7 @@ function Row(props: {
   onOpen: () => void;
 }) {
   const c = () => props.chat;
+  const [open, watch] = menuOpen();
   return (
     <div
       data-chat={c().id}
@@ -331,8 +333,9 @@ function Row(props: {
               class={[
                 "shrink-0 text-base text-muted tabular-nums md:text-sm",
                 {
-                  "pointer-fine:group-focus-within:opacity-0 pointer-fine:group-hover:opacity-0 pointer-fine:group-has-aria-expanded:opacity-0":
+                  "pointer-fine:group-focus-within:opacity-0 pointer-fine:group-hover:opacity-0":
                     desktop() && !selecting(),
+                  "pointer-fine:opacity-0": open() && desktop() && !selecting(),
                 },
               ]}
             >
@@ -353,11 +356,16 @@ function Row(props: {
         </Show>
       </a>
       <Show when={desktop() && !selecting()}>
-        <span class="text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:has-aria-expanded:opacity-100">
+        <span
+          class={[
+            "text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100",
+            { "pointer-fine:opacity-0": !open() },
+          ]}
+        >
           <Menu
             label="More"
             items={() => chatMenu(c(), props.navigate, props.project, true)}
-            trigger={(t) => <MoreButton {...t} size="sm" for={c().title} />}
+            trigger={(t) => <MoreButton {...watch(t)} size="sm" for={c().title} />}
           />
         </span>
       </Show>

@@ -6,6 +6,7 @@ import { keys } from "../../data/core";
 import { patchCached } from "../../queries/settings";
 import { chatKeys, type Thread } from "./cache";
 import { chatPrefs, saveChatPrefs } from "./current";
+import { sent } from "./sending";
 
 // Each chat's unsent message, "new" being the chat not yet started, is kept in this browser and on
 // the account. `chatPrefs.unsaved` marks the chats whose text the account has yet to take, which it
@@ -30,13 +31,15 @@ export function keepUnsent(id: string, text: string) {
     }));
 }
 
-const save = (id: string, text: string): Promise<unknown> =>
-  id === "new"
-    ? api.request("PATCH /api/preferences", { body: { chatDraft: text } })
-    : api.request("PUT /api/plugins/chat/conversations/{id}/draft", {
-        params: { id },
-        body: { unsent: text },
-      });
+const save = async (id: string, text: string): Promise<unknown> => {
+  if (id === "new") return api.request("PATCH /api/preferences", { body: { chatDraft: text } });
+  // A chat just started has somewhere to keep it once Studio has made it.
+  await sent(id);
+  return api.request("PUT /api/plugins/chat/conversations/{id}/draft", {
+    params: { id },
+    body: { unsent: text },
+  });
+};
 
 let saving: Promise<void> = Promise.resolve();
 /**

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -314,7 +315,7 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 	out := []Message{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		query := branch + "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id > ?3
-			AND (queue<>'' OR id IN branch) AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id LIMIT 101`
+			AND (queue<>'' OR id IN branch) AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id LIMIT ` + strconv.Itoa(pageSize+1)
 		if history {
 			query = branch + "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id IN branch
 				AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id`
@@ -326,18 +327,66 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 		if out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil || history {
 			return err
 		}
-		tools := map[string]string{}
-		for i, m := range out {
-			for _, call := range m.Calls {
-				tools[call.ID] = call.Function.Name
-			}
-			if m.Role == "tool" {
-				out[i].Content = shown(tools[m.ToolCallID], m.Content)
-			}
-		}
-		return versions(ctx, tx, id, out)
+		return forThread(ctx, tx, id, out)
 	})
 	return out, err
+}
+
+// pageSize is the most messages one page of a thread holds.
+const pageSize = 100
+
+// recordsBefore reads the last messages on a conversation's branch before an ID, 0 for its newest
+// with every queued one, and the ID to read back from next, 0 at the thread's start. A page starts
+// where a turn does while it can, so a call and its result, and a reply's parts, come together.
+func (s *service) recordsBefore(ctx context.Context, account int64, id string, before int64) (out []Message, next int64, err error) {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, branch+"SELECT "+messageFields+` FROM chat_messages WHERE conversation_id=?1
+			AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2)
+			AND (?3=0 AND queue<>'' OR id IN (SELECT id FROM branch WHERE ?3=0 OR id<?3 ORDER BY id DESC LIMIT ?4)) ORDER BY queue<>'',id`,
+			id, account, before, pageSize+1)
+		if err != nil {
+			return err
+		}
+		if out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil {
+			return err
+		}
+		sent := slices.IndexFunc(out, func(m Message) bool { return m.Queue != "" })
+		if sent < 0 {
+			sent = len(out)
+		}
+		if sent > pageSize {
+			from := pageStart(out[:sent])
+			out, next = out[from:], out[from].ID
+		}
+		slices.SortFunc(out, func(a, b Message) int { return cmp.Compare(a.ID, b.ID) })
+		return forThread(ctx, tx, id, out)
+	})
+	return out, next, err
+}
+
+// pageStart is where a page of the messages starts, after the first, which only shows more come
+// before it: at the first turn to start, else at the first message that isn't a call's result.
+func pageStart(items []Message) int {
+	for i, m := range items[1:] {
+		if m.Role == "user" && m.Turn != items[i].Turn {
+			return i + 1
+		}
+	}
+	return 1 + max(0, slices.IndexFunc(items[1:], func(m Message) bool { return m.Role != "tool" }))
+}
+
+// forThread makes messages what the thread reads: results as shown cuts them, with their versions.
+func forThread(ctx context.Context, tx *sql.Tx, conversation string, items []Message) error {
+	tools := map[string]string{}
+	for i, m := range items {
+		for _, call := range m.Calls {
+			tools[call.ID] = call.Function.Name
+		}
+		if m.Role == "tool" {
+			items[i].Content = shown(tools[m.ToolCallID], m.Content)
+		}
+	}
+	return versions(ctx, tx, conversation, items)
 }
 
 // shown is a tool's result as the thread reads it: each job it queued as its ID and status and, when

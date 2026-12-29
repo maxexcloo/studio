@@ -100,14 +100,6 @@ test("A PDF is offered only to a model that reads PDFs, and a refusal shows on i
     for (const m of models.data) m.capabilities = { ...m.capabilities, documents: true };
     await route.fulfill({ json: models });
   });
-  await page.route("**/api/plugins/chat/conversations/*/messages", (route) =>
-    route.request().method() === "POST"
-      ? route.fulfill({
-          status: 400,
-          json: { error: "This text model cannot read PDFs", field: "files" },
-        })
-      : route.fallback(),
-  );
   await newChat(page);
   await messageBox(page).fill("Read this.");
   const picker = await attachFiles(page);
@@ -122,6 +114,9 @@ test("A PDF is offered only to a model that reads PDFs, and a refusal shows on i
   await send(page).click();
   await expect(page.getByText("This text model cannot read PDFs").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove brief.pdf" })).toBeVisible();
+  // The chat was never made, so New Chat has the words again.
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(messageBox(page)).toHaveValue("Read this.");
 });
 
 test("The picker's rows sit one under another when it scrolls", async ({ page }) => {

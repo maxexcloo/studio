@@ -3,11 +3,13 @@ import { GitFork, ImagePlus, Trash2 } from "lucide";
 
 import type { ChatMessage, ChatStats } from "../../api/types.gen";
 import { elapsed } from "../../lib/format";
+import { reportError } from "../../queries/client";
 import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import type { Stat } from "../../ui/stat-table";
 import { setDeletingMessage } from "./current";
+import { menuOpen } from "./menu-open";
 import { sendMessage, useForkChat } from "./queries";
 import { useOpenChat } from "./rows";
 
@@ -41,7 +43,7 @@ export const makeImages = (id: string, text: string): MenuItem => ({
         .split("\n")
         .map((line) => `> ${line}`)
         .join("\n")}`,
-    }),
+    }).catch(reportError),
 });
 
 /** Copy, the given actions and the message's menu, `extra` after Fork Chat Here; hover shows them. */
@@ -55,6 +57,7 @@ export function Actions(props: {
   children?: JSX.Element;
 }) {
   const fork = useForkChat(useOpenChat());
+  const [open, watch] = menuOpen();
   const menu = (): MenuItem[] => [
     {
       label: "Fork Chat Here",
@@ -76,7 +79,8 @@ export function Actions(props: {
   return (
     <div
       class={[
-        "flex gap-0.5 text-muted md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-aria-expanded:opacity-100",
+        "flex gap-0.5 text-muted md:group-hover:opacity-100 md:focus-within:opacity-100",
+        { "md:[@media(hover:hover)]:opacity-0": !open() },
         // Starting a row its first icon lines up with the text above; after a reply's figures it keeps the row's gap.
         props.align === "end" ? "md:-mr-2" : "md:first:-ml-2",
       ]}
@@ -86,7 +90,7 @@ export function Actions(props: {
       <Menu
         label="Message Menu"
         placement={props.align === "end" ? "bottom-end" : "bottom-start"}
-        trigger={(t) => <MoreButton {...t} size="sm" />}
+        trigger={(t) => <MoreButton {...watch(t)} size="sm" />}
         items={menu}
       />
     </div>

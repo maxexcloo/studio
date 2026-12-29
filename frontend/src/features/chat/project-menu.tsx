@@ -14,12 +14,14 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
 import { openNewProject, plainDraft, type Written } from "../browse/new-project";
-import { chatQueries } from "./cache";
+import { readWhole } from "./cache";
 
 /** A new project's brief from what was asked for in a chat, its latest requests first. */
 async function briefOf(chat: string): Promise<Written> {
-  const { conversation, messages } = await queryClient.fetchQuery(chatQueries.conversation(chat));
-  const asked = messages.flatMap((m) => (m.role === "user" && m.content ? [m.content] : []));
+  const { conversation, messages } = await readWhole(queryClient, chat);
+  const asked = (messages ?? []).flatMap((m) =>
+    m.role === "user" && m.content ? [m.content] : [],
+  );
   return {
     description: await briefFrom(
       [

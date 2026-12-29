@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, open, test } from "./fixtures";
-import { createChat, messageBox, newChat, openChat, send } from "./helpers-chat";
+import { createChat, log, messageBox, newChat, openChat, send } from "./helpers-chat";
 
 const presets = [
   {
@@ -126,11 +126,11 @@ test("A preset picked with the models sets up an open chat, which wears its name
 test("A new chat starts with the preset picked for it @shared", async ({ page }) => {
   await ownPresets(page);
   // The fake Radiance has no second chat model, so the server is asked for its own.
-  const asked: string[] = [];
-  await page.route(/\/api\/plugins\/chat\/conversations(\/[^/]+\/messages)?$/, (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+  const asked: Record<string, unknown>[] = [];
+  await page.route(/\/api\/plugins\/chat\/conversations$/, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON();
-    asked.push(body.model);
+    asked.push(body);
     return route.continue({ postData: { ...body, model: "fixture-chat" } });
   });
   await newChat(page);
@@ -139,14 +139,14 @@ test("A new chat starts with the preset picked for it @shared", async ({ page })
     .getByRole("button", { name: /^Brief Helper/ })
     .click();
   await expect(chip(page, "Brief Helper")).toBeVisible();
-  const put = page.waitForRequest(
-    (r) => r.method() === "PUT" && /\/conversations\/[^/]+$/.test(r.url()),
-  );
   await messageBox(page).fill("fixture:reply Hello.");
   await send(page).click();
-  const { name: _, model: __, ...settings } = presets[0]!;
-  expect((await put).postDataJSON()).toEqual(settings);
-  await expect.poll(() => asked).toEqual(["second-chat", "second-chat"]);
+  await expect(log(page).getByText("fixture:reply Hello.", { exact: true })).toBeVisible();
+  // One request makes the chat with its settings and first message.
+  const { name: _, ...settings } = presets[0]!;
+  await expect
+    .poll(() => asked)
+    .toMatchObject([{ ...settings, message: { content: "fixture:reply Hello." } }]);
 });
 
 test("Settings lists every preset with its model's name @shared", async ({ page }) => {
