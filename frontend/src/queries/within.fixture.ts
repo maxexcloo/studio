@@ -4,6 +4,9 @@ import { createComponent, createRenderEffect, flush } from "solid-js";
 
 import { queryClient } from "./client";
 
+// Mounted, it listens for focus and the connection on a window that tests only partly stand in for.
+queryClient.mount = queryClient.unmount = () => {};
+
 export function within<T>(use: () => T): T {
   let made!: { of: T };
   // An effect keeps what the hook sets up, which a memo nothing reads would let go.
