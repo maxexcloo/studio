@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -27,6 +28,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/push"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -91,7 +93,15 @@ func typeScript(routes []route) ([]byte, error) {
 	out.WriteString("] as const satisfies readonly StudioEventName[];\n")
 	out.WriteString(accessors)
 	for _, limit := range limits {
-		fmt.Fprintf(&out, "\nexport const %s = %#v;\n", limit.name, limit.value)
+		value, err := json.Marshal(limit.value)
+		if err != nil {
+			return nil, err
+		}
+		// A list keeps its values as types.
+		if reflect.TypeOf(limit.value).Kind() == reflect.Slice {
+			value = append(value, " as const"...)
+		}
+		fmt.Fprintf(&out, "\nexport const %s = %s;\n", limit.name, value)
 	}
 	for _, name := range slices.Sorted(maps.Keys(w.named)) {
 		fmt.Fprintf(&out, "\nexport type %s = %s;\n", name, w.named[name])
@@ -200,11 +210,19 @@ func (w *wire) address(in reflect.Type, query, headers map[string]string) bool {
 	return body
 }
 
-// limits are what the browser shares of Studio's bounds and defaults, by their TypeScript names.
+// limits are what the browser shares of Studio's bounds, choices and defaults, by their TypeScript names.
 var limits = []struct {
 	name  string
 	value any
 }{
+	{"IMAGE_ASPECTS", queue.ImageAspects},
+	{"VIDEO_ASPECTS", queue.VideoAspects},
+	{"IMAGE_TIERS", queue.ImageTiers},
+	{"STANDARD_PIXELS", queue.StandardPixels},
+	{"DRAFT_THRESHOLD", queue.DraftThreshold},
+	{"IMPORTED_ORIGINS", store.ImportedOrigins},
+	{"UPLOADED_ORIGINS", store.UploadedOrigins},
+	{"GALLERY_LENGTHS", store.GalleryLengths},
 	{"MAX_IMAGE_COUNT", store.MaxImageCount},
 	{"MAX_ACCOUNT_NAME", store.MaxAccountName},
 	{"MAX_SUBJECT", store.MaxSubject},

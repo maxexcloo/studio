@@ -17,12 +17,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// draftThreshold is the pixel ceiling for a ~1K draft image (StandardPixels with a 5% rounding margin),
-// and remakeFallbackPixels (~1.5K) is the native remake target for models whose default is 1K but
+// DraftThreshold is the pixel ceiling for a ~1K draft image (StandardPixels with a 5% rounding margin),
+// and remakeFallbackPixels (1.5K) is the native remake target for models whose default is 1K but
 // whose card allows larger output.
 const (
-	draftThreshold       = StandardPixels * 105 / 100
-	remakeFallbackPixels = 2_100_000
+	DraftThreshold       = StandardPixels * 105 / 100
+	remakeFallbackPixels = 1456 * 1456
 )
 
 // batchImageCount returns the total number of images admitted together in jobs, excluding a
@@ -87,7 +87,7 @@ func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job *store.
 		}
 		var size string
 		if json.Unmarshal(params["size"], &size) == nil {
-			if w, h := radiance.Size(size); w > 0 && h > 0 && w*h > draftThreshold {
+			if w, h := radiance.Size(size); w > 0 && h > 0 && w*h > DraftThreshold {
 				draft := Capabilities{Kind: "image", SizeMultiple: 16}.Fit(float64(w)/float64(h), StandardPixels)
 				if dw, dh := radiance.Size(draft); dw > 0 && dh > 0 && dw*dh < w*h {
 					params["size"], _ = json.Marshal(draft)
@@ -104,7 +104,7 @@ func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job *store.
 	_ = json.Unmarshal(params["size"], &size)
 	intended := cmp.Or(size, card.Capabilities.ImageDefaultSize)
 	w, h := radiance.Size(intended)
-	if w <= 0 || h <= 0 || w*h <= draftThreshold {
+	if w <= 0 || h <= 0 || w*h <= DraftThreshold {
 		return nil
 	}
 	c := ModelCapabilities(card)
@@ -234,7 +234,7 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 	if here, err := q.lastHere(ctx); err != nil || here > quiet {
 		return err
 	}
-	owed, err := q.db.OwedUpgrades(ctx, now.Add(-upgradesSince), draftThreshold)
+	owed, err := q.db.OwedUpgrades(ctx, now.Add(-upgradesSince), DraftThreshold)
 	if err != nil {
 		return err
 	}
@@ -360,10 +360,10 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	}
 	caps := ModelCapabilities(card)
 	targetArea := caps.Area()
-	if targetArea <= draftThreshold && caps.MaxPixels > draftThreshold {
+	if targetArea <= DraftThreshold && caps.MaxPixels > DraftThreshold {
 		targetArea = min(caps.MaxPixels, remakeFallbackPixels)
 	}
-	if targetArea <= draftThreshold {
+	if targetArea <= DraftThreshold {
 		return false, nil
 	}
 	targetSize := caps.Fit(float64(item.Width)/float64(item.Height), targetArea)

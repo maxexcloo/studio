@@ -1,5 +1,12 @@
 // What the chosen model allows, read from its Radiance card: sizes, video lengths, reference slots.
-import type { QueueCapabilities } from "../../api/types.gen";
+import {
+  DRAFT_THRESHOLD,
+  IMAGE_ASPECTS,
+  IMAGE_TIERS,
+  STANDARD_PIXELS,
+  VIDEO_ASPECTS,
+  type QueueCapabilities,
+} from "../../api/types.gen";
 import { modelState } from "../../data/core";
 import type { MediaModel } from "../../queries/models";
 
@@ -58,11 +65,8 @@ export const stateOf = (state: string) => {
   return { label, dot: DOTS[color] ?? "bg-muted", blocked: BLOCKED[label] };
 };
 
-/** Aspects in portrait and landscape pairs: an image's from square outwards, a video's from widescreen in. */
-export const ASPECTS = {
-  image: ["1:1", "4:5", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"],
-  video: ["16:9", "9:16", "3:2", "2:3", "4:3", "3:4", "1:1"],
-} as const;
+/** The aspects offered for each kind, as the server lists them. */
+export const ASPECTS = { image: IMAGE_ASPECTS, video: VIDEO_ASPECTS } as const;
 /** Width over height of an aspect such as "3:2", 1 for one that doesn't parse. */
 export const ratio = (aspect: string) => {
   const [w, h] = aspect.split(":").map(Number);
@@ -81,13 +85,16 @@ export const aspectOf = (w: number, h: number, listed: readonly string[] = ASPEC
 
 /** An image size's class by its square side, to the half thousand: 1K about 1 MP, 2K about 4 MP. */
 const sizeClass = (pixels: number) => `${Math.round((Math.sqrt(pixels) / 1024) * 2) / 2}K`;
-/** Resolution tiers by pixel count, the second being the usual one where a card names no size. */
+/**
+ * Resolution tiers by pixel count, the second being the usual one where a card names no size. A
+ * video's are their widescreen canvases, since sides round down and any fewer would miss them.
+ */
 export const TIERS = {
-  image: [0.5e6, 1.05e6, 2.1e6, 4.2e6].map((pixels) => ({ name: sizeClass(pixels), pixels })),
+  image: IMAGE_TIERS.map((pixels) => ({ name: sizeClass(pixels), pixels })),
   video: [
-    { name: "480p", pixels: 0.41e6 },
-    { name: "720p", pixels: 0.92e6 },
-    { name: "1080p", pixels: 2.07e6 },
+    { name: "480p", pixels: 854 * 480 },
+    { name: "720p", pixels: 1280 * 720 },
+    { name: "1080p", pixels: 1920 * 1080 },
   ],
 };
 
@@ -117,20 +124,23 @@ export function ownSize(caps?: Sizing) {
 export const usualPixels = (kind: "image" | "video", caps?: Sizing) =>
   ownSize(caps)?.pixels ?? TIERS[kind][1]!.pixels;
 
-/** The pixels a draft takes on an image model: the 1K tier's, less where its own size is smaller, more where it needs them. */
+/** The fewest pixels a model is run at: its minimum, held to its most. */
+const floorOf = (caps?: Sizing) => Math.min(caps?.minPixels ?? 0, caps?.maxPixels || Infinity);
+
+/** The pixels a draft takes on an image model: about 1K, less where its own size is smaller, more where it needs them. */
 export function draftPixels(caps?: Sizing) {
-  const least = caps?.minPixels ?? 0;
-  const tier = TIERS.image.find((t) => t.pixels >= Math.max(1e6, least * 0.95))?.pixels ?? least;
-  return Math.min(tier, ownSize(caps)?.pixels ?? tier, caps?.maxPixels || tier);
+  const about = Math.min(ownSize(caps)?.pixels ?? STANDARD_PIXELS, STANDARD_PIXELS);
+  return Math.min(Math.max(about, floorOf(caps)), caps?.maxPixels || Infinity);
 }
 
 /** Whether a size is a draft's on a model. */
-export const isDraftSize = (pixels: number, caps?: Sizing) => pixels <= draftPixels(caps) * 1.05;
+export const isDraftSize = (pixels: number, caps?: Sizing) =>
+  pixels <= draftPixels(caps) * (DRAFT_THRESHOLD / STANDARD_PIXELS);
 
 /** The size a draft is made at when none is set, as the server's (queue.Capabilities.Draft): the model's own where that is small enough, else its shape at a draft's pixels. */
 export function draftSize(caps?: Sizing) {
   const own = ownSize(caps);
-  if (own && isDraftSize(own.pixels, caps)) return own;
+  if (own && own.pixels <= DRAFT_THRESHOLD && own.pixels >= (caps?.minPixels ?? 0)) return own;
   return dimensions(own ? aspectOf(own.w, own.h) : "1:1", draftPixels(caps), caps);
 }
 
@@ -148,7 +158,12 @@ export function tiers(kind: "image" | "video", caps?: Sizing) {
   if (!own) return list;
   if (kind === "image") {
     const least = caps?.speed === "fast" ? draftPixels(caps) : own.pixels;
-    return list.filter((t) => t.pixels >= least * 0.95);
+    const from = list.filter((t) => t.pixels >= least * 0.95);
+    // A draft held to a minimum between two tiers is the first one's size.
+    const [first] = from;
+    return first && caps?.speed === "fast" && least > STANDARD_PIXELS
+      ? [{ ...first, pixels: least }, ...from.slice(1)]
+      : from;
   }
   return [
     ...list.filter((t) => t.pixels < own.pixels * 0.95),
@@ -156,23 +171,51 @@ export function tiers(kind: "image" | "video", caps?: Sizing) {
   ];
 }
 
+/** A size whose sides were rounded down, grown to the model's fewest pixels (queue.Capabilities.stepUp). */
+function stepUp(width: number, height: number, r: number, caps?: Sizing) {
+  const m = caps?.sizeMultiple || 16,
+    max = caps?.maxPixels || Infinity;
+  let w = width,
+    h = height;
+  while (w * h < floorOf(caps)) {
+    if (r === 1 && w === h && (w + m) * (h + m) <= max) {
+      w += m;
+      h += m;
+    } else if (w / h > r) h += m;
+    else w += m;
+    if (w * h > max) return { w: width, h: height };
+  }
+  return { w, h };
+}
+
 /**
- * Width and height for an aspect at about `pixels`, each side on the model's multiple, rounded
- * down where that would pass the card's maximum and up where it would miss its minimum.
+ * Width and height in a ratio at about `pixels`, within the model's limits, each side on its multiple,
+ * step for step as the server sizes a picture (queue.Capabilities.Fit); sizing_golden.json holds the
+ * two together.
  */
+function fit(r: number, pixels: number, caps?: Sizing) {
+  const m = caps?.sizeMultiple || 16,
+    area = Math.min(Math.max(pixels, floorOf(caps)), caps?.maxPixels || Infinity);
+  // A side a hair under its multiple by floating point is on it.
+  const side = (v: number) => Math.max(m, Math.floor(v / m + 1e-9) * m);
+  return stepUp(side(Math.sqrt(area * r)), side(Math.sqrt(area / r)), r, caps);
+}
+
+/** A size with at least the model's fewest pixels, at the same shape (queue.Capabilities.lift). */
+function lift(w: number, h: number, caps?: Sizing) {
+  const m = caps?.sizeMultiple || 16,
+    least = floorOf(caps),
+    fw = Math.floor(w / m) * m,
+    fh = Math.floor(h / m) * m;
+  if (fw * fh >= least) return { w, h };
+  // Short only by the rounding, it takes the step it lacks.
+  if ((fw + m) * (fh + m) > least) return stepUp(Math.max(fw, m), Math.max(fh, m), w / h, caps);
+  return fit(w / h, least, caps);
+}
+
+/** Width and height for an aspect at about `pixels`, as `fit` sizes them. */
 export function dimensions(aspect: string, pixels: number, caps?: Sizing) {
-  const r = ratio(aspect),
-    multiple = caps?.sizeMultiple || 16,
-    max = caps?.maxPixels || Infinity,
-    min = Math.min(caps?.minPixels ?? 0, max),
-    area = Math.min(Math.max(pixels, min), max);
-  const at = (round: (v: number) => number) => {
-    const side = (v: number) => Math.max(multiple, round(v / multiple) * multiple);
-    return { w: side(Math.sqrt(area * r)), h: side(Math.sqrt(area / r)) };
-  };
-  let d = at(Math.round);
-  if (d.w * d.h < min) d = at(Math.ceil);
-  if (d.w * d.h > max) d = at(Math.floor);
+  const d = fit(ratio(aspect), pixels, caps);
   return { ...d, label: `${d.w} × ${d.h}` };
 }
 
@@ -195,28 +238,23 @@ export function sizeOn(p: MediaModel, size: string, drafting = false) {
   return own && d.w === own.w && d.h === own.h ? "" : `${d.w}x${d.h}`;
 }
 
-/** Snaps a typed size onto the model's multiple, scaled to within its minimum and maximum keeping the shape. */
-export function customSize(w: number, h: number, caps: QueueCapabilities) {
-  const m = caps.sizeMultiple ?? 16,
+/** Snaps a typed size onto the model's multiple, scaled to within its minimum and maximum keeping the shape (queue.Capabilities.fitted). */
+export function customSize(w: number, h: number, caps: Sizing) {
+  const m = caps.sizeMultiple || 16,
     sw = Math.round(w / m) * m,
     sh = Math.round(h / m) * m;
   if (!sw || !sh) return null;
-  if (sw * sh < (caps.minPixels ?? 0)) {
-    const d = dimensions(`${sw}:${sh}`, caps.minPixels!, caps);
-    return `${d.w}x${d.h}`;
-  }
-  if (!caps.maxPixels || sw * sh <= caps.maxPixels) return `${sw}x${sh}`;
-  const scale = Math.sqrt(caps.maxPixels / (w * h)),
-    side = (v: number) => Math.max(m, Math.floor((v * scale) / m) * m);
-  return `${side(w)}x${side(h)}`;
+  const over = !!caps.maxPixels && sw * sh > caps.maxPixels;
+  const d = over ? fit(sw / sh, caps.maxPixels!, caps) : lift(sw, sh, caps);
+  return `${d.w}x${d.h}`;
 }
 
-/** A draft's size as its model runs it: one under the model's minimum, as an older run or a recipe may bring, is lifted to it. */
-export function leastSize(size: string, caps?: QueueCapabilities) {
+/** A draft's size as its model runs it: one under the model's minimum, as an older run or a recipe may bring, is lifted to it (queue.Capabilities.lifted). */
+export function leastSize(size: string, caps?: Sizing) {
   const [w = 0, h = 0] = size.split("x").map(Number);
-  return caps?.minPixels && w && h && w * h < caps.minPixels
-    ? (customSize(w, h, caps) ?? size)
-    : size;
+  if (!(w > 0 && h > 0)) return size;
+  const d = lift(w, h, caps);
+  return `${d.w}x${d.h}`;
 }
 
 /** The longer lengths offered above the longest a model makes in one go, where Studio makes it in parts. */

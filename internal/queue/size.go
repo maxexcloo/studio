@@ -12,6 +12,27 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// ImageAspects and VideoAspects are the shapes Studio offers, in portrait and landscape pairs: an
+// image's from square outwards, a video's from widescreen in. ImageTiers are an image's resolutions by
+// their pixels, each a square canvas: 0.5K, 1K, 1.5K and 2K. The composer reads all three from types.gen.ts.
+var (
+	ImageAspects = []string{"1:1", "4:5", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"}
+	VideoAspects = []string{"16:9", "9:16", "3:2", "2:3", "4:3", "3:4", "1:1"}
+	ImageTiers   = []int{704 * 704, StandardPixels, remakeFallbackPixels, 2048 * 2048}
+)
+
+// offeredRatio is the ratio of the offered image shape nearest a width and height.
+func offeredRatio(width, height int) float64 {
+	best, off := 1.0, math.Inf(1)
+	for _, aspect := range ImageAspects {
+		ratio, _ := Ratio(aspect)
+		if d := math.Abs(math.Log(ratio * float64(height) / float64(width))); d < off {
+			best, off = ratio, d
+		}
+	}
+	return best
+}
+
 // fitSize rounds an image job's "WxH" size down to its model's multiple, as Radiance does, and
 // refuses one larger than the model makes, once the model's card states its limits.
 func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
@@ -85,10 +106,8 @@ func resize(card radiance.Model, params map[string]json.RawMessage) {
 	if width <= 0 || height <= 0 || c.Kind != "image" {
 		return
 	}
-	if c.MaxPixels > 0 && width*height > c.MaxPixels {
-		params["size"], _ = json.Marshal(c.Fit(float64(width)/float64(height), c.MaxPixels))
-	} else if lifted := c.lifted(size); lifted != size {
-		params["size"], _ = json.Marshal(lifted)
+	if fitted := c.fitted(width, height); fitted != size {
+		params["size"], _ = json.Marshal(fitted)
 	}
 }
 

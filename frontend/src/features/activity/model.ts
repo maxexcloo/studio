@@ -280,9 +280,9 @@ function remainingMs(job: StoreJob, at: number, times?: Record<string, number>) 
   return job.startedAt ? Math.max(0, usual - (at - job.startedAt)) : usual;
 }
 
-/** Whether a job waits for something no estimate covers, as `internal/queue` words it. */
+/** Whether a job waits for something no estimate covers. */
 const stuckFor = (job: StoreJob) =>
-  /^Waiting for (a Graphics Card|Memory|Storage)$/.test(job.waiting ?? "");
+  job.waitCode === "card" || job.waitCode === "memory" || job.waitCode === "storage";
 
 /**
  * Estimated wait in seconds until each queued job starts, counting down with `at` by provider

@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
 
+import sizing from "../../../../internal/queue/testdata/sizing_golden.json";
 import type { MediaModel } from "../../queries/models";
 import {
   ASPECTS,
   askedSize,
   customSize,
   dimensions,
+  draftPixels,
   draftSize,
   isDraftSize,
   leastSize,
@@ -33,7 +35,7 @@ test("a draft is about 1K, less where the model's own size is and more where it 
     [{ defaultSize: "2048x2048" }, "1024x1024"],
     [{ defaultSize: "2720x1536" }, "1360x768"],
     [{ defaultSize: "768x768" }, "768x768"],
-    [{ defaultSize: "2048x2048", minPixels: 2_000_000 }, "1456x1456"],
+    [{ defaultSize: "2048x2048", minPixels: 2_000_000 }, "1424x1424"],
   ] as const)
     expect(wh(draftSize(caps))).toBe(size);
   for (const aspect of ASPECTS.image) {
@@ -62,7 +64,7 @@ test("a size follows the draft to another model, at 1K only where it drafts", ()
   expect(sizeOn(named, "", true)).toBe("1024x1024");
   // A chosen shape stays.
   expect(sizeOn(fast, "2720x1536")).toBe("1360x768");
-  expect(sizeOn(quality, "1360x768")).toBe("2736x1536");
+  expect(sizeOn(quality, "1360x768")).toBe("2720x1536");
   expect(sizeOn(quality, "1024x1024")).toBe("");
 });
 
@@ -88,5 +90,33 @@ test("a model that needs four megapixels offers and takes nothing smaller", () =
     expect(leastSize(size, caps)).toBe(size);
   }
   expect(leastSize("", caps)).toBe("");
-  expect(leastSize("832x1248", { kind: "image" })).toBe("832x1248");
+  expect(leastSize("832x1248", {})).toBe("832x1248");
 });
+
+test("a Fast model's minimum between two tiers is its first tier, which its draft is", () => {
+  const caps = { speed: "fast", defaultSize: "2048x2048", minPixels: 1_500_000 };
+  const [first] = tiers("image", caps);
+  expect(first!.name).toBe("1.5K");
+  expect(wh(dimensions("1:1", first!.pixels, caps))).toBe(wh(draftSize(caps)));
+});
+
+// The server makes the same sizes: internal/queue's TestSizingMatchesTheComposers reads these cases.
+test.each(sizing as SizingCase[])("$op $aspect$size is $want, as the server's", (c) => {
+  const caps = c.caps ?? {};
+  const made = {
+    fit: () => wh(dimensions(c.aspect!, c.pixels!, caps)),
+    draft: () => wh(c.aspect ? dimensions(c.aspect, draftPixels(caps), caps) : draftSize(caps)),
+    least: () => leastSize(c.size!, caps),
+    custom: () => customSize(...(c.size!.split("x").map(Number) as [number, number]), caps),
+  }[c.op]();
+  expect(made).toBe(c.want);
+});
+
+type SizingCase = {
+  op: "custom" | "draft" | "fit" | "least";
+  caps?: Parameters<typeof draftSize>[0];
+  aspect?: string;
+  pixels?: number;
+  size?: string;
+  want: string;
+};

@@ -3,7 +3,7 @@
 // per burst of changes.
 import type { QueryClient } from "@tanstack/query-core";
 
-import type { StoreMedia } from "../../api/types.gen.ts";
+import { IMPORTED_ORIGINS, UPLOADED_ORIGINS, type StoreMedia } from "../../api/types.gen.ts";
 import {
   contains,
   find,
@@ -21,9 +21,10 @@ import { equal } from "./share.ts";
 
 /** What the Imported view lists (the server's rule): every item brought in from outside Studio. */
 const imported = (item: StoreMedia) =>
-  ["upload", "share", "import", "civitai", "reddit"].includes(item.origin);
+  (IMPORTED_ORIGINS as readonly string[]).includes(item.origin);
 /** What the Uploads view lists (the server's rule): uploads, shares and URL imports. */
-const uploaded = (item: StoreMedia) => ["upload", "share", "import"].includes(item.origin);
+const uploaded = (item: StoreMedia) =>
+  (UPLOADED_ORIGINS as readonly string[]).includes(item.origin);
 const truthy = (value: string) => ["1", "t", "T", "true", "TRUE", "True"].includes(value);
 
 function instant(value: string | undefined) {
