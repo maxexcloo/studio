@@ -9,8 +9,8 @@
 // registered tool definitions.
 //
 // A plugin names the plugins it can't run without in Needs and reaches any other only through the
-// slots in Services, never by importing it or reading its tables. Library is part of every Studio,
-// not a plugin.
+// slots in Services, never by importing it or reading its tables. Library and the assistant are part of
+// every Studio, not plugins.
 //
 // Routes serve JSON through Handle, whose compiler-checked types can't drift from the contract
 // cmd/studiocontract generates; Raw is for files, streams and headers. An event is declared once,
@@ -76,6 +76,8 @@ type Services struct {
 	Publish func(account int64, event string, payload any) error
 	// Library is filled in when Library, part of every Studio, loads.
 	Library *Library
+	// Writer is filled in when the assistant, part of every Studio, loads.
+	Writer *Writer
 	// Cloud is filled in when the Cloud plugin loads, its chat functions only with a chat gateway;
 	// its functions stay nil otherwise.
 	Cloud *Cloud
@@ -282,6 +284,10 @@ type Chats struct {
 	// Origin is what Chat knows of an item whose origin is a chat or Iterate trail, as lines of
 	// context for a writer.
 	Origin func(ctx context.Context, account int64, item, origin store.Media) []string
+}
+
+// Writer is what the assistant, part of every Studio, writes for plugins.
+type Writer struct {
 	// Shots has the account's text model write a storyboard's shots, and a title for them.
 	Shots func(ctx context.Context, a store.Account, brief ShotBrief) (ShotList, error)
 }
@@ -364,10 +370,11 @@ type Contribution struct {
 	Tasks      []func(context.Context)
 	// Connections are the outside services the plugin reaches, for Administration › Connections.
 	Connections []Connection
-	// Core marks a part of every Studio (Library): it can't be turned off, isn't listed as a plugin
+	// Core marks a part of every Studio (Library, the assistant): it can't be turned off, isn't listed as a plugin
 	// and serves below /api/<id>. Load sets it.
 	Core     bool
 	Library  *Library
+	Writer   *Writer
 	Cloud    *Cloud
 	Posts    *Posts
 	Installs *Installs
@@ -482,6 +489,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		if part.Library != nil {
 			*services.Library = *part.Library
 		}
+		if part.Writer != nil {
+			*services.Writer = *part.Writer
+		}
 		if part.Cloud != nil {
 			*services.Cloud = *part.Cloud
 			if services.Queue != nil {
@@ -580,7 +590,7 @@ func isCore(p Plugin) bool {
 // share gives every plugin the same empty slots for what plugins offer each other, which each
 // owner fills in as it loads, and says which plugins (and parts of every Studio) are on.
 func (s *Services) share(registered map[string]Plugin, configs map[string]config.Plugin) {
-	s.Library, s.Cloud, s.Posts, s.Servers, s.Shares = &Library{}, &Cloud{}, &Posts{}, &Servers{}, &Shares{}
+	s.Library, s.Writer, s.Cloud, s.Posts, s.Servers, s.Shares = &Library{}, &Writer{}, &Cloud{}, &Posts{}, &Servers{}, &Shares{}
 	s.Installs = &Installs{}
 	s.Taste, s.Dream, s.Chats, s.Compare = &Taste{}, &Dream{}, &Chats{}, &Compare{}
 	s.Enabled = func(id string) bool { return configs[id].Enabled || isCore(registered[id]) }

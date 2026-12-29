@@ -248,7 +248,7 @@ test("A chat result card's Animate runs on all its images, or those liked, in on
     data: { content: `fixture:tool generate ${call}` },
   });
   const sent: number[][] = [];
-  await page.route("**/api/plugins/chat/animate", (route) => {
+  await page.route("**/api/assistant/animate", (route) => {
     sent.push(route.request().postDataJSON().ids);
     return route.fulfill({ json: { prompts: [], jobs: [] } });
   });

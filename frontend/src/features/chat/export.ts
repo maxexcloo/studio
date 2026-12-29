@@ -1,4 +1,5 @@
 import type { ChatConversation, StoreMedia } from "../../api/types.gen";
+import { assistantQueries } from "../../data/core";
 import { chatQueries } from "../../data/plugins/chat/queries";
 import { chatResults } from "../../queries/chat";
 import { queryClient } from "../../queries/client";
@@ -13,7 +14,7 @@ const link = (m: Pick<StoreMedia, "id" | "kind">) =>
 async function chatMarkdown(c: ChatConversation) {
   const [thread, models, results] = await Promise.all([
     queryClient.fetchQuery(chatQueries.conversation(c.id)),
-    queryClient.fetchQuery(chatQueries.models()),
+    queryClient.fetchQuery(assistantQueries.models()),
     queryClient.fetchQuery(chatResults(c.id)),
   ]);
   const name = (id = "") =>

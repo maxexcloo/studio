@@ -1,7 +1,7 @@
 import { createSignal, untrack } from "solid-js";
 
 import { byName } from "../../lib/sort";
-import { type ChatModel, useChatFamily, useChatModels } from "../../queries/chat";
+import { type ChatModel, useChatFamily, useChatModels } from "../../queries/assistant";
 import { offered } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { familyOrder } from "../../ui/menu-items";

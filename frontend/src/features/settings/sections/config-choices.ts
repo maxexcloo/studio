@@ -2,11 +2,10 @@ import { useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
 import type { PluginAppSetting } from "../../../api/types.gen";
-import { chatQueries } from "../../../data/plugins/chat/queries";
+import { assistantQueries } from "../../../data/core";
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { byName } from "../../../lib/sort";
 import { ready } from "../../../queries/client";
-import { gated } from "../../../queries/gate";
 import { useLibraryItems } from "../../../queries/library";
 import {
   answered,
@@ -16,7 +15,6 @@ import {
   useCloudModels,
   useModels,
 } from "../../../queries/models";
-import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
 import { keyTitle } from "../form";
 
@@ -32,10 +30,9 @@ const cloudModel = (id: string, name: string, caps: MediaModel["caps"]): MediaMo
 
 /** Radiance's chat models and the cloud's, as model pickers list them; `vision` keeps those that read images. */
 export function useChatModelLists() {
-  const me = useMe();
   const models = useModels();
   const cards = useQuery(() => ({
-    ...gated(chatQueries.models(), hasPlugin(me, "chat"), { data: [] }),
+    ...assistantQueries.models(),
     select: (r: { data?: unknown[] | null }) =>
       (r.data ?? []) as {
         id: string;

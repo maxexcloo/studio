@@ -80,7 +80,7 @@ export function useAddSources() {
 /** A new project's brief from what it starts with: a moodboard's reading of enough images, else their prompts. */
 async function briefOf({ images = [], prompts }: ToAdd): Promise<Written> {
   if (images.length >= BOARD.min) {
-    const found = await api.request("POST /api/plugins/chat/assistant/moodboard", {
+    const found = await api.request("POST /api/assistant/moodboard", {
       body: { ids: images.slice(0, BOARD.max) },
     });
     return {

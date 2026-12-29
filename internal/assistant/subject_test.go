@@ -44,17 +44,17 @@ func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
 	image := queue.Capabilities{Kind: "image"}
 	change := func(mode ChangeAction) func(*testing.T, *Service, store.Account) error {
 		return func(t *testing.T, s *Service, a store.Account) error {
-			_, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", Mode: mode, Prompt: redShed, Change: "at dusk"}, nil, image)
+			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: mode, Prompt: redShed, Change: "at dusk"}, nil, image)
 			return err
 		}
 	}
 	vary := func(change string) func(*testing.T, *Service, store.Account) error {
 		return func(t *testing.T, s *Service, a store.Account) error {
-			_, err := s.vary(t.Context(), a, AssistantInput{Model: "cloud/talker", Prompt: redShed, Change: change}, image)
+			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: redShed, Change: change}, image)
 			return err
 		}
 	}
-	assist := func(input AssistantInput) func(*testing.T, *Service, store.Account) error {
+	assist := func(input Input) func(*testing.T, *Service, store.Account) error {
 		return func(t *testing.T, s *Service, a store.Account) error {
 			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
 			upstream := httptest.NewServer(radiancefake.New())
@@ -79,10 +79,10 @@ func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
 		"an edit":           {one, change(ActionEdit), false},
 		"variations":        {many, vary("weather"), false},
 		"blank variations":  {many, vary(""), false},
-		"a fix":             {one, assist(AssistantInput{Action: "fix", Issue: "The shed is blue"}), false},
-		"Tidy":              {one, assist(AssistantInput{Action: "rewrite", TemplateID: tidyStyle}), false},
-		"an add-on alone":   {one, assist(AssistantInput{Action: "rewrite", AddOns: &[]string{"improve:fix"}}), false},
-		"Creative":          {one, assist(AssistantInput{Action: "rewrite", TemplateID: "improve:creative"}), true},
+		"a fix":             {one, assist(Input{Action: "fix", Issue: "The shed is blue"}), false},
+		"Tidy":              {one, assist(Input{Action: "rewrite", TemplateID: tidyStyle}), false},
+		"an add-on alone":   {one, assist(Input{Action: "rewrite", AddOns: &[]string{"improve:fix"}}), false},
+		"Creative":          {one, assist(Input{Action: "rewrite", TemplateID: "improve:creative"}), true},
 		"a described picture": {one, func(t *testing.T, s *Service, a store.Account) error {
 			s.Assistant = &radiance.Assistant{Model: "cloud/talker", CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 				reply, err := s.Cloud.Converse(ctx, model, messages, nil, nil)
@@ -144,7 +144,7 @@ func TestAChangeKeepsTheSubject(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, prompt := range []string{redShed, "A ginger cat asleep on a windowsill"} {
-		if _, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", Mode: ActionRecreate, Prompt: prompt, Change: direction, template: paparazzi},
+		if _, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionRecreate, Prompt: prompt, Change: direction, template: paparazzi},
 			nil, queue.Capabilities{Kind: "image"}); err != nil {
 			t.Fatal(err)
 		}

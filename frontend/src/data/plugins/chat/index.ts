@@ -1,8 +1,6 @@
-// Chat's events keep the conversation list, open threads, streaming replies, next steps and
-// recreations current.
+// Chat's events keep the conversation list, open threads, and streaming replies current.
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
-import type { ChatTrailStepWritten } from "../../../api/types.gen.ts";
 import { invalidate } from "../../cache/lists.ts";
 import type { StudioPlugin } from "../define.ts";
 import {
@@ -10,8 +8,6 @@ import {
   type Conversation,
   type ConversationPage,
   type Drafts,
-  type NextSteps,
-  type Recreation,
   setDraft,
   type Thread,
 } from "./queries.ts";
@@ -90,9 +86,8 @@ function stream(
   setDraft(client, id, { ...draft, [part]: draft[part] + text });
 }
 
-/** Reads again what depends on whether the account may use uncensored models. */
+/** Reads again the presets, which depend on whether the account may use uncensored models. */
 function accessChanged(client: QueryClient) {
-  invalidate(client, { queryKey: chatKeys.models });
   invalidate(client, { queryKey: chatKeys.presets });
 }
 
@@ -155,23 +150,7 @@ export default {
       })),
     "chat.thinking": ({ conversationId, text, turn }, client) =>
       stream(client, conversationId, turn, "thinking", text),
-    // Next steps written in the background fill the viewer's menus, or say why they can't.
-    "chat.next-steps": (written, client) =>
-      client.setQueryData<NextSteps>(
-        chatKeys.nextSteps(written.mediaId, written.mode, written.context ?? ""),
-        written,
-      ),
     "chat.presets.changed": (_, client) => invalidate(client, { queryKey: chatKeys.presets }),
-    // A prompt written in the background to recreate an item, or why it couldn't be.
-    "chat.recreation": (written, client) =>
-      client.setQueryData<Recreation>(chatKeys.recreation(written.mediaId, written.model), written),
-    // An Iterate step written in the background and queued, or why it couldn't be. Its jobs' own
-    // events show it on the account's other pages.
-    "chat.trail-step": (written, client) =>
-      client.setQueryData<ChatTrailStepWritten | null>(
-        chatKeys.trailStep(written.trail, written.key),
-        written,
-      ),
     "chat.turn": ({ conversationId, error, status, turn }, client) => {
       if (status !== "running") endDraft(client, conversationId);
       // A finished turn changes only the conversation's status and error.

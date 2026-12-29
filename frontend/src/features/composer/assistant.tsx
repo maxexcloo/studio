@@ -3,7 +3,7 @@ import { flush, For, Show, snapshot } from "solid-js";
 
 import { undoable } from "../../lib/undo";
 import { useAssistantModel } from "../../queries/composer";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Spinner } from "../../ui/empty";
 import { PickerHeading } from "../../ui/grouped-picker";
@@ -29,7 +29,7 @@ import { useGenerate } from "./submit";
 export function AssistantChip() {
   const me = useMe();
   return (
-    <Show when={hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant}>
+    <Show when={me.data?.access.features?.promptAssistant}>
       <Tools />
     </Show>
   );

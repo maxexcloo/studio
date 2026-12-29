@@ -456,9 +456,7 @@ function Docked() {
               <Guard bare what="the models" class="ml-auto">
                 {/* One boundary, so Composer Options shows with the chips rather than moving aside for them. */}
                 <Loading fallback={null}>
-                  <Show when={hasPlugin(me, "chat")}>
-                    <WriterChip bare />
-                  </Show>
+                  <WriterChip bare />
                   <CurrentModel value={readCurrent()}>
                     <ModelChip shrink />
                   </CurrentModel>

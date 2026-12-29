@@ -66,7 +66,7 @@ func TestTheTextDefaultIsTheAssistantModel(t *testing.T) {
 		t.Fatalf("enhance should write with assistant.model, asked %v", asked)
 	}
 	created := apitest.ReadJSON[struct{ Model string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/conversations", `{"model":""}`, nil, 201))
-	listed := apitest.ReadJSON[struct{ Default string }](t, apitest.Request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	listed := apitest.ReadJSON[struct{ Default string }](t, apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 200))
 	if created.Model != "cloud/fixture-text" || listed.Default != "cloud/fixture-text" {
 		t.Fatalf("a chat nobody chose a model for should answer on assistant.model: %q, default %q", created.Model, listed.Default)
 	}

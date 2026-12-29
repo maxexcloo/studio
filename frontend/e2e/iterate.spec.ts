@@ -72,7 +72,7 @@ test("An edited prompt runs as written as the newest step", async ({ page }) => 
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
   let rewrites = 0;
-  await page.route(/\/api\/plugins\/chat\/assist/, (route) => {
+  await page.route(/\/api\/assistant(\/(inspect|moodboard|trail-step))?$/, (route) => {
     rewrites++;
     return route.continue();
   });
@@ -203,7 +203,7 @@ test("Vary makes variations of a step's prompt, or of one picture's", async ({ p
 
 test("A trail's changes are written by the chat model picked in its composer", async ({ page }) => {
   // The fake Radiance serves one chat model, so a second is added here, and answers as that one.
-  await page.route("**/api/plugins/chat/models", async (route) => {
+  await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
     const other = { id: "cloud-writer", name: "Cloud Writer", cloud: true, capabilities: {} };
     await route.fulfill({ json: { ...models, data: [...models.data, other] } });
@@ -376,7 +376,7 @@ test("Another browser follows the trail a step was just added to @shared", async
 test("A picture's Animate menu says why Animate couldn't run @shared", async ({ page }) => {
   // The reply names a failure per item only when Radiance's writer fails, which the fake doesn't.
   // Both paths fail alike: Check Prompt, a shared preference other specs may change, picks one.
-  await page.route(/\/api\/plugins\/chat\/animate(\/prompts)?$/, (route) =>
+  await page.route(/\/api\/assistant\/animate(\/prompts)?$/, (route) =>
     route.fulfill({ json: { prompts: [{ id: 1, error: "The motion writer failed" }], jobs: [] } }),
   );
   await freshTrail(page);

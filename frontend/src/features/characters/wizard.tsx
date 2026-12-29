@@ -6,7 +6,7 @@ import { StudioError } from "../../api/client";
 import { saveCharacter, writeCharacter } from "../../queries/characters";
 import { useAssistantModel, useUploadReferences } from "../../queries/composer";
 import { useCancel } from "../../queries/jobs";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { FacetChoices } from "../../ui/filter-facets";
@@ -93,8 +93,7 @@ function Steps(props: {
     cards = useCards(),
     cancel = useCancel(),
     upload = useUploadReferences();
-  const writes = () =>
-    hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!writer();
+  const writes = () => !!me.data?.access.features?.promptAssistant && !!writer();
   // Start is what the text model writes from, so without one it goes straight to Details.
   const steps = () => (writes() && !m().id ? STEPS : STEPS.slice(1));
   const step = () => (steps().some((s) => s.value === m().step) ? m().step : "details");

@@ -18,8 +18,8 @@ test("Recreate's More Like This offers Count, the other models, Original Model a
     await (splitMore ? item("More in More Like This") : more).click();
   };
   const sent = () =>
-    page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/plugins/chat/more"));
-  await page.route("**/api/plugins/chat/more", (route) => route.fulfill({ status: 202, json: [] }));
+    page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/assistant/more"));
+  await page.route("**/api/assistant/more", (route) => route.fulfill({ status: 202, json: [] }));
 
   await menu();
   await expect(
@@ -131,7 +131,7 @@ test("More Like This offers Count with no other model to run on @shared", async 
     await route.fulfill({ json: models });
   });
   await page.route("**/api/plugins/cloud/models", (route) => route.fulfill({ json: { data: [] } }));
-  await page.route("**/api/plugins/chat/more", (route) => route.fulfill({ status: 202, json: [] }));
+  await page.route("**/api/assistant/more", (route) => route.fulfill({ status: 202, json: [] }));
   await open(page, "/images");
   await searchFor(page, prompt, 1);
   await tile(page, made!).click({ button: "right" });
@@ -146,7 +146,7 @@ test("More Like This offers Count with no other model to run on @shared", async 
   await page.getByRole("menuitemradio", { name: "2", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Choose…", exact: true })).toHaveCount(0);
   const sent = page.waitForRequest(
-    (r) => r.method() === "POST" && r.url().endsWith("/api/plugins/chat/more"),
+    (r) => r.method() === "POST" && r.url().endsWith("/api/assistant/more"),
   );
   await page.getByRole("menuitem", { name: /^Original Model/ }).click();
   expect((await sent).postDataJSON()).toMatchObject({ id: made, count: 2 });

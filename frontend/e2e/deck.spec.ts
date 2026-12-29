@@ -454,14 +454,14 @@ test("Discards stay as the next page of them is read @shared", async ({ page, re
 });
 
 test("A failed suggestions request stays in the card's Animate menu", async ({ page, request }) => {
-  await page.route("**/api/plugins/chat/next-steps/*", (route) =>
-    route.fulfill({ status: 404, json: { error: "Chat record not found" } }),
+  await page.route("**/api/assistant/next-steps/*", (route) =>
+    route.fulfill({ status: 404, json: { error: "Item not found" } }),
   );
   await showCard(page, request, "image");
   await page.getByRole("button", { name: "Animate" }).first().click();
   await expect(page.getByRole("menuitem", { name: "Custom…" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Refresh" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Chat record not found" })).toBeHidden();
+  await expect(page.getByRole("menuitem", { name: "Item not found" })).toBeHidden();
   await expect(page.getByText("Couldn't load Dream.")).toBeHidden();
 });
 

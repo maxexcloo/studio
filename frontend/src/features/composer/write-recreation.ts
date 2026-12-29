@@ -1,33 +1,33 @@
 // Recreate With AI: for an image or video Studio has no prompt for, the assistant describes it
 // (from sampled keyframes for a video) and writes a prompt for the chosen model. Studio writes it
-// in the background; its `chat.recreation` event brings it, so this watches the answer rather than
+// in the background; its `assistant.recreation` event brings it, so this watches the answer rather than
 // polling.
 import { QueryObserver } from "@tanstack/solid-query";
 import { createEffect, createRoot, untrack } from "solid-js";
 
-import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
+import type { AssistantRecreation, StoreMedia } from "../../api/types.gen";
+import { assistantQueries, type Recreation } from "../../data/core";
 import { modelWait } from "../../data/model-wait";
 import { firstReady } from "../../data/models";
-import { chatQueries, type Recreation } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
 import { useMediaModels } from "../../queries/models";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { useModelClasses, useWorkDefaults } from "../../queries/work";
 import { notice, toast } from "../../ui/toast";
 import { composer, referenceOf, stageRecreation } from "./draft";
 import { useOpenComposer } from "./over";
 
-const done = (data?: Recreation): data is ChatRecreation => !!data && !("status" in data);
+const done = (data?: Recreation): data is AssistantRecreation => !!data && !("status" in data);
 
 /** The item's recreation for the model, once its answer or, while Studio writes it, its event. */
 export async function recreation(id: number, model: string) {
-  const options = chatQueries.recreation(id, model);
+  const options = assistantQueries.recreation(id, model);
   // A written recreation is kept; one that failed, or never came, is asked for again.
   const kept = queryClient.getQueryData<Recreation>(options.queryKey);
   if (done(kept) && !kept.error) return kept;
   queryClient.removeQueries({ exact: true, queryKey: options.queryKey });
   const observer = new QueryObserver(queryClient, { ...options, retry: false });
-  const written = await new Promise<ChatRecreation>((resolve, reject) => {
+  const written = await new Promise<AssistantRecreation>((resolve, reject) => {
     const stop = observer.subscribe(({ data, error }) => {
       if (error) reject(error);
       else if (done(data)) resolve(data);
@@ -56,9 +56,9 @@ export function useRecreateWithAI() {
     work.data[`${kind}Model`] ||
     firstReady(models.list(kind))?.id;
   return {
-    /** Whether Studio writes recreations for this account and kind: Chat on, the prompt assistant allowed and a model to write for. */
+    /** Whether Studio writes recreations for this account and kind: the prompt assistant allowed and a model to write for. */
     available: (kind: "image" | "video" = "image") =>
-      hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!model(kind),
+      !!me.data?.access.features?.promptAssistant && !!model(kind),
     run: (
       m: StoreMedia,
       reference: boolean,

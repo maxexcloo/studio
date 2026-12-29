@@ -198,7 +198,7 @@ export const useDeleteDiscards = () =>
 /** Studio's chat model writing one text of a project from what it is given. */
 const write = async (action: string, prompt: string) =>
   (
-    await api.request("POST /api/plugins/chat/assistant", { body: { action, model: "", prompt } })
+    await api.request("POST /api/assistant", { body: { action, model: "", prompt } })
   ).text?.trim() ?? "";
 /**
  * Writes or improves one text of a project's brief: the Brief from the name, the others from the
@@ -226,5 +226,5 @@ export const nameProject = async (brief: string) => (await write("name", brief))
 export const useWrites = () => {
   const me = useMe();
   const writer = useAssistantModel();
-  return () => hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!writer();
+  return () => !!me.data?.access.features?.promptAssistant && !!writer();
 };

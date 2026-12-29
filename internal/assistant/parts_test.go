@@ -1,8 +1,9 @@
-package chat
+package assistant
 
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -12,10 +13,22 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// partsService is a service on a fake Radiance, whose account may use the prompt assistant.
+func partsService(t *testing.T) (*Service, store.Account) {
+	t.Helper()
+	s, a := testService(t, nil)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s.Radiance = radiance.New(upstream.URL, "")
+	a.Access.AllModels = true
+	a.Access.Features["promptAssistant"] = true
+	return s, a
+}
+
 // Each part of a long clip is written in turn, knowing the whole clip and the part before it.
 func TestLongClipPartsAreWrittenInTurn(t *testing.T) {
 	t.Parallel()
-	s, a, _ := uncensoredChat(t, false, false, nil)
+	s, a := partsService(t)
 	var asked []string
 	replies := []string{"A red boat pulls away from the jetty", "Spray flies as the hull climbs a wave", "Ropes land on the far quay"}
 	s.Cloud.Converse = func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
@@ -58,7 +71,7 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 		"new default":        {store.Job{Action: "animate", Fallback: "Switched to Fixture Video"}, "A gull lands.", "", "A gull lands.", false},
 		"a prompt as it was": {store.Job{Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "", "A gull lands.", false},
 	} {
-		s, a, _ := uncensoredChat(t, false, false, nil)
+		s, a := partsService(t)
 		asked := 0
 		s.Cloud.Converse = func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 			asked++

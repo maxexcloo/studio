@@ -1,5 +1,5 @@
 import type { ChatConversation } from "../../api/types.gen";
-import { useChatModels, useTextModel } from "../../queries/chat";
+import { useChatModels, useTextModel } from "../../queries/assistant";
 import { usePreferences } from "../../queries/settings";
 import { chatPrefs } from "./current";
 

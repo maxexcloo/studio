@@ -34,5 +34,5 @@ export const useMoreLikeThis = () =>
       generationModel?: string;
       scope?: "set";
       count?: number;
-    }) => api.request("POST /api/plugins/chat/more", { body: { count: 4, ...body } }),
+    }) => api.request("POST /api/assistant/more", { body: { count: 4, ...body } }),
   }));

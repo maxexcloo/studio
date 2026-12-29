@@ -24,7 +24,7 @@ func TestAFaultIsFoundThenRepairedAsAVersion(t *testing.T) {
 	}
 	inspect := func(fault string) found {
 		t.Helper()
-		return apitest.ReadJSON[found](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant/inspect",
+		return apitest.ReadJSON[found](t, apitest.Request(t, f, "POST", "/api/assistant/inspect",
 			fmt.Sprintf(`{"mediaId":%d,"fault":%q}`, item.ID, fault), nil, 200))
 	}
 	if none := inspect("nothing"); none.Status != "not-found" || none.Area != nil || none.Reason == "" {
@@ -36,7 +36,7 @@ func TestAFaultIsFoundThenRepairedAsAVersion(t *testing.T) {
 	}
 	edit := func(extra string, status int) (out struct{ Jobs []store.Job }) {
 		t.Helper()
-		response := apitest.Request(t, f, "POST", "/api/plugins/chat/edit", fmt.Sprintf(`{"id":%d,"change":%q%s}`, item.ID, got.Repair, extra), nil, status)
+		response := apitest.Request(t, f, "POST", "/api/assistant/edit", fmt.Sprintf(`{"id":%d,"change":%q%s}`, item.ID, got.Repair, extra), nil, status)
 		if status != 202 {
 			response.Body.Close()
 			return out

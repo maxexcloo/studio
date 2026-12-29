@@ -7,7 +7,7 @@ import { pick, shown } from "./helpers";
 export const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact: true });
 
 /** Where a change or a variation is sent for Studio to write and run. */
-export const TRAIL_STEP = "**/api/plugins/chat/assistant/trail-step";
+export const TRAIL_STEP = "**/api/assistant/trail-step";
 
 /** Opens Iterate on a trail of its own, so no other spec's steps show. */
 export async function freshTrail(page: Page) {

@@ -12,7 +12,7 @@ import { useAssistantModel, useTemplates } from "../../queries/composer";
 import { useMoreLikeThis } from "../../queries/edits";
 import { offered, useMediaModels } from "../../queries/models";
 import { runTitle } from "../../queries/runs";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { useModelClasses } from "../../queries/work";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -172,7 +172,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     void whileWriting(
       m.id,
       "edit",
-      api.request("POST /api/plugins/chat/edit", {
+      api.request("POST /api/assistant/edit", {
         body: {
           ...asked(ask),
           context: contextOf(m),
@@ -363,10 +363,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         }),
       recreateInComposer: (m) => compose(() => recreate(m)),
       lorasInComposer: (m) => compose(() => takeLoras(m)),
-      moreLikeThis:
-        hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant
-          ? moreLikeThis
-          : undefined,
+      moreLikeThis: me.data?.access.features?.promptAssistant ? moreLikeThis : undefined,
       keys: options.keys === "viewer",
     }),
     // An item's menus list this as a row of its own, beside Add to Collection.

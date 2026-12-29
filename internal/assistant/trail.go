@@ -198,7 +198,7 @@ func (s *Service) backgroundTrailStep(a store.Account, input TrailStepInput) {
 func (s *Service) writeTrailStep(ctx context.Context, a store.Account, input TrailStepInput) (trailStepWritten, error) {
 	ctx = radiance.WithJob(ctx, "vary")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
-	ask := AssistantInput{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
+	ask := Input{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
 		Change: input.Change, Variants: input.Variants, SourceID: input.SourceID}
 	for _, lora := range input.Job.Request.LoRAs {
 		ask.LoRAs = append(ask.LoRAs, lora.Name)

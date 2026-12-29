@@ -577,6 +577,30 @@ export interface StudioRoutes {
     response: UpdaterStatus;
     transport: "json";
   };
+  "GET /api/assistant/models": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: AssistantTextModels;
+    transport: "json";
+  };
+  "GET /api/assistant/next-steps/{id}": {
+    params: { "id": string; };
+    query: { "context"?: string; "mode"?: string; "speculative"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: AssistantDraft | { status: string };
+    transport: "json";
+  };
+  "GET /api/assistant/recreate/{id}": {
+    params: { "id": string; };
+    query: { "model"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: AssistantRecreation | { status: string };
+    transport: "json";
+  };
   "GET /api/audio/voices": {
     params: Record<string, never>;
     query: { "model"?: string; };
@@ -1033,36 +1057,12 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
-  "GET /api/plugins/chat/models": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: ChatTextModels;
-    transport: "json";
-  };
-  "GET /api/plugins/chat/next-steps/{id}": {
-    params: { "id": string; };
-    query: { "context"?: string; "mode"?: string; "speculative"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: ChatAssistantDraft | { status: string };
-    transport: "json";
-  };
   "GET /api/plugins/chat/presets": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
     response: Array<StoreChatPreset> | null;
-    transport: "json";
-  };
-  "GET /api/plugins/chat/recreate/{id}": {
-    params: { "id": string; };
-    query: { "model"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: ChatRecreation | { status: string };
     transport: "json";
   };
   "GET /api/plugins/chat/tools": {
@@ -1969,6 +1969,70 @@ export interface StudioRoutes {
     response: UpdaterStatus;
     transport: "json";
   };
+  "POST /api/assistant": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AssistantInputInput;
+    response: AssistantDraft;
+    transport: "json";
+  };
+  "POST /api/assistant/animate": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AssistantAnimateInputInput;
+    response: AssistantAnimateResult;
+    transport: "json";
+  };
+  "POST /api/assistant/animate/prompts": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AssistantAnimateInputInput;
+    response: AssistantAnimateResult;
+    transport: "json";
+  };
+  "POST /api/assistant/edit": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AssistantEditInputInput;
+    response: AssistantEditResult;
+    transport: "json";
+  };
+  "POST /api/assistant/inspect": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AssistantInspectRequestInput;
+    response: AssistantInspection;
+    transport: "json";
+  };
+  "POST /api/assistant/moodboard": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AssistantMoodboardRequestInput;
+    response: AssistantMoodboard;
+    transport: "json";
+  };
+  "POST /api/assistant/more": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AssistantMoreInputInput;
+    response: Array<StoreJob> | null;
+    transport: "json";
+  };
+  "POST /api/assistant/trail-step": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: AssistantTrailStepInputInput;
+    response: AssistantTrailStepStarted;
+    transport: "json";
+  };
   "POST /api/auth/logout": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2225,54 +2289,6 @@ export interface StudioRoutes {
     response: StoreMedia;
     transport: "json";
   };
-  "POST /api/plugins/chat/animate": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: ChatAnimateInputInput;
-    response: ChatAnimateResult;
-    transport: "json";
-  };
-  "POST /api/plugins/chat/animate/prompts": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: ChatAnimateInputInput;
-    response: ChatAnimateResult;
-    transport: "json";
-  };
-  "POST /api/plugins/chat/assistant": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: ChatAssistantInputInput;
-    response: ChatAssistantDraft;
-    transport: "json";
-  };
-  "POST /api/plugins/chat/assistant/inspect": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: ChatInspectRequestInput;
-    response: ChatInspection;
-    transport: "json";
-  };
-  "POST /api/plugins/chat/assistant/moodboard": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: ChatMoodboardRequestInput;
-    response: ChatMoodboard;
-    transport: "json";
-  };
-  "POST /api/plugins/chat/assistant/trail-step": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: ChatTrailStepInputInput;
-    response: ChatTrailStepStarted;
-    transport: "json";
-  };
   "POST /api/plugins/chat/conversations": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2345,28 +2361,12 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "POST /api/plugins/chat/edit": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: ChatEditInputInput;
-    response: ChatEditResult;
-    transport: "json";
-  };
   "POST /api/plugins/chat/files": {
     params: Record<string, never>;
     query: { "name"?: string; };
     headers: Record<string, never>;
     request: Blob;
     response: ChatFile;
-    transport: "json";
-  };
-  "POST /api/plugins/chat/more": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: ChatMoreInputInput;
-    response: Array<StoreJob> | null;
     transport: "json";
   };
   "POST /api/plugins/civitai/bookmarks": {
@@ -3253,6 +3253,9 @@ export interface StudioRoutes {
 
 export interface StudioEventMap {
   "account.changed": StoreAccessChange;
+  "assistant.next-steps": AssistantNextStepsWritten;
+  "assistant.recreation": AssistantRecreation;
+  "assistant.trail-step": AssistantTrailStepWritten;
   "character.deleted": StoreRemovedID;
   "character.saved": StoreCharacter;
   "chat.conversation.changed": ChatConversation;
@@ -3262,11 +3265,8 @@ export interface StudioEventMap {
   "chat.message": ChatThreadMessage;
   "chat.messages.deleted": ChatDeletedMessages;
   "chat.messages.removed": ChatRemovedAfter;
-  "chat.next-steps": ChatNextStepsWritten;
   "chat.presets.changed": Record<string, never>;
-  "chat.recreation": ChatRecreation;
   "chat.thinking": ChatStreamedText;
-  "chat.trail-step": ChatTrailStepWritten;
   "chat.turn": PluginChatTurn;
   "civitai.bookmark.changed": Record<string, never>;
   "civitai.hides.changed": PluginHideChange;
@@ -3344,6 +3344,9 @@ export interface StudioEventMap {
 
 export const STUDIO_EVENT_NAMES = [
   "account.changed",
+  "assistant.next-steps",
+  "assistant.recreation",
+  "assistant.trail-step",
   "character.deleted",
   "character.saved",
   "chat.conversation.changed",
@@ -3353,11 +3356,8 @@ export const STUDIO_EVENT_NAMES = [
   "chat.message",
   "chat.messages.deleted",
   "chat.messages.removed",
-  "chat.next-steps",
   "chat.presets.changed",
-  "chat.recreation",
   "chat.thinking",
-  "chat.trail-step",
   "chat.turn",
   "civitai.bookmark.changed",
   "civitai.hides.changed",
@@ -3479,6 +3479,54 @@ export type AgentFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "
 
 export type AgentMoveInput = { "from"?: string; "name": string; "to": string; };
 
+export type AssistantAnimateInputInput = { "context"?: string; "count"?: number; "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "loras"?: Array<StoreLoRAInput> | null; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "steps"?: Array<StorePromptStepInput> | null; "theme"?: string; "trail"?: string; };
+
+export type AssistantAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<AssistantMotionDraft> | null; };
+
+export type AssistantArea = { "bottom": number; "left": number; "right": number; "top": number; };
+
+export type AssistantAreaInput = { "bottom": number; "left": number; "right": number; "top": number; };
+
+export type AssistantChangeAction = "animate" | "edit" | "recreate";
+
+export type AssistantDraft = { "action"?: AssistantChangeAction; "aspect"?: string; "guide"?: string; "ignored"?: Array<string>; "loras"?: Array<AssistantLoraPick>; "motion"?: Array<AssistantNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "size"?: string; "steps"?: Array<AssistantNextStep>; "summary"?: string; "text"?: string; "variations"?: Array<string>; "writer"?: string; };
+
+export type AssistantEditInputInput = { "area"?: AssistantAreaInput | null; "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "loras"?: Array<StoreLoRAInput> | null; "mode"?: string; "model"?: string; "template"?: string; };
+
+export type AssistantEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; "summary"?: string; };
+
+export type AssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: AssistantChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "sourceId"?: number; "templateId"?: string; "variants"?: number; };
+
+export type AssistantInspectRequestInput = { "fault"?: string; "mediaId": number; };
+
+export type AssistantInspection = { "area"?: AssistantArea; "issue"?: string; "reason"?: string; "repair"?: string; "status": string; };
+
+export type AssistantLoraPick = { "name": string; "reason": string; "strength": number; "title"?: string; };
+
+export type AssistantMoodboard = { "brief": string; "look": string; "loras"?: Array<AssistantLoraPick>; "model": string; "name": string; "prompt": string; "size"?: string; };
+
+export type AssistantMoodboardRequestInput = { "ids": Array<number> | null; };
+
+export type AssistantMoreInputInput = { "count"?: number; "generationModel"?: string; "id": number; "model": string; "scope"?: string; };
+
+export type AssistantMotionDraft = { "error"?: string; "id": number; "prompt"?: string; "summary"?: string; "writer"?: string; };
+
+export type AssistantNextStep = { "brief"?: string; "label": string; "request": string; };
+
+export type AssistantNextStepsWritten = { "context"?: string; "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<AssistantNextStep>; "retry"?: boolean; "steps"?: Array<AssistantNextStep>; };
+
+export type AssistantRecreation = { "error"?: string; "loras"?: Array<AssistantLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "seconds"?: number; "size"?: string; "writer"?: string; };
+
+export type AssistantTextModels = { "automatic": string; "data": Array<JSONValue> | null; "default": string; "uncensored": string; "vision": boolean; };
+
+export type AssistantTrailJobInput = { "kind": string; "model": string; "provider"?: StoreProvider; "request": StoreJobInputInput; };
+
+export type AssistantTrailStepInputInput = { "basePrompt": string; "change"?: string; "job": AssistantTrailJobInput; "key"?: string; "model": string; "sourceId"?: number; "title"?: string; "trail": string; "variants"?: number; "vary"?: boolean; };
+
+export type AssistantTrailStepStarted = { "key": string; "status": string; "trail": string; };
+
+export type AssistantTrailStepWritten = { "change"?: string; "error"?: string; "jobIds"?: Array<number>; "key": string; "prompt"?: string; "trail": string; "varied": boolean; };
+
 export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
 
 export type BenchmarkRequestInput = { "model": string; "quick": boolean; "suite"?: StoreSuite; };
@@ -3486,20 +3534,6 @@ export type BenchmarkRequestInput = { "model": string; "quick": boolean; "suite"
 export type BenchmarkStatus = { "installed": Array<StoreSuite> | null; "runs": Array<BenchmarkEntry> | null; };
 
 export type ChatAllowRequestInput = { "always": boolean; };
-
-export type ChatAnimateInputInput = { "context"?: string; "count"?: number; "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "loras"?: Array<StoreLoRAInput> | null; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "steps"?: Array<StorePromptStepInput> | null; "theme"?: string; "trail"?: string; };
-
-export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
-
-export type ChatArea = { "bottom": number; "left": number; "right": number; "top": number; };
-
-export type ChatAreaInput = { "bottom": number; "left": number; "right": number; "top": number; };
-
-export type ChatAssistantDraft = { "action"?: ChatChangeAction; "aspect"?: string; "guide"?: string; "ignored"?: Array<string>; "loras"?: Array<ChatLoraPick>; "motion"?: Array<ChatNextStep>; "name"?: string; "negative"?: string; "patch"?: Record<string, JSONValue>; "size"?: string; "steps"?: Array<ChatNextStep>; "summary"?: string; "text"?: string; "variations"?: Array<string>; "writer"?: string; };
-
-export type ChatAssistantInputInput = { "action": string; "addOns"?: Array<string> | null; "change"?: string; "context"?: string; "generationModel"?: string; "issue"?: string; "loras"?: Array<string> | null; "mediaId"?: number; "mode"?: ChatChangeAction; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; "settings"?: Record<string, JSONValue> | null; "sourceId"?: number; "templateId"?: string; "variants"?: number; };
-
-export type ChatChangeAction = "animate" | "edit" | "recreate";
 
 export type ChatConversation = { "characters"?: Array<number>; "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
 
@@ -3515,47 +3549,23 @@ export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
 export type ChatDroppedDraft = { "conversationId": string; };
 
-export type ChatEditInputInput = { "area"?: ChatAreaInput | null; "change"?: string; "context"?: string; "count"?: number; "generationModel"?: string; "id": number; "loras"?: Array<StoreLoRAInput> | null; "mode"?: string; "model"?: string; "template"?: string; };
-
-export type ChatEditResult = { "jobs": Array<StoreJob> | null; "prompt": string; "prompts"?: Array<string>; "summary"?: string; };
-
 export type ChatEditedMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "timeZone"?: string; };
 
 export type ChatFile = { "id": number; "mime": string; "name": string; "size": number; };
 
 export type ChatForkRequestInput = { "messageId": number; };
 
-export type ChatInspectRequestInput = { "fault"?: string; "mediaId": number; };
-
-export type ChatInspection = { "area"?: ChatArea; "issue"?: string; "reason"?: string; "repair"?: string; "status": string; };
-
 export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "rerun"?: boolean; "title": string; };
-
-export type ChatLoraPick = { "name": string; "reason": string; "strength": number; "title"?: string; };
 
 export type ChatMatch = { "line": string; "messageId": number; };
 
 export type ChatMessage = { "content"?: string; "files"?: Array<ChatFile>; "id": number; "images"?: Array<number>; "queue"?: string; "role": string; "stats"?: ChatStats; "timeZone"?: string; "tool_call_id"?: string; "tool_calls"?: Array<RadianceChatCall>; "turn": string; "versions"?: ChatVersions; "writers"?: Array<string>; };
 
-export type ChatMoodboard = { "brief": string; "look": string; "loras"?: Array<ChatLoraPick>; "model": string; "name": string; "prompt": string; "size"?: string; };
-
-export type ChatMoodboardRequestInput = { "ids": Array<number> | null; };
-
-export type ChatMoreInputInput = { "count"?: number; "generationModel"?: string; "id": number; "model": string; "scope"?: string; };
-
-export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: string; "summary"?: string; "writer"?: string; };
-
 export type ChatNewConversationInput = { "instructions"?: string | null; "model": string; "title"?: string; };
 
 export type ChatNewMessageInput = { "content": string; "files"?: Array<number> | null; "images"?: Array<number> | null; "model"?: string; "steer"?: boolean; "timeZone"?: string; };
 
-export type ChatNextStep = { "brief"?: string; "label": string; "request": string; };
-
-export type ChatNextStepsWritten = { "context"?: string; "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<ChatNextStep>; "retry"?: boolean; "steps"?: Array<ChatNextStep>; };
-
 export type ChatPresetFormInput = { "instructions"?: string; "model": string; "name": string; "servers"?: Array<string> | null; "thinking"?: string; "uncensored"?: boolean; "variety"?: string; };
-
-export type ChatRecreation = { "error"?: string; "loras"?: Array<ChatLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "seconds"?: number; "size"?: string; "writer"?: string; };
 
 export type ChatRegenerateRequestInput = { "continue"?: boolean; "messageId"?: number; "model"?: string; };
 
@@ -3567,19 +3577,9 @@ export type ChatStats = { "durationMs": number; "firstAnswerMs"?: number; "first
 
 export type ChatStreamedText = { "conversationId": string; "text": string; "turn": string; };
 
-export type ChatTextModels = { "automatic": string; "data": Array<JSONValue> | null; "default": string; "uncensored": string; "vision": boolean; };
-
 export type ChatThreadMessage = { "conversationId": string; "message": ChatMessage; };
 
 export type ChatThreadPage = { "conversation": ChatConversation; "draft": ChatDraft | null; "messages": Array<ChatMessage> | null; "nextAfter": number; };
-
-export type ChatTrailJobInput = { "kind": string; "model": string; "provider"?: StoreProvider; "request": StoreJobInputInput; };
-
-export type ChatTrailStepInputInput = { "basePrompt": string; "change"?: string; "job": ChatTrailJobInput; "key"?: string; "model": string; "sourceId"?: number; "title"?: string; "trail": string; "variants"?: number; "vary"?: boolean; };
-
-export type ChatTrailStepStarted = { "key": string; "status": string; "trail": string; };
-
-export type ChatTrailStepWritten = { "change"?: string; "error"?: string; "jobIds"?: Array<number>; "key": string; "prompt"?: string; "trail": string; "varied": boolean; };
 
 export type ChatUnsentMessageInput = { "unsent": string; };
 

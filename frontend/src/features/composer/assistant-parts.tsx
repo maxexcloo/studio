@@ -1,7 +1,7 @@
 import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
-import type { ChatAssistantInputInput, QueueCapabilities } from "../../api/types.gen";
+import type { AssistantInputInput, QueueCapabilities } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
 import type { MediaModel } from "../../queries/models";
@@ -31,8 +31,8 @@ export const draftInput = (
   action: string,
   model: string,
   current: MediaModel | undefined,
-  extra: Partial<ChatAssistantInputInput> = {},
-): ChatAssistantInputInput => ({
+  extra: Partial<AssistantInputInput> = {},
+): AssistantInputInput => ({
   action,
   model,
   generationModel: current?.id,
@@ -52,7 +52,7 @@ export const changeMode = (current: MediaModel | undefined) =>
 /** Asks the assistant while the composer says `status`, which Stop Assistance ends, then hands on its answer. */
 export async function assist(
   status: string,
-  body: ChatAssistantInputInput,
+  body: AssistantInputInput,
   done: (out: Awaited<ReturnType<typeof askAssistant>>) => void,
 ) {
   setBusy(status);

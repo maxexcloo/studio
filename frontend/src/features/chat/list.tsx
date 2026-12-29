@@ -1,11 +1,13 @@
 import { Trash2 } from "lucide";
 import { Loading, onCleanup, Show } from "solid-js";
 
+import { assistantKeys } from "../../data/core";
 import type { ChatView } from "../../data/plugins/chat/queries";
 import { useDismiss } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { createSearch } from "../../lib/search";
-import { chatItems, useChatFamily, useChatModels, useChats } from "../../queries/chat";
+import { useChatFamily, useChatModels } from "../../queries/assistant";
+import { chatItems, useChats } from "../../queries/chat";
 import { queryClient } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
@@ -73,7 +75,12 @@ export function ChatList() {
     <SidebarList
       label="Chats"
       place="chat:list"
-      onRefresh={() => queryClient.invalidateQueries({ queryKey: ["plugin", "chat"] })}
+      onRefresh={() =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["plugin", "chat"] }),
+          queryClient.invalidateQueries({ queryKey: assistantKeys.models }),
+        ])
+      }
       search={
         <SearchField
           class="min-w-0 flex-1"

@@ -180,7 +180,7 @@ test("Recreate With AI recreates a browsed video with a video model @shared", as
     }),
   );
   let requestedModel = "";
-  await page.route("**/api/plugins/chat/recreate/*", async (route) => {
+  await page.route("**/api/assistant/recreate/*", async (route) => {
     const url = new URL(route.request().url());
     requestedModel = url.searchParams.get("model") ?? "";
     return route.fulfill({

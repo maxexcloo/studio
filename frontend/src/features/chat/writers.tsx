@@ -3,7 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
 import { finished } from "../../data/core";
-import { useChatModels } from "../../queries/chat";
+import { useChatModels } from "../../queries/assistant";
 import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";

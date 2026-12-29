@@ -6,7 +6,7 @@ import { undoable } from "../../lib/undo";
 import { reportError } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../queries/library";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
@@ -189,12 +189,7 @@ function Picker(props: {
             <>
               <Recipes onDone={props.onClose} onApplied={() => props.onAdding(false)} />
               <Show
-                when={
-                  hasPlugin(me, "chat") &&
-                  me.data?.access.features?.promptAssistant &&
-                  model() &&
-                  draft().prompt.trim()
-                }
+                when={me.data?.access.features?.promptAssistant && model() && draft().prompt.trim()}
               >
                 <Button
                   variant="ghost"

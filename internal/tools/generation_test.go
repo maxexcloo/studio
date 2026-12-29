@@ -214,15 +214,17 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 		}
 	}
 	for name, needle := range map[string]string{
-		"set_preferences": "enhance",
-		"set_settings":    "textModel",
-		"generate":        "enhance_add_ons",
-		"reuse":           "enhance",
-		"control_queue":   "run_locally",
-		"maintenance":     "run_benchmark",
+		"control_queue": "run_locally",
+		"maintenance":   "run_benchmark",
 	} {
 		if strings.Contains(string(bare[name].InputSchema), needle) {
 			t.Errorf("%s schema leaked %q while its feature was off", name, needle)
+		}
+	}
+	// The assistant is part of every Studio, so its arguments are always offered.
+	for name, needle := range map[string]string{"set_preferences": "enhance", "set_settings": "textModel", "generate": "enhance_add_ons", "reuse": "enhance"} {
+		if !strings.Contains(string(bare[name].InputSchema), needle) {
+			t.Errorf("%s schema left out %q", name, needle)
 		}
 	}
 	full := Studio(plugin.Services{
@@ -242,7 +244,7 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 		t.Error("schemas mentioned cloud while the cloud plugin was off")
 	}
 	multi := Studio(plugin.Services{Enabled: func(string) bool { return false }})
-	for _, forbidden := range []string{"cloudModels", "dream", "promptAssistant"} {
+	for _, forbidden := range []string{"cloudModels", "dream"} {
 		if strings.Contains(string(multi["accounts"].InputSchema), forbidden) {
 			t.Errorf("accounts features enum leaked %q while its plugin was off", forbidden)
 		}

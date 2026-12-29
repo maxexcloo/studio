@@ -13,7 +13,7 @@ import { createMemo, For, onCleanup, Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { useShownItems } from "../../queries/media";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -87,7 +87,6 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     props.kind === "image" &&
     picked().length >= BOARD.min &&
     picked().length <= BOARD.max &&
-    hasPlugin(me, "chat") &&
     me.data?.access.features?.promptAssistant
       ? [
           {

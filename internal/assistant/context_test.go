@@ -57,11 +57,11 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 			return err
 		},
 		"change": func(s *Service, a store.Account, item store.Media) error {
-			_, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", MediaID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, queue.Capabilities{Kind: "image"})
+			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", MediaID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, queue.Capabilities{Kind: "image"})
 			return err
 		},
 		"change in the composer": func(s *Service, a store.Account, item store.Media) error {
-			_, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", SourceID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, queue.Capabilities{Kind: "image"})
+			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", SourceID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, queue.Capabilities{Kind: "image"})
 			return err
 		},
 		"more like this": func(s *Service, a store.Account, item store.Media) error {
@@ -72,13 +72,13 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 		"LoRAs": func(s *Service, a store.Account, item store.Media) error {
 			offerLoRA(t, s)
 			a.Access.Features["loras"] = true
-			input := AssistantInput{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: item.Prompt, SourceID: item.ID}
+			input := Input{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: item.Prompt, SourceID: item.ID}
 			input.Context = s.sourceContext(t.Context(), a.ID, input)
 			_, err := s.suggestLoRAs(t.Context(), a, input)
 			return err
 		},
 		"vary": func(s *Service, a store.Account, item store.Media) error {
-			_, err := s.vary(t.Context(), a, AssistantInput{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, AssistantInput{ReferenceIDs: []int64{item.ID}})}, queue.Capabilities{Kind: "image"})
+			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, Input{ReferenceIDs: []int64{item.ID}})}, queue.Capabilities{Kind: "image"})
 			return err
 		},
 	} {
@@ -118,7 +118,7 @@ func TestSavedIdeasFollowTheirContext(t *testing.T) {
 	})
 	sum := func() uint64 { return steadyContext(s.ItemContext(t.Context(), a.ID, item)) }
 	key := savedKey{account: a.ID, media: item.ID}
-	s.saved.put(key, AssistantDraft{Steps: []NextStep{{Label: "Dusk"}}}, s.saved.bump(key), sum())
+	s.saved.put(key, Draft{Steps: []NextStep{{Label: "Dusk"}}}, s.saved.bump(key), sum())
 	title, reply = "The Keeper", "Queued a lantern."
 	if _, ok := s.saved.current(key, sum); !ok {
 		t.Error("naming the chat or a new reply wrote its pictures' ideas again")
@@ -133,7 +133,7 @@ func TestTheirOwnDirectionFollowsAnItemsContext(t *testing.T) {
 	t.Parallel()
 	s, a, _ := replying(t)
 	item := fromChat(t, s, a, func() []string { return chatLines })
-	got := s.sourceContext(t.Context(), a.ID, AssistantInput{MediaID: item.ID, Context: "Keep it lively."})
+	got := s.sourceContext(t.Context(), a.ID, Input{MediaID: item.ID, Context: "Keep it lively."})
 	if origin, own := strings.Index(got, chatLines[0]), strings.Index(got, "Keep it lively."); origin < 0 || own < origin {
 		t.Errorf("want the chat's direction, then the person's:\n%s", got)
 	}

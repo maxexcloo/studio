@@ -34,12 +34,9 @@ type writeForm struct {
 	Replace bool `json:"replace,omitempty"`
 }
 
-// write has Chat's text model write a storyboard's shots from its brief and characters, and its
+// write has the account's text model write a storyboard's shots from its brief and characters, and its
 // title where it has none. It finishes though whoever asked has gone, as after a reload.
 func (s *service) write(ctx context.Context, a store.Account, in writeForm) (storyboard, error) {
-	if s.Chats == nil || s.Chats.Shots == nil {
-		return storyboard{}, plugin.InputError("No text writer is on")
-	}
 	if in.Count == 0 {
 		in.Count = defaultWritten
 	}
@@ -74,7 +71,7 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
 	ctx, writers := radiance.WithWriters(ctx)
-	written, err := s.Chats.Shots(ctx, a, plugin.ShotBrief{Brief: board.Brief, Count: in.Count, Characters: cast})
+	written, err := s.Writer.Shots(ctx, a, plugin.ShotBrief{Brief: board.Brief, Count: in.Count, Characters: cast})
 	s.finish(in.ID)
 	if err != nil {
 		s.changed(a.ID, in.ID)

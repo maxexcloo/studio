@@ -21,7 +21,7 @@ test("A clip's Animate is Extend, and its Edit changes it on a video model that 
   await page.keyboard.press("Escape");
 
   // Check Prompt is on by default, so the change waits for Run.
-  await page.route("**/api/plugins/chat/assistant", (route) =>
+  await page.route("**/api/assistant", (route) =>
     route.fulfill({ json: { patch: { prompt: "A creek in snow" } } }),
   );
   await viewerAction(page, "Edit");

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
@@ -124,6 +125,7 @@ func routes() ([]route, error) {
 		}
 	}
 	configs["cloud"].Settings["url"], configs["reddit"].Settings["redlib-url"] = "http://localhost", "http://localhost"
+	registered["assistant"] = assistant.Plugin{}
 	registered["library"] = library.Plugin{}
 	parts, err := plugin.Check(registered, configs, plugin.Services{})
 	if err != nil {

@@ -18,16 +18,13 @@ import (
 )
 
 func (s services) workSchema() string {
-	textModel := ""
-	if s.enabled("chat") {
-		textModel = "\n\"textModel\":{\"type\":\"string\",\"description\":\"Default text model ID for prompt writing.\"},"
-	}
 	return `"imageModel":{"type":"string","description":"Default image model ID, or fast or quality; empty leaves the choice to the client."},
 "imageModelFast":{"type":"string","description":"Image model ID that fast comes to; empty leaves it to Studio."},
 "imageModelQuality":{"type":"string","description":"Image model ID that quality comes to; empty leaves it to Studio."},
 "videoModel":{"type":"string","description":"Default video model ID, or fast or quality."},
 "videoModelFast":{"type":"string","description":"Video model ID that fast comes to; empty leaves it to Studio."},
-"videoModelQuality":{"type":"string","description":"Video model ID that quality comes to; empty leaves it to Studio."},` + textModel + `
+"videoModelQuality":{"type":"string","description":"Video model ID that quality comes to; empty leaves it to Studio."},
+"textModel":{"type":"string","description":"Default text model ID for prompt writing."},
 "imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
 "videoSeconds":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxVideoSeconds) + `,"description":"Starting video length; 0 keeps each model's own."}`
 }

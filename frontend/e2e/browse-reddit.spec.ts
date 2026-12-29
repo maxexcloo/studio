@@ -202,7 +202,7 @@ test("Recreate's choices import a picture only once one is chosen, and write a p
   // The writing waits to be seen at work.
   let show = () => {};
   const seen = new Promise<void>((done) => (show = done));
-  await page.route("**/api/plugins/chat/recreate/*", async (route) => {
+  await page.route("**/api/assistant/recreate/*", async (route) => {
     const url = new URL(route.request().url());
     await seen;
     return written

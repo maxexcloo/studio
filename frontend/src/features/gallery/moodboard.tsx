@@ -4,7 +4,7 @@ import { ScanSearch, WandSparkles } from "lucide";
 import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 
 import { api } from "../../api/client";
-import type { ChatMoodboard, StoreMedia } from "../../api/types.gen";
+import type { AssistantMoodboard, StoreMedia } from "../../api/types.gen";
 import { strengthFirst } from "../../lib/format";
 import { noop } from "../../queries/client";
 import { useLoraTitle } from "../../queries/library";
@@ -27,7 +27,7 @@ import { board, boarding, setBoarding } from "./dialogs";
 import { useFindSimilar } from "./find-similar";
 
 /** A board's draft for the composer: its new prompt with the model, shape and LoRAs behind the look. */
-function compose(found: ChatMoodboard, prompt: string) {
+function compose(found: AssistantMoodboard, prompt: string) {
   const [w, h] = (found.size ?? "").split("x").map(Number);
   composeDraft("image", {
     prompt,
@@ -47,7 +47,7 @@ export function Moodboard() {
   const findSimilar = useFindSimilar();
   const read = useMutation(() => ({
     mutationFn: (items: StoreMedia[]) =>
-      api.request("POST /api/plugins/chat/assistant/moodboard", {
+      api.request("POST /api/assistant/moodboard", {
         body: { ids: items.map((m) => m.id) },
       }),
     meta: { inlineError: true },
@@ -55,7 +55,7 @@ export function Moodboard() {
   const [prompt, setPrompt] = createSignal(() => read.data?.prompt ?? "");
   createEffect(board, (items) => void (items.length && read.mutate(items).catch(noop)));
   const close = () => setBoarding(false);
-  const recipe = (found: ChatMoodboard) =>
+  const recipe = (found: AssistantMoodboard) =>
     [
       modelName(found.model),
       ...(found.loras ?? []).map((l) => strengthFirst(loraTitle(l.name), l.strength)),

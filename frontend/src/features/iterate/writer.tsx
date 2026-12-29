@@ -2,7 +2,7 @@ import { Bot } from "lucide";
 import { createEffect, onCleanup } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
-import { useChatModels } from "../../queries/chat";
+import { useChatModels } from "../../queries/assistant";
 import { useAssistantModel } from "../../queries/composer";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
@@ -14,8 +14,7 @@ const [prefs, savePrefs] = persisted("iterate", { writer: "" });
 let mounted = 0;
 
 /**
- * Picks the chat model that rewrites a change, and hands it to the trail; mounted only while Chat
- * runs. `bare` shows its icon alone.
+ * Picks the chat model that rewrites a change, and hands it to the trail. `bare` shows its icon alone.
  */
 export function WriterChip(props: { bare?: boolean }) {
   const models = useChatModels();

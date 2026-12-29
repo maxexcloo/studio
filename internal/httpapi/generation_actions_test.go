@@ -114,7 +114,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if want := []string{`"dawn"`, `"dawn"`, `"dusk"`, `"dusk"`}; !slices.Equal(ran, want) {
 		t.Fatalf("each prompt's video should run Count times: %v", ran)
 	}
-	const animate = "/api/plugins/chat/animate"
+	const animate = "/api/assistant/animate"
 	body := func(extra string) string {
 		return fmt.Sprintf(`{"ids":[%d],"model":"fixture-chat","seconds":5,"generationModel":%q%s}`, item.ID, radiancefake.VideoModel, extra)
 	}
@@ -161,7 +161,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if len(themes.Items) == 0 {
 		t.Fatalf("change templates were not seeded: %d", len(themes.Items))
 	}
-	const assistant = "/api/plugins/chat/assistant"
+	const assistant = "/api/assistant"
 	edit := func(template, mode string, status int) {
 		t.Helper()
 		apitest.Request(t, f, "POST", assistant, fmt.Sprintf(`{"action":"ask-change","model":"fixture-chat","generationModel":%q,
@@ -181,7 +181,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		return len(listed)
 	}
 	before := jobs()
-	const change = "/api/plugins/chat/edit"
+	const change = "/api/assistant/edit"
 	changed := func(fields string, status int) map[string]string {
 		return apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat",%s}`, item.ID, fields), nil, status))
 	}
@@ -221,13 +221,13 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 
 	varied := generated(t, f, `fixture:reply {"prompts":["a gum tree at dawn","a gum tree at dusk","a third"]}`)
-	more := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/plugins/chat/more",
+	more := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/assistant/more",
 		fmt.Sprintf(`{"id":%d,"count":2,"model":"fixture-chat"}`, varied.ID), nil, 202))
 	if len(more) != 2 || more[0].Prompt != "a gum tree at dawn" || more[1].Prompt != "a gum tree at dusk" || *more[0].ParentID != varied.ID {
 		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
 	}
 	// Another model of the item's kind stands in for one no longer offered.
-	moved := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/plugins/chat/more",
+	moved := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/assistant/more",
 		fmt.Sprintf(`{"id":%d,"count":1,"model":"fixture-chat","generationModel":%q}`, varied.ID, radiancefake.InpaintModel), nil, 202))
 	if len(moved) != 1 || moved[0].Model != radiancefake.InpaintModel {
 		t.Fatalf("More Like This ignored the model asked for: %+v", moved)
@@ -360,7 +360,7 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T)
 func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)
-	const assistant = "/api/plugins/chat/assistant"
+	const assistant = "/api/assistant"
 	type menuItem struct{ Label, Brief, Request string }
 	type draft struct {
 		Text          string
@@ -456,12 +456,12 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 	}
 	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","request":"Add light rain."}]}`)
-	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=recreate", item.ID)
+	saved := fmt.Sprintf("/api/assistant/next-steps/%d?mode=recreate", item.ID)
 
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "GET", saved, "", nil, 202).Body.Close()
 	var first struct{ Steps []struct{ Label string } }
-	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.next-steps").Data, &first); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.next-steps").Data, &first); err != nil {
 		t.Fatal(err)
 	}
 	again := apitest.ReadJSON[struct{ Steps []struct{ Label string } }](t, apitest.Request(t, f, "GET", saved, "", nil, 200))
@@ -478,7 +478,7 @@ func TestNextStepsUseAResidentChatModelAndAreSaved(t *testing.T) {
 	mu.Lock()
 	chatState = "cold"
 	mu.Unlock()
-	apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":"fixture-large","mediaId":%d,"mode":"edit"}`, item.ID), nil, 503).Body.Close()
+	apitest.Request(t, f, "POST", "/api/assistant", fmt.Sprintf(`{"action":"next-steps","model":"fixture-large","mediaId":%d,"mode":"edit"}`, item.ID), nil, 503).Body.Close()
 	if models := calls(); len(models) != 1 {
 		t.Fatalf("next steps loaded a model: %v", models)
 	}
@@ -506,8 +506,8 @@ func TestNextStepsRefreshAwayFromWhatTheyOffered(t *testing.T) {
 	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Rain","request":"Add light rain."}]}`)
 	refresh := fmt.Sprintf(`{"action":"next-steps","mediaId":%d,"mode":"edit"}`, item.ID)
-	apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", refresh, nil, 200).Body.Close()
-	apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", refresh, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/assistant", refresh, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/assistant", refresh, nil, 200).Body.Close()
 	mu.Lock()
 	defer mu.Unlock()
 	if len(instructions) != 2 || strings.Contains(instructions[0], "Already offered") ||
@@ -546,7 +546,7 @@ func TestMotionIdeasFollowTheLengthAndReachTheWriter(t *testing.T) {
 		if seconds == 10 {
 			item = generated(t, f, `fixture:reply {"motion":[{"approach":"chase","label":"Hat Gone","beats":["Wind takes a hat.","A boy sprints after it.","He dives into a hedge."],"camera":"The camera tracks beside him."}]}`)
 		}
-		draft := apitest.ReadJSON[struct{ Motion []struct{ Request string } }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant",
+		draft := apitest.ReadJSON[struct{ Motion []struct{ Request string } }](t, apitest.Request(t, f, "POST", "/api/assistant",
 			fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":"animate"}`, radiancefake.ChatModel, item.ID), nil, 200))
 		mu.Lock()
 		asked := system
@@ -560,7 +560,7 @@ func TestMotionIdeasFollowTheLengthAndReachTheWriter(t *testing.T) {
 		idea = draft.Motion[0].Request
 	}
 	body, _ := json.Marshal(map[string]any{"ids": []int64{item.ID}, "model": radiancefake.ChatModel, "generationModel": radiancefake.VideoModel, "theme": "custom", "instruction": idea, "seconds": 10})
-	apitest.Request(t, f, "POST", "/api/plugins/chat/animate/prompts", string(body), nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/assistant/animate/prompts", string(body), nil, 200).Body.Close()
 	mu.Lock()
 	defer mu.Unlock()
 	if !strings.Contains(system, "Instruction: "+idea) || !strings.Contains(system, "Build every event the person's instruction names, in its order") {
@@ -600,7 +600,7 @@ func TestNextStepsWorkFromTheItemAndTasteOnlyWhenSuggestionsUseIt(t *testing.T) 
 	apitest.Request(t, f, "PATCH", "/api/plugins/taste/profile", `{"likes":{"text":"Cobbled lanes at dusk.","refs":[]}}`, nil, 200).Body.Close()
 	writer := func(mode string) string {
 		t.Helper()
-		apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode), nil, 200).Body.Close()
+		apitest.Request(t, f, "POST", "/api/assistant", fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode), nil, 200).Body.Close()
 		mu.Lock()
 		defer mu.Unlock()
 		return system
@@ -687,7 +687,7 @@ func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 	}
 	ask := func(mode string, status int) ([]string, []string) {
 		body := fmt.Sprintf(`{"action":"next-steps","model":%q,"mediaId":%d,"mode":%q}`, radiancefake.ChatModel, item.ID, mode)
-		draft := apitest.ReadJSON[struct{ Steps, Motion []struct{ Label string } }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", body, nil, status))
+		draft := apitest.ReadJSON[struct{ Steps, Motion []struct{ Label string } }](t, apitest.Request(t, f, "POST", "/api/assistant", body, nil, status))
 		return labels(draft.Steps), labels(draft.Motion)
 	}
 	local := func() []string {
@@ -808,7 +808,7 @@ func TestNextStepsAreWrittenInTheBackground(t *testing.T) {
 		reply, _ := json.Marshal("<think>Maybe {\"steps\": []}?</think>\n```json\n{\"steps\":[{\"label\":\"Add Snow\",\"request\":\"Add falling snow.\"}]}\n```")
 		fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, reply)
 	})
-	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=edit", c.item.ID)
+	saved := fmt.Sprintf("/api/assistant/next-steps/%d?mode=edit", c.item.ID)
 	events := apitest.Stream(t, c.f, "")
 	for range 2 {
 		if pending := apitest.ReadJSON[struct{ Status string }](t, apitest.Request(t, c.f, "GET", saved, "", nil, 202)); pending.Status != "writing" {
@@ -822,7 +822,7 @@ func TestNextStepsAreWrittenInTheBackground(t *testing.T) {
 		Steps   []struct{ Label string }
 		Error   string
 	}
-	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.next-steps").Data, &written); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.next-steps").Data, &written); err != nil {
 		t.Fatal(err)
 	}
 	if written.MediaID != c.item.ID || written.Mode != "edit" || len(written.Steps) != 1 || written.Steps[0].Label != "Add Snow" || written.Error != "" {
@@ -842,11 +842,11 @@ func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
 	t.Parallel()
 	c := cloudNextSteps(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
 	c.busy()
-	saved := fmt.Sprintf("/api/plugins/chat/next-steps/%d?mode=edit", c.item.ID)
+	saved := fmt.Sprintf("/api/assistant/next-steps/%d?mode=edit", c.item.ID)
 	events := apitest.Stream(t, c.f, "")
 	apitest.Request(t, c.f, "GET", saved, "", nil, 202).Body.Close()
 	var written struct{ Error string }
-	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.next-steps").Data, &written); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.next-steps").Data, &written); err != nil {
 		t.Fatal(err)
 	}
 	problem := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, c.f, "GET", saved, "", nil, 503))
@@ -892,9 +892,9 @@ func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 		t.Errorf("an edit of it ran %+v", jobs)
 	}
 	for path, body := range map[string]string{
-		"/api/jobs":              fmt.Sprintf(`{"kind":"image","model":%q,"parentId":%d,"action":"recreate","request":{"prompt":"a creek","references":%s}}`, radiancefake.ImageModel, item, refs),
-		"/api/plugins/chat/more": fmt.Sprintf(`{"id":%d,"model":"fixture-chat"}`, item),
-		"/api/plugins/chat/edit": fmt.Sprintf(`{"id":%d,"model":"fixture-chat","mode":"recreate","change":"at dusk"}`, item),
+		"/api/jobs":           fmt.Sprintf(`{"kind":"image","model":%q,"parentId":%d,"action":"recreate","request":{"prompt":"a creek","references":%s}}`, radiancefake.ImageModel, item, refs),
+		"/api/assistant/more": fmt.Sprintf(`{"id":%d,"model":"fixture-chat"}`, item),
+		"/api/assistant/edit": fmt.Sprintf(`{"id":%d,"model":"fixture-chat","mode":"recreate","change":"at dusk"}`, item),
 		"/api/plugins/compare/comparisons": fmt.Sprintf(`{"prompt":"a creek","sourceId":%d,"mediaIds":[%d],"variants":[{"kind":"image","model":%q,"settings":{"references":%s}}]}`,
 			item, item, radiancefake.ImageModel, refs),
 	} {

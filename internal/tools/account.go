@@ -56,17 +56,7 @@ func preferenceFields(t reflect.Type) map[string]map[string]any {
 }
 
 // chatPreferencesOf keeps the preferences Chat and MCP work with, leaving out what only the app
-// keeps, such as drafts and what was last seen, and chat-only ones when the chat plugin is off.
-func (s services) chatPreferences() map[string]map[string]any {
-	out := maps.Clone(chatPreferences)
-	if !s.enabled("chat") {
-		for _, name := range []string{"enhance", "enhanceAddOns", "reviewFirst", "textModel"} {
-			delete(out, name)
-		}
-	}
-	return out
-}
-
+// keeps, such as drafts and what was last seen.
 func (s services) chatPreferencesOf(prefs store.Preferences) (map[string]json.RawMessage, error) {
 	raw, err := json.Marshal(prefs)
 	if err != nil {
@@ -76,13 +66,12 @@ func (s services) chatPreferencesOf(prefs store.Preferences) (map[string]json.Ra
 	if err := json.Unmarshal(raw, &all); err != nil {
 		return nil, err
 	}
-	allowed := s.chatPreferences()
-	maps.DeleteFunc(all, func(name string, _ json.RawMessage) bool { return allowed[name] == nil })
+	maps.DeleteFunc(all, func(name string, _ json.RawMessage) bool { return chatPreferences[name] == nil })
 	return all, nil
 }
 
 func (s services) accountTools() map[string]plugin.Tool {
-	properties, _ := json.Marshal(s.chatPreferences())
+	properties, _ := json.Marshal(chatPreferences)
 	out := map[string]plugin.Tool{
 		"preferences": {Title: "Preferences", Call: s.preferences, InputSchema: plugin.Schema("", ""),
 			Description: "Read the user's Studio preferences, role and access, and what they have made, as Settings › Stats shows it."},
@@ -98,10 +87,7 @@ func (s services) accountTools() map[string]plugin.Tool {
 				featureKeys = append(featureKeys, f.Key)
 			}
 		}
-		workFields := "imageModel, imageModelFast, imageModelQuality, videoModel, videoModelFast, videoModelQuality, editModel, imageCount, videoSeconds"
-		if s.enabled("chat") {
-			workFields = "imageModel, imageModelFast, imageModelQuality, videoModel, videoModelFast, videoModelQuality, textModel, editModel, imageCount, videoSeconds"
-		}
+		workFields := "imageModel, imageModelFast, imageModelQuality, videoModel, videoModelFast, videoModelQuality, textModel, editModel, imageCount, videoSeconds"
 		out["accounts"] = plugin.Tool{Title: "Accounts", Admin: true, Mutates: true, Asks: asksFor("save_group", "set_default", "set_user"), Call: s.accounts, InputSchema: plugin.Schema(`
 "action":{`+plugin.Enum(accountActions...)+`,"description":"list reads users, groups and the default group; work reads an account's own default models and counts; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
@@ -162,10 +148,9 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 	if len(args.Changes) == 0 {
 		return nil, invalid("name a preference to change")
 	}
-	allowed := s.chatPreferences()
 	for name := range args.Changes {
-		if allowed[name] == nil {
-			return nil, invalid("unknown preference " + name + "; change " + strings.Join(slices.Sorted(maps.Keys(allowed)), ", "))
+		if chatPreferences[name] == nil {
+			return nil, invalid("unknown preference " + name + "; change " + strings.Join(slices.Sorted(maps.Keys(chatPreferences)), ", "))
 		}
 	}
 	changes, err := json.Marshal(args.Changes)

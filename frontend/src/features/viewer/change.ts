@@ -30,7 +30,7 @@ export const queueChange = (
   context?: string,
 ) =>
   api
-    .request("POST /api/plugins/chat/edit", {
+    .request("POST /api/assistant/edit", {
       body: { ...asked(ask), context, count, id: m.id, mode: "recreate", model: writer },
     })
     .then(

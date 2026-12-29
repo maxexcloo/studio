@@ -205,7 +205,7 @@ test("Animate on a selection writes every item's motion in one request, named me
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   const bodies: { ids: number[] }[] = [];
-  await page.route("**/api/plugins/chat/animate", async (route) => {
+  await page.route("**/api/assistant/animate", async (route) => {
     bodies.push(route.request().postDataJSON());
     await held;
     await route.fulfill({ json: { prompts: [], jobs: [] } });

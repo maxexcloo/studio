@@ -15,15 +15,15 @@ import (
 
 // writeCharacter names a character and writes their appearance from the person's words, pictures of
 // them or both. A text model that can't read pictures works from a description of the first.
-func (s *Service) writeCharacter(ctx context.Context, a store.Account, input AssistantInput) (AssistantDraft, error) {
+func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Input) (Draft, error) {
 	words := strings.TrimSpace(input.Prompt)
 	ids := input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]
 	if words == "" && len(ids) == 0 || len(words) > 4000 {
-		return AssistantDraft{}, plugin.ErrToolArguments
+		return Draft{}, plugin.ErrToolArguments
 	}
 	writer, err := s.assistantModel(ctx, a, input.Model)
 	if err != nil {
-		return AssistantDraft{}, err
+		return Draft{}, err
 	}
 	var text []string
 	if words != "" {
@@ -34,10 +34,10 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Ass
 	case len(ids) == 0:
 	case writer.Capabilities.ImageInput:
 		if images, err = s.ImageURLs(ctx, a.ID, ids); err != nil {
-			return AssistantDraft{}, err
+			return Draft{}, err
 		}
 		if len(images) == 0 && words == "" {
-			return AssistantDraft{}, sql.ErrNoRows
+			return Draft{}, sql.ErrNoRows
 		}
 		if len(images) > 0 {
 			text = append(text, "Pictures of them are attached.")
@@ -45,11 +45,11 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Ass
 	default:
 		item, err := s.Store.Media(ctx, a.ID, ids[0])
 		if err != nil {
-			return AssistantDraft{}, err
+			return Draft{}, err
 		}
 		description, err := s.describe(ctx, a, item)
 		if err != nil {
-			return AssistantDraft{}, err
+			return Draft{}, err
 		}
 		text = append(text, "A picture of them: "+description)
 	}
@@ -57,14 +57,14 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Ass
 	if s.Enabled("taste") && s.Taste != nil && s.Taste.Steering != nil {
 		steering, err := s.Taste.Steering(ctx, a.ID, "writing")
 		if err != nil {
-			return AssistantDraft{}, err
+			return Draft{}, err
 		}
 		never = steering.Allowing(text...).Phrases()
 		instruction = prompts.Lines(instruction, prompts.Never(never))
 	}
 	messages := Written(a, instruction, strings.Join(text, "\n"))
 	messages[1].Images = images
-	var draft AssistantDraft
+	var draft Draft
 	_, err = WriteAs(ctx, s, a, input.Model, messages, func(reply *struct{ Name, Appearance string }) string {
 		draft.Name, draft.Text = radiance.Line(reply.Name, 80), radiance.Line(reply.Appearance, 1000)
 		if draft.Text == "" {
@@ -77,7 +77,7 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Ass
 		return taste.Unwanted(draft.Text, never)
 	})
 	if err != nil {
-		return AssistantDraft{}, err
+		return Draft{}, err
 	}
 	return draft, nil
 }

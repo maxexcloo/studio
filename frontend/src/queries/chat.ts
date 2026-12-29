@@ -21,25 +21,9 @@ import {
 } from "../data/plugins/chat/queries";
 import { optimistic, queryClient, shared } from "./client";
 import { onEvent } from "./events";
-import { gated } from "./gate";
-import { useModels } from "./models";
 import { useObserved } from "./observed";
-import { hasPlugin, patchCached, useMe } from "./settings";
+import { patchCached } from "./settings";
 
-/** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `member` marks a pool's member, which a picker leaves out. */
-export type ChatModel = {
-  id: string;
-  name: string;
-  cloud: boolean;
-  images: boolean;
-  documents: boolean;
-  reasoning: boolean;
-  member: boolean;
-  /** No administrator has reviewed its Library record, so pickers leave it out. */
-  unreviewed: boolean;
-  /** An administrator has turned it off, so pickers leave it out too. */
-  disabled: boolean;
-};
 export type { Thread };
 
 export const useChats = (view: () => ChatView = () => ({})) =>
@@ -53,81 +37,6 @@ export const useChat = (id: () => string) =>
     const options = chatQueries.conversation(id());
     return { ...options, enabled: id() !== "new" };
   });
-/** Chat's models, asked for only while Chat runs: without it there are none, no default and no vision. */
-const useModelsAnswer = () => {
-  const me = useMe();
-  return () =>
-    gated(chatQueries.models(), hasPlugin(me, "chat"), {
-      automatic: "",
-      data: null,
-      default: "",
-      uncensored: "",
-      vision: false,
-    });
-};
-/** Radiance's chat models by name, then the Cloud plugin's. */
-export const useChatModels = shared(() => {
-  const models = useModelsAnswer();
-  return useQuery(
-    () => ({
-      ...models(),
-      select: (r) =>
-        (r.data ?? []).flatMap((card) => {
-          const c = card as {
-            id?: string;
-            name?: string;
-            cloud?: boolean;
-            member?: boolean;
-            unreviewed?: boolean;
-            disabled?: boolean;
-            capabilities?: { image?: boolean; documents?: boolean; reasoning?: boolean };
-          } | null;
-          return c?.id
-            ? [
-                {
-                  id: c.id,
-                  name: c.name || c.id,
-                  cloud: c.cloud === true,
-                  images: c.capabilities?.image === true,
-                  documents: c.capabilities?.documents === true,
-                  reasoning: c.capabilities?.reasoning === true,
-                  member: c.member === true,
-                  unreviewed: c.unreviewed === true,
-                  disabled: c.disabled === true,
-                },
-              ]
-            : [];
-        }) as ChatModel[],
-    }),
-    () => queryClient,
-  );
-});
-/** A chat model's family as model menus head it: Cloud, its Radiance family, else Other. */
-export function useChatFamily() {
-  const models = useModels();
-  return (m: ChatModel) =>
-    m.cloud ? "Cloud" : (models.data?.find((x) => x.id === m.id)?.familyName ?? "Other");
-}
-/** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */
-export const useTextModel = () => {
-  const models = useModelsAnswer();
-  return useQuery(() => ({ ...models(), select: (r) => r.default }));
-};
-/** The text model writers use in its place while the account has Uncensored Writing on; empty when none fits. */
-export const useUncensoredTextModel = () => {
-  const models = useModelsAnswer();
-  return useQuery(() => ({ ...models(), select: (r) => r.uncensored }));
-};
-/** That model with no text model chosen at all, which Administration › Generation names beside Automatic. */
-export const useAutomaticTextModel = () => {
-  const models = useModelsAnswer();
-  return useQuery(() => ({ ...models(), select: (r) => r.automatic }));
-};
-/** Whether the assistant has a model that reads images, which Inspect Image and Fix This need. */
-export const useReadsImages = () => {
-  const models = useModelsAnswer();
-  return useQuery(() => ({ ...models(), select: (r) => r.vision }));
-};
 /** The IDs of the items a chat has made. */
 export const chatResults = (id: string) => ({
   queryKey: ["plugin", "chat", "results", id],

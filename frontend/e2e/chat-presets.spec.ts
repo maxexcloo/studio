@@ -45,7 +45,7 @@ async function ownPresets(page: Page, shared: Record<string, unknown>[] = []) {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
   });
-  await page.route("**/api/plugins/chat/models", async (route) => {
+  await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
     const second = { id: "second-chat", name: "Second Chat", capabilities: { reasoning: true } };
     const unreviewed = { id: "new-chat", name: "New Model", capabilities: {}, unreviewed: true };

@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
 import type {
-  ChatAnimateInputInput,
+  AssistantAnimateInputInput,
   QueueUpscaleEngine,
   StoreCharacter,
   StoreJob,
@@ -26,7 +26,7 @@ import {
   useMediaModels,
   useModels,
 } from "../../queries/models";
-import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
+import { useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import { type ClassKind, useModelClasses, useWorkDefaults } from "../../queries/work";
 import { chooseModels, chooseRows } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
@@ -255,11 +255,10 @@ export function useItemJobs(options: Options) {
     upscalers = useUpscalers();
   const me = useMe(),
     writer = useAssistantModel();
-  const writing = () =>
-    hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!writer();
+  const writing = () => !!me.data?.access.features?.promptAssistant && !!writer();
   /** One item's animate request, which fails with the reason Studio gives for that item. */
-  const animateOne = (path: "/animate" | "/animate/prompts", body: ChatAnimateInputInput) =>
-    api.request(`POST /api/plugins/chat${path}`, { body }).then((r) => {
+  const animateOne = (path: "/animate" | "/animate/prompts", body: AssistantAnimateInputInput) =>
+    api.request(`POST /api/assistant${path}`, { body }).then((r) => {
       const error = r.prompts?.[0]?.error;
       if (error) throw new Error(error);
       return r;
@@ -347,7 +346,7 @@ export function useItemJobs(options: Options) {
         seconds: choices.length() || undefined,
       }),
     });
-  const animateBody = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) => ({
+  const animateBody = (m: StoreMedia, extra: Partial<AssistantAnimateInputInput>) => ({
     context: itemContext(m.id) || undefined,
     generationModel: choices.videoModel(m)!,
     ids: [m.id],
@@ -363,7 +362,7 @@ export function useItemJobs(options: Options) {
    * one batch, skipping items already being written; resolves with the IDs it failed on. Guide text
    * goes along only for one item, as it is that item's.
    */
-  const animateWith = (ms: StoreMedia[], extra: Partial<ChatAnimateInputInput>) => {
+  const animateWith = (ms: StoreMedia[], extra: Partial<AssistantAnimateInputInput>) => {
     const fresh = ms.filter((m) => !writingMotion().has(m.id));
     if (!fresh[0]) return Promise.resolve([]);
     // Those on one model and its LoRAs go together.
@@ -376,13 +375,13 @@ export function useItemJobs(options: Options) {
       (failed) => failed.flat(),
     );
   };
-  const animateAlike = (fresh: StoreMedia[], extra: Partial<ChatAnimateInputInput>) => {
+  const animateAlike = (fresh: StoreMedia[], extra: Partial<AssistantAnimateInputInput>) => {
     const ids = fresh.map((m) => m.id);
     const body = animateBody(fresh[0]!, extra);
     markWriting(ids, true);
     // Sent outside a mutation, whose pending state would hold back the mark until it lands.
     return api
-      .request("POST /api/plugins/chat/animate", {
+      .request("POST /api/assistant/animate", {
         body: { ...body, ids, context: ids.length > 1 ? undefined : body.context },
       })
       .then(
@@ -404,7 +403,7 @@ export function useItemJobs(options: Options) {
   const motion = (m: StoreMedia, text: string) =>
     writing() ? animateWith([m], { instruction: text, theme: "custom" }) : local(m, text);
   /** The motion prompt the assistant would write from a template or instruction; the caller shows a failure. */
-  const motionPrompt = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
+  const motionPrompt = (m: StoreMedia, extra: Partial<AssistantAnimateInputInput>) =>
     animateOne("/animate/prompts", animateBody(m, extra)).then((r) => ({
       prompts: [r.prompts?.[0]?.prompt ?? ""],
       summary: r.prompts?.[0]?.summary,

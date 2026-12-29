@@ -252,7 +252,7 @@ function Expanded(props: PanelProps) {
           ]}
         >
           <CompactChips value={desktop}>
-            <Show when={iterating() && hasPlugin(me, "chat")}>
+            <Show when={iterating()}>
               {/* Keeps short names like Fixture Chat whole before shrinking on very long model names. */}
               <div class="flex max-w-max min-w-32 shrink">
                 <WriterChip />

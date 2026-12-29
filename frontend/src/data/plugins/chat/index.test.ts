@@ -1,4 +1,4 @@
-import { QueryClient, QueryObserver } from "@tanstack/query-core";
+import { QueryClient } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
 
 import { createRegistry } from "../registry.ts";
@@ -133,50 +133,6 @@ test("a conversation pinned while a search loads shows pinned in what it brings"
   vi.unstubAllGlobals();
 });
 
-test("next steps written in the background fill the item's menu for their mode", () => {
-  const client = new QueryClient();
-  const registry = createRegistry([chat]);
-  const written = { mediaId: 4, mode: "", steps: [{ label: "Add Rain", request: "Add rain." }] };
-  client.setQueryData(chatKeys.nextSteps(4, ""), { status: "writing" });
-  registry.handle(client, { payload: written, type: "chat.next-steps" } as Parameters<
-    typeof registry.handle
-  >[1]);
-  expect(client.getQueryData(chatKeys.nextSteps(4, ""))).toEqual(written);
-});
-
-test("a failure to write next steps counts when it comes before the answer that they are being written", async () => {
-  const client = new QueryClient();
-  const registry = createRegistry([chat]);
-  const failed = { mediaId: 4, mode: "", error: "No reply" };
-  const writing = { status: "writing" };
-  const fail = () =>
-    registry.handle(client, { payload: failed, type: "chat.next-steps" } as Parameters<
-      typeof registry.handle
-    >[1]);
-  const fetched = vi.fn(async () => Response.json(writing, { status: 202 }));
-  vi.stubGlobal("fetch", fetched);
-  fetched.mockImplementationOnce(async () => {
-    fail();
-    return Response.json(writing, { status: 202 });
-  });
-  const ask = () => client.fetchQuery({ ...chatQueries.nextSteps(4, ""), staleTime: 0 });
-  expect(await ask()).toEqual(failed);
-  // Asked again, the old failure gives way to the new writing.
-  expect(await ask()).toEqual(writing);
-  vi.unstubAllGlobals();
-});
-
-test("a recreation written in the background fills its item and model", () => {
-  const client = new QueryClient();
-  const registry = createRegistry([chat]);
-  const written = { mediaId: 4, model: "krea", prompt: "A red barn at noon." };
-  client.setQueryData(chatKeys.recreation(4, "krea"), { status: "writing" });
-  registry.handle(client, { payload: written, type: "chat.recreation" } as Parameters<
-    typeof registry.handle
-  >[1]);
-  expect(client.getQueryData(chatKeys.recreation(4, "krea"))).toEqual(written);
-});
-
 test("removed messages leave the open thread, and queued ones still wait", () => {
   const client = new QueryClient();
   const registry = createRegistry([chat]);
@@ -215,29 +171,6 @@ test("a message saved while the thread is loading shows once the load ends", asy
   await loading;
   await Promise.resolve();
   expect(client.getQueryData<Thread>(chatKeys.conversation("c1"))?.messages).toEqual([message]);
-});
-
-test("a trail step waits for its event, and a gap in the events leaves it unknown", async () => {
-  const client = new QueryClient();
-  const registry = createRegistry([chat]);
-  const heard = (key: string) => {
-    const results: { error: Error | null; jobs?: number[] }[] = [];
-    new QueryObserver(client, chatQueries.trailStep("trail:t1", key)).subscribe((r) =>
-      results.push({ error: r.error, jobs: r.data?.jobIds }),
-    );
-    return results;
-  };
-  const written = heard("1"),
-    lost = heard("2");
-  expect([...written, ...lost]).toEqual([]);
-  registry.handle(client, {
-    payload: { jobIds: [7], key: "1", trail: "trail:t1", varied: false },
-    type: "chat.trail-step",
-  } as Parameters<typeof registry.handle>[1]);
-  await vi.waitFor(() => expect(written.at(-1)).toEqual({ error: null, jobs: [7] }));
-  expect(lost).toEqual([]);
-  await client.invalidateQueries();
-  await vi.waitFor(() => expect(lost.at(-1)?.error?.message).toMatch(/lost touch/));
 });
 
 test("a deleted character leaves the open threads that kept it", () => {
