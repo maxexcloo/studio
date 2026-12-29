@@ -241,6 +241,7 @@ Both parts take `sexual`, `under-18`, `ages`, `unless-adult`, `exceptions` and `
 - **Backups:** all persistent state lives in `data-dir` (`/data` in containers):
   - `studio.sqlite` — Studio's SQLite database (in WAL mode). Back it up either while Studio is stopped (copying `studio.sqlite`, `studio.sqlite-wal` and `studio.sqlite-shm` together) or online with `sqlite3 /path/to/data/studio.sqlite ".backup /path/to/studio-backup.sqlite"`.
   - `studio/` — generated and imported media files and thumbnails.
+  - `chat-files/` — PDFs and text files attached to chats. Back it up with the database: Studio removes files here that its database doesn't list.
   - Generated key files in `data-dir` (used for Web Push subscriptions and encrypted user Civitai keys).
 
   Also back up your `studio.yaml` and secret environment variables — especially `STUDIO_MCP_SIGNING_KEY` and `STUDIO_SHARES_SIGNING_KEY`, so existing tokens and share links keep their reveal/copy capability.

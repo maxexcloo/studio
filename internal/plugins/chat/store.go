@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -107,8 +108,7 @@ type Stats struct {
 
 const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,temperature,top_p,fallback_model,servers,next,pinned,
 	(SELECT json_group_array(k.character_id ORDER BY k.id) FROM chat_characters k WHERE k.conversation_id=chat_conversations.id),
-	coalesce((SELECT substr(m.content,1,200) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id AND m.id<=chat_conversations.head
-		AND m.queue='' AND m.role IN ('user','assistant') AND m.content<>'' ORDER BY m.id DESC LIMIT 1),''),
+	preview,
 	coalesce((SELECT r.id FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
 		AND r.origin_ref<>'' AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL ORDER BY r.id DESC LIMIT 1),0)`
 
@@ -164,7 +164,12 @@ type listing struct {
 	// Media keeps chats that made an item, Pinned only pinned ones and Model those on that model.
 	Media, Pinned bool
 	Model         string
+	// found is what the index finds of Query, which list reads where it isn't given.
+	found foundIn
 }
+
+// foundIn are the messages and replies holding a query, by conversation, queued ones included.
+type foundIn map[string][]int64
 
 // listOrders are each sort's key and direction.
 var listOrders = map[string]struct {
@@ -236,60 +241,152 @@ func (s *service) list(ctx context.Context, account int64, pinned bool, l listin
 	if order.desc {
 		dir, past = "DESC", "<"
 	}
-	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(l.Query) + "%"
 	next := ""
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+fields+`,coalesce((SELECT json_array(m.id,m.content) FROM chat_messages m
-				WHERE ?4<>'' AND m.conversation_id=chat_conversations.id AND m.queue='' AND m.role IN ('user','assistant')
-				AND m.content LIKE ?5 ESCAPE '\' ORDER BY m.id DESC LIMIT 1),'[0,""]'),`+order.key+`
-			FROM chat_conversations WHERE account_id=?1 AND head<>0 AND pinned=?7 AND (?2='' OR (`+order.key+`,id)`+past+`(?3,?2))
-			AND (?4='' OR title LIKE ?5 ESCAPE '\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=chat_conversations.id
-				AND m.role IN ('user','assistant') AND m.content LIKE ?5 ESCAPE '\'))
-			AND (NOT ?8 OR EXISTS (SELECT 1 FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
-				AND r.origin_ref<>'' AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL))
-			AND (?9='' OR model=?9)
-			ORDER BY `+order.key+` `+dir+`,id `+dir+` LIMIT ?6`, account, afterID, afterKey, l.Query, pattern, limit+1, pinned, l.Media, l.Model)
+		var args []any
+		arg := func(value any) string {
+			args = append(args, value)
+			return "?" + strconv.Itoa(len(args))
+		}
+		where := "account_id=" + arg(account) + " AND pinned=" + arg(pinned) + " AND head<>0"
+		if after != "" {
+			where += " AND (" + order.key + ",id)" + past + "(" + arg(afterKey) + "," + arg(afterID) + ")"
+		}
+		if l.Query != "" {
+			pattern := arg(likePattern(l.Query))
+			// Reading a chat's own messages stops at the first that holds the query.
+			said := `EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=chat_conversations.id
+				AND m.role IN ('user','assistant') AND m.content LIKE ` + pattern + ` ESCAPE '\')`
+			if indexed(l.Query) {
+				if l.found == nil {
+					var err error
+					if l.found, err = find(ctx, tx, account, l.Query); err != nil {
+						return err
+					}
+				}
+				holding, err := json.Marshal(slices.Collect(maps.Keys(l.found)))
+				if err != nil {
+					return err
+				}
+				said = "id IN (SELECT value FROM json_each(" + arg(string(holding)) + "))"
+			}
+			where += " AND (title LIKE " + pattern + ` ESCAPE '\' OR ` + said + ")"
+		}
+		if l.Media {
+			where += ` AND EXISTS (SELECT 1 FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
+				AND r.origin_ref<>'' AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL)`
+		}
+		if l.Model != "" {
+			where += " AND model=" + arg(l.Model)
+		}
+		// Only the page's own rows look up their characters and cover.
+		rows, err := tx.QueryContext(ctx, "WITH page(page_id,sort_key) AS MATERIALIZED (SELECT id,"+order.key+" FROM chat_conversations WHERE "+where+
+			" ORDER BY "+order.key+" "+dir+",id "+dir+" LIMIT "+arg(limit+1)+") SELECT "+fields+
+			",sort_key FROM page CROSS JOIN chat_conversations ON id=page_id ORDER BY sort_key "+dir+",id "+dir, args...)
 		if err != nil {
 			return err
 		}
 		var keys []string
 		out, err = store.Collect(rows, func(rows *sql.Rows) (Conversation, error) {
-			var found string
 			var key string
-			c, err := scan(rows, &found, &key)
+			c, err := scan(rows, &key)
 			keys = append(keys, key)
-			var m Match
-			var content string
-			if err == nil {
-				err = json.Unmarshal([]byte(found), &[]any{&m.MessageID, &content})
-			}
-			if m.MessageID != 0 {
-				m.Line = matchedLine(content, l.Query)
-				c.Match = &m
-			}
 			return c, err
 		})
-		if err == nil && len(out) > limit {
+		if err != nil {
+			return err
+		}
+		if len(out) > limit {
 			out = out[:limit]
 			next = keys[limit-1] + "." + out[limit-1].ID
 		}
-		// The version on show comes before a newer one, as opening the result shows the one it names.
-		for _, c := range out {
-			if c.Match == nil || err != nil {
-				continue
-			}
-			var content string
-			err = tx.QueryRowContext(ctx, branch+`SELECT id,content FROM chat_messages WHERE conversation_id=?1 AND id IN branch
-				AND role IN ('user','assistant') AND content LIKE ?2 ESCAPE '\' ORDER BY id DESC LIMIT 1`, c.ID, pattern).Scan(&c.Match.MessageID, &content)
-			if err == nil {
-				c.Match.Line = matchedLine(content, l.Query)
-			} else if errors.Is(err, sql.ErrNoRows) {
-				err = nil
-			}
+		if l.Query == "" {
+			return nil
 		}
-		return err
+		return matches(ctx, tx, l, out)
 	})
 	return out, next, err
+}
+
+func likePattern(query string) string {
+	return "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query) + "%"
+}
+
+// indexed reports whether the index can answer a query. It holds whole words, which a query of one or two
+// characters or of signs alone doesn't narrow, and a script written without spaces doesn't separate.
+func indexed(query string) bool {
+	return utf8.RuneCountInString(query) > 2 && !strings.ContainsRune(query, 0) &&
+		strings.ContainsFunc(query, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) &&
+		!strings.ContainsFunc(query, func(r rune) bool { return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai) })
+}
+
+// find reads the account's messages and replies holding a query the index can answer: its words in a
+// row, the last one as the start of a word, written as the query writes them but for case.
+func find(ctx context.Context, tx *sql.Tx, account int64, query string) (foundIn, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT m.conversation_id,m.id FROM chat_search JOIN chat_messages m ON m.id=chat_search.rowid
+		JOIN chat_conversations c ON c.id=m.conversation_id WHERE chat_search MATCH ?3 AND c.account_id=?1 AND m.content LIKE ?2 ESCAPE '\'`,
+		account, likePattern(query), `"`+strings.ReplaceAll(query, `"`, `""`)+`"*`)
+	if err != nil {
+		return nil, err
+	}
+	found := foundIn{}
+	_, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) {
+		var conversation string
+		err = rows.Scan(&conversation, &id)
+		found[conversation] = append(found[conversation], id)
+		return id, err
+	})
+	return found, err
+}
+
+// matches gives each conversation the newest sent message or reply its query finds, those on show
+// before newer ones on other versions, as opening the result shows the one it names.
+func matches(ctx context.Context, tx *sql.Tx, l listing, items []Conversation) error {
+	at := make(map[string]int, len(items))
+	chats, ids := []string{}, []int64{}
+	useIndex := indexed(l.Query)
+	for i, c := range items {
+		at[c.ID] = i
+		if found := l.found[c.ID]; !useIndex || len(found) > 0 {
+			chats, ids = append(chats, c.ID), append(ids, found...)
+		}
+	}
+	if len(chats) == 0 {
+		return nil
+	}
+	among, err := json.Marshal(chats)
+	if err != nil {
+		return err
+	}
+	holds, given := `m.role IN ('user','assistant') AND m.content LIKE ?2 ESCAPE '\'`, likePattern(l.Query)
+	if useIndex {
+		raw, err := json.Marshal(ids)
+		if err != nil {
+			return err
+		}
+		holds, given = "m.id IN (SELECT value FROM json_each(?2))", string(raw)
+	}
+	// Each thread is walked back from its head only to its first match.
+	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE shown(conversation,id,parent,holds) AS (
+				SELECT c.id,m.id,m.parent,`+holds+` FROM json_each(?1) j CROSS JOIN chat_conversations c ON c.id=j.value JOIN chat_messages m ON m.id=c.head
+				UNION ALL SELECT s.conversation,m.id,m.parent,`+holds+` FROM shown s JOIN chat_messages m ON m.id=s.parent WHERE NOT s.holds),
+			picked(id) AS (SELECT coalesce(max(iif(s.holds,s.id,NULL)),(SELECT m.id FROM chat_messages m
+				WHERE m.conversation_id=s.conversation AND m.queue='' AND `+holds+` ORDER BY m.id DESC LIMIT 1)) FROM shown s GROUP BY s.conversation)
+		SELECT m.conversation_id,m.id,m.content FROM picked p JOIN chat_messages m ON m.id=p.id`, string(among), given)
+	if err != nil {
+		return err
+	}
+	_, err = store.Collect(rows, func(rows *sql.Rows) (struct{}, error) {
+		var id, content string
+		var m Match
+		err := rows.Scan(&id, &m.MessageID, &content)
+		if err == nil {
+			m.Line = matchedLine(content, l.Query)
+			items[at[id]].Match = &m
+		}
+		return struct{}{}, err
+	})
+	return err
 }
 
 // messageFields are a message's columns as scanMessage reads them.
@@ -474,10 +571,28 @@ func trimMedia(value any) any {
 	return value
 }
 
+// siblingsQuery selects the versions of the messages ?2 lists, in the conversation ?1. It names its
+// index, as SQLite would otherwise read the whole conversation for its order.
+const siblingsQuery = `SELECT id,parent,role FROM chat_messages INDEXED BY chat_message_children WHERE conversation_id=?1 AND queue='' AND role IN ('user','assistant')
+	AND parent IN (SELECT parent FROM chat_messages WHERE id IN (SELECT value FROM json_each(?2))) ORDER BY id`
+
 // versions places each sent message or reply among its siblings: the sent messages with its
-// parent and role.
+// parent and role. It reads only what follows the same messages these do.
 func versions(ctx context.Context, tx *sql.Tx, conversation string, items []Message) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id,parent,role FROM chat_messages WHERE conversation_id=? AND queue='' AND role IN ('user','assistant') ORDER BY id`, conversation)
+	var ids []int64
+	for _, m := range items {
+		if m.Queue == "" && (m.Role == "user" || m.Role == "assistant") {
+			ids = append(ids, m.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, siblingsQuery, conversation, string(raw))
 	if err != nil {
 		return err
 	}
@@ -526,9 +641,6 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		out = append(out, m)
 	}
 	// A reply written again arrives with its versions, so the thread shows the stepper at once.
-	if !slices.ContainsFunc(out, func(m Message) bool { return m.Queue == "" && (m.Role == "user" || m.Role == "assistant") }) {
-		return out, nil
-	}
 	return out, versions(ctx, tx, c.ID, out)
 }
 
@@ -596,6 +708,7 @@ func (s *service) resume(ctx context.Context) {
 	if err != nil {
 		slog.Error("Find chat replies to resume", "error", err)
 	}
+	s.sweepFiles(ctx)
 	for _, c := range cuts {
 		a, err := s.Store.EnabledAccount(ctx, c.account)
 		if err == nil {

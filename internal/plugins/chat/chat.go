@@ -49,6 +49,8 @@ type service struct {
 	stopping    bool
 	wg          sync.WaitGroup
 	lastCleaned atomic.Int64
+	// disk is held while a file is kept or removed, so none goes as another upload of it arrives.
+	disk sync.Mutex
 	// running stops each conversation's running turn, by conversation.
 	running map[string]context.CancelCauseFunc
 	// batches are the generate calls whose prompts are queueing one by one, by conversation; s.mu
@@ -159,7 +161,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		return plugin.Contribution{}, errors.New("Chat has no plugin settings")
 	}
 	s := &service{Service: assistant.New(deps), running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
-	tasks := []func(context.Context){s.shutdown, s.resume}
+	tasks := []func(context.Context){s.shutdown, s.resume, s.tidyFiles}
 	files, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations{files}, Tools: s.tools(),
