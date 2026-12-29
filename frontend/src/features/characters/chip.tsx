@@ -3,10 +3,12 @@ import { type ComponentProps, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreCharacter } from "../../api/types.gen";
+import { matches } from "../../lib/search";
 import { desktop } from "../../lib/viewport";
 import { useCharacters } from "../../queries/characters";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { SearchField } from "../../ui/text-field";
@@ -42,6 +44,7 @@ export function CharactersChip(props: {
       .map((c) => c.name)
       .join(", ");
   const [q, setQ] = createSignal("");
+  const found = () => listed().some((c) => matches(`${c.name} ${c.appearance}`, q()));
   return (
     <PickerChip
       label="Characters"
@@ -83,7 +86,7 @@ export function CharactersChip(props: {
       }
     >
       {(close) => (
-        <div class="flex flex-col gap-3">
+        <div class="flex flex-1 flex-col gap-3">
           <div class="flex items-center gap-1">
             <SearchField
               class="min-w-0 flex-1"
@@ -106,16 +109,25 @@ export function CharactersChip(props: {
             </Button>
           </div>
           <Show when={props.note}>{(note) => <p class="text-xs text-muted">{note()}</p>}</Show>
-          <CharacterGrid
-            characters={listed()}
-            q={q()}
-            picked={(c) => ids().includes(c.id)}
-            most={full()}
-            onPick={(c, add) =>
-              props.onCharacters(add ? [...ids(), c.id] : ids().filter((id) => id !== c.id), c, add)
-            }
-            pictures={props.pictures}
-          />
+          <Show
+            when={found()}
+            fallback={<Empty compact>{listed().length ? "No Matches" : "No Characters"}</Empty>}
+          >
+            <CharacterGrid
+              characters={listed()}
+              q={q()}
+              picked={(c) => ids().includes(c.id)}
+              most={full()}
+              onPick={(c, add) =>
+                props.onCharacters(
+                  add ? [...ids(), c.id] : ids().filter((id) => id !== c.id),
+                  c,
+                  add,
+                )
+              }
+              pictures={props.pictures}
+            />
+          </Show>
         </div>
       )}
     </PickerChip>

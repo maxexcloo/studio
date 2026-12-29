@@ -23,7 +23,7 @@ type SheetProps = {
   actions?: JSX.Element;
   /** Where the panel sits on desktop, right being a centred modal; phones always use a bottom sheet. */
   placement?: "bottom" | "right";
-  /** Never shrinks while open, so a search narrowing its list leaves it be; on the right, a desktop's modal is of fixed height. */
+  /** At least 20rem where there is room, and never shrinks while open, so a search narrowing its list leaves it be; on the right, a desktop's modal is of fixed height. */
   tall?: boolean;
   /** Of fixed height, for content that fills it: the height it had or, while the keyboard is up, all the room above that. */
   fill?: boolean;
@@ -158,7 +158,8 @@ function Panel(
             ? keyboard()
               ? "h-[calc(var(--visual-viewport-height)-2.5rem)]"
               : "h-[min(var(--held),calc(var(--visual-viewport-height)-2.5rem))]"
-            : props.tall && "min-h-[min(var(--held),calc(var(--visual-viewport-height)-2.5rem))]",
+            : props.tall &&
+              "min-h-[min(max(20rem,var(--held,0px)),calc(var(--visual-viewport-height)-2.5rem))]",
           props.wide ? "md:max-w-(--composer-width)" : "md:max-w-xl",
         ]}
       >
@@ -195,7 +196,11 @@ function Panel(
         {/* The pixel past its end keeps a phone's short body a scroller too: it bounces as a long one does, and iOS doesn't hand the touch to the page beneath. */}
         <div
           ref={props.motion.body}
-          class="relative mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 max-md:after:absolute max-md:after:top-full max-md:after:left-0 max-md:after:size-px pt-[3px] pb-4 text-sm leading-[1.43] text-foreground md:px-5"
+          class={[
+            "relative mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 max-md:after:absolute max-md:after:top-full max-md:after:left-0 max-md:after:size-px pt-[3px] pb-4 text-sm leading-[1.43] text-foreground md:px-5",
+            // Loading and empty states centre in its height; longer content scrolls rather than shrinks.
+            { "flex flex-col *:shrink-0": props.tall },
+          ]}
         >
           {props.children}
         </div>

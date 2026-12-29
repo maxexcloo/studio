@@ -301,7 +301,7 @@ export const ADMINISTRATION: Section[] = [
   },
 ];
 
-/** Dream: an account's Dream records and settings, what waits for its decision and its Taste, A–Z; with Dream off, only the last two. */
+/** Dream: an account's Dream records, what waits for its decision and its Taste, A–Z, then its Settings; with Dream off, only Suggestions and Taste. */
 export const DREAM: Section[] = [
   {
     id: "discards",
@@ -326,14 +326,6 @@ export const DREAM: Section[] = [
     ),
   },
   {
-    id: "settings",
-    title: "Settings",
-    group: "",
-    icon: SettingsIcon,
-    plugins: ["dream"],
-    view: lazy(() => import("./sections/dream")),
-  },
-  {
     id: "suggestions",
     title: "Suggestions",
     group: "",
@@ -348,5 +340,14 @@ export const DREAM: Section[] = [
     icon: Sparkles,
     plugins: ["taste"],
     view: lazy(() => import("../taste/taste")),
+  },
+  {
+    id: "settings",
+    title: "Settings",
+    group: "",
+    apart: true,
+    icon: SettingsIcon,
+    plugins: ["dream"],
+    view: lazy(() => import("./sections/dream")),
   },
 ];
