@@ -17,6 +17,17 @@ export const shortened = (text = "") => (text.length > 300 ? `${text.slice(0, 29
 export const askedFor = (prompt: string, negative = ""): PromptSteps | undefined =>
   prompt.trim() ? [{ step: "asked", prompt: prompt.trim(), negative: negative.trim() }] : undefined;
 
+/** The steps that write a prompt in full, and those that only change one. */
+const WRITES = ["written", "enhanced", "adapted"];
+const KEEPS = ["changed", "varied", "fixed", "negative", "characters"];
+
+/** Whether an assistant wrote the draft's prompt in full and nobody has edited it since, as Studio judges it. */
+export function finished(from: Pick<Holder, "history" | "prompt">) {
+  const steps = from.history ?? [];
+  if (!from.prompt.trim() || steps.at(-1)?.prompt?.trim() !== from.prompt.trim()) return false;
+  return WRITES.includes(steps.findLast((s) => !KEEPS.includes(s.step))?.step ?? "");
+}
+
 /** The words' steps so far, then what made them into `after`. */
 export function stepped(
   from: Holder,

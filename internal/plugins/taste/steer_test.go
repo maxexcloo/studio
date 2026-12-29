@@ -204,3 +204,22 @@ func TestOwnedHidesPluralAndCrossKindWordTagMatches(t *testing.T) {
 		t.Error("owned should not match unrelated words")
 	}
 }
+
+// A model draws the word it reads, so a written prompt may not name one even as "denim-free".
+func TestAWrittenPromptNamesWhatItCallsFree(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		text string
+		want bool
+	}{{"denim-free high-waisted beige trousers", true}, {"a denim free wardrobe", true}, {"denim trousers", true},
+		{"high-waisted beige trousers", false}, {"a free spirit in a linen dress", false}, {"denims-inspired", true}, {"denimlike", false}} {
+		if got := taste.Unwanted(c.text, []string{"denim"}) != ""; got != c.want {
+			t.Errorf("%q is unwanted %v, want %v", c.text, got, c.want)
+		}
+	}
+	// What the person wrote themselves stands.
+	steering := taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "denim", Never: true}}}}
+	if got := steering.Allowing("a denim-free outfit").Phrases(); len(got) != 0 {
+		t.Errorf("the person's own word should stand: %q", got)
+	}
+}

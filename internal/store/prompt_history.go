@@ -102,6 +102,25 @@ func (h PromptHistory) Began() bool {
 	return slices.ContainsFunc(h, func(s PromptStep) bool { return s.Step != StepSwitched })
 }
 
+// Finished reports whether an assistant wrote prompt in full: the last step to write or enhance the
+// words did, only Studio has changed them since, and prompt is what they left.
+func (h PromptHistory) Finished(prompt string) bool {
+	if last, _ := h.Words(); last == "" || strings.TrimSpace(last) != strings.TrimSpace(prompt) {
+		return false
+	}
+	for _, step := range slices.Backward(h) {
+		switch step.Step {
+		case StepWritten, StepEnhanced, StepAdapted:
+			return true
+		case StepChanged, StepVaried, StepReworded, StepFixed, StepNegative, StepGuide, StepDefaults, StepTaste, StepLoRAs,
+			StepCharacters, StepTriggers, StepSwitched, StepSent:
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // With adds a step after the others, unless it changed no words. What a history opens with, a
 // switch and what was sent are kept whether or not they did.
 func (h PromptHistory) With(step PromptStep) PromptHistory {

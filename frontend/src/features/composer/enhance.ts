@@ -5,7 +5,8 @@ import { firstLine, recordLine } from "../../lib/record-line";
 import { sortedBy } from "../../lib/sort";
 import { askAssistant, useAssistantModel, useTemplates } from "../../queries/composer";
 import { usePreferences } from "../../queries/settings";
-import { draft, updateDraft } from "./draft";
+import { composer, draft, updateDraft } from "./draft";
+import { finished } from "./prompt-steps";
 import { previewed, propose, setBusy, stoppable } from "./proposal";
 
 export const OFF = "off";
@@ -88,7 +89,7 @@ export const writes = (level: string, addOns: string[]) =>
 /**
  * With Check Prompt First on, Generate first puts the enhanced prompt, and any negative prompt Enhance
  * wrote, in their fields, with Undo; the next Generate sends them as shown. True when it wrote
- * one, so nothing should run yet.
+ * one, so nothing should run yet. A motion prompt an assistant already wrote isn't enhanced again.
  */
 export function useEnhanceReview(
   model: () => { id: string; negative: boolean; pictures: number[] } | undefined,
@@ -97,6 +98,7 @@ export function useEnhanceReview(
     writer = useAssistantModel();
   return async () => {
     const prompt = draft().prompt.trim();
+    if (composer.kind === "video" && finished(draft())) return false;
     // A typed negative is sent as typed; Negative Prompt writes one only where none was.
     const addOns = enhance
       .addOnsOn()

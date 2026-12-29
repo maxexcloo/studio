@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { askedFor, stepped } from "./prompt-steps";
+import { askedFor, finished, stepped } from "./prompt-steps";
 
 const draft = { prompt: "a fox", negative: "" };
 
@@ -43,4 +43,21 @@ test("a long history keeps where it began and its newest steps", () => {
   expect(history).toHaveLength(20);
   expect(history![0]!.step).toBe("asked");
   expect(history!.at(-1)!.prompt).toBe("39");
+});
+
+test("a prompt an assistant wrote is finished until it is edited", () => {
+  const written = stepped({ prompt: "", negative: "" }, { step: "written" }, { prompt: "a fox" });
+  expect(finished({ prompt: "a fox ", history: written })).toBe(true);
+  expect(finished({ prompt: "a fox at dusk", history: written })).toBe(false);
+  const from = { prompt: "a fox", negative: "", history: written };
+  const changed = stepped(from, { step: "changed" }, { prompt: "a fox runs" });
+  expect(finished({ prompt: "a fox runs", history: changed })).toBe(true);
+  const edited = stepped(
+    { ...from, prompt: "a cat" },
+    { step: "changed" },
+    { prompt: "a cat runs" },
+  );
+  expect(finished({ prompt: "a cat runs", history: edited })).toBe(false);
+  expect(finished({ prompt: "a fox", history: askedFor("a fox") })).toBe(false);
+  expect(finished({ prompt: "a fox" })).toBe(false);
 });
