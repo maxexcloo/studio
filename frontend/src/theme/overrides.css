@@ -618,7 +618,10 @@ body {
   .tabs__tab:is([data-selected], [data-checked]),
   button:is([aria-pressed="true"], [aria-checked="true"]),
   [aria-current="page"],
-  [data-highlighted] {
+  /* A list opened by a pointer marks no row until the pointer or a key reaches one. */
+  [data-option][data-highlighted],
+  :root[data-keyed] [data-highlighted],
+  [data-highlighted]:hover {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;

@@ -11,7 +11,7 @@ import { Button } from "./button";
 import { Icon } from "./icon";
 import { Modal } from "./modal";
 import { NoticeSlot } from "./notice-slot";
-import { backdropped, closeFocus, openFocus, topOnly, useOverlay } from "./overlay";
+import { backdropped, closeFocus, firstField, openFocus, topOnly, useOverlay } from "./overlay";
 
 type SheetProps = {
   open: boolean;
@@ -149,11 +149,8 @@ function Panel(
         ]}
         {...backdropped}
         onInteractOutside={topOnly(() => frame)}
-        // On phones the panel rather than its first field, so the keyboard stays closed.
         onCloseAutoFocus={closeFocus}
-        onOpenAutoFocus={openFocus((panel) =>
-          desktop() ? panel.querySelector<HTMLElement>("textarea, input") : null,
-        )}
+        onOpenAutoFocus={openFocus(firstField)}
         class={[
           "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:rounded-3xl",
           { "pointer-events-none": props.exiting },
