@@ -345,7 +345,9 @@ func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, model
 	}
 	if cloud != nil && cloud.Generation != nil {
 		if c, ok := cloud.Generation(id); ok {
-			return c, true, nil
+			prompting, err := db.Prompting(ctx, radiance.Kin(models, id))
+			c.Cuts = prompting.Cuts
+			return c, true, err
 		}
 	}
 	return queue.Capabilities{}, false, nil

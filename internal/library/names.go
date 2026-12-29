@@ -53,7 +53,7 @@ func (l library) refreshNames(ctx context.Context) {
 				continue
 			}
 			// A cloud model's record named by its ID is unnamed: the cloud's own name stands.
-			if name == id && strings.HasPrefix(id, radiance.CloudFamily+"-") {
+			if name == id && radiance.HostedFamily(id) != "" {
 				name = radiance.CloudModelName(id)
 			}
 			records[id] = name
@@ -90,7 +90,9 @@ func (l library) refreshNames(ctx context.Context) {
 			}
 		}
 	}
-	add("model", radiance.CloudFamily, radiance.CloudFamily, radiance.CloudModelName(radiance.CloudFamily))
+	for _, family := range radiance.HostedFamilies() {
+		add("model", family, family, radiance.CloudModelName(family))
+	}
 	stored, err := l.Store.MediaSpellings(ctx)
 	if err != nil {
 		slog.Error("Studio could not read the models and LoRAs media name", "error", err)

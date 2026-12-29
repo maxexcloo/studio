@@ -47,10 +47,19 @@ func (q *Queue) SetCloud(kind func(model string) string, resolutions func(model 
 	q.cloudKind, q.cloudResolutions = kind, resolutions
 }
 
-// ProviderOf is the provider that makes a kind of media with a model: the cloud for Grok models and
-// the others its gateway lists.
+// cloudMakes is the kind of media a cloud model makes, by its name for one only the cloud serves and
+// else as the gateway lists it, "" for a local one.
+func (q *Queue) cloudMakes(model string) string {
+	if kind := radiance.HostedKind(model); kind != "" || q == nil || q.cloudKind == nil {
+		return kind
+	}
+	return q.cloudKind(model)
+}
+
+// ProviderOf is the provider that makes a kind of media with a model: the cloud for one only it serves
+// and those its gateway lists.
 func (q *Queue) ProviderOf(kind, model string) store.Provider {
-	if strings.HasPrefix(model, radiance.CloudFamily+"-"+kind) || q != nil && q.cloudKind != nil && q.cloudKind(model) == kind {
+	if q.cloudMakes(model) == kind {
 		return store.ProviderCloud
 	}
 	return store.ProviderRadiance

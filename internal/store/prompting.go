@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"encoding/json"
+	"errors"
 
 	"github.com/maxexcloo/studio/internal/h3"
 )
@@ -98,4 +99,15 @@ func (s *Store) Promptings(ctx context.Context) (Promptings, error) {
 func (s *Store) Prompting(ctx context.Context, kin []string) (Prompting, error) {
 	all, err := s.Promptings(ctx)
 	return all.Of(kin), err
+}
+
+// CloudSettings is what a cloud model's Library record says the model takes (radiance.CloudTakes),
+// nil where it says nothing.
+func (s *Store) CloudSettings(ctx context.Context, model string) (json.RawMessage, error) {
+	var says sql.NullString
+	err := s.read.QueryRowContext(ctx, "SELECT data->'$.cloud' FROM library_items WHERE owner_id=0 AND kind='models' AND id=?", model).Scan(&says)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !says.Valid {
+		return nil, nil
+	}
+	return json.RawMessage(says.String), err
 }

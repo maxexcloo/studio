@@ -56,7 +56,7 @@ func (c catalogue) has(kind, id string) bool {
 	if kind == "lora" {
 		id, _ = strength(id)
 	}
-	return c.known[kind][id] || kind == "model" && (radiance.CloudModel(id) || id == radiance.CloudFamily || strings.HasPrefix(id, radiance.CloudFamily+"-"))
+	return c.known[kind][id] || kind == "model" && (radiance.CloudModel(id) || radiance.HostedFamily(id) != "")
 }
 
 // strength splits a LoRA as a request names it, "name:0.8", into its name and ":0.8".
@@ -91,15 +91,8 @@ func (c catalogue) match(kind, id string) string {
 		return to
 	}
 	if kind == "model" {
-		// The old app called the cloud models Grok, and named some kind first (video-grok-imagine-1.5).
-		folded := fold(id)
-		if folded == "grok" {
-			return radiance.CloudFamily
-		}
-		for _, k := range []string{"image", "video"} {
-			if rest, ok := strings.CutPrefix(folded, k+"-"+radiance.CloudFamily+"-"); ok {
-				return radiance.CloudFamily + "-" + k + "-" + rest
-			}
+		if to := radiance.HostedNamed(fold(id)); to != "" {
+			return to
 		}
 		if parts := strings.Split(id, ","); len(parts) > 1 {
 			to := map[string]bool{}
@@ -259,8 +252,10 @@ func (l library) catalogue(ctx context.Context) (catalogue, error) {
 			c.runs[member] = card.ID
 		}
 	}
-	c.add("model", radiance.CloudFamily)
-	c.add("guide", radiance.CloudFamily)
+	for _, family := range radiance.HostedFamilies() {
+		c.add("model", family)
+		c.add("guide", family)
+	}
 	// A job or preference asks for no enhancing with "off".
 	c.add("template", "off")
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {

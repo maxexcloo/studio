@@ -285,12 +285,19 @@ type Facts struct {
 	ModelTraits map[string][]string
 	// Role is a LoRA's role (a library.Role), nil while none is known.
 	Role func(lora string) string
+	// Listed reports whether the cloud gateway lists a model, nil without one.
+	Listed func(model string) bool
 }
 
-// family is a model's family: its card's, or the cloud generation models' own.
+// Cloud reports whether a cloud generation model made what model made.
+func (f Facts) Cloud(model string) bool {
+	return radiance.HostedFamily(model) != "" || f.Listed != nil && f.Listed(model)
+}
+
+// Family is a model's family: its card's, or the one its guide is filed under for a cloud model.
 func (f Facts) Family(model string) string {
-	if strings.HasPrefix(model, radiance.CloudFamily+"-") {
-		return radiance.CloudFamily
+	if f.Cloud(model) {
+		return radiance.CloudFamilyOf(model)
 	}
 	return f.Families[model]
 }
@@ -298,7 +305,7 @@ func (f Facts) Family(model string) string {
 // traits are a model's own traits: its card's, or censored for a cloud generation model, which
 // its provider moderates.
 func (f Facts) Traits(model string) []string {
-	if f.Family(model) == radiance.CloudFamily {
+	if f.Cloud(model) {
 		return []string{"censored"}
 	}
 	return f.ModelTraits[model]
@@ -311,7 +318,7 @@ func (f Facts) ResultTraits(model string, loras []string) []string {
 	if len(loras) > 0 {
 		out[0] = "loras"
 	}
-	if f.Family(model) == radiance.CloudFamily {
+	if f.Cloud(model) {
 		out[1] = "cloud"
 	}
 	return append(out, f.Traits(model)...)

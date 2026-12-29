@@ -248,7 +248,7 @@ func (t *tidying) candidates() []Suggestion {
 		switch e.ref.Kind {
 		case "models":
 			_, known := t.facts.Families[e.ref.ID]
-			gone = len(t.facts.Families) > 0 && !known && t.facts.Family(e.ref.ID) != radiance.CloudFamily
+			gone = len(t.facts.Families) > 0 && !known && !t.facts.Cloud(e.ref.ID)
 		case "loras":
 			_, known := t.loras[e.ref.ID]
 			gone = len(t.loras) > 0 && !known

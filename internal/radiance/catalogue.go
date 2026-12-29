@@ -540,9 +540,6 @@ func Brands(models []Model) map[string]string {
 	return brands
 }
 
-// CloudFamily is the family every cloud generation model is in: each is a grok-imagine- model.
-const CloudFamily = "grok-imagine"
-
 // FamilyOf is a model's family as its card states it, or else a pool that lists it, a member of the
 // pool it is or another member of its pool; "" where none does.
 func FamilyOf(models []Model, id string) string {
@@ -569,11 +566,11 @@ func FamilyOf(models []Model, id string) string {
 }
 
 // Kin are the keys a model's prompting guide may be filed under, the first that has one winning: its
-// family (FamilyOf), the Grok Imagine models' family, or its own ID when it has neither, then for a
+// family (FamilyOf), that of a model only the cloud serves (HostedFamily), or its own ID when it has neither, then for a
 // model Radiance doesn't list, as another cloud model is, the family its ID names (CloudFamilyOf).
 func Kin(models []Model, id string) []string {
-	if strings.HasPrefix(id, CloudFamily+"-") {
-		return []string{CloudFamily}
+	if family := HostedFamily(id); family != "" {
+		return []string{family}
 	}
 	if family := FamilyOf(models, id); family != "" {
 		return []string{family}

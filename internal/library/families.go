@@ -6,14 +6,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"slices"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // ModelFamilies maps model IDs to their family key and each family key to its display name,
-// discovered at runtime from Radiance's cards, Library records/names and radiance.CloudFamily.
+// discovered at runtime from Radiance's cards, Library records/names and radiance.HostedFamilies.
 type ModelFamilies struct {
 	byModel map[string]string
 	labels  map[string]string
@@ -21,7 +20,7 @@ type ModelFamilies struct {
 
 // LoadModelFamilies builds a runtime model-to-family map from Radiance cards, Library records
 // and known model aliases. A nil client or unreachable Radiance falls back to Library and
-// radiance.CloudFamily without failing.
+// radiance.HostedFamilies without failing.
 func LoadModelFamilies(ctx context.Context, rad *radiance.Client, db *store.Store) ModelFamilies {
 	f := ModelFamilies{byModel: map[string]string{}, labels: map[string]string{}}
 	if rad != nil {
@@ -105,10 +104,7 @@ func (f ModelFamilies) Family(model string) string {
 	if fam := f.byModel[model]; fam != "" {
 		return fam
 	}
-	if model == radiance.CloudFamily || strings.HasPrefix(model, radiance.CloudFamily+"-") {
-		return radiance.CloudFamily
-	}
-	return ""
+	return radiance.HostedFamily(model)
 }
 
 // Label returns the human-readable display name for a family key.
@@ -119,7 +115,7 @@ func (f ModelFamilies) Label(family string) string {
 	if label := f.labels[family]; label != "" {
 		return label
 	}
-	if family == radiance.CloudFamily {
+	if radiance.HostedFamily(family) == family {
 		return radiance.CloudModelName(family)
 	}
 	return radiance.ModelName(family)
@@ -149,8 +145,10 @@ func (f ModelFamilies) Resolve(families []string) (models, prefixes []string) {
 	for _, fam := range families {
 		label := f.Label(fam)
 		want[label] = true
-		if label == f.Label(radiance.CloudFamily) && !slices.Contains(prefixes, radiance.CloudFamily) {
-			prefixes = append(prefixes, radiance.CloudFamily)
+		for _, hosted := range radiance.HostedFamilies() {
+			if label == f.Label(hosted) && !slices.Contains(prefixes, hosted) {
+				prefixes = append(prefixes, hosted)
+			}
 		}
 	}
 	seen := map[string]bool{}

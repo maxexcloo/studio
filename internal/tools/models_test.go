@@ -88,7 +88,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 	if m := models[radiancefake.ImageModel]; m.Source != "local" || m.Family != "sdxl" || m.Used != 1 || m.LastUsedAt != 7 {
 		t.Errorf("the local model reads %+v", m)
 	}
-	if m := models[cloud]; m.Source != "cloud" || m.Family != radiance.CloudFamily || m.Used != 0 {
+	if m := models[cloud]; m.Source != "cloud" || m.Family != "grok-imagine" || m.Used != 0 {
 		t.Errorf("the cloud model reads %+v", m)
 	}
 	if !strings.Contains(raw, `"used":0`) || strings.Contains(raw, `"lastUsedAt":0`) {

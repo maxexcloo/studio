@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -236,6 +238,9 @@ func validate(e *Entry) error {
 			len(settings.UncensoredVersion) > MaxEntryID || strings.TrimSpace(settings.UncensoredVersion) != settings.UncensoredVersion || settings.UncensoredVersion == e.ID && e.ID != "" {
 			return errInvalid
 		}
+		if err := validCloud(object["cloud"]); err != nil {
+			return err
+		}
 		for key := range settings.Defaults {
 			if !validModelDefault(settings.Kind, key) {
 				return errInvalid
@@ -278,6 +283,25 @@ func validate(e *Entry) error {
 		if !says.Format.Known() {
 			return plugin.InputError("A guide's prompt format is prose or sections")
 		}
+	}
+	return nil
+}
+
+// validCloud checks what a cloud model's record says the model takes, over what Studio knows of it.
+func validCloud(says json.RawMessage) error {
+	if says == nil {
+		return nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(says))
+	decoder.DisallowUnknownFields()
+	var takes radiance.CloudTakes
+	if err := decoder.Decode(&takes); err != nil {
+		return plugin.InputError("A model's cloud settings are edit, references, startFrame, endFrame, audio, length, aspects, qualities, resolutions and endResolutions")
+	}
+	badShape := slices.ContainsFunc(takes.Aspects, func(a string) bool { _, ok := queue.Ratio(a); return !ok })
+	l := takes.Length
+	if badShape || takes.References < 0 || takes.References > 16 || l != nil && (l.MinFrames < 1 || l.MaxFrames < l.MinFrames || l.FrameStep < 1 || l.FPS <= 0) {
+		return plugin.InputError("Check the cloud settings: shapes are width:height, at most 16 references, and a length runs from its fewest frames to its most")
 	}
 	return nil
 }
