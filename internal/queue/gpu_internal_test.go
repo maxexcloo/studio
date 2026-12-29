@@ -124,6 +124,58 @@ func TestTextHoldingACardMovesAPersonsImages(t *testing.T) {
 	}
 }
 
+// Beside text that holds a card, a person's image takes one card only where that spares the text: not
+// where both cards' member fits beside it, nor where the one-card member would push it out anyway.
+func TestTextKeepsAPersonsImagesToOneCardOnlyWhereThatSparesIt(t *testing.T) {
+	t.Parallel()
+	const gib = int64(1) << 30
+	type rows = []radiance.FleetModel
+	text := func(charge int64, card string) radiance.FleetModel {
+		return radiance.FleetModel{ID: "writer", TP: 1, State: "resident", Charge: charge, VRAMByCard: map[string]int64{card: charge}}
+	}
+	one := func(state string, cards ...int) radiance.FleetModel {
+		return radiance.FleetModel{ID: "krea-1card", TP: 1, State: state, Charge: 30 * gib, Cards: cards}
+	}
+	two := radiance.FleetModel{ID: "krea-fast", TP: 2, State: "cold", Charge: 16 * gib}
+	unloaded := radiance.FleetModel{ID: "krea-fast", TP: 2, State: "cold"}
+	opening := text(8*gib, "1")
+	opening.State, opening.VRAMByCard = "loading", map[string]int64{"1": gib}
+	bare := opening
+	bare.VRAMByCard = nil
+	unsized := bare
+	unsized.Charge = 0
+	other := radiance.FleetModel{ID: "band", TP: 2, State: "resident", Charge: 14 * gib, VRAMByCard: map[string]int64{"0": 14 * gib, "1": 14 * gib}}
+	pinned := other
+	pinned.Pinned = true
+	large := text(20*gib, "1")
+	for name, c := range map[string]struct {
+		models rows
+		free   [2]int64
+		want   string
+	}{
+		"small text, both fit beside it":            {rows{text(8*gib, "1"), one("cold"), two}, [2]int64{32, 24}, "krea-fast"},
+		"both fit once another model leaves":        {rows{text(8*gib, "1"), one("cold"), two, other}, [2]int64{18, 10}, "krea-fast"},
+		"another model is pinned":                   {rows{text(8*gib, "1"), one("cold"), two, pinned}, [2]int64{18, 10}, "krea-fast"},
+		"large text, a free card":                   {rows{large, one("cold"), two}, [2]int64{32, 12}, "krea-1card"},
+		"large text, one card parked beside it":     {rows{large, one("parked", 0), two}, [2]int64{32, 12}, "krea-1card"},
+		"large text, one card parked on its card":   {rows{large, one("parked", 1), two}, [2]int64{32, 12}, "krea-fast"},
+		"never loaded, one card parked on its card": {rows{large, one("parked", 1), unloaded}, [2]int64{32, 12}, "krea-fast"},
+		"never loaded, one card parked beside it":   {rows{large, one("parked", 0), unloaded}, [2]int64{32, 12}, "krea-1card"},
+		"small text opening, both fit":              {rows{opening, one("cold"), two}, [2]int64{32, 31}, "krea-fast"},
+		"small text opening, on no card yet":        {rows{bare, one("cold"), two}, [2]int64{32, 32}, "krea-fast"},
+		"text opening, its size unknown":            {rows{unsized, one("cold"), two}, [2]int64{32, 32}, "krea-1card"},
+		"room but for the headroom":                 {rows{text(16*gib, "1"), one("cold"), two}, [2]int64{32, 16}, "krea-1card"},
+	} {
+		view := kreaPool()
+		view.fleet.Models = c.models
+		view.fleet.Cards = []radiance.FleetCard{{Card: 0, FreeBytes: c.free[0] * gib}, {Card: 1, FreeBytes: c.free[1] * gib}}
+		q := &Queue{view: view}
+		if member, side := q.member(store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer}, 40, 4); member != c.want || side != (c.want == "krea-1card") {
+			t.Errorf("%s: runs on %q, side by side %v; want %q", name, member, side, c.want)
+		}
+	}
+}
+
 // kreaHeld is a held provider over kreaPool, whose text model text says is loaded or not.
 type kreaHeld struct {
 	residentHeld

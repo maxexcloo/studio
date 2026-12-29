@@ -282,6 +282,28 @@ test("groupSections separates Images, Videos, Upscales, Audio and Dream within e
   });
 });
 
+test("a chat's run on several models is a row for each model, apart from Dream's", () => {
+  const models = ["a", "b", "c", "d", "e"];
+  const chat = models.flatMap((model, m) =>
+    Array.from({ length: 10 }, (_, i) =>
+      job(700 + m * 10 + i, 700 + m * 10, "queued", {
+        origin: "chat",
+        originDetail: "Animals",
+        setTitle: "Bush Animals",
+        model,
+        title: `Animal ${i}`,
+      }),
+    ),
+  );
+  const rows = entries([...chat, job(790, 790, "queued", { origin: "dream", model: "a" })]);
+  expect(rows.map((e) => [e.model, e.total, e.comparison, e.bucket])).toEqual([
+    ...models.map((model) => [model, 10, false, "image"]),
+    ["a", 1, false, "dream"],
+  ]);
+  expect(runTitle(rows[0]!)).toBe("Chat · Animals · Bush Animals · 10 Images");
+  expect(movableIds(rows)).toEqual(rows.map((e) => e.id));
+});
+
 test("Dream's pause for every account holds only Dream's jobs, which delay nothing behind them", () => {
   const state = queueState({ dreamHeld: true });
   const waiting = [

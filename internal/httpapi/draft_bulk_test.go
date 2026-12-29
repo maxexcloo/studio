@@ -375,7 +375,7 @@ func TestEveryLikeUpgradesABulkDraft(t *testing.T) {
 	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkMin":10,"draftBulkImages":"upscale"}`, nil, 200).Body.Close()
 
-	// Five images of a request for forty, each prompt with a title and so a group of its own.
+	// Five images of a request for forty, each prompt with a title of its own.
 	call("generate", `{"prompts":["a gum tree","a wattle","a banksia","a grevillea","a waratah"],"titles":["Gum","Wattle","Banksia","Grevillea","Waratah"],
 		"count":1,"size":"1536x1536","total":40,"models":["`+radiancefake.ImageModel+`"]}`)
 	var drafts []int64

@@ -35,6 +35,8 @@ type FleetModel struct {
 	MaxNumSeqs int `json:"max_num_seqs"`
 	// TP is how many cards the model spans while resident.
 	TP int `json:"tp"`
+	// Cards are the cards the model is on, stated only while it is resident or parked.
+	Cards []int `json:"cards"`
 	// Charge is what the model holds on each of its cards, known once it has loaded.
 	Charge int64 `json:"charge_bytes_per_card"`
 	// VRAMByCard is what the model holds on each card now, by card number, whatever its state.

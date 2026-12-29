@@ -39,7 +39,7 @@ type Job struct {
 	// person moved it there, past where its origin and kind put it.
 	Line  int  `json:"line,omitempty"`
 	Moved bool `json:"-"`
-	// GroupID joins jobs admitted together; a lone job is its own group.
+	// GroupID joins jobs admitted together, or a chat run's on one model; a lone job is its own group.
 	GroupID   int64 `json:"groupId"`
 	Retryable bool  `json:"retryable"`
 	// Temporary says Studio may run the failed job again by itself: it isn't a failure that would only recur.
@@ -415,10 +415,13 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 			return Job{}, err
 		}
 		j.SetID = &set
-		// What one run queues across several calls, such as a chat reply's, is one group.
+		// What one run queues across several calls is one group. A chat's is one for each model, so
+		// Activity can pause, stop, move or speed up each by itself; a job that switched model stays
+		// in the group it was asked in.
 		if j.GroupID == 0 {
-			err = tx.QueryRowContext(ctx, "SELECT coalesce(group_id, id) FROM jobs WHERE account_id = ? AND set_id = ? ORDER BY id LIMIT 1",
-				j.AccountID, set).Scan(&j.GroupID)
+			err = tx.QueryRowContext(ctx, `SELECT coalesce(group_id, id) FROM jobs WHERE account_id = ? AND set_id = ?
+				AND (? <> 'chat' OR model = ? AND (group_id IS NULL OR fallback = '')) ORDER BY id LIMIT 1`,
+				j.AccountID, set, j.Origin, j.Model).Scan(&j.GroupID)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return Job{}, err
 			}

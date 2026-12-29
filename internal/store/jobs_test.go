@@ -234,6 +234,49 @@ func TestARunsCallsShareOneGroup(t *testing.T) {
 	}
 }
 
+// A chat run asked of several models is one set and a group for each model, whichever calls queue
+// them; an MCP run, whose link shows a group, is one group.
+func TestAChatRunIsAGroupForEachModel(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := func(jobs ...Job) []Job {
+		t.Helper()
+		for i := range jobs {
+			jobs[i].AccountID, jobs[i].Kind, jobs[i].Request = a.ID, "image", []byte(`{"prompt":"a lighthouse"}`)
+		}
+		saved, err := db.CreateJobBatch(ctx, jobs, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	job := func(origin, model string) Job { return Job{Origin: origin, Run: "c:1", Model: model} }
+	first := queue(job("chat", "m"), job("chat", "n"), job("chat", "m"), job("chat", "n"))
+	if first[0].GroupID != first[2].GroupID || first[1].GroupID != first[3].GroupID || first[0].GroupID == first[1].GroupID || *first[0].SetID != *first[1].SetID {
+		t.Fatalf("want one set and a group for each model: %+v", first)
+	}
+	// One of m's switched to o, whose own jobs then start a group rather than join m's.
+	switched := job("chat", "o")
+	switched.GroupID, switched.Fallback = first[0].GroupID, "Switched from M after a failure"
+	queue(switched)
+	later := queue(job("chat", "o"), job("chat", "n"))
+	if later[0].GroupID != later[0].ID || later[1].GroupID != first[1].GroupID {
+		t.Fatalf("a later call's groups: %+v", later)
+	}
+	if mcp := queue(job("mcp", "m"), job("mcp", "n")); mcp[0].GroupID != mcp[1].GroupID {
+		t.Fatalf("an MCP run should be one group: %+v", mcp)
+	}
+}
+
 // Waiting jobs move together anywhere in the account's line, taking the lane of the job they now
 // follow, and the line shown is the one the queue starts: a video moved ahead of an image runs first.
 // Dream's work can't move among a person's own.

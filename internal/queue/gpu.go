@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -26,8 +27,8 @@ func (q *Queue) SetGPUUse(use string) {
 
 // sideBySide reports whether job runs on one card beside text: its own Speed, else
 // radiance.gpu-use, else Automatic's choice, which goes by who asked: a person's work gets both
-// cards, unless text holds one (member), and background work one. A video always gets both. q.mu is
-// held.
+// cards, unless one spares open text (member), and background work one. A video always gets both. q.mu
+// is held.
 func (q *Queue) sideBySide(job store.Job) bool {
 	if job.Kind == "video" {
 		return false
@@ -74,16 +75,17 @@ func (q *Queue) TwoWays(model string) bool {
 
 // member is the pool member job names under the layout it runs in, empty to leave the choice to
 // Radiance. Automatic moves a person's image to the one-card member while text holds a card, if that
-// member can make it, and keeps background work on the member already resident while the images its
-// group has waiting would finish before the other one loads, so the cards don't change over for a
-// few. A member that can't load (down) gives way to a working one that can make the job. q.mu is held.
+// member can make it and spares the text (sparesText), and keeps background work on the member already
+// resident while the images its group has waiting would finish before the other one loads, so the
+// cards don't change over for a few. A member that can't load (down) gives way to a working one that
+// can make the job. q.mu is held.
 func (q *Queue) member(job store.Job, waiting int, typical float64) (string, bool) {
 	side := q.sideBySide(job)
 	one, two := q.members(job.Model)
 	if one == "" {
 		return "", side
 	}
-	if !side && !job.Background() && q.automatic(job) && q.textHoldsCard() && makes(q.view.cards[one], job) {
+	if !side && !job.Background() && q.automatic(job) && q.textHoldsCard() && q.sparesText(one, two) && makes(q.view.cards[one], job) {
 		side = true
 	}
 	want, other := two, one
@@ -205,14 +207,72 @@ func (q *Queue) automatic(job store.Job) bool {
 }
 
 // textHoldsCard reports whether a text or speech model, Studio's or another app's, is open or
-// opening on one card, answering or not: a two-card image model would push it out. One across every
+// opening on one card, answering or not: a two-card image model may push it out. One across every
 // card leaves none free, and one on the separate text server holds none of these cards. q.mu is held.
 func (q *Queue) textHoldsCard() bool {
-	return slices.ContainsFunc(q.view.fleet.Models, func(m radiance.FleetModel) bool {
-		c := q.view.cards[m.ID].Capabilities
-		return !m.Adapter && !m.TextServer && m.TP <= 1 && (resident(m) || m.State == "loading") &&
-			(c.Chat || c.AudioInput || c.AudioKind == "speech")
-	})
+	return slices.ContainsFunc(q.view.fleet.Models, q.holdsCard)
+}
+
+// holdsCard is textHoldsCard of one model; q.mu is held.
+func (q *Queue) holdsCard(m radiance.FleetModel) bool {
+	c := q.view.cards[m.ID].Capabilities
+	return !m.Adapter && !m.TextServer && m.TP <= 1 && (resident(m) || m.State == "loading") &&
+		(c.Chat || c.AudioInput || c.AudioKind == "speech")
+}
+
+// sparesText reports whether an image has reason to run on a pool's one-card member while text holds
+// a card: the two-card member may push the text out, and the one-card member isn't known to. Radiance
+// states a model's memory only once it has loaded, and its cards only while it is resident or parked,
+// so what isn't known counts in the one-card member's favour. q.mu is held.
+func (q *Queue) sparesText(one, two string) bool {
+	if fits, known := q.besideText(two); known && fits {
+		return false
+	}
+	fits, known := q.besideText(one)
+	return fits || !known
+}
+
+// cardHeadroom is what Radiance leaves free on each card unless configured otherwise.
+const cardHeadroom = 96 << 20
+
+// besideText reports whether a model fits beside the text holding a card once every other model
+// that may leave has made way, on its own cards where Radiance states them, and whether enough is
+// known to tell. q.mu is held.
+func (q *Queue) besideText(id string) (fits, known bool) {
+	model := q.fleetRow(id)
+	if model.Charge == 0 || len(q.view.fleet.Cards) == 0 {
+		return false, false
+	}
+	room := map[int]int64{}
+	for _, c := range q.view.fleet.Cards {
+		room[c.Card] = c.FreeBytes - cardHeadroom
+	}
+	for _, m := range q.view.fleet.Models {
+		if m.Adapter || m.TextServer {
+			continue
+		}
+		text := q.holdsCard(m)
+		if text && m.State == "loading" && m.Charge == 0 {
+			return false, false
+		}
+		for card := range room {
+			held := m.VRAMByCard[strconv.Itoa(card)]
+			switch {
+			case !text && (!m.Pinned || m.ID == id):
+				room[card] += held
+			// Text still opening takes the rest of its memory, on any card until it has some on one.
+			case text && m.State == "loading" && (held > 0 || len(m.VRAMByCard) == 0):
+				room[card] -= max(m.Charge-held, 0)
+			}
+		}
+	}
+	free := 0
+	for card, bytes := range room {
+		if bytes >= model.Charge && (len(model.Cards) == 0 || slices.Contains(model.Cards, card)) {
+			free++
+		}
+	}
+	return free >= max(model.TP, 1), true
 }
 
 // makes reports whether a pool's member can make an image job: a pool's card states its widest

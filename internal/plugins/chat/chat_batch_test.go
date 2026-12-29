@@ -953,6 +953,53 @@ func TestChatQueuesPromptsAsTheyStream(t *testing.T) {
 	}
 }
 
+// Titles name a call's results and never split it: its prompts are one set, named by its title or else
+// by Studio, and one group for each model.
+func TestChatKeepsAPromptsTitleToItsResult(t *testing.T) {
+	t.Parallel()
+	models := []string{radiancefake.ImageModel, radiancefake.InpaintModel}
+	titles := []string{"One", "Two", "Three", "Four", "Five", "Six"}[:len(pictures)]
+	for title, want := range map[string]string{"At Work": "At Work", "": "Named Run"} {
+		t.Run(want, func(t *testing.T) {
+			t.Parallel()
+			call := map[string]any{"prompts": pictures, "titles": titles, "models": models, "count": 1, "enhance": "off"}
+			if title != "" {
+				call["title"] = title
+			}
+			s := &script{reply: func(round int, _ []said, st *stream) {
+				if round > 0 {
+					st.text("Queued.")
+					return
+				}
+				st.call("one", generateArgs(call))
+				st.end()
+			}}
+			f := batchStudio(t, t.TempDir(), s.serve(t))
+			settled(t, f, ask(t, f))
+			until(t, "the run's name", func() bool { jobs := jobsOf(t, f); return len(jobs) > 0 && jobs[0].Title == want })
+			byModel := map[string][]queuedJob{}
+			for _, j := range jobsOf(t, f) {
+				byModel[j.Model] = append(byModel[j.Model], j)
+			}
+			for _, model := range models {
+				if got := promptsOf(byModel[model]); !slices.Equal(got, pictures) {
+					t.Fatalf("%s queued %q", model, got)
+				}
+				oneRun(t, byModel[model], want)
+			}
+			if a, b := byModel[models[0]][0], byModel[models[1]][0]; a.Set != b.Set || a.Group == b.Group {
+				t.Fatalf("want one set and a group for each model: %+v %+v", a, b)
+			}
+			var named int
+			if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
+				return tx.QueryRowContext(t.Context(), "SELECT count(DISTINCT result_title) FROM jobs WHERE result_title<>''").Scan(&named)
+			}); err != nil || named != len(titles) {
+				t.Fatalf("%d results have their prompt's title, want %d: %v", named, len(titles), err)
+			}
+		})
+	}
+}
+
 // A call whose settings are refused, don't all come before its prompts or only try it out queues
 // nothing while it streams.
 func TestChatQueuesNothingEarlyWithoutItsSettings(t *testing.T) {

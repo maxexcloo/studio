@@ -123,20 +123,22 @@ test("Review Chat deals the chat's results, a reply's Review Run its own, and Ba
 
 test("A reply's More lists each run the chat model named @shared", async ({ page, request }) => {
   const title = unique("Named Runs");
-  const [dawn, night] = [unique("Dawn Pier"), unique("Night Pier")];
+  const pier = unique("Pier");
+  const [first, second] = [`${pier} 1`, `${pier} 2`];
   const chats = "/api/plugins/chat/conversations";
   const made = await request.post(chats, { data: { title: "New Chat", model: "fixture-chat" } });
   const { id } = (await made.json()) as { id: string };
   // Renamed, the chat keeps its title rather than taking one from its first reply.
   await request.put(`${chats}/${id}`, { data: { title, model: "fixture-chat" } });
   const call = JSON.stringify({
-    prompts: ["A pier at dawn", "A pier at night"],
-    titles: [dawn, night],
+    prompt: "Pier fixture:nth at dawn",
+    title: `${pier} fixture:nth`,
+    repeat: true,
     models: ["fixture-image"],
     count: 1,
   });
   await request.post(`${chats}/${id}/messages`, {
-    data: { content: `fixture:tool generate ${call}` },
+    data: { content: `fixture:tools 2 generate ${call}` },
   });
   await expect
     .poll(async () => {
@@ -151,10 +153,10 @@ test("A reply's More lists each run the chat model named @shared", async ({ page
   await reply.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Review Run" })).toBeVisible();
   await pick(page, "Show in Gallery");
-  await expect(page.getByRole("menuitem", { name: dawn })).toBeVisible();
-  await page.getByRole("menuitem", { name: night }).click();
+  await expect(page.getByRole("menuitem", { name: first })).toBeVisible();
+  await page.getByRole("menuitem", { name: second }).click();
   await expect(page).toHaveURL(/\/images$/);
-  await expect(page.getByRole("button", { name: `Run: ${night}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Run: ${second}`, exact: true })).toBeVisible();
 });
 
 test("Review These deals what a search lists, and Back returns to it @shared", async ({
