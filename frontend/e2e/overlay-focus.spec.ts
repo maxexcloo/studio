@@ -28,24 +28,24 @@ test("Activity opens from a press with nothing ringed", async ({ page }) => {
   const queue = await openActivity(page);
   await opensPlain(page, queue);
   await expect(queue).toBeFocused();
-  await queue.getByRole("button", { name: "More", exact: true }).first().click();
-  await opensPlain(page, page.getByRole("menu", { name: "More", exact: true }));
+  await queue.getByRole("button", { name: /^GPU Use/ }).click();
+  await opensPlain(page, page.getByRole("menu"));
 });
 
 test("Activity opens from a key on its first control, ringed @shared", async ({ page }) => {
   await open(page, "/images");
   const activity = page.getByRole("button", { name: "Activity", exact: true });
   const queue = page.getByRole("dialog", { name: /^Activity/ });
-  const more = queue.getByRole("button", { name: "More", exact: true }).first();
+  const pause = queue.getByRole("button", { name: "Pause Generations", exact: true });
   // Its first opening loads its parts, so the popup itself takes focus until they show.
   await activity.press("Enter");
-  await expect(more).toBeVisible();
+  await expect(pause).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(queue).toBeHidden();
   await expect(activity).toBeFocused();
   await activity.press("Enter");
-  await expect(more).toBeFocused();
-  expect(await ringed(page)).toEqual(["More"]);
+  await expect(pause).toBeFocused();
+  expect(await ringed(page)).toEqual(["Pause Generations"]);
 });
 
 test("A composer chip's choices open plain from a press and ringed from a key", async ({
