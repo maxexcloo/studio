@@ -78,7 +78,7 @@ export type DeckCard = {
   parentLoras?: string;
   /** Why Dream made it, for its mix badge; Review's items have none. */
   source?: string;
-  /** A comparison's sides, for its switch. */
+  /** A comparison's sides or a card's several clips, for its switch. */
   sides?: Sides;
   /** A character's pictures, which it shows together in place of one result. */
   pictures?: Picture[];
@@ -184,7 +184,7 @@ export function Deck(props: {
     const m = shownMedia();
     if (m?.kind === "image") openViewer(m);
   };
-  /** Shows the comparison's unjudged side before or after the one shown, stopping at the ends. */
+  /** Shows the card's unjudged side before or after the one shown, stopping at the ends. */
   const side = (by: number) => {
     const s = card()?.sides;
     if (!s) return;

@@ -202,6 +202,14 @@ func rerun(rng *rand.Rand, scene prompts.Scene, p *project) (change string, move
 	return change + p.within(), moved
 }
 
+// context is the project's brief as a clip's motion writer reads it, or "" without a project.
+func (p *project) context() string {
+	if p == nil {
+		return ""
+	}
+	return strings.Join(append([]string{"Dream project (" + p.Name + "):"}, p.Brief.lines()...), "\n")
+}
+
 // placed reports whether the project's brief names a place, which nothing drawn replaces.
 func (p *project) placed() bool { return p != nil && prompts.NamesPlace(p.Brief.Description) }
 

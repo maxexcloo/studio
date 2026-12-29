@@ -175,7 +175,7 @@ func tasteSide(cloud bool) string {
 	}
 	return `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
 "text":{"type":"string","description":"In the user's words."},
-"refs":{"type":"array","description":"Picked refs by kind (roles: character/concept/edit/enhancer/pose/speed/style; shapes: square/landscape/portrait; resolutions: up-to-1k/1k-1.5k/1.5k-2k/over-2k; traits: ` + traits + `).","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
+"refs":{"type":"array","description":"Picked refs by kind (roles: character/concept/edit/enhancer/motion/pose/speed/style; shapes: square/landscape/portrait; resolutions: up-to-1k/1k-1.5k/1.5k-2k/over-2k; traits: ` + traits + `).","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
 "kind":{"type":"string",` + plugin.Enum(refKinds...) + `},"id":{"type":"string"},
 "always":{"type":"boolean","description":"Liked words and tags only: every prompt includes it."},
 "never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`

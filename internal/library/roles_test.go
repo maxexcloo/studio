@@ -50,6 +50,9 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 	if k.Of("widen").Role != RoleEdit {
 		t.Fatalf("a record's edit role should decide: %+v", k)
 	}
+	if k.Of("slow_motion_v2").Role != RoleMotion || k.Of("camera_movement").Role != RoleMotion || !k.Of("mira").Leads() || k.Of("widen").Known() || k.Of("slow_motion_v2").Leads() {
+		t.Fatalf("a name should say motion, and only a LoRA the Library describes leads: %+v", k)
+	}
 	if k.Name("civitai:2") != "Glow" || k.Name("soft_film-grain") != "Soft Film Grain" {
 		t.Fatalf("a LoRA is named by its record, else by its ID as words: %q, %q", k.Name("civitai:2"), k.Name("soft_film-grain"))
 	}

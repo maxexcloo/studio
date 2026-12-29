@@ -287,7 +287,7 @@ func TestAPlainClipGivesWayToAnAnimation(t *testing.T) {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,kind,status,prompt,reason,created_at,provider)
-			VALUES (?,'single',1,'explore','video','pending','A sailor waves','x',0,'radiance') RETURNING id`, a.ID).Scan(&plain); err != nil {
+			VALUES (?,'single',1,'taste','video','pending','A sailor waves','x',0,'radiance') RETURNING id`, a.ID).Scan(&plain); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)

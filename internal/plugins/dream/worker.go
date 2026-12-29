@@ -397,10 +397,10 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 			return err
 		}
 		// Each kind, provider and love cards have their own room, so many of one never hide the others.
-		// A clip written without a picture goes after those that animate one they like.
+		// A clip written without a picture goes after those that animate one they like (card.plain).
 		rows, err := tx.QueryContext(ctx, `SELECT id,format,members,source,kind,prompt,reason,source_id,parent_card,project_id,provider,inputs
 		    FROM (SELECT *,row_number() OVER (PARTITION BY kind,provider,source='love' ORDER BY plain,id) AS place
-		        FROM (SELECT *,kind='video' AND source IN ('explore','taste') AS plain FROM dream_cards WHERE account_id=? AND status='pending' AND source!='character'))
+		        FROM (SELECT *,kind='video' AND source='taste' AND provider!='cloud' AS plain FROM dream_cards WHERE account_id=? AND status='pending' AND source!='character'))
 		    WHERE place<=20 ORDER BY source='love' DESC,plain,id`, account)
 		if err != nil {
 			return err
@@ -817,7 +817,7 @@ func (s *service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		if pending.Kind == "image" {
 			err = s.writeLovePrompts(ctx, a, &pending, models, lean.steering)
 		} else {
-			err = s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, lean.steering)
+			err = s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, state.Effective.LongClips, *lean)
 		}
 		switch {
 		case ctx.Err() != nil:

@@ -69,6 +69,11 @@ type Brief struct {
 	Taste, Never, Avoided []string
 	// LoRAs are descriptions and prompting guides of LoRAs already loaded on this clip.
 	LoRAs []string
+	// LeadLoRAs are the IDs of the loaded LoRAs whose purpose decides what happens, over any drawn
+	// story.
+	LeadLoRAs []string
+	// Strengths are what the Library says the model does best, and Approach how to treat it this time.
+	Strengths, Approach string
 	// OfferedLoRAs are candidate LoRAs ("id (details and prompting guide)") the writer may load up
 	// to two of only where they genuinely fit the opening picture/scene and motion.
 	OfferedLoRAs []string
@@ -330,9 +335,12 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 		add(fmt.Sprintf("Write about %d words.", Words(seconds, h3)))
 	}
 	add(prompts.AmericanEnglish + " Spoken dialogue uses the speaker's own natural accent and phrasing.")
-	if loras := prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs, "clips"); loras != "" {
+	if loras := prompts.LoRASelection(b.LoRAs, b.OfferedLoRAs); loras != "" {
 		add(loras)
 	}
+	add(prompts.LeadLoRAs(b.LeadLoRAs))
+	add(prompts.Strengths(b.Model, b.Strengths))
+	add(b.Approach)
 	shape := `{"prompt": "<the prompt>", "summary": "<6 to 12 words naming the action and camera move>"`
 	if len(b.OfferedLoRAs) > 0 {
 		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`

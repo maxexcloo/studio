@@ -36,6 +36,14 @@ export const modelOf = (card: DreamCard, modelName: Named, media?: number) => {
 type Inputs = { sides?: { label?: string; model?: string }[] } | null;
 /** A LoRA's Library name by its ID: `useLoraTitles()`. */
 type Titled = (id: string) => string | undefined;
+/** Whether a card deals several clips, each of which its header tells apart and says why. */
+export const severalClips = (card: DreamCard) => {
+  const all = card.character ? [] : mediaOf(card);
+  return all.length > 1 && all.every((m) => m.kind === "video");
+};
+/** Whether a card's results are told apart by labels: a comparison's sides, or several clips. */
+export const hasSides = (card: DreamCard) =>
+  !card.character && mediaOf(card).length > 1 && (!!card.axis || severalClips(card));
 /**
  * What sets one result of a card with several apart: its job's label, as Dream named its side, with
  * each LoRA by its Library name, or on a comparison of models the model's name.
@@ -58,10 +66,25 @@ export const sideOf = (card: DreamCard, media: StoreMedia, modelName: Named, lor
   return sideLabel(card.axis, label, name);
 };
 /**
- * The rest of what matters about a comparison's side, beyond what its label says sets it apart: its
- * model, and on a comparison of wording how its prompt opens.
+ * What a card calls each of its results, in order, no two the same. Clips older cards left without a
+ * label of their own, which read alike, are numbered takes.
  */
-const sideRest = (card: DreamCard, media: StoreMedia, modelName: Named) => {
+export const sideLabels = (card: DreamCard, modelName: Named, loraTitle: Titled) => {
+  const own = mediaOf(card).map((m) => sideOf(card, m, modelName, loraTitle));
+  return own.map((label, i) => {
+    const alike = own.indexOf(label) !== own.lastIndexOf(label);
+    if (!label || (alike && !card.axis)) return `${card.axis ? "Side" : "Take"} ${i + 1}`;
+    return own.indexOf(label) === i ? label : `${label} (${i + 1})`;
+  });
+};
+/** What a card calls one of its results. */
+const sideLabelOf = (card: DreamCard, media: StoreMedia, modelName: Named, loraTitle: Titled) =>
+  sideLabels(card, modelName, loraTitle)[mediaOf(card).findIndex((m) => m.id === media.id)] ?? "";
+/**
+ * The rest of what matters about a side, beyond what its label says sets it apart: its model, a
+ * clip's length, and on a comparison of wording how its prompt opens.
+ */
+const sideRest = (card: DreamCard, media: StoreMedia, label: string, modelName: Named) => {
   const job = card.jobs?.find((j) => j.media?.some((m) => m.id === media.id));
   const model = resolvedModelName(
     modelName,
@@ -70,7 +93,12 @@ const sideRest = (card: DreamCard, media: StoreMedia, modelName: Named) => {
     media.modelName,
   );
   const opening = plainPrompt(media.prompt).split(/\s+/).slice(0, 8).join(" ");
-  return [card.axis !== "model" && model, card.axis === "wording" && `${opening}…`]
+  return [
+    model !== label && model,
+    // A longer take's label says its length.
+    media.duration && !/ · \d+s$/.test(label) ? duration(media.duration) : "",
+    card.axis === "wording" && `${opening}…`,
+  ]
     .filter(Boolean)
     .join(" · ");
 };
@@ -81,7 +109,7 @@ const sideLoras = (media: StoreMedia, label: string, loraTitle: Titled) =>
     .filter((l) => !label.includes(l.title))
     .map((l) => strengthFirst(l.title, l.strength))
     .join(" · ");
-/** What else a comparison's side was made with, on one line. */
+/** What else a side was made with, on one line. */
 export const sideDetail = (
   card: DreamCard,
   media: StoreMedia,
@@ -89,7 +117,7 @@ export const sideDetail = (
   modelName: Named,
   loraTitle: Titled,
 ) =>
-  [sideRest(card, media, modelName), sideLoras(media, label, loraTitle)]
+  [sideRest(card, media, label, modelName), sideLoras(media, label, loraTitle)]
     .filter(Boolean)
     .join(" · ");
 /** The settings a comparison varies, as its card names them. */
@@ -100,7 +128,8 @@ const AXES: Record<string, string> = {
   strength: "Strength",
   wording: "Wording",
 };
-export const axisOf = (card: DreamCard) => card.axis && (AXES[card.axis] ?? card.axis);
+export const axisOf = (card: DreamCard) =>
+  card.axis ? (AXES[card.axis] ?? card.axis) : severalClips(card) ? "Take" : undefined;
 /**
  * What a card shows, in a few words: its result's title (as Dream's writer or its source titled it,
  * else as the gallery described it), the writer's title while nothing is made, else its prompt's first words.
@@ -110,16 +139,18 @@ export const titleOfCard = (card: DreamCard, media?: StoreMedia) =>
   mediaOf(card).find((m) => m.title)?.title ||
   (card.inputs as { title?: string } | null)?.title ||
   titleOf(card.prompt);
-/** A card's heading: the side a comparison shows, else its title. */
+/** A card's heading: the side a comparison or a card of several clips shows, else its title. */
 export const headingOf = (
   card: DreamCard,
   modelName: Named,
   loraTitle: Titled,
   media?: StoreMedia,
-) => (card.axis && media && sideOf(card, media, modelName, loraTitle)) || titleOfCard(card, media);
+) =>
+  (media && hasSides(card) && sideLabelOf(card, media, modelName, loraTitle)) ||
+  titleOfCard(card, media);
 /**
- * The line under a card's title: a comparison side's model, a set's place and what sets the
- * result apart, or the card's model, clip length and time.
+ * The line under a card's title: why a card of several clips was made, a comparison side's model, a
+ * set's place and what sets the result apart, or the card's model, clip length and time.
  */
 export const captionOf = (
   card: DreamCard,
@@ -128,9 +159,12 @@ export const captionOf = (
   media?: StoreMedia,
   several = false,
 ) => {
-  if (card.axis) {
+  if (severalClips(card) && card.reason) return card.reason;
+  if (hasSides(card) || card.axis) {
     const shown = media ?? mediaOf(card)[0];
-    return shown ? sideRest(card, shown, modelName) : "";
+    return shown
+      ? sideRest(card, shown, sideLabelOf(card, shown, modelName, loraTitle), modelName)
+      : "";
   }
   if (!several || !media) {
     const shown = media ?? mediaOf(card)[0];
@@ -149,7 +183,10 @@ export const captionOf = (
     .filter(Boolean)
     .join(" · ");
 };
-/** The line under a card's caption: its LoRAs, but those a side's heading or place names. */
+/**
+ * The line under a card's caption: its LoRAs, but those a side's heading or place names. A clip whose
+ * caption says why it was made has its model and length here too.
+ */
 export const lorasOf = (
   card: DreamCard,
   modelName: Named,
@@ -159,8 +196,13 @@ export const lorasOf = (
 ) => {
   const shown = media ?? mediaOf(card)[0];
   if (!shown) return "";
-  const side = ((card.axis || several) && sideOf(card, shown, modelName, loraTitle)) || "";
-  if (card.axis) return sideLoras(shown, side, loraTitle);
+  if (hasSides(card) || card.axis) {
+    const label = sideLabelOf(card, shown, modelName, loraTitle);
+    return severalClips(card) && card.reason
+      ? sideDetail(card, shown, label, modelName, loraTitle)
+      : sideLoras(shown, label, loraTitle);
+  }
+  const side = (several && sideOf(card, shown, modelName, loraTitle)) || "";
   return mediaLoraNames(shown, loraTitle)
     .filter((entry) => !side.includes(entry.replace(/^-?[\d.]+ /, "")))
     .join(" · ");

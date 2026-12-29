@@ -30,7 +30,7 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 		for _, x := range comparisonAxes(source, []string{"a"}, catalogue, nil, learnt{}, rng) {
 			switch x.name {
 			case "lora":
-				if x.subject != "lora:add_detail" || x.third != nil || x.sides[0].Label != "With add_detail" || x.sides[1].Label != "Without add_detail" {
+				if x.subject != "lora:add_detail" || x.third != nil || x.sides[0].Label != "With Add Detail" || x.sides[1].Label != "Without Add Detail" {
 					t.Fatalf("an enhancer should be compared with and without it: %+v", x)
 				}
 			case "strength":

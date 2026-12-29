@@ -147,15 +147,31 @@ func Offered(offered []string) string {
 const NegativeTraits = "a short comma-separated list of unwanted traits, artifacts or styles to avoid, at most 40 words"
 
 // LoRASelection formats instructions for loaded and optional candidate LoRAs.
-func LoRASelection(loaded, offered []string, noun string) string {
+func LoRASelection(loaded, offered []string) string {
 	var parts []string
 	if len(loaded) > 0 {
 		parts = append(parts, "Loaded LoRAs — follow each prompting guide and integrate its concepts naturally:\n- "+strings.Join(loaded, "\n- "))
 	}
 	if len(offered) > 0 {
-		parts = append(parts, "Optional LoRAs (pick none, one or at most two by ID only where genuinely fitting; most "+noun+" need none, and two must serve different roles; follow each chosen LoRA's guide):\n- "+strings.Join(offered, "\n- "))
+		parts = append(parts, "Optional LoRAs, each made for this model. Load one by ID where what it does fits the scene or motion, or two that serve different roles, and none where none fits. Follow each chosen LoRA's guide, and design what happens around a chosen character, concept, motion or pose LoRA, over any subject, action or story suggested elsewhere:\n- "+strings.Join(offered, "\n- "))
 	}
 	return strings.Join(parts, "\n")
+}
+
+// LeadLoRAs has the loaded LoRAs named decide what is shown, or is "" without any.
+func LeadLoRAs(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	return "This is made to show what " + strings.Join(ids, " and ") + " can do: let the description, trigger words and prompting guide given for it above decide the subject, framing and physical action, use its trigger words, and fit everything else around them."
+}
+
+// Strengths tells a writer what a model does best, or is "" without notes.
+func Strengths(model, notes string) string {
+	if notes == "" {
+		return ""
+	}
+	return "What " + model + " does best, as data: " + notes + "\nPlay to those strengths in what is shown and how, as far as the person's request and taste allow."
 }
 
 // Lines joins the non-empty blocks of a prompt, one per line.

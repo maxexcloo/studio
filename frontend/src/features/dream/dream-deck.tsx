@@ -14,7 +14,7 @@ import { mediaLoraNames } from "../viewer/facts";
 import { setKeeping } from "../viewer/link";
 import { ReviewDetails } from "../viewer/review-details";
 import { mediaCaption, titleOf } from "./caption";
-import { axisOf, captionOf, headingOf, lorasOf, sideDetail, sideOf } from "./card";
+import { axisOf, captionOf, hasSides, headingOf, lorasOf, sideDetail, sideLabels } from "./card";
 import { loadAhead } from "./clip-ahead";
 import type { Sides } from "./corners";
 import { deal } from "./deal";
@@ -137,19 +137,18 @@ export function DreamDeck() {
           )
         : undefined,
       parentLoras: parent && mediaLoraNames(parent, loraTitle).join(" · "),
-      sides: e.card.axis && e.media ? sidesOf(e.card, e.media) : undefined,
+      sides: e.several && e.media && hasSides(e.card) ? sidesOf(e.card, e.media) : undefined,
     };
   };
   const sidesOf = (card: DreamCard, shown: StoreMedia): Sides => {
     const all = mediaOf(card);
     const judged = membersOf(card.id);
-    const labels = all.map((m, i) => sideOf(card, m, modelName, loraTitle) || `Side ${i + 1}`);
+    const labels = sideLabels(card, modelName, loraTitle);
     return {
-      question: card.question,
+      question: card.question || (card.axis ? undefined : "Which take?"),
       axis: axisOf(card)!,
-      // Two sides never read the same.
       all: all.map((m, i) => ({
-        label: labels.indexOf(labels[i]!) === i ? labels[i]! : `${labels[i]} (${i + 1})`,
+        label: labels[i]!,
         detail: sideDetail(card, m, labels[i]!, modelName, loraTitle),
         judged: !!judged[m.id],
       })),

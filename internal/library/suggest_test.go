@@ -25,7 +25,8 @@ func TestSuggestLoraAsksWithWhatTheFileSays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(asked, "Most frequent training tags: boats, ink wash") || !strings.Contains(asked, "Base model: SDXL 1.0") || !strings.Contains(asked, "Harbour Fog: Soft fog over water") {
+	if !strings.Contains(asked, "Most frequent training tags: boats, ink wash") || !strings.Contains(asked, "Base model: SDXL 1.0") || !strings.Contains(asked, "Harbour Fog: Soft fog over water") ||
+		!strings.Contains(asked, "motion for how a video's subject or camera moves") {
 		t.Errorf("the text model should read the file's facts: %s", asked)
 	}
 	if got.Description != "Ink wash harbours" || got.Role != "style" || !slices.Equal(got.Triggers, []string{"harbour ink"}) || !slices.Equal(got.Tags, []string{"ink", "harbour"}) {

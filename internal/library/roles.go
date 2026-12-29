@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Role is the job a LoRA does in an image.
+// Role is the job a LoRA does in an image or a clip.
 type Role string
 
 const (
@@ -25,16 +25,30 @@ const (
 	// RoleEdit is a LoRA only edits and outpainting take, which only its record gives.
 	RoleEdit     Role = "edit"
 	RoleEnhancer Role = "enhancer"
-	RolePose     Role = "pose"
-	RoleSpeed    Role = "speed"
-	RoleStyle    Role = "style"
+	// RoleMotion is a LoRA for how a clip's subject or camera moves.
+	RoleMotion Role = "motion"
+	RolePose   Role = "pose"
+	RoleSpeed  Role = "speed"
+	RoleStyle  Role = "style"
 )
 
 // Roles are the roles a LoRA record may state.
-var Roles = []Role{RoleCharacter, RoleConcept, RoleEdit, RoleEnhancer, RolePose, RoleSpeed, RoleStyle}
+var Roles = []Role{RoleCharacter, RoleConcept, RoleEdit, RoleEnhancer, RoleMotion, RolePose, RoleSpeed, RoleStyle}
+
+// roleMeanings say what each role is to the text model that suggests one.
+var roleMeanings = map[Role]string{
+	RoleCharacter: "one particular person or creature",
+	RoleConcept:   "a kind of subject, object, garment, place or act",
+	RoleEdit:      "changes to a given picture",
+	RoleEnhancer:  "detail, realism or light",
+	RoleMotion:    "how a video's subject or camera moves",
+	RolePose:      "a stance or arrangement of bodies",
+	RoleSpeed:     "fewer steps",
+	RoleStyle:     "a medium or look",
+}
 
 // A stack holds at most one LoRA of each exclusive role: two of them would do the same job.
-var exclusive = []Role{RoleEnhancer, RolePose, RoleSpeed, RoleStyle}
+var exclusive = []Role{RoleEnhancer, RoleMotion, RolePose, RoleSpeed, RoleStyle}
 
 // roleWords mark a role in a LoRA's name, checked in this order so "Realism Style" is an enhancer.
 // A name with none of them is a concept.
@@ -45,6 +59,7 @@ var roleWords = []struct {
 	{RoleSpeed, []string{"distill", "distillation", "distilled", "dmd", "fast", "hyper", "lcm", "lightning", "step", "steps", "turbo"}},
 	{RoleEnhancer, []string{"detail", "detailed", "detailer", "details", "enhance", "enhancer", "lighting", "photorealism",
 		"photorealistic", "quality", "realism", "realistic", "skin"}},
+	{RoleMotion, []string{"motion", "motions", "movement", "movements"}},
 	{RolePose, []string{"pose", "poses", "posing"}},
 	{RoleStyle, []string{"anime", "artstyle", "cartoon", "comic", "illustration", "manga", "painting", "pixel", "sketch", "style",
 		"watercolor", "watercolour"}},
@@ -76,6 +91,17 @@ type LoRA struct {
 
 // Triggers are the words that call up the LoRA: its record's and those Civitai lists.
 func (l LoRA) Triggers() []string { return l.triggers }
+
+// Known reports whether the Library says what the LoRA is for: a description, guidance or trigger words.
+func (l LoRA) Known() bool {
+	return l.Description != "" || l.Guidance != "" || slices.ContainsFunc(l.triggers, func(t string) bool { return strings.TrimSpace(t) != "" })
+}
+
+// Leads reports whether what the LoRA is for decides what a picture or clip shows happening: a
+// character, concept, motion or pose the Library describes.
+func (l LoRA) Leads() bool {
+	return slices.Contains([]Role{RoleCharacter, RoleConcept, RoleMotion, RolePose}, l.Role) && l.Known()
+}
 
 // LoRAs holds the Library's LoRA records by Radiance name.
 type LoRAs map[string]LoRA

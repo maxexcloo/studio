@@ -13,7 +13,7 @@ const corner = (alone: boolean) =>
     ? "absolute bottom-7 left-3 z-(--layer-raised) mb-(--safe-bottom)"
     : "absolute bottom-7 left-3 z-(--layer-raised)";
 
-/** A comparison's sides: what it asks, the setting they vary, each side by its value, and the one shown. */
+/** A comparison's sides or a card's takes: what it asks, what they vary, each by its label, and the one shown. */
 export type Sides = {
   question?: string;
   axis: string;
@@ -24,7 +24,7 @@ export type Sides = {
 
 /**
  * A card's corners, shown with the media's other controls: at the bottom left what is showing, when
- * there is a choice (a comparison's side, or Current and Original), and at the top right Full Screen,
+ * there is a choice (a comparison's side, one of several clips, or Current and Original), and at the top right Full Screen,
  * which opens and leaves Full Screen.
  */
 export function Corners(props: {
@@ -43,15 +43,33 @@ export function Corners(props: {
             label={`${s().axis} Sides`}
             placement="top-start"
             wide
-            items={s().all.map((side, i) => ({
-              label: side.label,
-              description: side.detail,
-              section: i === 0 ? (s().question ?? s().axis) : undefined,
-              checked: i === s().shown,
-              disabled: side.judged,
-              hint: side.judged ? "Judged" : undefined,
-              onSelect: () => s().pick(i),
-            }))}
+            items={[
+              ...s().all.map((side, i) => ({
+                label: side.label,
+                description: side.detail,
+                section: i === 0 ? (s().question ?? s().axis) : undefined,
+                checked: i === s().shown && !props.original?.on,
+                disabled: side.judged,
+                hint: side.judged ? "Judged" : undefined,
+                onSelect: () => {
+                  if (props.original?.on) props.original.toggle();
+                  s().pick(i);
+                },
+              })),
+              // What several clips were made from is a choice beside them.
+              ...(props.original
+                ? [
+                    {
+                      label: "Original",
+                      divider: true,
+                      checked: props.original.on,
+                      onSelect: () => {
+                        if (!props.original?.on) props.original?.toggle();
+                      },
+                    },
+                  ]
+                : []),
+            ]}
             trigger={(p) => (
               <button
                 {...p}
@@ -67,10 +85,14 @@ export function Corners(props: {
                 ]}
               >
                 <span class="shrink-0 text-xs whitespace-nowrap opacity-70">{s().axis}</span>
-                <span class="min-w-0 truncate">{s().all[s().shown]?.label}</span>
-                <span class="shrink-0 text-xs whitespace-nowrap opacity-70 tabular-nums">
-                  {s().shown + 1} of {s().all.length}
+                <span class="min-w-0 truncate">
+                  {props.original?.on ? "Original" : s().all[s().shown]?.label}
                 </span>
+                <Show when={!props.original?.on}>
+                  <span class="shrink-0 text-xs whitespace-nowrap opacity-70 tabular-nums">
+                    {s().shown + 1} of {s().all.length}
+                  </span>
+                </Show>
                 <Icon of={ChevronDown} class="size-4 shrink-0 opacity-70" />
               </button>
             )}

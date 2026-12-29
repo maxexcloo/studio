@@ -1,10 +1,13 @@
 package dream
 
 import (
+	"context"
 	"database/sql"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/queue"
 )
 
 func TestDreamRunsKindsAndModelsWhileHoldingDailyShares(t *testing.T) {
@@ -38,7 +41,7 @@ func TestDreamRunsKindsAndModelsWhileHoldingDailyShares(t *testing.T) {
 	if used["image"] != limit["image"] || used["video"] != limit["video"] {
 		t.Fatalf("the day should make each kind's limit: %v", used)
 	}
-	// One switch into and out of each two-clip run, where alternating would switch around every clip.
+	// One switch into and out of each clip's run, where alternating would switch around every clip.
 	if most := 2 * limit["video"] / whole["video"]; switches > most {
 		t.Fatalf("%d switches over %d cards, want at most %d", switches, limit["image"]+limit["video"], most)
 	}
@@ -56,7 +59,7 @@ func TestARunFollowsItsModelsLoadTime(t *testing.T) {
 		want       int
 	}{
 		{"image", 0, 0, 8},
-		{"video", 0, 0, shortestRun},
+		{"video", 0, 0, shortestClipRun},
 		{"image", 5 * time.Second, 15 * time.Second, shortestRun},
 		{"image", 60 * time.Second, 20 * time.Second, 9},
 		{"image", 3 * time.Minute, 5 * time.Second, longestRun},
@@ -69,6 +72,24 @@ func TestARunFollowsItsModelsLoadTime(t *testing.T) {
 	if !(run{kind: "image", length: 6, whole: 5}).continues("image") || (run{kind: "image", length: runLimit, whole: 5}).continues("image") {
 		t.Error("a run continues until it is whole, or as long as Dream looks back")
 	}
+}
+
+// A run counts only cards in a row on its own model, so a change of model starts another.
+func TestARunIsOnOneModel(t *testing.T) {
+	t.Parallel()
+	g := newShelf(t)
+	for _, model := range []string{"a", "a", "b", "a", "a", "a"} {
+		job := g.add("jobs", map[string]any{"kind": "image", "model": model, "provider": "radiance", "request": "{}", "status": "done", "created_at": 1, "updated_at": 1})
+		g.exec("INSERT INTO dream_jobs(card_id,job_id) VALUES (?,?)", g.card("image", "taste", "ready", nil), job)
+	}
+	s := &service{Store: g.db, Queue: &queue.Queue{}}
+	g.read(func(ctx context.Context, tx *sql.Tx) error {
+		r, err := s.readRun(ctx, tx, g.a.ID)
+		if r.kind != "image" || r.model != "a" || r.length != 3 {
+			t.Errorf("the run should be the three latest cards on one model: %+v", r)
+		}
+		return err
+	})
 }
 
 // While nobody is here, Dream writes a run of a kind before making it, stops writing after

@@ -74,6 +74,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		if m, err = readMix(ctx, tx, a.ID, c.Kind); err != nil {
 			return err
 		}
+		if m.added, err = library.ModelsAdded(ctx, tx); err != nil {
+			return err
+		}
 		if err = s.keepRun(ctx, tx, a.ID, c.Kind, &m); err != nil {
 			return err
 		}
@@ -103,19 +106,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return nil, errLimits
 		}
 	}
-	// Video cards that start from a picture (animate, extend, remaster, bridge or clip comparison)
-	// must only run on models whose card starts from a picture (StartFrame), and ends on one
-	// (EndFrame) when an end frame is attached.
-	if c.Kind == "video" && (len(in.References) > 0 || c.Source == "extend") && len(cards) > 0 {
-		needsEnd := slices.Contains(in.Roles, "end")
-		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool {
-			card, ok := cards[m]
-			if !ok {
-				return false
-			}
-			return !card.StartFrame || (needsEnd && !card.EndFrame)
-		})
-		if len(models) == 0 {
+	if c.Kind == "video" && (len(in.References) > 0 || c.Source == "extend") {
+		if models = framed(models, cards, in.Roles); len(models) == 0 {
 			return nil, errLimits
 		}
 	}
@@ -169,7 +161,10 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		memberSeed := uint64(seed) + uint64(i)
 		prompt := c.Prompt
 		if i < len(in.Sides) {
-			memberSeed = uint64(seed)
+			// A comparison's sides share a seed; a love pair's takes each have their own.
+			if c.Source != "love" {
+				memberSeed = uint64(seed)
+			}
 			if in.Sides[i].Model != "" {
 				if !slices.Contains(models, in.Sides[i].Model) {
 					return nil, errLimits
@@ -259,6 +254,16 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		jobs = append(jobs, job)
 	}
 	return jobs, nil
+}
+
+// framed are the video models that can start from a picture, and end on one where roles name an end
+// frame; a model without a card is left to try.
+func framed(models []string, cards map[string]queue.Capabilities, roles []string) []string {
+	needsEnd := slices.Contains(roles, "end")
+	return slices.DeleteFunc(slices.Clone(models), func(m string) bool {
+		card, ok := cards[m]
+		return ok && (!card.StartFrame || needsEnd && !card.EndFrame)
+	})
 }
 
 // completePrompt applies Taste's Always phrases without corrupting MiniMax H3's trailing

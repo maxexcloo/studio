@@ -68,15 +68,16 @@ func (l library) suggestLora(ctx context.Context, e Entry, data map[string]any, 
 	add("Source", source.URL)
 	add("Training title", header["ss_output_name"])
 	add("Most frequent training tags", strings.Join(topTags(header, 30), ", "))
-	roles := make([]string, len(Roles))
+	roles, meanings := make([]string, len(Roles)), make([]string, len(Roles))
 	for i, r := range Roles {
-		roles[i] = string(r)
+		roles[i], meanings[i] = string(r), string(r)+" for "+roleMeanings[r]
 	}
 	instruction := "You fill in a LoRA's record in an image generation studio's library, from what its file and source say.\n" +
 		"Reply with only a JSON object: " +
 		`{"name": "<a short title in Title Case: what it is for, without the trainer, base model, rank, file size or version>", "description": "<what it does, as one phrase of three to twelve words in Australian English, without a full stop; a slider's starts Slider for and says what positive and negative do>", ` +
 		`"role": "<one of ` + strings.Join(roles, ", ") + `>", "triggers": ["<the words that call it up, only where the facts give them>"], ` +
 		`"tags": ["<up to six short lowercase tags for what it shows>"]}` + "\n" +
+		"Roles: " + strings.Join(meanings, "; ") + ".\n" +
 		"Use only what the facts say; leave a field empty rather than guess.\n"
 	if len(reviewed) > 0 {
 		instruction += "Write the name and description as these finished records do:\n" + strings.Join(reviewed, "\n") + "\n"

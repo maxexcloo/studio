@@ -36,18 +36,23 @@ export const needsFolder = (d: RecordData, uncensored: boolean) =>
   !d.modifier &&
   !uncensored &&
   !FOLDERS[d.kind!]!.some((f) => f === d.group);
-export const ROLES = ["Character", "Concept", "Edit", "Enhancer", "Pose", "Speed", "Style"].map(
-  (label) => ({
-    value: label.toLowerCase(),
-    label,
-  }),
-);
+export const ROLES = [
+  "Character",
+  "Concept",
+  "Edit",
+  "Enhancer",
+  "Motion",
+  "Pose",
+  "Speed",
+  "Style",
+].map((label) => ({ value: label.toLowerCase(), label }));
 /** What each role means to a stack: one LoRA of a kind that does the same job, and when a character joins. */
 const ABOUT_ROLE: Record<string, string> = {
   character: "Used when the prompt names it.",
   concept: "Any number per stack.",
   edit: "For edits and outpainting only.",
   enhancer: "Adds detail; one per stack.",
+  motion: "Sets movement; one per stack.",
   pose: "Sets a pose; one per stack.",
   speed: "Cuts steps; one per stack.",
   style: "Sets the look; one per stack.",
@@ -328,7 +333,7 @@ export function Fields(props: {
         <CommaField label="Tags" values={d().tags} onChange={(tags) => props.set({ tags })} />
         <Text
           label="Guidance"
-          hint="Advice on using it, which the assistant reads when it looks the LoRA up."
+          hint="Advice on using it, which the assistant and Dream's writers read."
           value={d().guidance}
           onChange={(guidance) => props.set({ guidance: guidance || undefined })}
         />
