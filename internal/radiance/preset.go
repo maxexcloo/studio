@@ -113,9 +113,13 @@ func Prepared(ctx context.Context, model string, messages []ChatMessage) (contex
 }
 
 // chosen is the model a setting comes to, with the preset where it names one. A preset that is gone
-// or that the call's account may not use counts as unset.
+// or, like a model, that the call's account may not use counts as unset.
 func (a *Assistant) chosen(ctx context.Context, id string) (string, *Preset) {
 	if !store.IsPreset(id) {
+		if account := accountOf(ctx); id != "" && account.ID != 0 && !account.Access.Features["uncensoredModels"] &&
+			(store.NamedUncensored(id) || a.Restricted != nil && a.Restricted(ctx, id)) {
+			return "", nil
+		}
 		return id, nil
 	}
 	if a.Presets == nil {

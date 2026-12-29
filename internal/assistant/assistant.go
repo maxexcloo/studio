@@ -619,7 +619,7 @@ func (s *Service) spare(ctx context.Context, a store.Account, m radiance.Model) 
 	if radiance.CloudModel(own.ID) {
 		return own, own.Why
 	}
-	if own.ID == m.ID && own.Why == store.ReasonAccount {
+	if own.ID == m.ID && own.Why == store.ReasonAccount && m.State != "failed" {
 		return radiance.Model{}, ""
 	}
 	ctx = radiance.WithPreferred(radiance.WithAccount(ctx, a), radiance.Model{})

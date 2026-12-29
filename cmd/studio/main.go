@@ -269,6 +269,10 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		SingleUser: accounts.SingleUser(),
 		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Models.Text, Away: cfg.Models.BackgroundText, Vision: cfg.Models.Vision,
 			Presets: db.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended,
+			Restricted: func(ctx context.Context, model string) bool {
+				restricted, err := db.RestrictedModel(ctx, model)
+				return err != nil || restricted
+			},
 			LocalModels: func(ctx context.Context, a store.Account) ([]radiance.Model, error) {
 				return client.Catalogue(ctx, db, a)
 			}}, Admin: &plugin.Admin{}}

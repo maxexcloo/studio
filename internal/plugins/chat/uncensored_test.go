@@ -24,7 +24,7 @@ import (
 )
 
 // uncensoredChat is a chat service whose cloud lists a writer and its uncensored version, with the
-// account's access as given and, with on, the uncensored version as its uncensored text model. asked lists each model asked to write.
+// account's access as given and, with on, the account preferring uncensored versions. asked lists each model asked to write.
 func uncensoredChat(t *testing.T, access, on bool, fail func(model string) error) (*service, store.Account, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
@@ -64,8 +64,12 @@ func uncensoredChat(t *testing.T, access, on bool, fail func(model string) error
 		CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) { return answer(model) }}
 	a.Access.AllModels = true
 	a.Access.Features = map[string]bool{"cloudModels": true, "promptAssistant": true, "uncensoredModels": access}
+	s.Store.SetModels(store.Models{Text: "cloud/writer"})
+	versioned(t, s, "cloud/writer-uncensored")
 	if on {
-		preferUncensored(t, s, a, "cloud/writer-uncensored")
+		if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{WorkOverrides: store.WorkOverrides{PreferUncensored: &on}}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return s, a, func() []string {
 		mu.Lock()
@@ -74,15 +78,45 @@ func uncensoredChat(t *testing.T, access, on bool, fail func(model string) error
 	}
 }
 
-func preferUncensored(t *testing.T, s *service, a store.Account, model string) {
+// versioned has Library name version as cloud/writer's uncensored one.
+func versioned(t *testing.T, s *service, version string) {
 	t.Helper()
-	if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{WorkOverrides: store.WorkOverrides{TextModelUncensored: &model}}); err != nil {
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+			VALUES (0,'models','cloud/writer','Writer','',json_object('kind','chat','uncensoredVersion',?1),0,1)
+			ON CONFLICT DO UPDATE SET data=excluded.data`, version)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// Studio's own writing and new chats use the uncensored text model only with both access and one
-// chosen; a model someone named never changes.
+// chooses has the account pick its own text model.
+func chooses(t *testing.T, s *service, a store.Account, model string) {
+	t.Helper()
+	if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{WorkOverrides: store.WorkOverrides{TextModel: &model}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An account's own text model goes before Studio's, which never comes to its uncensored version over
+// it, and Studio's own writing for a person uses it too.
+func TestAnAccountsTextModelGoesBeforeStudios(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		s, a, asked := uncensoredChat(t, true, on, nil)
+		chooses(t, s, a, "cloud/talker")
+		if got, err := s.Writer(t.Context(), a, ""); err != nil || got != "cloud/talker" {
+			t.Errorf("preferring uncensored %v, %q writes: %v", on, got, err)
+		}
+		if _, err := s.Assistant.Answer(s.WriteFor(t.Context(), a), s.Radiance, radiance.Listed(nil), nil, true); err != nil || !slices.Equal(asked(), []string{"cloud/talker"}) {
+			t.Errorf("Studio's writing asked %v: %v", asked(), err)
+		}
+	}
+}
+
+// Studio's own writing and new chats use the text model's uncensored version only with access and
+// where the account prefers it; a model someone named never changes.
 func TestUncensoredTextModel(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -138,7 +172,7 @@ func TestUncensoredTextModel(t *testing.T) {
 				t.Errorf("chores use %q", chore)
 			}
 			out, err := s.ServeModels(ctx, a, struct{}{})
-			if err != nil || out.Default != c.want || out.Automatic != "cloud/writer" {
+			if err != nil || out.Default != c.want || out.Automatic != c.want {
 				t.Errorf("listed default %q, automatic %q: %v", out.Default, out.Automatic, err)
 			}
 		})
@@ -193,7 +227,7 @@ func TestUncensoredTextModelGivesWay(t *testing.T) {
 	if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
 		t.Errorf("while it is out %q writes: %v", got, err)
 	}
-	preferUncensored(t, s, a, "cloud/gone")
+	versioned(t, s, "cloud/gone")
 	if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
 		t.Errorf("without it %q writes: %v", got, err)
 	}
@@ -202,8 +236,8 @@ func TestUncensoredTextModelGivesWay(t *testing.T) {
 	}
 }
 
-// A preset can be the uncensored text model, writing with its fallback while its own model is out.
-func TestAPresetIsTheUncensoredTextModel(t *testing.T) {
+// A preset can be the account's text model, writing with its fallback while its own model is out.
+func TestAPresetIsTheAccountsTextModel(t *testing.T) {
 	t.Parallel()
 	s, a, _ := uncensoredChat(t, true, false, nil)
 	s.Assistant.Presets = s.Store.Preset
@@ -211,7 +245,7 @@ func TestAPresetIsTheUncensoredTextModel(t *testing.T) {
 	if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{ChatPresets: &presets}); err != nil {
 		t.Fatal(err)
 	}
-	preferUncensored(t, s, a, "preset:own:Open")
+	chooses(t, s, a, "preset:own:Open")
 	for _, want := range []string{"cloud/writer-uncensored", "cloud/other-uncensored"} {
 		if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "preset:own:Open" {
 			t.Errorf("%q writes: %v", got, err)
@@ -221,20 +255,20 @@ func TestAPresetIsTheUncensoredTextModel(t *testing.T) {
 		}
 		s.Assistant.Rest(want, &remote.Error{Status: 503})
 	}
-	if got, err := s.TextModel(t.Context(), a, ""); err != nil || got != "cloud/writer" {
-		t.Errorf("with both out %q writes: %v", got, err)
+	if got := s.OwnWriter(t.Context(), a); got.ID != "" {
+		t.Errorf("with both out %q writes", got.ID)
 	}
 }
 
-// Without a cloud, the uncensored text model writes while it is loaded on Radiance.
-func TestUncensoredTextModelOnRadiance(t *testing.T) {
+// Without a cloud, the account's own text model on Radiance writes.
+func TestAnAccountsTextModelOnRadiance(t *testing.T) {
 	t.Parallel()
 	s, a, _ := uncensoredChat(t, true, false, nil)
 	s.Assistant = &radiance.Assistant{}
 	if got := s.OwnWriter(t.Context(), a).ID; got != "" {
 		t.Fatalf("no model is chosen, yet %q writes", got)
 	}
-	preferUncensored(t, s, a, radiancefake.ChatModel)
+	chooses(t, s, a, radiancefake.ChatModel)
 	if got := s.OwnWriter(t.Context(), a).ID; got != radiancefake.ChatModel {
 		t.Fatalf("the chosen model is loaded, yet %q writes", got)
 	}
@@ -280,9 +314,8 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 	}
 }
 
-// A Radiance model that has to load gives way to the cloud unasked where Studio chose it, even one
-// that failed to load, but one someone named to write with, a chat's own, and any without a cloud
-// or while it is out, is waited for.
+// A Radiance model that has to load is waited for where a person chose it, as the account's text model,
+// a chat's or the call's, but one of theirs that failed to load gives way to the cloud.
 func TestAWriterThatHasToLoad(t *testing.T) {
 	t.Parallel()
 	own, chats := "own", "chat"
@@ -293,13 +326,13 @@ func TestAWriterThatHasToLoad(t *testing.T) {
 		want      []string
 		asked     bool
 	}{
-		"Studio's own": {by: own, want: []string{"cloud/writer"}},
-		"failed":       {by: own, state: "failed", want: []string{"cloud/writer"}},
-		"loading":      {by: own, state: "loading", want: []string{"cloud/writer"}},
-		"named":        {asked: true},
-		"a chat's":     {by: chats, asked: true},
-		"no cloud":     {by: own, none: true, asked: true},
-		"cloud out":    {by: own, out: true, want: []string{"cloud/writer"}, asked: true},
+		"the account's": {by: own, asked: true},
+		"failed":        {by: own, state: "failed", want: []string{"cloud/writer"}},
+		"loading":       {by: own, state: "loading", asked: true},
+		"named":         {asked: true},
+		"a chat's":      {by: chats, asked: true},
+		"no cloud":      {by: own, none: true, asked: true},
+		"cloud out":     {by: own, out: true, asked: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -328,7 +361,7 @@ func TestAWriterThatHasToLoad(t *testing.T) {
 			if c.by == own {
 				text = radiancefake.ChatModel
 			}
-			if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{TextModel: &text}); err != nil {
+			if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{WorkOverrides: store.WorkOverrides{TextModel: &text}}); err != nil {
 				t.Fatal(err)
 			}
 			if c.by == chats {

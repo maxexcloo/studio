@@ -50,6 +50,9 @@ type Assistant struct {
 	// Radiance model the account may use answer as a preset's fallback; nil without either.
 	Presets   func(ctx context.Context, account store.Account, id string) (store.ChatPreset, error)
 	LocalChat func(ctx context.Context, account store.Account, model string, messages []ChatMessage) (string, error)
+	// Restricted reports whether Library marks a model uncensored, which an account without Uncensored
+	// Models never writes with; nil tells by its name alone.
+	Restricted func(ctx context.Context, model string) bool
 	// Unattended reports whether nothing but Dream is running or queued, so nobody is here.
 	Unattended func(ctx context.Context) bool
 

@@ -16,7 +16,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -223,13 +222,12 @@ func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
 	}
 }
 
-func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
+func TestWriteIdeaUsesTheBackgroundModelWhereTheAccountMayUseIt(t *testing.T) {
 	t.Parallel()
 	for _, uncensored := range []bool{true, false} {
 		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		var used []string
-		s.WriterModel = "cloud/writer-uncensored"
-		s.Cloud = &plugin.Cloud{Converse: func(ctx context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		s.Assistant = &radiance.Assistant{Away: "cloud/writer-uncensored", CloudChat: func(ctx context.Context, model string, _ []radiance.ChatMessage) (string, error) {
 			used = append(used, model)
 			if !radiance.MayUncensor(ctx) {
 				t.Errorf("the writer model's refusal should reach its uncensored version")
@@ -237,7 +235,7 @@ func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
 			if radiance.MaxTokens(ctx) != 1500 {
 				t.Errorf("the writer model should get the writer's token cap")
 			}
-			return radiance.ChatMessage{Content: `{"prompt":"A glassblower shapes a vase at a furnace."}`}, nil
+			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
 		}}
 		a.Access.Features = map[string]bool{"uncensoredModels": uncensored}
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
@@ -248,19 +246,18 @@ func TestWriteIdeaUsesTheWriterModelWhereTheAccountMayUseIt(t *testing.T) {
 	}
 }
 
-// Dream's writer model may be a preset, which writes with its setup and, where its model is out,
+// Studio's Background Text may be a preset, which writes with its setup and, where its model is out,
 // with its fallback.
 func TestWriteIdeaUsesAPresetAsItsWriter(t *testing.T) {
 	t.Parallel()
 	for _, out := range []bool{false, true} {
 		s, a, sent := fakeChat(t, "cold", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
-		s.WriterModel = "preset:everyone:Helper"
 		presets := []store.ChatPreset{{Name: "Helper", Model: "cloud/writer", FallbackModel: "cloud/spare", Instructions: "Favor quiet scenes."}}
 		if err := s.Store.SaveSetting(t.Context(), a.ID, store.PresetsKey, presets, nil); err != nil {
 			t.Fatal(err)
 		}
 		var used []string
-		answer := func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+		s.Assistant = &radiance.Assistant{Away: "preset:everyone:Helper", Presets: s.Store.Preset, CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 			used = append(used, model)
 			if _, messages = radiance.Prepared(ctx, model, messages); !strings.Contains(messages[0].Content, "Favor quiet scenes.") {
 				t.Errorf("%s wrote without the preset's instructions", model)
@@ -269,11 +266,6 @@ func TestWriteIdeaUsesAPresetAsItsWriter(t *testing.T) {
 				return "", errors.New("out")
 			}
 			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
-		}
-		s.Assistant = &radiance.Assistant{Presets: s.Store.Preset, CloudChat: answer}
-		s.Cloud = &plugin.Cloud{Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-			reply, err := answer(ctx, model, messages)
-			return radiance.ChatMessage{Content: reply}, err
 		}}
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
 		err := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
@@ -283,26 +275,22 @@ func TestWriteIdeaUsesAPresetAsItsWriter(t *testing.T) {
 	}
 }
 
-// Dream's text model is the same whether or not anyone is here: the assistant's Radiance model,
-// which writes only while nobody is here, and a cloud one only where it names none.
+// Dream's text model is the same whether or not anyone is here: Background Text, else Text. One on
+// Radiance writes only while nobody is here.
 func TestDreamWritesWithOneModelHereOrAway(t *testing.T) {
 	t.Parallel()
 	const reply = `{"prompt":"A glassblower shapes a vase at a furnace."}`
-	for _, c := range []struct{ writer, model, away, here, gone string }{
-		{"cloud/writer", "cloud/text", "writer", "", "writer"},
-		{"", "writer", "cloud/away", "", "writer"},
-		{"cloud/writer", "cloud/text", "", "cloud/writer", "cloud/writer"},
-		{"", "cloud/text", "cloud/away", "cloud/text", "cloud/text"},
-		{"", "", "writer", "", "writer"},
+	for _, c := range []struct{ model, away, here, gone string }{
+		{"cloud/text", "writer", "", "writer"},
+		{"writer", "cloud/away", "cloud/away", "cloud/away"},
+		{"writer", "", "", "writer"},
+		{"cloud/text", "", "cloud/text", "cloud/text"},
+		{"cloud/text", "cloud/away", "cloud/away", "cloud/away"},
+		{"", "writer", "", "writer"},
 	} {
 		for _, unattended := range []bool{false, true} {
 			s, a, sent := fakeChat(t, "cold", reply)
 			var used string
-			s.WriterModel = c.writer
-			s.Cloud = &plugin.Cloud{Converse: func(_ context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-				used = model
-				return radiance.ChatMessage{Content: reply}, nil
-			}}
 			s.Assistant = &radiance.Assistant{Model: c.model, Away: c.away, Unattended: func(context.Context) bool { return unattended },
 				CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
 					used = model
@@ -329,10 +317,9 @@ func TestRefusedIdeaIsFinal(t *testing.T) {
 	t.Parallel()
 	s, a, sent := fakeChat(t, "resident", `{"prompt":"A glassblower shapes a vase at a furnace."}`)
 	asked := 0
-	s.WriterModel = "cloud/writer"
-	s.Cloud = &plugin.Cloud{Converse: func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+	s.Assistant = &radiance.Assistant{Away: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
 		asked++
-		return radiance.ChatMessage{Content: "I'm sorry, but I can't help with that."}, nil
+		return "I'm sorry, but I can't help with that.", nil
 	}}
 	c := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
 	err := s.writeIdea(t.Context(), a, &c, writing{template: c.Prompt, kind: "image", model: "m"})
@@ -1145,22 +1132,16 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	}
 }
 
-// The account's uncensored writer goes before a censored writer-model, only while it is asked for
-// and allowed.
-func TestWriteIdeaPrefersTheOwnWriter(t *testing.T) {
+// Background Text gives way to its uncensored version, only for an account that prefers it and may.
+func TestWriteIdeaPrefersTheUncensoredVersion(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		access, on bool
 		want       string
-	}{{true, true, "cloud/text-uncensored"}, {true, false, "cloud/writer"}, {false, true, "cloud/writer"}} {
+	}{{true, true, "cloud/text-uncensored"}, {true, false, "cloud/text"}, {false, true, "cloud/text"}} {
 		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		var used []string
 		reply := `{"prompt":"A glassblower shapes a vase at a furnace."}`
-		s.WriterModel = "cloud/writer"
-		s.Cloud = &plugin.Cloud{Converse: func(_ context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-			used = append(used, model)
-			return radiance.ChatMessage{Content: reply}, nil
-		}}
 		s.Assistant = &radiance.Assistant{Model: "cloud/text",
 			CloudModels: func(context.Context) ([]radiance.Model, error) {
 				return []radiance.Model{{ID: "cloud/text"}, {ID: "cloud/text-uncensored"}}, nil
@@ -1175,7 +1156,11 @@ func TestWriteIdeaPrefersTheOwnWriter(t *testing.T) {
 		a.Access.Features = map[string]bool{"cloudModels": true, "uncensoredModels": c.access}
 		if c.on {
 			if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
-				_, err := tx.Exec(`INSERT INTO studio_settings(key,value) VALUES ('work','{"textModelUncensored":"cloud/text-uncensored"}')`)
+				if _, err := tx.Exec(`INSERT INTO account_preferences(account_id,value) VALUES (?,'{"preferUncensored":true}')`, a.ID); err != nil {
+					return err
+				}
+				_, err := tx.Exec(`INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+					VALUES (0,'models','cloud/text','Text','','{"kind":"chat","uncensoredVersion":"cloud/text-uncensored"}',0,1)`)
 				return err
 			}); err != nil {
 				t.Fatal(err)
