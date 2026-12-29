@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"golang.org/x/sync/singleflight"
 )
 
 type Client struct {
@@ -72,14 +73,17 @@ type Client struct {
 	maskModel string
 	// basis is LoRAFits' latest read of Radiance's build and cards.
 	basis fitBasis
-	// modelsCache keeps the latest GET /v1/models response for modelsTTL; invalidated on fleet writes.
-	modelsCache json.RawMessage
-	// modelsPartial says modelsCache lacks a server's models (ListModels).
-	modelsPartial bool
-	modelsAt      time.Time
+	// models keeps the latest GET /v1/models response for modelsTTL; invalidated on fleet writes.
+	models   *listing
+	modelsAt time.Time
 	// fleetCache keeps the latest GET /admin/fleet snapshot for fleetTTL.
 	fleetCache Fleet
 	fleetAt    time.Time
+	// modelsWrites and fleetWrites count invalidations, so a read begun before one is neither kept
+	// nor joined after it.
+	modelsWrites, fleetWrites int
+	// reads shares one refresh of either among the callers that want it at once.
+	reads singleflight.Group
 	// failedLoads is the failure last logged of each model that hasn't opened since (logFailedLoads).
 	failedLoads map[string]string
 }

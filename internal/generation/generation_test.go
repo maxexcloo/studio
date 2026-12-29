@@ -119,7 +119,7 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 	if err := library.Import(t.Context(), db, []library.Entry{{Kind: "loras", ID: "slider", Name: "Slider", Data: []byte(`{"strength":0.6,"strengthRange":[-1,1]}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	s := Service{plugin.Services{Store: db}}
+	s := Service{Services: plugin.Services{Store: db}}
 	zero, half, over, far := 0.0, 0.5, 1.5, 2.5
 	args := Request{Kind: "video", LoRAs: []AskedLoRA{{"off", &zero}, {"soft", &half}, {"full", nil}, {"slider", nil}}}
 	settings, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{})
@@ -169,7 +169,7 @@ func TestUnknownModelsSuggestsListedOnes(t *testing.T) {
 func TestFitLoRAsNamesAModelPassedAsALoRA(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	s := Service{plugin.Services{Radiance: radiance.New(upstream.URL, "")}}
+	s := Service{Services: plugin.Services{Radiance: radiance.New(upstream.URL, "")}}
 	err := s.fitLoRAs(t.Context(), radiancefake.ImageModel, []store.LoRA{{Name: radiancefake.VideoModel, Strength: 1}, {Name: "fixture", Strength: 1}})
 	if err == nil || !strings.Contains(err.Error(), radiancefake.VideoModel+" is a model, not a LoRA") || !strings.Contains(err.Error(), "did you mean "+radiancefake.Adapter) {
 		t.Fatalf("misnamed LoRAs: %v", err)
@@ -180,7 +180,7 @@ func TestGenerateRefusesLoRAsThatDontFitTogether(t *testing.T) {
 	ctx := t.Context()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	s := Service{plugin.Services{Radiance: radiance.New(upstream.URL, "")}}
+	s := Service{Services: plugin.Services{Radiance: radiance.New(upstream.URL, "")}}
 	loras := []store.LoRA{{Name: radiancefake.Adapter, Strength: 1}}
 	for i := range 4 {
 		name := fmt.Sprintf("fixture-extra-%d", i)

@@ -81,7 +81,7 @@ func TestResolveModelKeepsOneOrder(t *testing.T) {
 			a.Access.Features = map[string]bool{"uncensoredModels": !c.denied}
 			db.SetModels(c.studio)
 			client := radiance.New(upstream.URL, "")
-			s := Service{plugin.Services{Store: db, Radiance: client, Enabled: func(string) bool { return true },
+			s := Service{Services: plugin.Services{Store: db, Radiance: client, Enabled: func(string) bool { return true },
 				Queue: queue.New(ctx, db, nil, nil, queue.RadianceProviders(client, 0))}}
 			if got, err := s.ResolveModel(ctx, a, RoleImage, c.explicit); err != nil || got != c.want {
 				t.Errorf("came to %+v, want %+v: %v", got, c.want, err)

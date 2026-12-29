@@ -186,6 +186,7 @@ func resembling(want string, candidates []string) []string {
 // catalogue lists the account's Radiance models of a kind, or every kind when empty, with what each
 // is the default for.
 func (s Service) catalogue(ctx context.Context, a store.Account, kind string) ([]ModelEntry, error) {
+	s = s.Once(ctx, a)
 	out, err := s.entries(ctx, a, kind)
 	if err != nil {
 		return nil, err
@@ -208,8 +209,12 @@ type Offered struct {
 	Capabilities queue.Capabilities
 }
 
-// Offered are models as the account is offered them, without the members of a pool.
-func (s Service) Offered(ctx context.Context, a store.Account, models []radiance.Model) ([]Offered, error) {
+// offer is Radiance's list as the account is offered it.
+func (s Service) offer(ctx context.Context, a store.Account, list func() ([]radiance.Model, error)) ([]Offered, error) {
+	models, err := list()
+	if err != nil {
+		return nil, err
+	}
 	names, err := library.ModelNames(ctx, s.Store)
 	if err != nil {
 		return nil, err
@@ -232,13 +237,13 @@ func (s Service) Offered(ctx context.Context, a store.Account, models []radiance
 	return out, nil
 }
 
-// entries is catalogue without the defaults, which are chosen among them.
-func (s Service) entries(ctx context.Context, a store.Account, kind string) ([]ModelEntry, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+// listEntries are the models offered, as an assistant chooses among them.
+func listEntries(list func() ([]radiance.Model, error), offer func() ([]Offered, error)) ([]ModelEntry, error) {
+	models, err := list()
 	if err != nil {
 		return nil, err
 	}
-	offered, err := s.Offered(ctx, a, models)
+	offered, err := offer()
 	if err != nil {
 		return nil, err
 	}
@@ -250,9 +255,7 @@ func (s Service) entries(ctx context.Context, a store.Account, kind string) ([]M
 		if card.Generates() {
 			entry.Tier, entry.rank = card.Speed, card.Tier(0)
 		}
-		if kind == "" || entry.Capabilities.Kind == kind || kind == "chat" && entry.Chat {
-			out = append(out, entry)
-		}
+		out = append(out, entry)
 	}
 	return out, nil
 }
@@ -310,6 +313,7 @@ func (s Service) cloudModels(ctx context.Context, a store.Account, kind string) 
 // ListModels lists the models of kind, or every kind when empty, that the account may choose from,
 // with how often it used each and, where asked, their prompting guides.
 func (s Service) ListModels(ctx context.Context, a store.Account, kind string, guided bool) ([]ModelEntry, error) {
+	s = s.Once(ctx, a)
 	models, err := s.catalogue(ctx, a, kind)
 	if err != nil {
 		return nil, err
@@ -319,7 +323,7 @@ func (s Service) ListModels(ctx context.Context, a store.Account, kind string, g
 		return nil, err
 	}
 	// A model turned off or that no administrator has reviewed isn't offered to choose from.
-	withheld, err := s.Store.Withheld(ctx, "models")
+	withheld, err := s.withheld(ctx)
 	if err != nil {
 		return nil, err
 	}
