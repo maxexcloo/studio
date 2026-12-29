@@ -2,8 +2,10 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "so
 
 import { documentScroller } from "../../lib/document-scroll";
 import { count, shortDate } from "../../lib/format";
+import { attached } from "../../lib/ref";
 import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
+import { ticksOf } from "./scrubber-ticks";
 
 type Day = { period: string; items: number };
 /** How long a dragged thumb rests on a day, in milliseconds, before the gallery jumps there. */
@@ -43,7 +45,6 @@ export function Scrubber(props: {
       props.days.reduce((n, d) => n + d.items, 0),
     ),
   );
-  const max = createMemo(() => Math.max(1, ...props.days.map((d) => d.items)));
   const starts = createMemo(() => {
     let n = 0;
     return props.days.map((d) => {
@@ -52,11 +53,20 @@ export function Scrubber(props: {
       return at;
     });
   });
+  const ticks = createMemo(() => ticksOf(props.days, starts()));
+  const max = createMemo(() => Math.max(1, ...ticks().map((t) => t.items)));
   const index = createMemo(() => new Map(props.days.map((d, i) => [d.period, i])));
   const [active, setActive] = createSignal<number>();
   let track!: HTMLDivElement, thumb: HTMLDivElement | undefined;
 
-  const range = () => Math.max(1, track.clientHeight - (thumb?.offsetHeight ?? 0));
+  // How far the thumb can go, kept as every frame of a scroll moves it and measuring lays out the page.
+  let room: number | undefined;
+  const range = () => (room ??= Math.max(1, track.clientHeight - (thumb?.offsetHeight ?? 0)));
+  const measured = attached((el: HTMLDivElement) => {
+    const resize = new ResizeObserver(() => (room = undefined));
+    resize.observe((track = el));
+    return () => resize.disconnect();
+  });
   const moveThumb = (y: number) => thumb && (thumb.style.transform = `translateY(${y}px)`);
 
   /** The day at a fraction of the track. */
@@ -163,7 +173,7 @@ export function Scrubber(props: {
 
   return (
     <div
-      ref={track}
+      ref={measured}
       role="slider"
       tabindex="0"
       aria-label="Date"
@@ -196,11 +206,11 @@ export function Scrubber(props: {
       class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none no-callout outline-none max-md:pointer-events-none md:w-8"
     >
       <Show when={desktop()}>
-        <For each={props.days} keyed={(d) => d.period}>
-          {(d, i) => (
+        <For each={ticks()} keyed={false}>
+          {(tick) => (
             <span
               class="absolute right-1 h-px rounded-full bg-muted/40 group-hover:bg-muted"
-              style={{ top: `${starts()[i()] * 100}%`, width: `${4 + (d().items / max()) * 12}px` }}
+              style={{ top: `${tick().at * 100}%`, width: `${4 + (tick().items / max()) * 12}px` }}
             />
           )}
         </For>

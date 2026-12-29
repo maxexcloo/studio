@@ -35,9 +35,22 @@ export function usePictureRetry() {
   };
 }
 
+/** The pictures shown lately, by address, up to a few long galleries' worth. */
+const seen = new Set<string>();
+const SEEN = 4000;
+
+/** Whether a picture showed lately, so the browser has it: its tile shows it at once rather than fading it in again. */
+export const pictureSeen = (src?: string) => !!src && seen.has(src);
+/** Notes that a picture has loaded. */
+export function sawPicture(src?: string) {
+  if (!src || seen.has(src)) return;
+  if (seen.size >= SEEN) seen.delete(seen.values().next().value!);
+  seen.add(src);
+}
+
 /**
  * A tile's picture, or a video's still, filling the positioned box that clips it: a sheen crosses
- * the box until it loads, then it fades in. One of Studio's that fails is asked for again after 1, 2
+ * the box until it loads, then it fades in, all but one shown lately. One of Studio's that fails is asked for again after 1, 2
  * and 4 s, and a mark stands in for one that never comes, so no tile is a blank box.
  */
 export function Poster(props: {
@@ -45,7 +58,7 @@ export function Poster(props: {
   class?: string;
   onLoad?: (img: HTMLImageElement) => void;
 }) {
-  const [loaded, setLoaded] = createSignal(false);
+  const [loaded, setLoaded] = createSignal(untrack(() => pictureSeen(props.src)));
   const [failed, setFailed] = createSignal(false);
   const retry = usePictureRetry();
   let prev = untrack(() => props.src);
@@ -54,7 +67,7 @@ export function Poster(props: {
     (next) => {
       if (next === prev) return;
       prev = next;
-      setLoaded(false);
+      setLoaded(pictureSeen(next));
       setFailed(false);
       retry.restart(0);
     },
@@ -79,10 +92,13 @@ export function Poster(props: {
         draggable={false}
         onLoad={(e: Event) => {
           setLoaded(true);
+          sawPicture(props.src);
           props.onLoad?.(e.currentTarget as HTMLImageElement);
         }}
         onError={() => {
-          if (!props.src?.startsWith("/") || !retry.again()) setFailed(true);
+          if (props.src?.startsWith("/") && retry.again()) return;
+          setLoaded(false);
+          setFailed(true);
         }}
         class={[
           "size-full object-cover transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) select-none",
@@ -94,8 +110,17 @@ export function Poster(props: {
   );
 }
 
-/** The one tile a mouse rests on, so a second video never plays beside the first. */
-const [hovered, setHovered] = createSignal<object | undefined>(undefined, { ownedWrite: true });
+/**
+ * The one tile a mouse rests on, by what tells it so, so a second video never plays beside the first.
+ * Each tile hears only of itself: a signal every tile compared itself with would wake them all.
+ */
+let hovered: ((on: boolean) => void) | undefined;
+function setHovered(tile: typeof hovered) {
+  if (hovered === tile) return;
+  hovered?.(false);
+  hovered = tile;
+  tile?.(true);
+}
 
 // A click on the tile itself opens it in the viewer, which plays its own copy over the tile: the
 // tile's stops, until the mouse comes to it again. Its buttons (Like, More) leave it playing.
@@ -118,22 +143,22 @@ const HOVER_DELAY_MS = 160;
  * while anything scrolls, and never with Reduce Motion or data saving on. Touch never starts it.
  */
 export function useHoverPlay(video: () => boolean) {
-  const tile = {};
+  const [on, setOn] = createSignal(false, { ownedWrite: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const leave = () => {
     clearTimeout(timer);
     timer = undefined;
-    if (untrack(hovered) === tile) setHovered(undefined);
+    if (hovered === setOn) setHovered(undefined);
   };
   onCleanup(leave);
   return {
-    playing: () => hovered() === tile && !scrolling(),
+    playing: () => on() && !scrolling(),
     enter: (e: PointerEvent) => {
       if (e.pointerType !== "mouse" || !video() || reducedMotion.matches || savesData()) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
         timer = undefined;
-        setHovered(tile);
+        setHovered(setOn);
       }, HOVER_DELAY_MS);
     },
     leave,

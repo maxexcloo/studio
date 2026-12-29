@@ -24,6 +24,7 @@ import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import type { Layout as TileLayout, TileShow } from "../../ui/tile-view";
+import { watchAbove } from "../browse/above";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { useItemContext } from "./action-menus";
@@ -47,7 +48,7 @@ import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
 import { comparisonOf, ofChats, stacked } from "./stack";
 import { GALLERIES, galleryPage, type Scope } from "./state";
-import { Tile, tileDetail, tileTime } from "./tile";
+import { sameDetail, Tile, tileDetail, tileTime } from "./tile";
 import { useTileDetails } from "./tile-details";
 
 /**
@@ -332,9 +333,12 @@ export function Grid(props: GridProps) {
   );
 
   // The grid's top in what scrolls: the window's when the page scrolls with it.
+  // The view's height is kept with it, as the scrubber follows every frame of a scroll.
+  let view = 0;
   const measure = (s: HTMLElement) => {
     if (!shown() || !grid.clientWidth) return;
     setWidth(grid.clientWidth);
+    view = s.clientHeight;
     setMargin(
       grid.getBoundingClientRect().top +
         s.scrollTop -
@@ -347,12 +351,15 @@ export function Grid(props: GridProps) {
   );
   onSettled(() => {
     if (!shown() && grid.clientWidth) setWidth(grid.clientWidth);
-    const resize = new ResizeObserver(() => {
+    const resized = () => {
       if (shown()) measure(props.scroller());
-    });
-    resize.observe(grid);
-    resize.observe(props.pane.firstElementChild!);
-    return () => resize.disconnect();
+    };
+    const stop = watchAbove(grid, () => props.pane, resized);
+    addEventListener("resize", resized);
+    return () => {
+      stop();
+      removeEventListener("resize", resized);
+    };
   });
   onSettled(() => {
     props.ref?.({
@@ -367,9 +374,8 @@ export function Grid(props: GridProps) {
       // the first and last days are reached.
       held,
       place: (scrolled) => {
-        const s = props.scroller(),
-          end = s.scrollHeight - s.clientHeight,
-          y = scrolled + (end > 0 ? (scrolled / end) * (s.clientHeight - margin()) : 0);
+        const end = built().height + margin() - view,
+          y = scrolled + (end > 0 ? Math.min(1, scrolled / end) * (view - margin()) : 0);
         let day: string | undefined,
           from = 0,
           to = built().height;
@@ -530,6 +536,17 @@ export function Grid(props: GridProps) {
         <For each={tiles()} keyed={(t) => t.item.id}>
           {(t) => {
             const id = untrack(() => t().item.id);
+            // An event can remake every list these read, so a tile's words change only as they do.
+            const detail = createMemo(
+              () =>
+                (inRuns(t().item) && t().item.setNotes) ||
+                tileDetail(t().item, models(), t().box.width, said(id, t().box.width)),
+              { equals: sameDetail },
+            );
+            const badge = createMemo(() => lineOf(differs().get(id)?.badge ?? []));
+            const line = createMemo(() => tileLine(id, t().box.width), {
+              equals: (a, b) => a?.text === b?.text && a?.height === b?.height,
+            });
             const el = (
               <Tile
                 item={t().item}
@@ -537,10 +554,7 @@ export function Grid(props: GridProps) {
                 show={show()}
                 // A run's tile is told by the run: its title, and its notes where it has them.
                 title={inRuns(t().item) ? t().item.setTitle : undefined}
-                detail={
-                  (inRuns(t().item) && t().item.setNotes) ||
-                  tileDetail(t().item, models(), t().box.width, said(t().item.id, t().box.width))
-                }
+                detail={detail()}
                 runTime={tileTime(t().item)}
                 byDay={props.days}
                 selecting={selecting(props.kind)}
@@ -549,8 +563,8 @@ export function Grid(props: GridProps) {
                 upscale={upscaling().get(t().item.id)}
                 held={rating.held(t().item)}
                 reason={props.reasons?.get(t().item.id)}
-                badge={lineOf(differs().get(t().item.id)?.badge ?? [])}
-                line={tileLine(t().item.id, t().box.width)}
+                badge={badge()}
+                line={line()}
                 onStar={(m) =>
                   props.onAccept
                     ? void Promise.resolve(props.onAccept(m)).then(() => rating.star(m))

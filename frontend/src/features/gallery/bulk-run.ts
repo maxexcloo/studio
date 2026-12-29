@@ -25,7 +25,7 @@ export function useBulkRun(kind: () => Kind) {
   };
   const run = (action: keyof typeof DONE) => {
     const sel = chosen(kind());
-    void bulk.mutate({ action, ...sel }).then((results) => {
+    void bulk.mutate({ action, shown: media(), ...sel }).then((results) => {
       const done = results.filter((r) => !r.error),
         failed = results.filter((r) => r.error);
       const params = sel.query ? new URLSearchParams(sel.query) : undefined;

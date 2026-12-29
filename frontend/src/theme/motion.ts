@@ -107,15 +107,12 @@ export function fadeOutCopy(el: Element | undefined) {
 const sizing = (a: Animation) =>
   a instanceof CSSTransition && /size|height/.test(a.transitionProperty);
 /** Whether `el` is still arriving or leaving: it or what holds it plays an entrance or an exit. */
-const arriving = (el: Element) =>
-  document
-    .getAnimations()
-    .some(
-      (a) =>
-        !(a instanceof CSSTransition) &&
-        a.effect instanceof KeyframeEffect &&
-        a.effect.target?.contains(el),
-    );
+function arriving(el: Element) {
+  // Up from it rather than over the document's animations, which are every spinner and sheen there is.
+  for (let at: Element | null = el; at; at = at.parentElement)
+    if (at.getAnimations().some((a) => !(a instanceof CSSTransition))) return true;
+  return false;
+}
 
 /** How far down `box` a part inside it ends, before any transform. */
 const depth = (part: HTMLElement, box: HTMLElement) => {
@@ -138,66 +135,39 @@ const slideFrom = (el: HTMLElement, at: string) =>
 
 function resize(el: HTMLElement) {
   let depths = new Map<HTMLElement, number>();
-  let last: number | undefined,
-    running = false,
-    screen = "";
-  const observer = new ResizeObserver(([entry]) => {
-    // Its own animation resizes it too; skip DOM reads when motion is off.
-    if (running || reducedMotion.matches) return;
-    const from = last;
-    const height = (last = entry!.borderBoxSize[0]!.blockSize);
-    const before = depths;
-    depths = new Map(
-      [...el.querySelectorAll<HTMLElement>("[data-rides]")]
-        .filter((part) => part.offsetParent)
-        .map((part) => [part, depth(part, el)]),
+  let screen = "";
+  const observer = new ResizeObserver(() => {
+    if (reducedMotion.matches) return;
+    const parts = [...el.querySelectorAll<HTMLElement>("[data-rides]")].filter(
+      (part) => part.offsetParent,
     );
+    const before = depths;
+    depths = new Map(parts.map((part) => [part, depth(part, el)]));
     const was = screen;
     screen = `${innerWidth} ${visualViewport?.height}`;
-    // Hidden or already closing, it has no size to move from or to.
-    if (!from || !height || was !== screen || el.closest("[data-closed], [inert]")) return;
-    // A part inside opening by itself, as a disclosure does, already moves the box smoothly; a box
-    // still opening takes its content's size at once, so it arrives whole rather than growing.
-    if (
-      Math.abs(height - from) < 1 ||
-      el.getAnimations({ subtree: true }).some(sizing) ||
-      arriving(el)
-    )
-      return;
-    running = true;
+    if (was !== screen || !before.size || !parts.length) return;
+    // A part inside opening by itself, as a disclosure does, already moves the rest smoothly.
+    if (el.getAnimations({ subtree: true }).some(sizing)) return;
     for (const [part, y] of depths) {
-      const was = before.get(part);
-      if (was !== undefined && Math.abs(was - y) >= 1)
-        slideFrom(part, `translate(0px, ${was - y}px)`);
+      const from = before.get(part);
+      if (from !== undefined && Math.abs(from - y) >= 1)
+        slideFrom(part, `translate(0px, ${from - y}px)`);
     }
-    // What has yet to fit is clipped as the box opens over it, but for a focus ring's width.
-    const { height: h, overflow, overflowClipMargin } = el.style;
-    el.style.overflow = "clip";
-    el.style.overflowClipMargin = "0.25rem";
-    const done = () => {
-      Object.assign(el.style, { height: h, overflow, overflowClipMargin });
-      running = false;
-    };
-    animate(
-      el,
-      { height: [`${from}px`, `${height}px`] },
-      { duration: BASE, easing: OUT },
-    ).finished.then(done, done);
   });
   observer.observe(el);
   return () => observer.disconnect();
 }
 
 /**
- * Grows and shrinks a box with its content rather than jumping, as `ref={fluid()}`: a composer, sheet or
- * card whose rows arrive, leave or wrap. Only its height animates, and never while the window
- * itself resizes, which the box follows at once. A part marked `data-rides`, such as the row at a
- * composer's foot, slides along from where it was rather than jumping or being cut off.
+ * Eases what a box's changing content moves, as `ref={fluid()}`: a card whose rows arrive, leave or
+ * wrap takes its new height at once, as animating it would lay out the page every frame, and a part
+ * marked `data-rides`, such as the row at a composer's foot, slides along from where it was. Never
+ * while the window itself resizes, which the box follows at once.
  */
 export const fluid = () => attached(resize);
 
 /**
- * Eases a row's items to their new places as others arrive, leave or change length, as `ref={glide()}`: those
+ * Eases a row's items to their new places as others arrive or leave, as `ref={glide()}`: those
  * that stay slide over, and new ones and those that change line fade in.
  */
 export const glide = () =>
@@ -212,7 +182,9 @@ export const glide = () =>
             { x: el.offsetLeft - row.offsetLeft, y: el.offsetTop - row.offsetTop },
           ]),
       );
-    const mutate = new MutationObserver(() => {
+    const mutate = new MutationObserver((changes) => {
+      for (const { addedNodes } of changes)
+        for (const el of addedNodes) if (el instanceof Element) resized.observe(el);
       if (reducedMotion.matches) return;
       const before = places;
       places = read();
@@ -224,12 +196,12 @@ export const glide = () =>
         else if (was.x !== x) slideFrom(el, `translate(${was.x - x}px, 0px)`);
       }
     });
-    mutate.observe(row, { childList: true, subtree: true, characterData: true });
-    // The window's own changes are followed at once.
+    mutate.observe(row, { childList: true });
+    // The window's own changes, and an item's words changing, are followed at once.
     const resized = new ResizeObserver(() => {
       if (!reducedMotion.matches) places = read();
     });
-    resized.observe(row);
+    for (const el of [row, ...row.children]) resized.observe(el);
     return () => {
       mutate.disconnect();
       resized.disconnect();

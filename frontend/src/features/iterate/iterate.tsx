@@ -11,6 +11,7 @@ import {
   scrollWithWindow,
 } from "../../lib/document-scroll";
 import { follow } from "../../lib/link";
+import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop, wide } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
 import { fadeIn, reducedMotion } from "../../theme/motion";
@@ -132,11 +133,16 @@ export default function Iterate() {
   let atEnd = true,
     glide = false,
     lastTop = 0,
-    held: { el: Element; top: number } | undefined;
-  const hold = () => {
-    const all = [...content.querySelectorAll("section")];
-    const el = all.find((s) => s.getBoundingClientRect().top > 0) ?? all.at(-1);
-    held = el && { el, top: el.getBoundingClientRect().top };
+    // Where each step starts down the trail, as it was last laid out.
+    starts = new Map<Element, number>();
+  const startsNow = () => {
+    const from = content.getBoundingClientRect().top;
+    return new Map<Element, number>(
+      [...content.querySelectorAll("section")].map((s) => [
+        s,
+        s.getBoundingClientRect().top - from,
+      ]),
+    );
   };
   const settle = () => {
     // At its end before it shows too, as when a swipe draws it beside another page.
@@ -147,18 +153,23 @@ export default function Iterate() {
         behavior: glide && !reducedMotion.matches ? "smooth" : "instant",
       });
       setAway(false);
+      starts.clear();
+    } else {
+      const top = scroller.scrollTop;
+      // Moving the scroll while iOS rubber-bands would cut it short, so the next change settles it.
+      if (top < 0) return;
+      const now = startsNow(),
+        before = [...starts].filter(([s]) => now.has(s)),
+        held = before.find(([, at]) => at > top) ?? before.at(-1);
+      starts = now;
+      const by = held ? now.get(held[0])! - held[1] : 0;
+      if (by) scroller.scrollTop = top + by;
     }
-    // Moving the scroll while iOS rubber-bands would cut it short, so the next scroll event settles it.
-    else if (scroller.scrollTop < 0) return;
-    else if (held?.el.isConnected)
-      scroller.scrollTop += held.el.getBoundingClientRect().top - held.top;
     lastTop = scroller.scrollTop;
-    if (!atEnd) hold();
   };
-  const scrolled = () => {
+  const scrolled = (now: number) => {
     if (!live()) return;
-    const now = scroller.scrollTop,
-      left = scroller.scrollHeight - scroller.clientHeight - now;
+    const left = scroller.scrollHeight - scroller.clientHeight - now;
     // Past either end is iOS's rubber-banding, not the reader leaving it.
     if (now < 0 || left < -1) return;
     if (left < 2) {
@@ -167,7 +178,8 @@ export default function Iterate() {
     } else if (now < lastTop || (!glide && now !== lastTop)) atEnd = glide = false;
     lastTop = now;
     setAway(!atEnd && left > 80);
-    if (!atEnd) hold();
+    // The steps are measured once as the reader leaves the end, then only as one changes size.
+    if (!atEnd && !starts.size) starts = startsNow();
   };
   // The list keeps its place in a phone's window; another trail opens at its newest step.
   let listTop = 0,
@@ -177,6 +189,7 @@ export default function Iterate() {
       if (listing() && ownsWindow("iterate:list") && !programmaticScroll()) listTop = scrollY;
     };
     addEventListener("scroll", keep, { passive: true });
+    const stop = onScrollFrame(scroller, scrolled);
     const sizes = new ResizeObserver(() => {
       settle();
     });
@@ -184,6 +197,7 @@ export default function Iterate() {
     sizes.observe(scroller);
     return () => {
       removeEventListener("scroll", keep);
+      stop();
       sizes.disconnect();
     };
   });
@@ -356,7 +370,6 @@ export default function Iterate() {
         <div
           ref={scroller}
           data-anchored
-          onScroll={scrolled}
           class="pane flex min-h-0 flex-1 flex-col [overflow-anchor:none]"
           style={{ "padding-bottom": `${room()}px`, "scroll-padding-bottom": `${room()}px` }}
         >

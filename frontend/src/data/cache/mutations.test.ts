@@ -5,13 +5,30 @@ import { StudioError } from "../../api/client.ts";
 import type { StoreJob, StoreMedia } from "../../api/types.gen.ts";
 import { ids, job, media, pages } from "../fixtures.ts";
 import type { Pages } from "./lists.ts";
-import { cancelMutation, submitMutation, verdictMutation } from "./mutations.ts";
+import {
+  cancelMutation,
+  deleteMutation,
+  marksMutation,
+  renameMutation,
+  reportMutation,
+  showUpscaleMutation,
+  submitMutation,
+  verdictMutation,
+} from "./mutations.ts";
 import { keys } from "./queries.ts";
 
 /** Holds every request open until the test answers it. */
 function pending() {
   const answers: ((response: Response) => void)[] = [];
-  vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => answers.push(resolve)));
+  // A request left over from a file run before takes no answer meant for one made here.
+  const stale = new Set(["/api/me", "/api/preferences"]);
+  vi.stubGlobal(
+    "fetch",
+    (url: string) =>
+      new Promise<Response>((resolve) => {
+        if (!stale.has(url)) answers.push(resolve);
+      }),
+  );
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" }, status });
   return { answer: (status: number, body: unknown) => answers.shift()?.(json(status, body)) };
@@ -109,4 +126,167 @@ test("a failed cancel restores the job unless events moved it on", async () => {
   server.answer(409, { error: "Job results are being saved" });
   await expect(second).rejects.toMatchObject({ status: 409 });
   expect(status()).toBe("done");
+});
+
+const failure = { error: "Studio could not complete the request" };
+const listed = (client: QueryClient, filter = {}) =>
+  client.getQueryData<Pages<StoreMedia>>(keys.media(filter))?.pages.flatMap((p) => p.items ?? []);
+
+test("a report shows at once, and a failed one gives back the like it took", async () => {
+  const server = pending();
+  const client = new QueryClient();
+  client.setQueryData(keys.media({}), pages([[media(5, { verdict: "star" })]]));
+  const sent = new MutationObserver(client, reportMutation(client)).mutate({
+    id: 5,
+    issue: "Six fingers",
+  });
+  expect(listed(client)![0]).toMatchObject({
+    issue: "Six fingers",
+    review: "reviewed",
+    verdict: "neutral",
+  });
+  await settle();
+  server.answer(500, failure);
+  await expect(sent).rejects.toBeInstanceOf(StudioError);
+  expect(listed(client)![0]).toMatchObject({ review: "pending", verdict: "star" });
+  expect(listed(client)![0]!.issue).toBeUndefined();
+});
+
+test("a review mark moves an item between views at once, and back should it fail", async () => {
+  const server = pending();
+  const client = new QueryClient();
+  client.setQueryData(keys.media({}), pages([[media(9), media(1)]]));
+  client.setQueryData(keys.media({ review: "archived" }), pages([[]]));
+  const sent = new MutationObserver(client, marksMutation(client)).mutate({
+    id: 9,
+    marks: { review: "archived" },
+  });
+  expect(ids(client, keys.media({}))).toEqual([[1]]);
+  await settle();
+  server.answer(500, failure);
+  await expect(sent).rejects.toBeInstanceOf(StudioError);
+  expect(ids(client, keys.media({}))).toEqual([[9, 1]]);
+});
+
+test("a viewed mark stays out of the lists", async () => {
+  const server = pending();
+  const client = new QueryClient();
+  const list = pages([[media(9)]]);
+  client.setQueryData(keys.media({}), list);
+  const sent = new MutationObserver(client, marksMutation(client)).mutate({
+    id: 9,
+    marks: { viewed: true },
+  });
+  expect(client.getQueryData<StoreMedia>(keys.item(9))?.viewedAt).toBeGreaterThan(0);
+  expect(client.getQueryData(keys.media({}))).toBe(list);
+  await settle();
+  server.answer(200, media(9, { viewedAt: 1 }));
+  await sent;
+});
+
+test("undoing a verdict made here shows the one before it, and leaves any other to Studio", async () => {
+  const server = pending();
+  const client = new QueryClient();
+  client.setQueryData(keys.item(5), media(5));
+  const verdict = () => client.getQueryData<StoreMedia>(keys.item(5))?.verdict;
+  const rate = async (to: "hide" | "star" | null, status = 200) => {
+    const sent = new MutationObserver(client, verdictMutation(client)).mutate({
+      id: 5,
+      verdict: to,
+    });
+    const shown = verdict();
+    await settle();
+    server.answer(status, status === 200 ? media(5) : failure);
+    await sent.catch(() => {});
+    return shown;
+  };
+  expect(await rate("star")).toBe("star");
+  expect(await rate("hide")).toBe("hide");
+  expect(await rate(null, 500)).toBe("star");
+  expect(verdict()).toBe("hide");
+  expect(await rate(null)).toBe("star");
+  expect(await rate(null)).toBe("neutral");
+  expect(await rate(null)).toBe("neutral");
+});
+
+test("rating an archived item brings it back to the gallery", async () => {
+  const server = pending();
+  const client = new QueryClient();
+  client.setQueryData(
+    keys.media({ review: "archived" }),
+    pages([[media(5, { review: "archived" })]]),
+  );
+  client.setQueryData(keys.media({}), pages([[]]));
+  const sent = new MutationObserver(client, verdictMutation(client)).mutate({
+    id: 5,
+    verdict: "star",
+  });
+  expect(ids(client, keys.media({}))).toEqual([[5]]);
+  expect(ids(client, keys.media({ review: "archived" }))).toEqual([[]]);
+  await settle();
+  server.answer(200, media(5));
+  await sent;
+});
+
+test("a deleted item leaves every list and family at once, and a refused one comes back", async () => {
+  const server = pending();
+  const client = new QueryClient();
+  client.setQueryData(keys.media({}), pages([[media(9), media(5), media(1)]]));
+  client.setQueryData(keys.versions(9), [media(9), media(5)]);
+  const remove = () => new MutationObserver(client, deleteMutation(client)).mutate(5);
+  const refused = remove();
+  expect(ids(client, keys.media({}))).toEqual([[9, 1]]);
+  expect(client.getQueryData<StoreMedia[]>(keys.versions(9))?.map((m) => m.id)).toEqual([9]);
+  // Its record stays, for its event to know what counted it.
+  expect(client.getQueryData(keys.item(5))).toBeDefined();
+  await settle();
+  server.answer(500, failure);
+  await expect(refused).rejects.toBeInstanceOf(StudioError);
+  expect(ids(client, keys.media({}))).toEqual([[9, 5, 1]]);
+
+  // One an event deleted meanwhile stays out, whatever the answer.
+  const gone = remove();
+  await settle();
+  client.removeQueries({ queryKey: keys.item(5) });
+  server.answer(404, { error: "Item not found" });
+  await expect(gone).rejects.toThrow("Item not found");
+  expect(ids(client, keys.media({}))).toEqual([[9, 1]]);
+});
+
+test("a rename shows at once, and a failed one keeps what an event wrote since", async () => {
+  const server = pending();
+  const client = new QueryClient();
+  client.setQueryData(keys.media({}), pages([[media(5, { title: "Before", notes: "Kept" })]]));
+  const sent = new MutationObserver(client, renameMutation(client)).mutate({
+    id: 5,
+    title: "After",
+    notes: "New",
+  });
+  expect(listed(client)![0]).toMatchObject({ title: "After", notes: "New" });
+  await settle();
+  client.setQueryData(keys.item(5), media(5, { title: "Elsewhere", notes: "New" }));
+  server.answer(500, failure);
+  await expect(sent).rejects.toBeInstanceOf(StudioError);
+  expect(listed(client)![0]).toMatchObject({ title: "Elsewhere", notes: "Kept" });
+});
+
+test("an upscale takes its item's place at its own size, and gives it back should it fail", async () => {
+  const server = pending();
+  const client = new QueryClient();
+  client.setQueryData(keys.media({}), pages([[media(5)]]));
+  client.setQueryData(keys.upscales(5), [{ id: 50, width: 4, height: 8 }]);
+  const show = (upscaleId?: number) =>
+    new MutationObserver(client, showUpscaleMutation(client)).mutate({ id: 5, upscaleId });
+  const refused = show(50);
+  expect(listed(client)![0]).toMatchObject({ upscaleId: 50, upscaleWidth: 4, upscaleHeight: 8 });
+  await settle();
+  server.answer(500, failure);
+  await expect(refused).rejects.toBeInstanceOf(StudioError);
+  expect(listed(client)![0]!.upscaleId).toBeUndefined();
+  // One whose size isn't known waits for its event.
+  const unknown = show(51);
+  expect(listed(client)![0]!.upscaleId).toBeUndefined();
+  await settle();
+  server.answer(200, media(5));
+  await unknown;
 });

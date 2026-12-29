@@ -49,7 +49,7 @@ function Tile(props: {
       selected={props.selected}
       onPress={(e) => props.onClick(e)}
       class={[
-        "group relative w-full overflow-hidden bg-surface text-left transition duration-(--duration-fast) [@media(hover:hover)]:hover:bg-default",
+        "group relative w-full overflow-hidden bg-surface text-left transition-colors duration-(--duration-fast) [@media(hover:hover)]:hover:bg-default",
         // Edge to edge, its focus ring sits inside it, over the picture.
         flush()
           ? "after:pointer-events-none after:absolute after:inset-0 after:ring-inset focus-visible:after:status-focused-field"

@@ -56,8 +56,6 @@ export function Toolbar(props: {
   return (
     <ToolbarShell
       placed
-      // The counts bring the view's total, widening the View menu, so the row shows once they're in.
-      class={pages.isPending ? "invisible" : undefined}
       noun={TABS[galleryPage(props.kind)].label}
       q={c().view === "review" ? "" : text()}
       onQ={c().view === "review" ? undefined : type}

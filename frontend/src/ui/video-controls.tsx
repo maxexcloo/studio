@@ -2,10 +2,13 @@ import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { duration } from "../lib/format";
-import { play, playWhileSeen, stop } from "../lib/play";
+import { play, stop } from "../lib/play";
 import { withKeys } from "../lib/shortcuts";
 import { doubleTapper, TAP_SLOP } from "../lib/taps";
 import { Icon } from "./icon";
+import { usePlayback } from "./playback";
+
+export { usePlayback };
 
 /** A position in a video as minutes and seconds, "0:07". */
 const clock = (s: number) => duration(Math.floor(s));
@@ -25,72 +28,6 @@ export const SKIP = 5;
 export const skip = (v: HTMLVideoElement, by: number) => {
   v.currentTime = Math.min(Math.max(v.currentTime + by, 0), v.duration || 0);
 };
-
-/** A video or clip's playing state, time and length as it plays; it plays only while seen. */
-export function usePlayback(video: () => HTMLVideoElement | undefined) {
-  const [playing, setPlaying] = createSignal(false);
-  const [time, setTime] = createSignal(0);
-  const [length, setLength] = createSignal(0);
-  /** How far it has loaded past where it plays, in seconds. */
-  const [loaded, setLoaded] = createSignal(0);
-  createEffect(video, (v) => {
-    if (!v) return;
-    // `timeupdate` comes a few times a second, so while it plays the time is read each frame.
-    let frame = 0;
-    const tick = () => {
-      setTime(v.currentTime);
-      frame = v.paused ? 0 : requestAnimationFrame(tick);
-    };
-    const sync = () => {
-      setPlaying(!v.paused);
-      setTime(v.currentTime);
-      setLength(v.duration || 0);
-      const b = v.buffered;
-      let end = 0;
-      for (let i = 0; i < b.length; i++)
-        if (b.start(i) <= v.currentTime && v.currentTime <= b.end(i)) end = b.end(i);
-      setLoaded(end);
-      if (!v.paused && !frame) frame = requestAnimationFrame(tick);
-    };
-    const events = [
-      "play",
-      "pause",
-      "seeking",
-      "seeked",
-      "timeupdate",
-      "loadedmetadata",
-      "progress",
-    ];
-    events.forEach((e) => v.addEventListener(e, sync));
-    sync();
-    const unwatch = playWhileSeen(v);
-    return () => {
-      events.forEach((e) => v.removeEventListener(e, sync));
-      cancelAnimationFrame(frame);
-      unwatch();
-    };
-  });
-  return {
-    playing,
-    time,
-    length,
-    loaded,
-    toggle: () => {
-      const v = video();
-      if (!v) return;
-      // By what its button says, as a start under way or lost leaves the video itself saying otherwise.
-      if (!playing()) return play(v);
-      stop(v);
-      setPlaying(false);
-    },
-    seek: (to: number) => {
-      const v = video();
-      if (!v) return;
-      v.currentTime = Math.min(Math.max(to, 0), length());
-      setTime(v.currentTime);
-    },
-  };
-}
 
 /**
  * A video's controls over its media, in every screen: one progress bar along the foot to seek by
@@ -116,7 +53,10 @@ export function VideoControls(props: {
   /** What lifts the bar and the buttons, as over a phone's home indicator. */
   lift?: string;
 }) {
-  const { playing, time, length, loaded, toggle, seek } = usePlayback(() => props.video);
+  const { playing, time, length, loaded, toggle, seek } = usePlayback(
+    () => props.video,
+    () => paint(),
+  );
   // Follows the video's actual mute state so an autoplay muted fallback stays in sync with the icon.
   const [muted, setMuted] = createSignal(false);
   createEffect(
@@ -144,6 +84,19 @@ export function VideoControls(props: {
   let resume = false;
   // The drag's place, read at once: the signal's write shows only after the handler.
   let held: number | undefined;
+  // The bar and its thumb move by transforms alone, written straight to them as it plays. The thumb
+  // shows only under the pointer, a drag or focus, so it isn't moved otherwise.
+  let played: HTMLElement | undefined,
+    rail: HTMLElement | undefined,
+    over = false,
+    focused = false;
+  function paint() {
+    const v = props.video,
+      part = v.duration ? Math.min((held ?? v.currentTime) / v.duration, 1) : 0;
+    if (played) played.style.transform = `scaleX(${part})`;
+    if (rail && (over || focused || held !== undefined))
+      rail.style.transform = `translateX(${part * 100}%)`;
+  }
   // The place to show next: one seek at a time, and only the last place asked for. The first waits
   // for the pause, as WebKit can lose a seek that overlaps one and then never end it. A seek that
   // isn't the drag's (a loop starting again) isn't waited for, since a pause can lose that too.
@@ -191,12 +144,14 @@ export function VideoControls(props: {
     props.video.addEventListener("seeked", seeked);
     held = where(e);
     setDrag(held);
+    paint();
     rough(held);
   };
   const move = (e: PointerEvent) => {
     if (held === undefined) return;
     held = where(e);
     setDrag(held);
+    paint();
     rough(held);
   };
   const release = () => {
@@ -293,6 +248,16 @@ export function VideoControls(props: {
         data-no-swipe
         data-scrubbing={drag() === undefined ? undefined : ""}
         onClick={(e) => e.stopPropagation()}
+        onPointerEnter={() => {
+          over = true;
+          paint();
+        }}
+        onPointerLeave={() => (over = false)}
+        onFocus={() => {
+          focused = true;
+          paint();
+        }}
+        onBlur={() => (focused = false)}
         onPointerDown={press}
         onPointerMove={move}
         onPointerUp={release}
@@ -315,14 +280,20 @@ export function VideoControls(props: {
             style={{ transform: `scaleX(${length() ? Math.min(loaded() / length(), 1) : 0})` }}
           />
           <span
+            ref={(el) => {
+              played = el;
+              paint();
+            }}
             class="absolute inset-0 origin-left bg-brand will-change-transform"
-            style={{ transform: `scaleX(${part()})` }}
           />
         </span>
+        {/* As wide as the bar and ending at its start, so its own width carries the thumb along the bar. */}
         <span
-          class="absolute bottom-1.5 -ml-1.5 size-3 scale-0 rounded-full bg-on-media shadow-[0_0_3px_var(--color-shade)] transition-transform duration-(--duration-fast) group-hover/seek:scale-100 group-focus-visible/seek:scale-100 group-data-scrubbing/seek:scale-125 motion-reduce:transition-none"
-          style={{ left: `${part() * 100}%` }}
-        />
+          ref={(el) => (rail = el)}
+          class="pointer-events-none absolute right-full bottom-1.5 h-3 w-full will-change-transform"
+        >
+          <span class="absolute right-0 -mr-1.5 size-3 scale-0 rounded-full bg-on-media shadow-[0_0_3px_var(--color-shade)] transition-transform duration-(--duration-fast) group-hover/seek:scale-100 group-focus-visible/seek:scale-100 group-data-scrubbing/seek:scale-125 motion-reduce:transition-none" />
+        </span>
         <Show when={drag() !== undefined}>
           <span
             class="absolute bottom-7 -translate-x-1/2 rounded-full bg-scrim px-2 py-0.5 text-xs font-medium whitespace-nowrap text-on-media tabular-nums"

@@ -57,12 +57,12 @@ function madeWithOf(post: RedditPost) {
   return post.metadata?.tool;
 }
 
-/** A post's picture, fading in over the space it holds, blurred while it is veiled; `full` sharpens it. */
+/** A post's picture, fading in over the space it holds, or that space alone while it is veiled; `full` sharpens it. */
 function Picture(props: {
   src?: string;
   full?: string;
   contain?: boolean;
-  blurred?: boolean;
+  veiled?: boolean;
   onShape?: (ratio: number) => void;
 }) {
   const [loaded, setLoaded] = createSignal(false);
@@ -72,14 +72,15 @@ function Picture(props: {
         src={props.src}
         class={[
           props.contain ? "object-contain!" : "",
-          props.blurred ? "scale-110! blur-2xl" : "",
+          // Loaded for its shape but never painted: blurring each one costs a full pass a frame.
+          props.veiled ? "invisible" : "",
         ].join(" ")}
         onLoad={(el) => {
           setLoaded(true);
           if (el.naturalHeight) props.onShape?.(el.naturalWidth / el.naturalHeight);
         }}
       />
-      <Show when={loaded() && !props.blurred && props.full}>
+      <Show when={loaded() && !props.veiled && props.full}>
         <img
           src={props.full}
           alt=""
@@ -205,7 +206,7 @@ export function PostTile(props: CardProps & { square: boolean; fill?: boolean })
         <Show when={src()} fallback={<Words post={props.post} />}>
           <Picture
             src={src()}
-            blurred={!!veil(props.post)}
+            veiled={!!veil(props.post)}
             onShape={(r) => {
               const m = first();
               if (m && !props.square) {
@@ -362,7 +363,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
               <Picture
                 src={media()[i()]?.thumbnail}
                 contain
-                blurred={!!veil(props.post)}
+                veiled={!!veil(props.post)}
                 onShape={(r) => {
                   const m = media()[0];
                   if (!m || i() > 0) return;
@@ -395,7 +396,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
           </div>
           <Show when={props.post.preview}>
             <div class="size-16 shrink-0 overflow-hidden rounded-sm bg-default">
-              <Picture src={props.post.preview} blurred={!!veil(props.post)} />
+              <Picture src={props.post.preview} veiled={!!veil(props.post)} />
             </div>
           </Show>
         </div>

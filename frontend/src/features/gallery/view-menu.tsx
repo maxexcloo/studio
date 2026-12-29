@@ -420,13 +420,19 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         >
           <span class="truncate md:max-w-64">{label()}</span>
           {/* A phone has no room for the count beside a long view's name, but for what a search found or Review has left. */}
-          <Show
-            when={
-              total() !== undefined && (desktop() || c().view === "review" || label() === "Found")
-            }
-          >
-            <span class="shrink-0 font-normal text-muted tabular-nums max-[359px]:hidden">
-              {c().view === "review" ? `${total()} Left` : total()}
+          <Show when={desktop() || c().view === "review" || label() === "Found"}>
+            {/* It keeps room for four figures, so the count arriving or changing moves nothing beside it. */}
+            <span
+              class={[
+                "shrink-0 text-left font-normal text-muted tabular-nums max-[359px]:hidden",
+                c().view === "review" ? "min-w-[8ch]" : "min-w-[4ch]",
+              ]}
+            >
+              {total() === undefined
+                ? undefined
+                : c().view === "review"
+                  ? `${total()} Left`
+                  : total()}
             </span>
           </Show>
         </Button>
