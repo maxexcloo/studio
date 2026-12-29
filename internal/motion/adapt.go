@@ -6,20 +6,21 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Structured reports whether the family's clips take a prompt format of their own, which prose must
-// be put into before one runs.
-func Structured(family string) bool { return family == H3Family }
+// Structured reports whether a model's clips take a prompt format of their own, which prose must be
+// put into before one runs.
+func Structured(p store.Prompting) bool { return p.Format == h3.Sections }
 
-// Adapted reports whether prompt already has the format the family's prompts take.
-func Adapted(prompt, family string) bool {
-	return Structured(family) == strings.Contains(prompt, h3Sections[0])
+// Adapted reports whether prompt already has the format the model's prompts take.
+func Adapted(prompt string, p store.Prompting) bool {
+	return Structured(p) == strings.Contains(prompt, h3.Description)
 }
 
-// FormProblem asks for prompt again where it lacks the format the family takes its prompts in, or is "".
-func FormProblem(prompt, family string) string {
-	if Structured(family) && !Adapted(prompt, family) {
+// FormProblem asks for prompt again where it lacks the format the model takes its prompts in, or is "".
+func FormProblem(prompt string, p store.Prompting) string {
+	if Structured(p) && !Adapted(prompt, p) {
 		return "Your prompt lacks the sections the model's guide asks for; write them all, in its order."
 	}
 	return ""
@@ -30,7 +31,7 @@ func FormProblem(prompt, family string) string {
 func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
 	b.Theme, b.ManyShots = prompt, strings.Contains(prompt, "[Shot 2]") || proseCut.MatchString(prompt)
 	goal := "Rewrite this video prompt for the video model " + b.Model + " in its own form. Keep exactly the same people, events and their order, mood, camera move, spoken words and sounds; change the length, order, detail and format to what this model responds to best."
-	if b.Family == H3Family {
+	if Structured(b.Prompting) {
 		opening := "starting with [Shot 1]"
 		if b.Opening != nil {
 			opening += ", referencing <Picture 1>"
@@ -52,7 +53,7 @@ func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {
 // takes out what a usable one still carries.
 func (b Brief) CheckAdapted(w *Written) string {
 	problem := b.Check(w)
-	if w.usable && b.Family != H3Family && (h3.Descriptive(w.Prompt) != w.Prompt || strings.Contains(w.Prompt, "<Picture ")) {
+	if w.usable && !Structured(b.Prompting) && (h3.Descriptive(w.Prompt) != w.Prompt || strings.Contains(w.Prompt, "<Picture ")) {
 		text := strings.NewReplacer("<Picture 1>", "the opening image", "<Picture 2>", "the closing image").Replace(h3.Descriptive(w.Prompt))
 		w.Prompt = strings.TrimSuffix(strings.Join(strings.Fields(text), " "), " N/A")
 		problem = strings.TrimSpace(problem + " Your prompt still carries MiniMax H3 labels or tags; rewrite it as one plain present-tense paragraph.")

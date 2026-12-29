@@ -260,7 +260,12 @@ func (s *Service) finishedMotion(ctx context.Context, a store.Account, job store
 	if err != nil {
 		slog.Warn("Look up a clip's model", "job", job.ID, "model", job.Model, "error", err)
 	}
-	return motion.Adapted(prompt, radiance.Kin(models, job.Model)[0])
+	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, job.Model))
+	if err != nil {
+		slog.Warn("Look up a clip's prompt format", "job", job.ID, "model", job.Model, "error", err)
+		return false
+	}
+	return motion.Adapted(prompt, prompting)
 }
 
 // cloudRewrites is how many of a run's prompts a cloud text model rewrites at once. A Radiance one

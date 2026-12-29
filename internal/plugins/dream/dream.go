@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -278,7 +277,7 @@ func (s *service) runs(ctx context.Context, kind string, provider store.Provider
 	if kind == "video" {
 		limit = s.VideoLimit
 	}
-	return limit > 0 && (len(models) > 0 || !slices.ContainsFunc(s.recorded(ctx), func(m store.DreamModel) bool { return ofKind(m, kind, provider) }))
+	return limit > 0 && (len(models) > 0 || !slices.ContainsFunc(s.recorded(ctx), func(m store.DreamModel) bool { return s.ofKind(m, kind, provider) }))
 }
 
 // cloudAllowed reports whether an account's cards may run in the cloud.
@@ -291,7 +290,7 @@ func (s *service) cloudAllowed(a store.Account) bool {
 func (s *service) models(ctx context.Context, kind string, provider store.Provider) []string {
 	var out []string
 	for _, m := range s.recorded(ctx) {
-		if ofKind(m, kind, provider) && (m.On != nil && *m.On || m.On == nil && provider == store.ProviderRadiance) {
+		if s.ofKind(m, kind, provider) && (m.On != nil && *m.On || m.On == nil && provider == store.ProviderRadiance) {
 			out = append(out, m.ID)
 		}
 	}
@@ -300,9 +299,13 @@ func (s *service) models(ctx context.Context, kind string, provider store.Provid
 
 // ofKind reports whether a record's model makes the kind on the provider. A local record that names
 // no kind may make either.
-func ofKind(m store.DreamModel, kind string, provider store.Provider) bool {
-	if strings.HasPrefix(m.ID, radiance.CloudFamily+"-") {
-		return provider == store.ProviderCloud && strings.HasPrefix(m.ID, radiance.CloudFamily+"-"+kind)
+func (s *service) ofKind(m store.DreamModel, kind string, provider store.Provider) bool {
+	made := radiance.HostedKind(m.ID)
+	if made == "" && s.Cloud != nil && s.Cloud.Kind != nil {
+		made = s.Cloud.Kind(m.ID)
+	}
+	if made != "" {
+		return provider == store.ProviderCloud && made == kind
 	}
 	return provider == store.ProviderRadiance && (m.Kind == kind || m.Kind == "")
 }

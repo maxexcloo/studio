@@ -3,6 +3,8 @@ package motion
 import (
 	"regexp"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // Parts are the parts of a clip its request already decides, which an idea leaves alone.
@@ -61,5 +63,5 @@ func Named(words string) Parts {
 const cutSeconds = 8
 
 // Cuts reports whether a clip that opens on a picture may cut once to a new angle by itself: only
-// H3 holds its people and place across a cut.
-func Cuts(family string, seconds float64) bool { return family == H3Family && seconds >= cutSeconds }
+// where its model holds its people and place across a cut.
+func Cuts(p store.Prompting, seconds float64) bool { return p.Cuts && seconds >= cutSeconds }

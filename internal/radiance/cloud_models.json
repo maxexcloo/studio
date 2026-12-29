@@ -1,0 +1,239 @@
+{
+  "kinds": {
+    "image": {},
+    "video": {
+      "references": 1,
+      "startFrame": true
+    }
+  },
+  "videoShapes": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9", "5:2"],
+  "families": [
+    {
+      "name": "grok-imagine",
+      "hosted": true,
+      "aliases": ["grok"],
+      "quota": "grok",
+      "mediaHosts": ["imagine-public.x.ai", "vidgen.x.ai"],
+      "qualities": [],
+      "resolutions": [],
+      "models": [
+        {
+          "name": "grok-imagine-image",
+          "kind": "image",
+          "aspects": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "3:2",
+            "2:3",
+            "2:1",
+            "1:2",
+            "19.5:9",
+            "9:19.5",
+            "20:9",
+            "9:20",
+            "21:9",
+            "5:2"
+          ]
+        },
+        {
+          "name": "grok-imagine-image-2.0",
+          "only": true,
+          "edit": true,
+          "references": 1,
+          "qualities": ["low", "medium"],
+          "resolutions": ["1k", "2k"]
+        },
+        {
+          "name": "grok-imagine-video",
+          "kind": "video",
+          "aspects": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9", "5:2"],
+          "length": {
+            "minFrames": 25,
+            "maxFrames": 361,
+            "frameStep": 24,
+            "fps": 24
+          }
+        },
+        {
+          "name": "grok-imagine-video",
+          "only": true,
+          "resolutions": ["480p", "720p"]
+        },
+        {
+          "name": "grok-imagine-video-1.5",
+          "audio": true
+        },
+        {
+          "name": "grok-imagine-video-1.5",
+          "only": true,
+          "endFrame": true,
+          "resolutions": ["480p", "720p", "1080p"],
+          "endResolutions": ["480p", "720p"]
+        },
+        {
+          "name": "grok-imagine-video-1.5-lite",
+          "only": true,
+          "resolutions": ["480p", "720p", "1080p"]
+        }
+      ]
+    },
+    {
+      "name": "dall-e",
+      "kind": "image",
+      "models": [
+        {
+          "name": "dall-e-2",
+          "only": true,
+          "edit": true,
+          "references": 1
+        }
+      ]
+    },
+    {
+      "name": "gpt-image",
+      "kind": "image",
+      "within": true,
+      "edit": true,
+      "references": 1
+    },
+    {
+      "name": "imagen",
+      "kind": "image"
+    },
+    {
+      "name": "flux",
+      "kind": "image"
+    },
+    {
+      "name": "ideogram",
+      "kind": "image"
+    },
+    {
+      "name": "recraft",
+      "kind": "image"
+    },
+    {
+      "name": "midjourney",
+      "kind": "image"
+    },
+    {
+      "name": "sd3",
+      "kind": "image"
+    },
+    {
+      "name": "sdxl",
+      "kind": "image"
+    },
+    {
+      "name": "stable-diffusion",
+      "kind": "image"
+    },
+    {
+      "name": "seedream",
+      "kind": "image"
+    },
+    {
+      "name": "qwen-image",
+      "kind": "image"
+    },
+    {
+      "name": "nano-banana",
+      "kind": "image"
+    },
+    {
+      "name": "gpt-4o-image",
+      "kind": "image"
+    },
+    {
+      "name": "hidream",
+      "kind": "image"
+    },
+    {
+      "name": "aura-flow",
+      "kind": "image"
+    },
+    {
+      "name": "playground-v",
+      "kind": "image"
+    },
+    {
+      "name": "sora",
+      "kind": "video"
+    },
+    {
+      "name": "veo",
+      "kind": "video"
+    },
+    {
+      "name": "kling",
+      "kind": "video"
+    },
+    {
+      "name": "runway",
+      "kind": "video"
+    },
+    {
+      "name": "luma",
+      "kind": "video"
+    },
+    {
+      "name": "ray-2",
+      "kind": "video"
+    },
+    {
+      "name": "minimax-video",
+      "kind": "video"
+    },
+    {
+      "name": "hailuo",
+      "kind": "video"
+    },
+    {
+      "name": "wan-",
+      "kind": "video"
+    },
+    {
+      "name": "wan2",
+      "kind": "video"
+    },
+    {
+      "name": "seedance",
+      "kind": "video"
+    },
+    {
+      "name": "pika",
+      "kind": "video"
+    },
+    {
+      "name": "gen-3",
+      "kind": "video"
+    },
+    {
+      "name": "gen-4",
+      "kind": "video"
+    },
+    {
+      "name": "vidu",
+      "kind": "video"
+    },
+    {
+      "name": "cogvideo",
+      "kind": "video"
+    },
+    {
+      "name": "hunyuan-video",
+      "kind": "video"
+    },
+    {
+      "name": "ltx-video",
+      "kind": "video"
+    },
+    {
+      "name": "mochi",
+      "kind": "video"
+    }
+  ]
+}

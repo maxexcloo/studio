@@ -78,6 +78,10 @@ type Brief struct {
 	// Taste are the person's taste lines and notes, and Likes prompts and captions they liked, each a
 	// draw of their own.
 	Taste, Likes []string
+	// Towards and Away are what stands for each theme of the work they like and of what they turn down
+	// (Taste's captions). Only the choice among ideas reads them, by meaning; Taste names the themes to
+	// the writers.
+	Towards, Away []string
 	// Recent are the prompts of their latest work, newest first, and Beside other texts ideas keep
 	// apart from, such as those a menu already showed.
 	Recent, Beside []string

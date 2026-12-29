@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -236,6 +238,9 @@ func validate(e *Entry) error {
 			len(settings.UncensoredVersion) > MaxEntryID || strings.TrimSpace(settings.UncensoredVersion) != settings.UncensoredVersion || settings.UncensoredVersion == e.ID && e.ID != "" {
 			return errInvalid
 		}
+		if err := validCloud(object["cloud"]); err != nil {
+			return err
+		}
 		for key := range settings.Defaults {
 			if !validModelDefault(settings.Kind, key) {
 				return errInvalid
@@ -243,18 +248,60 @@ func validate(e *Entry) error {
 		}
 	case "styles":
 		var style struct {
-			Kind     string
-			Modifier bool
-			Group    TemplateGroup
+			Kind              string
+			Modifier, Dynamic bool
+			Group             TemplateGroup
+			Pick, Open, Fresh bool
+			Needs             Need
+			Opposes, Aspect   string
+			Speech            Speech
 		}
 		if json.Unmarshal(e.Data, &style) != nil {
 			return errInvalid
 		}
 		groups, grouped := folders[style.Kind]
 		switch {
-		case style.Group != "" && !slices.Contains(groups, style.Group), grouped && style.Group == "" && !style.Modifier && !e.Uncensored && !topLevel(e.ID):
+		case style.Group != "" && !slices.Contains(groups, style.Group), grouped && style.Group == "" && !style.Modifier && !e.Uncensored && !style.Open:
 			return errFolder
+		case style.Needs != "" && !slices.Contains(style.Needs.Choices(), style.Needs):
+			return plugin.InputError("Needs is cuts or sound")
+		case style.Speech != "" && !slices.Contains(style.Speech.Choices(), style.Speech):
+			return plugin.InputError("Speech is open, talk, silent or asked")
+		case len(style.Opposes) > MaxEntryID || style.Opposes != "" && style.Opposes == e.ID:
+			return plugin.InputError("A modifier opposes another modifier, by its ID")
+		case style.Pick && (style.Group == "" || style.Modifier):
+			return plugin.InputError("Only a template in a folder can pick from it")
 		}
+		if _, ok := queue.Ratio(style.Aspect); style.Aspect != "" && !ok {
+			return plugin.InputError("Give the shape as width:height, such as 9:16")
+		}
+	case "guides":
+		var says store.GuidePrompting
+		if json.Unmarshal(e.Data, &says) != nil {
+			return errInvalid
+		}
+		if !says.Format.Known() {
+			return plugin.InputError("A guide's prompt format is prose or sections")
+		}
+	}
+	return nil
+}
+
+// validCloud checks what a cloud model's record says the model takes, over what Studio knows of it.
+func validCloud(says json.RawMessage) error {
+	if says == nil {
+		return nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(says))
+	decoder.DisallowUnknownFields()
+	var takes radiance.CloudTakes
+	if err := decoder.Decode(&takes); err != nil {
+		return plugin.InputError("A model's cloud settings are edit, references, startFrame, endFrame, audio, length, aspects, qualities, resolutions and endResolutions")
+	}
+	badShape := slices.ContainsFunc(takes.Aspects, func(a string) bool { _, ok := queue.Ratio(a); return !ok })
+	l := takes.Length
+	if badShape || takes.References < 0 || takes.References > 16 || l != nil && (l.MinFrames < 1 || l.MaxFrames < l.MinFrames || l.FrameStep < 1 || l.FPS <= 0) {
+		return plugin.InputError("Check the cloud settings: shapes are width:height, at most 16 references, and a length runs from its fewest frames to its most")
 	}
 	return nil
 }

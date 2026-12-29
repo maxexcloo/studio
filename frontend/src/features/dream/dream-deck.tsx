@@ -130,7 +130,7 @@ export function DreamDeck() {
       media: e.media,
       source: e.card.source,
       parent,
-      parentTitle: parent ? parent.title || titleOf(parent.prompt) : undefined,
+      parentTitle: parent ? parent.title || titleOf(parent) : undefined,
       parentCaption: parent
         ? mediaCaption(
             parent,

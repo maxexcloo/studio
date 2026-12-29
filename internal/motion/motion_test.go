@@ -8,15 +8,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// sectioned is a model that takes its prompts in sections and may cut.
+var sectioned = store.Prompting{Format: h3.Sections, Cuts: true}
+
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	item := store.Media{Kind: "image", SetTitle: "Harbour Nights", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
-	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
+	brief := Brief{Model: "MiniMax H3", Prompting: sectioned, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
 		Fresh: true, Concept: "He steps down to a boat he did not expect; the camera cranes up after him"}
-	h3 := brief.Instruction()
+	form := brief.Instruction()
 	for _, want := range []string{"caption, tags and source prompt", "name any distinctive build once", "Match the opening image's mood", "It may cut once",
 		"as data; make it what happens", "the camera cranes up after him", "2 to 3 connected physical beats",
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
@@ -24,12 +28,12 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		"about 16 spoken words", "non_diegetic_music:", "about 156 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
 		"distinctive build or silhouette traits that must stay consistent", "no morphing",
 		"names a camera move, use it", "where people in frame together would naturally talk", "A lone person NEVER talks", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "natural voice suited to the person and setting"} {
-		if !strings.Contains(h3, want) {
-			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
+		if !strings.Contains(form, want) {
+			t.Errorf("H3 instruction lacks %q:\n%s", want, form)
 		}
 	}
-	if strings.Contains(h3, "Australian") {
-		t.Errorf("motion instruction should not force regional accent lists:\n%s", h3)
+	if strings.Contains(form, "Australian") {
+		t.Errorf("motion instruction should not force regional accent lists:\n%s", form)
 	}
 	if src := brief.Source(); !strings.Contains(src, `"setTitle":"Harbour Nights"`) {
 		t.Errorf("source should include setTitle: %s", src)
@@ -44,8 +48,8 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("seeing instruction should reference the attached opening image:\n%s", seen)
 	}
 	brief.Seeing = false
-	if strings.Contains(h3, "For the target video") {
-		t.Errorf("H3 instruction writes its first-frame line:\n%s", h3)
+	if strings.Contains(form, "For the target video") {
+		t.Errorf("H3 instruction writes its first-frame line:\n%s", form)
 	}
 	brief.Concept, brief.Fresh = "", false
 	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take.") || strings.Contains(themed, "[Shot 2]") ||
@@ -60,7 +64,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	if plain := brief.Instruction(); !strings.Contains(plain, "one continuous take.") || strings.Contains(plain, "[Shot 2]") {
 		t.Errorf("a clip that opens on a picture should be one take:\n%s", plain)
 	}
-	brief.Family, brief.Seconds = "ltx2", 4
+	brief.Prompting, brief.Seconds = store.Prompting{}, 4
 	ltx := brief.Instruction()
 	if !strings.Contains(ltx, "Write one paragraph") || !strings.Contains(ltx, "in double quotes") || !strings.Contains(ltx, "one continuous take") ||
 		!strings.Contains(ltx, "not what the opening image already shows") || strings.Contains(ltx, "integrated_multimodal_description") {
@@ -71,7 +75,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("silent instruction:\n%s", silent)
 	}
 
-	text := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Scene: "A woman in a red coat runs for a train.",
+	text := Brief{Model: "MiniMax H3", Prompting: sectioned, Audio: true, Seconds: 8, Scene: "A woman in a red coat runs for a train.",
 		Fresh: true}
 	if got := text.Instruction(); !strings.Contains(got, "receives only your prompt") || strings.Contains(got, "<Picture 1>") || strings.Contains(got, "first-frame line") || !strings.Contains(got, "may cut once") {
 		t.Errorf("text-to-video instruction:\n%s", got)
@@ -79,7 +83,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	if got := text.Source(); !strings.Contains(got, `"openingScene":"A woman in a red coat runs for a train."`) {
 		t.Errorf("text-to-video source: %s", got)
 	}
-	if got := text.Finish("integrated_multimodal_description: [Shot 1] ..."); strings.HasPrefix(got, H3FirstFrame) {
+	if got := text.Finish("integrated_multimodal_description: [Shot 1] ..."); strings.HasPrefix(got, h3.FirstFrame) {
 		t.Errorf("a clip without an opening picture takes no first-frame line:\n%s", got)
 	}
 
@@ -94,9 +98,9 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 }
 
 func TestFinishLeadsH3WithOneFirstFrameLine(t *testing.T) {
-	b := Brief{Family: H3Family, Opening: &store.Media{Kind: "image"}}
+	b := Brief{Prompting: sectioned, Opening: &store.Media{Kind: "image"}}
 	written := b.Finish(`"integrated_multimodal_description: [Shot 1] ..."`)
-	if !strings.HasPrefix(written, H3FirstFrame+"\n\nintegrated_multimodal_description") || b.Finish(written) != written {
+	if !strings.HasPrefix(written, h3.FirstFrame+"\n\nintegrated_multimodal_description") || b.Finish(written) != written {
 		t.Errorf("H3 prompt lacks one first-frame line:\n%s", written)
 	}
 }
@@ -127,13 +131,13 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 		{"duplicate says around speaker id", Brief{Opening: image}, sections(`[Shot 1] The keeper shown in <Picture 1> says in a dry voice (S1) says: <d>[English] Storm coming.</d>`), `repeats "says"`},
 		{"valid speaker id", Brief{Opening: image}, sections(`[Shot 1] The keeper shown in <Picture 1> in a dry voice (S1) says: <d>[English] Storm coming.</d>`), ""},
 	} {
-		c.brief.Family, c.brief.Seconds = H3Family, 8
+		c.brief.Prompting, c.brief.Seconds = sectioned, 8
 		got := c.brief.Check(&Written{Prompt: c.prompt})
 		if (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
-	grok := Brief{Family: "grok", Seconds: 8, Opening: image, Theme: "Move naturally."}
+	grok := Brief{Seconds: 8, Opening: image, Theme: "Move naturally."}
 	if got := grok.Check(&Written{Prompt: "She turns and the camera cuts to a close-up of her face."}); !strings.Contains(got, "one continuous take") {
 		t.Errorf("prose cut on a single-take clip should be rejected: %q", got)
 	}
@@ -153,11 +157,11 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 	if got := grok.Check(&Written{Prompt: "She turns slowly while the background remains still."}); !strings.Contains(got, "real-time speed") {
 		t.Errorf("slowly / frozen background wording should be rejected: %q", got)
 	}
-	slowGrok := Brief{Family: "grok", Seconds: 8, Opening: image, Theme: "Move naturally.", Modifiers: []string{"Play the clip in lush slow motion instead of real-time speed."}}
+	slowGrok := Brief{Seconds: 8, Opening: image, Theme: "Move naturally.", Modifiers: []string{"Play the clip in lush slow motion instead of real-time speed."}}
 	if got := slowGrok.Check(&Written{Prompt: "She turns in slow motion as hair lifts."}); got != "" {
 		t.Errorf("explicit slow motion modifier should allow slow-motion wording, got %q", got)
 	}
-	bridge := Brief{Family: H3Family, Seconds: 8, Opening: image, Closing: image}
+	bridge := Brief{Prompting: sectioned, Seconds: 8, Opening: image, Closing: image}
 	if got := bridge.Instruction(); !strings.Contains(got, "end it on the composition <Picture 2> shows") {
 		t.Errorf("an H3 bridge should name its closing picture:\n%s", got)
 	}
@@ -183,8 +187,8 @@ func TestCheckRefusesOnlyUnaskedSlowAction(t *testing.T) {
 		{"frozen background", Brief{}, "She runs while the background stays still.", []string{`"background stays still"`}},
 		{"speech", Brief{}, `The coach says, "Now breathe in slowly." and claps.`, nil},
 		{"sound", Brief{}, "He opens the door as the music slowly swells.", nil},
-		{"H3 speech and sound", Brief{Family: H3Family}, h3("The coach (S1) says: <d>[English] Go slowly.</d>"), nil},
-		{"H3 action", Brief{Family: H3Family}, h3("The coach rises slowly."), []string{`"slowly"`}},
+		{"H3 speech and sound", Brief{Prompting: sectioned}, h3("The coach (S1) says: <d>[English] Go slowly.</d>"), nil},
+		{"H3 action", Brief{Prompting: sectioned}, h3("The coach rises slowly."), []string{`"slowly"`}},
 		{"asked in the instruction", Brief{Theme: "Instruction: she walks off slowly"}, "She walks away slowly in slow motion.", nil},
 		{"the request's own wording", Brief{Theme: "The camera lingers on her hands."}, "The camera, lingering on her hands, slowly tilts.", []string{`"slowly"`}},
 		{"ruled out", Brief{Theme: "Dance. Avoid slow motion or bullet time."}, "She spins in slow motion.", []string{`"slow motion"`}},
@@ -215,7 +219,7 @@ func TestCheckRefusesOnlyUnaskedSlowAction(t *testing.T) {
 // A long clip is a scene of several beats, with more shots and words than a moment holds, and
 // must never contradict multi-beat progression with single-take rules.
 func TestLongClipsAreScenes(t *testing.T) {
-	long := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 30, Scene: "A woman in a red coat runs for a train.", Fresh: true}
+	long := Brief{Model: "MiniMax H3", Prompting: sectioned, Audio: true, Seconds: 30, Scene: "A woman in a red coat runs for a train.", Fresh: true}
 	got := long.Instruction()
 	for _, want := range []string{"This is a long clip", "4 to 6 beats", "4 to 6 distinct sequential shots (at most 6 shots)", "about 450 words", "about 60 spoken words"} {
 		if !strings.Contains(got, want) {
@@ -233,7 +237,7 @@ func TestLongClipsAreScenes(t *testing.T) {
 	if short := long.Instruction(); strings.Contains(short, "This is a long clip") || !strings.Contains(short, "may cut once") {
 		t.Errorf("an eight-second clip is a moment:\n%s", short)
 	}
-	if got := ActionPreview(H3FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] Live-action, medium shot of the woman in a red coat shown in <Picture 1>. She unlatches the wooden gate and steps onto the wet grass as the camera tracks right.\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A"); !strings.HasPrefix(got, "She unlatches the wooden gate") || strings.Contains(got, "overall_soundscape") {
+	if got := ActionPreview(h3.FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] Live-action, medium shot of the woman in a red coat shown in <Picture 1>. She unlatches the wooden gate and steps onto the wet grass as the camera tracks right.\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A"); !strings.HasPrefix(got, "She unlatches the wooden gate") || strings.Contains(got, "overall_soundscape") {
 		t.Errorf("ActionPreview should isolate the motion body after <Picture 1>: %q", got)
 	}
 }
@@ -241,7 +245,7 @@ func TestLongClipsAreScenes(t *testing.T) {
 func TestInstructionIncludesLoRAsAndOfferedLoRAs(t *testing.T) {
 	b := Brief{
 		Model:        "MiniMax H3",
-		Family:       H3Family,
+		Prompting:    sectioned,
 		Seconds:      8,
 		Scene:        "A cyclist crosses a bridge.",
 		LoRAs:        []string{"film_grain (Film Grain: role: style; prompting guide: Use 35mm film language.)"},
@@ -264,7 +268,7 @@ func TestInstructionIncludesLoRAsAndOfferedLoRAs(t *testing.T) {
 func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 	t.Parallel()
 	image := &store.Media{Kind: "image"}
-	grok := Brief{Model: "Grok", Family: "grok", Seconds: 8, Opening: image, Never: []string{"hats", "low angle"}}
+	grok := Brief{Model: "Grok", Seconds: 8, Opening: image, Never: []string{"hats", "low angle"}}
 	if got := grok.Check(&Written{Prompt: "A sailor in a wide hat strides along a low-angle dock."}); !strings.Contains(got, `"hats"`) || !strings.Contains(got, `"low angle"`) {
 		t.Errorf("Check should reject and name Never phrases, got %q", got)
 	}
@@ -272,7 +276,7 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 		t.Errorf("Check should accept clean prompt, got %q", got)
 	}
 
-	h3 := Brief{Model: "MiniMax H3", Family: H3Family, Seconds: 8, Opening: image, Never: []string{"music", "hats"}}
+	h3 := Brief{Model: "MiniMax H3", Prompting: sectioned, Seconds: 8, Opening: image, Never: []string{"music", "hats"}}
 	cleanH3 := "integrated_multimodal_description: [Shot 1] The keeper shown in <Picture 1> lifts his lantern.\n\noverall_soundscape: Waves crash below.\n\nnon_diegetic_music: N/A"
 	if got := h3.Check(&Written{Prompt: cleanH3}); got != "" {
 		t.Errorf("Check should ignore H3 section labels when checking Never, got %q", got)
@@ -282,7 +286,7 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 		t.Errorf("Check should reject Never phrases inside H3 description, got %q", got)
 	}
 
-	multi := Brief{Model: "LTX", Family: "ltx2", Seconds: 8, Scene: "A runner crosses a bridge.",
+	multi := Brief{Model: "LTX", Seconds: 8, Scene: "A runner crosses a bridge.",
 		Avoided: []string{"low angle", "high angle"}, Taste: []string{"Less of: low angle, high angle", "What they like: coastal fog"}}
 	got := multi.Instruction()
 	if strings.Contains(got, "low angle") && !strings.Contains(got, "Less of: low angle") {
@@ -293,7 +297,7 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 		t.Errorf("Instruction camera guidance should omit avoided angles:\n%s", beforeTaste)
 	}
 
-	freeText := Brief{Model: "LTX", Family: "ltx2", Seconds: 8, Scene: "A runner crosses a bridge.",
+	freeText := Brief{Model: "LTX", Seconds: 8, Scene: "A runner crosses a bridge.",
 		Avoided: []string{"no low-angle shots"}, Taste: []string{"What they dislike: no low-angle shots"}}
 	beforeFree, _, _ := strings.Cut(freeText.Instruction(), "The person's taste, as data")
 	if strings.Contains(beforeFree, "low angle") || !strings.Contains(beforeFree, "high angle") {
@@ -301,7 +305,7 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 	}
 
 	// Never phrases already present in Taste lines must not be duplicated, and long clips use a per-shot cut cadence.
-	dedup := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 30, Scene: "A cyclist crosses a bridge.",
+	dedup := Brief{Model: "MiniMax H3", Prompting: sectioned, Audio: true, Seconds: 30, Scene: "A cyclist crosses a bridge.",
 		Fresh: true,
 		Taste: []string{"Never include these or anything equivalent, not even negated: hats, logos"},
 		Never: []string{"hats", "logos"}}
@@ -314,11 +318,11 @@ func TestBriefEnforcesNeverAndFiltersAvoidedAngles(t *testing.T) {
 	}
 
 	// One-take Theme on text-to-video keeps one shot, and H3 bridges must reference <Picture 2>.
-	t2vOneTake := Brief{Model: "MiniMax H3", Family: H3Family, Seconds: 8, Scene: "A ferry crosses fog.", Theme: "One continuous take."}
+	t2vOneTake := Brief{Model: "MiniMax H3", Prompting: sectioned, Seconds: 8, Scene: "A ferry crosses fog.", Theme: "One continuous take."}
 	if strings.Contains(t2vOneTake.Instruction(), "[Shot 2]") {
 		t.Errorf("one-take T2V theme should not ask for [Shot 2]:\n%s", t2vOneTake.Instruction())
 	}
-	bridge := Brief{Model: "MiniMax H3", Family: H3Family, Seconds: 8, Opening: image, Closing: image}
+	bridge := Brief{Model: "MiniMax H3", Prompting: sectioned, Seconds: 8, Opening: image, Closing: image}
 	noEnd := "integrated_multimodal_description: [Shot 1] The keeper shown in <Picture 1> lifts his lantern.\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
 	if got := bridge.Check(&Written{Prompt: noEnd}); !strings.Contains(got, "<Picture 2>") {
 		t.Errorf("H3 bridge without <Picture 2> should be rejected, got %q", got)
@@ -406,12 +410,12 @@ func TestShotsFollowTheModelLengthAndRequest(t *testing.T) {
 		want  int
 	}{
 		"picture":          {Brief{Fresh: true, Seconds: 10, Opening: opens("image")}, 1},
-		"H3 short":         {Brief{Fresh: true, Family: H3Family, Seconds: 5, Opening: opens("image")}, 1},
-		"H3":               {Brief{Fresh: true, Family: H3Family, Seconds: 8, Opening: opens("image")}, 2},
-		"H3 long":          {Brief{Fresh: true, Family: H3Family, Seconds: 30, Opening: opens("image")}, 6},
-		"H3 rewritten":     {Brief{Family: H3Family, Seconds: 8, Opening: opens("image")}, 1},
-		"H3 to a closing":  {Brief{Fresh: true, Family: H3Family, Seconds: 8, Opening: opens("image"), Closing: opens("image")}, 1},
-		"H3 as one take":   {Brief{Fresh: true, Family: H3Family, Seconds: 8, Opening: opens("image"), Theme: "One continuous take."}, 1},
+		"H3 short":         {Brief{Fresh: true, Prompting: sectioned, Seconds: 5, Opening: opens("image")}, 1},
+		"H3":               {Brief{Fresh: true, Prompting: sectioned, Seconds: 8, Opening: opens("image")}, 2},
+		"H3 long":          {Brief{Fresh: true, Prompting: sectioned, Seconds: 30, Opening: opens("image")}, 6},
+		"H3 rewritten":     {Brief{Prompting: sectioned, Seconds: 8, Opening: opens("image")}, 1},
+		"H3 to a closing":  {Brief{Fresh: true, Prompting: sectioned, Seconds: 8, Opening: opens("image"), Closing: opens("image")}, 1},
+		"H3 as one take":   {Brief{Fresh: true, Prompting: sectioned, Seconds: 8, Opening: opens("image"), Theme: "One continuous take."}, 1},
 		"words, short":     {Brief{Fresh: true, Seconds: 5}, 1},
 		"words":            {Brief{Fresh: true, Seconds: 10}, 2},
 		"words, long":      {Brief{Fresh: true, Seconds: 30}, 6},
@@ -458,17 +462,17 @@ func TestRulesGiveWayOnlyWhereAsked(t *testing.T) {
 func TestTheGuideSetsLengthAndForm(t *testing.T) {
 	t.Parallel()
 	guide := "How to prompt it.\n\nRules:\n- With a first frame, never re-describe it.\n- For edits, state the change.\n\nImage rules:\n- Name the lens."
-	for _, family := range []string{H3Family, "ltx2", "grok-imagine", "other"} {
-		b := Brief{Model: "M", Family: family, Audio: true, Seconds: 8, Opening: opens("image"), Guides: []string{guide}}
+	for family, prompting := range map[string]store.Prompting{"sectioned": sectioned, "prose": {}} {
+		b := Brief{Model: "M", Prompting: prompting, Audio: true, Seconds: 8, Opening: opens("image"), Guides: []string{guide}}
 		got := b.Instruction()
 		if strings.Contains(got, "Write about ") || !strings.Contains(got, "as the guide below asks") || !strings.Contains(got, "never re-describe it") || strings.Contains(got, "Name the lens") || strings.Contains(got, "state the change") {
 			t.Errorf("%s with a guide:\n%s", family, got)
 		}
-		if h3 := strings.Contains(got, "integrated_multimodal_description:"); h3 != (family == H3Family) || h3 == strings.Contains(got, "Write one paragraph") {
+		if h3 := strings.Contains(got, "integrated_multimodal_description:"); h3 != (Structured(prompting)) || h3 == strings.Contains(got, "Write one paragraph") {
 			t.Errorf("%s has the wrong form:\n%s", family, got)
 		}
 		b.Guides = nil
-		if got := b.Instruction(); !strings.Contains(got, fmt.Sprintf("Write about %d words.", Words(8, family == H3Family))) {
+		if got := b.Instruction(); !strings.Contains(got, fmt.Sprintf("Write about %d words.", Words(8, Structured(prompting)))) {
 			t.Errorf("%s without a guide has no length:\n%s", family, got)
 		}
 	}
@@ -526,7 +530,8 @@ func TestAWriterFailsOnlyOverAnUnusablePrompt(t *testing.T) {
 	sections := func(description string) string {
 		return "integrated_multimodal_description: [Shot 1] The keeper in <Picture 1> " + description + "\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
 	}
-	h3, ltx := Brief{Family: H3Family, Seconds: 8, Opening: image, Theme: "Fast."}, Brief{Family: "ltx2", Seconds: 8, Opening: image, Theme: "Fast."}
+	const lead = h3.FirstFrame + "\n\n"
+	h3, ltx := Brief{Prompting: sectioned, Seconds: 8, Opening: image, Theme: "Fast."}, Brief{Seconds: 8, Opening: image, Theme: "Fast."}
 	never := ltx
 	never.Never = []string{"hats"}
 	const hat = "A keeper in a hat turns."
@@ -538,14 +543,14 @@ func TestAWriterFailsOnlyOverAnUnusablePrompt(t *testing.T) {
 		want string
 		asks int
 	}{
-		{"one speaker", h3.Check, sections("smiles and says: <d>[English] Storm.</d>"), "", H3FirstFrame + "\n\n" + sections("smiles and (S1) says: <d>[English] Storm.</d>"), 1},
-		{"one marked speaker", h3.Check, sections("(S2) smiles and says: <d>[English] Storm.</d>"), "", H3FirstFrame + "\n\n" + sections("(S2) smiles and (S2) says: <d>[English] Storm.</d>"), 1},
-		{"two speakers", h3.Check, sections("says: <d>[English] Storm.</d> His mate says: <d>[English] Aye.</d>"), "", H3FirstFrame + "\n\n" + sections("says: <d>[English] Storm.</d> His mate says: <d>[English] Aye.</d>"), 2},
+		{"one speaker", h3.Check, sections("smiles and says: <d>[English] Storm.</d>"), "", lead + sections("smiles and (S1) says: <d>[English] Storm.</d>"), 1},
+		{"one marked speaker", h3.Check, sections("(S2) smiles and says: <d>[English] Storm.</d>"), "", lead + sections("(S2) smiles and (S2) says: <d>[English] Storm.</d>"), 1},
+		{"two speakers", h3.Check, sections("says: <d>[English] Storm.</d> His mate says: <d>[English] Aye.</d>"), "", lead + sections("says: <d>[English] Storm.</d> His mate says: <d>[English] Aye.</d>"), 2},
 		{"slow", ltx.Check, "She turns slowly.", "", "She turns.", 2},
-		{"slow in H3", h3.Check, sections("slowly turns and says: <d>[English] Go slowly.</d>"), "", H3FirstFrame + "\n\n" + sections("turns and (S1) says: <d>[English] Go slowly.</d>"), 2},
+		{"slow in H3", h3.Check, sections("slowly turns and says: <d>[English] Go slowly.</d>"), "", lead + sections("turns and (S1) says: <d>[English] Go slowly.</d>"), 2},
 		{"other slow wording", ltx.Check, "She lingers.", "", "She lingers.", 2},
 		{"cut", ltx.Check, "She turns. The view cuts to a close-up.", "", "She turns. The view cuts to a close-up.", 2},
-		{"cut in H3", h3.Check, sections("turns. [Shot 2] His face."), "", H3FirstFrame + "\n\n" + sections("turns. [Shot 2] His face."), 2},
+		{"cut in H3", h3.Check, sections("turns. [Shot 2] His face."), "", lead + sections("turns. [Shot 2] His face."), 2},
 		{"rewrite", ltx.CheckAdapted, "She gradually turns.", "", "She turns.", 2},
 		{"rewrite with labels", ltx.CheckAdapted, sections("slowly turns."), "", "The keeper in the opening image turns. Waves.", 2},
 		{"better second", ltx.Check, "She turns slowly.", "She spins.", "She spins.", 2},
@@ -652,8 +657,8 @@ func TestOnlyAForcefulClipRefusesQuiet(t *testing.T) {
 func TestInstructionFollowsTheGuideAndThePicture(t *testing.T) {
 	t.Parallel()
 	const guide, speed = "Use slow, gentle camera moves.", "real-time 1x speed"
-	for _, family := range []string{H3Family, "ltx2", "wan", "grok-imagine"} {
-		b := Brief{Model: "M", Family: family, Seconds: 8, Opening: opens("image"), Guides: []string{guide}}
+	for family, prompting := range map[string]store.Prompting{"sectioned": sectioned, "prose": {}} {
+		b := Brief{Model: "M", Prompting: prompting, Seconds: 8, Opening: opens("image"), Guides: []string{guide}}
 		got := b.Instruction()
 		for _, want := range []string{guide, speed, "as gentle or as brisk as the scene really is", "as calm or as wild as it is", "in which nothing happens"} {
 			if !strings.Contains(got, want) {
@@ -673,7 +678,7 @@ func TestInstructionFollowsTheGuideAndThePicture(t *testing.T) {
 			t.Errorf("%s ignores the speed asked for:\n%s", family, got)
 		}
 		b.Theme = "Play it in slow motion."
-		if got := b.Instruction(); strings.Contains(got, speed) || strings.Contains(got, "at slow speed") != (family == H3Family) {
+		if got := b.Instruction(); strings.Contains(got, speed) || strings.Contains(got, "at slow speed") != (Structured(prompting)) {
 			t.Errorf("%s ignores the slow motion asked for:\n%s", family, got)
 		}
 	}
@@ -692,14 +697,14 @@ func TestInstructionKeepsMovementNatural(t *testing.T) {
 		t.Errorf("the rules say %q and %q", slow, still)
 	}
 	image := opens("image")
-	for _, family := range []string{H3Family, "ltx2", "grok-imagine", "other"} {
+	for family, prompting := range map[string]store.Prompting{"sectioned": sectioned, "prose": {}} {
 		for name, b := range map[string]Brief{
 			"text":   {Scene: "A pier."},
 			"image":  {Opening: image},
 			"bridge": {Opening: image, Closing: image},
 			"slow":   {Opening: image, Theme: "Play it in slow motion."},
 		} {
-			b.Model, b.Family, b.Seconds = "M", family, 6
+			b.Model, b.Prompting, b.Seconds = "M", prompting, 6
 			got := b.Instruction()
 			if !strings.Contains(got, Natural) || strings.Contains(got, "cleanly within the shot") {
 				t.Errorf("%s from %s lets the clip stop early:\n%s", family, name, got)

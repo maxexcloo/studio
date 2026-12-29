@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -184,7 +183,7 @@ func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 		models[i].Capabilities.Video = slices.Contains(out, "video")
 		models[i].Capabilities.Embedding = slices.Equal(out, []string{"embeddings"}) && slices.Contains(listed.Architecture.InputModalities, "text")
 		if len(out) == 0 {
-			switch mediaKindByID(listed.ID) {
+			switch radiance.CloudKind(listed.ID) {
 			case "image":
 				models[i].Capabilities.Image = true
 			case "video":
@@ -208,59 +207,15 @@ func (m *gatewayModels) kind(id string) string {
 	return ""
 }
 
-func isGrokModel(id string) bool {
-	return id == radiance.CloudFamily || strings.HasPrefix(id, radiance.CloudFamily+"-")
-}
-
 // mediaKind returns "image", "video", or "" for a model returned by a cloud gateway.
 func mediaKind(m radiance.Model) string {
-	if matchesGrok("video", m.ID) || m.Capabilities.Video {
+	switch kind := radiance.HostedKind(m.ID); {
+	case kind != "":
+		return kind
+	case m.Capabilities.Video:
 		return "video"
-	}
-	if matchesGrok("image", m.ID) || m.Capabilities.Image {
+	case m.Capabilities.Image:
 		return "image"
-	}
-	return ""
-}
-
-func matchesGrok(kind, model string) bool {
-	prefix := radiance.CloudFamily + "-" + kind
-	return model == prefix || strings.HasPrefix(model, prefix+"-")
-}
-
-// mediaKindByID infers "image" or "video" from well-known model ID prefixes when a gateway omits
-// architecture.output_modalities (as standard OpenAI and LiteLLM /v1/models responses do).
-func mediaKindByID(id string) string {
-	if matchesGrok("image", id) {
-		return "image"
-	}
-	if matchesGrok("video", id) {
-		return "video"
-	}
-	base := strings.ToLower(strings.TrimPrefix(id, "cloud/"))
-	if i := strings.LastIndex(base, "/"); i >= 0 {
-		base = base[i+1:]
-	}
-	for _, p := range radiance.CloudVideoModels {
-		if base == p || strings.HasPrefix(base, p+"-") || strings.HasPrefix(base, p+"_") || strings.HasPrefix(base, p+".") || strings.HasPrefix(base, p) && strings.HasSuffix(p, "-") {
-			return "video"
-		}
-	}
-	for _, p := range radiance.CloudImageModels {
-		if base == p || strings.HasPrefix(base, p+"-") || strings.HasPrefix(base, p+"_") || strings.HasPrefix(base, p+".") || strings.HasPrefix(base, p) && strings.HasSuffix(p, "-") {
-			return "image"
-		}
-	}
-	if strings.Contains(base, "-image-") || strings.HasSuffix(base, "-image") {
-		// Avoid treating bare "image" or "cloud/image" chat aliases as image generators.
-		if base != "image" {
-			return "image"
-		}
-	}
-	if strings.Contains(base, "-video-") || strings.HasSuffix(base, "-video") {
-		if base != "video" {
-			return "video"
-		}
 	}
 	return ""
 }

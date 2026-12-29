@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
@@ -552,7 +553,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	c := card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`),
 		clip: clipWriting{opening: image, theme: "Cut once to reveal."}}
 	s.writeClip(ctx, a, &c, cards, 8, "sometimes")
-	if !strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1]") || !strings.HasSuffix(c.Prompt, "non_diegetic_music: N/A") {
+	if !strings.HasPrefix(c.Prompt, h3.FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1]") || !strings.HasSuffix(c.Prompt, "non_diegetic_music: N/A") {
 		t.Fatalf("an H3 clip should take the written sections after one first-frame line, with nothing after its music:\n%s", c.Prompt)
 	}
 	if len(*sent) != 1 || !strings.Contains((*sent)[0], "A woman in black leggings runs") || !strings.Contains((*sent)[0], "Theme: Cut once to reveal.") ||
@@ -577,12 +578,12 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 
 	// On an extend card (whose source prompt is already motion), a second rejected cut reports
 	// false so propose drops it, while keeping the Unwritten continuation led by the picture.
-	c = card{Kind: "video", Source: "extend", Prompt: motion.H3FirstFrame + "\n\n" + h3Prompt, Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
+	c = card{Kind: "video", Source: "extend", Prompt: h3.FirstFrame + "\n\n" + h3Prompt, Inputs: json.RawMessage(`{"model":"h3"}`), clip: clipWriting{opening: image}}
 	if s.writeClip(ctx, a, &c, cards, 8, "sometimes") == nil {
 		t.Fatal("a rejected extend writeClip should return false")
 	}
-	if !strings.HasPrefix(c.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
-		strings.Count(c.Prompt, motion.H3FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") {
+	if !strings.HasPrefix(c.Prompt, h3.FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>") ||
+		strings.Count(c.Prompt, h3.FirstFrame) != 1 || strings.Contains(c.Prompt, "cuts to") {
 		t.Fatalf("an unwritten H3 extend clip should continue from its picture in one take:\n%s", c.Prompt)
 	}
 
@@ -598,13 +599,13 @@ non_diegetic_music: N/A`))
 	rem := card{Kind: "video", Source: "remaster", Prompt: "She walks down the timber pier as gulls call overhead.",
 		Inputs: json.RawMessage(`{"model":"h3","referenceIds":[1]}`)}
 	sRem.writeRemasterPrompt(ctx, aRem, &rem, "ltx-2.5", nil)
-	if len(*sentRem) != 1 || !strings.HasPrefix(rem.Prompt, motion.H3FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1]") {
+	if len(*sentRem) != 1 || !strings.HasPrefix(rem.Prompt, h3.FirstFrame+"\n\nintegrated_multimodal_description: [Shot 1]") {
 		t.Fatalf("remastering LTX onto H3 should adapt the prompt to H3 format: chats=%d prompt=%q", len(*sentRem), rem.Prompt)
 	}
 
 	// Taste Always phrases must not corrupt H3's trailing non_diegetic_music section.
 	always := taste.Steering{Always: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "35mm film grain", Always: true}}}}
-	completed := completePrompt(always, motion.H3FirstFrame+"\n\n"+h3Prompt)
+	completed := completePrompt(always, h3.FirstFrame+"\n\n"+h3Prompt)
 	if !strings.HasSuffix(completed, "non_diegetic_music: N/A") || !strings.Contains(strings.Split(completed, "overall_soundscape:")[0], "35mm film grain") {
 		t.Fatalf("completePrompt corrupted H3 sections:\n%s", completed)
 	}
@@ -1146,7 +1147,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 	if err := library.Migrate(ctx, sRem.Store); err != nil {
 		t.Fatal(err)
 	}
-	rem := card{Kind: "video", Source: "remaster", Prompt: motion.H3FirstFrame + "\n\n" + h3Prompt,
+	rem := card{Kind: "video", Source: "remaster", Prompt: h3.FirstFrame + "\n\n" + h3Prompt,
 		Inputs: json.RawMessage(`{"model":"writer","referenceIds":[1]}`)}
 	sRem.writeRemasterPrompt(ctx, aRem, &rem, "retired-h3", nil)
 	if len(*sentRem) != 2 || strings.Contains(rem.Prompt, "integrated_multimodal_description:") || !strings.Contains(rem.Prompt, "wet boardwalk") {

@@ -15,6 +15,9 @@ import (
 // further from what they have.
 const tasteWeight = 0.25
 
+// shownThemes is how many of the person's themes each way ideas are compared with.
+const shownThemes = 12
+
 // alike is how like one another a set of texts are: by meaning, or by words.
 type alike func(i, j int) float64
 
@@ -27,8 +30,8 @@ type alike func(i, j int) float64
 // average of the set: 0 is no more alike than usual, 1 the same.
 func (c Compiler) comparing(ctx context.Context, texts []string, own int, request string) (alike, string, string) {
 	vectors, why := c.vectors(ctx, texts)
-	usual := usually(vectors)
-	if usual > leastTold {
+	near, ok := Alike(vectors)
+	if vectors != nil && !ok {
 		vectors, why = nil, "The embedding model couldn't tell them apart"
 	}
 	if vectors == nil {
@@ -39,7 +42,14 @@ func (c Compiler) comparing(ctx context.Context, texts []string, own int, reques
 			return prompts.Likeness(texts[i], texts[j], request)
 		}, "", why + ", so ideas were compared by words"
 	}
-	return func(i, j int) float64 { return max(0, (store.Dot(vectors[i], vectors[j])-usual)/(1-usual)) }, c.Embedder, ""
+	return near, c.Embedder, ""
+}
+
+// Alike is how alike any two of a set of embeddings are, measured from the average of the set: 0 is no
+// more than usual, 1 the same. It is false where they are told apart too little to use.
+func Alike(vectors [][]float32) (func(i, j int) float64, bool) {
+	usual := usually(vectors)
+	return func(i, j int) float64 { return max(0, (store.Dot(vectors[i], vectors[j])-usual)/(1-usual)) }, usual <= leastTold
 }
 
 // leastTold is the average likeness past which an embedding model tells a set apart too little to use.
@@ -60,7 +70,7 @@ func usually(vectors [][]float32) float64 {
 
 // Select are the positions, in order, of the n candidates that spread the widest: each the furthest
 // from the brief's recent work, what it is kept beside and those already kept, leaning to what the
-// person likes (maximal marginal relevance). The earlier of two that tie is kept. compared is the
+// person likes and away from the themes they turn down (maximal marginal relevance). The earlier of two that tie is kept. compared is the
 // embedding model that compared them, and lost why none did.
 func (c Compiler) Select(ctx context.Context, b Brief, candidates []string, n int) (picked []int, compared, lost string) {
 	if n >= len(candidates) {
@@ -81,7 +91,9 @@ func (c Compiler) Select(ctx context.Context, b Brief, candidates []string, n in
 	}
 	made, _ := add(b.Recent, shownRecent)
 	_, known := add(b.Beside, shownRecent)
-	liked, end := add(b.Likes, shownLikes)
+	liked, _ := add(b.Likes, shownLikes)
+	_, unlike := add(b.Towards, shownThemes)
+	_, end := add(b.Away, shownThemes)
 	near, compared, lost := c.comparing(ctx, texts, len(candidates), b.Request)
 	closest := func(i, from, to int) (most float64) {
 		for j := from; j < to; j++ {
@@ -91,7 +103,7 @@ func (c Compiler) Select(ctx context.Context, b Brief, candidates []string, n in
 	}
 	nearest, suits := make([]float64, len(candidates)), make([]float64, len(candidates))
 	for i := range candidates {
-		nearest[i], suits[i] = closest(i, made, known), closest(i, liked, end)
+		nearest[i], suits[i] = closest(i, made, known), closest(i, liked, unlike)-closest(i, unlike, end)
 	}
 	score := func(i int) float64 { return tasteWeight*suits[i] - (1-tasteWeight)*nearest[i] }
 	for len(picked) < n {

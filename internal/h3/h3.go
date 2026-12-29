@@ -1,30 +1,79 @@
-// Package h3 is MiniMax H3's prompt format, which Studio writes for H3 and strips where a prompt
-// is read as a description.
+// Package h3 is Studio's one adapter for prompts written in sections, as MiniMax's H3 models take
+// them. A model's Library guide says which Format it takes (store.Prompting); nothing else looks at
+// the model, and everything that reads, joins or shows such a prompt does it here, screens included.
 package h3
 
 import (
+	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
+
+// Format is how a model takes its prompts, as its Library guide says.
+type Format string
+
+const (
+	// Prose is a plain description, which every model nothing is said of takes.
+	Prose Format = "prose"
+	// Sections is a timeline of numbered shots, then sections for its sound and music.
+	Sections Format = "sections"
+)
+
+// Choices lists every Format a guide may state.
+func (Format) Choices() []Format { return []Format{Prose, Sections} }
+
+// Known reports whether Studio writes the format; a guide may leave it out.
+func (f Format) Known() bool { return f == "" || slices.Contains(f.Choices(), f) }
 
 // FirstFrame is the line MiniMax's guide leads a first-frame (I2VA) prompt with.
 const FirstFrame = "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced."
 
-// format is what an H3 prompt adds around its description: section labels, shot markers and cut
+// The labels of the sections, in the order a prompt holds them.
+const (
+	Description = "integrated_multimodal_description:"
+	Soundscape  = "overall_soundscape:"
+	Music       = "non_diegetic_music:"
+)
+
+// Labels lists the sections' labels in order.
+var Labels = []string{Description, Soundscape, Music}
+
+// format is what a sectioned prompt adds around its description: section labels, shot markers and cut
 // times, speaker IDs and dialogue tags.
 var format = regexp.MustCompile(`(?m)^(integrated_multimodal_description|overall_soundscape|non_diegetic_music):|\[Shot \d+\]|\bAt \d\d:\d\d\.\d{3},|\(S\d(?:,S\d)*\)|</?d>|\[[A-Z][a-z]+\]`)
 
-// Descriptive is a prompt without the format Studio and its motion writer add for H3, leaving
-// what it describes.
+// Descriptive is a prompt without the format Studio and its motion writer add, leaving what it
+// describes.
 func Descriptive(prompt string) string {
 	return format.ReplaceAllString(strings.ReplaceAll(prompt, FirstFrame, ""), " ")
 }
 
-// opening is an H3 prompt up to where its description's own words start.
+var (
+	pictures = regexp.MustCompile(`\s*<Picture \d+>`)
+	// gap is the space a marker left before punctuation.
+	gap = regexp.MustCompile(`\s+([.,;:!?])`)
+)
+
+// Shown is what a sectioned prompt describes, as one plain line for people to read: its description
+// without its markup, sound or music. It is "" for a prompt that already reads as it is written.
+func Shown(prompt string) string {
+	if !format.MatchString(prompt) && !strings.Contains(prompt, FirstFrame) {
+		return ""
+	}
+	if _, after, ok := strings.Cut(prompt, Description); ok {
+		prompt, _, _ = strings.Cut(after, Soundscape)
+		prompt, _, _ = strings.Cut(prompt, Music)
+	}
+	text := pictures.ReplaceAllString(Descriptive(prompt), "")
+	return gap.ReplaceAllString(strings.Join(strings.Fields(text), " "), "$1")
+}
+
+// opening is a sectioned prompt up to where its description's own words start.
 var opening = regexp.MustCompile(`(?m)^integrated_multimodal_description:(?:\s*\[Shot 1\])?`)
 
-// Lead opens an H3 prompt's description with words as one sentence, once, leaving every section
-// where it was. It reports false for a prompt that isn't H3's.
+// Lead opens a sectioned prompt's description with words as one sentence, once, leaving every section
+// where it was. It reports false for a prompt without sections.
 func Lead(prompt, words string) (string, bool) {
 	at := opening.FindStringIndex(prompt)
 	if at == nil {
@@ -38,4 +87,63 @@ func Lead(prompt, words string) (string, bool) {
 		return prompt, true
 	}
 	return prompt[:at[1]] + sentence + prompt[at[1]:], true
+}
+
+// Settle moves what stands ahead of a sectioned prompt's sections, as the composer puts a character's
+// appearance there, into its description, which is all the model reads of it. Lines that say how
+// pictures join the video stay, and so does a prompt without sections.
+func Settle(prompt string) string {
+	at := opening.FindStringIndex(prompt)
+	if at == nil || at[0] == 0 {
+		return prompt
+	}
+	var kept, moved []string
+	for block := range strings.SplitSeq(prompt[:at[0]], "\n\n") {
+		switch block = strings.TrimSpace(block); {
+		case block == "":
+		case strings.Contains(block, "target video"):
+			kept = append(kept, block)
+		default:
+			moved = append(moved, block)
+		}
+	}
+	if len(moved) == 0 {
+		return prompt
+	}
+	prompt = strings.Join(append(kept, prompt[at[0]:]), "\n\n")
+	for _, words := range slices.Backward(moved) {
+		prompt, _ = Lead(prompt, words)
+	}
+	return prompt
+}
+
+// Append adds a change to a prompt: at the end of a sectioned one's description, ahead of its sound,
+// else at its end.
+func Append(prompt, change string) string {
+	if change = strings.TrimSpace(change); change == "" {
+		return prompt
+	}
+	if at := strings.Index(prompt, "\n"+Soundscape); at >= 0 {
+		return strings.TrimRight(prompt[:at], " \t\r\n") + " " + change + "\n" + prompt[at:]
+	}
+	return prompt + ", " + change
+}
+
+// Aligned leads a prompt with the line MiniMax's guide gives for the pictures a clip starts and ends
+// on. Radiance numbers a clip's reference pictures first, then its start and end ones, so references
+// is how many come before them. The motion writer already leads a first-frame prompt with its line.
+func Aligned(prompt string, start, end bool, references int, seconds float64) string {
+	first := references + 1
+	var line string
+	switch {
+	case start && end:
+		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 Picture %d (from Shot 1) aligns with the 0.00-second mark of the target video; Picture %d (from Shot 1) aligns with the %.2f-second mark of the target video.", first, first+1, seconds)
+	case end:
+		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 <Picture %d> (from [Shot 1]) aligns with the %.2f-second mark of the target video.", first, seconds)
+	case start:
+		line = fmt.Sprintf("For the target video, at 0.00 seconds into the target video, <Picture %d> (from [Shot 1]) is fully referenced.", first)
+	default:
+		return prompt
+	}
+	return line + "\n\n" + strings.TrimSpace(strings.TrimPrefix(prompt, FirstFrame))
 }

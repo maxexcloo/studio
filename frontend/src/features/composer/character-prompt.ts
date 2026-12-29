@@ -11,9 +11,7 @@ export const picturesOf = (c: StoreCharacter) =>
 export const referencesOf = (c: StoreCharacter) =>
   present(c.face, c.turnaround, c.body, c.angle).slice(0, 2);
 
-/** An H3 prompt up to where its description's own words start. */
-const H3 = /^integrated_multimodal_description:(?:\s*\[Shot 1\])?/m;
-/** The appearance as the sentence that opens an H3 description. */
+/** The appearance as a sentence of its own, as Studio opens some models' prompts with it. */
 const sentence = (c: StoreCharacter) =>
   ` ${c.appearance.trim().replace(/\s+/g, " ")}`.replace(/[^.!?]$/, "$&.");
 /** The appearance as a block of its own, wherever it sits. */
@@ -21,30 +19,26 @@ const block = (c: StoreCharacter) =>
   new RegExp(
     `(?:^|\\n{2,})${c.appearance.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\n{2,}|$)`,
   );
-const inH3 = (c: StoreCharacter, prompt: string) => H3.test(prompt) && prompt.includes(sentence(c));
 
 /** Whether the character's appearance is in the prompt. */
 export const hasAppearance = (c: StoreCharacter, prompt: string) =>
-  !!c.appearance.trim() && (inH3(c, prompt) || block(c).test(prompt.trim()));
+  !!c.appearance.trim() && (prompt.includes(sentence(c)) || block(c).test(prompt.trim()));
 
 /**
- * The prompt starting with the character's appearance, once, as Studio's `Character.Prompt` does. An
- * H3 prompt takes it into its description, as its sections stay first.
+ * The prompt starting with the character's appearance, once. Studio puts it where the model's prompt
+ * format takes it as the job is sent.
  */
 export function withCharacter(c: StoreCharacter, prompt: string) {
   const appearance = c.appearance.trim();
-  if (!appearance || hasAppearance(c, prompt)) return prompt;
-  return H3.test(prompt)
-    ? prompt.replace(H3, (opening) => opening + sentence(c))
-    : `${appearance}\n\n${prompt}`.trim();
+  return !appearance || hasAppearance(c, prompt) ? prompt : `${appearance}\n\n${prompt}`.trim();
 }
 
 /** The prompt without the character's appearance, wherever it sits. */
 export function withoutCharacter(c: StoreCharacter, prompt: string) {
   if (!c.appearance.trim()) return prompt;
-  return inH3(c, prompt)
-    ? prompt.replace(sentence(c), "")
-    : prompt.trim().replace(block(c), "").replace(/^\n+/, "");
+  return block(c).test(prompt.trim())
+    ? prompt.trim().replace(block(c), "").replace(/^\n+/, "")
+    : prompt.replace(sentence(c), "");
 }
 
 /** A character picked for a draft: the words and pictures it added, so taking it out leaves the rest. */

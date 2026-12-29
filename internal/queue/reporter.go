@@ -359,7 +359,7 @@ func (r *Reporter) stage(ctx context.Context, input media.Input) error {
 	if input.Record.MIME == "image/png" && input.Record.Prompt != "" {
 		input.Body = media.WithParameters(input.Body, media.Parameters(input.Record, func(kind, id string) string {
 			// A cloud model is named from its ID, as the Library names it once an item holds it.
-			if kind == "model" && strings.HasPrefix(id, radiance.CloudFamily+"-") {
+			if kind == "model" && r.queue.cloudMakes(id) != "" {
 				return radiance.CloudModelName(id)
 			}
 			return r.queue.db.LibraryName(ctx, kind, id)

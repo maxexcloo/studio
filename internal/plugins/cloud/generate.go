@@ -64,23 +64,26 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	if err := json.Unmarshal(j.Request, &in); err != nil {
 		return err
 	}
-	args := in.request
+	args, card := in.request, p.card(ctx, p.kind, j.Model)
 	if strings.TrimSpace(args.Prompt) == "" {
 		return errors.New("A cloud generation prompt is required")
 	}
-	// Near the end of Grok's week, limited work runs locally, leaving what remains for work a person
-	// picks Grok for.
-	if j.RadianceID == "" && limited(j) && isGrokModel(j.Model) && p.grok.held(ctx) {
+	// Near the end of the provider's week, limited work runs locally, leaving what remains for work a
+	// person picks its models for.
+	if j.RadianceID == "" && limited(j) && card.Quota == grokQuota && p.grok.held(ctx) {
 		if moved, err := r.Fallback(ctx, j, "credits"); moved || err != nil {
 			return err
 		}
 	}
 	args.Model = j.Model
-	if !capabilities(p.kind, j.Model).Audio {
+	if !card.Audio {
 		args.GenerateAudio = nil
 	}
-	if isGrokModel(args.Model) || p.kind == "video" && args.Aspect == "" {
-		args.Aspect = shape(p.kind, args.Aspect, args.Size)
+	// A model that lists its shapes takes one of them in place of a size, as a video always does.
+	if len(card.Aspects) > 0 {
+		args.Aspect = shape(card.Aspects, args.Aspect, args.Size)
+	} else if p.kind == "video" && args.Aspect == "" {
+		args.Aspect = shape(radiance.CloudVideoShapes(), "", args.Size)
 	}
 	first := in.First
 	if len(in.Images) > 0 {
@@ -107,7 +110,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		}
 		return p.video(ctx, j, args, m, r)
 	}
-	if isGrokModel(args.Model) {
+	if len(card.Aspects) > 0 {
 		args.Size = ""
 	}
 	path := "/v1/images/generations"
@@ -182,7 +185,7 @@ func (p provider) fetch(ctx context.Context, asset, model string, save func(open
 	// Each download has its own time, as a save may wait for Studio's storage.
 	open := func() (io.ReadCloser, error) {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		content, err := p.downloadClient().Download(ctx, asset, p.mediaHosts(model))
+		content, err := p.downloadClient().Download(ctx, asset, p.mediaHosts(p.card(ctx, p.kind, model)))
 		if err != nil {
 			cancel()
 			if errors.Is(err, context.Canceled) {
@@ -372,15 +375,9 @@ func jpegPicture(url string) (*picture, error) {
 	return &picture{URL: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(out.Bytes())}, nil
 }
 
-// shapes are the aspect ratios xAI documents for a kind.
-var shapes = map[string][]string{
-	"image": {"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "2:1", "1:2", "19.5:9", "9:19.5", "20:9", "9:20", "21:9", "5:2"},
-	"video": {"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9", "5:2"},
-}
-
 // shape is the listed aspect ratio nearest the one asked for, else nearest a size's, which Studio
 // rounds to the pixels a model takes. It is empty where neither says, leaving the model to choose.
-func shape(kind, aspect, size string) string {
+func shape(shapes []string, aspect, size string) string {
 	ratio, ok := queue.Ratio(aspect)
 	if !ok {
 		width, height := radiance.Size(size)
@@ -393,7 +390,7 @@ func shape(kind, aspect, size string) string {
 		r, _ := queue.Ratio(listed)
 		return math.Abs(math.Log(r / ratio))
 	}
-	return slices.MinFunc(shapes[kind], func(a, b string) int { return cmp.Compare(off(a), off(b)) })
+	return slices.MinFunc(shapes, func(a, b string) int { return cmp.Compare(off(a), off(b)) })
 }
 
 // pollError words a failed video poll's status and error JSON, keeping the provider's own reason for

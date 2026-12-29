@@ -1,8 +1,7 @@
-import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
+import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
 import type { LibraryTemplateGroup } from "../../api/types.gen";
 import { loraStrength } from "../../data/models";
-import { words } from "../../lib/format";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Labelled } from "../../ui/group";
@@ -11,10 +10,12 @@ import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
-import { LocalFallback, useCloudKind } from "./cloud-fields";
+import { CloudTakes, LocalFallback, useCloudKind } from "./cloud-fields";
+import { CommaField } from "./comma-field";
 import { ModelFields } from "./model-fields";
 import { ModelUses } from "./model-uses";
 import { type RecordData } from "./parts";
+import { AnimateFields, MenuFields, ShapeField } from "./template-fields";
 
 export const TYPES = [
   { value: "animate", label: "Animate" },
@@ -31,9 +32,9 @@ const FOLDERS: Record<string, LibraryTemplateGroup[]> = {
   animate: ["Action & Story", "Camera", "People", "Social & Creative"],
   change: ["Fix", "Outfit & Pose", "Scene", "Social & Creative", "Style"],
 };
-/** Whether a template still needs a folder: every one but a modifier, an uncensored one, an Improve Prompt one or a built-in that leads its menu. */
-export const needsFolder = (d: RecordData, uncensored: boolean, builtIn: boolean) =>
-  !(builtIn && !d.group) &&
+/** Whether a template still needs a folder: every one but a modifier, an uncensored one, an Improve Prompt one or one that leads its menu. */
+export const needsFolder = (d: RecordData, uncensored: boolean) =>
+  !d.open &&
   !!FOLDERS[d.kind ?? ""] &&
   !d.modifier &&
   !uncensored &&
@@ -60,6 +61,21 @@ const ABOUT_ROLE: Record<string, string> = {
   style: "Sets the look; one per stack.",
 };
 const NONE = "";
+/** The forms a guide's models may take their prompts in, as Studio writes them. */
+const FORMATS = [
+  { value: NONE, label: "Automatic", description: "What Studio knows of the family." },
+  { value: "prose", label: "Plain Prose", description: "One description in plain words." },
+  {
+    value: "sections",
+    label: "Timed Sections",
+    description: "Numbered shots, then sound.",
+  },
+];
+const CUTS = [
+  { value: NONE, label: "Automatic", description: "What Studio knows of the family." },
+  { value: "off", label: "Off", description: "One take unless asked to cut." },
+  { value: "on", label: "On", description: "People and places survive cuts." },
+];
 
 const Text = (props: {
   label: string;
@@ -84,32 +100,6 @@ const FOR_MODEL = "Written for the text model, in American English.";
 const NEGATIVE = "Added to a job's negative prompt when used, in American English.";
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
-
-/** Comma-separated words held as typed so commas and spaces stay while editing. */
-function CommaField(props: {
-  label: string;
-  values?: string[];
-  onChange: (values: string[]) => void;
-}) {
-  const [text, setText] = createSignal(untrack(() => (props.values ?? []).join(", ")));
-  createEffect(
-    () => (props.values ?? []).join(", "),
-    (next) => {
-      if (words(untrack(text), ",").join(", ") !== next) setText(next);
-    },
-  );
-  return (
-    <TextField
-      label={props.label}
-      placeholder="Comma-separated"
-      value={text()}
-      onChange={(v) => {
-        setText(v);
-        props.onChange(words(v, ","));
-      }}
-    />
-  );
-}
 
 /** The strengths a LoRA suits; held as typed until both are numbers. */
 function StrengthRange(props: {
@@ -150,8 +140,6 @@ export function Fields(props: {
   kind: string;
   data: RecordData;
   uncensored?: boolean;
-  /** One of Studio's own templates, which may sit above the folders. */
-  builtIn?: boolean;
   set: (patch: Partial<RecordData>) => void;
 }) {
   const me = useMe();
@@ -173,7 +161,19 @@ export function Fields(props: {
             value={kind()}
             options={TYPES}
             onChange={(v) =>
-              props.set({ kind: v, actions: undefined, dynamic: undefined, group: undefined })
+              props.set({
+                kind: v,
+                actions: undefined,
+                aspect: undefined,
+                dynamic: undefined,
+                fresh: undefined,
+                group: undefined,
+                needs: undefined,
+                open: undefined,
+                opposes: undefined,
+                pick: undefined,
+                speech: undefined,
+              })
             }
           />
         </Labelled>
@@ -183,9 +183,17 @@ export function Fields(props: {
               label="Show In"
               value={d().actions?.length === 1 ? d().actions![0] : "both"}
               options={SHOWN}
-              onChange={(v) => props.set({ actions: v === "both" ? undefined : [v] })}
+              onChange={(v) =>
+                props.set({
+                  actions: v === "both" ? undefined : [v],
+                  ...(v === "edit" && { aspect: undefined }),
+                })
+              }
             />
           </Labelled>
+          <Show when={d().actions?.[0] !== "edit" || d().actions!.length > 1}>
+            <ShapeField data={d()} set={props.set} />
+          </Show>
         </Show>
         <Show when={kind() === "animate"}>
           <SwitchRow
@@ -195,25 +203,32 @@ export function Fields(props: {
             onChange={(on) =>
               props.set({
                 modifier: on || undefined,
-                ...(on && { dynamic: undefined, group: undefined }),
+                ...(on
+                  ? {
+                      dynamic: undefined,
+                      fresh: undefined,
+                      group: undefined,
+                      open: undefined,
+                      pick: undefined,
+                    }
+                  : { needs: undefined, opposes: undefined }),
               })
             }
           />
+          <AnimateFields id={props.id} data={d()} set={props.set} />
         </Show>
         <Show when={!d().modifier && FOLDERS[kind()]}>
           {(folders) => (
             <>
               {/* An uncensored one sits under Uncensored, whatever its folder. */}
-              <Show when={!props.uncensored}>
+              <Show when={!props.uncensored && !d().open}>
                 <Labelled label="Folder">
                   <Select
                     hideLabel
                     label="Folder"
                     value={d().group ?? ""}
                     options={[
-                      ...(d().group
-                        ? []
-                        : [{ value: "", label: props.builtIn ? "None" : "Choose a Folder" }]),
+                      ...(d().group ? [] : [{ value: "", label: "Choose a Folder" }]),
                       ...folders(),
                     ]}
                     onChange={(v) => props.set({ group: v as LibraryTemplateGroup })}
@@ -224,8 +239,11 @@ export function Fields(props: {
                 label="Adapt to Picture"
                 hint="Finds its own way to do it with what each picture shows."
                 checked={d().dynamic === true}
-                onChange={(on) => props.set({ dynamic: on || undefined })}
+                onChange={(on) =>
+                  props.set({ dynamic: on || undefined, ...(!on && { pick: undefined }) })
+                }
               />
+              <MenuFields data={d()} set={props.set} />
             </>
           )}
         </Show>
@@ -256,6 +274,18 @@ export function Fields(props: {
           hint={NEGATIVE}
           value={d().negative}
           onChange={(negative) => props.set({ negative: negative || undefined })}
+        />
+        <Select
+          label="Prompt Format"
+          value={d().format ?? NONE}
+          options={FORMATS}
+          onChange={(v) => props.set({ format: (v || undefined) as RecordData["format"] })}
+        />
+        <Select
+          label="Cuts Within a Clip"
+          value={d().cuts === undefined ? NONE : d().cuts ? "on" : "off"}
+          options={CUTS}
+          onChange={(v) => props.set({ cuts: v ? v === "on" : undefined })}
         />
       </Match>
       <Match when={props.kind === "loras"}>
@@ -369,11 +399,14 @@ export function Fields(props: {
           fallback={<ModelFields id={props.id} data={d()} set={props.set} />}
         >
           {(kind) => (
-            <LocalFallback
-              kind={kind()}
-              value={d().fallback}
-              onChange={(fallback) => props.set({ fallback })}
-            />
+            <>
+              <LocalFallback
+                kind={kind()}
+                value={d().fallback}
+                onChange={(fallback) => props.set({ fallback })}
+              />
+              <CloudTakes id={props.id} kind={kind()} data={d()} set={props.set} />
+            </>
           )}
         </Show>
       </Match>

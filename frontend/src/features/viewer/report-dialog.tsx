@@ -16,7 +16,6 @@ import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { askedFor, shortened, stepped } from "../composer/prompt-steps";
 import { useItemJobs } from "../gallery/item-jobs";
-import { withChange } from "../gallery/rerun";
 
 const PICTURE = {
   Anatomy: "correct anatomy and proportions",
@@ -97,13 +96,13 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
   const request = (m: StoreMedia, found: string, want?: string) => {
     rating.report(m, found);
     if (want !== undefined) {
-      const fixed = withChange(m.prompt, want);
       // A clip's prompt is its words, so its fix goes in its instructions where the model takes
       // them, and it is otherwise another take. The rest keep their seed and settings, so the fix
       // changes only what was reported.
       if (m.kind !== "audio")
         void again(m, {
-          prompt: fixed,
+          change: want,
+          // Studio fills the last step's words in, as it adds the fix to the prompt.
           history: stepped(
             {
               prompt: m.prompt,
@@ -111,7 +110,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
               history: askedFor(m.prompt, m.settings.negative),
             },
             { step: "fixed", detail: shortened(want) },
-            { prompt: fixed },
+            {},
           ),
           seed: m.settings.seed,
           count: 1,

@@ -34,8 +34,8 @@ func TestMatchMapsOnlyWhatOneThingNames(t *testing.T) {
 		"flux-i8":                              "",           // two variants: never guess
 		"lighthouse-old":                       "qwen-image", // a record's alias
 		"LTX-2":                                "ltx_2",      // case and separators
-		"grok":                                 radiance.CloudFamily,
-		"video-grok-imagine-1.5":               radiance.CloudFamily + "-video-1.5",
+		"grok":                                 "grok-imagine",
+		"video-grok-imagine-1.5":               "grok-imagine-video-1.5",
 		"qwen-image-i8, qwen-image":            "qwen-image",
 		"qwen-image-i8, gone":                  "",
 		"flux-i8,qwen-image":                   "",

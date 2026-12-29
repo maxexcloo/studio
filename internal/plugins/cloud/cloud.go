@@ -42,15 +42,17 @@ type cloud struct {
 	embedders func(context.Context) ([]radiance.Model, error)
 }
 
-// grokMediaHosts are xAI's CDN hosts for Grok image and video results, allowed automatically
-// whenever Grok is configured or a Grok model runs.
-var grokMediaHosts = []string{"imagine-public.x.ai", "vidgen.x.ai"}
+// grokQuota is the usage meter grok-usage reads, as cloud_models.json names it.
+const grokQuota = "grok"
 
-func (c *cloud) mediaHosts(model string) []string {
-	if !isGrokModel(model) && c.grok == nil {
-		return c.hosts
+// mediaHosts are where a model's results are downloaded from. With grok-usage set, a gateway's own
+// names may stand for the models that draw on it, so theirs are always allowed.
+func (c *cloud) mediaHosts(card radiance.CloudCard) []string {
+	hosts := append(slices.Clone(c.hosts), card.MediaHosts...)
+	if c.grok != nil {
+		hosts = append(hosts, radiance.QuotaHosts(grokQuota)...)
 	}
-	return append(slices.Clone(c.hosts), grokMediaHosts...)
+	return hosts
 }
 
 func (c *cloud) downloadClient() *remote.Client {
@@ -137,12 +139,15 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if hasMedia {
 		shared.Generation = func(id string) (queue.Capabilities, bool) {
 			if kind, ok := c.knownKind(id); ok {
-				return capabilities(kind, id), true
+				return capabilities(c.card(context.Background(), kind, id)), true
 			}
 			return queue.Capabilities{}, false
 		}
 		shared.Kind = c.listed.kind
-		shared.Resolutions = func(id string) []string { return resolutions[id] }
+		shared.Resolutions = func(id string) []string {
+			kind, _ := c.knownKind(id)
+			return c.card(context.Background(), kind, id).Resolutions
+		}
 		shared.GenerationModels = func(ctx context.Context) ([]string, error) {
 			listed, err := c.listed.list(ctx)
 			ids := []string{}
@@ -180,11 +185,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 }
 
 func (c *cloud) knownKind(id string) (string, bool) {
-	if matchesGrok("image", id) {
-		return "image", true
-	}
-	if matchesGrok("video", id) {
-		return "video", true
+	if kind := radiance.HostedKind(id); kind != "" {
+		return kind, true
 	}
 	for _, m := range c.listed.cached() {
 		if m.ID == id {
@@ -194,7 +196,7 @@ func (c *cloud) knownKind(id string) (string, bool) {
 			return "", false
 		}
 	}
-	if k := mediaKindByID(id); k != "" {
+	if k := radiance.CloudKind(id); k != "" {
 		return k, true
 	}
 	return "", false
@@ -247,11 +249,12 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	if json.Unmarshal(j.Request, &request) != nil || strings.TrimSpace(request.Prompt) == "" || (request.N != nil && *request.N != 1) {
 		return fmt.Errorf("%w: cloud jobs require a prompt and make one result", queue.ErrInvalidJob)
 	}
-	if !takes(capabilities(p.kind, j.Model), j.References) {
+	card := p.card(ctx, p.kind, j.Model)
+	if !takes(capabilities(card), j.References) {
 		return queue.FieldError{Field: "request.references", Err: fmt.Errorf("%w: %s doesn't take these references", queue.ErrInvalidJob, radiance.CloudModelName(j.Model))}
 	}
-	allowed := resolutionsFor(j.Model, j.References)
-	if r := request.Resolution; r != "" && (len(allowed) > 0 || isGrokModel(j.Model)) && !slices.Contains(allowed, r) {
+	allowed := resolutionsFor(card, j.References)
+	if r := request.Resolution; r != "" && allowed != nil && !slices.Contains(allowed, r) {
 		return queue.FieldError{Field: "request.resolution", Err: fmt.Errorf("%w: %s doesn't make %s here", queue.ErrInvalidJob, radiance.CloudModelName(j.Model), r)}
 	}
 	return nil
@@ -296,6 +299,10 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 			return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read restricted models")
 		}
 	}
+	promptings, err := c.db.Promptings(ctx)
+	if err != nil {
+		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's guides")
+	}
 	nameOf := radiance.ModelNamer(ctx, c.db)
 	items := []generationModel{}
 	for _, m := range listed {
@@ -308,12 +315,11 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 			continue
 		}
 		family := radiance.CloudFamilyOf(id)
-		var aspects []string
-		if isGrokModel(id) {
-			aspects = shapes[kind]
-		}
+		card := c.card(ctx, kind, id)
+		takes := capabilities(card)
+		takes.Cuts = promptings.Of(radiance.Kin(nil, id)).Cuts
 		items = append(items, generationModel{ID: id, Name: nameOf(id), Kind: kind, Family: family, FamilyName: radiance.ModelName(family),
-			Capabilities: capabilities(kind, id), Aspects: aspects, Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id], Disabled: disabled[id]})
+			Capabilities: takes, Aspects: card.Aspects, Qualities: card.Qualities, Resolutions: card.Resolutions, Unreviewed: unreviewed[id], Disabled: disabled[id]})
 	}
 	return generationModels{items}, nil
 }
@@ -366,45 +372,42 @@ type generationModel struct {
 	Disabled bool `json:"disabled,omitempty"`
 }
 
-// qualities are the quality choices a Grok model takes; it picks one itself when given none.
-var qualities = map[string][]string{"grok-imagine-image-2.0": {"low", "medium"}}
-
-// resolutions are the resolutions a Grok model takes, smallest first, as xAI documents them; it
-// picks one itself when given none.
-var resolutions = map[string][]string{
-	"grok-imagine-image-2.0":      {"1k", "2k"},
-	"grok-imagine-video":          {"480p", "720p"},
-	"grok-imagine-video-1.5":      {"480p", "720p", "1080p"},
-	"grok-imagine-video-1.5-lite": {"480p", "720p", "1080p"},
+// resolutionsFor are the resolutions a job may ask of a model, nil where nothing says.
+func resolutionsFor(card radiance.CloudCard, refs []store.Reference) []string {
+	if card.EndResolutions != nil && slices.ContainsFunc(refs, func(r store.Reference) bool { return r.Role == "end" }) {
+		return card.EndResolutions
+	}
+	return card.Resolutions
 }
 
-// resolutionsFor are the resolutions a job may ask of a model: a video that ends on a picture
-// makes at most 720p.
-func resolutionsFor(model string, refs []store.Reference) []string {
-	if slices.ContainsFunc(refs, func(r store.Reference) bool { return r.Role == "end" }) {
-		return slices.DeleteFunc(slices.Clone(resolutions[model]), func(r string) bool { return r == "1080p" })
+// card is what a cloud model that makes kind takes: what Studio knows of it, under what its Library
+// record says.
+func (c *cloud) card(ctx context.Context, kind, id string) radiance.CloudCard {
+	card := radiance.CloudCardOf(kind, id)
+	if c.db == nil {
+		return card
 	}
-	return resolutions[model]
+	says, err := c.db.CloudSettings(ctx, id)
+	if err == nil {
+		card, err = card.Over(says)
+	}
+	if err != nil {
+		slog.Warn("Studio could not read a cloud model's Library record", "model", id, "error", err)
+	}
+	return card
 }
 
-// capabilities are what a cloud generation model takes: Grok Imagine models keep their documented
-// limits and audio/keyframe support, while other OpenAI-compatible models get sensible defaults.
-func capabilities(kind, id string) queue.Capabilities {
-	if kind == "image" {
-		lower := strings.ToLower(id)
-		if id == "grok-imagine-image-2.0" || strings.Contains(lower, "gpt-image") || lower == "dall-e-2" {
-			return queue.Capabilities{Kind: kind, Edit: true, References: 1}
-		}
-		return queue.Capabilities{Kind: kind}
+// capabilities are what a cloud generation model takes, as Studio's screens and tools read them.
+func capabilities(card radiance.CloudCard) queue.Capabilities {
+	takes := queue.Capabilities{Kind: card.Kind, Edit: card.Edit, References: card.References, StartFrame: card.StartFrame, EndFrame: card.EndFrame,
+		Audio: card.Audio}
+	if l := card.Length; l != nil {
+		takes.Length = &queue.VideoLength{MinFrames: l.MinFrames, MaxFrames: l.MaxFrames, FrameStep: l.FrameStep, FPS: l.FPS}
 	}
-	if isGrokModel(id) {
-		return queue.Capabilities{Kind: kind, References: 1, StartFrame: true, EndFrame: id == "grok-imagine-video-1.5",
-			Audio: strings.HasPrefix(id, "grok-imagine-video-1.5"), Length: &queue.VideoLength{MinFrames: 25, MaxFrames: 361, FrameStep: 24, FPS: 24}}
-	}
-	return queue.Capabilities{Kind: kind, References: 1, StartFrame: true}
+	return takes
 }
 
-// takes says whether a Grok model takes a job's references: a picture to edit, or a video's start
+// takes says whether a cloud model takes a job's references: a picture to edit, or a video's start
 // and, where it ends on one, end picture.
 func takes(c queue.Capabilities, refs []store.Reference) bool {
 	roles := map[string]int{}

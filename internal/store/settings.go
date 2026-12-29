@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/h3"
 )
 
 // Settings are what made an item, by Studio's names: the request its job sent, read from
@@ -253,6 +255,9 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 type JobInput struct {
 	Settings
 	Prompt string `json:"prompt,omitempty"`
+	// Change is words to add to the prompt where its format takes them (h3.Append), such as the fix a
+	// report asks for. The history's last step, where one was sent, then holds the prompt it makes.
+	Change string `json:"change,omitempty"`
 	// Mask is an image data URL painted where an edit may change its first reference.
 	Mask string `json:"mask,omitempty"`
 	// Target is an upscale's long side to reach; without one, Scale is how many times it grows.
@@ -284,8 +289,9 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 	provider = cmp.Or(provider, ProviderRadiance)
 	request := in.Fields(kind, provider)
 	set := func(key string, value any) { request[key], _ = json.Marshal(value) }
-	if in.Prompt != "" {
-		set("prompt", in.Prompt)
+	prompt, history := in.words()
+	if prompt != "" {
+		set("prompt", prompt)
 	}
 	if in.Mask != "" {
 		set("mask", in.Mask)
@@ -308,10 +314,23 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 	if in.EnhanceAddOns != nil {
 		job.EnhanceAddOns = append([]string{}, *in.EnhanceAddOns...)
 	}
-	if in.History.Valid() {
-		job.History = in.History
+	if history.Valid() {
+		job.History = history
 	}
 	return job
+}
+
+// words are the prompt as the job sends it, with its change and in the order its format has, and the
+// history that ends on it.
+func (in JobInput) words() (string, PromptHistory) {
+	prompt := h3.Settle(h3.Append(in.Prompt, in.Change))
+	n := len(in.History) - 1
+	if n < 0 || prompt == in.Prompt || in.Change == "" && strings.TrimSpace(in.History[n].Prompt) != strings.TrimSpace(in.Prompt) {
+		return prompt, in.History
+	}
+	history := slices.Clone(in.History)
+	history[n].Prompt = strings.TrimSpace(prompt)
+	return prompt, history
 }
 
 // Triggers are the trigger words chosen for the settings' LoRAs.

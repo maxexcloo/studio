@@ -22,9 +22,9 @@ func TestKinFindsEachFamilysGuide(t *testing.T) {
 	for id, want := range map[string][]string{
 		"painter-q8": {"painter"}, "editor-q8": {"painter-edit"}, "clip-q8": {"clip"}, "plain": {"plain"},
 		"named-pool": {"sketch"}, "sketch-a": {"sketch"}, "bare-pool": {"ink"}, "ink-a": {"ink"}, "ink-b": {"ink"},
-		"grok-imagine-image-2.0":        {CloudFamily},
-		"grok-imagine-video-1.5":        {CloudFamily},
-		"cloud/x-ai/grok-imagine-video": {"cloud/x-ai/grok-imagine-video", CloudFamily},
+		"grok-imagine-image-2.0":        {"grok-imagine"},
+		"grok-imagine-video-1.5":        {"grok-imagine"},
+		"cloud/x-ai/grok-imagine-video": {"cloud/x-ai/grok-imagine-video", "grok-imagine"},
 		"gpt-image-1":                   {"gpt-image-1", "gpt-image"},
 		"cloud/openai/gpt-image-1.5":    {"cloud/openai/gpt-image-1.5", "gpt-image"},
 		"black-forest-labs/flux.2-pro":  {"black-forest-labs/flux.2-pro", "flux"},

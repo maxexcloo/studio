@@ -28,6 +28,13 @@ describe("learntOf", () => {
     ]);
     expect(away.map((e) => e.id)).toEqual(["fog", "neon"]);
   });
+  it("keeps a theme apart from a word asked for in the same terms", () => {
+    const { towards } = learntOf({
+      ...profile,
+      learnt: { ...profile.learnt, liked: [{ kind: "themes", name: "Lantern", score: 2 }] },
+    });
+    expect(towards.map((e) => e.kind)).toEqual(["words", "themes"]);
+  });
   it("sorts Dream's verdicts by its kind's usual rate, without those too few to tell", () => {
     const { towards, away } = learntOf(profile, {
       alike: { likes: [], results: [] },

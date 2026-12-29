@@ -2,7 +2,7 @@ import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { dateTime, duration, strengthFirst } from "../../lib/format";
 import { mediaLoraNames } from "../viewer/facts";
-import { mediaCaption, ownLabel, plainPrompt, sideLabel, titleOf } from "./caption";
+import { firstSentence, mediaCaption, ownLabel, sideLabel, titleOf } from "./caption";
 import { mediaOf } from "./queries";
 
 const SOURCES: Record<string, string> = {
@@ -92,7 +92,7 @@ const sideRest = (card: DreamCard, media: StoreMedia, label: string, modelName: 
     job?.modelName,
     media.modelName,
   );
-  const opening = plainPrompt(media.prompt).split(/\s+/).slice(0, 8).join(" ");
+  const opening = firstSentence(media).split(/\s+/).slice(0, 8).join(" ");
   return [
     model !== label && model,
     // A longer take's label says its length.
@@ -138,7 +138,7 @@ export const titleOfCard = (card: DreamCard, media?: StoreMedia) =>
   media?.title ||
   mediaOf(card).find((m) => m.title)?.title ||
   (card.inputs as { title?: string } | null)?.title ||
-  titleOf(card.prompt);
+  titleOf(card);
 /** A card's heading: the side a comparison or a card of several clips shows, else its title. */
 export const headingOf = (
   card: DreamCard,

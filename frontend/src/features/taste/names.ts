@@ -31,6 +31,7 @@ export const KIND: Record<string, string> = {
   roles: "Role",
   shapes: "Shape",
   tags: "Tag",
+  themes: "Theme",
   traits: "Trait",
   words: "Word",
 };

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -94,7 +95,7 @@ func TestStoryboardClipsTakeTheirModelsFormat(t *testing.T) {
 		t.Fatalf("a model that takes prose got %q by %q after %d asks", got, writer, len(*asked))
 	}
 	got, writer := clip("h3", prompt)
-	if !strings.HasPrefix(got, motion.H3FirstFrame) || !motion.Adapted(got, motion.H3Family) || writer == "" || len(*asked) != 1 {
+	if !strings.HasPrefix(got, h3.FirstFrame) || !motion.Adapted(got, store.Prompting{Format: h3.Sections}) || writer == "" || len(*asked) != 1 {
 		t.Fatalf("the clip runs %q by %q after %d asks", got, writer, len(*asked))
 	}
 	told(t, "clip", (*asked)[0][0].Content, []string{prompt, houseGuide, "one continuous take", "as calm or as wild as it is"}, []string{"Shape this clip as", "Lean toward this energy"})

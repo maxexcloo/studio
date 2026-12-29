@@ -66,8 +66,10 @@ export const allows = (s: LibraryTemplate, action: "edit" | "recreate") =>
 export const suits = (s: LibraryTemplate, caps: QueueCapabilities | undefined) =>
   !s.needs || !!(s.needs === "cuts" ? caps?.cuts : caps?.audio);
 
-/** The modifiers ticked once one is ticked or unticked; ticking one unticks the one it opposes. */
-export const toggled = (ticked: string[], s: LibraryTemplate) =>
-  ticked.includes(s.id)
-    ? ticked.filter((id) => id !== s.id)
-    : [...ticked.filter((id) => id !== s.opposes), s.id];
+/** The modifiers left once `s` is ticked: those it can't join go, whichever of the two says so. */
+export const joining = (ticked: string[], s: LibraryTemplate, all: LibraryTemplate[]) =>
+  ticked.filter((id) => id !== s.opposes && all.find((t) => t.id === id)?.opposes !== s.id);
+
+/** The modifiers ticked once one is ticked or unticked; ticking one unticks those it can't join. */
+export const toggled = (ticked: string[], s: LibraryTemplate, all: LibraryTemplate[]) =>
+  ticked.includes(s.id) ? ticked.filter((id) => id !== s.id) : [...joining(ticked, s, all), s.id];

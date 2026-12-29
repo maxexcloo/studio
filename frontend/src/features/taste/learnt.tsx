@@ -18,9 +18,13 @@ type LikeRatesData = StudioResponse<"GET /api/plugins/dream/like-rates">;
 /** An entry's menu: like it, dislike it or make it a rule, whichever way Studio read it, or remove what was learnt from requests. */
 function EntryMenu(props: { entry: Entry; label: string; onAdd: Add }) {
   const dismiss = useDismissAsk();
-  const ref = () => ({ kind: props.entry.kind, id: props.entry.id });
+  // A theme becomes the person's own words, which last however their work is grouped later.
+  const ref = () => ({
+    kind: props.entry.kind === "themes" ? "words" : props.entry.kind,
+    id: props.entry.id,
+  });
   // Only a word or tag can be in every prompt.
-  const word = () => ["words", "tags"].includes(props.entry.kind);
+  const word = () => ["words", "tags"].includes(ref().kind);
   return (
     <Menu
       label={`${props.label} Actions`}
@@ -67,12 +71,22 @@ function EntryMenu(props: { entry: Entry; label: string; onAdd: Add }) {
   );
 }
 
-function List(props: { title: string; entries: Entry[]; action?: JSX.Element; onAdd: Add }) {
+function List(props: {
+  title: string;
+  entries: Entry[];
+  /** Why the entries are words rather than themes, or what of the themes fell back. */
+  lost?: string;
+  action?: JSX.Element;
+  onAdd: Add;
+}) {
   const name = useRefName();
   const action = createMemo(() => props.action);
   const label = (e: Entry) => e.name ?? name(e.kind, e.id);
   return (
     <Group title={props.title} empty={!props.entries.length && !action() && "Nothing Yet"}>
+      <Show when={props.lost}>
+        <Row label="Themes" hint={props.lost} />
+      </Show>
       <Preview items={props.entries} empty="Nothing Yet" action={action()}>
         {(e) => (
           <Row label={label(e)} hint={[KIND[e.kind], ...e.from].join(" · ")}>
@@ -99,6 +113,7 @@ export function Learnt(props: {
       <List
         title="Leans Towards"
         entries={learnt().towards}
+        lost={props.profile.learnt.lost}
         action={props.action}
         onAdd={props.onAdd}
       />

@@ -288,3 +288,26 @@ func TestCompileKeepsEachStepAndWhatWasLost(t *testing.T) {
 		t.Errorf("prompts that can't be written became %+v", made)
 	}
 }
+
+// Of two ideas as far from recent work, the one near what the person likes is kept, and one near what
+// they turn down goes.
+func TestThemesPullAndPush(t *testing.T) {
+	t.Parallel()
+	texts := map[string][]float64{
+		"boats": {1, 0, 0, .1}, "offices": {0, 1, 0, .1}, "meadows": {0, 0, 1, .1},
+		"a quiet harbor": {1, 0, .1, 0}, "a cluttered desk": {0, 1, .1, 0},
+	}
+	c := Compiler{Embedder: "m", Embed: func(_ context.Context, in []string) (out [][]float64, _ error) {
+		for _, text := range in {
+			out = append(out, texts[text])
+		}
+		return out, nil
+	}}
+	candidates := []string{"offices", "meadows", "boats"}
+	if got, _, lost := c.Select(t.Context(), Brief{Towards: []string{"a quiet harbor"}}, candidates, 1); lost != "" || !slices.Equal(got, []int{2}) {
+		t.Errorf("a liked theme keeps %v (%s)", got, lost)
+	}
+	if got, _, lost := c.Select(t.Context(), Brief{Away: []string{"a cluttered desk"}}, candidates, 2); lost != "" || !slices.Equal(got, []int{1, 2}) {
+		t.Errorf("a disliked theme keeps %v (%s)", got, lost)
+	}
+}

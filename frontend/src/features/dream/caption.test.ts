@@ -3,34 +3,29 @@ import { describe, expect, it } from "vitest";
 import type { StoreMedia } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
 import { mediaLoraNames } from "../viewer/facts";
-import { mediaCaption, ownLabel, plainPrompt, sideLabel, titleOf } from "./caption";
+import { firstSentence, mediaCaption, ownLabel, sideLabel, titleOf } from "./caption";
 
-describe("plainPrompt", () => {
-  it("shows H3's description without its markup", () => {
-    const prompt = [
-      "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.",
-      "",
-      "integrated_multimodal_description: [Shot 1] Static full-body shot on the platform. The train cars pass. [Shot 2] At 00:03.000, the camera cuts to her hands.",
-      "",
-      "overall_soundscape: A low rumble.",
-    ].join("\n");
-    expect(plainPrompt(prompt)).toBe("Static full-body shot on the platform.");
+describe("a card's words", () => {
+  const plain = "Static full-body shot on the platform. The train cars pass.";
+  it("reads a prompt in a model's own format by its plain form", () => {
+    expect(firstSentence({ prompt: "[Shot 1] Static…", plain })).toBe(
+      "Static full-body shot on the platform.",
+    );
+    expect(titleOf({ prompt: "[Shot 1] Static…", plain: "A red fox, soft light" })).toBe(
+      "A red fox",
+    );
   });
 
-  it("drops speech tags and speaker IDs", () => {
-    expect(
-      plainPrompt("The fisherman (S1) says: <d>[English] Tide's turning.</d> He smiles."),
-    ).toBe("The fisherman says: Tide's turning.");
-  });
-
-  it("keeps a plain prompt's first sentence", () => {
-    expect(plainPrompt("A red fox in snow, soft light")).toBe("A red fox in snow, soft light");
-    expect(plainPrompt("A red fox. In snow.")).toBe("A red fox.");
+  it("keeps any other prompt's first sentence", () => {
+    expect(firstSentence({ prompt: "A red fox in snow,\nsoft light" })).toBe(
+      "A red fox in snow, soft light",
+    );
+    expect(firstSentence({ prompt: "A red fox. In snow." })).toBe("A red fox.");
   });
 
   it("titles a card by its first clause", () => {
-    expect(titleOf("A red fox in snow, soft light")).toBe("A red fox in snow");
-    expect(titleOf("A red fox. In snow.")).toBe("A red fox");
+    expect(titleOf({ prompt: "A red fox in snow, soft light" })).toBe("A red fox in snow");
+    expect(titleOf({ prompt: "A red fox. In snow." })).toBe("A red fox");
   });
 });
 

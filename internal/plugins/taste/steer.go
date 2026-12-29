@@ -3,6 +3,7 @@ package taste
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -85,13 +86,15 @@ func steer(samples []sample, p Preferences, f taste.Facts) {
 	}
 }
 
-// A trait is a learnt word, model, LoRA, shape or tag.
+// A trait is a learnt theme (themes.go), word, model, LoRA, shape or tag.
 type trait struct {
 	Name string `json:"name"`
 	// ModelName is a model as people read it.
 	ModelName string  `json:"modelName,omitempty"`
 	Kind      string  `json:"kind"`
 	Score     float64 `json:"score"`
+	// example is a text that stands for a theme.
+	example string
 }
 
 // Words and tags are learnt by lift: how much more they were liked than the account's results as a
@@ -139,7 +142,27 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 	return traitsWithin(samples, p, traitLimits)
 }
 
-// traitsWithin is traits with its own limits on how many of each kind are liked.
+// wordsIn are the words of a text that can teach something, in lower case.
+func wordsIn(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, word := range strings.FieldsFunc(strings.ToLower(text), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }) {
+		if len(word) >= 4 && !strings.Contains(ignoredWords, " "+word+" ") && !noise[word] {
+			out[word] = true
+		}
+	}
+	return out
+}
+
+// withoutWords are limits that teach no words or tags, which themes stand in for.
+func withoutWords(limits map[string]int) map[string]int {
+	limits = maps.Clone(limits)
+	delete(limits, "words")
+	delete(limits, "tags")
+	return limits
+}
+
+// traitsWithin is traits with its own limits on how many of each kind are liked; a kind without one
+// isn't learnt.
 func traitsWithin(samples []sample, p Preferences, limits map[string]int) (liked, disliked []trait) {
 	weights, size, seen := map[[2]string]float64{}, map[[2]string]float64{}, map[[2]string]int{}
 	for _, item := range samples {
@@ -154,11 +177,8 @@ func traitsWithin(samples []sample, p Preferences, limits map[string]int) (liked
 			}
 		}
 		// Words come from what a prompt describes, not the format Studio writes around it.
-		for _, word := range strings.FieldsFunc(strings.ToLower(radiance.Truncate(h3.Descriptive(item.prompt)+" "+item.title+" "+item.tags, 1600)),
-			func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }) {
-			if len(word) >= 4 && !strings.Contains(ignoredWords, " "+word+" ") && !noise[word] {
-				names[[2]string{word, "words"}] = true
-			}
+		for word := range wordsIn(radiance.Truncate(h3.Descriptive(item.prompt)+" "+item.title+" "+item.tags, 1600)) {
+			names[[2]string{word, "words"}] = true
 		}
 		for name := range names {
 			weights[name] += item.weight
@@ -195,6 +215,9 @@ func traitsWithin(samples []sample, p Preferences, limits map[string]int) (liked
 	}
 	liked, disliked = []trait{}, []trait{}
 	for name, w := range weights {
+		if limits[name[1]] == 0 {
+			continue
+		}
 		if w > 0 {
 			liked = append(liked, trait{Name: name[0], Kind: name[1], Score: w})
 		} else if w < 0 {
@@ -221,7 +244,7 @@ func owned(p Preferences, t trait) bool {
 	if t.Kind == "shapes" && len(p.Likes.IDs("shapes")) > 0 {
 		return true
 	}
-	if t.Kind == "words" || t.Kind == "tags" {
+	if t.Kind == "themes" || t.Kind == "words" || t.Kind == "tags" {
 		key := taste.Key(t.Name)
 		if key != "" && slices.ContainsFunc(slices.Concat(p.Likes.Refs, p.Dislikes.Refs), func(r taste.Ref) bool {
 			return (r.Kind == "words" || r.Kind == "tags") && taste.Key(r.ID) == key

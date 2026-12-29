@@ -12,30 +12,25 @@ import {
 } from "./character-prompt";
 
 const mara = { id: 1, name: "Mara", appearance: "a tall woman with $1 silver hair" };
-const FIRST =
-  "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.";
-
 test("a character attaches the two pictures that hold it best, never its scene", () => {
   expect(referencesOf({ ...mara, face: 1, body: 2, turnaround: 3, scene: 4 })).toEqual([1, 3]);
   expect(referencesOf({ ...mara, face: 1, body: 2, angle: 5, expressions: 6 })).toEqual([1, 2]);
   expect(referencesOf({ ...mara, scene: 4 })).toEqual([]);
 });
 
-test.each([
-  ["walking on a beach", `${mara.appearance}\n\nwalking on a beach`],
-  [
-    `${FIRST}\n\nintegrated_multimodal_description: [Shot 1] Live-action, she walks.\n\noverall_soundscape: Waves.`,
-    `${FIRST}\n\nintegrated_multimodal_description: [Shot 1] ${mara.appearance}. Live-action, she walks.\n\noverall_soundscape: Waves.`,
-  ],
-  [
-    "integrated_multimodal_description: She walks.\n\noverall_soundscape: Waves.",
-    `integrated_multimodal_description: ${mara.appearance}. She walks.\n\noverall_soundscape: Waves.`,
-  ],
-])("an appearance joins a prompt once and leaves it as it was", (prompt, whole) => {
-  expect(withCharacter(mara, prompt)).toBe(whole);
+test("an appearance joins a prompt once, ahead of it, and leaves it as it was", () => {
+  const prompt = "walking on a beach",
+    whole = withCharacter(mara, prompt);
+  expect(whole).toBe(`${mara.appearance}\n\n${prompt}`);
   expect(withCharacter(mara, whole)).toBe(whole);
   expect(hasAppearance(mara, whole)).toBe(true);
   expect(withoutCharacter(mara, whole)).toBe(prompt);
+});
+
+test("an appearance Studio wrote in as a sentence is found and taken out", () => {
+  const sent = `[Shot 1] ${mara.appearance}. She walks.`;
+  expect(withCharacter(mara, sent)).toBe(sent);
+  expect(withoutCharacter(mara, sent)).toBe("[Shot 1] She walks.");
 });
 
 const pictured = { ...mara, appearance: "Mara, a tall woman", face: 1, turnaround: 2 };

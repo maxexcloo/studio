@@ -6,11 +6,13 @@ import (
 	"maps"
 	"math/rand/v2"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
@@ -50,10 +52,10 @@ func TestBuiltInsSitInAtMostFiveFolders(t *testing.T) {
 			}
 			continue
 		}
-		if !slices.Contains(folders[s.Kind], s.Group) && !topLevel(s.ID) {
+		if !slices.Contains(folders[s.Kind], s.Group) && !s.Open {
 			t.Errorf("%s has no folder of its kind: %q", s.ID, s.Group)
 		}
-		if topLevel(s.ID) {
+		if s.Open {
 			// It lists above the folders, so it makes none.
 			if s.Kind == "animate" && s.Video == "" {
 				t.Errorf("%s has no direction for a run without the assistant", s.ID)
@@ -193,7 +195,7 @@ func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 		t.Fatal(err)
 	}
 	brief := func(modifiers ...Template) string {
-		b := motion.Brief{Model: "MiniMax H3", Family: motion.H3Family, Audio: true, Seconds: 8, Theme: theme.Instruction, Opening: &store.Media{Kind: "image", Caption: "a cook at a stove"}}
+		b := motion.Brief{Model: "MiniMax H3", Prompting: store.Prompting{Format: h3.Sections, Cuts: true}, Audio: true, Seconds: 8, Theme: theme.Instruction, Opening: &store.Media{Kind: "image", Caption: "a cook at a stove"}}
 		b.Settle(theme.Decides())
 		for _, m := range modifiers {
 			b.Modifiers = append(b.Modifiers, m.Instruction)
@@ -240,11 +242,11 @@ func TestShapeIsForScreensOnly(t *testing.T) {
 	}
 	ways := map[string]string{"9:16": "a vertical 9:16 picture", "16:9": "a horizontal 16:9 picture"}
 	for _, s := range systemTemplates {
-		if s.aspect == "" {
+		if s.Aspect == "" {
 			continue
 		}
 		for _, provider := range []store.Provider{store.ProviderCloud, store.ProviderRadiance} {
-			if _, words := s.Shape(caps, provider); ways[s.aspect] == "" || !strings.Contains(words, ways[s.aspect]) {
+			if _, words := s.Shape(caps, provider); ways[s.Aspect] == "" || !strings.Contains(words, ways[s.Aspect]) {
 				t.Errorf("%s doesn't tell its writer the shape it sets: %q", s.ID, words)
 			}
 		}
@@ -354,7 +356,7 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Group != "" || !got.Dynamic || got.Pick || !got.Open() || got.Fresh() != (name == "surprise-me") || got.Unreviewed || !got.Allows("edit") || !got.Allows("recreate") {
+		if got.Group != "" || !got.Dynamic || got.Pick || !got.Open || got.Fresh != (name == "surprise-me") || got.Unreviewed || !got.Allows("edit") || !got.Allows("recreate") {
 			t.Errorf("%s isn't a reviewed dynamic template above the folders: %+v", id, got)
 		}
 		if words := strings.Fields(got.Description); len(words) < 2 || len(words) > 5 || len([]rune(got.Description)) > 32 || !strings.HasSuffix(got.Description, ".") {
@@ -371,10 +373,50 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string]error{record.ID: nil, "animate:mine": errFolder} {
-		e := record
-		if e.ID = id; validate(&e) != want {
-			t.Errorf("saving %s without a folder should give %v", id, want)
+	record.ID = "animate:mine"
+	if err := validate(&record); err != nil {
+		t.Errorf("a person's own open template needs no folder: %v", err)
+	}
+	if err := setData(&record, "open", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := validate(&record); err != errFolder {
+		t.Errorf("a template that isn't open should ask for a folder, not give %v", err)
+	}
+}
+
+// Whatever a built-in is made for is in its record, so a person's own template says it the same way,
+// and what makes no sense is refused.
+func TestTemplatesSayWhatTheyAreMadeFor(t *testing.T) {
+	t.Parallel()
+	for _, s := range systemTemplates {
+		e := builtInEntry(s)
+		if got, ok := templateOf(e); !ok || !reflect.DeepEqual(got, s) {
+			t.Errorf("%s reads from its record as %+v", s.ID, got)
 		}
+		if err := validate(&e); err != nil {
+			t.Errorf("%s: %v", s.ID, err)
+		}
+		if s.Kind == "animate" && (s.Modifier || s.Group == GroupPeople) && s.Speech == "" {
+			t.Errorf("%s leaves its speech to be read from its words", s.ID)
+		}
+	}
+	for data, ok := range map[string]bool{
+		`"modifier":true,"needs":"cuts","opposes":"other","speech":"silent"`: true,
+		`"group":"Camera","pick":true`:                                       true,
+		`"modifier":true,"needs":"smell"`:                                    false,
+		`"modifier":true,"speech":"loud"`:                                    false,
+		`"modifier":true,"opposes":"own"`:                                    false,
+		`"modifier":true,"pick":true`:                                        false,
+		`"group":"Camera","aspect":"tall"`:                                   false,
+	} {
+		e := Entry{Kind: "styles", ID: "own", Name: "Own", Data: json.RawMessage(`{"kind":"animate","instruction":"Sway.",` + data + `}`)}
+		if err := validate(&e); (err == nil) != ok {
+			t.Errorf("%s: %v", data, err)
+		}
+	}
+	one, other := Template{ID: "one", Opposes: "other"}, Template{ID: "other"}
+	if !one.Clashes(other) || !other.Clashes(one) || other.Clashes(Template{ID: "third"}) {
+		t.Error("a modifier should clash with the one it opposes, whichever says so")
 	}
 }

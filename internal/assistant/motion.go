@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strconv"
@@ -58,7 +59,11 @@ func (s *Service) motionAsk(ctx context.Context, a store.Account, key savedKey) 
 			ask.seconds = usual
 		}
 	}
-	ask.cuts = motion.Cuts(radiance.Kin(models, model)[0], ask.seconds)
+	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, model))
+	if err != nil {
+		slog.Warn("Studio could not read a model's prompt format", "model", model, "error", err)
+	}
+	ask.cuts = motion.Cuts(prompting, ask.seconds)
 	return ask
 }
 

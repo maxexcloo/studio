@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -248,7 +249,7 @@ func (t *tidying) candidates() []Suggestion {
 		switch e.ref.Kind {
 		case "models":
 			_, known := t.facts.Families[e.ref.ID]
-			gone = len(t.facts.Families) > 0 && !known && t.facts.Family(e.ref.ID) != radiance.CloudFamily
+			gone = len(t.facts.Families) > 0 && !known && !t.facts.Cloud(e.ref.ID)
 		case "loras":
 			_, known := t.loras[e.ref.ID]
 			gone = len(t.loras) > 0 && !known
@@ -385,7 +386,7 @@ func (s *service) generalising(ctx context.Context, a store.Account, t *tidying,
 	instruction := prompts.Lines("These are entries a person "+what+" in pictures, numbered. Only if at least three of them are narrow cases of one clear idea (such as \"red wool coat\", \"long green coat\" and \"trench coat\", which are all \"long coats\"), name that idea in a short, wider phrase of at most four words that covers them all; otherwise reply {\"skip\":true}.",
 		prompts.JSON(`{"phrase": "<the wider phrase>", "replaces": [<numbers>]}`),
 		"Write the phrase in American English.", prompts.Data("the entries")) + "\n" + list.String()
-	reply, err := askWriter(ctx, s, a, instruction, func(r *struct {
+	reply, err := askWriter(ctx, s, a, "taste-tidy", instruction, func(r *struct {
 		Skip     bool
 		Phrase   string
 		Replaces []int
@@ -451,8 +452,8 @@ func andList(items []string) string {
 
 // askWriter has the assistant model answer an instruction in a JSON object, read into T and
 // checked by check (radiance.Write).
-func askWriter[T any](ctx context.Context, s *service, a store.Account, instruction string, check func(*T) string) (T, error) {
-	ctx = radiance.WithJob(radiance.WithBackground(ctx), "taste-tidy")
+func askWriter[T any](ctx context.Context, s *service, a store.Account, job, instruction string, check func(*T) string) (T, error) {
+	ctx = radiance.WithJob(radiance.WithBackground(ctx), job)
 	ask := s.write
 	if ask == nil {
 		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
@@ -503,11 +504,15 @@ func preview(c Change, results []result) int {
 	return n
 }
 
-// phraseVectors are the embeddings of phrases by lower-case phrase, cached so each is embedded once.
-func (s *service) phraseVectors(ctx context.Context, account int64, phrases []string) (map[string][]float32, error) {
-	out := map[string][]float32{}
-	if s.embedder == nil || len(phrases) == 0 {
-		return out, nil
+// phraseVectors are the embeddings of phrases or captions by their lower-case text, cached so each is
+// embedded once. lost is why some have none, or "".
+func (s *service) phraseVectors(ctx context.Context, account int64, phrases []string) (out map[string][]float32, lost string, err error) {
+	out = map[string][]float32{}
+	if s.embedder == nil {
+		return out, "no embedding model is set", nil
+	}
+	if len(phrases) == 0 {
+		return out, "", nil
 	}
 	key := func(phrase string) string {
 		return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{"phrase", s.model, phrase}, "\x00"))))
@@ -523,7 +528,7 @@ func (s *service) phraseVectors(ctx context.Context, account int64, phrases []st
 			}
 		}
 	}))
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT key,value FROM taste_vectors WHERE account_id=? AND key IN (SELECT value FROM json_each(?))", account, string(keys))
 		if err != nil {
 			return err
@@ -540,7 +545,7 @@ func (s *service) phraseVectors(ctx context.Context, account int64, phrases []st
 		return rows.Err()
 	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var missing []string
 	for _, phrase := range byKey {
@@ -549,7 +554,7 @@ func (s *service) phraseVectors(ctx context.Context, account int64, phrases []st
 		}
 	}
 	if len(missing) == 0 {
-		return out, nil
+		return out, "", nil
 	}
 	slices.Sort(missing)
 	vectors := make([][]float64, 0, len(missing))
@@ -565,12 +570,15 @@ func (s *service) phraseVectors(ctx context.Context, account int64, phrases []st
 			err = embed(ctx)
 		}
 		if err != nil || len(chunk) != len(batch) {
-			// Without embeddings, phrases are compared by their words alone.
-			return out, nil
+			if ctx.Err() != nil {
+				return nil, "", ctx.Err()
+			}
+			slog.Warn("Taste could not embed phrases", "account", account, "model", s.model, "error", err)
+			return out, "the embedding model didn't answer", nil
 		}
 		vectors = append(vectors, chunk...)
 	}
-	return out, s.Store.Write(ctx, func(tx *sql.Tx) error {
+	return out, "", s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for i, phrase := range missing {
 			unit := store.Unit(vectors[i])
 			out[phrase] = unit

@@ -119,13 +119,7 @@ func takeDreams(ctx context.Context, tx *sql.Tx, dreams []string, listed bool) e
 	use := map[string]bool{}
 	for _, id := range dreams {
 		use[id] = true
-		kind := ""
-		for _, k := range []string{"image", "video"} {
-			if strings.HasPrefix(id, radiance.CloudFamily+"-"+k) {
-				kind = k
-			}
-		}
-		if err := amend(ctx, tx, kind, id, "dream", true, true); err != nil {
+		if err := amend(ctx, tx, radiance.HostedKind(id), id, "dream", true, true); err != nil {
 			return err
 		}
 	}

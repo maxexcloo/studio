@@ -68,6 +68,7 @@ export const JOBS: Record<string, string> = {
   suggest: "Suggest",
   summary: "Summary",
   "taste-ideas": "Taste Ideas",
+  "taste-themes": "Taste Themes",
   "taste-tidy": "Taste Tidy",
   title: "Chat Title",
   vary: "Vary",

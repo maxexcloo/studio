@@ -283,6 +283,7 @@ func (s *service) forget(ctx context.Context, account int64, clear bool) error {
 			"DELETE FROM taste_suggestions WHERE account_id=?1 AND status<>'refused'",
 			"DELETE FROM taste_discards WHERE account_id=?1",
 			"DELETE FROM taste_ratings WHERE account_id=?1",
+			"DELETE FROM taste_themes WHERE account_id=?1",
 			"DELETE FROM taste_vectors WHERE account_id=?1",
 			`INSERT INTO taste_resets(account_id,verdict_cursor,reset_at) VALUES (?1, coalesce(
 				(SELECT seq FROM sqlite_sequence WHERE name='media_verdicts'), 0), CAST(unixepoch('subsec')*1000 AS INTEGER))
@@ -380,19 +381,31 @@ func (s *service) steering(ctx context.Context, account int64, area string) (tas
 	if err != nil {
 		return out, err
 	}
-	liked, disliked := traitsWithin(samples, p, steeredLimits)
+	liked, disliked, _, err := s.learned(ctx, account, samples, p, steeredLimits)
+	if err != nil {
+		return out, err
+	}
 	learnt := map[string][]string{}
 	out.Shapes = map[string]float64{}
 	for _, t := range liked {
 		if t.Kind == "shapes" {
 			out.Shapes[t.Name] = t.Score
 		}
-		if !owned(p, t) {
+		if owned(p, t) {
+			continue
+		}
+		if t.Kind == "themes" {
+			out.Themes = append(out.Themes, taste.Theme{Name: t.Name, Example: t.example})
+		} else {
 			learnt[t.Kind] = append(learnt[t.Kind], t.Name)
 		}
 	}
 	for _, t := range disliked {
-		if !owned(p, t) && t.Kind == "words" {
+		switch {
+		case owned(p, t):
+		case t.Kind == "themes":
+			out.Away = append(out.Away, taste.Theme{Name: t.Name, Example: t.example})
+		case t.Kind == "words":
 			learnt["away"] = append(learnt["away"], t.Name)
 		}
 	}
