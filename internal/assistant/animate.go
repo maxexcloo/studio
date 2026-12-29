@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -62,6 +63,8 @@ type AnimateInput struct {
 type motionDraft struct {
 	ID     int64  `json:"id"`
 	Prompt string `json:"prompt,omitempty"`
+	// Steps are those from the clip's idea to its prompt, for Prompt History.
+	Steps store.PromptHistory `json:"steps,omitempty"`
 	// Summary names the approach Pick for Me chose.
 	Summary string `json:"summary,omitempty"`
 	// Writer is the text model that wrote the prompt.
@@ -85,18 +88,10 @@ const motionWriters = 4
 type animateBrief struct {
 	motion.Brief
 	writerModel string
-	// picks is a Pick for Me theme, whose summary names what it chose, and open one whose writer finds
-	// the idea in the picture itself.
-	picks, open bool
-}
-
-// take tells the writer of clip i of an item's several to take an idea of its own, where nothing
-// drawn sets them apart; their writers can't see one another.
-func (b animateBrief) take(i, takes int) string {
-	if !b.open || takes < 2 {
-		return ""
-	}
-	return fmt.Sprintf("This is clip %d of %d written from this picture at once. Think of %d ideas for the theme that differ in what happens and how it is filmed, in order from the most fitting, and write only number %d.", i+1, takes, takes, i+1)
+	// picks is a Pick for Me theme, whose summary names what it chose.
+	picks bool
+	// images are the item's picture, for a writer that reads it.
+	images []string
 }
 
 // animatedSeconds is the clip length Animate makes unless the person chose one, as 5 seconds holds
@@ -183,12 +178,12 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if style.Modifier {
 			return brief, library.ErrTemplate
 		}
-		brief.picks, brief.open = style.Pick, style.Open()
+		brief.picks = style.Pick
 		if brief.Theme, err = style.Direction(ctx, s.Store, a, "", Seeded()); err != nil {
 			return brief, err
 		}
 		brief.Settle(style.Decides())
-		if brief.open {
+		if style.Open() {
 			// Its words name nothing the person asked for, so Never keeps covering them.
 			names := make([]string, len(input.LoRAs))
 			for i, l := range input.LoRAs {
@@ -320,31 +315,52 @@ func (s *Service) recentMotions(ctx context.Context, account int64) []string {
 	return out
 }
 
-func (s *Service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (motion.Written, error) {
-	ctx = radiance.WithJob(ctx, "motion")
-	ctx = radiance.WithUncensored(s.named(ctx, a, b.writerModel), a.Access.Features["uncensoredModels"])
+// openOn is ctx and the brief for a clip that opens on item, with its context and, for a writer that
+// reads images, its picture.
+func (s *Service) openOn(ctx context.Context, a store.Account, b animateBrief, item store.Media) (context.Context, animateBrief) {
+	ctx = radiance.WithUncensored(s.named(radiance.WithJob(ctx, "motion"), a, b.writerModel), a.Access.Features["uncensoredModels"])
+	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	b.Never = slices.DeleteFunc(slices.Clone(b.Never), func(phrase string) bool {
 		return taste.Unwanted(item.Prompt, []string{phrase}) != ""
 	})
-	var images []string
-	if s.Media != nil {
-		if m, err := s.Model(ctx, a, b.writerModel); err == nil && m.Capabilities.ImageInput {
-			// A clip is continued from the frame it ends on.
-			picture := func() (string, error) { return s.Media.ThumbnailURL(item, 1<<20) }
-			if item.Kind == "video" {
-				picture = func() (string, error) { return s.Media.LastFrameURL(ctx, item, 2<<20) }
-			}
-			if image, err := picture(); err == nil && image != "" {
-				b.Seeing = true
-				images = []string{image}
-			}
+	if s.Media == nil {
+		return ctx, b
+	}
+	if m, err := s.Model(ctx, a, b.writerModel); err == nil && m.Capabilities.ImageInput {
+		// A clip is continued from the frame it ends on.
+		picture := func() (string, error) { return s.Media.ThumbnailURL(item, 1<<20) }
+		if item.Kind == "video" {
+			picture = func() (string, error) { return s.Media.LastFrameURL(ctx, item, 2<<20) }
+		}
+		if image, err := picture(); err == nil && image != "" {
+			b.Seeing, b.images = true, []string{image}
 		}
 	}
-	messages := b.Messages()
-	if len(images) > 0 {
-		messages[1].Images = images
+	return ctx, b
+}
+
+// clipIdeas chooses what n clips of the brief show (package ideas), apart from beside, the ideas of
+// others made at once. A single clip whose request says what happens needs none.
+func (s *Service) clipIdeas(ctx context.Context, a store.Account, b animateBrief, n int, beside []string) (ideas.Plan, error) {
+	if b.Directed && n == 1 {
+		return ideas.Plan{}, nil
 	}
+	base, err := s.IdeasBrief(ctx, a, "writing", "video", b.Theme, b.Context, b.Opening.Prompt)
+	if err != nil {
+		return ideas.Plan{}, err
+	}
+	base = b.Ideas(base)
+	base.Beside, base.Images = append(base.Beside, beside...), b.images
+	base.Unwanted = func(text string) string { return taste.Unwanted(text, b.Never) }
+	return s.IdeasBy(ctx, a, b.writerModel).Choose(ctx, base, n)
+}
+
+// writeMotion writes the prompt of a clip that openOn readied.
+func (s *Service) writeMotion(ctx context.Context, a store.Account, b animateBrief) (motion.Written, error) {
+	item := *b.Opening
+	messages := b.Messages()
+	messages[1].Images = b.images
 	written, err := WriteAs(ctx, s, a, b.writerModel, messages, func(w *motion.Written) string {
 		problem := b.Check(w)
 		if w.Usable() && item.Kind == "video" && item.Prompt != "" {
@@ -437,62 +453,92 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			return result, err
 		}
 	}
-	// Each clip gets a plan and prompt of its own, so several of one picture differ as much as those
+	brief.Fresh = true
+	guide, err := library.GuideName(ctx, s.Store, a, radiance.Kin(models, input.GenerationModel))
+	if err != nil {
+		return result, err
+	}
+	direction, err := s.direction(ctx, a, input)
+	if err != nil {
+		return result, err
+	}
+	detail := strings.Join(slices.DeleteFunc([]string{direction, guide}, func(text string) bool { return text == "" }), " · ")
+	// Each clip gets an idea and prompt of its own, so several of one picture differ as much as those
 	// of several pictures, up to maxTakes; a prompt someone reviewed makes them all.
 	takes := 1
 	if run && input.Prompt == "" {
 		takes = min(maxTakes, max(1, input.Count))
 	}
-	plans := s.plans.latest(a.ID)
-	rng := Seeded()
 	result.Prompts = make([]motionDraft, len(items)*takes)
-	drawn := make([]motion.Plan, len(result.Prompts))
 	slots := make(chan struct{}, motionWriters)
+	// told are the ideas chosen so far, which the items after them keep apart from.
+	var told []string
+	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for i := range result.Prompts {
-		item, itemBrief := items[i/takes], brief
-		itemBrief.Opening = &item
-		result.Prompts[i] = motionDraft{ID: item.ID}
+	for n, item := range items {
+		drafts := result.Prompts[n*takes : (n+1)*takes]
+		for i := range drafts {
+			drafts[i] = motionDraft{ID: item.ID}
+		}
 		if input.Prompt != "" {
-			result.Prompts[i].Prompt = itemBrief.Finish(input.Prompt)
+			itemBrief := brief
+			itemBrief.Opening = &item
+			drafts[0].Prompt = itemBrief.Finish(input.Prompt)
 			continue
 		}
-		itemBrief.Direct(plans, rng)
-		itemBrief.Approach = brief.take(i%takes, takes)
-		drawn[i] = *itemBrief.Plan
-		plans = append([]motion.Plan{drawn[i]}, plans...)
+		failed := func(draft *motionDraft, err error) {
+			slog.Warn("Studio could not write a motion prompt", "media", item.ID, "model", brief.writerModel, "error", err)
+			draft.Error = "Studio couldn't write this motion prompt"
+			if refused, ok := errors.AsType[*radiance.HTTPError](err); ok {
+				draft.Error = Because(draft.Error, refused.Message)
+			}
+		}
 		wg.Go(func() {
 			slots <- struct{}{}
-			defer func() { <-slots }()
-			ctx, writers := radiance.WithWriters(ctx)
-			written, err := s.writeMotion(ctx, a, itemBrief, item)
+			ctx, itemBrief := s.openOn(ctx, a, brief, item)
+			mu.Lock()
+			beside := slices.Clone(told)
+			mu.Unlock()
+			plan, err := s.clipIdeas(ctx, a, itemBrief, takes, beside)
+			mu.Lock()
+			told = append(told, plan.Ideas...)
+			mu.Unlock()
+			<-slots
 			if err != nil {
-				slog.Warn("Studio could not write a motion prompt", "media", item.ID, "model", brief.writerModel, "error", err)
-				if refused, ok := errors.AsType[*radiance.HTTPError](err); ok {
-					result.Prompts[i].Error = Because("Studio couldn't write this motion prompt", refused.Message)
-				} else {
-					result.Prompts[i].Error = "Studio couldn't write this motion prompt"
+				for i := range drafts {
+					failed(&drafts[i], err)
 				}
 				return
 			}
-			result.Prompts[i].Prompt, result.Prompts[i].Writer = written.Prompt, writers.Last()
-			if brief.picks {
-				result.Prompts[i].Summary = written.Summary
+			for i := range drafts {
+				draft, takeBrief := &drafts[i], itemBrief
+				if len(plan.Ideas) > 0 {
+					// Clips beyond the ideas that could be used are other tellings of them.
+					at := i % len(plan.Ideas)
+					takeBrief.Concept = plan.Ideas[at]
+					draft.Steps = store.PromptHistory{plan.Step(at)}
+				}
+				wg.Go(func() {
+					slots <- struct{}{}
+					defer func() { <-slots }()
+					ctx, writers := radiance.WithWriters(ctx)
+					written, err := s.writeMotion(ctx, a, takeBrief)
+					if err != nil {
+						failed(draft, err)
+						return
+					}
+					draft.Prompt, draft.Writer = written.Prompt, writers.Last()
+					draft.Steps = draft.Steps.With(store.PromptStep{Step: store.StepWritten, Model: draft.Writer, Detail: detail, Prompt: draft.Prompt})
+					if brief.picks {
+						draft.Summary = written.Summary
+					}
+				})
 			}
 		})
 	}
 	wg.Wait()
-	for i, plan := range drawn {
-		if input.Prompt == "" && result.Prompts[i].Error == "" {
-			s.plans.add(a.ID, plan)
-		}
-	}
 	if !run {
 		return result, nil
-	}
-	direction, err := s.direction(ctx, a, input)
-	if err != nil {
-		return result, err
 	}
 	for n, item := range items {
 		// The item's clips are shared among the prompts Studio could write for it.
@@ -514,7 +560,7 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
 			switch {
 			case input.Prompt == "":
-				job.History = store.PromptHistory{{Step: store.StepWritten, Model: draft.Writer, Detail: direction, Prompt: draft.Prompt}}
+				job.History = draft.Steps
 			case input.Steps.Valid():
 				job.History = input.Steps
 			}
@@ -550,29 +596,6 @@ func (s *Service) direction(ctx context.Context, a store.Account, input AnimateI
 	}
 	theme, err := s.style(ctx, a, "animate", input.Theme)
 	return theme.Name, err
-}
-
-// clipPlans keeps the plans of each account's latest clips, newest first, so the next ones differ.
-// They start over with Studio, when any draw is as good as another.
-type clipPlans struct {
-	mu    sync.Mutex
-	plans map[int64][]motion.Plan
-}
-
-func (c *clipPlans) latest(account int64) []motion.Plan {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return slices.Clone(c.plans[account])
-}
-
-func (c *clipPlans) add(account int64, plan motion.Plan) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.plans == nil {
-		c.plans = map[int64][]motion.Plan{}
-	}
-	plans := append([]motion.Plan{plan}, c.plans[account]...)
-	c.plans[account] = plans[:min(len(plans), motion.PlanHistory)]
 }
 
 func (s *Service) ServeAnimate(run bool) plugin.Call[AnimateInput, animateResult] {

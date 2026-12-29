@@ -378,6 +378,17 @@ function assistantInfo(name: string, value: unknown, resolve: ToolResolvers) {
       }),
     });
   }
+  if (name === "ideas") {
+    const made = list(value.ideas).filter(isRecord);
+    return finish({
+      badge: made.length ? count(made.length, "Idea") : undefined,
+      rows: made.map((idea) => ({
+        title: str(idea.label) || "Idea",
+        detail: str(idea.prompt) || undefined,
+      })),
+      lines: str(value.chosen) ? [["Chosen", str(value.chosen)]] : undefined,
+    });
+  }
   if (name === "suggest_prompt") {
     const picks = list(value.motion ?? value.steps).filter(isRecord);
     return finish({
@@ -508,6 +519,7 @@ export function toolInfo(
       case "preferences":
       case "set_preferences":
         return preferencesInfo(name, argObj, value, resolve);
+      case "ideas":
       case "suggest_loras":
       case "suggest_prompt":
       case "rewrite_prompt":

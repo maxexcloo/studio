@@ -1,0 +1,102 @@
+package plugin
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"math/rand/v2"
+
+	"github.com/maxexcloo/studio/internal/ideas"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// What a brief for ideas shows of the person's taste, drawn afresh each time so writers rotate through
+// everything they like: SampledTaste liked words and tags, sampledLikes prompts or captions of work
+// they liked and shownNotes of their latest notes.
+const (
+	SampledTaste = 12
+	sampledLikes = 6
+	drawnLikes   = 8 * sampledLikes
+	shownNotes   = 5
+)
+
+// Compiler comes up with ideas and their prompts (package ideas) through ask, comparing them with the
+// embedding model where one is set. Background work waits its turn for it.
+func (s Services) Compiler(ask ideas.Ask, background bool) ideas.Compiler {
+	c := ideas.Compiler{Ask: ask, Memory: s.Ideas}
+	if s.Models.Embedding == "" || s.Radiance == nil {
+		return c
+	}
+	c.Embedder = s.Models.Embedding
+	c.Embed = func(ctx context.Context, texts []string) (vectors [][]float64, err error) {
+		embed := func(ctx context.Context) (err error) {
+			vectors, err = s.Radiance.Embed(ctx, c.Embedder, texts)
+			return err
+		}
+		if background && s.Background != nil {
+			err = s.Background.Do(ctx, radiance.Embedding, c.Embedder, embed)
+			return vectors, err
+		}
+		err = embed(ctx)
+		return vectors, err
+	}
+	return c
+}
+
+// IdeasBrief starts a brief for ideas with all that Studio knows of the account: a draw of its taste
+// for an area and of the work it liked, its recent work and what its taste never includes, except in
+// own, the words the person typed or the prompt being varied.
+func (s Services) IdeasBrief(ctx context.Context, a store.Account, area, kind string, own ...string) (ideas.Brief, error) {
+	b := ideas.Brief{Account: a.ID, Kind: kind, Explicit: a.Access.Features["uncensoredModels"]}
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		b.Recent, err = store.RecentPrompts(ctx, tx, a.ID)
+		return err
+	}); err != nil || s.Enabled == nil || !s.Enabled("taste") || s.Taste == nil || s.Taste.Steering == nil {
+		return b, err
+	}
+	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	steering, err := s.Taste.Steering(ctx, a.ID, area)
+	if err != nil {
+		return b, err
+	}
+	steering = steering.Allowing(own...)
+	never := steering.Phrases()
+	b.Unwanted = func(text string) string { return taste.Unwanted(text, never) }
+	b.Taste = steering.Sampled(rng, SampledTaste).Lines()
+	if !steering.On {
+		return b, nil
+	}
+	if s.Taste.Notes != nil {
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			notes, err := s.Taste.Notes(ctx, tx, a.ID, shownNotes)
+			for _, note := range notes {
+				b.Taste = append(b.Taste, "Their note: "+note.Text)
+			}
+			return err
+		}); err != nil {
+			return b, err
+		}
+	}
+	if s.Taste.Inspiration == nil {
+		return b, nil
+	}
+	var facts taste.Facts
+	if s.Taste.Facts != nil {
+		if facts, err = s.Taste.Facts(ctx); err != nil {
+			return b, err
+		}
+	}
+	liked, err := s.Taste.Inspiration(ctx, facts, a.ID, area)
+	// Likes come in runs of near-copies, so a larger draw is thinned to those least alike.
+	var drawn []string
+	for _, item := range prompts.Sample(rng, liked, drawnLikes) {
+		if text := cmp.Or(item.Caption, item.Prompt); text != "" {
+			drawn = append(drawn, text)
+		}
+	}
+	b.Likes = prompts.Unlike(drawn, sampledLikes)
+	return b, err
+}

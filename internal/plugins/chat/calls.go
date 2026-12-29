@@ -125,7 +125,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in runRequest) (
 		was := generatePrompts(call.Function.Arguments)
 		for i, prompt := range generatePrompts(string(given)) {
 			if i < len(was) {
-				wrote(work, was[i], prompt, store.StepEdited, "")
+				wrote(work, was[i], prompt, store.PromptStep{Step: store.StepEdited})
 			}
 		}
 		// The call's prompts were written to the guides the chat is given.

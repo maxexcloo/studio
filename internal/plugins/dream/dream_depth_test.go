@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -55,6 +56,10 @@ func dreamUpstream(t *testing.T, review string) string {
 			content := "no proposals"
 			if strings.Contains(string(body), "image_url") {
 				content = review
+			}
+			if reply, ok := ideastest.Reply(string(body)); ok {
+				apitest.ChatReply(w, reply)
+				return
 			}
 			if dreamWrites(body) {
 				apitest.ChatReply(w, dreamIdea())

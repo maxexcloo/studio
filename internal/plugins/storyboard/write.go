@@ -77,10 +77,14 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 		s.changed(a.ID, in.ID)
 		return storyboard{}, err
 	}
+	var history store.PromptHistory
+	if written.Idea.Prompt != "" {
+		history = history.With(written.Idea)
+	}
 	shots := make([]shotInput, len(written.Shots))
 	for i, t := range written.Shots {
 		shots[i] = shotInput{Prompt: t.Prompt, Camera: t.Camera, Seconds: min(max(int(math.Round(t.Seconds)), 0), store.MaxVideoSeconds),
-			history: store.PromptHistory{{Step: store.StepWritten, Model: writers.Last(), Prompt: words(t.Prompt, t.Camera)}}}
+			history: history.With(store.PromptStep{Step: store.StepWritten, Model: writers.Last(), Prompt: words(t.Prompt, t.Camera)})}
 		for _, c := range cast {
 			if slices.ContainsFunc(t.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), c.Name) }) {
 				shots[i].Characters = append(shots[i].Characters, c.ID)

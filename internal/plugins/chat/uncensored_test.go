@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -285,14 +285,14 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 		defer done()
 		radiance.Record(ctx, s.Store, store.ModelSample{Model: model, Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: true})
 		text := `{"prompt":"a baker at dawn"}`
-		if radiance.Job(ctx) == "chat-plan" {
-			if text = `{"ideas":["a baker","a potter"]}`; planned.Add(1) == 1 {
+		if radiance.Job(ctx) == "ideas" {
+			if text = `{"ideas":["a baker at dawn","a baker at dusk"]}`; planned.Add(1) == 1 {
 				text = "no answer"
 			}
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: text}, nil
 	}
-	brief := sceneBrief{request: "people at work", unwanted: func(string) string { return "" }, open: make([]prompts.Open, 2)}
+	brief := sceneBrief{request: "people at work", unwanted: func(string) string { return "" }, wanted: ideas.Brief{Request: "people at work"}}
 	if err := s.eachScene(t.Context(), a, Conversation{ID: "c", Model: "cloud/talker"}, brief, 2, func(int, string) {}); err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 	for i, want := range []struct {
 		kind    string
 		retried float64
-	}{{"chat-plan", 1}, {"chat-prompts", 0}} {
+	}{{"chat-prompts", 0}, {"ideas", 1}} {
 		if p := got[i]; p.Kind != want.kind || p.Model != "cloud/talker" || p.Samples != 2 || p.RetryRate != want.retried ||
 			!slices.Equal(p.Reasons, []store.ModelReason{store.ReasonNamed}) {
 			t.Errorf("want %+v, got %+v", want, p)

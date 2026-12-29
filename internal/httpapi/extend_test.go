@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
@@ -76,6 +77,16 @@ func TestATrailStepFromAClipSavesOnlyTheFrameItUses(t *testing.T) {
 	}
 }
 
+// namesIdeas streams idea to a request for ideas, and reports whether it was one.
+func namesIdeas(w io.Writer, asked, idea string) bool {
+	if _, ok := ideastest.Reply(asked); !ok {
+		return false
+	}
+	reply, _ := json.Marshal(ideastest.Ideas(idea))
+	fmt.Fprintf(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":%s},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", reply)
+	return true
+}
+
 // A clip's motion prompt is written from the frame it ends on, by a writer that reads images.
 func TestExtendWritesMotionFromTheClipsLastFrame(t *testing.T) {
 	t.Parallel()
@@ -88,6 +99,9 @@ func TestExtendWritesMotionFromTheClipsLastFrame(t *testing.T) {
 		body, _ := io.ReadAll(r.Body)
 		seen <- string(body)
 		w.Header().Set("Content-Type", "text/event-stream")
+		if namesIdeas(w, string(body), "the water runs on") {
+			return
+		}
 		io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"{\"prompt\":\"The water runs on.\"}"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(gateway.Close)

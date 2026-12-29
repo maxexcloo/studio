@@ -20,7 +20,7 @@ func TestAChatsPicturesKeepWhoWroteTheirPrompts(t *testing.T) {
 		want []string
 	}{
 		"prompts of its own": {map[string]any{"prompts": pictures[3:5], "models": []string{radiancefake.ImageModel}}, []string{"chat fixture-chat"}},
-		"scenes written":     {map[string]any{"prompt": "People at work", "scenes": 2, "models": []string{radiancefake.ImageModel}}, []string{"chat fixture-chat", "written fixture-chat"}},
+		"scenes written":     {map[string]any{"prompt": "People at work", "scenes": 2, "models": []string{radiancefake.ImageModel}}, []string{"chat fixture-chat", "idea fixture-chat", "written fixture-chat"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

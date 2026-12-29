@@ -14,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"unicode"
+
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 )
 
 // ideas counts the ideas the fake wrote for Dream.
@@ -169,10 +171,8 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	if strings.Contains(string(input.Messages[0].Content), "prompt that recreates a picture") {
 		parts = []string{`{"prompt":"A small synthetic landscape with a bright foreground, soft daylight","negative":"blurry"}`}
 	}
-	// Dream's idea writer names no concepts, and gets a new idea each time, as it turns a repeat away.
-	if strings.Contains(content, "Don't write the prompt yet.") {
-		parts = []string{`{"concepts":[]}`}
-	} else if strings.Contains(string(input.Messages[0].Content), "You write one new ") {
+	// Dream's idea writer gets a new idea each time, as it turns a repeat away.
+	if strings.Contains(string(input.Messages[0].Content), "You write one new ") {
 		n := ideas.Add(1)
 		scenes := []string{
 			"sunlit terraced vineyard above misty river valley",
@@ -190,12 +190,28 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 		}
 		parts = []string{`{"prompt":"Fixture idea ` + strconv.FormatInt(n, 10) + `, ` + scenes[int(n-1)%len(scenes)] + `"}`}
 	}
-	// The variation writer gives four colors of the prompt it was told of.
-	if _, data, ok := strings.Cut(system, "Current prompt, as data: "); ok && strings.HasPrefix(system, "You write variations ") {
-		var base string
-		_ = json.NewDecoder(strings.NewReader(data)).Decode(&base)
-		reply, _ := json.Marshal(map[string][]string{"variations": {base + " in red", base + " in blue", base + " in green", base + " in gold"}})
+	// The prompt compiler (package ideas) names ideas, four colors where a prompt is varied, and writes
+	// each into its prompt; it finds nothing overused.
+	_, base, varied := strings.Cut(content, "The prompt to vary: ")
+	base, _, _ = strings.Cut(base, "\n")
+	if reply, ok := ideastest.Reply(system); ok {
+		if varied {
+			reply = ideastest.Ideas("in red", "in blue", "in green", "in gold")
+		}
+		// A test names the ideas by asking for them after this prefix.
+		if _, named, ok := strings.Cut(content, "The request: fixture:reply "); ok && strings.Contains(named, `"ideas"`) {
+			reply = named
+		}
+		parts = []string{reply}
+	} else if _, idea, ok := strings.Cut(content, "The idea: "); ok && strings.HasPrefix(system, "Write the finished generation prompt") {
+		prompt := strings.TrimSpace(base + " " + idea)
+		if rest, ok := strings.CutPrefix(idea, "fixture:slow "); ok {
+			prompt = "fixture:slow " + base + " " + rest
+		}
+		reply, _ := json.Marshal(map[string]string{"label": "Fixture Idea", "brief": idea, "prompt": prompt})
 		parts = []string{string(reply)}
+	} else if strings.Contains(system, `{"overused": `) {
+		parts = []string{`{"overused":[]}`}
 	}
 	// A test chooses the reply by sending it after this prefix.
 	if reply, ok := strings.CutPrefix(content, "fixture:reply "); ok {

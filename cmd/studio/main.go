@@ -32,6 +32,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -265,7 +266,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	for _, event := range []string{"job.done", "job.failed", "job.cancelled"} {
 		hub.Observe(event, func(int64, any) { background.Wake() })
 	}
-	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
+	services := plugin.Services{Ideas: ideas.NewMemory(), Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
 		SingleUser: accounts.SingleUser(),
 		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Models.Text, Away: cfg.Models.BackgroundText, Vision: cfg.Models.Vision,
 			Presets: db.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended,

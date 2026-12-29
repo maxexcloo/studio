@@ -25,6 +25,15 @@ func (c card) history(in inputs, member int, source store.Media, made store.Prom
 		prompt = in.Prompts[member]
 	}
 	rewritten := len(in.Prompts) > 0
+	guide := ""
+	if len(in.Guides) > 0 {
+		guide = in.Guides[min(member, len(in.Guides)-1)]
+	}
+	detail := func(lead string) string { return strings.Trim(lead+" · "+guide, " ·") }
+	var idea store.PromptHistory
+	if member < len(in.Ideas) && in.Ideas[member].Prompt != "" {
+		idea = store.PromptHistory{in.Ideas[member]}
+	}
 	var led store.PromptHistory
 	if from := strings.TrimSpace(source.Prompt); from != "" && (c.Source == "change" || c.Source == "remaster" || from == strings.TrimSpace(c.Prompt)) {
 		led = made.LedTo(source.Prompt, negative)
@@ -32,14 +41,15 @@ func (c card) history(in inputs, member int, source store.Media, made store.Prom
 	} else if rewritten {
 		led = store.PromptHistory{{Step: store.StepDream, Detail: project, Prompt: c.Prompt}}
 	} else {
-		led = store.PromptHistory{{Step: store.StepDream, Model: in.Writer, Detail: project, Prompt: prompt}}
+		led = store.PromptHistory{{Step: store.StepDream, Model: in.Writer, Detail: detail(project), Prompt: prompt}}
 	}
 	for i := range led {
 		led[i].Negative = strings.TrimSpace(negative)
 	}
 	if !rewritten {
-		return led
+		return append(idea, led...)
 	}
+	led = append(led, idea...)
 	kind := store.StepVaried
 	switch {
 	case c.Source == "change":
@@ -47,5 +57,5 @@ func (c card) history(in inputs, member int, source store.Media, made store.Prom
 	case c.Source == "remaster", c.Axis == "model":
 		kind = store.StepAdapted
 	}
-	return led.With(store.PromptStep{Step: kind, Model: in.Writer, Detail: in.Change, Prompt: prompt, Negative: negative})
+	return led.With(store.PromptStep{Step: kind, Model: in.Writer, Detail: detail(in.Change), Prompt: prompt, Negative: negative})
 }

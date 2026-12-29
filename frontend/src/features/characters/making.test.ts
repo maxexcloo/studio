@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
 import { added, moved, nextUp, type Making, type Role } from "./making";
-import { randomPerson } from "./traits";
 
 const making = (patch: Partial<Making>): Making => ({
   step: "pictures",
@@ -31,17 +30,6 @@ test("Make All makes the face, then the full-length pictures, then the rest", ()
   expect(nextUp(rest, running())).toEqual([]);
   expect(nextUp({ ...rest, pictures: { face: 9, body: 8 } }, running())).toEqual(["scene"]);
   expect(nextUp(making({ ended: true }), running())).toEqual([]);
-});
-
-test("Randomise shares no trait with the person it replaces", () => {
-  let last = "";
-  for (let i = 0; i < 50; i++) {
-    const next = randomPerson(last);
-    expect(next).not.toContain("undefined");
-    const wearing = (text: string) => text.split(", wearing ")[1];
-    if (last) expect(wearing(next)).not.toBe(wearing(last));
-    last = next;
-  }
 });
 
 test("A picture joins the first empty place, and moving it puts back what it covered", () => {

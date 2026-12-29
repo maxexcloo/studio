@@ -3,7 +3,6 @@ package assistant
 import (
 	"context"
 	"database/sql"
-	"math/rand/v2"
 	"strings"
 	"testing"
 
@@ -53,7 +52,8 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 			return err
 		},
 		"animate": func(s *Service, a store.Account, item store.Media) error {
-			_, err := s.writeMotion(t.Context(), a, animateBrief{writerModel: "cloud/talker"}, item)
+			ctx, brief := s.openOn(t.Context(), a, animateBrief{writerModel: "cloud/talker"}, item)
+			_, err := s.writeMotion(ctx, a, brief)
 			return err
 		},
 		"change": func(s *Service, a store.Account, item store.Media) error {
@@ -66,6 +66,7 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 		},
 		"more like this": func(s *Service, a store.Account, item store.Media) error {
 			a.Access.Features["promptAssistant"] = true
+			queueing(t, s)
 			_, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Model: "cloud/talker"})
 			return err
 		},
@@ -78,7 +79,7 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 			return err
 		},
 		"vary": func(s *Service, a store.Account, item store.Media) error {
-			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, Input{ReferenceIDs: []int64{item.ID}})}, nil, queue.Capabilities{Kind: "image"})
+			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, Input{ReferenceIDs: []int64{item.ID}})}, nil, queue.Capabilities{Kind: "image"}, nil)
 			return err
 		},
 	} {
@@ -147,7 +148,7 @@ func TestMenusShareTheirStart(t *testing.T) {
 	end := strings.Index(start, "Source chat: Talk") + len("Source chat: Talk")
 	for _, other := range []string{
 		nextStepsInstruction(item, ActionRecreate, nil, true, "Source chat: Talk"),
-		nextStepsInstruction(item, ActionAnimate, newMotionAsk(rand.New(rand.NewPCG(1, 1)), nil, 5, true), true, "Source chat: Talk"),
+		nextStepsInstruction(item, ActionAnimate, &motionAsk{seconds: 5}, true, "Source chat: Talk"),
 	} {
 		if !strings.HasPrefix(other, start[:end]) {
 			t.Errorf("a menu starts differently:\n%s", other)

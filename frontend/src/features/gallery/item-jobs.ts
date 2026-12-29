@@ -416,15 +416,20 @@ export function useItemJobs(options: Options) {
     writing() ? animateWith([m], { instruction: text, theme: "custom" }) : local(m, text);
   /** The motion prompt the assistant would write from a template or instruction; the caller shows a failure. */
   const motionPrompt = (m: StoreMedia, extra: Partial<AssistantAnimateInputInput>) =>
-    animateOne("/animate/prompts", animateBody(m, extra)).then((r) => ({
-      prompts: [r.prompts?.[0]?.prompt ?? ""],
-      summary: r.prompts?.[0]?.summary,
-      made: {
-        step: "written" as const,
-        model: r.prompts?.[0]?.writer,
-        detail: shortened(extra.instruction),
-      },
-    }));
+    animateOne("/animate/prompts", animateBody(m, extra)).then((r) => {
+      const [written] = r.prompts ?? [];
+      const steps = written?.steps ?? [];
+      return {
+        prompts: [written?.prompt ?? ""],
+        summary: written?.summary,
+        from: steps.slice(0, -1),
+        made: steps.at(-1) ?? {
+          step: "written" as const,
+          model: written?.writer,
+          detail: shortened(extra.instruction),
+        },
+      };
+    });
   /** Queues a reviewed motion prompt as it stands; the caller shows a failure. */
   const animatePrompt = (m: StoreMedia, prompt: string, steps?: PromptSteps) => {
     like([m]);

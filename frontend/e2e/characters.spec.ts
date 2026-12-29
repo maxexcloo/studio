@@ -172,10 +172,11 @@ test("A character made from the composer joins the draft @shared", async ({ page
   const description = wizard.getByRole("textbox", { name: "Description", exact: true });
   const randomise = wizard.getByRole("button", { name: "Randomise", exact: true });
   await randomise.click();
-  await expect(description).toHaveValue(/ in their .+, wearing /);
-  const rolled = await description.inputValue();
+  // The text model makes someone up, in place of whoever is described.
+  await expect(description).toHaveValue(/wearing a navy wool peacoat$/);
+  await description.fill("a sailor");
   await randomise.click();
-  await expect(description).not.toHaveValue(rolled);
+  await expect(description).toHaveValue(/wearing a navy wool peacoat$/);
   await wizard.getByText("Details", { exact: true }).click();
   const name = unique("Ines");
   await wizard.getByRole("textbox", { name: "Name", exact: true }).fill(name);

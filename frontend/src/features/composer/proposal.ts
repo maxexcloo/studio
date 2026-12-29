@@ -5,7 +5,7 @@ import type { AssistantDraft } from "../../api/types.gen";
 import { undoable } from "../../lib/undo";
 import { changeDraft, type Draft, draft } from "./draft";
 import { aspectOf } from "./profile";
-import { stepped, type StepMade } from "./prompt-steps";
+import { type PromptSteps, stepped, type StepMade } from "./prompt-steps";
 
 let nextProposal = 0;
 const [proposal, setProposal] = createSignal<{
@@ -73,6 +73,8 @@ export type ProposeOptions = {
   settings?: Partial<Draft>;
   /** What wrote it, for its Prompt History; without one the prompt starts afresh. */
   made?: StepMade;
+  /** The steps it took before it came here, for one written elsewhere. */
+  history?: PromptSteps;
   /** True when an assistant wrote this prompt, so Studio offers post-generation review suggestions. */
   review?: boolean;
 };
@@ -84,7 +86,7 @@ export type ProposeOptions = {
 export function propose(after: string, options: ProposeOptions | string = {}) {
   const opts = typeof options === "string" ? { summary: options } : options;
   const from = snapshot(draft());
-  let history = opts.made && stepped(from, opts.made, { prompt: after });
+  let history = opts.history ?? (opts.made && stepped(from, opts.made, { prompt: after }));
   if (opts.made && opts.negative)
     history = stepped(
       { prompt: after, negative: from.negative, history },

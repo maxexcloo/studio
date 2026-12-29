@@ -3,10 +3,16 @@ package assistant
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -52,12 +58,50 @@ func testService(t *testing.T, converse func(context.Context, string, []radiance
 // replying is a service whose writer gives each reply in turn, and the messages it was asked with.
 func replying(t *testing.T, replies ...string) (*Service, store.Account, *[][]radiance.ChatMessage) {
 	t.Helper()
-	asked := &[][]radiance.ChatMessage{}
+	asked, written := &[][]radiance.ChatMessage{}, 0
+	var mu sync.Mutex
 	s, a := testService(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		*asked = append(*asked, messages)
-		return radiance.ChatMessage{Role: "assistant", Content: replies[len(*asked)-1]}, nil
+		if reply, ok := ideastest.Reply(messages[0].Content); ok {
+			return radiance.ChatMessage{Role: "assistant", Content: reply}, nil
+		}
+		// A prompt written from an idea is that idea.
+		if _, idea, ok := strings.Cut(messages[1].Content, "The idea: "); ok && len(messages) == 2 {
+			reply, _ := json.Marshal(map[string]string{"label": "One", "prompt": "a picture of " + idea})
+			return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
+		}
+		if written++; written > len(replies) {
+			return radiance.ChatMessage{}, errors.New("no reply left")
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: replies[written-1]}, nil
 	})
 	return s, a, asked
+}
+
+// compiling is a service whose text model names list where asked for ideas and writes each as write
+// says, and what it was asked.
+func compiling(t *testing.T, list []string, write func(idea string) string) (*Service, store.Account, func() [][]radiance.ChatMessage) {
+	t.Helper()
+	var mu sync.Mutex
+	var asked [][]radiance.ChatMessage
+	s, a := testService(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, messages)
+		if _, naming := ideastest.Reply(messages[0].Content); naming {
+			return radiance.ChatMessage{Role: "assistant", Content: ideastest.Ideas(list...)}, nil
+		}
+		_, idea, _ := strings.Cut(messages[1].Content, "The idea: ")
+		reply, _ := json.Marshal(map[string]string{"label": "One", "prompt": write(idea)})
+		return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
+	})
+	return s, a, func() [][]radiance.ChatMessage {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
 }
 
 // offerLoRA connects s to a fake Radiance and gives its adapter a reviewed Library record.

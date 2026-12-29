@@ -26,16 +26,16 @@ func TestVariationsAndStoryboardsReadTheirModelsGuide(t *testing.T) {
 		write func(*Service, store.Account, store.Media) error
 		want  []string
 	}{
-		"vary": {`{"variations":["A sailor in fog","A sailor under snow"]}`, func(s *Service, a store.Account, item store.Media) error {
+		"vary": {"", func(s *Service, a store.Account, item store.Media) error {
 			_, err := s.Assist(t.Context(), a, Input{Action: "vary", Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: item.Prompt, LoRAs: []string{"netting"}})
 			return err
 		}, []string{"kn0t", "Shipyards at night"}},
-		"more like this": {`{"prompts":["A gull lifts off a wet jetty while a sailor coils rope under heavy cloud"]}`, func(s *Service, a store.Account, item store.Media) error {
+		"more like this": {"", func(s *Service, a store.Account, item store.Media) error {
 			queueing(t, s)
 			a.Access.Features["loras"] = true
 			_, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 1, Model: "cloud/talker"})
 			return err
-		}, []string{"kn0t", "Shipyards at night", "pass over any that doesn't suit"}},
+		}, []string{"kn0t", "Shipyards at night"}},
 		"storyboard": {`{"title":"Out","shots":[{"prompt":"A sailor casts off.","camera":"wide","seconds":5,"characters":[]}]}`, func(s *Service, a store.Account, _ store.Media) error {
 			if err := s.Store.SaveWork(t.Context(), a, store.WorkDefaults{TextModel: "cloud/talker"}, nil); err != nil {
 				return err
@@ -53,7 +53,8 @@ func TestVariationsAndStoryboardsReadTheirModelsGuide(t *testing.T) {
 			if len(*asked) == 0 {
 				t.Fatal("no writer was asked")
 			}
-			told(t, name, (*asked)[0][0].Content, append(c.want, houseGuide), nil)
+			last := (*asked)[len(*asked)-1]
+			told(t, name, last[0].Content+last[1].Content, append(c.want, houseGuide), nil)
 		})
 	}
 }

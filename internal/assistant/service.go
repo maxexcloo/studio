@@ -48,7 +48,6 @@ type Service struct {
 	recreating map[string]bool
 	// enhanced keeps the prompts written for jobs that ask for enhancement.
 	enhanced enhanceMemo
-	plans    clipPlans
 	// preloadSem bounds concurrent background next-steps preloads on new media.
 	preloadSem chan struct{}
 }

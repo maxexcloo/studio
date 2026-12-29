@@ -14,6 +14,8 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/ideas"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -30,24 +32,17 @@ var errScenes = errors.New("Studio could not write these scenes; write each prom
 // sceneInstruction is the same for every picture of a call, so providers cache it. What is one
 // picture's own goes last in the user message (sceneBrief.ask), as writers answering without
 // reasoning follow that message and pass over an idea set among instructions.
-var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that, changing none of it: name its subject, action, place and things in the first sentence. Keep to the chat's standing instructions wherever they say who or what is shown, the style, the place or what to leave out. Make anything general particular, but give nobody a job or trade unless what is asked for is about work. A number of pictures asked for is the whole series', never what one shows, and so are people named in the plural or by several looks or nationalities, as in "varied A, B and C women": show one of them, alone, unless a couple or group is asked for or what this picture shows has more. Drawn choices only fill what is left open: take the options that suit it best and leave out any that clash.`,
-	prompts.Hint, prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
+var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that, changing none of it: name its subject, action, place and things in the first sentence. Keep to the chat's standing instructions wherever they say who or what is shown, the style, the place or what to leave out. Make anything general particular, but give nobody a job or trade unless what is asked for is about work. A number of pictures asked for is the whole series', never what one shows, and so are people named in the plural or by several looks or nationalities, as in "varied A, B and C women": show one of them, alone, unless a couple or group is asked for or what this picture shows has more.`,
+	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
-// planInstruction asks for every picture's idea at once, as writers that each see one picture all
-// settle on the same first idea, and the same person. It asks for spare ones, so Studio leaves out
-// those like recent work (prompts.LeastAlike): a writer shown that work to avoid copies it.
-//
-// It names no kinds of thing to tell apart, as a list that led with jobs had every batch show trades
-// nobody asked for, and varies who is shown only where nothing says who they are.
-const planInstruction = `Name %d ideas for pictures or clips of what the person asks for (the user message), each showing one. Only some will be made, so give that many whatever number they ask for. Another writer turns each into a prompt without seeing the rest. Every idea keeps all they ask for, there and in the chat's standing instructions, and nothing they rule out. In at most 20 words, say who or what it shows, what they are doing and where, in particular words rather than general ones. Set each where that really happens.
-Make every idea distinct within what the request and standing instructions ask for: wherever they leave it open, each has a subject, moment, setting and action of its own. Whatever they settle, such as who is shown, the style or the place, stays so in every idea. People named in the plural or by several looks or nationalities, as in "varied A, B and C women", are the whole series': give each idea one of them, alone, and share them out across the ideas, unless a couple, a group or people together are asked for. Give nobody a job or trade unless what is asked for is about work.
-Only where it is for people, and the request, the standing instructions and the person's taste all leave completely open who they are, make each a different adult, varying age, gender, build, skin tone, hair and clothes as is natural to the request. Where any of them says who to show, keep to it. Where it is for an animal, thing, place or event, add nobody who isn't part of it: a match has its players, but dogs need nobody. Anyone shown is an adult unless they ask otherwise.`
-
-// mostSpares is the most ideas a plan is asked for beyond one for each picture.
-const mostSpares = 12
-
-// spareIdeas is how many more ideas than pictures a plan of n is asked for: half as many again.
-func spareIdeas(n int) int { return min(mostSpares, max(2, (n+1)/2)) }
+// What a series' ideas are (package ideas). It names no kinds of thing to tell apart, as a list that led
+// with jobs had every batch show trades nobody asked for, and varies who is shown only where nothing
+// says who they are.
+const (
+	seriesGoal = `Each idea is one picture or clip of those the person asks for: who or what it shows, what they are doing and where. Keep to the chat's standing instructions in every idea. A number of pictures asked for is the whole series', never what one shows, and so are people named in the plural or by several looks or nationalities: give each idea one of them, alone, and share them out across the ideas, unless people together are asked for. Only where the request, the standing instructions and the person's taste all leave completely open who is shown, make each a different adult. Give nobody a job or trade unless what is asked for is about work, and add nobody to what is about an animal, a thing or a place.`
+	// freeLook is for a chat at high Variety.
+	freeLook = ` Wherever they leave it open, the ideas differ in medium, color and light too.`
+)
 
 // scenePrompt is a writer's reply.
 type scenePrompt struct{ Prompt string }
@@ -127,123 +122,65 @@ func (s *service) progress(a store.Account, c Conversation, total int) func() {
 	}
 }
 
-// ideas names what each of a brief's pictures shows, all in one call so each is particular and no
-// two alike. Of the usable ideas, neither given twice nor naming what Taste never includes, it keeps
-// those least like the account's latest work and one another. A picture left without one has "".
-func (s *service) ideas(ctx context.Context, a store.Account, model string, brief sceneBrief) (plan scenePlan, err error) {
-	n := len(brief.open)
-	asked := n + spareIdeas(n)
-	titles, err := s.lately(ctx, a.ID)
-	if err != nil {
-		return plan, err
-	}
-	suggested := make([]string, n)
-	for i, open := range brief.open {
-		suggested[i] = open.Suggested
-	}
-	hints := ""
-	if strings.Join(suggested, "") != "" {
-		hints = prompts.Lines(prompts.Hint, "Suggestions drawn for the first ideas, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
-	}
-	instruction := prompts.Lines(fmt.Sprintf(planInstruction, asked), prompts.JSON(`{"ideas": ["<idea>"]}`), brief.steering, brief.people, hints)
-	ctx, writers := radiance.WithWriters(radiance.WithPrompts(radiance.WithJob(ctx, "chat-plan"), asked))
-	reply, err := assistant.WriteAs(ctx, s.Service, a, model, assistant.Written(a, instruction, brief.asked()),
-		func(*struct{ Ideas []string }) string { return "" })
-	if err != nil {
-		return plan, err
-	}
-	plan = scenePlan{ideas: make([]string, n), model: writers.Last(), given: len(reply.Ideas)}
-	// at is the position each usable idea was given at, which is that of its suggestion.
-	var usable []string
-	var at []int
-	for i, idea := range reply.Ideas[:min(asked, len(reply.Ideas))] {
-		idea = strings.Join(strings.Fields(idea), " ")
-		if idea != "" && brief.unwanted(idea) == "" && !slices.ContainsFunc(usable, func(other string) bool { return strings.EqualFold(idea, other) }) {
-			usable, at = append(usable, idea), append(at, i)
-		} else {
-			plan.dropped++
+// ideas chooses what each of n pictures of a brief shows, all in one call so no two are alike. Where
+// fewer can be used it asks once more, apart from those it has.
+func (s *service) ideas(ctx context.Context, a store.Account, model string, brief sceneBrief, n int) (ideas.Plan, error) {
+	compiler := s.IdeasBy(ctx, a, model)
+	plan, err := compiler.Choose(ctx, brief.wanted, n)
+	if short := n - len(plan.Ideas); err == nil && short > 0 && !plan.Listed {
+		brief.wanted.Beside = append(brief.wanted.Beside, plan.Ideas...)
+		more, err := compiler.Choose(ctx, brief.wanted, short)
+		if err != nil {
+			slog.Warn("Chat could not name an idea for each picture", "short", short, "error", err)
 		}
+		plan.Ideas, plan.Given = append(plan.Ideas, more.Ideas...), plan.Given+more.Given
 	}
-	picked := prompts.LeastAlike(usable, titles, brief.settled(), n)
-	plan.spare = len(usable) - len(picked)
-	// An idea keeps the choices it was suggested with, and the other pictures share out the rest.
-	rest := slices.Clone(brief.open)
-	for _, p := range slices.Backward(picked) {
-		if at[p] < n {
-			rest = slices.Delete(rest, at[p], at[p]+1)
-		}
-	}
-	for i := range n {
-		if i < len(picked) {
-			plan.ideas[i] = usable[picked[i]]
-			if from := at[picked[i]]; from < n {
-				plan.open = append(plan.open, brief.open[from])
-				continue
-			}
-		}
-		plan.open = append(plan.open, rest[0])
-		rest = rest[1:]
-	}
-	return plan, nil
-}
-
-// A scenePlan is the idea named for each of a brief's pictures, "" for one without.
-type scenePlan struct {
-	ideas []string
-	// open is what is drawn for each picture, in the order of ideas.
-	open []prompts.Open
-	// model named them; given is how many it gave, dropped how many of those asked for can't be used,
-	// and spare how many can but were left out.
-	model                 string
-	given, dropped, spare int
+	return plan, err
 }
 
 // eachScene has a prompt written for each of a brief's pictures (eachPrompt), from an idea of its own
-// where there are several, and shows on the conversation how many are. Without its idea, a picture is
-// written from the choices drawn for it. One whose prompt plainly passes over its idea is asked for once
-// more. The steps from the request to each prompt are kept for its Prompt History.
+// unless the chat is at low Variety, and shows on the conversation how many are. Pictures beyond the
+// ideas, as of a request that lists fewer things, are other takes of them. One whose prompt plainly
+// passes over its idea is asked for once more. The steps from the request to each prompt are kept for
+// its Prompt History.
 func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation, brief sceneBrief, scenes int, add func(i int, prompt string)) error {
 	progressed := s.progress(a, c, scenes)
 	ctx, model := s.writerModel(ctx, a, c.Model)
-	plan := scenePlan{ideas: make([]string, scenes)}
-	if len(brief.open) > 1 {
-		if named, err := s.ideas(ctx, a, model, brief); err == nil {
-			plan, brief.open = named, named.open
-		} else if ctx.Err() == nil {
-			slog.Warn("Chat could not name an idea for each picture", "conversation", c.ID, "error", err)
+	alike, plan := strings.TrimSpace(radiance.Variety["low"]), ideas.Plan{}
+	if c.Variety != "low" {
+		alike = ""
+		var err error
+		if plan, err = s.ideas(ctx, a, model, brief, scenes); err != nil {
+			return err
 		}
 	}
-	// A chat at low Variety keeps its scenes close, so draws nothing.
-	alike := ""
-	if brief.open == nil {
-		alike = strings.TrimSpace(radiance.Variety["low"])
-	}
 	instruction := prompts.Lines(sceneInstruction, brief.guide, brief.steering, brief.people, alike)
-	messages := make([][]radiance.ChatMessage, scenes)
-	for i, idea := range plan.ideas {
-		messages[i] = assistant.Written(a, instruction, brief.ask(i, idea))
+	messages, shown := make([][]radiance.ChatMessage, scenes), make([]string, scenes)
+	for i := range scenes {
+		take := 0
+		if n := len(plan.Ideas); n > 0 {
+			shown[i], take = plan.Ideas[i%n], i/n
+		}
+		messages[i] = assistant.Written(a, instruction, brief.ask(shown[i], take))
 	}
 	var again atomic.Int32
 	err := s.eachPrompt(ctx, a, model, messages, func(i int, prompt string) string {
-		idea := plan.ideas[i]
-		if prompts.TakesUp(prompt, idea, brief.settled()) {
+		if prompts.TakesUp(prompt, shown[i], brief.asked()) {
 			return ""
 		}
 		again.Add(1)
-		return "Your prompt passes over what this picture shows. Write it again so it plainly shows this: " + idea + "."
+		return "Your prompt passes over what this picture shows. Write it again so it plainly shows this: " + shown[i] + "."
 	}, func(i int, prompt, model string) {
 		from := brief.request
-		if idea := plan.ideas[i]; idea != "" {
-			wrote(ctx, from, idea, store.StepIdea, plan.model)
+		if idea := shown[i]; idea != "" {
+			wrote(ctx, from, idea, store.PromptStep{Step: store.StepIdea, Model: plan.Writer, Detail: plan.Detail()})
 			from = idea
 		}
-		wrote(ctx, from, prompt, store.StepWritten, model)
+		wrote(ctx, from, prompt, store.PromptStep{Step: store.StepWritten, Model: model, Detail: brief.guideName})
 		progressed()
 		add(i, prompt)
 	})
-	if len(brief.open) > 1 {
-		slog.Info("Chat wrote pictures from a plan", "conversation", c.ID, "pictures", scenes, "ideas", plan.given, "dropped", plan.dropped, "spare", plan.spare, "askedAgain", again.Load())
-	}
+	slog.Info("Chat wrote pictures from ideas", "conversation", c.ID, "pictures", scenes, "given", plan.Given, "kept", len(plan.Ideas), "listed", plan.Listed, "askedAgain", again.Load())
 	return err
 }
 
@@ -274,14 +211,16 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 type sceneBrief struct {
 	// request is what every scene shares, and guide, steering and people the blocks each writer reads.
 	request, guide, steering, people string
-	// guides are guide's own texts, which the pictures' prompts are written to.
-	guides []string
+	// guides are guide's own texts, which the pictures' prompts are written to, and guideName its name
+	// and version.
+	guides    []string
+	guideName string
 	// standing is the chat's standing instructions, which settle what the request leaves out.
 	standing string
 	// unwanted is why Taste rules out a text, or "".
 	unwanted func(text string) string
-	// open is what is drawn for each scene, or nil for a chat at low Variety.
-	open []prompts.Open
+	// wanted is what their ideas are asked for with, unless the chat is at low Variety.
+	wanted ideas.Brief
 }
 
 // asked is what the person asks for: the request, then the chat's standing instructions. Both go in the
@@ -294,31 +233,21 @@ func (b sceneBrief) asked() string {
 		"Keep to what they say of what is shown and how it looks, and pass over what is only about the chat, such as models, replies or numbers of results:\n" + b.standing
 }
 
-// settled is the words of what the person asks for, which any picture may have, so they tell none apart.
-func (b sceneBrief) settled() string { return b.request + "\n" + b.standing }
-
-// ask is the user message the writer of the picture at i answers: what the person asks for, then what is this
-// picture's own, its idea last.
-func (b sceneBrief) ask(i int, idea string) string {
-	if b.open == nil {
+// ask is the user message a picture's writer answers: what the person asks for, then the idea it shows
+// last. take counts the pictures already made of that idea.
+func (b sceneBrief) ask(idea string, take int) string {
+	if idea == "" {
 		return b.asked()
 	}
-	drawn := b.open[i].Choices
-	if idea != "" {
-		drawn = b.open[i].Look
-	}
 	parts := []string{"What the person asks for, all of which the prompt keeps: " + b.asked()}
-	if drawn != "" {
-		parts = append(parts, "Drawn choices for this picture: "+drawn)
+	if take > 0 {
+		parts = append(parts, fmt.Sprintf("%d other picture(s) show the same idea, so give this one a moment, framing and light of its own.", take))
 	}
-	if idea != "" {
-		parts = append(parts, "What this picture shows, which the prompt is written from: "+idea)
-	}
-	return strings.Join(parts, "\n")
+	return strings.Join(append(parts, "What this picture shows, which the prompt is written from: "+idea), "\n")
 }
 
-// sceneBrief gathers what the writers of a generate call's scenes are told, each writing one alone
-// with its own drawn choices, as Dream writes its ideas.
+// sceneBrief gathers what the writers of a generate call's scenes are told, each writing one alone,
+// and what their ideas are asked for with.
 func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversation, arguments json.RawMessage, scenes int) (brief sceneBrief, err error) {
 	var args struct {
 		Prompt     string
@@ -346,6 +275,9 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 			return brief, err
 		}
 		brief.guide = prompts.Guide(model, brief.guides)
+		if brief.guideName, err = library.GuideName(ctx, s.Store, a, radiance.Kin(catalogue, model)); err != nil {
+			return brief, err
+		}
 	}
 	if len(args.Characters) > 0 {
 		saved, err := s.Store.Characters(ctx, a.ID)
@@ -362,11 +294,14 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 	if c.Variety == "low" {
 		return brief, nil
 	}
-	recent, avoid, err := s.KeptApart(ctx, a.ID)
-	if err != nil {
+	if brief.wanted, err = s.IdeasBrief(ctx, a, "chats", s.ModelCard(ctx, a, model).Kind); err != nil {
 		return brief, err
 	}
-	brief.open = prompts.OpenCues(assistant.Seeded(), brief.request, brief.standing, len(args.Characters) > 0, scenes, recent, avoid, varietyAxes(c.Variety)...)
+	brief.wanted.Request, brief.wanted.Context, brief.wanted.Goal = brief.asked(), brief.people, seriesGoal
+	brief.wanted.Model, brief.wanted.Guide = model, brief.guide
+	if c.Variety == "high" {
+		brief.wanted.Goal += freeLook
+	}
 	return brief, nil
 }
 

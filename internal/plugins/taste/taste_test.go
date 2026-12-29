@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	plugintaste "github.com/maxexcloo/studio/internal/plugin/taste"
@@ -40,11 +41,16 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 			}
 			switch body.Model {
 			case "fixture-chat":
-				if len(body.Messages) != 2 || !strings.Contains(string(body.Messages[1].Content), "forest") {
+				if len(body.Messages) < 2 || !strings.Contains(string(body.Messages[1].Content), "forest") {
 					http.Error(w, "proposal request missing taste examples", 400)
 					return
 				}
-				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"ideas\\\":[{\\\"label\\\":\\\"Misty Fern\\\",\\\"brief\\\":\\\"Soft morning light\\\",\\\"prompt\\\":\\\"Fern in the forest\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+				reply := ideastest.Ideas("fern in the forest", "owl in the forest", "pool in the forest", "fog in the forest")
+				if _, ok := ideastest.Reply(string(body.Messages[0].Content)); !ok {
+					reply = `{"label":"Misty Fern","brief":"Soft morning light","prompt":"Fern in the forest"}`
+				}
+				content, _ := json.Marshal(reply)
+				fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%s},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", content)
 			default:
 				http.NotFound(w, r)
 			}

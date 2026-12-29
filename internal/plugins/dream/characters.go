@@ -477,7 +477,7 @@ func (s *service) writeCharacter(ctx context.Context, a store.Account, words str
 		rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 		rng.Shuffle(len(liked), func(i, j int) { liked[i], liked[j] = liked[j], liked[i] })
 		system = append(system, "Nobody describes them to you: make up someone new, whom the person would like to see again and again, inside what their taste and liked prompts say of people. Vary age, heritage, build, face, hair and dress, and never copy anyone from a prompt.")
-		user = append(user, "Taste profile:\n- "+strings.Join(m.lean.steering.Sampled(rng, sampledTaste).Lines(), "\n- "), "Liked prompts:")
+		user = append(user, "Taste profile:\n- "+strings.Join(m.lean.steering.Sampled(rng, plugin.SampledTaste).Lines(), "\n- "), "Liked prompts:")
 		for _, l := range liked[:min(len(liked), characterLikes)] {
 			user = append(user, "- "+radiance.Line(l.Prompt, likeCharacters))
 		}

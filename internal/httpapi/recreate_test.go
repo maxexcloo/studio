@@ -311,6 +311,9 @@ func TestAnimateWritesMotionWithACloudWriter(t *testing.T) {
 		}
 		// The gateway streams as Radiance does.
 		w.Header().Set("Content-Type", "text/event-stream")
+		if body, _ := io.ReadAll(r.Body); namesIdeas(w, string(body), "the branches sway in a light wind") {
+			return
+		}
 		io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"{\"prompt\":\"The branches sway in a light wind.\"}"},"finish_reason":null}]}`+"\n\n"+
 			`data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))

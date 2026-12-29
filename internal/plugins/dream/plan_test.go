@@ -88,7 +88,6 @@ func planIdeas(t *testing.T, liked []taste.Liked, n int) ([]writing, []string) {
 		}
 		var in inputs
 		_ = json.Unmarshal(c.Inputs, &in)
-		in.look = draft.look
 		c = withInputs(c, in)
 		briefs, sources = append(briefs, draft), append(sources, c.Source)
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -130,8 +129,7 @@ func report(counts map[string]int) string {
 	return strings.Join(parts, ", ")
 }
 
-// A day's 200 new ideas from a person with many likes spread over their liked subjects, looks,
-// compositions, models and LoRAs, and two briefs rarely ask for the same thing.
+// A day's 200 new ideas from a person with many likes spread over their liked subjects, models and LoRAs, and two briefs rarely ask for the same thing.
 func TestADaysIdeasVary(t *testing.T) {
 	t.Parallel()
 	var liked []taste.Liked
@@ -140,13 +138,9 @@ func TestADaysIdeasVary(t *testing.T) {
 	}
 	briefs, sources := planIdeas(t, liked, 200)
 	by := map[string]func(writing) string{
-		"basis":    func(w writing) string { return w.basis },
-		"aim":      func(w writing) string { return w.aim },
-		"medium":   func(w writing) string { return w.look.Medium },
-		"framing":  func(w writing) string { return w.look.Framing },
-		"lighting": func(w writing) string { return w.look.Lighting },
-		"palette":  func(w writing) string { return w.look.Palette },
-		"model":    func(w writing) string { return w.model },
+		"basis": func(w writing) string { return w.basis },
+		"aim":   func(w writing) string { return w.aim },
+		"model": func(w writing) string { return w.model },
 		"lora": func(w writing) string {
 			if len(w.loras) > 0 {
 				return "explore " + strings.Join(w.loras, "+")
@@ -162,13 +156,17 @@ func TestADaysIdeasVary(t *testing.T) {
 	for _, name := range slices.Sorted(maps.Keys(by)) {
 		t.Logf("%s: %s", name, report(spread(briefs, by[name])))
 	}
-	// A near duplicate is a brief asking for the same basis, aim, look, composition and model as
-	// one of the 20 before it.
+	// A near duplicate is a brief asking for the same basis, aim and model as one of the 20
+	// before it.
 	key := func(w writing) string {
-		return strings.Join([]string{w.basis, w.aim, w.look.Medium, w.look.Framing, w.model}, "|")
+		return strings.Join([]string{w.basis, w.aim, w.model}, "|")
 	}
 	var near int
 	for i, w := range briefs {
+		// Ideas that build on nothing are told apart as each is chosen (package ideas).
+		if w.basis == "" {
+			continue
+		}
 		for _, before := range briefs[max(0, i-20):i] {
 			if key(before) == key(w) {
 				near++

@@ -17,6 +17,14 @@ func Adapted(prompt, family string) bool {
 	return Structured(family) == strings.Contains(prompt, h3Sections[0])
 }
 
+// FormProblem asks for prompt again where it lacks the format the family takes its prompts in, or is "".
+func FormProblem(prompt, family string) string {
+	if Structured(family) && !Adapted(prompt, family) {
+		return "Your prompt lacks the sections the model's guide asks for; write them all, in its order."
+	}
+	return ""
+}
+
 // Adapt makes the brief that of prompt, written for another model, and asks for it again in this
 // one's own form with the same events. The reply is checked with CheckAdapted.
 func (b *Brief) Adapt(prompt string) []radiance.ChatMessage {

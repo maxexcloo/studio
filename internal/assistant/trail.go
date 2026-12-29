@@ -158,19 +158,33 @@ func (s *Service) trailJob(ctx context.Context, a store.Account, input TrailStep
 	return job, err
 }
 
-// steps are those that led to a step's written prompt, from the one it changed or varied.
-func (in TrailStepInput) steps(prompt, writer string) store.PromptHistory {
+// steps are those that led to a step's written prompt, from the one it changed or varied. made are
+// those a variation took from its idea.
+func (in TrailStepInput) steps(prompt, writer string, made store.PromptHistory) store.PromptHistory {
 	negative := in.Job.Request.Negative
 	var led store.PromptHistory
 	if in.Job.Request.History.Valid() {
 		led = in.Job.Request.History
 	}
 	kind := store.StepIterate
-	if in.Vary {
+	if in.Vary || len(made) > 0 {
 		kind = store.StepVaried
 	}
-	return led.LedTo(in.BasePrompt, negative).
-		With(store.PromptStep{Step: kind, Model: writer, Detail: radiance.Truncate(in.Change, maxChange), Prompt: prompt, Negative: negative})
+	return variedFrom(led.LedTo(in.BasePrompt, negative), made, store.PromptStep{Step: kind, Model: writer, Detail: radiance.Truncate(in.Change, maxChange), Prompt: prompt, Negative: negative})
+}
+
+// variedFrom adds last to the steps that led to it, after the idea it was written from where made says
+// one, with who wrote it and the guide it followed.
+func variedFrom(led, made store.PromptHistory, last store.PromptStep) store.PromptHistory {
+	for _, step := range made {
+		if step.Step == store.StepIdea {
+			led = led.With(step)
+			continue
+		}
+		last.Model = step.Model
+		last.Detail = strings.TrimSuffix(strings.TrimPrefix(last.Detail+" · "+step.Detail, " · "), " · ")
+	}
+	return led.With(last)
 }
 
 func asText(text string) json.RawMessage {
@@ -260,11 +274,15 @@ func (s *Service) writeTrailStep(ctx context.Context, a store.Account, input Tra
 	}
 	// One prompt refused leaves the others.
 	var refused error
-	for _, prompt := range prompts {
+	for i, prompt := range prompts {
+		var made store.PromptHistory
+		if i < len(draft.VariationSteps) {
+			made = draft.VariationSteps[i]
+		}
 		written["prompt"] = asText(prompt)
 		job, err := s.trailJob(ctx, a, input, written)
 		if err == nil {
-			job.History = input.steps(prompt, writers.Last())
+			job.History = input.steps(prompt, writers.Last(), made)
 			if err = s.Media.Extend(ctx, a.ID, &job); errors.Is(err, media.ErrFrame) {
 				err = plugin.InputError(err.Error())
 			}

@@ -96,7 +96,7 @@ func TestMotionEval(t *testing.T) {
 		}
 		return strings.TrimSpace(reply.Content)
 	}
-	passed, ideasPassed, kinds := 0, 0, map[string]int{}
+	passed, ideasPassed := 0, 0
 	for _, c := range evalCases {
 		theme := "Custom: the person's instruction decides what happens.\nInstruction: Something on the horizon catches their eye."
 		if c.Theme != customTheme {
@@ -114,22 +114,21 @@ func TestMotionEval(t *testing.T) {
 			passed++
 		}
 		var parsed struct{ Motion []motionIdea }
-		ask := newMotionAsk(Seeded(), nil, c.Seconds, true)
+		ask := &motionAsk{seconds: c.Seconds}
 		reply := chat(nextStepsInstruction(item, "", ask, false, "")+"\n"+prompts.AmericanEnglish, c.Prompt)
 		if err := radiance.ReplyJSON(reply, &parsed); err != nil || len(parsed.Motion) == 0 {
 			t.Errorf("%s: unreadable ideas %v: %s", c.Name, err, reply)
 		}
 		ideasFailed := checkIdeas(c, parsed.Motion)
-		kept, _ := ask.keep(parsed.Motion)
+		kept := ask.keep(parsed.Motion)
 		if len(ideasFailed) == 0 {
 			ideasPassed++
 		}
 		t.Logf("%s (%s, %gs, %s): failed %v\n%s\nideas: %d written, %d kept, failed %v", c.Name, c.Family, c.Seconds, c.Theme, failed, prompt,
 			len(parsed.Motion), len(kept), ideasFailed)
 		for _, idea := range parsed.Motion {
-			kinds[idea.Approach]++
-			t.Logf("  [%s] %s: %s", idea.Approach, idea.Label, idea.step().Request)
+			t.Logf("  %s: %s", idea.Label, idea.step().Request)
 		}
 	}
-	t.Logf("prompts passing every check: %d of %d; idea sets passing: %d of %d; idea kinds: %v", passed, len(evalCases), ideasPassed, len(evalCases), kinds)
+	t.Logf("prompts passing every check: %d of %d; idea sets passing: %d of %d", passed, len(evalCases), ideasPassed, len(evalCases))
 }

@@ -234,7 +234,7 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 	}
 	for i, p := range positions {
 		if prompt := strings.TrimSpace(rewritten.Prompts[i]); prompt != "" {
-			wrote(ctx, prompts[p], prompt, store.StepReworded, writers.Last())
+			wrote(ctx, prompts[p], prompt, store.PromptStep{Step: store.StepReworded, Model: writers.Last()})
 			prompts[p] = prompt
 		}
 	}
@@ -252,7 +252,7 @@ var chatArguments = []struct{ name, schema, description string }{
 	{"characters", "", "Saved characters the results show, by name, whose appearance and pictures Studio adds. Omit for those this chat keeps, if any; [] for none."},
 	{"count", "", "Copies of each prompt on each model, so a call makes prompts × models × count results. For several different images pass one prompt each and count 1; a higher count only when this request asks for copies of the same image. Never copy a count from an earlier call."},
 	{"repeat", `{"type":"boolean"}`, "True only when the user asks for the same prompt again; otherwise Studio rewrites any prompt that repeats an earlier one of the chat."},
-	{"scenes", `{"type":"integer","minimum":1,"maximum":100}`, "For new pictures whose scene the person leaves open, a single one included: exactly as many as they ask for, always with prompt, and no prompts. Studio then writes each scene's prompt on its own with its own drawn choices. Write prompts yourself instead when the person describes the scenes."},
+	{"scenes", `{"type":"integer","minimum":1,"maximum":100}`, "For new pictures whose scene the person leaves open, a single one included: exactly as many as they ask for, always with prompt, and no prompts. Studio then writes each scene's prompt on its own, from an idea of its own. Write prompts yourself instead when the person describes the scenes."},
 	{"prompt", "", "With scenes: only what every picture shows, in the request's own words (subject, look, style, any place or activity it names and anything to keep out) and nothing you add, such as \"Dogs, as film photographs\"; never empty. Without scenes: one finished, standalone prompt (never referring to earlier prompts or turns)."},
 	{"total", "", "With prompts: how many images they make in all, counting other calls for the same request. Give it after every other argument and before prompts."},
 	{"prompts", "", "Several distinct, standalone prompts, always the last argument: each starts as soon as you finish writing it."},

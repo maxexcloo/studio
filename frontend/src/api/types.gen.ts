@@ -3517,7 +3517,7 @@ export type AssistantMoodboardRequestInput = { "ids": Array<number> | null; };
 
 export type AssistantMoreInputInput = { "count"?: number; "generationModel"?: string; "id": number; "model": string; "scope"?: string; };
 
-export type AssistantMotionDraft = { "error"?: string; "id": number; "prompt"?: string; "summary"?: string; "writer"?: string; };
+export type AssistantMotionDraft = { "error"?: string; "id": number; "prompt"?: string; "steps"?: Array<StorePromptStep>; "summary"?: string; "writer"?: string; };
 
 export type AssistantNextStep = { "brief"?: string; "label": string; "request": string; };
 
@@ -4507,7 +4507,7 @@ export type TastePreferences = { "areas": Array<string> | null; "dislikes": Tast
 
 export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; "resolutions": Array<TasteResolution> | null; "suggestions": Array<TasteSuggestion> | null; };
 
-export type TastePromptIdea = { "brief"?: string; "label": string; "prompt": string; };
+export type TastePromptIdea = { "brief"?: string; "label": string; "prompt": string; "steps"?: Array<StorePromptStep>; };
 
 export type TastePromptIdeas = { "ideas": Array<TastePromptIdea> | null; };
 

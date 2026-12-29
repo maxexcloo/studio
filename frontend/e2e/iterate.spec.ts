@@ -118,8 +118,8 @@ test("A change that asks to vary makes one step of pictures with their own promp
   await send(page, first);
   await expect(pictures(page, first)).toHaveCount(1);
   // The second is slow, so the step can be seen half made.
-  const variations = [`${first} in red`, `fixture:slow ${first} in blue`];
-  const change = `fixture:reply ${JSON.stringify({ variations })}`;
+  const ideas = ["in red", "fixture:slow in blue"];
+  const change = `fixture:reply ${JSON.stringify({ vary: true, count: ideas.length, ideas })}`;
   await send(page, change);
   const step = page.getByRole("region", { name: change, exact: true });
   await expect(pictures(page, change)).toHaveCount(1, { timeout: 15_000 });
@@ -149,7 +149,7 @@ test("A change that asks to vary makes one step of pictures with their own promp
   const prompts = await Promise.all(
     varied.map(async (id) => (await (await request.get(`/api/media/${id}`)).json()).prompt),
   );
-  expect(prompts.sort()).toEqual(variations.sort());
+  expect(prompts.sort()).toEqual([`${first} in red`, `fixture:slow ${first} in blue`].sort());
 });
 
 test("Vary makes variations of a step's prompt, or of one picture's", async ({ page }) => {

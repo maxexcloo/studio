@@ -38,8 +38,8 @@ func (w *writings) led(prompt string) store.PromptHistory {
 	return slices.Clone(w.steps[prompt])
 }
 
-// wrote records that a prompt of ctx's call became another.
-func wrote(ctx context.Context, from, to string, kind store.PromptStepKind, model string) {
+// wrote records that a prompt of ctx's call became another, by the step made, whose prompt that is.
+func wrote(ctx context.Context, from, to string, made store.PromptStep) {
 	w, _ := ctx.Value(writingsKey{}).(*writings)
 	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
 	if w == nil || from == to || to == "" {
@@ -51,7 +51,8 @@ func wrote(ctx context.Context, from, to string, kind store.PromptStepKind, mode
 	if steps == nil && from != "" {
 		steps = store.PromptHistory{{Step: store.StepChat, Model: w.model, Prompt: from}}
 	}
-	w.steps[to] = steps.With(store.PromptStep{Step: kind, Model: model, Prompt: to})
+	made.Prompt = to
+	w.steps[to] = steps.With(made)
 }
 
 // models are those that wrote the prompts of a call to a tool that makes something: the chat's own

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/ideas"
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -27,8 +29,8 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("a quiet harbour at dawn ", 60)
 	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []taste.Liked{{Prompt: long, Caption: "A harbour in mist"}},
-		aim: "a new concept", far: true, look: look{Medium: "a 3D render", Mood: "dreamlike"},
-		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"}, titles: []string{"Ferry at Noon"},
+		aim: "a new concept", far: true,
+		steering: []string{"What they like: boats"}, disliked: []string{"Clowns"},
 		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}}
 	for range recentIdeas {
 		w.recent = append(w.recent, long)
@@ -50,15 +52,20 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
 	}
-	// Its concepts are named before any cue is offered, which then only fills what the chosen one leaves open.
-	const cues = "pass over any that doesn't suit it, the brief or what the medium allows: medium: a 3D render; mood, shown rather than named: dreamlike."
-	if strings.Contains(user+naming, "3D render") || strings.Contains(user+naming, "dreamlike") || !strings.Contains(w.writes("a ferry docks"), cues) {
-		t.Errorf("the cues should come only with the chosen idea:\n%s\n%s", user, w.writes("a ferry docks"))
-	}
-	for _, recent := range []string{"fog", "Clowns", "Ferry at Noon"} {
+	for _, recent := range []string{"Clowns"} {
 		if strings.Contains(user, recent) {
 			t.Errorf("the writer shouldn't be shown %q, as it copies recent work:\n%s", recent, user)
 		}
+	}
+	// Whoever names the idea is asked for the same, and it is chosen apart from what they passed on.
+	named := w.brief(ideas.Brief{}, "guide")
+	for _, want := range []string{"This idea explores a new concept.", "the brief comes first", "go well outside"} {
+		if !strings.Contains(named.Goal, want) {
+			t.Errorf("the idea should be asked for %q: %s", want, named.Goal)
+		}
+	}
+	if !slices.Contains(named.Beside, "Clowns") || !strings.Contains(named.Context, "Working harbours") || !slices.Equal(named.Likes, []string{"A harbour in mist"}) {
+		t.Errorf("the idea should have the brief, likes and what was passed on: %+v", named)
 	}
 	if w.project = nil; !strings.Contains(w.messages(store.Account{}, "")[1].Content, "Explore fresh ground") {
 		t.Error("an idea outside a project should choose a new subject")
@@ -72,7 +79,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	// Ideas for one model share their whole instruction, and other models all but its end, so the
 	// providers' prefix caches hold it.
 	other := w
-	other.basis, other.look = "", look{Medium: "ink"}
+	other.basis = ""
 	if built[0].Content != other.messages(store.Account{}, "")[0].Content {
 		t.Error("ideas for one model should share the instruction")
 	}
@@ -116,9 +123,12 @@ func TestWriterRejectsExclusionsAndRepeats(t *testing.T) {
 }
 
 // fakeChat serves one chat model in the given state, answering with replies in turn, and records
-// what each chat was sent. A call that only names an idea's concepts gets none and isn't counted.
+// what each chat was sent. A call that only names ideas gets some (ideastest.Reply) and isn't counted.
 func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Account, *[]string) {
 	db, a := screenStore(t)
+	if err := library.Migrate(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
 	var sent []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
@@ -127,8 +137,8 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
-		reply := "{}"
-		if !strings.Contains(string(body), "Don't write the prompt yet.") {
+		reply, naming := ideastest.Reply(string(body))
+		if !naming {
 			sent = append(sent, string(body))
 			reply = replies[min(len(sent), len(replies))-1]
 		}
@@ -140,9 +150,9 @@ func fakeChat(t *testing.T, state string, replies ...string) (*service, store.Ac
 	return &service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "")), Radiance: radiance.New(upstream.URL, ""), Assistant: &radiance.Assistant{}}, a, &sent
 }
 
-// The idea is written from the named concept least like recent work and what they passed on, none that
+// The prompt is written from the named idea least like recent work and what they passed on, none that
 // Taste rules out, and the writer is told of neither.
-func TestWriteIdeaTakesTheConceptLeastLikeRecentWork(t *testing.T) {
+func TestWriteIdeaTakesTheIdeaLeastLikeRecentWork(t *testing.T) {
 	t.Parallel()
 	const keeper, clown, baker, potter = "a keeper climbs a lighthouse stair", "a clown naps on a tram", "a baker dusts loaves in a cellar", "a potter shapes a bowl in a barn"
 	for name, test := range map[string]struct {
@@ -151,10 +161,9 @@ func TestWriteIdeaTakesTheConceptLeastLikeRecentWork(t *testing.T) {
 		want     string
 	}{
 		"the strongest":     {writing{}, []string{keeper, baker}, keeper},
-		"made lately":       {writing{titles: []string{"Lighthouse Stair"}}, []string{keeper, baker}, baker},
+		"made lately":       {writing{recent: []string{"A keeper climbs a lighthouse stair by lamplight"}}, []string{keeper, baker}, baker},
 		"passed on lately":  {writing{disliked: []string{"Lighthouse Keeper"}}, []string{keeper, baker}, baker},
-		"a repeated motif":  {writing{motifs: []string{"fog", "bakery"}}, []string{baker, potter}, potter},
-		"never included":    {writing{excluded: []string{"clown"}, titles: []string{"Lighthouse Stair"}}, []string{clown, " ", keeper}, keeper},
+		"never included":    {writing{excluded: []string{"clown"}, recent: []string{"A keeper climbs a lighthouse stair by lamplight"}}, []string{clown, " ", keeper}, keeper},
 		"disliked words":    {writing{avoided: []string{"clown"}}, []string{clown, baker}, baker},
 		"named by a brief":  {writing{avoided: []string{"clown"}, project: &project{Brief: brief{Description: "a clown's day"}}}, []string{clown, baker}, clown},
 		"none left to take": {writing{excluded: []string{"clown"}}, []string{clown}, ""},
@@ -164,15 +173,18 @@ func TestWriteIdeaTakesTheConceptLeastLikeRecentWork(t *testing.T) {
 		s.Assistant = &radiance.Assistant{Model: "cloud/text", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			asked = append(asked, messages[1].Content)
 			if len(asked) == 1 {
-				reply, err := json.Marshal(map[string][]string{"concepts": test.concepts})
+				reply, err := json.Marshal(map[string][]string{"ideas": test.concepts})
 				return string(reply), err
 			}
 			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
 		}}
 		c := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
 		test.w.template, test.w.kind, test.w.model = c.Prompt, "image", "m"
-		if err := s.writeIdea(t.Context(), a, &c, test.w); err != nil || len(asked) != 2 {
+		if err := s.writeIdea(t.Context(), a, &c, test.w); (err != nil) != (test.want == "") || test.want != "" && len(asked) != 2 {
 			t.Fatalf("%s: asked %d times: %v", name, len(asked), err)
+		}
+		if test.want == "" {
+			continue
 		}
 		_, got, _ := strings.Cut(asked[1], "keeping its subject, action and place: ")
 		if got, _, _ = strings.Cut(got, "\n"); got != test.want {
@@ -214,8 +226,11 @@ func TestWriteIdeaAsksTheCloudAssistantFirst(t *testing.T) {
 	for _, model := range []string{"cloud/text", ""} {
 		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		var asked int
-		s.Assistant = &radiance.Assistant{Model: model, CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+		s.Assistant = &radiance.Assistant{Model: model, CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			asked++
+			if reply, ok := ideastest.Reply(messages[0].Content); ok {
+				return reply, nil
+			}
 			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
 		}}
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
@@ -231,8 +246,11 @@ func TestWriteIdeaUsesTheBackgroundModelWhereTheAccountMayUseIt(t *testing.T) {
 	for _, uncensored := range []bool{true, false} {
 		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		var used []string
-		s.Assistant = &radiance.Assistant{Away: "cloud/writer-uncensored", CloudChat: func(ctx context.Context, model string, _ []radiance.ChatMessage) (string, error) {
+		s.Assistant = &radiance.Assistant{Away: "cloud/writer-uncensored", CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 			used = append(used, model)
+			if reply, ok := ideastest.Reply(messages[0].Content); ok {
+				return reply, nil
+			}
 			if !radiance.MayUncensor(ctx) {
 				t.Errorf("the writer model's refusal should reach its uncensored version")
 			}
@@ -269,6 +287,9 @@ func TestWriteIdeaUsesAPresetAsItsWriter(t *testing.T) {
 			if out && model == "cloud/writer" {
 				return "", errors.New("out")
 			}
+			if reply, ok := ideastest.Reply(messages[0].Content); ok {
+				return reply, nil
+			}
 			return `{"prompt":"A glassblower shapes a vase at a furnace."}`, nil
 		}}
 		c := card{Prompt: "A new idea exploring a new concept.", Inputs: json.RawMessage(`{}`)}
@@ -296,8 +317,11 @@ func TestDreamWritesWithOneModelHereOrAway(t *testing.T) {
 			s, a, sent := fakeChat(t, "cold", reply)
 			var used string
 			s.Assistant = &radiance.Assistant{Model: c.model, Away: c.away, Unattended: func(context.Context) bool { return unattended },
-				CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
+				CloudChat: func(_ context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 					used = model
+					if reply, ok := ideastest.Reply(messages[0].Content); ok {
+						return reply, nil
+					}
 					return reply, nil
 				}}
 			idea := card{Prompt: "A new idea.", Inputs: json.RawMessage(`{}`)}
@@ -358,7 +382,7 @@ func TestWriteIdeaReportsNoIdeaWithoutAUsableReply(t *testing.T) {
 	}
 }
 
-func TestWriterHistoryKeepsRecentTitlesAndRepeatedTags(t *testing.T) {
+func TestWriterHistoryKeepsRecentIdeasAndWhatWasPassedOn(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
@@ -406,11 +430,8 @@ func TestWriterHistoryKeepsRecentTitlesAndRepeatedTags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(w.disliked, ",") != "Twin,Kite,Clown" || strings.Join(w.titles, ",") != "Twin,Echo,Glitch,Kite,Bridge,Market,Pier,Harbour,Clown,Harbour" {
-		t.Errorf("history should hold the latest ideas' titles and those passed on: %v, %v", w.titles, w.disliked)
-	}
-	if strings.Join(w.motifs, ",") != "fog" || len(w.recent) != 10 {
-		t.Errorf("history should hold repeated tags and recent ideas: %+v", w)
+	if strings.Join(w.disliked, ",") != "Twin,Kite,Clown" || len(w.recent) != 9 || w.recent[0] != "idea Twin" {
+		t.Errorf("history should hold the latest ideas, each once, and those passed on: %v, %v", w.recent, w.disliked)
 	}
 }
 
@@ -495,26 +516,6 @@ func TestWriteChangeAppliesTheTemplateToTheSourcePrompt(t *testing.T) {
 	unchanged, a, _ := fakeChat(t, "resident", `{"prompt":"a lantern in fog"}`)
 	if err := unchanged.writeChange(t.Context(), a, &c, w); !errors.Is(err, radiance.ErrUnusable) {
 		t.Fatalf("a reply that changes nothing should fail the change: %v", err)
-	}
-}
-
-func TestWriteSeriesMovesEachShotOnItsOwn(t *testing.T) {
-	t.Parallel()
-	s, a, sent := fakeChat(t, "resident", `{"prompt":"A dancer in a red dress in a jazz club at midnight."}`, `{"prompt":"A dancer in a red dress in a diner."}`, "no")
-	w := writing{kind: "image", model: "editor", mode: "recreate", source: "A dancer in a red dress.",
-		shots: []string{"Move the scene to a jazz club, midnight.", "Move the scene to a diner, the small hours."}}
-	c := withInputs(card{}, inputs{Prompts: []string{"first", "second"}})
-	err := s.writeSeries(t.Context(), a, &c, w)
-	var in inputs
-	_ = json.Unmarshal(c.Inputs, &in)
-	if err != nil || !slices.Equal(in.Prompts, []string{"A dancer in a red dress in a jazz club at midnight.", "A dancer in a red dress in a diner."}) {
-		t.Fatalf("each written shot should replace its own prompt: %q %v", in.Prompts, err)
-	}
-	if len(*sent) != 2 || !strings.Contains((*sent)[1], "a diner") || strings.Contains((*sent)[1], "jazz club") {
-		t.Fatalf("each shot should be written with its own place alone: %v", *sent)
-	}
-	if err := s.writeSeries(t.Context(), a, &c, w); !errors.Is(err, radiance.ErrUnusable) {
-		t.Fatalf("a shot the writer can't write should fail the series: %v", err)
 	}
 }
 
@@ -616,7 +617,7 @@ non_diegetic_music: N/A`))
 	s.writeClip(ctx, a, &c, cards, 8, "sometimes")
 	if !strings.HasPrefix(c.Prompt, "integrated_multimodal_description: [Shot 1]") || len(*sent) != 1 ||
 		!strings.Contains((*sent)[0], `openingScene`) || !strings.Contains((*sent)[0], "receives only your prompt") ||
-		!strings.Contains((*sent)[0], "Lean toward this energy") || !strings.Contains(string(c.Inputs), `"motion"`) {
+		!strings.Contains(string(c.Inputs), `"ideas"`) {
 		t.Fatalf("a new idea's clip opens on its scene, without a first-frame line:\n%s\n%v", c.Prompt, *sent)
 	}
 
@@ -709,7 +710,7 @@ func TestTasteIdeasMakeUpNewPeople(t *testing.T) {
 	}
 }
 
-func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
+func TestLoveCardsPersistTheirIdeasAndPrompts(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	s, a, sent := fakeChat(t, "resident",
@@ -781,9 +782,11 @@ func TestLoveCardsPersistInputsAndMotionPlans(t *testing.T) {
 	if len(*sent) != callsAfterClip {
 		t.Fatalf("retry re-ran LLM for love clip card: %d -> %d", callsAfterClip, len(*sent))
 	}
-	plans, err := s.recentClips(ctx, a.ID)
-	if err != nil || len(plans) != 1 {
-		t.Fatalf("recentClips should read persisted love-clip motion plan: plans=%+v err=%v", plans, err)
+	for id, want := range map[int64]int{imgCardID: 2, clipCardID: 2} {
+		var in inputs
+		if _ = json.Unmarshal(readInputs(id), &in); len(in.Ideas) != want || in.Ideas[1].Prompt == "" {
+			t.Errorf("card %d should keep its ideas: %+v", id, in.Ideas)
+		}
 	}
 }
 
@@ -1165,14 +1168,19 @@ func TestWriteIdeaPrefersTheUncensoredVersion(t *testing.T) {
 	}{{true, true, "cloud/text-uncensored"}, {true, false, "cloud/text"}, {false, true, "cloud/text"}} {
 		s, a, sent := fakeChat(t, "resident", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		var used []string
-		reply := `{"prompt":"A glassblower shapes a vase at a furnace."}`
+		answer := func(messages []radiance.ChatMessage) string {
+			if reply, ok := ideastest.Reply(messages[0].Content); ok {
+				return reply
+			}
+			return `{"prompt":"A glassblower shapes a vase at a furnace."}`
+		}
 		s.Assistant = &radiance.Assistant{Model: "cloud/text",
 			CloudModels: func(context.Context) ([]radiance.Model, error) {
 				return []radiance.Model{{ID: "cloud/text"}, {ID: "cloud/text-uncensored"}}, nil
 			},
-			CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) {
+			CloudChat: func(_ context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 				used = append(used, model)
-				return reply, nil
+				return answer(messages), nil
 			}}
 		if err := library.Migrate(t.Context(), s.Store); err != nil {
 			t.Fatal(err)
@@ -1212,7 +1220,7 @@ func TestEveryDreamPromptFollowsItsAccountsAccess(t *testing.T) {
 		},
 		"series": func(s *service, a store.Account) {
 			c := withInputs(card{}, inputs{Prompts: []string{"A pier."}})
-			s.writeSeries(t.Context(), a, &c, writing{kind: "image", model: "m", source: "A pier.", shots: []string{"Move it to a park."}})
+			s.writeSeries(t.Context(), a, &c, writing{kind: "image", model: "m", source: "A pier."})
 		},
 		"clip": func(s *service, a store.Account) {
 			c := card{Kind: "video", Source: "explore", Prompt: "Waves at a pier.", Inputs: json.RawMessage(`{"model":"h3"}`)}

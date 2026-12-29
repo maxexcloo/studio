@@ -31,3 +31,13 @@ export const writeCharacter = async (model: string, words: string, pictures: num
   });
   return { name, appearance: text };
 };
+/** Someone new the text model makes up for this account, unlike its characters and `unlike`. */
+export const inventCharacter = async (model: string, unlike: string) => {
+  const { name = "", text = "" } = await askAssistant({
+    action: "character",
+    model,
+    prompt: "",
+    offered: unlike.trim() ? [unlike.trim()] : [],
+  });
+  return { name, appearance: text };
+};

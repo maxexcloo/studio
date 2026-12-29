@@ -3,7 +3,7 @@ import { Dices, Sparkles } from "lucide";
 import { createEffect, createSignal, flush, For, Show } from "solid-js";
 
 import { StudioError } from "../../api/client";
-import { saveCharacter, writeCharacter } from "../../queries/characters";
+import { inventCharacter, saveCharacter, writeCharacter } from "../../queries/characters";
 import { useAssistantModel, useUploadReferences } from "../../queries/composer";
 import { useCancel } from "../../queries/jobs";
 import { useMe } from "../../queries/settings";
@@ -38,7 +38,6 @@ import {
 import type { From } from "./open";
 import { PictureChooser } from "./picture-chooser";
 import { PictureTile } from "./picture-tile";
-import { randomPerson } from "./traits";
 
 const STEPS: { value: Step; label: string }[] = [
   { value: "start", label: "Start" },
@@ -148,6 +147,17 @@ function Steps(props: {
       })
       .finally(() => setWriting(false));
   };
+
+  // The text model makes someone up, unlike whoever the description now names.
+  const invent = useMutation(() => ({
+    mutationFn: async (now: Making) => ({ now, said: await inventCharacter(writer(), now.words) }),
+    meta: { inlineError: true },
+    onSuccess: ({ now, said }) => {
+      // Another character may be open by now, and words typed meanwhile stay.
+      if (making()?.run === now.run && making()!.words === now.words)
+        change({ words: said.appearance });
+    },
+  }));
 
   const save = useMutation(() => ({
     mutationFn: saveCharacter,
@@ -326,12 +336,16 @@ function Steps(props: {
                   <Button
                     variant="secondary"
                     size="sm"
-                    title="Replaces the description with a new person."
-                    onClick={() => change({ words: randomPerson(m().words) })}
+                    title="Replaces the description with someone new the text model makes up."
+                    pending={invent.isPending}
+                    onClick={() => invent.mutate(m())}
                   >
                     <Icon of={Dices} />
                     Randomise
                   </Button>
+                  <Show when={invent.error}>
+                    <ErrorMessage>{invent.error!.message}</ErrorMessage>
+                  </Show>
                 </Show>
               </div>
             </div>

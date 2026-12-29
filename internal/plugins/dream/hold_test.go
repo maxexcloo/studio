@@ -28,6 +28,8 @@ func TestAdministratorPausesDreamForEveryone(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/models":
 			dreamModels(w)
+		case "/admin/fleet":
+			dreamFleet(w)
 		case "/v1/images/generations":
 			made.Add(1)
 			io.Copy(io.Discard, r.Body)

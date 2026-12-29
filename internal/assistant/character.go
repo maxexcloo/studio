@@ -14,16 +14,21 @@ import (
 )
 
 // writeCharacter names a character and writes their appearance from the person's words, pictures of
-// them or both. A text model that can't read pictures works from a description of the first.
+// them or both; with neither it makes someone up. A text model that can't read pictures works from a description of the first.
 func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Input) (Draft, error) {
 	words := strings.TrimSpace(input.Prompt)
 	ids := input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]
-	if words == "" && len(ids) == 0 || len(words) > 4000 {
+	if len(words) > 4000 {
 		return Draft{}, plugin.ErrToolArguments
 	}
 	writer, err := s.assistantModel(ctx, a, input.Model)
 	if err != nil {
 		return Draft{}, err
+	}
+	if words == "" && len(ids) == 0 {
+		if words, err = s.inventPerson(ctx, a, input); err != nil {
+			return Draft{}, err
+		}
 	}
 	var text []string
 	if words != "" {
@@ -80,6 +85,31 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Inp
 		return Draft{}, err
 	}
 	return draft, nil
+}
+
+// inventPerson chooses someone new for a character (package ideas): for the person's taste, and unlike
+// the characters they have and those just offered.
+func (s *Service) inventPerson(ctx context.Context, a store.Account, input Input) (string, error) {
+	brief, err := s.IdeasBrief(ctx, a, "suggestions", "")
+	if err != nil {
+		return "", err
+	}
+	have, err := s.Store.Characters(ctx, a.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, c := range have {
+		brief.Beside = append(brief.Beside, c.Appearance)
+	}
+	brief.Beside = append(brief.Beside, input.Offered...)
+	// Pictures are no measure of who a new person should be.
+	brief.Recent = nil
+	brief.Goal = "Each idea is one adult to be a character in many pictures: who they seem to be, their age, background, build, face and hair, and what they usually wear. Leave out what they are doing and where. Make them as unlike one another as real people are."
+	plan, err := s.IdeasBy(ctx, a, input.Model).Choose(ctx, brief, 1)
+	if err != nil {
+		return "", err
+	}
+	return plan.Ideas[0], nil
 }
 
 // Described lists characters by name and appearance for a writer.

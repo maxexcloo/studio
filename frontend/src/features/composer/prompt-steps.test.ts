@@ -52,6 +52,13 @@ test("a prompt an assistant wrote is finished until it is edited", () => {
   const from = { prompt: "a fox", negative: "", history: written };
   const changed = stepped(from, { step: "changed" }, { prompt: "a fox runs" });
   expect(finished({ prompt: "a fox runs", history: changed })).toBe(true);
+  const varied = [...changed, { step: "idea" as const, prompt: "in snow" }];
+  expect(
+    finished({
+      prompt: "a fox in snow",
+      history: [...varied, { step: "varied" as const, prompt: "a fox in snow" }],
+    }),
+  ).toBe(true);
   const edited = stepped(
     { ...from, prompt: "a cat" },
     { step: "changed" },

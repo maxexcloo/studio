@@ -50,7 +50,7 @@ type Brief struct {
 	// receives only the prompt, and Scene is what the clip opens on.
 	Opening, Closing *store.Media
 	Scene            string
-	// Decided are the parts the theme, the person's words and the modifiers settle, which the plan
+	// Decided are the parts the theme, the person's words and the modifiers settle, which an idea
 	// leaves alone; Talk is a theme or modifier about people speaking, which may bring in someone to
 	// speak with.
 	Decided Parts
@@ -58,21 +58,24 @@ type Brief struct {
 	// ManyShots is a clip whose prompt may cut as often as its length holds, as one being rewritten
 	// that already does.
 	ManyShots bool
-	// Plan is the clip's drawn director's plan (Direct), nil for one rewritten or continued as it is.
-	Plan *Plan
+	// Concept is the idea chosen for the clip (package ideas): what happens in it and how the camera
+	// follows. "" where the request says what happens, or the clip is rewritten as it is.
+	Concept string
+	// Fresh is a new clip, not one rewritten or continued as it is, so it may cut where its model
+	// holds people and places across a cut (Cuts).
+	Fresh bool
 	// Explicit lets the clip be as sensual or explicit as the theme or request for an account with
 	// Uncensored Models.
 	Explicit bool
 	// Taste carries the person's taste steering lines (likes, preferences and dislikes); Never is
-	// what the person's taste never includes, and Avoided what they dislike, which drawn choices
-	// leave out too.
+	// what the person's taste never includes, and Avoided what they dislike, which the
+	// angles offered leave out too.
 	Taste, Never, Avoided []string
 	// LoRAs are descriptions and prompting guides of LoRAs already loaded on this clip.
 	LoRAs []string
-	// LeadLoRAs are the IDs of the loaded LoRAs whose purpose decides what happens, over any drawn
-	// story.
+	// LeadLoRAs are the IDs of the loaded LoRAs whose purpose decides what happens.
 	LeadLoRAs []string
-	// ChatLed says Context holds a conversation that decides what happens, over any drawn story.
+	// ChatLed says Context holds a conversation that decides what happens.
 	ChatLed bool
 	// Recent are what the person's latest clips show, which this one keeps apart from.
 	Recent []string
@@ -109,6 +112,10 @@ func Words(seconds float64, h3 bool) int {
 
 // Speech is the most words a clip of seconds can speak and still leave room for action.
 func Speech(seconds float64) int { return max(4, int(2*seconds)) }
+
+// LongSeconds is the length from which a clip is a scene of several beats, made by a model that
+// continues a clip past its usual longest.
+const LongSeconds = 15
 
 var (
 	cutAsk     = regexp.MustCompile(`(?i)\b(cuts?|multi-shot|multiple shots|several shots|two shots|three shots)\b`)
@@ -169,23 +176,33 @@ func wantsCut(theme string) bool {
 }
 
 // shots is the most shots the clip may hold: one where the request asks for one take or it ends on a
-// picture, as many as fit where it asks for cuts, else its plan's. A clip that opens on a picture
-// stays one take without either, so nobody's look drifts across a cut nobody asked for.
+// picture, and as many as fit where it asks for cuts. Otherwise a clip that opens on a picture stays
+// one take, so nobody's look drifts across a cut nobody asked for, unless it is new and its model
+// holds people across one: then it may cut once, and a long one as its scene needs. A new clip from
+// words alone may cut once from cutSeconds on.
 func (b Brief) shots() int {
 	asks := append([]string{b.Theme}, b.Modifiers...)
 	if slices.ContainsFunc(asks, oneTakeAsk.MatchString) || b.Closing != nil {
 		return 1
 	}
-	shots := Shots(b.clipSeconds())
+	seconds := b.clipSeconds()
+	shots := Shots(seconds)
 	switch {
 	case b.ManyShots || slices.ContainsFunc(asks, wantsCut):
 		return shots
-	case b.Plan != nil && b.Plan.Shots > 0:
-		return min(shots, b.Plan.Shots)
-	case b.Plan != nil || b.Opening != nil:
+	case b.Opening != nil && !(b.Fresh && Cuts(b.Family, seconds)):
 		return 1
+	case b.Fresh && seconds < cutSeconds:
+		return 1
+	case b.Fresh && seconds < LongSeconds:
+		return min(shots, 2)
 	}
 	return shots
+}
+
+// mayCut reports whether the clip's cut is its writer's to use or leave, as nothing asked for one.
+func (b Brief) mayCut() bool {
+	return b.Fresh && !b.ManyShots && b.clipSeconds() < LongSeconds && !slices.ContainsFunc(append([]string{b.Theme}, b.Modifiers...), wantsCut)
 }
 
 // guide is the model's guide for this clip, as the Library has it.
@@ -260,17 +277,11 @@ func (b Brief) Instruction() string {
 	add("Build " + b.beats(seconds) + " that grow out of " + opening + ". Each leads to the next, and the last leaves things visibly further on. Use what is in view or belongs to this place, and let the theme and " + opening + " decide how big each beat is: it may be as small as a look or a shift of weight that changes something, or as large as a leap, as long as a viewer could see it happen and name it. A camera move alone is not a beat. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
 	add("Keep whoever is in frame naturally alive throughout, with glances, held looks and quiet moments where they suit the scene, and stillness only where the theme, the request or the scene itself calls for it. Never let the camera drift through or around a scene in which nothing happens.")
 	add(Natural + " Keep the whole frame alive behind the action (wind, water, light, steam, passers-by, traffic).")
-	if p := b.Plan; p != nil && p.Story != "" {
-		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape, at a scale and pace that suit it.")
+	if b.Concept != "" {
+		add("This is the idea chosen for the clip, as data; make it what happens, with " + opening + "'s own people, place and props, and play it in the mood it has. The theme, a modifier or the request wins where they differ:\n" + b.Concept)
 	}
 	if b.chatLed() {
 		add("The conversation in the context below leads this clip: make what happens the next logical moment of it, from " + opening + " on. Where the person said what should happen next, that is what happens; leave out anything they said about another picture.")
-	}
-	if p := b.Plan; p != nil && p.Tone != "" {
-		add("Unless the theme, a modifier or the request sets another mood, play it as " + p.Tone + ", in the performance, the pacing and the sound, keeping " + opening + "'s medium, look and light.")
-	}
-	if p := b.Plan; p != nil && p.Energy != "" {
-		add("Lean toward this energy as far as " + opening + " carries it, unless the theme, a modifier or the request asks otherwise: " + p.Energy + ".")
 	}
 	shots := b.shots()
 	if seconds >= LongSeconds {
@@ -282,7 +293,7 @@ func (b Brief) Instruction() string {
 		add(fmt.Sprintf("The clip lasts %s seconds: one continuous take.", length))
 	case seconds >= LongSeconds:
 		add(fmt.Sprintf("The clip lasts %s seconds: structure it across %d to %d distinct sequential shots (at most %d shots) that advance through the scene's beats—never one static continuous take and never repeating the same action. The first shot opens on %s exactly as it is, every shot lasts at least 3 seconds and advances to the next clear beat or development.", length, max(2, shots-2), shots, shots, opening))
-	case b.Opening != nil && !b.ManyShots && b.Plan != nil && b.Plan.Shots == shots:
+	case b.mayCut():
 		add(fmt.Sprintf("The clip lasts %s seconds. It may cut once to a new angle on the same action, on a movement or a line, where that shows a reaction or a detail the first shot can't; one continuous take is fine too. The first shot opens on %s exactly as it is, and each shot lasts at least 3 seconds.", length, opening))
 	default:
 		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is, already moving, and lasts at least 2 seconds; every later shot lasts at least 2 seconds and shows the same action from a new angle or shot size, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to or a wide view of the place. Cut on an action or a line.", length, shots, opening))
@@ -389,15 +400,9 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 	return prompts.Lines(parts...)
 }
 
-// camera is how the clip is shot: the plan's drawn move, the request's own, or one that fits.
+// camera is how the clip is shot: the request's or the idea's own move, or one that fits.
 func (b Brief) camera(shots int, guided bool) string {
-	lead := "Where the theme or request names a camera move, use it; otherwise choose one that follows the action."
-	if p := b.Plan; p != nil && p.Camera != "" {
-		lead = "This clip's lead camera move is " + p.Camera + ": build the main shot around it, timed to the action that motivates it and described by what it does to the view of the subject, and choose another move only where this scene makes it impossible."
-		if p.Lens != "" && b.Opening == nil {
-			lead += " Shoot it through " + p.Lens + ", named once in the prompt."
-		}
-	}
+	lead := "Where the theme, the request or the idea names a camera move, use it, timed to the action that motivates it; otherwise choose one that follows the action."
 	const moves = "tracking shot, lateral slide, pull back, tilt, pan, push in, arc, crane, handheld, whip pan, zoom or rack focus"
 	const light = " The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights."
 	if guided {
@@ -416,8 +421,8 @@ func (b Brief) camera(shots int, guided bool) string {
 	return "Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + strings.Join(angles, ", ") + ") and one purposeful camera behavior: a locked-off frame the action plays out in, " + moves + ". " + lead + light
 }
 
-// speechRule says when the clip has speech: as the theme or request asks, a plan's drawn line
-// between people in frame, or none. Nobody alone talks unless it is to the viewer, where asked.
+// speechRule says when the clip has speech: as the theme, the request or the idea has it,
+// or between people in frame who would talk. Nobody alone talks unless it is to the viewer, where asked.
 func (b Brief) speechRule(telling bool) string {
 	never := "A lone person NEVER talks, mutters or whispers to themselves, to objects or to empty air, and NEVER invent an off-screen voice replying."
 	if b.Decided.Silent {
@@ -429,18 +434,10 @@ func (b Brief) speechRule(telling bool) string {
 	if b.Talk {
 		return "People speak, as the theme or a modifier asks. With one person in frame, an adult who belongs there comes in and speaks with them; with none, let its animals or objects play it out without words. " + never
 	}
-	p := b.Plan
-	switch {
-	case b.Decided.Speech:
+	if b.Decided.Speech {
 		return "Speech is as the theme, request or modifiers ask, and none where they rule it out. " + never
-	case p == nil:
-		return "Write no speech unless two or more people are in frame together in conversation, or the theme or request asks for someone to speak. " + never
-	case p.Speech == "":
-		return "This clip has no dialogue unless the theme or request asks for it: carry it on performance and sound. " + never
-	case strings.HasPrefix(p.Story, "arrival:"):
-		return "This clip carries speech, used as " + p.Speech + ". With one person in frame, whoever arrives is an adult who belongs there and speaks with them; with none, leave speech out. " + never
 	}
-	return "Where two or more people are in frame together, or a phone or radio is in view, this clip carries speech, used as " + p.Speech + ". With one person and neither, leave speech out and carry the clip on action and sound. " + never
+	return "Write speech only where the theme, the request or the idea has someone speak, or where people in frame together would naturally talk about what is happening; otherwise carry the clip on performance and sound. " + never
 }
 
 // Beats is the fewest and most events a clip of seconds shows clearly, about one every 2 to 3

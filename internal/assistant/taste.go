@@ -12,7 +12,7 @@ import (
 )
 
 // SampledTaste is how many liked words and tags a writer sees, drawn afresh each time.
-const SampledTaste = 12
+const SampledTaste = plugin.SampledTaste
 
 // TasteLines is the account's steering for an area as lines for the system prompt, and in Chats the
 // latest five notes on their taste, or nothing while the Taste plugin is off.

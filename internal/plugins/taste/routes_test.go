@@ -6,15 +6,26 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
+
+// answered is a writer's reply to a call for ideas, or for one idea's prompt.
+func answered(messages []radiance.ChatMessage) string {
+	if reply, ok := ideastest.Reply(messages[0].Content); ok {
+		return reply
+	}
+	_, idea, _ := strings.Cut(messages[1].Content, "The idea: ")
+	return `{"label":"Potter","brief":"In a barn","prompt":"Warm light, ` + idea + `"}`
+}
 
 func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 	t.Parallel()
@@ -36,8 +47,8 @@ func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 		Models: func(context.Context) ([]radiance.Model, error) {
 			return []radiance.Model{chat, uncensored, restricted}, nil
 		},
-		Chat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
-			return `{"ideas":[{"label":"Gum Tree","brief":"Warm afternoon","prompt":"A gum tree in warm afternoon light"}]}`, nil
+		Chat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+			return answered(messages), nil
 		},
 	}
 	post := func(model string, features map[string]bool) int {
@@ -64,21 +75,7 @@ func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 	}
 }
 
-func TestIdeasInstructionNamesTheDraftsKindAndReferences(t *testing.T) {
-	t.Parallel()
-	video := ideasInstruction("video", 2, []string{"Harbour at Dawn"})
-	for _, want := range []string{"makes a video", "2 reference image(s)", "Harbour at Dawn"} {
-		if !strings.Contains(video, want) {
-			t.Fatalf("video instruction lacks %q:\n%s", want, video)
-		}
-	}
-	image := ideasInstruction("image", 0, nil)
-	if !strings.Contains(image, "makes a still image") || strings.Contains(image, "reference image") || strings.Contains(image, "Already offered") {
-		t.Fatalf("image instruction = %s", image)
-	}
-}
-
-func TestTastePromptsFiltersNeverFromTraitsCuesAndReplies(t *testing.T) {
+func TestTastePromptsKeepToNever(t *testing.T) {
 	t.Parallel()
 	s, account := tasteStore(t)
 	upstream := httptest.NewServer(radiancefake.New())
@@ -89,38 +86,40 @@ func TestTastePromptsFiltersNeverFromTraitsCuesAndReplies(t *testing.T) {
 			VALUES (?,'image','x',1,1,0,'image/png','a clown in a rain-soaked night market','m',0,'composer','star')`, account.ID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,'{"likes":{"text":"","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"clown","never":true},{"kind":"words","id":"low angle"}]},"areas":["suggestions"]}')`, account.ID)
+		_, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,'{"likes":{"text":"","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"clown","never":true}]},"areas":["suggestions"]}')`, account.ID)
 		return err
 	})
 	chat := radiance.Model{ID: "cloud/text"}
 	chat.Capabilities.Chat = true
+	var mu sync.Mutex
 	var calls [][]radiance.ChatMessage
 	s.Cloud = &plugin.Cloud{
 		Models: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{chat}, nil },
 		Chat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+			mu.Lock()
+			defer mu.Unlock()
 			calls = append(calls, messages)
-			if len(calls) == 1 {
-				return `{"ideas":[{"label":"Clown Night","brief":"Rainy street","prompt":"A neon street at dusk"},{"label":"Same Woman","brief":"On a tram","prompt":"The same woman from before on a wet tram"}]}`, nil
+			switch len(calls) {
+			case 1:
+				return ideastest.Ideas("a clown on a neon street at dusk"), nil
+			case 3:
+				return `{"label":"Potter","brief":"Rain","prompt":"A potter0 and a clown shape a bowl0 in a barn0"}`, nil
 			}
-			return `{"ideas":[{"label":"Harbour Fog","brief":"Warm lantern","prompt":"A ferryman lifts a brass lantern on a misty timber pier at dawn"}]}`, nil
+			return answered(messages[:2]), nil
 		},
 	}
+	s.Taste = &plugin.Taste{Steering: s.steering}
 	r := httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"cloud/text"}`))
 	w := httptest.NewRecorder()
 	a := account
 	a.Access = store.Access{Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
 	plugin.Handle(s.prompts).Serve(w, r, a)
-	if w.Code != 200 || len(calls) != 2 {
+	// One of the prompts is written twice.
+	if w.Code != 200 || len(calls) != 7 || strings.Contains(w.Body.String(), "clown") {
 		t.Fatalf("status=%d calls=%d body=%s", w.Code, len(calls), w.Body)
 	}
-	if strings.Contains(calls[0][1].Content, `"name":"clown"`) {
-		t.Errorf("Never-excluded word leaked into likedTraits: %s", calls[0][1].Content)
-	}
-	if strings.Contains(calls[0][0].Content, "low angle") {
-		t.Errorf("disliked angle leaked into drawn cues: %s", calls[0][0].Content)
-	}
-	if !strings.Contains(calls[1][len(calls[1])-1].Content, `"clown"`) {
-		t.Errorf("retry should name the violated Never phrase: %s", calls[1][len(calls[1])-1].Content)
+	if last := calls[1][len(calls[1])-1].Content; !strings.Contains(last, `"clown"`) {
+		t.Errorf("another try should name the violated Never phrase: %s", last)
 	}
 }
 
@@ -128,14 +127,13 @@ func TestTastePromptsFiltersNeverFromTraitsCuesAndReplies(t *testing.T) {
 // only without a cloud or once it is out, found out before or during the call.
 func TestPromptIdeasLeaveAColdModelUnasked(t *testing.T) {
 	t.Parallel()
-	const ideas = `{"ideas":[{"label":"Gum Tree","brief":"Warm","prompt":"A gum tree in warm light"}]}`
 	for name, c := range map[string]struct {
 		model string
 		out   bool
 		cloud int32
 		asked bool
 	}{
-		"cloud":    {"cloud/text", false, 1, false},
+		"cloud":    {"cloud/text", false, 5, false},
 		"no cloud": {"", false, 0, true},
 		"out":      {"cloud/text", true, 1, true},
 	} {
@@ -148,16 +146,15 @@ func TestPromptIdeasLeaveAColdModelUnasked(t *testing.T) {
 			t.Cleanup(upstream.Close)
 			s.Radiance = radiance.New(upstream.URL, "")
 			var clouds atomic.Int32
-			s.Assistant = &radiance.Assistant{Model: c.model, CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+			s.Assistant = &radiance.Assistant{Model: c.model, CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 				clouds.Add(1)
 				if c.out {
 					return "", &radiance.HTTPError{Status: 503}
 				}
-				return ideas, nil
+				return answered(messages), nil
 			}}
-			// The fake's own reply holds no ideas, so only the cloud's is usable.
-			if _, err := s.prompts(t.Context(), a, promptsForm{Model: radiancefake.ChatModel}); (err == nil) == c.asked {
-				t.Errorf("answered with %v", err)
+			if made, err := s.prompts(t.Context(), a, promptsForm{Model: radiancefake.ChatModel}); err != nil || len(made.Ideas) != 4 {
+				t.Errorf("answered with %+v, %v", made, err)
 			}
 			if clouds.Load() != c.cloud || (asked.Load() > 0) != c.asked {
 				t.Errorf("the cloud was asked %d times and Radiance %d", clouds.Load(), asked.Load())

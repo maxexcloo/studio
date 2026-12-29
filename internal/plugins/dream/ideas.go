@@ -17,7 +17,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -63,10 +62,10 @@ type inputs struct {
 	Characters []int64 `json:"characters,omitempty"`
 	// Character is whom a character card holds.
 	Character *characterInput `json:"character,omitempty"`
-	// look is a new image idea's drawn look, which later ideas balance against.
-	look
-	// Motion is a clip's plan, which later clips balance against.
-	Motion *motion.Plan `json:"motion,omitempty"`
+	// Ideas are those chosen for the card, as steps of Prompt History: one, or one for each of Prompts.
+	Ideas []store.PromptStep `json:"ideas,omitempty"`
+	// Guides name the prompting guides its prompt was written to, or each of Prompts.
+	Guides []string `json:"guides,omitempty"`
 	// Writer is the text model that wrote the card's prompt, or its sides' where it has Prompts.
 	Writer string `json:"writer,omitempty"`
 }
@@ -470,7 +469,9 @@ func (s *service) writeCard(ctx context.Context, a store.Account, c *card, draft
 		return s.writeWording(ctx, a, c, draft)
 	case draft.change != "":
 		return s.writeChange(ctx, a, c, draft)
-	case len(draft.shots) > 0:
+	case c.Source == "revisit":
+		return s.writeMoments(ctx, a, c, draft, freshGoal, freshLead, 1)
+	case c.Source == "series":
 		return s.writeSeries(ctx, a, c, draft)
 	case c.Source == "comparison" && c.Axis == "model" && c.Kind == "image":
 		return s.writeComparisonPrompts(ctx, a, c, draft.source, draft.excluded)
@@ -1207,17 +1208,8 @@ func (b builder) project(id *int64) (*project, error) {
 // seriesShare is the share of image turns that start a series from a liked image.
 const seriesShare = .02
 
-// outings are the series outings: one night or one day through its own times.
-var outings = []struct {
-	title string
-	times []string
-}{
-	{"One Night", []string{"dusk, the last light fading", "early evening", "late evening", "midnight", "the small hours", "just before dawn"}},
-	{"One Day", []string{"early morning, soft low sun", "mid-morning", "midday", "early afternoon", "late afternoon", "golden hour"}},
-}
-
-// series follows a gallery image's character through four places and times of one outing,
-// on its model with its LoRAs, size and references, each shot building on the ones before.
+// series follows a gallery image's character through four moments of one outing (writeSeries), on its
+// model with its LoRAs, size and references.
 func (b builder) series() (card, error) {
 	if b.kind != "image" || b.settings.MixExisting == 0 || b.available < seriesLength || !turn(b.kindCount, seriesShare) {
 		return card{}, nil
@@ -1231,32 +1223,14 @@ func (b builder) series() (card, error) {
 	if err != nil {
 		return card{}, err
 	}
-	// A series moves from place to place, which a brief that names its own rules out.
-	if p.placed() {
-		return card{}, nil
-	}
-	outing := outings[b.rng.IntN(len(outings))]
-	scenes, err := newScenes(b.ctx, b.tx, b.account.ID, seriesLength, b.steering.Avoided(), b.rng)
-	if err != nil {
-		return card{}, err
-	}
-	first := b.rng.IntN(len(outing.times) - seriesLength + 1)
-	in := inputs{Series: outing.title, SourceID: source.id, Model: source.model, Likes: source.likes(),
+	in := inputs{Series: "One Outing", SourceID: source.id, Model: source.model, Likes: source.likes(),
 		Params: carried(source.params), References: source.references}
-	// Each shot moves the character to one place alone: naming the source's setting or the other
-	// places beside it makes a model draw them as a collage of panels.
-	var shots []string
-	for i, scene := range scenes {
-		at := outing.times[first+i]
-		shots = append(shots, "Move the scene to "+scene.Place+", "+at+", and catch the character "+scene.Activity+", or doing something as specific where that clashes with them or the place: replace the whole setting, background and light, keep the same character with their look and clothing, and show one single scene."+p.within())
-		in.Prompts = append(in.Prompts, trimPrompt(source.prompt)+"\nThe same character, now at "+scene.Place+", "+at+".")
-	}
-	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: outing.title + " with a result you " + source.standing,
+	c := card{Format: "set", Members: seriesLength, Source: "series", SourceID: &source.id, Reason: "One outing with a result you " + source.standing,
 		Prompt: trimPrompt(source.prompt)}
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
-	*b.draft = writing{kind: b.kind, model: source.model, source: source.prompt, origin: source.id, mode: "recreate", shots: shots,
+	*b.draft = writing{kind: b.kind, model: source.model, source: source.prompt, origin: source.id, mode: "recreate", project: p,
 		loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 	return withInputs(c, in), nil
 }
@@ -1297,11 +1271,6 @@ func (b builder) existing() (card, error) {
 		return card{}, err
 	}
 	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you " + source.standing, Prompt: trimPrompt(source.prompt)}
-	scenes, err := newScenes(b.ctx, b.tx, b.account.ID, 1, b.steering.Avoided(), b.rng)
-	if err != nil {
-		return card{}, err
-	}
-	change, moved := rerun(b.rng, scenes[0], p)
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
@@ -1311,10 +1280,7 @@ func (b builder) existing() (card, error) {
 		model = b.mix.model(b.models, b.learnt.scores, b.rng)
 	}
 	in := inputs{SourceID: source.id, Model: model, Likes: source.likes(), Params: carried(source.params), References: source.references}
-	if moved {
-		in.Setting, in.Action = scenes[0].Place, scenes[0].Activity
-	}
-	*b.draft = writing{kind: b.kind, model: model, change: change, source: source.prompt, origin: source.id, mode: "revisit",
+	*b.draft = writing{kind: b.kind, model: model, source: source.prompt, origin: source.id, mode: "revisit", project: p,
 		loras: names(stackOf(in.Params["loras"])), known: b.learnt.loras}
 	return withInputs(c, in), nil
 }

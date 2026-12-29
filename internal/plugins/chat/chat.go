@@ -392,7 +392,7 @@ func allowedTool(name string, tool plugin.Tool, a store.Account) bool {
 		return false
 	}
 	switch name {
-	case "rewrite_prompt", "suggest_prompt", "suggest_negative", "inspect_image", "moodboard", "edit", "more_like_this":
+	case "ideas", "rewrite_prompt", "suggest_prompt", "suggest_negative", "inspect_image", "moodboard", "edit", "more_like_this":
 		return a.Access.Features["promptAssistant"]
 	case "suggest_loras":
 		return a.Access.Features["promptAssistant"] && a.Access.Features["loras"]

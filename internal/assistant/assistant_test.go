@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -151,22 +150,6 @@ func TestPickForMeNamesItsChoiceInTheSummary(t *testing.T) {
 	}
 }
 
-func TestRecreateSuggestionsGoWhereAnEditCannot(t *testing.T) {
-	t.Parallel()
-	for seed := range uint64(50) {
-		away := 0
-		text := directions(rand.New(rand.NewPCG(seed, 0)), ActionRecreate)
-		for _, d := range changeDirections {
-			if !d.inPlace && strings.Contains(text, d.text) {
-				away++
-			}
-		}
-		if away < freshDirections {
-			t.Fatalf("only %d of the drawn kinds leave the picture:\n%s", away, text)
-		}
-	}
-}
-
 func TestCopiedComparativeAllowsWordsThatBelong(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ change, before, after, want string }{
@@ -186,21 +169,28 @@ func anything(string) string { return "" }
 
 func TestVaryWritesDistinctPrompts(t *testing.T) {
 	t.Parallel()
-	for name, c := range map[string]struct{ change, user, instruction string }{
-		"direction": {"outfits", "outfits", "Vary only what the person names"},
-		"blank":     {" ", "Surprise me", "creative direction"},
+	for name, c := range map[string]struct{ change, asked, goal string }{
+		"direction": {"outfits", "The request: outfits", "for what the person names"},
+		"blank":     {" ", "The request: (none", "in a direction of its own"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, a, asked := replying(t, `{"variations":["a woman in a red coat"," A woman in a red coat ","","a woman in a linen suit"]}`)
-			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: c.change}, nil, queue.Capabilities{Kind: "image"})
+			s, a, asked := compiling(t, []string{"a red coat", "a linen suit", "a scarlet coat"}, func(idea string) string {
+				return "a woman in " + strings.Replace(idea, "scarlet", "red", 1)
+			})
+			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: c.change}, nil, queue.Capabilities{Kind: "image"}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The third says the first again, so it is left out and its history says so.
 			if want := []string{"a woman in a red coat", "a woman in a linen suit"}; !slices.Equal(draft.Variations, want) {
 				t.Fatalf("variations = %q", draft.Variations)
 			}
-			messages := (*asked)[0]
-			if messages[1].Content != c.user || !strings.Contains(messages[0].Content, c.instruction) || !strings.Contains(messages[0].Content, "Write 4,") {
+			steps := draft.VariationSteps[0]
+			if len(steps) != 2 || steps[0].Step != store.StepIdea || steps[0].Prompt != "a red coat" || !strings.Contains(steps[0].Detail, "1 nearly copied another") || steps[1].Step != store.StepVaried {
+				t.Errorf("steps = %+v", steps)
+			}
+			messages := asked()[0]
+			if !strings.Contains(messages[1].Content, c.asked) || !strings.Contains(messages[1].Content, "The prompt to vary: a woman") || !strings.Contains(messages[0].Content, c.goal) || !strings.Contains(messages[0].Content, "Name 12 ideas") {
 				t.Fatalf("asked with %+v", messages)
 			}
 		})
@@ -209,45 +199,48 @@ func TestVaryWritesDistinctPrompts(t *testing.T) {
 
 func TestVaryTurnsAwayPromptsThatAskForAVariation(t *testing.T) {
 	t.Parallel()
-	s, a, asked := replying(t, `{"variations":["a woman wearing a random outfit","a woman in a different outfit"]}`,
-		`{"variations":["a woman in a red coat","a woman in a linen suit"]}`)
-	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit"}, nil, queue.Capabilities{Kind: "image"})
-	if err != nil || len(draft.Variations) != 2 {
+	tries := map[string]int{}
+	s, a, asked := compiling(t, []string{"a red coat", "a linen suit"}, func(idea string) string {
+		idea, _, _ = strings.Cut(idea, "\n")
+		if tries[idea]++; tries[idea] == 1 {
+			return "a woman in a different outfit"
+		}
+		return "a woman in " + idea
+	})
+	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit", Variants: 2}, nil, queue.Capabilities{Kind: "image"}, nil)
+	if err != nil || !slices.Equal(draft.Variations, []string{"a woman in a red coat", "a woman in a linen suit"}) {
 		t.Fatalf("draft = %+v %v", draft, err)
 	}
-	if len(*asked) != 2 || !strings.Contains((*asked)[1][len((*asked)[1])-1].Content, `outfit"`) {
-		t.Fatalf("the copied phrase was not sent back once: %+v", *asked)
+	calls := asked()
+	if last := calls[len(calls)-1]; !strings.Contains(last[len(last)-1].Content, `outfit"`) {
+		t.Fatalf("the copied phrase was not sent back: %+v", last)
 	}
 }
 
+// A change that asks to vary has each variation written from an idea of its own, beside the settings it
+// also changed.
 func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
-	ask := func(change, reply string) Draft {
-		s, a, _ := replying(t, reply)
-		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionRecreate, Prompt: "a woman", Change: change, Variants: 4}, nil, queue.Capabilities{Kind: "image"})
+	ask := func(mode ChangeAction, change, reply string) (Draft, [][]radiance.ChatMessage) {
+		s, a, asked := replying(t, reply)
+		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: mode, Prompt: "a woman", Change: change, Variants: 4}, nil, queue.Capabilities{Kind: "image"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return draft
+		return draft, *asked
 	}
-	varied := ask("vary outfits", `{"variations":["a woman in a red coat","a woman in a linen suit"],"prompt":"a woman","seed":7}`)
-	if len(varied.Variations) != 2 || varied.Patch["prompt"] != nil || string(varied.Patch["seed"]) != "7" || len(varied.Ignored) > 0 {
-		t.Fatalf("vary outfits gave %+v", varied)
-	}
-	single := ask("add sunglasses", `{"prompt":"a woman in sunglasses","variations":[]}`)
-	if len(single.Variations) > 0 || string(single.Patch["prompt"]) != `"a woman in sunglasses"` || len(single.Ignored) > 0 {
-		t.Fatalf("add sunglasses gave %+v", single)
-	}
-}
-
-func TestVariationsDropNearDuplicates(t *testing.T) {
-	t.Parallel()
-	base := "a woman standing on a pier at dusk"
-	got, problem := variations("", base, []string{
-		base + " in a navy wool peacoat", base + " wearing a navy wool peacoat", base + " in a yellow raincoat with rubber boots",
-	}, anything)
-	if problem != "" || !slices.Equal(got, []string{base + " in a navy wool peacoat", base + " in a yellow raincoat with rubber boots"}) {
-		t.Fatalf("variations = %q, %q", got, problem)
+	for _, mode := range []ChangeAction{ActionRecreate, ActionEdit} {
+		varied, asked := ask(mode, "vary outfits", `{"vary":true,"prompt":"a woman","seed":7}`)
+		if len(varied.Variations) != 4 || len(varied.VariationSteps) != 4 || varied.VariationSteps[0][0].Step != store.StepIdea || varied.Patch["prompt"] != nil || string(varied.Patch["seed"]) != "7" || len(varied.Ignored) > 0 {
+			t.Fatalf("%s: vary outfits gave %+v", mode, varied)
+		}
+		if !strings.Contains(asked[1][1].Content, "The request: vary outfits") || strings.Contains(asked[2][0].Content, prompts.Edit) != (mode == ActionEdit) {
+			t.Errorf("%s: asked for ideas with %+v", mode, asked[1:3])
+		}
+		single, _ := ask(mode, "add sunglasses", `{"prompt":"a woman in sunglasses","vary":false}`)
+		if len(single.Variations) > 0 || string(single.Patch["prompt"]) != `"a woman in sunglasses"` || len(single.Ignored) > 0 {
+			t.Fatalf("%s: add sunglasses gave %+v", mode, single)
+		}
 	}
 }
 
@@ -280,7 +273,7 @@ func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 		Model: "cloud/talker",
 		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			if strings.Contains(messages[0].Content, `"motion"`) {
-				return `{"motion":[{"approach":"action","label":"Step Through","brief":"Pushes open door","beats":["She pushes the door open.","A gust sweeps leaves inside."],"camera":"The camera follows her out."}]}`, nil
+				return `{"motion":[{"label":"Step Through","brief":"Pushes open door","beats":["She pushes the door open.","A gust sweeps leaves inside."],"camera":"The camera follows her out."}]}`, nil
 			}
 			return `{"steps":[{"label":"Warm Dusk","brief":"Golden low sun","request":"Relight the scene in warm golden dusk light."}]}`, nil
 		},
@@ -301,16 +294,14 @@ func TestPreloadNextStepsWarmsSavedCacheOnMediaCreated(t *testing.T) {
 
 func TestVaryAppliesWritingTaste(t *testing.T) {
 	t.Parallel()
-	s, a, asked := replying(t, `{"variations":["a woman in a red coat","a woman in a linen suit"]}`)
+	s, a, asked := compiling(t, []string{"a neon sign", "a red coat", "a linen suit"}, func(idea string) string { return "a woman in " + idea })
 	s.Enabled = func(id string) bool { return id == "taste" }
 	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
 		return taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "neon", Never: true}}}}, nil
 	}}
-	if _, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "outfits"}, nil, queue.Capabilities{Kind: "image"}); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains((*asked)[0][0].Content, "neon") {
-		t.Fatalf("vary did not receive Taste steering: %s", (*asked)[0][0].Content)
+	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "outfits", Variants: 2}, nil, queue.Capabilities{Kind: "image"}, nil)
+	if err != nil || !slices.Equal(draft.Variations, []string{"a woman in a red coat", "a woman in a linen suit"}) || strings.Contains(asked()[0][0].Content, "neon") {
+		t.Fatalf("vary should leave out what Taste never includes, without naming it: %+v %v", draft, err)
 	}
 }
 

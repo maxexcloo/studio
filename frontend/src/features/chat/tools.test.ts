@@ -230,6 +230,22 @@ describe("toolInfo", () => {
     expect(failed.lines).toEqual([["Result", "No model can read images right now"]]);
   });
 
+  it("lists the prompts ideas came to and how they were chosen", () => {
+    const shown = info(
+      "ideas",
+      { prompt: "a dog" },
+      {
+        ideas: [
+          { label: "Wet Sand", idea: "a terrier digs", prompt: "A terrier digs up wet sand." },
+        ],
+        chosen: "Kept 1 of 3 ideas, compared by words",
+      },
+    );
+    expect(shown.badge).toBe("1 Idea");
+    expect(shown.rows).toEqual([{ title: "Wet Sand", detail: "A terrier digs up wet sand." }]);
+    expect(shown.lines).toEqual([["Chosen", "Kept 1 of 3 ideas, compared by words"]]);
+  });
+
   it("tells whether a fault the person named was found", () => {
     const found = info(
       "inspect_image",

@@ -64,7 +64,7 @@ func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 	}
 	vary := func(change string) func(*testing.T, *Service, store.Account) error {
 		return func(t *testing.T, s *Service, a store.Account) error {
-			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: redShed, Change: change}, nil, image)
+			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: redShed, Change: change}, nil, image, nil)
 			return err
 		}
 	}
@@ -80,8 +80,7 @@ func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 		}
 	}
 	const (
-		one  = `{"action":"recreate","prompt":"A gum tree beside a red shed at dusk","text":"A gum tree beside a red shed at dusk"}`
-		many = `{"variations":["A gum tree beside a red shed in fog","A gum tree beside a red shed under snow"]}`
+		one = `{"action":"recreate","prompt":"A gum tree beside a red shed at dusk","text":"A gum tree beside a red shed at dusk"}`
 	)
 	for name, c := range map[string]struct {
 		reply string
@@ -91,8 +90,8 @@ func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 		"a composer change": {one, change(""), false},
 		"a recreation":      {one, change(ActionRecreate), false},
 		"an edit":           {one, change(ActionEdit), false},
-		"variations":        {many, vary("weather"), true},
-		"blank variations":  {many, vary(""), true},
+		"variations":        {"", vary("weather"), true},
+		"blank variations":  {"", vary(""), true},
 		"a fix":             {one, assist(Input{Action: "fix", Issue: "The shed is blue"}), false},
 		"Tidy":              {one, assist(Input{Action: "rewrite", TemplateID: tidyStyle}), false},
 		"an add-on alone":   {one, assist(Input{Action: "rewrite", AddOns: &[]string{"improve:fix"}}), false},
@@ -105,7 +104,7 @@ func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 			_, err := s.writePrompt(t.Context(), a, nil, store.Media{Kind: "image"}, redShed, "flux", image)
 			return err
 		}, false},
-		"More Like This": {`{"prompts":["A gum tree bends over a red shed as storm clouds gather, seen from low in wet grass"]}`, func(t *testing.T, s *Service, a store.Account) error {
+		"More Like This": {"", func(t *testing.T, s *Service, a store.Account) error {
 			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
 			queueing(t, s)
 			item := store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: redShed, Model: "m"}
@@ -122,7 +121,8 @@ func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 			if err := c.write(t, s, a); err != nil {
 				t.Fatal(err)
 			}
-			told := (*asked)[0][0].Content
+			// Ideas are told in the request, and other writers in their instruction.
+			told := (*asked)[0][0].Content + (*asked)[0][1].Content
 			for _, limit := range []string{"film grain", "hats", "clutter", "Busy scenes"} {
 				if !strings.Contains(told, limit) {
 					t.Errorf("the writer wasn't told %q:\n%s", limit, told)

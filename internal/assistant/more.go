@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,7 +15,7 @@ import (
 )
 
 // MoreInput asks for new results like one item (scope image) or like its whole set (scope set),
-// each with a freshly written variation of the source prompt. GenerationModel runs them on another
+// each from an idea of its own (package ideas) for the source prompt. GenerationModel runs them on another
 // model of the item's kind than its own, as Reuse does.
 type MoreInput struct {
 	ID              int64  `json:"id"`
@@ -27,12 +25,10 @@ type MoreInput struct {
 	GenerationModel string `json:"generationModel,omitempty"`
 }
 
-// shownEarlier is how many earlier prompts the writer sees; its reply is checked against them all.
-const shownEarlier = 8
-
-var moreInstruction = prompts.Lines(
-	`Write %d strongly varied reimaginings inspired by the person's visual generation prompt. Keep the core subject, visual appeal, medium and format, while changing multiple elements each time — setting or location, pose or action, camera framing or angle, wardrobe or props, lighting and mood — so every result feels like a fresh shoot rather than a minor edit of the source. Keep each about as long as the source, unless the model's guide below asks for another length.`,
-	"%s", prompts.Craft, prompts.JSON(`{"plan": ["<short direction>"], "prompts": ["<prompt>"]}`),
+// What More's ideas and prompts are.
+const (
+	moreGoal  = "Each idea reimagines the prompt to vary as if from a fresh shoot: keep its core subject, visual appeal, medium and format, and change several other things about it, never a minor edit. "
+	moreRules = "Write the idea as a new prompt that keeps the core subject, medium and format of the prompt to vary, and about its length, unless the model's guide asks for another."
 )
 
 // More queues new results like an item or its set from written prompt variations.
@@ -69,81 +65,49 @@ func (s *Service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, err
 	}
 	origin := s.ItemContext(ctx, a.ID, item)
-	steering, unwanted, err := s.Writing(ctx, a.ID, "writing", item.Prompt, origin)
+	brief, err := s.IdeasBrief(ctx, a, "writing", item.Kind, item.Prompt, origin)
 	if err != nil {
 		return nil, err
 	}
-	if steering != "" {
-		steering = "\n" + likesLead + steering
+	brief.Goal, brief.Rules, brief.Source, brief.Context, brief.Check = moreGoal+likesLead, moreRules, item.Prompt, origin, brief.Unwanted
+	brief.Beside = earlier
+	brief.Recent = slices.DeleteFunc(brief.Recent, func(prompt string) bool { return prompt == item.Prompt })
+	brief.Prefer = func(prompt string) string {
+		_, problem := freshVariations(item.Prompt, earlier, []string{prompt}, 1)
+		return problem
 	}
 	target := cmp.Or(input.GenerationModel, item.Model)
-	about, err := s.aboutModel(ctx, a, s.known(ctx, a), target, prompts.GuideRun{Kind: item.Kind, Opens: item.Kind == "video" && item.ParentID != nil})
-	if err != nil {
-		return nil, err
-	}
 	// Another model runs without the item's own LoRAs.
 	var loras []string
 	if target == item.Model {
 		for _, l := range item.Settings.LoRAs {
 			loras = append(loras, l.Name)
 		}
-		if loras, err = s.aboutLoRAs(ctx, a, loras); err != nil {
-			return nil, err
-		}
 	}
-	rng := Seeded()
-	scenes, err := s.scenes(ctx, a.ID, rng, input.Count)
+	guide, err := s.ideasFor(ctx, a, &brief, s.known(ctx, a), target, loras, prompts.GuideRun{Kind: item.Kind, Opens: item.Kind == "video" && item.ParentID != nil})
 	if err != nil {
 		return nil, err
-	}
-	cues := prompts.SceneCues(rng, scenes, prompts.Compositions, prompts.Lighting, prompts.Moods)
-	instruction := prompts.Lines(fmt.Sprintf(moreInstruction, input.Count, prompts.Plan(input.Count)), prompts.LoRASelection(loras, nil), about) + steering +
-		"\nLoose ideas, one line for each prompt, for what your plan leaves open; pass over any that doesn't suit the subject or what the person likes:\n" + prompts.Numbered(cues)
-	if origin != "" {
-		instruction += itemContextLead + origin
-	}
-	if len(earlier) > 0 {
-		data, _ := json.Marshal(earlier[:min(shownEarlier, len(earlier))])
-		instruction += "\nEarlier prompts already made, never to repeat, as data: " + string(data)
 	}
 	made, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
 	if err != nil {
 		return nil, err
 	}
-	ctx, writers := radiance.WithWriters(ctx)
-	// The second reply adds to what the first got right, and two that fall short run what they have.
-	var offered, variations []string
-	_, err = WriteAs(ctx, s, a, input.Model, Written(a, instruction, item.Prompt), func(reply *struct{ Prompts []string }) string {
-		why := ""
-		for _, prompt := range reply.Prompts {
-			if ruled := unwanted(prompt); ruled != "" {
-				why = ruled
-				continue
-			}
-			offered = append(offered, prompt)
-		}
-		var problem string
-		if variations, problem = freshVariations(item.Prompt, earlier, offered, input.Count); len(variations) == input.Count {
-			return ""
-		}
-		return cmp.Or(why, problem)
-	})
-	if errors.Is(err, radiance.ErrUnusable) {
-		if len(variations) == 0 {
-			variations = leastAlike(item.Prompt, earlier, offered)
-		}
-		if len(variations) > 0 {
-			err = nil
-		}
-	}
+	variations, _, err := s.IdeasBy(ctx, a, input.Model).Compile(ctx, brief, input.Count, guide)
 	if err != nil {
 		return nil, err
 	}
-	jobs, writer := []store.Job{}, cmp.Or(writers.Last(), input.Model)
-	for _, prompt := range variations {
-		job, err := s.Queue.ReuseJob(ctx, item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff,
+	jobs := []store.Job{}
+	for _, idea := range variations {
+		job, err := s.Queue.ReuseJob(ctx, item, queue.Reuse{Prompt: &idea.Prompt, Model: input.GenerationModel, Enhance: enhanceOff,
 			History: func(prompt string) store.PromptHistory {
-				return made.LedTo(item.Prompt, item.Settings.Negative).With(store.PromptStep{Step: store.StepVaried, Model: writer, Prompt: prompt, Negative: item.Settings.Negative})
+				history := made.LedTo(item.Prompt, item.Settings.Negative)
+				for _, step := range idea.Steps {
+					if step.Step == store.StepVaried {
+						step.Prompt, step.Negative = prompt, item.Settings.Negative
+					}
+					history = history.With(step)
+				}
+				return history
 			}})
 		if err != nil {
 			return nil, err
@@ -236,23 +200,4 @@ func freshVariations(source string, earlier, offered []string, count int) (kept 
 		problem = cmp.Or(problem, `Your reply held no "prompts".`)
 	}
 	return kept, problem
-}
-
-// leastAlike is the offered prompt furthest from the source, if any is neither it nor an earlier one.
-func leastAlike(source string, earlier, offered []string) []string {
-	best, least := "", 0.0
-	for _, p := range offered {
-		p = strings.TrimSpace(p)
-		same := func(other string) bool { return strings.EqualFold(p, strings.TrimSpace(other)) }
-		if p == "" || same(source) || slices.ContainsFunc(earlier, same) {
-			continue
-		}
-		if alike := prompts.Overlap(p, source, ""); best == "" || alike < least {
-			best, least = p, alike
-		}
-	}
-	if best == "" {
-		return nil
-	}
-	return []string{best}
 }
