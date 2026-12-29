@@ -3,6 +3,7 @@ import { MutationCache, notifyManager, QueryClient } from "@tanstack/query-core"
 
 import { api, restarting, StudioError, studioFetch } from "../api/client.ts";
 import type { StudioEvent } from "../api/types.gen.ts";
+import { applyAssistantEvent } from "./cache/assistant.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
 import { applyLibraryEvent } from "./cache/library-events.ts";
@@ -128,7 +129,13 @@ export function startSync(client: QueryClient) {
   let reportAway = (_away: Away) => {};
   const dispatch = (event: StudioEvent) => {
     gather(event);
-    for (const apply of [applyEvent, applyComposerEvent, applyLibraryEvent, registry.handle])
+    for (const apply of [
+      applyEvent,
+      applyAssistantEvent,
+      applyComposerEvent,
+      applyLibraryEvent,
+      registry.handle,
+    ])
       try {
         apply(client, event);
       } catch (error) {

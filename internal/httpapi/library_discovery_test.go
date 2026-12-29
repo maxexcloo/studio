@@ -191,12 +191,12 @@ func TestLoRAValidationAndAssistantInspection(t *testing.T) {
 		t.Fatalf("the run did not complete: %s %v", done.Data, err)
 	}
 	item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", result.Results[0].ID), "", nil, 200))
-	fix := apitest.ReadJSON[struct{ Text string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant",
+	fix := apitest.ReadJSON[struct{ Text string }](t, apitest.Request(t, f, "POST", "/api/assistant",
 		`{"action":"fix","model":"fixture-chat","prompt":"a gum tree","issue":"The branches are cut off"}`, nil, 200))
 	if fix.Text == "" {
 		t.Fatal("the issue assistant returned no revised prompt")
 	}
-	check := apitest.ReadJSON[struct{ Status, Issue string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant/inspect",
+	check := apitest.ReadJSON[struct{ Status, Issue string }](t, apitest.Request(t, f, "POST", "/api/assistant/inspect",
 		fmt.Sprintf(`{"mediaId":%d}`, item.ID), nil, 200))
 	if check.Status != "issue" || check.Issue != "The upper branches are cropped." {
 		t.Fatalf("wrong visual inspection: %+v", check)

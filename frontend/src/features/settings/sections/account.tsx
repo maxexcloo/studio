@@ -43,7 +43,7 @@ export default function Account() {
   return (
     <>
       <Group title="Content">
-        <Show when={hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant}>
+        <Show when={me.data?.access.features?.promptAssistant}>
           <Row
             label="Enhance Prompts"
             hint="Rewrites each prompt to suit its model."

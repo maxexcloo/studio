@@ -25,6 +25,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/config"
@@ -310,14 +311,14 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		api.Updater = upd
 	}
 	*services.Admin = api.Admin()
-	waiting := plugin.Waiting(withLibrary(cfg), cfg.Plugins, services)
+	waiting := plugin.Waiting(withCore(cfg), cfg.Plugins, services)
 	for _, id := range slices.Sorted(maps.Keys(waiting)) {
 		slog.Warn("Studio starting without a plugin", "plugin", id, "reason", waiting[id])
 	}
 	cfg = without(cfg, waiting)
 	services.Assistant.Model = cfg.Assistant.Model
 	services.Assistant.SetAway(cfg.Assistant.AwayModel)
-	enabled, err := plugin.Load(ctx, withLibrary(cfg), cfg.Plugins, services, hub, tools.Studio)
+	enabled, err := plugin.Load(ctx, withCore(cfg), cfg.Plugins, services, hub, tools.Studio)
 	if err != nil {
 		return err
 	}
@@ -355,8 +356,8 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 			}
 		}
 	}
-	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
-	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand)
+	jobs.SetPrepare(enabled["library"].Prepare, enabled["assistant"].Prepare)
+	jobs.SetExpand(enabled["assistant"].Expand, enabled["library"].Expand)
 	if err := jobs.Resume(); err != nil {
 		return err
 	}
@@ -455,7 +456,7 @@ func checkStored(ctx context.Context, settings *httpapi.Settings, dataDir string
 // checkPlugins configures cfg's enabled plugins as Studio's start does and checks the assistant.
 func checkPlugins(cfg config.Config, services plugin.Services) error {
 	services.PublicURL, services.Models = cfg.Server.PublicURL, cfg.Models
-	parts, err := plugin.Check(withLibrary(cfg), cfg.Plugins, services)
+	parts, err := plugin.Check(withCore(cfg), cfg.Plugins, services)
 	if err != nil {
 		return err
 	}
@@ -483,9 +484,10 @@ func without(cfg config.Config, waiting map[string]string) config.Config {
 	return cfg
 }
 
-// withLibrary is the compiled-in plugins with Library, part of every Studio.
-func withLibrary(cfg config.Config) map[string]plugin.Plugin {
+// withCore is the compiled-in plugins with the assistant and Library, parts of every Studio.
+func withCore(cfg config.Config) map[string]plugin.Plugin {
 	registered := maps.Clone(plugins.All)
+	registered["assistant"] = assistant.Plugin{}
 	registered["library"] = library.Plugin{AdapterPaths: cfg.Library.AdapterPaths}
 	return registered
 }

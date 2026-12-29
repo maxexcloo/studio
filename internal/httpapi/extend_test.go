@@ -51,9 +51,9 @@ func TestATrailStepFromAClipSavesOnlyTheFrameItUses(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	body := fmt.Sprintf(`{"trail":"trail:creek","key":"k1","model":%q,"basePrompt":"a creek","change":"fixture:reply {\"prompt\":\"the water runs on\"}",
 		"job":{"kind":"video","model":%q,"request":{"prompt":"a creek","references":[{"id":%d,"role":"start"}]}}}`, radiancefake.ChatModel, radiancefake.VideoModel, clip)
-	apitest.Request(t, f, "POST", "/api/plugins/chat/assistant/trail-step", body, nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", "/api/assistant/trail-step", body, nil, 202).Body.Close()
 	var step trailStep
-	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.trail-step").Data, &step); err != nil || step.Error != "" || len(step.JobIDs) != 1 {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.trail-step").Data, &step); err != nil || step.Error != "" || len(step.JobIDs) != 1 {
 		t.Fatalf("the step: %+v %v", step, err)
 	}
 	job, err := f.DB.JobRequest(t.Context(), 1, step.JobIDs[0])
@@ -102,7 +102,7 @@ func TestExtendWritesMotionFromTheClipsLastFrame(t *testing.T) {
 	body := fmt.Sprintf(`{"ids":[%d],"model":"cloud/fixture-vision","generationModel":%q,"seconds":5}`, clip, radiancefake.VideoModel)
 	out := apitest.ReadJSON[struct {
 		Prompts []struct{ Prompt, Error string }
-	}](t, apitest.Request(t, f, "POST", "/api/plugins/chat/animate/prompts", body, nil, 200))
+	}](t, apitest.Request(t, f, "POST", "/api/assistant/animate/prompts", body, nil, 200))
 	if len(out.Prompts) != 1 || out.Prompts[0].Prompt != "The water runs on." {
 		t.Fatalf("no motion prompt for the clip: %+v", out)
 	}

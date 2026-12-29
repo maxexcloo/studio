@@ -1,5 +1,5 @@
 import { api } from "../../api/client";
-import type { ChatArea } from "../../api/types.gen";
+import type { AssistantArea } from "../../api/types.gen";
 
 /** The picture's subject from Radiance's mask model, as the editor paints a mask: white, opaque over the subject. */
 export async function subjectMask(id: number, width: number, height: number, signal: AbortSignal) {
@@ -21,7 +21,7 @@ export async function subjectMask(id: number, width: number, height: number, sig
 }
 
 /** An area of a picture, in percent of its sides, as the editor paints a mask. */
-export function areaMask(area: ChatArea, width: number, height: number) {
+export function areaMask(area: AssistantArea, width: number, height: number) {
   const x = (v: number) => Math.round((v / 100) * width),
     y = (v: number) => Math.round((v / 100) * height);
   const canvas = document.createElement("canvas");

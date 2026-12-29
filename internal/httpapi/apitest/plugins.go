@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
@@ -38,7 +39,8 @@ func PluginStudio(t *testing.T, url string, registered map[string]plugin.Plugin,
 // PluginStudioIn is PluginStudio keeping its data in dir, so a second Studio can start on it.
 func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.Plugin, flags map[string]config.Plugin, options ...func(*plugin.Services)) Fixture {
 	t.Helper()
-	// Library runs in every Studio, as main adds it.
+	// The assistant and Library run in every Studio, as main adds them.
+	registered["assistant"] = assistant.Plugin{}
 	if _, ok := registered["library"]; !ok {
 		registered["library"] = library.Plugin{}
 	}
@@ -61,7 +63,7 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	t.Cleanup(cancel)
 	var enabledIDs []string
 	for _, id := range slices.Sorted(maps.Keys(registered)) {
-		if id == "library" || flags[id].Enabled {
+		if id == "assistant" || id == "library" || flags[id].Enabled {
 			enabledIDs = append(enabledIDs, id)
 		}
 	}
@@ -88,6 +90,12 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Without Chat, a fixture's Radiance seldom writes, so its jobs run as typed unless they name an Enhance.
+	if !flags["chat"].Enabled {
+		if _, err := db.PatchPreferences(ctx, 1, store.Preferences{Enhance: "off"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	client := radiance.New(url, "fake-secret")
 	jobsProviders := queue.RadianceProviders(client, 20*time.Millisecond)
 	jobsProviders["upscale"] = queue.NewUpscale(db, files, client, 20*time.Millisecond)
@@ -107,8 +115,8 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 		services.Assistant.CloudChat, services.Assistant.CloudModels = cloud.Chat, cloud.Models
 		client.Gateway = cloud.Gateway
 	}
-	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
-	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand)
+	jobs.SetPrepare(enabled["library"].Prepare, enabled["assistant"].Prepare)
+	jobs.SetExpand(enabled["assistant"].Expand, enabled["library"].Expand)
 	plugin.AddProviders(jobsProviders, enabled)
 	var tasks sync.WaitGroup
 	for _, part := range enabled {

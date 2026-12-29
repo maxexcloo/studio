@@ -73,7 +73,7 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := func(model string) string {
-		return fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, model)
+		return fmt.Sprintf("/api/assistant/recreate/%d?model=%s", upload.ID, model)
 	}
 	type written struct {
 		MediaID                       int64
@@ -84,7 +84,7 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	ask := func(model string) written {
 		apitest.Request(t, f, "GET", path(model), "", nil, 202).Body.Close()
 		var out written
-		if err := json.Unmarshal(apitest.EventOf(t, events, "chat.recreation").Data, &out); err != nil {
+		if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.recreation").Data, &out); err != nil {
 			t.Fatal(err)
 		}
 		return out
@@ -116,8 +116,8 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	}
 
 	generated := generated(t, f, "a gum tree")
-	apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", generated.ID, radiancefake.ImageModel), "", nil, 400).Body.Close()
-	apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/assistant/recreate/%d?model=%s", generated.ID, radiancefake.ImageModel), "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/assistant/recreate/%d?model=%s", upload.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
 }
 
 // Recreate With AI also recreates a video without a prompt (such as an imported Reddit or Civitai
@@ -166,10 +166,10 @@ func TestRecreateWithAIDescribesAndWritesForAVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A video cannot be recreated on a chat model.
-	apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", imported.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/assistant/recreate/%d?model=%s", imported.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
 
 	events := apitest.Stream(t, f, "")
-	path := fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", imported.ID, radiancefake.VideoModel)
+	path := fmt.Sprintf("/api/assistant/recreate/%d?model=%s", imported.ID, radiancefake.VideoModel)
 	apitest.Request(t, f, "GET", path, "", nil, 202).Body.Close()
 	var out struct {
 		MediaID int64
@@ -178,7 +178,7 @@ func TestRecreateWithAIDescribesAndWritesForAVideo(t *testing.T) {
 		Seconds float64
 		Error   string
 	}
-	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.recreation").Data, &out); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.recreation").Data, &out); err != nil {
 		t.Fatal(err)
 	}
 	if out.MediaID != imported.ID || out.Model != radiancefake.VideoModel || out.Prompt != "A gull glides past weathered pier pilings as waves roll in." || out.Error != "" {
@@ -203,7 +203,7 @@ func TestRecreateWithAIDescribesAndWritesForAVideo(t *testing.T) {
 		t.Fatalf("cached video recreation mismatch: %+v vs %+v", again, out)
 	}
 	// A video can also recreate its opening frame first on an image model, reusing the cached description.
-	imgPath := fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", imported.ID, radiancefake.ImageModel)
+	imgPath := fmt.Sprintf("/api/assistant/recreate/%d?model=%s", imported.ID, radiancefake.ImageModel)
 	apitest.Request(t, f, "GET", imgPath, "", nil, 202).Body.Close()
 	var imgOut struct {
 		MediaID int64
@@ -213,7 +213,7 @@ func TestRecreateWithAIDescribesAndWritesForAVideo(t *testing.T) {
 		Seconds float64
 		Error   string
 	}
-	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.recreation").Data, &imgOut); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.recreation").Data, &imgOut); err != nil {
 		t.Fatal(err)
 	}
 	if imgOut.Model != radiancefake.ImageModel || imgOut.Prompt == "" || imgOut.Size == "" || imgOut.Seconds != 0 || imgOut.Error != "" {
@@ -279,9 +279,9 @@ func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := apitest.Stream(t, f, "")
-	apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ImageModel), "", nil, 202).Body.Close()
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/assistant/recreate/%d?model=%s", upload.ID, radiancefake.ImageModel), "", nil, 202).Body.Close()
 	var out struct{ Prompt string }
-	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.recreation").Data, &out); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.recreation").Data, &out); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -333,7 +333,7 @@ func TestAnimateWritesMotionWithACloudWriter(t *testing.T) {
 		body := fmt.Sprintf(`{"ids":[%d],"model":"cloud/fixture-text","generationModel":%q,"seconds":5}`, upload.ID, radiancefake.VideoModel)
 		return apitest.ReadJSON[struct {
 			Prompts []struct{ Prompt, Error string }
-		}](t, apitest.Request(t, f, "POST", "/api/plugins/chat/animate/prompts", body, nil, 200))
+		}](t, apitest.Request(t, f, "POST", "/api/assistant/animate/prompts", body, nil, 200))
 	}
 	if out := write(); len(out.Prompts) != 1 || out.Prompts[0].Prompt != "The branches sway in a light wind." {
 		t.Fatalf("the cloud writer wrote no motion prompt: %+v", out)

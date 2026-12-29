@@ -205,7 +205,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	f := libraryStudio(t, upstream.URL)
 	base := "/api/plugins/chat"
 	type modelList struct{ Data []struct{ ID string } }
-	models := apitest.ReadJSON[modelList](t, apitest.Request(t, f, "GET", base+"/models", "", nil, 200))
+	models := apitest.ReadJSON[modelList](t, apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 200))
 	if len(models.Data) != 1 || models.Data[0].ID != "chat-fixture" {
 		t.Fatalf("wrong chat models: %+v", models)
 	}
@@ -270,7 +270,7 @@ func TestPromptAssistantKeepsToWhatTheModelTakes(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
-	const path = "/api/plugins/chat/assistant"
+	const path = "/api/assistant"
 	type draft struct {
 		Text    string
 		LoRAs   []struct{ Name string }
@@ -308,7 +308,7 @@ func TestPromptAssistantWaitsForAColdChatModel(t *testing.T) {
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
 	events := apitest.Stream(t, f, "")
-	draft := apitest.ReadJSON[struct{ Text string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/assistant",
+	draft := apitest.ReadJSON[struct{ Text string }](t, apitest.Request(t, f, "POST", "/api/assistant",
 		`{"action":"rewrite","model":"fixture-chat","prompt":"fixture:reply A gum tree at dawn."}`, nil, 200))
 	if draft.Text != "A gum tree at dawn." {
 		t.Fatalf("assistant reply after the load: %+v", draft)

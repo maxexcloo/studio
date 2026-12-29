@@ -27,7 +27,7 @@ func TestAskChangeRewritesRelativePhrases(t *testing.T) {
 		asked = append(asked, messages)
 		return radiance.ChatMessage{Role: "assistant", Content: replies[len(asked)-1]}, nil
 	})
-	draft, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", Mode: ActionRecreate, Prompt: "a clown with a mouth", Change: "Bigger mouth"}, nil, queue.Capabilities{Kind: "image"})
+	draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionRecreate, Prompt: "a clown with a mouth", Change: "Bigger mouth"}, nil, queue.Capabilities{Kind: "image"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestIterateWriterChangesThePromptInPlace(t *testing.T) {
 	t.Parallel()
 	s, a, asked := replying(t, `{"prompt":"a poster with a bold headline across the top, smaller text"}`,
 		`{"prompt":"a poster with a small, neat headline in one corner","seed":3}`)
-	draft, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", GenerationModel: "flux", Mode: ActionRecreate,
+	draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", GenerationModel: "flux", Mode: ActionRecreate,
 		Prompt: "a poster with a bold headline across the top", Change: "smaller text", Settings: map[string]json.RawMessage{"seed": json.RawMessage("1")}},
 		nil, queue.Capabilities{Kind: "image"})
 	if err != nil {
@@ -85,7 +85,7 @@ func TestEditAndRecreateAreWrittenInTheirOwnFormFromTheGuide(t *testing.T) {
 	}
 	ask := func(mode ChangeAction, media int64) string {
 		t.Helper()
-		if _, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", GenerationModel: "flux", Mode: mode, MediaID: media,
+		if _, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", GenerationModel: "flux", Mode: mode, MediaID: media,
 			Prompt: "a woman in a red coat", Change: "navy coat"}, nil, queue.Capabilities{Kind: "image"}); err != nil {
 			t.Fatal(err)
 		}
@@ -116,9 +116,9 @@ func TestTheWriterIsToldTheShapeATemplateSets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ask := func(mode ChangeAction, template library.Template) (AssistantDraft, string) {
+	ask := func(mode ChangeAction, template library.Template) (Draft, string) {
 		t.Helper()
-		draft, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", Mode: mode, Prompt: "a woman",
+		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: mode, Prompt: "a woman",
 			Settings: map[string]json.RawMessage{"size": json.RawMessage(`"1536x1024"`)}, Change: "Change it.", template: template}, nil, queue.Capabilities{Kind: "image"})
 		if err != nil {
 			t.Fatal(err)
@@ -143,7 +143,7 @@ func TestPickForMeNamesItsChoiceInTheSummary(t *testing.T) {
 	const reply = `{"prompt":"Dress them in layered streetwear.","summary":"Streetwear: layers and trainers"}`
 	s, a, _ := replying(t, reply, reply)
 	for pick, want := range map[bool]string{true: "Streetwear: layers and trainers", false: ""} {
-		draft, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", Mode: ActionEdit, Prompt: "a woman", Change: "Choose one.",
+		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionEdit, Prompt: "a woman", Change: "Choose one.",
 			template: library.Template{Pick: pick}}, nil, queue.Capabilities{Kind: "image"})
 		if err != nil || draft.Summary != want || draft.Patch["summary"] != nil {
 			t.Fatalf("pick %v: %+v %v", pick, draft, err)
@@ -192,7 +192,7 @@ func TestVaryWritesDistinctPrompts(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, a, asked := replying(t, `{"variations":["a woman in a red coat"," A woman in a red coat ","","a woman in a linen suit"]}`)
-			draft, err := s.vary(t.Context(), a, AssistantInput{Model: "cloud/talker", Prompt: "a woman", Change: c.change}, queue.Capabilities{Kind: "image"})
+			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: c.change}, queue.Capabilities{Kind: "image"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -211,7 +211,7 @@ func TestVaryTurnsAwayPromptsThatAskForAVariation(t *testing.T) {
 	t.Parallel()
 	s, a, asked := replying(t, `{"variations":["a woman wearing a random outfit","a woman in a different outfit"]}`,
 		`{"variations":["a woman in a red coat","a woman in a linen suit"]}`)
-	draft, err := s.vary(t.Context(), a, AssistantInput{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit"}, queue.Capabilities{Kind: "image"})
+	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit"}, queue.Capabilities{Kind: "image"})
 	if err != nil || len(draft.Variations) != 2 {
 		t.Fatalf("draft = %+v %v", draft, err)
 	}
@@ -222,9 +222,9 @@ func TestVaryTurnsAwayPromptsThatAskForAVariation(t *testing.T) {
 
 func TestAskChangeVariesOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
-	ask := func(change, reply string) AssistantDraft {
+	ask := func(change, reply string) Draft {
 		s, a, _ := replying(t, reply)
-		draft, err := s.askChange(t.Context(), a, AssistantInput{Model: "cloud/talker", Mode: ActionRecreate, Prompt: "a woman", Change: change, Variants: 4}, nil, queue.Capabilities{Kind: "image"})
+		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionRecreate, Prompt: "a woman", Change: change, Variants: 4}, nil, queue.Capabilities{Kind: "image"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -306,7 +306,7 @@ func TestVaryAppliesWritingTaste(t *testing.T) {
 	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
 		return taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "neon", Never: true}}}}, nil
 	}}
-	if _, err := s.vary(t.Context(), a, AssistantInput{Model: "cloud/talker", Prompt: "a woman", Change: "outfits"}, queue.Capabilities{Kind: "image"}); err != nil {
+	if _, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "outfits"}, queue.Capabilities{Kind: "image"}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains((*asked)[0][0].Content, "neon") {
@@ -319,7 +319,7 @@ func TestSuggestedLoRAsAreNamedByTheLibrary(t *testing.T) {
 	s, a, _ := replying(t, `{"loras":[{"name":"`+radiancefake.Adapter+`","strength":0.8,"reason":"It suits."}]}`)
 	offerLoRA(t, s)
 	a.Access.Features["loras"] = true
-	draft, err := s.suggestLoRAs(t.Context(), a, AssistantInput{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: "a lantern"})
+	draft, err := s.suggestLoRAs(t.Context(), a, Input{Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: "a lantern"})
 	if err != nil || len(draft.LoRAs) != 1 || draft.LoRAs[0].Name != radiancefake.Adapter || draft.LoRAs[0].Title != "Soft Glow" {
 		t.Fatalf("suggested %+v %v", draft.LoRAs, err)
 	}

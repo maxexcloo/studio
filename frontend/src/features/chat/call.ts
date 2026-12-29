@@ -1,7 +1,7 @@
 // A generation call's inputs as its card shows them and Edit & Run changes them, read from and
 // written back to the arguments of the tool it called.
 
-import type { ChatArea } from "../../api/types.gen";
+import type { AssistantArea } from "../../api/types.gen";
 import { isRecord } from "../../lib/is-record";
 
 type Args = Record<string, unknown>;
@@ -98,7 +98,7 @@ export function callArea(name: string, json: string | undefined) {
   if (name !== "edit" || typeof a.id !== "number" || !isRecord(a.area)) return undefined;
   const { left, top, right, bottom } = a.area as Record<string, unknown>;
   return [left, top, right, bottom].every((v) => typeof v === "number")
-    ? { id: a.id, area: a.area as ChatArea, change: text(a.change) }
+    ? { id: a.id, area: a.area as AssistantArea, change: text(a.change) }
     : undefined;
 }
 

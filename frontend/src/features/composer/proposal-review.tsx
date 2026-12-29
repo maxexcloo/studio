@@ -1,11 +1,11 @@
 import { Check, Layers, Sparkles, X } from "lucide";
 import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
-import type { ChatLoraPick, ChatNextStep } from "../../api/types.gen";
+import type { AssistantLoraPick, AssistantNextStep } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../queries/library";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -19,7 +19,7 @@ import { editing, readCurrent } from "./submit";
 
 /** Compatible visible LoRA suggestions not already attached to the draft. */
 export function filterSuggestedLoras(
-  picks: ChatLoraPick[],
+  picks: AssistantLoraPick[],
   compatible: LibraryLora[],
   attached: Lora[],
 ) {
@@ -43,7 +43,6 @@ export function ProposalReview() {
   return (
     <Show
       when={
-        hasPlugin(me, "chat") &&
         me.data?.access.features?.promptAssistant &&
         composer.kind !== "audio" &&
         proposal()?.review &&
@@ -73,8 +72,8 @@ function ReviewStrip() {
   };
 
   const [dismissed, setDismissed] = createSignal<number | null>(null);
-  const [loras, setLoras] = createSignal<ChatLoraPick[]>([]);
-  const [changes, setChanges] = createSignal<ChatNextStep[]>([]);
+  const [loras, setLoras] = createSignal<AssistantLoraPick[]>([]);
+  const [changes, setChanges] = createSignal<AssistantNextStep[]>([]);
   const [loadingLoras, setLoadingLoras] = createSignal(false);
   const [loadingChanges, setLoadingChanges] = createSignal(false);
 
@@ -190,7 +189,7 @@ function ReviewStrip() {
     },
   );
 
-  const toggleLora = (pick: ChatLoraPick) => {
+  const toggleLora = (pick: AssistantLoraPick) => {
     const stack = draft().loras;
     if (stack.some((s) => s.name === pick.name)) {
       updateDraft({ loras: stack.filter((s) => s.name !== pick.name) });
@@ -199,7 +198,7 @@ function ReviewStrip() {
     addLoraToDraft(pick, compatible());
   };
 
-  const applyChange = async (step: ChatNextStep) => {
+  const applyChange = async (step: AssistantNextStep) => {
     const writer = assistantModel();
     if (!writer) return;
     const enhanced = previewed();

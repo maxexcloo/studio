@@ -103,7 +103,7 @@ test("More Like This runs on the chosen pictures with a prompt, and is greyed wh
   await expect(selectionBar(page)).toContainText("2 Selected");
   await recreate.click();
   const asked: number[] = [];
-  await page.route("**/api/plugins/chat/more", (route) => {
+  await page.route("**/api/assistant/more", (route) => {
     asked.push((route.request().postDataJSON() as { id: number }).id);
     return route.fulfill({ json: { jobs: [] } });
   });

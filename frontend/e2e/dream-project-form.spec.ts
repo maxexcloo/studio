@@ -6,7 +6,7 @@ test("A project's Brief is suggested from its name, and Undo takes it back @shar
   page,
 }) => {
   // The fake Radiance's chat model may answer nothing for a brief, so the reply is routed.
-  await page.route("**/api/plugins/chat/assistant", (route) =>
+  await page.route("**/api/assistant", (route) =>
     route.fulfill({ json: { text: "A lighthouse series at dusk, told in quiet light" } }),
   );
   await open(page, "/dream-settings/projects");
@@ -28,9 +28,7 @@ test("A project is made from one sentence, which names it, and keeps its options
   page,
 }, info) => {
   const name = unique("Quiet Quays");
-  await page.route("**/api/plugins/chat/assistant", (route) =>
-    route.fulfill({ json: { text: name } }),
-  );
+  await page.route("**/api/assistant", (route) => route.fulfill({ json: { text: name } }));
   await open(page, "/dream-settings/projects");
   await page.getByRole("button", { name: "New Project", exact: true }).click();
   const form = page.getByRole("dialog", { name: "New Project" });
@@ -49,7 +47,7 @@ test("A chat starts a project from its menu, with its brief written from the cha
 }) => {
   const { id, title } = await createChat(request, "Harbour Ideas");
   const name = unique("Harbour Ideas");
-  await page.route("**/api/plugins/chat/assistant", (route) => {
+  await page.route("**/api/assistant", (route) => {
     const { action, prompt } = route.request().postDataJSON();
     if (action === "brief") expect(prompt).toContain(title);
     return route.fulfill({ json: { text: action === "name" ? name : "Harbours after rain" } });

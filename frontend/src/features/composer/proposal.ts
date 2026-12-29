@@ -1,7 +1,7 @@
 // The prompt assistant's state: a proposal replaces the prompt in place, with a summary and Undo.
 import { createSignal, snapshot } from "solid-js";
 
-import type { ChatAssistantDraft } from "../../api/types.gen";
+import type { AssistantDraft } from "../../api/types.gen";
 import { undoable } from "../../lib/undo";
 import { changeDraft, type Draft, draft } from "./draft";
 import { aspectOf } from "./profile";
@@ -110,7 +110,7 @@ export function propose(after: string, options: ProposeOptions | string = {}) {
  * shape of a template made for one screen. One Undo takes it all back.
  */
 export function applyPatch(
-  { patch = {}, size = "", aspect }: Pick<ChatAssistantDraft, "aspect" | "patch" | "size">,
+  { patch = {}, size = "", aspect }: Pick<AssistantDraft, "aspect" | "patch" | "size">,
   options?: Pick<ProposeOptions, "enhanced" | "made" | "review" | "summary">,
 ) {
   const set: Partial<Draft> = {};

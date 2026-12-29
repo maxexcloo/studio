@@ -3,8 +3,8 @@ import { createSignal, Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/sort";
+import { useChatModels } from "../../../queries/assistant";
 import {
-  useChatModels,
   useDeleteSharedPreset,
   useSaveSharedPreset,
   useSharedPresets,

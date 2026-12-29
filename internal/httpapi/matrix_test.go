@@ -98,9 +98,9 @@ func TestEditAndAnimateRunTheLoRAsNamed(t *testing.T) {
 	f := actionStudio(t)
 	item := generated(t, f, "a gum tree")
 	type queued struct{ Jobs []struct{ ID int64 } }
-	edited := apitest.ReadJSON[queued](t, apitest.Request(t, f, "POST", "/api/plugins/chat/edit", fmt.Sprintf(
+	edited := apitest.ReadJSON[queued](t, apitest.Request(t, f, "POST", "/api/assistant/edit", fmt.Sprintf(
 		`{"id":%d,"model":"fixture-chat","loras":[{"name":%q,"strength":0.8}],"change":"fixture:reply {\"prompt\":\"a gum tree at dusk\"}"}`, item.ID, radiancefake.Adapter), nil, 202))
-	animated := apitest.ReadJSON[queued](t, apitest.Request(t, f, "POST", "/api/plugins/chat/animate", fmt.Sprintf(
+	animated := apitest.ReadJSON[queued](t, apitest.Request(t, f, "POST", "/api/assistant/animate", fmt.Sprintf(
 		`{"ids":[%d],"model":"fixture-chat","generationModel":%q,"loras":[{"name":%q,"strength":0.8}],"prompt":"the branches sway"}`, item.ID, radiancefake.VideoModel, radiancefake.Adapter), nil, 202))
 	for _, job := range []int64{edited.Jobs[0].ID, animated.Jobs[0].ID} {
 		if got, want := string(apitest.RequestOf(t, f, job)["loras"]), fmt.Sprintf(`["%s:0.8"]`, radiancefake.Adapter); got != want {

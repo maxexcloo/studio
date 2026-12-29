@@ -17,10 +17,10 @@ test("Animate's label on a selection writes every item's own motion, with no tem
   await tile(page, ids[0]!).click({ button: "right" });
   // The label runs once its menu's code has arrived.
   await expect(page.getByRole("menuitem", { name: "More in Animate", exact: true })).toBeVisible();
-  await page.route("**/api/plugins/chat/animate", (route) =>
+  await page.route("**/api/assistant/animate", (route) =>
     route.fulfill({ json: { prompts: [], jobs: [] } }),
   );
-  const sent = page.waitForRequest("**/api/plugins/chat/animate");
+  const sent = page.waitForRequest("**/api/assistant/animate");
   await page.getByRole("menuitem", { name: "Animate", exact: true }).click();
   const body = (await sent).postDataJSON() as { ids: number[]; theme?: string };
   expect(body.ids.toSorted()).toEqual(ids.toSorted());

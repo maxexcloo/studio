@@ -26,7 +26,7 @@ test("Chat's model picker groups many models by family, then Cloud, searches the
     cloud: true,
     capabilities: {},
   }));
-  await page.route("**/api/plugins/chat/models", async (route) => {
+  await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
     await route.fulfill({ json: { ...models, data: [...models.data, ...clouds] } });
   });
@@ -48,7 +48,7 @@ test("Chat's model picker groups many models by family, then Cloud, searches the
 
 test("New Chat starts on Studio's text model, not the first listed @shared", async ({ page }) => {
   // Radiance can list a chat-capable model ahead of Studio's text default, which the fake Radiance doesn't.
-  await page.route("**/api/plugins/chat/models", async (route) => {
+  await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
     const upsampler = { id: "aaa-upsampler", name: "Aaa Upsampler", capabilities: { chat: true } };
     await route.fulfill({ json: { ...models, data: [upsampler, ...models.data] } });
@@ -62,7 +62,7 @@ test("A reasoning model's picker sets how hard the chat thinks @shared", async (
   request,
 }) => {
   // The fake Radiance's chat model doesn't reason, so its card says so here.
-  await page.route("**/api/plugins/chat/models", async (route) => {
+  await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
     for (const m of models.data) m.capabilities = { ...m.capabilities, reasoning: true };
     await route.fulfill({ json: models });
@@ -83,7 +83,7 @@ test("A long model name is cut short, so the message box's controls keep one row
   page,
 }) => {
   const name = "A Chat Model With Quite an Unreasonably Long Name Uncensored";
-  await page.route("**/api/plugins/chat/models", async (route) => {
+  await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
     for (const m of models.data) m.name = name;
     await route.fulfill({ json: models });

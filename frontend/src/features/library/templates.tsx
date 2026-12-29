@@ -16,7 +16,6 @@ import {
   useRestoreStyle,
   useSaveItem,
 } from "../../queries/library";
-import { hasPlugin, useMe } from "../../queries/settings";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
@@ -31,7 +30,7 @@ import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Switch } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { blank, openEditor } from "./editor";
-import { typesFor } from "./fields";
+import { TYPES } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf } from "./parts";
 import { MarkReviewed, reviewFacet, reviewMark, reviewMatches } from "./review";
@@ -76,7 +75,6 @@ export function Templates() {
   const save = useSaveItem();
   const restore = useRestoreStyle();
   const menu = useRecordMenu();
-  const me = useMe();
   const enabled = (e: LibraryEntry) => {
     const f = flipped()[e.id];
     return f && f.version === e.version ? f.on : dataOf(e).enabled !== false;
@@ -104,20 +102,13 @@ export function Templates() {
       )
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
-  const types = () => typesFor((id) => hasPlugin(me, id));
-  const has = (kind: string) => types().some((t) => t.value === kind);
-  const menus = () =>
-    MENUS.filter((m) => has(m.value === "edit" || m.value === "recreate" ? "change" : m.value));
   // A menu no longer offered narrows nothing.
-  const shownMenu = () =>
-    menus().length > 1 && menus().some((m) => m.value === menuOf()) ? menuOf() : "";
+  const shownMenu = () => (MENUS.some((m) => m.value === menuOf()) ? menuOf() : "");
   const groups = createMemo(() =>
-    types()
-      .map((k) => ({
-        title: k.label,
-        rows: shown().filter((e) => (dataOf(e).kind ?? "improve") === k.value),
-      }))
-      .filter((g) => g.rows.length),
+    TYPES.map((k) => ({
+      title: k.label,
+      rows: shown().filter((e) => (dataOf(e).kind ?? "improve") === k.value),
+    })).filter((g) => g.rows.length),
   );
   const revealed = useRevealed(groups, (g) => g.rows);
   /** Its menus, only where the heading doesn't say. */
@@ -219,14 +210,11 @@ export function Templates() {
         onQ={setQ}
         noun="Templates"
         start={
-          // One menu leaves nothing to narrow to.
-          <Show when={menus().length > 1}>
-            <ShowMenu
-              value={shownMenu()}
-              options={[{ value: "", label: "All" }, ...menus()]}
-              onChange={setMenuOf}
-            />
-          </Show>
+          <ShowMenu
+            value={shownMenu()}
+            options={[{ value: "", label: "All" }, ...MENUS]}
+            onChange={setMenuOf}
+          />
         }
         count={shown().length ? count(shown().length, "Template") : undefined}
         imports={<ItemButtons items={[importRecord]} />}
@@ -238,7 +226,7 @@ export function Templates() {
               openEditor({
                 entry: {
                   ...blank("styles"),
-                  data: { kind: has("improve") ? "improve" : "animate", instruction: "" },
+                  data: { kind: "improve", instruction: "" },
                 },
                 isNew: true,
               })

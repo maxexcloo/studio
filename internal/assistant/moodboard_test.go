@@ -1,4 +1,4 @@
-package chat_test
+package assistant_test
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -15,7 +16,7 @@ func TestMoodboardFindsWhatImagesShare(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := libraryStudio(t, upstream.URL)
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{}, nil)
 	with := func(strength string) apitest.FixtureItem {
 		return apitest.FixtureItem{Kind: "image", Prompt: "A jetty", Width: 1024, Height: 1024,
 			Params: `{"loras":[{"name":"` + radiancefake.Adapter + `","strength":` + strength + `}]}`}
@@ -23,7 +24,7 @@ func TestMoodboardFindsWhatImagesShare(t *testing.T) {
 	ids := apitest.AddItems(t, f, []apitest.FixtureItem{with("0.6"), with("0.8"), with("0.8"),
 		{Kind: "image", Prompt: "A pier", Params: "{}", Width: 512, Height: 1024}, {Kind: "video", Prompt: "Waves", Params: "{}"}})
 	apitest.Exec(t, f, "UPDATE media SET model=? WHERE id<>?", radiancefake.ImageModel, ids[3])
-	const path = "/api/plugins/chat/assistant/moodboard"
+	const path = "/api/assistant/moodboard"
 	board := apitest.ReadJSON[struct {
 		Name, Brief, Look, Prompt, Model, Size string
 		Loras                                  []struct {

@@ -1,6 +1,6 @@
 import { Clapperboard, FileCog, PenLine, SlidersHorizontal, Timer } from "lucide";
 
-import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
+import type { AssistantAnimateInputInput, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useTemplates } from "../../queries/composer";
 import { offered, useMediaModels } from "../../queries/models";
@@ -75,7 +75,7 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
   const { animatePrompt, animateWith, motion, motionPrompt, writing } = jobs;
   const review = useReviewFirst();
   const { settings, videoModels } = useAnimateSettings();
-  const run = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
+  const run = (m: StoreMedia, extra: Partial<AssistantAnimateInputInput>) =>
     review.first()
       ? reviewPrompt({
           kind: "video",
@@ -87,7 +87,7 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
         })
       : void animateWith([m], extra);
   /** Runs on every item of a batch, the assistant writing their motion in one request. */
-  const runAll = (batch: Batch, extra: Partial<ChatAnimateInputInput>, local: string) => {
+  const runAll = (batch: Batch, extra: Partial<AssistantAnimateInputInput>, local: string) => {
     if (writing()) return void animateWith(batch.items, extra).then(batch.done);
     batch.items.forEach((m) => void motion(m, local));
     batch.done([]);

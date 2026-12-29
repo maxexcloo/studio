@@ -75,7 +75,7 @@ test("Clone puts a character in the subject's place @shared", async ({ page }) =
   await page.route("**/api/characters", (route) =>
     route.fulfill({ json: [{ id: 1, name: "Mara", appearance: "a tall woman" }] }),
   );
-  await page.route("**/api/plugins/chat/assistant", (route) =>
+  await page.route("**/api/assistant", (route) =>
     route.fulfill({ json: { action: "recreate", patch: { prompt: "a tall woman in ink wash" } } }),
   );
   const clone = await openClone(page);

@@ -3,7 +3,7 @@ import { For, Show, untrack } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
-import { useAutomaticTextModel, useTextModel } from "../../../queries/chat";
+import { useAutomaticTextModel, useTextModel } from "../../../queries/assistant";
 import { ready } from "../../../queries/client";
 import {
   type MediaModel,
@@ -11,7 +11,7 @@ import {
   useModelName,
   useModelSpeeds,
 } from "../../../queries/models";
-import { hasPlugin, useMe, useStudioDefaults } from "../../../queries/settings";
+import { useStudioDefaults } from "../../../queries/settings";
 import { classKey, useModelClasses } from "../../../queries/work";
 import { Group } from "../../../ui/group";
 import { SPEEDS } from "../../../ui/menu-items";
@@ -51,7 +51,6 @@ type ModelProps = {
  * names choose a model for. Only an account has an Edit Model, which Automatic picks to suit each picture.
  */
 export function DefaultRows(props: ModelProps) {
-  const me = useMe();
   const media = useMediaModels();
   const studio = useStudioDefaults();
   const classes = useModelClasses();
@@ -109,9 +108,7 @@ export function DefaultRows(props: ModelProps) {
       />
       <ClassRows {...props} kind="image" />
       {props.afterImages}
-      <Show when={hasPlugin(me, "chat")}>
-        <TextModelRow {...props} />
-      </Show>
+      <TextModelRow {...props} />
       <Show when={!props.modelsOnly}>
         <Row
           label="Video Length"
@@ -228,7 +225,7 @@ function ModelRow(
   );
 }
 
-/** The text model's row, of the models Chat lists: Radiance's, and the cloud's while Cloud runs. */
+/** The text model's row, of the text models: Radiance's, and the cloud's while Cloud runs. */
 function TextModelRow(props: ModelProps) {
   const chat = useChatModelLists();
   const text = useTextModel();

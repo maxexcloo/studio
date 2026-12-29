@@ -69,7 +69,7 @@ export function Board(props: { storyboard: StoryboardStoryboard; back: () => voi
   const [asking, setAsking] = createSignal(false);
   // Its write goes on through a reload, so Studio says whether one is under way.
   const writing = () => write.isPending || b().writing;
-  const writes = () => hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant;
+  const writes = () => !!me.data?.access.features?.promptAssistant;
 
   const step = () => nextStep(b());
   const pictured = () => shots().some((s) => s.still || s.job);

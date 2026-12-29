@@ -1,0 +1,133 @@
+// The assistant's text models, and what it writes in the background for an item or an Iterate step,
+// which its events bring.
+import type { QueryClient } from "@tanstack/query-core";
+
+import { api } from "../../api/client.ts";
+import type {
+  AssistantNextStepsWritten,
+  AssistantRecreation,
+  AssistantTrailStepWritten,
+  StudioEvent,
+  StudioEventMap,
+  StudioEventName,
+  StudioResponse,
+} from "../../api/types.gen.ts";
+import { invalidate } from "./lists.ts";
+import { queryOptions } from "./options.ts";
+
+/** An item's next steps for a mode: written, still being written (202), or why they weren't. */
+export type NextSteps =
+  | StudioResponse<"GET /api/assistant/next-steps/{id}">
+  | AssistantNextStepsWritten;
+/** A prompt recreating an item on a model: written, still being written (202), or why it wasn't. */
+export type Recreation = StudioResponse<"GET /api/assistant/recreate/{id}"> | AssistantRecreation;
+export const assistantKeys = {
+  models: ["assistant", "models"],
+  nextSteps: (id: number, mode: string, context = "") =>
+    ["assistant", "next-steps", id, mode, context] as const,
+  recreation: (id: number, model: string) => ["assistant", "recreation", id, model],
+  trailStep: (trail: string, key: string) => ["assistant", "trail-step", trail, key],
+} as const;
+
+export const assistantQueries = {
+  models: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/assistant/models"),
+      queryKey: assistantKeys.models,
+      // Radiance out of reach (a 424) gets the two more tries a server error does.
+      retry: (failures) => failures < 2,
+    }),
+  /**
+   * An item's next steps for a mode. Their event can fill them before the answer that they are being
+   * written. A speculative ask, made before any menu is about to open, never loads a Radiance chat model.
+   */
+  nextSteps: (id: number, mode: string, context = "", speculative = false) => {
+    const clean = context.trim();
+    const key = assistantKeys.nextSteps(id, mode, clean);
+    return queryOptions({
+      queryFn: async ({ client }): Promise<NextSteps> => {
+        const writes = () => client.getQueryState(key)?.dataUpdateCount;
+        const before = writes();
+        const answer = await api.request("GET /api/assistant/next-steps/{id}", {
+          params: { id: String(id) },
+          query: {
+            context: clean || undefined,
+            mode: mode || undefined,
+            speculative: speculative ? "1" : undefined,
+          },
+        });
+        const filled = client.getQueryData<NextSteps>(key);
+        // A failure held from before is being written again; one that came meanwhile is the outcome.
+        const done =
+          filled && !("status" in filled) && (!("error" in filled) || writes() !== before);
+        return "status" in answer && done ? filled : answer;
+      },
+      queryKey: key,
+    });
+  },
+  /** A prompt recreating an item on a model. Its event can fill it before the answer that it is being written. */
+  recreation: (id: number, model: string) =>
+    queryOptions({
+      queryFn: async ({ client }): Promise<Recreation> => {
+        const answer = await api.request("GET /api/assistant/recreate/{id}", {
+          params: { id: String(id) },
+          query: { model },
+        });
+        const filled = client.getQueryData<Recreation>(assistantKeys.recreation(id, model));
+        return !("status" in answer) || !filled || "status" in filled ? answer : filled;
+      },
+      queryKey: assistantKeys.recreation(id, model),
+    }),
+  /**
+   * An Iterate step this page asked for, null until its event brings the outcome. Only a gap in the
+   * events asks again, which leaves the outcome unknown.
+   */
+  trailStep: (trail: string, key: string) =>
+    queryOptions<AssistantTrailStepWritten | null>({
+      initialData: null,
+      queryFn: () => {
+        throw new Error("Studio lost touch with this step. Check Iterate before sending it again.");
+      },
+      queryKey: assistantKeys.trailStep(trail, key),
+      retry: false,
+      staleTime: Infinity,
+    }),
+};
+
+/** Reads again the models, which depend on whether the account may use uncensored ones. */
+const accessChanged = (_payload: unknown, client: QueryClient) =>
+  invalidate(client, { queryKey: assistantKeys.models });
+
+const handlers: {
+  [K in StudioEventName]?: (payload: StudioEventMap[K], client: QueryClient) => void;
+} = {
+  "account.changed": accessChanged,
+  // Next steps written in the background fill the viewer's menus, or say why they can't.
+  "assistant.next-steps": (written, client) =>
+    client.setQueryData<NextSteps>(
+      assistantKeys.nextSteps(written.mediaId, written.mode, written.context ?? ""),
+      written,
+    ),
+  // A prompt written in the background to recreate an item, or why it couldn't be.
+  "assistant.recreation": (written, client) =>
+    client.setQueryData<Recreation>(
+      assistantKeys.recreation(written.mediaId, written.model),
+      written,
+    ),
+  // An Iterate step written in the background and queued, or why it couldn't be. Its jobs' own
+  // events show it on the account's other pages.
+  "assistant.trail-step": (written, client) =>
+    client.setQueryData<AssistantTrailStepWritten | null>(
+      assistantKeys.trailStep(written.trail, written.key),
+      written,
+    ),
+  "group.changed": accessChanged,
+  "group.default": accessChanged,
+};
+
+export function applyAssistantEvent(client: QueryClient, event: StudioEvent) {
+  const handle = handlers[event.type] as
+    | ((payload: unknown, client: QueryClient) => void)
+    | undefined;
+  handle?.(event.payload, client);
+}

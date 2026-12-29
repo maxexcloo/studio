@@ -224,7 +224,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("wrong steering: %s %+v %v", lines, steering, err)
 	}
 	rewrite := func() string {
-		apitest.Request(t, f, "POST", "/api/plugins/chat/assistant", `{"action":"rewrite","model":"`+radiancefake.ChatModel+`","prompt":"a forest"}`, nil, 200).Body.Close()
+		apitest.Request(t, f, "POST", "/api/assistant", `{"action":"rewrite","model":"`+radiancefake.ChatModel+`","prompt":"a forest"}`, nil, 200).Body.Close()
 		sent, _ := system.Load().(string)
 		return sent
 	}

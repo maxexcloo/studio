@@ -27,7 +27,7 @@ test("A Length chosen in Animate sticks and reaches the request @shared", async 
   const dialog = page.getByRole("dialog", { name: "Custom Motion" });
   await dialog.getByRole("textbox", { name: "Motion" }).fill("the kite climbs");
   const sent = page.waitForRequest(
-    (r) => r.url().endsWith("/api/plugins/chat/animate") && r.method() === "POST",
+    (r) => r.url().endsWith("/api/assistant/animate") && r.method() === "POST",
   );
   await dialog.getByRole("button", { name: "Animate", exact: true }).click();
   // Check Prompt is on by default, so the motion prompt waits for Run, beside the menu's settings.

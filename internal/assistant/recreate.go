@@ -65,7 +65,7 @@ type RecreateQuery struct {
 // RecreateAnswer is an item's saved recreation, or that it is being written.
 type RecreateAnswer struct{}
 
-func (RecreateAnswer) TypeScript() string { return "ChatRecreation | { status: string }" }
+func (RecreateAnswer) TypeScript() string { return "AssistantRecreation | { status: string }" }
 
 // ServeRecreate answers with the item's recreation for a model when Studio has written it. Otherwise it
 // starts writing it and answers 202 at once, and a "recreation" event brings it.

@@ -99,7 +99,7 @@ func TestUncensoredWriting(t *testing.T) {
 			if made, err := s.createConversation(ctx, a, newConversation{}); err != nil || made.Model != "cloud/writer" {
 				t.Errorf("a new chat answers on %q %v", made.Model, err)
 			}
-			if _, err := s.Assist(ctx, a, assistant.AssistantInput{Action: "rewrite", Model: "cloud/talker", Prompt: "a harbour"}); err != nil {
+			if _, err := s.Assist(ctx, a, assistant.Input{Action: "rewrite", Model: "cloud/talker", Prompt: "a harbour"}); err != nil {
 				t.Fatal(err)
 			}
 			if got := asked(); !slices.Equal(got, []string{"cloud/talker"}) {
@@ -121,7 +121,7 @@ func TestUncensoredWriting(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.title(ctx, a, Conversation{ID: "c", Model: "cloud/talker"}, "Done.")
-			if _, err := s.Assist(ctx, a, assistant.AssistantInput{Action: "next-steps", Model: "cloud/talker", MediaID: harbour}); err != nil {
+			if _, err := s.Assist(ctx, a, assistant.Input{Action: "next-steps", Model: "cloud/talker", MediaID: harbour}); err != nil {
 				t.Fatal(err)
 			}
 			if got := asked()[1:]; !slices.Equal(got, []string{c.want, c.want}) {
@@ -130,7 +130,7 @@ func TestUncensoredWriting(t *testing.T) {
 			if _, chore := s.choreModel(ctx, a, "cloud/talker"); (chore == "cloud/writer-uncensored") != (c.access && c.on) {
 				t.Errorf("chores use %q", chore)
 			}
-			out, err := s.models(ctx, a, struct{}{})
+			out, err := s.ServeModels(ctx, a, struct{}{})
 			if err != nil || out.Default != "cloud/writer" || (out.Uncensored == "cloud/writer-uncensored") != c.access {
 				t.Errorf("listed default %q, uncensored %q: %v", out.Default, out.Uncensored, err)
 			}
@@ -165,7 +165,7 @@ func TestUncensoredWritingFallsBack(t *testing.T) {
 				}
 				return nil
 			})
-			draft, err := s.Assist(t.Context(), a, assistant.AssistantInput{Action: "rewrite", Model: "cloud/writer-uncensored", Prompt: "a harbour"})
+			draft, err := s.Assist(t.Context(), a, assistant.Input{Action: "rewrite", Model: "cloud/writer-uncensored", Prompt: "a harbour"})
 			if err != nil || draft.Text == "" {
 				t.Fatalf("draft %+v: %v", draft, err)
 			}
@@ -292,7 +292,7 @@ func TestAWriterThatHasToLoad(t *testing.T) {
 					t.Fatalf("reply %q: %v", reply, err)
 				}
 			} else {
-				draft, err := s.Assist(t.Context(), a, assistant.AssistantInput{Action: "rewrite", Model: radiancefake.ChatModel, Prompt: "a harbour"})
+				draft, err := s.Assist(t.Context(), a, assistant.Input{Action: "rewrite", Model: radiancefake.ChatModel, Prompt: "a harbour"})
 				if err != nil || draft.Text == "" {
 					t.Fatalf("draft %+v: %v", draft, err)
 				}

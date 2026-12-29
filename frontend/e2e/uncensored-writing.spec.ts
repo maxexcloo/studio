@@ -20,20 +20,20 @@ test("Uncensored Writing has Studio's own writing use the uncensored model, only
       saved = { ...saved, ...route.request().postDataJSON() };
     return route.fulfill({ json: saved });
   });
-  await page.route("**/api/plugins/chat/models", async (route) => {
+  await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
     await route.fulfill({
       json: { ...models, uncensored: uncensoredModels ? "cloud/open-writer" : "" },
     });
   });
-  await page.route("**/api/plugins/chat/assistant", (route) =>
+  await page.route("**/api/assistant", (route) =>
     route.fulfill({ json: { text: "a tall gum tree" } }),
   );
   const writer = async () => {
     await open(page, "/create");
     await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("a gum tree");
     const sent = page.waitForRequest(
-      (r) => r.url().endsWith("/api/plugins/chat/assistant") && r.method() === "POST",
+      (r) => r.url().endsWith("/api/assistant") && r.method() === "POST",
     );
     await page.getByRole("button", { name: "Generate Image", exact: true }).click();
     return (await sent).postDataJSON().model;

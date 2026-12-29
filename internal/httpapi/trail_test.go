@@ -107,7 +107,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	const path = "/api/plugins/chat/assistant/trail-step"
+	const path = "/api/assistant/trail-step"
 	body := func(trail, writer, model string, fields map[string]any) string {
 		all := map[string]any{"trail": trail, "key": "k1", "model": writer, "basePrompt": "a blue apple",
 			"job": map[string]any{"kind": "image", "model": model, "request": map[string]any{"prompt": "ignored", "count": 2}}}
@@ -128,7 +128,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 			t.Fatalf("answer: %v", answer)
 		}
 		var out trailStep
-		if err := json.Unmarshal(apitest.EventOf(t, events, "chat.trail-step").Data, &out); err != nil {
+		if err := json.Unmarshal(apitest.EventOf(t, events, "assistant.trail-step").Data, &out); err != nil {
 			t.Fatal(err)
 		}
 		if out.Trail != trail || out.Key != "k1" {

@@ -39,17 +39,17 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 		plain  = `{"prompt":"a sailor at dusk","variations":["a sailor at dusk","a sailor hauling an orange net"]}`
 	)
 	image := queue.Capabilities{Kind: "image"}
-	change := func(mode ChangeAction) func(*Service, store.Account, AssistantInput) (string, error) {
-		return func(s *Service, a store.Account, input AssistantInput) (string, error) {
+	change := func(mode ChangeAction) func(*Service, store.Account, Input) (string, error) {
+		return func(s *Service, a store.Account, input Input) (string, error) {
 			input.Mode = mode
 			draft, err := s.askChange(t.Context(), a, input, nil, image)
 			return string(draft.Patch["prompt"]) + strings.Join(draft.Variations, " "), err
 		}
 	}
-	for name, write := range map[string]func(*Service, store.Account, AssistantInput) (string, error){
+	for name, write := range map[string]func(*Service, store.Account, Input) (string, error){
 		"recreate": change(ActionRecreate),
 		"edit":     change(ActionEdit),
-		"iterate": func(s *Service, a store.Account, input AssistantInput) (string, error) {
+		"iterate": func(s *Service, a store.Account, input Input) (string, error) {
 			draft, err := s.vary(t.Context(), a, input, image)
 			return strings.Join(draft.Variations, " "), err
 		},
@@ -65,7 +65,7 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 			t.Run(name+" "+c.name, func(t *testing.T) {
 				t.Parallel()
 				s, a, said := neverHats(t, hatted, plain)
-				got, err := write(s, a, AssistantInput{Model: "cloud/talker", Prompt: c.prompt, Change: c.change})
+				got, err := write(s, a, Input{Model: "cloud/talker", Prompt: c.prompt, Change: c.change})
 				if err != nil {
 					t.Fatal(err)
 				}

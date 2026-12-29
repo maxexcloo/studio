@@ -35,7 +35,7 @@ func scopes(sets map[string]string) []string {
 
 func TestMigrationNamesIncrease(t *testing.T) {
 	t.Parallel()
-	for _, dir := range migrationSets(t) {
+	for _, dir := range append(slices.Collect(maps.Values(migrationSets(t))), "../assistant/migrations") {
 		if _, err := Migrations(os.DirFS(dir)); err != nil {
 			t.Errorf("%s: %v", dir, err)
 		}

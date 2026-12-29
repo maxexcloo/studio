@@ -1,5 +1,5 @@
 // Package chat is Studio's conversations. The writing its text models do for other screens is
-// internal/assistant's, whose routes and tools it serves.
+// internal/assistant's, part of every Studio, which Chat writes with too.
 //
 // Of Taste, Chat follows the Always and Never rules, and the rest only once Chats is turned on in
 // Taste. Chat has no image model selector.
@@ -9,7 +9,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"embed"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -24,7 +23,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -34,9 +32,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
-
-//go:embed migrations/*.sql
-var embedded embed.FS
 
 type Plugin struct{}
 
@@ -48,6 +43,7 @@ func (Plugin) Description() string {
 func (Plugin) On() bool { return true }
 
 type service struct {
+	// Service is Chat's own, for its writing alone: the core assistant's runs everything in the background.
 	*assistant.Service
 	mu          sync.Mutex
 	stopping    bool
@@ -161,25 +157,13 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		return plugin.Contribution{}, errors.New("Chat has no plugin settings")
 	}
 	s := &service{Service: assistant.New(deps), running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
-	tasks := []func(context.Context){s.shutdown, s.Shutdown, s.resume}
-	migrations, _ := fs.Sub(embedded, "migrations")
+	tasks := []func(context.Context){s.shutdown, s.resume}
+	files, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{
-		Migrations: migrations, Tools: s.tools(), Prepare: s.prepare, Expand: s.expand,
-		Chats:   &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin, Shots: s.Shots},
-		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.PreloadNextSteps},
-		Tasks:   tasks,
+		Migrations: migrations{files}, Tools: s.tools(),
+		Chats: &plugin.Chats{Conversations: conversations, Thread: thread, Said: said, Origin: s.chatOrigin},
+		Tasks: tasks,
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/models", Handler: handle(200, s.models)},
-			{Method: "POST", Path: "/assistant", Handler: handle(200, s.ServeAssist)},
-			{Method: "POST", Path: "/assistant/inspect", Handler: handle(200, s.ServeInspect)},
-			{Method: "POST", Path: "/assistant/moodboard", Handler: handle(200, s.ServeMoodboard)},
-			{Method: "POST", Path: "/assistant/trail-step", Handler: plugin.Raw[assistant.TrailStepInput, assistant.TrailStepStarted]("json", s.ServeTrailStep)},
-			{Method: "GET", Path: "/next-steps/{id}", Handler: plugin.Raw[assistant.NextStepsQuery, assistant.NextStepsAnswer]("json", s.ServeNextSteps)},
-			{Method: "GET", Path: "/recreate/{id}", Handler: plugin.Raw[assistant.RecreateQuery, assistant.RecreateAnswer]("json", s.ServeRecreate)},
-			{Method: "POST", Path: "/animate", Handler: handle(202, s.ServeAnimate(true))},
-			{Method: "POST", Path: "/animate/prompts", Handler: handle(200, s.ServeAnimate(false))},
-			{Method: "POST", Path: "/edit", Handler: handle(202, s.ServeEdit)},
-			{Method: "POST", Path: "/more", Handler: handle(202, s.More)},
 			{Method: "GET", Path: "/conversations", Handler: handle(200, s.listConversations)},
 			{Method: "POST", Path: "/conversations", Handler: handle(201, s.createConversation)},
 			{Method: "GET", Path: "/conversations/{id}", Handler: handle(200, s.openConversation)},
@@ -297,93 +281,13 @@ func answer(err error) error {
 		return queue.FieldError{Field: "files", Err: err}
 	case errors.Is(err, errRunning), errors.Is(err, errIdle):
 		return plugin.ConflictError(err.Error())
+	case errors.Is(err, sql.ErrNoRows):
+		return plugin.Missing(err, "Chat record not found")
 	}
 	return assistant.Answer(err)
 }
 
 func respond(w http.ResponseWriter, err error) bool { return plugin.Respond(w, answer(err), "") }
-
-type textModels struct {
-	// Automatic is Default with no text model chosen, for Administration › Generation to name.
-	Automatic string `json:"automatic"`
-	// Data are Radiance's cards as they stand, with Studio's additions, and cloud models alike.
-	Data []any `json:"data"`
-	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
-	Default string `json:"default"`
-	// Uncensored is the one a writer uses in its place with Uncensored Writing on; empty when none fits or Default is one.
-	Uncensored string `json:"uncensored"`
-	// Vision says Inspect Image has a model to read images with.
-	Vision bool `json:"vision"`
-}
-
-func (s *service) models(ctx context.Context, a store.Account, _ plugin.None) (textModels, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-	if err != nil {
-		return textModels{}, plugin.UpstreamError(err)
-	}
-	names, err := library.ModelNames(ctx, s.Store)
-	if err != nil {
-		return textModels{}, err
-	}
-	unreviewed, err := s.Store.Unreviewed(ctx, "models")
-	if err != nil {
-		return textModels{}, err
-	}
-	disabled, err := s.Store.Disabled(ctx, "models")
-	if err != nil {
-		return textModels{}, err
-	}
-	// A pool's member is the pool to a person: it takes the pool's name, and the picker leaves it out.
-	poolOf := map[string]radiance.Model{}
-	for _, m := range models {
-		for _, member := range m.Pool {
-			poolOf[member] = m
-		}
-	}
-	list := []any{}
-	for _, m := range models {
-		if !m.Capabilities.Chat {
-			continue
-		}
-		card := map[string]any{}
-		if err := json.Unmarshal(m.Card, &card); err != nil {
-			return textModels{}, err
-		}
-		named := m
-		if pool, ok := poolOf[m.ID]; ok {
-			named = pool
-		}
-		card["name"] = library.ModelName(named, names[named.ID])
-		card["member"] = m.Member
-		// Pickers leave out a model turned off or no administrator has reviewed unless it is the one chosen.
-		card["unreviewed"], card["disabled"] = unreviewed[m.ID], disabled[m.ID]
-		list = append(list, card)
-	}
-	slices.SortStableFunc(list, func(a, b any) int {
-		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
-	})
-	clouds, err := s.CloudModels(ctx, a)
-	if err != nil {
-		// Radiance's models still chat while the gateway is out.
-		slog.Warn("Studio could not list the cloud chat models", "error", err)
-	}
-	for _, m := range clouds {
-		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
-			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
-				"reasoning": m.Capabilities.Reasoning}})
-	}
-	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
-	out.Default, _ = s.TextModel(ctx, a, "")
-	uncensored, err := s.Assistant.Uncensored(ctx, s.Radiance, s.Store, a)
-	if err != nil {
-		return textModels{}, err
-	}
-	if !s.LocalUncensored(ctx, out.Default) {
-		out.Uncensored = uncensored.ID
-	}
-	out.Automatic, _ = tools.UnsetModel(ctx, s.Services, a, "chat")
-	return out, nil
-}
 
 func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {
 	// A stopped turn leaves the conversation idle, its partial reply saved.

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { ChatModel } from "../../queries/chat";
+import type { ChatModel } from "../../queries/assistant";
 import { activePreset, mergePresets, offeredPresets, setupOf, withPreset } from "./presets";
 
 const model = (id: string, more: Partial<ChatModel> = {}): ChatModel => ({

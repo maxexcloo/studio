@@ -420,7 +420,7 @@ test("Enhance's add-ons tick on top of its level and go with the run @shared", a
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("a gum tree");
   // With Check Prompt on the writer previews the rewrite first.
   const sent = page.waitForRequest(
-    (r) => r.url().endsWith("/api/plugins/chat/assistant") && r.method() === "POST",
+    (r) => r.url().endsWith("/api/assistant") && r.method() === "POST",
   );
   await page.getByRole("button", { name: "Generate Image", exact: true }).click();
   const body = (await sent).postDataJSON();
@@ -430,7 +430,7 @@ test("Enhance's add-ons tick on top of its level and go with the run @shared", a
 test("Undo after a template with its own shape puts the size back with the prompt @shared", async ({
   page,
 }) => {
-  await page.route("**/api/plugins/chat/assistant", (route) => {
+  await page.route("**/api/assistant", (route) => {
     const { action, templateId } = route.request().postDataJSON();
     if (action !== "ask-change") return route.fulfill({ json: {} });
     expect(templateId).toBe("change:paparazzi");

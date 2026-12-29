@@ -3,12 +3,11 @@ import { BookOpen, RefreshCw } from "lucide";
 import { createSignal } from "solid-js";
 
 import { StudioError } from "../../api/client";
-import type { ChatNextStep, StoreMedia } from "../../api/types.gen";
-import { chatKeys, chatQueries, type NextSteps } from "../../data/plugins/chat/queries";
+import type { AssistantNextStep, StoreMedia } from "../../api/types.gen";
+import { assistantKeys, assistantQueries, type NextSteps } from "../../data/core";
 import { persisted } from "../../lib/persisted";
 import { queryClient, ready } from "../../queries/client";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
-import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -16,7 +15,7 @@ import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 
 export type Mode = "edit" | "recreate" | "motion";
-type Written = Exclude<NextSteps, { status: string }> & { steps?: ChatNextStep[] };
+type Written = Exclude<NextSteps, { status: string }> & { steps?: AssistantNextStep[] };
 
 /** The person's direction per item, shared across suggestions, Animate, Edit and Recreate. */
 const [guidance, saveGuidance] = persisted<{ items: Record<number, string> }>("guidance", {
@@ -45,12 +44,11 @@ const answerMode = (m: StoreMedia, mode: Mode) =>
 /**
  * The assistant's suggestions for an item's Edit, Recreate and Animate menus (`next-steps`), asked
  * for ahead as the item shows (`prepare`) and again when a menu is about to open (`want`). Studio writes them in the background and its
- * `chat.next-steps` event fills them in; Refresh asks for others, and Guide… adds direction shared with future runs. `pick` runs a chosen one.
+ * `assistant.next-steps` event fills them in; Refresh asks for others, and Guide… adds direction shared with future runs. `pick` runs a chosen one.
  */
 export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string) => void) {
-  const me = useMe(),
-    writer = useAssistantModel();
-  const on = () => hasPlugin(me, "chat") && !!writer();
+  const writer = useAssistantModel();
+  const on = () => !!writer();
   // The menu last about to open; one shows at a time.
   const [wanted, setWanted] = createSignal<{ m: StoreMedia; mode: Mode }>();
   const [refreshing, setRefreshing] = createSignal<ReadonlySet<string>>(new Set());
@@ -67,12 +65,12 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
   // Studio adds the item's own context (its chat, Dream card or trail), so only Guide text keys them.
   const contextOf = (m: StoreMedia) => itemContext(m.id) || undefined;
   const key = (m: StoreMedia, mode: Mode, context = contextOf(m)) =>
-    chatKeys.nextSteps(m.id, answerMode(m, mode), context ?? "");
+    assistantKeys.nextSteps(m.id, answerMode(m, mode), context ?? "");
   const query = useQuery(() => {
     const w = wanted();
     const options = w
-      ? chatQueries.nextSteps(w.m.id, answerMode(w.m, w.mode), contextOf(w.m))
-      : chatQueries.nextSteps(0, "");
+      ? assistantQueries.nextSteps(w.m.id, answerMode(w.m, w.mode), contextOf(w.m))
+      : assistantQueries.nextSteps(0, "");
     return {
       ...options,
       enabled: !!w && on(),
@@ -104,7 +102,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
     const modes: Mode[] = m.kind === "image" ? ["motion", "edit", "recreate"] : ["recreate"];
     for (const mode of modes)
       void queryClient.prefetchQuery({
-        ...chatQueries.nextSteps(m.id, answerMode(m, mode), contextOf(m), true),
+        ...assistantQueries.nextSteps(m.id, answerMode(m, mode), contextOf(m), true),
         staleTime: 10 * 60 * 1000,
         retry: false,
       });

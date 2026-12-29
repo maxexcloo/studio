@@ -5,8 +5,8 @@ import { createSignal } from "solid-js";
 
 import { api } from "../api/client";
 import type {
-  ChatAssistantInputInput,
-  ChatTrailStepInputInput,
+  AssistantInputInput,
+  AssistantTrailStepInputInput,
   CompareRunInputInput,
   StorePromptRecord,
   StudioRequest,
@@ -15,7 +15,7 @@ import { libraryQueries } from "../data/cache/library";
 import { composerKeys, composerQueries, type PromptField, type PromptKind } from "../data/core";
 import { undoable } from "../lib/undo";
 import { toast } from "../ui/toast";
-import { useTextModel, useUncensoredTextModel } from "./chat";
+import { useTextModel, useUncensoredTextModel } from "./assistant";
 import { optimistic, queryClient, reportError } from "./client";
 import { usePreferences } from "./settings";
 import { sendUpload } from "./uploads";
@@ -97,11 +97,11 @@ export const useTemplates = (
       select: (r) => (r.items ?? []).filter((t) => !t.unreviewed || kept.includes(t.id)),
     };
   });
-export const askAssistant = (input: ChatAssistantInputInput, signal?: AbortSignal) =>
-  api.request("POST /api/plugins/chat/assistant", { body: input, signal });
-/** Has Studio write an Iterate step and queue it; its `chat.trail-step` event brings the outcome. */
-export const askTrailStep = (input: ChatTrailStepInputInput) =>
-  api.request("POST /api/plugins/chat/assistant/trail-step", { body: input });
+export const askAssistant = (input: AssistantInputInput, signal?: AbortSignal) =>
+  api.request("POST /api/assistant", { body: input, signal });
+/** Has Studio write an Iterate step and queue it; its `assistant.trail-step` event brings the outcome. */
+export const askTrailStep = (input: AssistantTrailStepInputInput) =>
+  api.request("POST /api/assistant/trail-step", { body: input });
 /** Suggested changes, or Taste's ideas for an empty prompt; none when the writer fails, with why. */
 export const useChoices = (
   key: () => readonly unknown[],

@@ -267,7 +267,7 @@ func TestCloudReferencesReachGrok(t *testing.T) {
 func TestChatModelsSayRadianceIsDown(t *testing.T) {
 	t.Parallel()
 	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
-	apitest.Request(t, f, "GET", "/api/plugins/chat/models", "", nil, 424).Body.Close()
+	apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 424).Body.Close()
 }
 
 // Upscaling while Radiance is down says so without its address or what the connection reported.
@@ -342,12 +342,12 @@ func TestChatOnCloudModels(t *testing.T) {
 			Context  int `json:"max_model_len"`
 		}
 	}
-	models := apitest.ReadJSON[modelList](t, apitest.Request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	models := apitest.ReadJSON[modelList](t, apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 200))
 	if fmt.Sprint(models.Data) != "[{chat-fixture Chat Fixture 0} {cloud/glm-flash GLM Flash 131072} {cloud/kimi-uncensored Kimi Uncensored 0}]" {
 		t.Fatalf("wrong chat models: %+v", models.Data)
 	}
 	apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200).Body.Close()
-	models = apitest.ReadJSON[modelList](t, apitest.Request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	models = apitest.ReadJSON[modelList](t, apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 200))
 	if len(models.Data) != 2 {
 		t.Fatalf("uncensored cloud model listed without access: %+v", models.Data)
 	}
@@ -365,7 +365,7 @@ func TestChatOnCloudModels(t *testing.T) {
 			ID           string
 			Capabilities struct{ Image bool }
 		}
-	}](t, apitest.Request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 200))
 	if len(vision.Data) != 2 || !vision.Data[1].Capabilities.Image {
 		t.Fatalf("vision model not marked as reading images: %+v", vision.Data)
 	}
@@ -538,7 +538,7 @@ func TestChatPoolMembersReadAsThePool(t *testing.T) {
 			ID, Name string
 			Member   bool
 		}
-	}](t, apitest.Request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 200))
 	if fmt.Sprint(models.Data) != "[{alpha Alpha false} {writer-fast Qwen9 Writer true} {writer Qwen9 Writer false}]" {
 		t.Fatalf("wrong chat models: %+v", models.Data)
 	}

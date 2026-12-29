@@ -1,10 +1,9 @@
 // Package assistant is the writing and image reading Studio's text models do for its screens, tools
 // and jobs: Enhance, suggestions, changes, variations, motion, recreations, moodboards, inspections,
-// characters, storyboard shots and Iterate's steps. Chat's conversations are the Chat plugin's, which
-// builds on it.
+// characters, storyboard shots and Iterate's steps. It is part of every Studio, as Library is.
+// Chat's conversations are the Chat plugin's, which builds on it.
 //
-// The Chat plugin serves its routes and tools and keeps its chat_recreations table, so errors, events
-// and the browser's types keep Chat's name.
+// Its chat_recreations table keeps the name it had as Chat's, whose frozen migrations also make it.
 //
 // Iterate rewrites the prompt to make a change, never pasting the instruction into it.
 package assistant
@@ -22,13 +21,13 @@ import (
 )
 
 var (
-	nextStepsReady  = events.Of[nextStepsWritten]("chat.next-steps")
-	recreationReady = events.Of[recreation]("chat.recreation")
-	trailStepReady  = events.Of[trailStepWritten]("chat.trail-step")
+	nextStepsReady  = events.Of[nextStepsWritten]("assistant.next-steps")
+	recreationReady = events.Of[recreation]("assistant.recreation")
+	trailStepReady  = events.Of[trailStepWritten]("assistant.trail-step")
 )
 
 var (
-	ErrInput       = errors.New("Invalid Chat input")
+	ErrInput       = errors.New("Invalid assistant input")
 	ErrModel       = errors.New("Choose an available text model")
 	ErrStopping    = errors.New("Studio is stopping")
 	ErrUnavailable = errors.New("No text model is free right now")
@@ -79,7 +78,7 @@ func Answer(err error) error {
 	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrNoVision), errors.Is(err, ErrStopping):
 		return plugin.Refuse(http.StatusServiceUnavailable, err.Error())
 	}
-	return plugin.Missing(err, "Chat record not found")
+	return plugin.Missing(err, "Item not found")
 }
 
 func respond(w http.ResponseWriter, err error) bool { return plugin.Respond(w, Answer(err), "") }

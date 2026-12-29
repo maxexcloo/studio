@@ -83,8 +83,7 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 	if err != nil {
 		return catalogue{}, unread
 	}
-	_, chat := a.Plugins["chat"]
-	parts := chat && account.Access.Features["promptAssistant"]
+	parts := account.Access.Features["promptAssistant"]
 	brands := radiance.Brands(models)
 	entries := make([]modelEntry, 0, len(models))
 	for _, model := range models {

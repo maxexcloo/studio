@@ -58,7 +58,7 @@ func steadyContext(origin string) uint64 {
 
 // sourceContext is a writer's context for a draft: where the item it changes, came from or first
 // refers to came from, then the person's own direction.
-func (s *Service) sourceContext(ctx context.Context, account int64, input AssistantInput) string {
+func (s *Service) sourceContext(ctx context.Context, account int64, input Input) string {
 	id := input.MediaID
 	if id == 0 {
 		id = input.SourceID

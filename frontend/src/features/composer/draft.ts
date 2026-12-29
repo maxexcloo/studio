@@ -4,7 +4,12 @@ import { createSignal, createStore, snapshot } from "solid-js";
 
 import { api } from "../../api/client";
 import { aspectOf } from "../../api/media";
-import type { ChatRecreation, StoreMedia, StoreRecipe, StoreSettings } from "../../api/types.gen";
+import type {
+  AssistantRecreation,
+  StoreMedia,
+  StoreRecipe,
+  StoreSettings,
+} from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
 import { undoable } from "../../lib/undo";
 import { fetchItem } from "../../queries/media";
@@ -476,43 +481,37 @@ export function addReference(id: number) {
 /** An image's or video's AI-written recreation as its draft, for review; `refId` joins as reference or start frame. */
 export const stageRecreation = (
   m: StoreMedia,
-  r: ChatRecreation,
+  r: AssistantRecreation,
   refId?: number,
   target: "image" | "video" = m.kind === "video" ? "video" : "image",
 ) => {
-  const loras = (r.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true }));
-  const history: PromptSteps = [
-    { step: "written", model: r.writer, prompt: r.prompt, negative: r.negative },
-  ];
+  const written = {
+    prompt: r.prompt ?? "",
+    history: [
+      { step: "written", model: r.writer, prompt: r.prompt, negative: r.negative },
+    ] satisfies PromptSteps,
+    negative: r.negative ?? "",
+    model: r.model,
+    loras: (r.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
+    characters: shownIn(m.characters),
+    references: refId ? [refId] : [],
+    parentId: m.id,
+  };
   if (target === "video") {
     replaceDraft("video", {
       ...fresh("video"),
-      prompt: r.prompt ?? "",
-      history,
-      negative: r.negative ?? "",
-      model: r.model,
+      ...written,
       aspect: aspectOf(m) ?? fresh("video").aspect,
       seconds: r.seconds ? Math.round(r.seconds) : 0,
-      loras,
-      characters: shownIn(m.characters),
-      references: refId ? [refId] : [],
       videoMode: "frames",
-      parentId: m.id,
     });
     return;
   }
   replaceDraft("image", {
     ...fresh("image"),
-    prompt: r.prompt ?? "",
-    history,
-    negative: r.negative ?? "",
-    model: r.model,
+    ...written,
     size: r.size ?? "",
     aspect: aspectOf(m) ?? fresh("image").aspect,
-    loras,
-    characters: shownIn(m.characters),
-    references: refId ? [refId] : [],
-    parentId: m.id,
   });
 };
 

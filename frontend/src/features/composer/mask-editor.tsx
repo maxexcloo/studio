@@ -14,7 +14,7 @@ import {
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { fileUrl, thumbUrl } from "../../api/media";
-import type { ChatArea } from "../../api/types.gen";
+import type { AssistantArea } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { desktop } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
@@ -51,7 +51,7 @@ const STEPS = 20;
 export type MaskEditor = {
   busy: () => boolean;
   take: () => string;
-  find: (doing: string, run: (signal: AbortSignal) => Promise<ChatArea>) => Promise<void>;
+  find: (doing: string, run: (signal: AbortSignal) => Promise<AssistantArea>) => Promise<void>;
 };
 
 /**

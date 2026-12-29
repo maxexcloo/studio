@@ -6,12 +6,12 @@ import { Chips } from "../../ui/chips";
 import { Group } from "../../ui/group";
 import { Rule, Side } from "./side";
 
-/** Each area's ID, label and the plugin it belongs to. */
-const AREAS: [string, string, string][] = [
+/** Each area's ID, label and the plugin it belongs to, if any. */
+const AREAS: [string, string, string?][] = [
   ["chats", "Chats", "chat"],
   ["dream", "Dream", "dream"],
-  ["writing", "Prompt Writing", "chat"],
-  ["suggestions", "Suggestions", "chat"],
+  ["writing", "Prompt Writing"],
+  ["suggestions", "Suggestions"],
 ];
 
 type Props = {
@@ -23,7 +23,7 @@ type Props = {
 export function TastePreferences(props: Props) {
   const me = useMe();
   // An area is offered only where its plugin runs; one not offered keeps its saved choice.
-  const areas = () => AREAS.filter(([, , plugin]) => hasPlugin(me, plugin));
+  const areas = () => AREAS.filter(([, , plugin]) => !plugin || hasPlugin(me, plugin));
   return (
     <>
       <Rule title="Always" side={props.prefs.likes} onSave={(likes) => props.onSave({ likes })} />

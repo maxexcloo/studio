@@ -1,6 +1,12 @@
 // The data layer: query keys, option factories, cache patching and the event sync over a
 // query-core `QueryClient`.
 export {
+  assistantKeys,
+  assistantQueries,
+  type NextSteps,
+  type Recreation,
+} from "./cache/assistant.ts";
+export {
   composerKeys,
   composerQueries,
   type PromptField,

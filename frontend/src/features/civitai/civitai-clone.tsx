@@ -14,7 +14,7 @@ import { ready } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useSubmit } from "../../queries/jobs";
 import { offered, useMediaModels } from "../../queries/models";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { DialogFooter } from "../../ui/modal";
@@ -127,12 +127,7 @@ function CloneSheet(props: CloneProps & { onClose: () => void }) {
     const request = cloneRequest(item(), m, taken(), m.id === same(), c);
     const posted = cloneRequest(item(), m, [], false).prompt;
     try {
-      if (
-        c?.appearance.trim() &&
-        posted &&
-        hasPlugin(me, "chat") &&
-        me.data?.access.features?.promptAssistant
-      ) {
+      if (c?.appearance.trim() && posted && me.data?.access.features?.promptAssistant) {
         setWriting(true);
         request.prompt = await recast(c, posted, m.id, writer(), closed.signal);
       }

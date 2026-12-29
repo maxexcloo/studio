@@ -95,7 +95,7 @@ test("A PDF is offered only to a model that reads PDFs, and a refusal shows on i
   page,
 }) => {
   // The fake Radiance's chat model reads no PDFs, so its card says it does and the send refuses.
-  await page.route("**/api/plugins/chat/models", async (route) => {
+  await page.route("**/api/assistant/models", async (route) => {
     const models = await (await route.fetch()).json();
     for (const m of models.data) m.capabilities = { ...m.capabilities, documents: true };
     await route.fulfill({ json: models });

@@ -150,16 +150,12 @@ var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
-	enhancePrefix, enhanceSuffix := "", ""
-	if s.enabled("chat") {
-		enhancePrefix, enhanceSuffix = enhanceSchema+",", ","+enhanceSchema
-	}
 	modelsDesc := "List available Radiance models with capabilities, tiers (fast or quality), account defaults and prompting guides."
 	if s.enabled("cloud") {
 		modelsDesc = "List available Radiance and cloud models with capabilities, tiers (fast or quality), account defaults and prompting guides."
 	}
 	return map[string]plugin.Tool{
-		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(enhancePrefix+generateSchema, ""), Call: s.generate,
+		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(enhanceSchema+","+generateSchema, ""), Call: s.generate,
 			Description: "Queue image, video or audio generation from finished prompts on one or more models, with optional references, LoRAs and settings. Returns queued jobs and result links."},
 		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
 "action":{"enum":["list","save","cards"],"description":"list (default), save by name (omitted fields keep their values), or cards (prompts and guide for building reference pictures)."},
@@ -187,7 +183,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 `+recipeSchema+`,
 "kind":{`+plugin.Enum(store.Kinds...)+`,"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
-"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+enhanceSuffix, ""),
+"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+","+enhanceSchema, ""),
 			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, other LoRAs, on another model, or as a reference image. An edit or animated clip keeps its source picture, so one whose source is deleted is skipped. To try a LoRA, keep the seed."},
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."},
@@ -1581,7 +1577,7 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	if err != nil {
 		return nil, err
 	}
-	parts := s.enabled("chat") && a.Access.Features["promptAssistant"]
+	parts := a.Access.Features["promptAssistant"]
 	out := []modelEntry{}
 	for _, m := range models {
 		if m.Member {

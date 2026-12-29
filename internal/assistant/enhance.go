@@ -190,7 +190,7 @@ func (s *Service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 	if err != nil {
 		return enhancement{}, err
 	}
-	input := AssistantInput{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: job.Enhance, GenerationModel: job.Model}
+	input := Input{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: job.Enhance, GenerationModel: job.Model}
 	if job.EnhanceAddOns != nil {
 		input.AddOns = &job.EnhanceAddOns
 	}
@@ -214,20 +214,20 @@ func (s *Service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 
 // negativeOnly is a rewrite with no level or style: the prompt as typed, with a negative prompt
 // written for a model that applies one when Negative Prompt asks for it.
-func (s *Service) negativeOnly(ctx context.Context, a store.Account, input AssistantInput, write bool) (AssistantDraft, error) {
-	out := AssistantDraft{Text: input.Prompt}
+func (s *Service) negativeOnly(ctx context.Context, a store.Account, input Input, write bool) (Draft, error) {
+	out := Draft{Text: input.Prompt}
 	if !write || input.GenerationModel == "" {
 		return out, nil
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return AssistantDraft{}, err
+		return Draft{}, err
 	}
 	c, err := s.Generation(ctx, models, input.GenerationModel)
 	if err != nil || !c.Negative {
 		return out, err
 	}
-	written, err := s.Assist(ctx, a, AssistantInput{Action: "negative", Model: input.Model, Prompt: input.Prompt, GenerationModel: input.GenerationModel,
+	written, err := s.Assist(ctx, a, Input{Action: "negative", Model: input.Model, Prompt: input.Prompt, GenerationModel: input.GenerationModel,
 		Context: input.Context, LoRAs: input.LoRAs, ReferenceIDs: input.ReferenceIDs})
 	out.Negative = written.Text
 	return out, err

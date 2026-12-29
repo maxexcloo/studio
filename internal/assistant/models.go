@@ -1,10 +1,14 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -128,4 +132,86 @@ func (s *Service) ModelName(ctx context.Context, id string) string {
 		}
 	}
 	return radiance.NameOfCard(ctx, s.Store, id, model)
+}
+
+type textModels struct {
+	// Automatic is Default with no text model chosen, for Administration › Generation to name.
+	Automatic string `json:"automatic"`
+	// Data are Radiance's cards as they stand, with Studio's additions, and cloud models alike.
+	Data []any `json:"data"`
+	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
+	Default string `json:"default"`
+	// Uncensored is the one a writer uses in its place with Uncensored Writing on; empty when none fits or Default is one.
+	Uncensored string `json:"uncensored"`
+	// Vision says Inspect Image has a model to read images with.
+	Vision bool `json:"vision"`
+}
+
+func (s *Service) ServeModels(ctx context.Context, a store.Account, _ plugin.None) (textModels, error) {
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return textModels{}, plugin.UpstreamError(err)
+	}
+	names, err := library.ModelNames(ctx, s.Store)
+	if err != nil {
+		return textModels{}, err
+	}
+	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	if err != nil {
+		return textModels{}, err
+	}
+	disabled, err := s.Store.Disabled(ctx, "models")
+	if err != nil {
+		return textModels{}, err
+	}
+	// A pool's member is the pool to a person: it takes the pool's name, and the picker leaves it out.
+	poolOf := map[string]radiance.Model{}
+	for _, m := range models {
+		for _, member := range m.Pool {
+			poolOf[member] = m
+		}
+	}
+	list := []any{}
+	for _, m := range models {
+		if !m.Capabilities.Chat {
+			continue
+		}
+		card := map[string]any{}
+		if err := json.Unmarshal(m.Card, &card); err != nil {
+			return textModels{}, err
+		}
+		named := m
+		if pool, ok := poolOf[m.ID]; ok {
+			named = pool
+		}
+		card["name"] = library.ModelName(named, names[named.ID])
+		card["member"] = m.Member
+		// Pickers leave out a model turned off or no administrator has reviewed unless it is the one chosen.
+		card["unreviewed"], card["disabled"] = unreviewed[m.ID], disabled[m.ID]
+		list = append(list, card)
+	}
+	slices.SortStableFunc(list, func(a, b any) int {
+		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
+	})
+	clouds, err := s.CloudModels(ctx, a)
+	if err != nil {
+		// Radiance's models still chat while the gateway is out.
+		slog.Warn("Studio could not list the cloud chat models", "error", err)
+	}
+	for _, m := range clouds {
+		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
+			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
+				"reasoning": m.Capabilities.Reasoning}})
+	}
+	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
+	out.Default, _ = s.TextModel(ctx, a, "")
+	uncensored, err := s.Assistant.Uncensored(ctx, s.Radiance, s.Store, a)
+	if err != nil {
+		return textModels{}, err
+	}
+	if !s.LocalUncensored(ctx, out.Default) {
+		out.Uncensored = uncensored.ID
+	}
+	out.Automatic, _ = tools.UnsetModel(ctx, s.Services, a, "chat")
+	return out, nil
 }

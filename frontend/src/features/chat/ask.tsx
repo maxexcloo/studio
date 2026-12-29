@@ -2,7 +2,7 @@ import { Check, Circle } from "lucide";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { ChatArea, RadianceChatCall } from "../../api/types.gen";
+import type { AssistantArea, RadianceChatCall } from "../../api/types.gen";
 import { sendMessage, useAllowCall, useChatTools } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -113,7 +113,7 @@ function Plan(props: { arguments?: string }) {
 }
 
 /** The part of a picture an edit would change, marked on it, as a model finds the wrong place at times. */
-function Place(props: { id: number; area: ChatArea }) {
+function Place(props: { id: number; area: AssistantArea }) {
   return (
     <div class="relative w-fit overflow-hidden rounded-md">
       <img src={thumbUrl(props)} alt="Picture to edit" class="block max-h-64 max-w-full" />

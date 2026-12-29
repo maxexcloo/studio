@@ -207,7 +207,7 @@ test("The viewer asks ahead for every menu's suggestions, so a menu opens with t
   request,
 }) => {
   const asked: string[] = [];
-  await page.route("**/api/plugins/chat/next-steps/*", (route) => {
+  await page.route("**/api/assistant/next-steps/*", (route) => {
     const url = new URL(route.request().url());
     const mode = url.searchParams.get("mode") ?? "";
     asked.push(`${mode}${url.searchParams.get("speculative") ? " ahead" : ""}`);

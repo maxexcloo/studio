@@ -15,14 +15,9 @@ import (
 )
 
 func (s *service) tools() map[string]plugin.Tool {
-	actions := []string{"list", "get", "create", "edit", "add_shots", "edit_shot", "order", "make_stills", "approve", "make_video"}
-	count := ""
-	about := "list storyboards; get one; create one, with its shots or without; edit its title, brief, characters, aspect or models; add_shots after its last; edit_shot, which leaves the rest as they are; order its shots; make_stills queues one picture for each shot without a still that matches it; approve stills the person has seen and chosen; make_video, once every still is approved, makes a clip from each and joins them in order"
-	if s.Enabled("chat") {
-		actions = append(actions, "write")
-		about += "; or have Studio's text model write its shots from its brief while it has none"
-		count = fmt.Sprintf(`,"count":{"type":"integer","minimum":1,"maximum":%d,"description":"write: how many shots; %d when omitted."}`, maxWritten, defaultWritten)
-	}
+	actions := []string{"list", "get", "create", "edit", "add_shots", "edit_shot", "order", "make_stills", "approve", "make_video", "write"}
+	count := fmt.Sprintf(`,"count":{"type":"integer","minimum":1,"maximum":%d,"description":"write: how many shots; %d when omitted."}`, maxWritten, defaultWritten)
+	about := "list storyboards; get one; create one, with its shots or without; edit its title, brief, characters, aspect or models; add_shots after its last; edit_shot, which leaves the rest as they are; order its shots; make_stills queues one picture for each shot without a still that matches it; approve stills the person has seen and chosen; make_video, once every still is approved, makes a clip from each and joins them in order; or have Studio's text model write its shots from its brief while it has none"
 	listed, _ := json.Marshal(actions)
 	shapes, _ := json.Marshal(aspects)
 	fields := fmt.Sprintf(`"prompt":{"type":"string","description":"What the shot shows and what happens in it, complete on its own, in American English."},

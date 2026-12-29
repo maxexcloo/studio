@@ -3,7 +3,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { collate } from "../../lib/sort";
-import { useReadsImages } from "../../queries/chat";
+import { useReadsImages } from "../../queries/assistant";
 import { noop } from "../../queries/client";
 import { useInspect, useRating } from "../../queries/media";
 import { useMediaModels } from "../../queries/models";

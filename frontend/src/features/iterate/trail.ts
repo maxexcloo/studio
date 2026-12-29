@@ -3,14 +3,13 @@ import { QueryObserver } from "@tanstack/solid-query";
 import { createSignal, snapshot, untrack } from "solid-js";
 
 import type {
-  ChatTrailStepWritten,
+  AssistantTrailStepWritten,
   StoreJob,
   StoreMedia,
   StudioRequest,
 } from "../../api/types.gen";
 import type { Pages } from "../../data/cache/lists";
-import { cachedJob, finished, keys } from "../../data/core";
-import { chatQueries } from "../../data/plugins/chat/queries";
+import { assistantQueries, cachedJob, finished, keys } from "../../data/core";
 import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
@@ -59,7 +58,7 @@ export const [pending, setPending] = createSignal<Pending[]>([]);
 export const writingStep = () => pending().some((p) => p.writing && p.trail === trail());
 /** The newest step's prompt, which a typed change rewrites. */
 export const [latest, setLatest] = createSignal("");
-/** The chat model that rewrites a change, while Chat runs; without one a change is sent as typed. */
+/** The chat model that rewrites a change; without one a change is sent as typed. */
 export const [writer, setWriter] = createSignal("", { ownedWrite: true });
 
 /** Whether the composer holds a step's own prompt, which then runs as written rather than as a change. */
@@ -213,7 +212,7 @@ export async function sendStep(
     }
     return;
   }
-  const settle = (written: ChatTrailStepWritten) => {
+  const settle = (written: AssistantTrailStepWritten) => {
     if (!written.error) {
       const { prompt = base, change, varied } = written,
         jobs = written.jobIds ?? [];
@@ -227,7 +226,7 @@ export async function sendStep(
     if (!here || !desktop()) toast.error(written.error);
   };
   // Watched from before it's asked for, as its event can come ahead of the answer.
-  const watch = new QueryObserver(queryClient, chatQueries.trailStep(ref, String(key)));
+  const watch = new QueryObserver(queryClient, assistantQueries.trailStep(ref, String(key)));
   const stop = watch.subscribe(({ data, error }) => {
     const written = error ? { error: error.message, key: "", trail: ref, varied: false } : data;
     if (!written) return;

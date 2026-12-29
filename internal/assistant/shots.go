@@ -19,7 +19,7 @@ For each shot write:
 - "characters": the names of the people listed below that it shows, or [].
 Also give the whole a "title" of at most six words in Title Case.`
 
-// Shots writes a storyboard's shots for plugin.Chats, as the account's text model.
+// Shots writes a storyboard's shots for plugin.Writer, as the account's text model.
 func (s *Service) Shots(ctx context.Context, a store.Account, brief plugin.ShotBrief) (plugin.ShotList, error) {
 	list, err := s.writeShots(ctx, a, brief)
 	return list, Answer(err)
