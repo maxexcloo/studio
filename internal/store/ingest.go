@@ -10,7 +10,7 @@ import (
 func (s *Store) IngestMedia(ctx context.Context, key string, m *Media) (bool, error) {
 	var created bool
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		existing, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+` FROM media WHERE account_id=? AND deleted_at IS NULL AND id=
+		existing, err := scanMedia(tx.QueryRowContext(ctx, selectMedia+` WHERE account_id=? AND deleted_at IS NULL AND id=
 			(SELECT media_id FROM media_ingests WHERE source_key=?)`, m.AccountID, key))
 		if err == nil {
 			*m = existing

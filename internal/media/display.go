@@ -1,6 +1,7 @@
 package media
 
 import (
+	"container/list"
 	"context"
 	"errors"
 	"fmt"
@@ -86,12 +87,48 @@ func playback(ctx context.Context, input, output string) error {
 	return exec.CommandContext(ctx, "ffmpeg", append(args, "-map", "0:a:0?", "-c:a", "aac", output)...).Run()
 }
 
+// settledMost is how many derived files Studio remembers not to make.
+const settledMost = 4096
+
+// settled remembers the files asked for most recently, forgetting the one asked for longest ago.
+type settled struct {
+	items map[string]*list.Element
+	use   list.List
+}
+
+type settlement struct {
+	name string
+	err  error
+}
+
+func (s *settled) get(name string) (error, bool) {
+	kept, ok := s.items[name]
+	if !ok {
+		return nil, false
+	}
+	s.use.MoveToFront(kept)
+	return kept.Value.(settlement).err, true
+}
+
+func (s *settled) put(name string, err error) {
+	if s.items == nil {
+		s.items = map[string]*list.Element{}
+	}
+	if kept, ok := s.items[name]; ok {
+		s.use.Remove(kept)
+	}
+	s.items[name] = s.use.PushFront(settlement{name, err})
+	if s.use.Len() > settledMost {
+		delete(s.items, s.use.Remove(s.use.Back()).(settlement).name)
+	}
+}
+
 // makeDisplay makes an item's display copy, or its clean one, unless it exists or is being made,
 // in which case it waits for that copy.
 func (f *Files) makeDisplay(ctx context.Context, item store.Media, suffix string, request bool) error {
 	path, cached := item.Path, f.derivedPath(item.Path, suffix)
 	f.displayMu.Lock()
-	if err, ok := f.settled[cached]; ok {
+	if err, ok := f.settled.get(cached); ok {
 		f.displayMu.Unlock()
 		return err
 	}
@@ -124,18 +161,19 @@ func (f *Files) makeDisplay(ctx context.Context, item store.Media, suffix string
 	if _, err := os.Stat(cached); !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	maker, refusal := f.display, ErrNoDisplay
+	maker, refusal, slots := f.display, ErrNoDisplay, f.encoding
 	switch suffix {
 	case playbackSuffix:
 		maker = f.playback
 	case cleanSuffix:
 		maker, refusal = func(ctx context.Context, input, output string) error { return f.clean(ctx, item.MIME, input, output) }, ErrNoClean
-		select {
-		case f.cleaning <- struct{}{}:
-			defer func() { <-f.cleaning }()
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+		slots = f.cleaning
+	}
+	select {
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 	source := f.original(item)
 	dir, err := os.MkdirTemp(f.root, ".staging-")
@@ -154,7 +192,7 @@ func (f *Files) makeDisplay(ctx context.Context, item store.Media, suffix string
 			err = fmt.Errorf("%w: %w", refusal, err)
 		}
 		f.displayMu.Lock()
-		f.settled[cached] = err
+		f.settled.put(cached, err)
 		f.displayMu.Unlock()
 		return err
 	}

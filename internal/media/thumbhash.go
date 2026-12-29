@@ -7,12 +7,17 @@ import (
 	"image"
 	"image/color"
 	_ "image/png"
+	"io"
 	"math"
+	"os"
 	"os/exec"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
+
+// hashScale has ffmpeg shrink a picture to what a ThumbHash is worked out from.
+const hashScale = "scale=w='min(32,iw)':h='min(32,ih)':force_original_aspect_ratio=decrease,format=rgba"
 
 // thumbHash is the base64 ThumbHash of a thumbnail, which ffmpeg shrinks to fit 32 pixels first.
 func thumbHash(ctx context.Context, thumb string) (string, error) {
@@ -21,13 +26,28 @@ func thumbHash(ctx context.Context, thumb string) (string, error) {
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "1",
 		"-i", thumb, "-frames:v", "1", "-filter_threads", "1", "-vf",
-		"scale=w='min(32,iw)':h='min(32,ih)':force_original_aspect_ratio=decrease,format=rgba",
+		hashScale,
 		"-f", "image2pipe", "-c:v", "png", "-")
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
 		return "", err
 	}
-	img, _, err := image.Decode(&out)
+	return hashOf(&out)
+}
+
+// readThumbHash is the ThumbHash of a picture thumbnail already shrank.
+func readThumbHash(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	return hashOf(file)
+}
+
+// hashOf is the ThumbHash of a picture that fits 32 pixels.
+func hashOf(picture io.Reader) (string, error) {
+	img, _, err := image.Decode(picture)
 	if err != nil {
 		return "", err
 	}

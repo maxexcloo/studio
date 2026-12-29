@@ -388,6 +388,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	tasks.Go("upgrade liked drafts", func() { jobs.RunUpgrades(ctx, idleFor) })
 	tasks.Go("benchmark", func() { <-ctx.Done(); benchmarks.Wait() })
 	tasks.Go("keep performance samples", func() { db.KeepSamples(ctx) })
+	tasks.Go("refresh database statistics", func() { db.KeepOptimised(ctx) })
 	tasks.Go("reap", func() { files.Reap(ctx) })
 	tasks.Go("erase deleted accounts", func() { api.EraseDeleted(ctx) })
 	if days := cfg.Gallery.ArchiveUnratedDays; days > 0 {
@@ -581,8 +582,14 @@ func createAdmin(ctx context.Context, settings *httpapi.Settings, dataDir, usern
 }
 
 func newServer(ctx context.Context, listen string, api httpapi.API) *http.Server {
+	// A proxy may hold one HTTP/2 connection for everything, so an event stream doesn't take one of
+	// the few a browser opens to a host over HTTP/1.
+	var protocols http.Protocols
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
 	server := &http.Server{
 		Addr:              listen,
+		Protocols:         &protocols,
 		Handler:           api.Handler(),
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 5 * time.Second,

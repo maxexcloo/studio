@@ -38,6 +38,6 @@ func (s *Store) OwedUpgrades(ctx context.Context, since time.Time, pixels int) (
 
 // UnwantedUpgrades lists the waiting upgrades of drafts no longer liked or in the gallery.
 func (s *Store) UnwantedUpgrades(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobSummaryColumns, `WHERE status='queued' AND `+UpgradeJobSQL+` AND NOT EXISTS (SELECT 1 FROM media m
+	return s.jobs(ctx, jobsSummaryColumns, `WHERE status='queued' AND `+UpgradeJobSQL+` AND NOT EXISTS (SELECT 1 FROM media m
 		WHERE m.id=jobs.parent_id AND m.verdict='star' AND m.hidden=0 AND m.deleted_at IS NULL)`)
 }

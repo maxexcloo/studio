@@ -22,8 +22,7 @@ func (s *Service) RanksBest(ctx context.Context, account int64) (bool, error) {
 	if !s.FindsSimilar() {
 		return false, nil
 	}
-	liked, disliked, err := s.db.Rated(ctx, account)
-	return len(liked) >= bestRatings && len(disliked) >= bestRatings, err
+	return s.db.RatedEnough(ctx, account, bestRatings)
 }
 
 // best puts an account's items, given newest first, in order of how much more they look like what

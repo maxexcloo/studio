@@ -1,11 +1,13 @@
 package library
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"slices"
+	"sync"
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -18,35 +20,77 @@ type ModelFamilies struct {
 	labels  map[string]string
 }
 
-// LoadModelFamilies builds a runtime model-to-family map from Radiance cards, Library records
-// and known model aliases. A nil client or unreachable Radiance falls back to Library and
-// radiance.HostedFamilies without failing.
+// families keeps the last map built, which holds while Radiance's list and the Library's names stay
+// the ones it was built from. Studio has one of each, so one is enough.
+var families struct {
+	sync.Mutex
+	db    *store.Store
+	names int64
+	// cards is Radiance's list.
+	cards json.RawMessage
+	built ModelFamilies
+}
+
+// LoadModelFamilies gives the model-to-family map, building it when a model's record, its names or
+// Radiance's cards have changed since it last was. Nothing may change what it gives.
 func LoadModelFamilies(ctx context.Context, rad *radiance.Client, db *store.Store) ModelFamilies {
-	f := ModelFamilies{byModel: map[string]string{}, labels: map[string]string{}}
+	var names int64
+	if db != nil {
+		names = db.Names()
+	}
+	var cards json.RawMessage
 	if rad != nil {
-		if raw, err := rad.Models(ctx); err == nil {
-			var catalogue struct{ Data []radiance.Model }
-			if json.Unmarshal(raw, &catalogue) == nil {
-				brands := radiance.Brands(catalogue.Data)
-				for _, card := range catalogue.Data {
-					fam := card.Metadata.FamilyName
-					if fam == "" {
-						continue
-					}
-					f.byModel[card.ID] = fam
-					for _, member := range card.Pool {
-						if f.byModel[member] == "" {
-							f.byModel[member] = fam
-						}
-					}
-					f.labels[fam] = cmp.Or(brands[fam], radiance.ModelName(fam))
+		cards, _ = rad.Models(ctx)
+	}
+	if db == nil || len(cards) == 0 {
+		f, _ := buildModelFamilies(ctx, cards, db)
+		return f
+	}
+	families.Lock()
+	if families.db == db && families.names == names && bytes.Equal(families.cards, cards) {
+		defer families.Unlock()
+		return families.built
+	}
+	families.Unlock()
+	f, whole := buildModelFamilies(ctx, cards, db)
+	if whole {
+		families.Lock()
+		defer families.Unlock()
+		families.db, families.names, families.cards, families.built = db, names, cards, f
+	}
+	return f
+}
+
+// buildModelFamilies builds a runtime model-to-family map from Radiance cards, Library records
+// and known model aliases. Without cards it falls back to Library and radiance.HostedFamilies. It also
+// says whether it read all it set out to.
+func buildModelFamilies(ctx context.Context, cards json.RawMessage, db *store.Store) (ModelFamilies, bool) {
+	f := ModelFamilies{byModel: map[string]string{}, labels: map[string]string{}}
+	whole := true
+	if len(cards) > 0 {
+		var catalogue struct{ Data []radiance.Model }
+		if json.Unmarshal(cards, &catalogue) == nil {
+			brands := radiance.Brands(catalogue.Data)
+			for _, card := range catalogue.Data {
+				fam := card.Metadata.FamilyName
+				if fam == "" {
+					continue
 				}
+				f.byModel[card.ID] = fam
+				for _, member := range card.Pool {
+					if f.byModel[member] == "" {
+						f.byModel[member] = fam
+					}
+				}
+				f.labels[fam] = cmp.Or(brands[fam], radiance.ModelName(fam))
 			}
 		}
 	}
 	if db != nil {
-		_ = db.Read(ctx, func(tx *sql.Tx) error {
-			if rows, err := tx.QueryContext(ctx, "SELECT id, data FROM library_items WHERE owner_id=0 AND kind=?", modelKind); err == nil {
+		err := db.Read(ctx, func(tx *sql.Tx) error {
+			if rows, err := tx.QueryContext(ctx, "SELECT id, data FROM library_items WHERE owner_id=0 AND kind=?", modelKind); err != nil {
+				whole = false
+			} else {
 				defer rows.Close()
 				for rows.Next() {
 					var id string
@@ -73,7 +117,9 @@ func LoadModelFamilies(ctx context.Context, rad *radiance.Client, db *store.Stor
 					}
 				}
 			}
-			if rows, err := tx.QueryContext(ctx, "SELECT alias, id FROM library_names WHERE kind='model'"); err == nil {
+			if rows, err := tx.QueryContext(ctx, "SELECT alias, id FROM library_names WHERE kind='model'"); err != nil {
+				whole = false
+			} else {
 				defer rows.Close()
 				for rows.Next() {
 					var alias, id string
@@ -92,8 +138,9 @@ func LoadModelFamilies(ctx context.Context, rad *radiance.Client, db *store.Stor
 			}
 			return nil
 		})
+		whole = whole && err == nil && ctx.Err() == nil
 	}
-	return f
+	return f, whole
 }
 
 // Family returns the family key for model, or "" when none is known.

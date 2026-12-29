@@ -60,3 +60,42 @@ func TestReplayAndConcurrentConnections(t *testing.T) {
 	default:
 	}
 }
+
+type progress struct{ done bool }
+
+func (p progress) Last() bool { return p.done }
+
+// Text written as it streams, and other progress, leaves the events a stream resumes from alone, and
+// isn't even encoded while nobody watches; how something ended is replayed.
+func TestProgressLeavesTheReplayAlone(t *testing.T) {
+	h := New()
+	_, _, _, _, leave := h.Subscribe(1, "one", "")
+	leave()
+	h.Publish(1, "job.done", 1)
+	cursor, _, live, _, leave := h.Subscribe(1, "one", "")
+	h.Publish(1, "media.created", 2)
+	<-live
+	flood := func() {
+		for range 3 * replayCount {
+			for kind := range liveOnly {
+				// Nothing encodes a channel, so an attempt to would fail.
+				if err := h.Publish(1, kind, make(chan int)); err != nil {
+					t.Fatalf("%s was encoded for nobody: %v", kind, err)
+				}
+			}
+		}
+	}
+	leave()
+	flood()
+	h.Publish(1, "library.download", progress{})
+	h.Publish(1, "library.download", progress{true})
+	_, replay, live, _, leave := h.Subscribe(1, "one", cursor)
+	defer leave()
+	if len(replay) != 2 || replay[0].Type != "media.created" || replay[1].Type != "library.download" {
+		t.Fatalf("replayed %v", replay)
+	}
+	h.Publish(1, "chat.delta", "g'day")
+	if ev := <-live; ev.Type != "chat.delta" || ev.ID != replay[1].ID {
+		t.Fatalf("the open stream got %+v", ev)
+	}
+}

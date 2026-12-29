@@ -93,7 +93,7 @@ func (l library) withInstalled(ctx context.Context, a store.Account, items []Ent
 	if l.Agent == nil {
 		return items, nil
 	}
-	listing, err := l.Agent.List(ctx)
+	listing, err := l.installedFiles(ctx)
 	if err != nil {
 		slog.Warn("Studio could not list the installed LoRAs", "error", err)
 		return items, nil

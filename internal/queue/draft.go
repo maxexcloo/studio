@@ -178,6 +178,20 @@ func (q *Queue) Rate(ctx context.Context, a store.Account, id int64, verdict *st
 	return item, was, err
 }
 
+// RateAll is Rate for several items in one write.
+func (q *Queue) RateAll(ctx context.Context, a store.Account, ids []int64, verdict string) ([]store.Rated, error) {
+	results, err := q.db.RateAll(ctx, a.ID, ids, verdict)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range results {
+		if r.Err == nil {
+			store.MediaVerdict.Publish(q.hub.Publish, a.ID, r.Item)
+		}
+	}
+	return results, nil
+}
+
 // upgradesSince is how far back a liked draft is still upgraded, and upgradeAgain how long one that
 // couldn't be started waits to be looked at again.
 const (

@@ -49,7 +49,7 @@ func (s Service) pickSpeed(ctx context.Context, entries []ModelEntry, kind, spee
 	if edit {
 		output = "image"
 	}
-	withheld, err := s.Store.Withheld(ctx, "models")
+	withheld, err := s.withheld(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -57,7 +57,7 @@ func (s Service) pickSpeed(ctx context.Context, entries []ModelEntry, kind, spee
 	if speed == store.SpeedQuality {
 		ranks = []string{"quality", "standard"}
 	}
-	proven, err := s.Store.Proven(ctx, output)
+	proven, err := s.proven(ctx, output)
 	if err != nil {
 		return "", err
 	}
@@ -140,7 +140,7 @@ func (s Service) pickFrom(ctx context.Context, a store.Account, kind, chosen str
 		return chosen, false, nil
 	}
 	// Studio's own pick never lands on a model turned off or that no administrator has reviewed.
-	withheld, err := s.Store.Withheld(ctx, "models")
+	withheld, err := s.withheld(ctx)
 	if err != nil {
 		return "", false, err
 	}
@@ -184,7 +184,7 @@ func (s Service) pickFrom(ctx context.Context, a store.Account, kind, chosen str
 		}
 	}
 	fits := ranked(models, []string{"fast", "turbo", "standard", "quality"}, func(ModelEntry) bool { return true })
-	proven, err := s.Store.Proven(ctx, kind)
+	proven, err := s.proven(ctx, kind)
 	if err != nil {
 		return "", false, err
 	}
@@ -213,11 +213,12 @@ func firstFit(models []ModelEntry, proven map[string]bool) (string, bool) {
 // MaskModel is the image model a masked edit of an item runs on: the account's edit model where it
 // takes a mask, else the item's own, else the one Studio would pick among those that do.
 func (s Service) MaskModel(ctx context.Context, a store.Account, item store.Media) (string, error) {
+	s = s.Once(ctx, a)
 	entries, err := s.catalogue(ctx, a, "image")
 	if err != nil {
 		return "", err
 	}
-	withheld, err := s.Store.Withheld(ctx, "models")
+	withheld, err := s.withheld(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -231,7 +232,7 @@ func (s Service) MaskModel(ctx context.Context, a store.Account, item store.Medi
 			return own, nil
 		}
 	}
-	proven, err := s.Store.Proven(ctx, "image")
+	proven, err := s.proven(ctx, "image")
 	if err != nil {
 		return "", err
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"time"
 )
@@ -23,12 +24,12 @@ func notRetrying(task string) string {
 // written under another version, or sql.ErrNoRows.
 func (s *Store) Undescribed(ctx context.Context, version string) (Media, error) {
 	now := time.Now().UnixMilli()
-	item, err := scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described = '' AND kind <> 'audio' AND "+visibleMedia+
+	item, err := scanMedia(s.read.QueryRowContext(ctx, selectMedia+" WHERE described = '' AND kind <> 'audio' AND "+visibleMedia+
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", now))
 	if !errors.Is(err, sql.ErrNoRows) {
 		return item, err
 	}
-	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE described <> ? AND kind <> 'audio' AND "+visibleMedia+
+	return scanMedia(s.read.QueryRowContext(ctx, selectMedia+" WHERE described <> ? AND kind <> 'audio' AND "+visibleMedia+
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", version, now))
 }
 
@@ -50,7 +51,7 @@ func (s *Store) LastSampled(ctx context.Context, kinds ...string) (map[string]ti
 // Unembedded lists the newest visible or staged pictures and videos without a vector: staged results awaiting a
 // verdict are compared by their vectors before they are shown.
 func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE embedded = 0 AND kind <> 'audio' AND deleted_at IS NULL AND (hidden = 0 OR set_id IS NOT NULL)"+
+	return s.galleryRows(ctx, selectPage+" WHERE embedded = 0 AND kind <> 'audio' AND deleted_at IS NULL AND (hidden = 0 OR set_id IS NOT NULL)"+
 		notRetrying("embed")+
 		" ORDER BY id DESC LIMIT ?", time.Now().UnixMilli(), limit)
 }
@@ -78,7 +79,7 @@ func (s *Store) Describe(ctx context.Context, id int64, version string, d Descri
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		m, err = scanMedia(tx.QueryRowContext(ctx, `UPDATE media SET caption = ?1, tags = ?2, described = ?3,
 			title = CASE WHEN title = '' OR title_auto THEN ?4 ELSE title END,
-			title_auto = CASE WHEN title = '' OR title_auto THEN ?4 <> '' ELSE 0 END WHERE id = ?5 RETURNING `+mediaColumns,
+			title_auto = CASE WHEN title = '' OR title_auto THEN ?4 <> '' ELSE 0 END WHERE id = ?5 RETURNING `+mediaReturning,
 			d.Caption, string(tags), version, titleCase(d.Title), id))
 		if err != nil {
 			return err
@@ -99,7 +100,7 @@ func (s *Store) Outline(ctx context.Context, id int64, d Description) (Media, er
 	}
 	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET caption = ?1, tags = ?2,
 		title = iif((title = '' OR title_auto) AND ?3 <> '', ?3, title), title_auto = iif((title = '' OR title_auto) AND ?3 <> '', 1, title_auto)
-		WHERE id = ?4 AND described = '' AND caption = '' RETURNING `+mediaColumns,
+		WHERE id = ?4 AND described = '' AND caption = '' RETURNING `+mediaReturning,
 		d.Caption, string(tags), titleCase(d.Title), id))
 }
 
@@ -283,6 +284,16 @@ func (s *Store) DescriptionStatus(ctx context.Context, version string) (Descript
 func (s *Store) RetryDescriptions(ctx context.Context) error {
 	_, err := s.write.ExecContext(ctx, "DELETE FROM gallery_retries")
 	return err
+}
+
+// RatedEnough reports whether an account has at least n liked and n disliked items that have a
+// vector, reading no further than those.
+func (s *Store) RatedEnough(ctx context.Context, account int64, n int) (bool, error) {
+	const of = `(SELECT count(*) FROM (SELECT 1 FROM media WHERE account_id = ?1 AND embedded = 1 AND hidden = 0
+		AND (deleted_at IS NOT NULL) = 0 AND verdict %s LIMIT ?2)) = ?2`
+	var enough bool
+	err := s.read.QueryRowContext(ctx, "SELECT "+fmt.Sprintf(of, "= 'star'")+" AND "+fmt.Sprintf(of, "NOT IN ('star', 'neutral')"), account, n).Scan(&enough)
+	return enough, err
 }
 
 // Rated lists an account's liked and disliked items that have a vector.

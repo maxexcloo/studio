@@ -30,7 +30,8 @@ const (
 
 // found is what a search finds, in every account and whatever the other filters.
 type found struct {
-	// tiers holds each item's tier at its ID, 0 for one not found.
+	// ids are the items found, in order, and tiers each one's.
+	ids   []int64
 	tiers []uint8
 	// counts are how many items each tier holds.
 	counts [math.MaxUint8 + 1]int
@@ -38,11 +39,16 @@ type found struct {
 	ranks bool
 }
 
+// tier is an item's, or 0 for one not found.
 func (f *found) tier(id int64) uint8 {
-	if f == nil || id < 0 || id >= int64(len(f.tiers)) {
+	if f == nil {
 		return 0
 	}
-	return f.tiers[id]
+	at, ok := slices.BinarySearch(f.ids, id)
+	if !ok {
+		return 0
+	}
+	return f.tiers[at]
 }
 
 func (f *found) close(id int64) bool { return f.tier(id) > tierWhole }
@@ -50,9 +56,9 @@ func (f *found) close(id int64) bool { return f.tier(id) > tierWhole }
 // within lists the items of the tiers from best to worst, as a JSON array for SQL.
 func (f *found) within(best, worst uint8) string {
 	ids := []int64{}
-	for id, at := range f.tiers {
+	for i, at := range f.tiers {
 		if at >= best && at <= worst {
-			ids = append(ids, int64(id))
+			ids = append(ids, f.ids[i])
 		}
 	}
 	raw, _ := json.Marshal(ids)
@@ -80,20 +86,6 @@ func (s *Store) find(ctx context.Context, account int64, filter *GalleryFilter) 
 	if err != nil {
 		return err
 	}
-	// held counts the words each item holds, and last is the latest of them, by ID.
-	var held, last []uint8
-	count := 0
-	hold := func(ids []int64) {
-		count++
-		for _, id := range ids {
-			if grow := int(id) + 1 - len(held); grow > 0 {
-				held, last = append(held, make([]uint8, grow)...), append(last, make([]uint8, grow)...)
-			}
-			if last[id] != uint8(count) {
-				held[id], last[id] = held[id]+1, uint8(count)
-			}
-		}
-	}
 	holding := make([][]int64, len(words)+len(signs))
 	group, gctx := errgroup.WithContext(ctx)
 	// A few at a time leave the other reads their connections.
@@ -111,26 +103,38 @@ func (s *Store) find(ctx context.Context, account int64, filter *GalleryFilter) 
 	if err := group.Wait(); err != nil {
 		return err
 	}
+	count, total := 0, 0
 	for i, ids := range holding {
 		// The index leaves out most signs, such as + and —, so one counts only if it holds it.
 		if i < len(words) || len(ids) > 0 {
-			hold(ids)
+			count++
 		}
+		// An item holds a word once, however many of its names do.
+		slices.Sort(ids)
+		holding[i] = slices.Compact(ids)
+		total += len(holding[i])
 	}
-	out := &found{tiers: held, ranks: len(words) > 1}
+	held := make([]int64, 0, total)
+	for _, ids := range holding {
+		held = append(held, ids...)
+	}
+	if len(holding) > 1 {
+		slices.Sort(held)
+	}
+	out := &found{ranks: len(words) > 1}
 	least := count
 	if out.ranks {
 		least = enough(count)
 	}
-	for id, n := range held {
-		switch {
-		case n == 0:
-		case int(n) == count:
-			held[id] = tierWhole
-		case int(n) >= least:
-			held[id] = tierWhole + uint8(count) - n
-		default:
-			held[id] = 0
+	// An item is there once for each word it holds.
+	for from := 0; from < len(held); {
+		id, n := held[from], 1
+		for from+n < len(held) && held[from+n] == id {
+			n++
+		}
+		from += n
+		if n >= least {
+			out.ids, out.tiers = append(out.ids, id), append(out.tiers, tierWhole+uint8(count-n))
 		}
 	}
 	if whole != "" {
@@ -144,8 +148,8 @@ func (s *Store) find(ctx context.Context, account int64, filter *GalleryFilter) 
 			return err
 		}
 		for _, id := range append(ids, named...) {
-			if out.tier(id) == tierWhole {
-				out.tiers[id] = tierPhrase
+			if at, ok := slices.BinarySearch(out.ids, id); ok && out.tiers[at] == tierWhole {
+				out.tiers[at] = tierPhrase
 			}
 		}
 	}

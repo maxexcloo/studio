@@ -33,8 +33,12 @@ type Store struct {
 	// RankBest orders an account's items, given newest first, for the best sort; nil leaves them so.
 	RankBest func(ctx context.Context, account int64, ids []int64) ([]int64, error)
 	facets   *recent[revised[GalleryFacets]]
+	// counting is held by each query counting a facet, so they take at most half the read connections.
+	counting chan struct{}
 	// models are Studio's for each role (SetModels); nil until set.
 	models atomic.Pointer[Models]
+	// writes counts the writes that may have changed who is signed in or what they may do.
+	writes atomic.Int64
 	// names counts rebuilds of library_names, which facets group by.
 	names atomic.Int64
 	// samples holds how requests ran until KeepSamples writes them.
@@ -75,7 +79,10 @@ func OpenWithDriver(ctx context.Context, path, driver string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	query := url.Values{"_pragma": {"foreign_keys(ON)", "busy_timeout(5000)", "synchronous(NORMAL)"}}
+	query := url.Values{"_pragma": {"foreign_keys(ON)", "busy_timeout(5000)", "synchronous(NORMAL)",
+		// 16 MB of pages for each connection. Sorts stay in SQLite's own cache and spill from it, as
+		// temp_store(MEMORY) made counting a searched gallery's facets a third slower.
+		"cache_size(-16000)"}}
 	return open(ctx, driver, path, sqliteFileURI(path, query))
 }
 
@@ -117,7 +124,7 @@ func open(ctx context.Context, driver, path, dsn string) (*Store, error) {
 	read.SetMaxOpenConns(12)
 	read.SetMaxIdleConns(12)
 	s := &Store{read: read, write: write, path: path, shuffles: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32),
-		samples: make(chan ModelSample, 256)}
+		samples: make(chan ModelSample, 256), counting: make(chan struct{}, 6)}
 	if err := s.migrate(ctx); err != nil {
 		s.Close()
 		return nil, err
@@ -132,6 +139,29 @@ func open(ctx context.Context, driver, path, dsn string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// KeepOptimised refreshes the planner's statistics each day until ctx ends, as Studio may run for
+// months after opening gathered them.
+func (s *Store) KeepOptimised(ctx context.Context) {
+	daily := time.NewTicker(24 * time.Hour)
+	defer daily.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-daily.C:
+			if err := s.optimise(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("refresh the database's statistics", "error", err)
+			}
+		}
+	}
+}
+
+// optimise analyses the tables that have changed enough to need it, reading a sample of each.
+func (s *Store) optimise(ctx context.Context) error {
+	_, err := s.write.ExecContext(ctx, "PRAGMA optimize")
+	return err
 }
 
 func (s *Store) Close() {
@@ -198,6 +228,7 @@ func (s *Store) Read(ctx context.Context, use func(*sql.Tx) error) error {
 
 // Write serialises plugin writes with Studio's other SQLite transactions.
 func (s *Store) Write(ctx context.Context, use func(*sql.Tx) error) error {
+	defer s.writes.Add(1)
 	var start time.Time
 	err := transact(ctx, s.write, nil, func(tx *sql.Tx) error {
 		start = time.Now()
@@ -215,6 +246,14 @@ func (s *Store) Write(ctx context.Context, use func(*sql.Tx) error) error {
 	}
 	return err
 }
+
+// Writes counts what has been written, so whoever keeps a session or an account in memory reads it
+// again once anything might have changed it. Every transaction counts, whatever it wrote, so no way of
+// changing an account can be missed; job progress and other single statements don't.
+func (s *Store) Writes() int64 { return s.writes.Load() }
+
+// Names counts rebuilds of the names media's models and LoRAs go by.
+func (s *Store) Names() int64 { return s.names.Load() }
 
 // DryRun runs writes to see whether they would succeed, then rolls them back.
 func (s *Store) DryRun(ctx context.Context, use func(*sql.Tx) error) error {

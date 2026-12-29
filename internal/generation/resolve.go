@@ -57,6 +57,7 @@ type Resolution struct {
 // Studio chose for it, else the best of the class, else the other class's. Text may come to a
 // preset's ID. The model is empty where the role has none and nothing to stand in.
 func (s Service) ResolveModel(ctx context.Context, a store.Account, role Role, explicit string) (Resolution, error) {
+	s = s.Once(ctx, a)
 	if explicit != "" && !store.IsSpeed(explicit) {
 		return Resolution{Model: explicit, Reason: store.ReasonNamed}, nil
 	}
@@ -76,7 +77,7 @@ func (s Service) ResolveModel(ctx context.Context, a store.Account, role Role, e
 		if chosen := s.StudioModels().Mask; chosen != "" {
 			return Resolution{Model: chosen, Reason: store.ReasonDefault}, nil
 		}
-		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+		models, err := s.Models(ctx, a)
 		return Resolution{Model: radiance.DefaultMaskModel(models), Reason: store.ReasonReady}, err
 	case RoleUpscale:
 		options, err := s.Queue.UpscaleOptions(ctx, a)
@@ -96,6 +97,7 @@ func (s Service) ResolveModel(ctx context.Context, a store.Account, role Role, e
 // Resolved is what image, edit and video come to for the account with no model named, for the app to
 // name and run, and SpeedModels what each class does. A role with no model is left out.
 func (s Service) Resolved(ctx context.Context, a store.Account) (map[string]Resolution, error) {
+	s = s.Once(ctx, a)
 	out := map[string]Resolution{}
 	for _, role := range []Role{RoleImage, RoleEdit, RoleVideo} {
 		r, err := s.ResolveModel(ctx, a, role, "")
@@ -124,6 +126,7 @@ func (s Service) StudioText(ctx context.Context, a store.Account) (string, error
 // SpeedModels is the model each class (fast and quality) of image, edit and video comes to for the
 // account, for the app to name and run. A class with none is left out.
 func (s Service) SpeedModels(ctx context.Context, a store.Account) (map[string]map[string]string, error) {
+	s = s.Once(ctx, a)
 	defaults, err := s.defaults(ctx, a)
 	if err != nil {
 		return nil, err
@@ -160,6 +163,7 @@ func (s Service) EditModel(ctx context.Context, a store.Account) (string, error)
 // BestModels is Studio's own pick for each image and video class with none chosen, by its setting's
 // key (models.image-fast), for Administration to name.
 func (s Service) BestModels(ctx context.Context, a store.Account) map[string]string {
+	s = s.Once(ctx, a)
 	entries, err := s.entries(ctx, a, "")
 	if err != nil {
 		return nil
@@ -200,6 +204,7 @@ func (s Service) pickDefault(ctx context.Context, a store.Account, kind, chosen 
 
 // resolveTier is resolveMedia where a call names a class it won't have another stand in for.
 func (s Service) resolveTier(ctx context.Context, a store.Account, kind, tier string) (string, bool, error) {
+	s = s.Once(ctx, a)
 	speed := queue.SpeedOf(tier)
 	if speed == "" {
 		r, err := s.resolveMedia(ctx, a, Role(kind), "")
@@ -231,7 +236,7 @@ func (s Service) resolveBackground(ctx context.Context, a store.Account) (Resolu
 	if model, _ := assistant.For(ctx); model != "" {
 		return Resolution{Model: assistant.Named(ctx, model), Reason: store.ReasonDefault}, nil
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Models(ctx, a)
 	if err != nil {
 		return Resolution{}, err
 	}
@@ -241,7 +246,7 @@ func (s Service) resolveBackground(ctx context.Context, a store.Account) (Resolu
 
 // resolveVision is the model that reads images for the account.
 func (s Service) resolveVision(ctx context.Context, a store.Account) (Resolution, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Models(ctx, a)
 	if err != nil {
 		return Resolution{}, err
 	}
@@ -323,11 +328,7 @@ func (d defaultModels) roles(output, model string) (roles []string) {
 }
 
 func (s Service) defaults(ctx context.Context, a store.Account) (defaultModels, error) {
-	prefs, err := s.Store.Preferences(ctx, a.ID)
-	if err != nil {
-		return defaultModels{}, err
-	}
-	return s.defaultsOver(ctx, a, prefs)
+	return s.Once(ctx, a).kept.defaults()
 }
 
 // defaultsOver is defaults with prefs the account's own.

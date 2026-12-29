@@ -45,6 +45,9 @@ type ModelWaiting struct {
 	Waiting string `json:"waiting"`
 }
 
+// Last reports whether the text waits no more.
+func (w ModelWaiting) Last() bool { return w.Waiting == "" }
+
 // The events more than one part of Studio publishes or observes. Others sit beside what publishes them.
 var (
 	AccountChanged     = events.Of[AccessChange]("account.changed")

@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -220,9 +219,10 @@ func (c *Client) modelsTTL() time.Duration {
 // the next read sees fresh Radiance state immediately after a fleet write.
 func (c *Client) InvalidateModels() {
 	c.mu.Lock()
-	c.modelsCache = nil
-	c.modelsAt = time.Time{}
+	c.models = nil
+	c.modelsWrites++
 	c.fleetAt = time.Time{}
+	c.fleetWrites++
 	c.basis = fitBasis{}
 	c.mu.Unlock()
 }
@@ -236,39 +236,11 @@ func (c *Client) Models(ctx context.Context) (json.RawMessage, error) {
 // of the two didn't answer or listed nothing, as one still starting does. A model missing from a
 // partial list may only be out of reach, so nothing kept for it may go.
 func (c *Client) ListModels(ctx context.Context) (models json.RawMessage, partial bool, err error) {
-	ttl := c.modelsTTL()
-	if ttl > 0 {
-		c.mu.Lock()
-		if !c.modelsAt.IsZero() && time.Since(c.modelsAt) < ttl {
-			cached, partial := slices.Clone(c.modelsCache), c.modelsPartial
-			c.mu.Unlock()
-			return cached, partial, nil
-		}
-		c.mu.Unlock()
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	if err := c.json(ctx, http.MethodGet, "/v1/models", nil, &models); err != nil {
+	listed, err := c.listed(ctx)
+	if err != nil {
 		return nil, false, err
 	}
-	if c.text != nil {
-		partial = true
-		var textRaw json.RawMessage
-		if textErr := c.text.json(ctx, http.MethodGet, "/v1/models", nil, &textRaw); textErr != nil {
-			slog.Warn("Studio could not read models from the local text server", "error", textErr)
-		} else if merged, whole, mergeErr := mergeModels(models, textRaw); mergeErr == nil {
-			models, partial = merged, !whole
-		} else {
-			slog.Warn("Studio could not merge models from the local text server", "error", mergeErr)
-		}
-	}
-	if ttl > 0 {
-		c.mu.Lock()
-		c.modelsCache, c.modelsPartial = slices.Clone(models), partial
-		c.modelsAt = time.Now()
-		c.mu.Unlock()
-	}
-	return models, partial, nil
+	return slices.Clone(listed.raw), listed.partial, nil
 }
 
 func isMediaCard(m Model) bool {
@@ -394,16 +366,13 @@ func inferTextCapabilities(id string, fields map[string]json.RawMessage) map[str
 }
 
 func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]Model, error) {
-	raw, err := c.Models(ctx)
+	listed, err := c.listed(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var envelope struct{ Data []json.RawMessage }
-	if err := json.Unmarshal(raw, &envelope); err != nil {
+	cards, err := listed.read()
+	if err != nil {
 		return nil, err
-	}
-	if envelope.Data == nil {
-		return nil, fmt.Errorf("Radiance returned no model catalogue")
 	}
 	var restricted *store.Restricted
 	if !account.Access.Features["uncensoredModels"] {
@@ -420,30 +389,18 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 	if err != nil {
 		return nil, err
 	}
-	// A pool's members share its restriction.
-	poolOf := map[string]string{}
-	for _, card := range envelope.Data {
-		var pool struct {
-			ID   string   `json:"id"`
-			Pool []string `json:"pool"`
-		}
-		_ = json.Unmarshal(card, &pool)
-		for _, member := range pool.Pool {
-			poolOf[member] = pool.ID
-		}
-	}
 	seen, seenPixels := map[string]json.RawMessage{}, map[string]int{}
 	models := []Model{}
-	for _, card := range envelope.Data {
-		var model Model
-		var fields map[string]json.RawMessage
+	for _, card := range cards.models {
+		model := card.Model
 		// An alias (chat/<id>), virtual name or adapter runs on its parent, which is listed itself.
-		if json.Unmarshal(card, &model) != nil || json.Unmarshal(card, &fields) != nil || model.ID == "" || model.Parent != "" {
+		if model.Parent != "" {
 			continue
 		}
-		pool, member := poolOf[model.ID]
-		model.Member, model.Card = member, card
-		switch capabilities, recalled := recallCaps(model.State, fields["capabilities"], known[model.ID]); {
+		// A pool's members share its restriction.
+		pool, member := cards.poolOf[model.ID]
+		model.Member = member
+		switch capabilities, recalled := recallCaps(model.State, card.capabilities, known[model.ID]); {
 		case recalled:
 			if !model.Recall(capabilities) {
 				continue
@@ -481,12 +438,17 @@ func (m *Model) Recall(stored json.RawMessage) bool {
 	if stored == nil || json.Unmarshal(m.Card, &fields) != nil || fields == nil {
 		return false
 	}
+	// Read into capabilities of its own, as the model's may be shared with every other reader's.
+	var capabilities Capabilities
+	if live := present(fields["capabilities"]); live != nil {
+		_ = json.Unmarshal(live, &capabilities)
+	}
 	fields["capabilities"] = stored
 	card, err := json.Marshal(fields)
-	if err != nil || json.Unmarshal(stored, &m.Capabilities) != nil {
+	if err != nil || json.Unmarshal(stored, &capabilities) != nil {
 		return false
 	}
-	m.Card = card
+	m.Card, m.Capabilities = card, capabilities
 	return true
 }
 
@@ -808,23 +770,23 @@ func (c *Client) keptAlone(ctx context.Context) []aloneFit {
 	if err != nil {
 		return nil
 	}
-	raw, err := c.Models(ctx)
+	listed, err := c.listed(ctx)
 	if err != nil {
 		return nil
 	}
-	var cards struct{ Data []Model }
-	if err := json.Unmarshal(raw, &cards); err != nil {
+	cards, err := listed.read()
+	if err != nil {
 		return nil
 	}
 	var out []aloneFit
 	for _, f := range kept {
-		i := slices.IndexFunc(cards.Data, func(m Model) bool { return m.ID == f.Model })
+		i := slices.IndexFunc(cards.models, func(m listedCard) bool { return m.ID == f.Model })
 		if i < 0 || f.Stamp != basis.stamps[f.Model] {
 			continue
 		}
 		names := strings.Split(f.LoRAs, "\x00")
 		name := names[len(names)-1]
-		if slices.Equal(withDefaults(cards.Data[i], []string{name}), names) {
+		if slices.Equal(withDefaults(cards.models[i].Model, []string{name}), names) {
 			out = append(out, aloneFit{f.Model, name, f.Fits})
 		}
 	}
@@ -950,7 +912,7 @@ func (c *Client) ranksExceed(ctx context.Context, model string, names []string) 
 // model's when it restarts until the model opens again, listing none or only its kind ({"chat":true}).
 func recallCaps(state string, live, stored json.RawMessage) (caps json.RawMessage, recalled bool) {
 	caps = present(live)
-	if stored != nil && (caps == nil || state != "resident" && fewer(caps, stored)) {
+	if stored != nil && (caps == nil || state != "resident" && !bytes.Equal(caps, stored) && fewer(caps, stored)) {
 		return stored, true
 	}
 	return caps, false
@@ -958,29 +920,26 @@ func recallCaps(state string, live, stored json.RawMessage) (caps json.RawMessag
 
 // card is a model's card as Radiance lists it, empty where it isn't listed.
 func (c *Client) card(ctx context.Context, model string) (Model, error) {
-	raw, err := c.Models(ctx)
+	listed, err := c.listed(ctx)
 	if err != nil {
 		return Model{}, err
 	}
-	var cards struct{ Data []json.RawMessage }
-	if err := json.Unmarshal(raw, &cards); err != nil {
+	cards, err := listed.read()
+	if err != nil {
 		return Model{}, err
 	}
-	for _, entry := range cards.Data {
-		var m Model
-		var fields map[string]json.RawMessage
-		if json.Unmarshal(entry, &m) != nil || json.Unmarshal(entry, &fields) != nil || m.ID != model {
-			continue
-		}
-		m.Card = entry
-		if c.Fits != nil {
-			if listed, err := c.Fits.ModelCapabilities(ctx); err == nil {
-				if caps, recalled := recallCaps(m.State, fields["capabilities"], listed[m.ID]); recalled {
-					m.Recall(caps)
-				}
+	i := slices.IndexFunc(cards.models, func(m listedCard) bool { return m.ID == model })
+	if i < 0 {
+		return Model{}, nil
+	}
+	card := cards.models[i]
+	m := card.Model
+	if c.Fits != nil {
+		if known, err := c.Fits.ModelCapabilities(ctx); err == nil {
+			if caps, recalled := recallCaps(m.State, card.capabilities, known[m.ID]); recalled {
+				m.Recall(caps)
 			}
 		}
-		return m, nil
 	}
-	return Model{}, nil
+	return m, nil
 }

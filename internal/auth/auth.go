@@ -43,6 +43,7 @@ type Service struct {
 	provider *oidc.Provider
 	// failures holds each username's wrong passwords in a row, guarded by checking.
 	failures map[string]failure
+	sessions sessions
 }
 
 type Session struct {
@@ -98,12 +99,13 @@ func (s *Service) signOn(ctx context.Context) (oauth2.Config, *oidc.IDTokenVerif
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session, error) {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
 		key := store.TokenHash(cookie.Value)
-		account, used, err := s.db.Session(r.Context(), key)
+		account, used, err := s.sessions.read(r.Context(), s.db, key)
 		if err == nil && account.Local == s.local {
 			if time.Since(used) > sessionTouch {
 				if err := s.db.TouchSession(r.Context(), key); err != nil {
 					return Session{}, err
 				}
+				s.sessions.forget(key)
 				s.cookie(w, sessionCookie, cookie.Value, int(cookieAge.Seconds()))
 			}
 			return Session{Account: account, Key: key}, nil
@@ -122,6 +124,7 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 	return s.start(w, r, account)
 }
 
+// Active reads the session itself, as an open page asks it only now and then to learn it has ended.
 func (s *Service) Active(ctx context.Context, session Session) bool {
 	a, _, err := s.db.Session(ctx, session.Key)
 	return err == nil && a.Local == s.local

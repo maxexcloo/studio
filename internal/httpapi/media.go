@@ -146,16 +146,18 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media
 		return
 	}
 	defer file.Close()
-	var content io.ReadSeeker = file
 	if size == "clean" {
-		var stripped bool
-		if content, stripped = media.StripMetadata(file); stripped {
-			name += ".clean"
-		}
+		name += ".clean"
 	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", cache)
 	w.Header().Set("Vary", "Cookie")
-	w.Header().Set("ETag", `"`+name+`"`)
+	if notModified(w, r, `"`+name+`"`) {
+		return
+	}
+	var content io.ReadSeeker = file
+	if size == "clean" {
+		content, _ = media.StripMetadata(file)
+	}
 	http.ServeContent(w, r, name, time.Time{}, content)
 }

@@ -12,6 +12,9 @@ type LibraryName struct {
 	Kind, Alias, ID, Name, Base string
 }
 
+// NamesChanged says a model's or LoRA's record changed, before the names are rebuilt from it.
+func (s *Store) NamesChanged() { s.names.Add(1) }
+
 // ReplaceLibraryNames replaces every known spelling of models and LoRAs.
 func (s *Store) ReplaceLibraryNames(ctx context.Context, names []LibraryName) error {
 	defer s.names.Add(1)

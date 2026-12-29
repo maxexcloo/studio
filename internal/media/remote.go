@@ -55,6 +55,7 @@ func (f *Files) RemoteThumb(w http.ResponseWriter, r *http.Request, key string, 
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Vary", "Cookie")
 	w.Header().Set("Content-Type", "image/webp")
 	http.ServeFile(w, r, path)
 }

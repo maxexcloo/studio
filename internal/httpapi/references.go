@@ -3,7 +3,9 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -70,14 +72,18 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, account store.Account
 	if !lookup(w, galleryError(err)) {
 		return
 	}
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Vary", "Cookie")
+	if notModified(w, r, fmt.Sprintf(`"%s@%.3f.webp"`, filepath.Base(item.Path), at)) {
+		return
+	}
 	data, err := a.Media.Frame(r.Context(), item, at)
 	if err != nil || len(data) == 0 {
+		uncached(w)
 		plugin.Problem(w, 422, media.ErrFrame.Error())
 		return
 	}
 	w.Header().Set("Content-Type", "image/webp")
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	w.Header().Set("Vary", "Cookie")
 	http.ServeContent(w, r, "frame.webp", time.Time{}, bytes.NewReader(data))
 }
 
