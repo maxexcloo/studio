@@ -59,14 +59,21 @@ func (a API) gif(w http.ResponseWriter, r *http.Request, account store.Account) 
 		plugin.Problem(w, 422, "Only an available video downloads as a GIF")
 		return
 	}
+	// The browser asks again each time, as the name it saves under follows the video's title.
+	name := media.FileName(item)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("Vary", "Cookie")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": strings.TrimSuffix(name, filepath.Ext(name)) + ".gif"}))
+	if notModified(w, r, `"`+filepath.Base(item.Path)+`.gif"`) {
+		return
+	}
 	file, err := a.Media.GIF(r.Context(), item)
 	if err != nil {
+		uncached(w)
 		plugin.Internal(w, err)
 		return
 	}
 	defer file.Close()
-	name := media.FileName(item)
 	w.Header().Set("Content-Type", "image/gif")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": strings.TrimSuffix(name, filepath.Ext(name)) + ".gif"}))
 	http.ServeContent(w, r, "", time.Time{}, file)
 }

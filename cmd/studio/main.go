@@ -581,8 +581,14 @@ func createAdmin(ctx context.Context, settings *httpapi.Settings, dataDir, usern
 }
 
 func newServer(ctx context.Context, listen string, api httpapi.API) *http.Server {
+	// A proxy may hold one HTTP/2 connection for everything, so an event stream doesn't take one of
+	// the few a browser opens to a host over HTTP/1.
+	var protocols http.Protocols
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
 	server := &http.Server{
 		Addr:              listen,
+		Protocols:         &protocols,
 		Handler:           api.Handler(),
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 5 * time.Second,

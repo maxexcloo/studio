@@ -97,6 +97,44 @@ func TestEventStreamsShutdownAndReconnect(t *testing.T) {
 	readEvent(t, restarted, "job.done")
 }
 
+// A proxy may speak HTTP/2 without TLS, over which an event stream still sends each event at once.
+func TestEventStreamsOverUnencryptedHTTP2(t *testing.T) {
+	t.Parallel()
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	_, origin := serveEvents(t, accounts, hub)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var protocols http.Protocols
+	protocols.SetUnencryptedHTTP2(true)
+	client := &http.Client{Jar: jar, Transport: &http.Transport{Protocols: &protocols}}
+	t.Cleanup(client.CloseIdleConnections)
+	me, err := client.Get(origin + "/api/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	me.Body.Close()
+	if me.ProtoMajor != 2 {
+		t.Fatalf("answered over %s", me.Proto)
+	}
+	reader := bufio.NewReader(connectEvents(t, client, origin, ""))
+	readEvent(t, reader, "heartbeat")
+	if err := hub.Publish(1, "job.queued", 1); err != nil {
+		t.Fatal(err)
+	}
+	readEvent(t, reader, "job.queued")
+}
+
 func serveEvents(t *testing.T, accounts *auth.Service, hub *events.Hub) (*http.Server, string) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

@@ -280,6 +280,9 @@ func (a API) Handler() http.Handler {
 		if !route.open {
 			serve = a.authenticated(serve)
 		}
+		if revalidated[route.Pattern] {
+			serve = revalidate(serve)
+		}
 		mux.HandleFunc(route.Pattern, serve)
 	}
 	mux.HandleFunc(radianceProxyPrefix, a.authenticated(a.radianceRedirect))
@@ -288,6 +291,7 @@ func (a API) Handler() http.Handler {
 		plugin.Problem(w, http.StatusNotFound, "API route not found")
 	})
 	mux.HandleFunc("/", webHandler(frontend.Files))
+	shrunk := compressed(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == radianceProxyPrefix || strings.HasPrefix(r.URL.Path, radianceProxyPrefix+"/") {
@@ -300,6 +304,11 @@ func (a API) Handler() http.Handler {
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !a.sameOrigin(r) {
 			plugin.Problem(w, http.StatusForbidden, "Request must come from Studio's origin")
+			return
+		}
+		// The build compresses the web app's own files.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			shrunk.ServeHTTP(w, r)
 			return
 		}
 		mux.ServeHTTP(w, r)
