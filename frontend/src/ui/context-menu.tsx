@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 
 import { useDismiss } from "../lib/back";
 import { HOLD_MS } from "../lib/drag";
+import { holdClick } from "./backdrop";
 import { closing, Items, LIST, type MenuItem, opening, PANEL, WIDTH } from "./menu";
 import { scrollList } from "./menu-scroll";
 import { closeFocus } from "./overlay";
@@ -25,7 +26,7 @@ export function ContextMenu(props: {
   useDismiss(open, close);
   let hold = 0,
     holding = false,
-    held = false,
+    ending: ReturnType<typeof holdClick> | undefined,
     sx = 0,
     sy = 0;
   const stop = () => clearTimeout(hold);
@@ -42,27 +43,17 @@ export function ContextMenu(props: {
       <KContextMenu.Trigger
         as="div"
         class={props.class}
-        ref={(el: HTMLElement) =>
-          el.addEventListener(
-            "click",
-            (e) => {
-              if (!held) return;
-              held = false;
-              e.stopPropagation();
-              e.preventDefault();
-            },
-            { capture: true },
-          )
-        }
+        ref={(el: HTMLElement) => {
+          ending = holdClick(el);
+        }}
         // Children decline the menu by cancelling the event, so a hold they decline stays a tap.
         onContextMenu={(e: MouseEvent) => {
           if (e.defaultPrevented) return;
           // Before Kobalte opens this one, while the other is still the top layer Escape reaches.
           opening(close);
-          if (holding) held = true;
+          if (holding) ending?.hold();
         }}
         onPointerDown={(e: PointerEvent) => {
-          held = false;
           stop();
           if (e.pointerType === "mouse" || !e.isPrimary) return;
           sx = e.clientX;

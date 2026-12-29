@@ -32,3 +32,24 @@ export function swallowClick() {
   for (const type of ["pointerdown", "keydown"])
     document.addEventListener(type, () => done.abort(), options);
 }
+
+/**
+ * Swallows the click that ends a hold on something within `el`, once `hold` says one has acted. A
+ * hold may end without a click, so the next press disarms it; that is heard on its way down, before
+ * a child can keep it to itself.
+ */
+export function holdClick(el: HTMLElement) {
+  let held = false;
+  el.addEventListener("pointerdown", () => (held = false), { capture: true });
+  el.addEventListener(
+    "click",
+    (e) => {
+      if (!held) return;
+      held = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+    { capture: true },
+  );
+  return { hold: () => void (held = true) };
+}

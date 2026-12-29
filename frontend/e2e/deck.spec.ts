@@ -1,7 +1,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
-import { action, closeFilters, openFilters, pickFilter } from "./helpers";
+import { action, closeFilters, openFilters, pickFilter, touchDrag } from "./helpers";
 import { showCard } from "./helpers-dream";
 
 // Dream's cards come from a route: the fake Radiance makes none, and a verdict would change the account.
@@ -244,6 +244,7 @@ test("A double tap likes a card without showing it alone", async ({ page, reques
 });
 
 test("A swipe up on the bar opens Details without judging", async ({ page, request }) => {
+  test.skip(!isPhone(page), "Pulling the bar up is a touch screen's");
   await showCard(page, request, "image");
   let judged = false;
   await page.route("**/api/plugins/dream/cards/*/verdict", (route) => {
@@ -252,10 +253,7 @@ test("A swipe up on the bar opens Details without judging", async ({ page, reque
   });
   const box = (await action(page, "Like").boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x, y - 120, { steps: 10 });
-  await page.mouse.up();
+  await touchDrag(page, [x, y], [x, y - 120]);
   await expect(page.getByRole("dialog", { name: "Details", exact: true })).toBeVisible();
   expect(judged).toBe(false);
 });
