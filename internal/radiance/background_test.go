@@ -557,6 +557,65 @@ func TestUpkeepTakesATurnBeforeDream(t *testing.T) {
 	}
 }
 
+// A review that read the fleet just as another request's turn held Dream back still waits for
+// embeddings, which the turn puts first.
+func TestAReviewNeverJumpsATurnThatBeganAsItReadTheFleet(t *testing.T) {
+	var mu sync.Mutex
+	dreaming := true
+	var once sync.Once
+	reading, held, reviewed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	b := NewBackground(func(ctx context.Context) (Fleet, error) {
+		if Job(ctx) == "quality" {
+			once.Do(func() { close(reading) })
+			<-held
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		dream := FleetModel{ID: "dream", State: "resident", TP: 2}
+		if dreaming {
+			dream.InFlight = 1
+		}
+		return Fleet{Models: []FleetModel{{ID: "vision", State: "cold"}, {ID: "embed", State: "cold"}, dream}, Cards: []FleetCard{{}, {}}}, nil
+	}, Window{From: time.Hour, To: 7 * time.Hour, Location: time.UTC}, 6000)
+	started := time.Now()
+	b.now = func() time.Time { return time.Date(2026, 12, 6, 2, 0, 0, 0, time.UTC).Add(time.Since(started)) }
+	b.poll = 60 * time.Millisecond
+	b.Between = func(context.Context) (func(), bool) {
+		mu.Lock()
+		dreaming = false
+		mu.Unlock()
+		close(held)
+		// Dream is held, but the turn has yet to begin: time enough for the review to go too early.
+		select {
+		case <-reviewed:
+		case <-time.After(100 * time.Millisecond):
+		}
+		return func() {}, true
+	}
+	var went []Task
+	var asked sync.WaitGroup
+	ask := func(task Task, job string, work Work, model string, done func()) {
+		asked.Go(func() {
+			if err := b.Do(WithJob(t.Context(), job), work, model, func(context.Context) error {
+				mu.Lock()
+				went = append(went, task)
+				mu.Unlock()
+				done()
+				return nil
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	ask(DreamReviews, "quality", Vision, "vision", func() { close(reviewed) })
+	<-reading
+	ask(Embeddings, "embed", Embedding, "embed", func() {})
+	asked.Wait()
+	if !slices.Equal(went, []Task{Embeddings, DreamReviews}) {
+		t.Fatalf("ran %v", went)
+	}
+}
+
 // Catch Up opens the hours until nothing waits, and a model Radiance doesn't offer never holds Dream.
 func TestCatchUpOpensTheHoursUntilNothingWaits(t *testing.T) {
 	b := NewBackground(func(context.Context) (Fleet, error) {

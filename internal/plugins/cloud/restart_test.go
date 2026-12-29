@@ -143,3 +143,62 @@ func TestARestartNeverOrdersACloudVideoTwice(t *testing.T) {
 		}
 	}
 }
+
+// A cloud image is in the answer to its order, so one Studio's restart cuts off may have been bought
+// and is never ordered again by itself, however Studio stopped.
+func TestARestartNeverOrdersACloudImageTwice(t *testing.T) {
+	for _, requeued := range []bool{false, true} {
+		t.Run(fmt.Sprintf("requeued %v", requeued), func(t *testing.T) {
+			t.Parallel()
+			var orders atomic.Int32
+			var db atomic.Pointer[store.Store]
+			var unsaved atomic.Bool
+			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				// The order is saved as sent before any provider can act on it.
+				if saved, err := db.Load().Ordered(r.Context(), 1); err != nil || !saved {
+					unsaved.Store(true)
+				}
+				orders.Add(1)
+				<-r.Context().Done()
+			}))
+			defer gateway.Close()
+			dir := t.TempDir()
+			q, first, account, stop := cloudVideos(t, dir, gateway.URL, time.Minute)
+			db.Store(first)
+			job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Provider: store.ProviderCloud, Model: "grok-imagine-image-2.0", Request: []byte(`{"prompt":"a gum tree"}`)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for deadline := time.Now().Add(20 * time.Second); orders.Load() == 0; time.Sleep(5 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the image was never ordered")
+				}
+			}
+			stop()
+
+			q, second, account, _ := cloudVideos(t, dir, gateway.URL, time.Minute)
+			db.Store(second)
+			if requeued {
+				if err := q.Requeue(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := q.Resume(); err != nil {
+				t.Fatal(err)
+			}
+			after := settle(t, second, job)
+			// A retry would start within a millisecond.
+			time.Sleep(200 * time.Millisecond)
+			jobs, err := second.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 5)
+			if err != nil || len(jobs) != 1 || jobs[0].ID != job.ID {
+				t.Fatalf("the job ran again by itself: %+v %v", jobs, err)
+			}
+			const lost = "Studio lost the connection while ordering this image, so it may have been bought — check before trying again"
+			if orders.Load() != 1 || unsaved.Load() || after.Status != "failed" || after.Error != lost || !after.Retryable {
+				t.Fatalf("%d orders (one unsaved: %v) ended %s (%q), a person can run it again %v, want 1 and failed (%q)",
+					orders.Load(), unsaved.Load(), after.Status, after.Error, after.Retryable, lost)
+			}
+		})
+	}
+}

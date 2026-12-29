@@ -126,7 +126,19 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		}
 	}
 	r.Submitted()
-	if err := p.client.JSON(ctx, "POST", path, body, &response); err != nil {
+	// An image comes back in the answer to its order, with no ID to follow it by.
+	var sent atomic.Bool
+	err = p.client.Order(ctx, path, body, func() error {
+		err := r.Ordering()
+		sent.Store(err == nil)
+		return err
+	}, &response)
+	if err != nil {
+		if _, refused := errors.AsType[*remote.Error](err); refused {
+			r.OrderRefused()
+		} else if sent.Load() {
+			return queue.OrderLost(p.kind, err)
+		}
 		return p.rerun(ctx, j, r, err)
 	}
 	if len(response.Data) != 1 {
@@ -237,7 +249,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				return queue.Permanent{Err: queue.Reason{Text: "The cloud provider took this video, but Studio could not follow it", Err: err}}
 			}
 			if lost && sent.Load() {
-				return queue.OrderLost(err)
+				return queue.OrderLost(p.kind, err)
 			}
 			if refused {
 				r.OrderRefused()

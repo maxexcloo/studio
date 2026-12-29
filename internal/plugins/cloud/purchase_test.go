@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -81,10 +82,10 @@ func TestATakenCloudVideoIsBoughtAgainOnlyOnceItFailed(t *testing.T) {
 	}
 }
 
-// A cloud video whose order was sent but never answered may have been bought, so it is never
+// A cloud image or video whose order was sent but never answered may have been bought, so it is never
 // ordered again by itself; one the provider never heard, or answered with an error, is.
-func TestACloudVideoOrderThatLostItsConnectionStops(t *testing.T) {
-	const lost = "Studio lost the connection while ordering this video, so it may have been bought — check before trying again"
+func TestACloudOrderThatLostItsConnectionStops(t *testing.T) {
+	const lost = "Studio lost the connection while ordering this %s, so it may have been bought — check before trying again"
 	for name, test := range map[string]struct {
 		answer http.HandlerFunc
 		orders int32
@@ -95,44 +96,47 @@ func TestACloudVideoOrderThatLostItsConnectionStops(t *testing.T) {
 		"server error":            {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }, 2, radiance.GatewayErrorMessage},
 		"never connected":         {nil, 0, "Studio could not reach the generator — try again in a moment"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			var orders atomic.Int32
-			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				orders.Add(1)
-				_, _ = io.Copy(io.Discard, r.Body)
-				test.answer(w, r)
-			}))
-			defer gateway.Close()
-			address := gateway.URL
-			if test.answer == nil {
-				address = "http://127.0.0.1:1"
-			}
-			q, db, account, _ := cloudVideos(t, t.TempDir(), address, 500*time.Millisecond)
-			first, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			job := settle(t, db, first)
-			// A retry is a job of its own in the first one's place, and would start within a millisecond.
-			wait := 20 * time.Second
-			if test.error == lost {
-				wait = 200 * time.Millisecond
-			}
-			retried := false
-			for deadline := time.Now().Add(wait); !retried && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-				jobs, err := db.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
+		for kind, model := range map[string]string{"image": "grok-imagine-image-2.0", "video": "grok-imagine-video-1.5"} {
+			t.Run(kind+" "+name, func(t *testing.T) {
+				t.Parallel()
+				want := strings.ReplaceAll(test.error, "%s", kind)
+				var orders atomic.Int32
+				gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					orders.Add(1)
+					_, _ = io.Copy(io.Discard, r.Body)
+					test.answer(w, r)
+				}))
+				defer gateway.Close()
+				address := gateway.URL
+				if test.answer == nil {
+					address = "http://127.0.0.1:1"
+				}
+				q, db, account, _ := cloudVideos(t, t.TempDir(), address, 500*time.Millisecond)
+				first, err := q.Admit(t.Context(), account, store.Job{Kind: kind, Provider: store.ProviderCloud, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 				if err != nil {
 					t.Fatal(err)
 				}
-				// The list can be read just as the retry takes the first job's place.
-				if retried = len(jobs) == 1 && jobs[0].ID != first.ID; retried {
-					job = settle(t, db, jobs[0])
+				job := settle(t, db, first)
+				// A retry is a job of its own in the first one's place, and would start within a millisecond.
+				wait := 20 * time.Second
+				if test.error == lost {
+					wait = 200 * time.Millisecond
 				}
-			}
-			if retried == (test.error == lost) || orders.Load() != test.orders || job.Status != "failed" || job.Error != test.error || !job.Retryable {
-				t.Fatalf("%d orders ended %s (%q), retried %v, want %d and failed (%q)", orders.Load(), job.Status, job.Error, retried, test.orders, test.error)
-			}
-		})
+				retried := false
+				for deadline := time.Now().Add(wait); !retried && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+					jobs, err := db.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 1)
+					if err != nil {
+						t.Fatal(err)
+					}
+					// The list can be read just as the retry takes the first job's place.
+					if retried = len(jobs) == 1 && jobs[0].ID != first.ID; retried {
+						job = settle(t, db, jobs[0])
+					}
+				}
+				if retried == (test.error == lost) || orders.Load() != test.orders || job.Status != "failed" || job.Error != want || !job.Retryable {
+					t.Fatalf("%d orders ended %s (%q), retried %v, want %d and failed (%q)", orders.Load(), job.Status, job.Error, retried, test.orders, want)
+				}
+			})
+		}
 	}
 }

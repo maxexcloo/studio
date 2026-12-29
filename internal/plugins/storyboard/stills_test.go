@@ -72,6 +72,10 @@ func TestStillsAreMadeApprovedAndRedoneOneAtATime(t *testing.T) {
 		if !s.Approved {
 			t.Fatalf("shot %d isn't approved", i)
 		}
+		// Approving a still is no Like: only a person's own rating, a winner or animating it is.
+		if still, err := f.DB.Media(t.Context(), 1, stills[i]); err != nil || still.Verdict != "neutral" {
+			t.Fatalf("approving shot %d's still rated it %q: %v", i, still.Verdict, err)
+		}
 	}
 
 	// A new length leaves the picture as it was; new words don't.
