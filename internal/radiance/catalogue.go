@@ -50,6 +50,8 @@ type Model struct {
 		FamilyName string `json:"family_name"`
 		// LoRABaseModels are the adapter base_model values a generator takes; none without it.
 		LoRABaseModels []string `json:"lora_base_models"`
+		// Speed is "fast" or "quality", the class a generation model is chosen by.
+		Speed string `json:"speed"`
 	} `json:"metadata"`
 	Capabilities Capabilities `json:"capabilities"`
 	// RequestDefaults is what Radiance fills into a request that leaves a field out, such as

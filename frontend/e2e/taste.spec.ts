@@ -177,7 +177,7 @@ test("Taste likes one side of a trait at a time @shared", async ({ page }) => {
     "Cloud",
     "Local",
     "Fast",
-    "Slow",
+    "Quality",
     "With LoRAs",
     "Without LoRAs",
   ]);

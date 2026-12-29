@@ -1,47 +1,16 @@
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import type { PluginAppSetting } from "../../../api/types.gen";
-import { collate } from "../../../lib/sort";
 import { useTextCredits } from "../../../queries/admin";
 import type { MediaModel } from "../../../queries/models";
 import { useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { ManyPicker, SelectAll } from "../../../ui/many-picker";
-import { familyOrder } from "../../../ui/menu-items";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { type Choice } from "../../../ui/select";
 import { TextArea, TextField } from "../../../ui/text-field";
 import { Dot } from "../../composer/model-list";
-
-const KIND_LABELS: Record<string, string> = { image: "Images", video: "Videos" };
-
-/**
- * A model list's choices as its picker heads them: by family where it holds one kind on one side;
- * else by kind, `Images` then `Videos`, each split into local then cloud. Unset, a model list is
- * every local model.
- */
-export function modelGroups(models: MediaModel[], noQuota = false) {
-  const kinds = [...new Set(models.map((m) => m.caps.kind))].sort(
-    (a, b) => Object.keys(KIND_LABELS).indexOf(a) - Object.keys(KIND_LABELS).indexOf(b),
-  );
-  const sides = new Set(models.map((m) => m.cloud));
-  if (kinds.length < 2 && sides.size < 2) {
-    const families = [...new Set(models.map((m) => m.family))].sort(familyOrder);
-    return families.map((f) => [f, models.filter((m) => m.family === f)] as const);
-  }
-  return kinds.flatMap((kind) => {
-    const label = KIND_LABELS[kind] ?? kind;
-    const of = (cloud: boolean) =>
-      models
-        .filter((m) => m.caps.kind === kind && m.cloud === cloud)
-        .sort((a, b) => collate(a.name, b.name));
-    const both = of(false).length > 0 && of(true).length > 0;
-    return [
-      [both ? `Local ${label}` : label, of(false)] as const,
-      [`Cloud ${label}${noQuota ? " · No Quota Reported" : ""}`, of(true)] as const,
-    ].filter(([, list]) => list.length);
-  });
-}
+import { modelGroups } from "./model-groups";
 
 /** Edit for a text or list setting: Save stores the value and Use Default clears a stored one. */
 export function EditSetting(props: {

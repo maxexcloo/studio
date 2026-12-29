@@ -21,11 +21,11 @@ import {
   useCompareAgain,
   useRenameComparison,
 } from "../../queries/compare";
-import { type MediaModel, offered, useMediaModels, useModels } from "../../queries/models";
+import { type MediaModel, offered, useMediaModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byFamily } from "../../ui/menu-items";
+import { byHeading } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
 import { useOpenComposer } from "../composer/over";
 import { ABOUT } from "../gallery/about";
@@ -42,7 +42,6 @@ export function useComparisonMenu() {
     rename = useRenameComparison(),
     archive = useArchiveComparison(),
     add = useAddVariants(),
-    local = useModels(),
     models = useMediaModels();
   const seed = () => Math.floor(Math.random() * 2 ** 31);
 
@@ -96,14 +95,13 @@ export function useComparisonMenu() {
               icon: icon(Plus),
               split: true,
               onSelect: () => void addVariant(c),
-              // As Run Again lists them: the models that can run, by family, then the run on its own model.
+              // As Run Again lists them: the models that can run, under their headings, then the run on its own model.
               items: [
-                ...byFamily(
+                ...byHeading(
                   (kind === "image" || kind === "video" ? offered(models.loaded(kind)) : []).filter(
                     (m) => !shown.has(m.id) && canRun(m),
                   ),
                   (m) => ({ label: m.name, onSelect: () => void addVariant(c, m) }),
-                  local.data?.find((m) => m.id === c.variants?.[0]?.model)?.familyName,
                 ),
                 {
                   label: "New Seed",

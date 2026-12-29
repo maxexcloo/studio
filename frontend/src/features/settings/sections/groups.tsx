@@ -29,7 +29,7 @@ import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { Toolbar } from "../../../ui/toolbar";
 import { Dot } from "../../composer/model-list";
-import { modelGroups } from "./config-edit";
+import { modelGroups } from "./model-groups";
 
 /** The features a group can grant here: none whose plugin is off. */
 function useOffered() {

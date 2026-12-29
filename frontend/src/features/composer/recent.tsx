@@ -11,6 +11,7 @@ import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { highlight, options, PickerHeading, pickerKeys } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
+import { SPEEDS } from "../../ui/menu-items";
 import { DialogFooter } from "../../ui/modal";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { SearchField } from "../../ui/text-field";
@@ -167,8 +168,10 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
                     }}
                   >
                     <span class="line-clamp-2 break-words">{d().prompt}</span>
-                    <Show when={modelName(d().model)}>
-                      <span class="block text-xs text-muted">{modelName(d().model)}</span>
+                    <Show when={SPEEDS[d().model] ?? modelName(d().model)}>
+                      <span class="block text-xs text-muted">
+                        {SPEEDS[d().model] ?? modelName(d().model)}
+                      </span>
                     </Show>
                   </Choice>
                 </li>

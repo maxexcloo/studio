@@ -97,7 +97,8 @@ func cloudVideos(t *testing.T, dir, gateway string, timeout time.Duration) (*que
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"cloud.video": provider{&cloud{db: db, client: client}, "video"}})
+	c := &cloud{db: db, client: client}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"cloud.image": provider{c, "image"}, "cloud.video": provider{c, "video"}})
 	q.AutoRetry(time.Millisecond, 1)
 	stop := sync.OnceFunc(func() {
 		cancel()

@@ -256,7 +256,7 @@ func (q *Queue) Resume() error {
 			if ordered, err = q.db.Ordered(q.ctx, job.ID); err != nil {
 				return err
 			} else if ordered {
-				job.Status, job.Error, job.Temporary = "failed", orderLost, false
+				job.Status, job.Error, job.Temporary = "failed", orderLost(job.Kind), false
 				err = q.update(&run{job: job}, job, store.JobFailed)
 				break
 			}

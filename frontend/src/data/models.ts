@@ -20,12 +20,12 @@ export const canRun = (m: { state: string }) => modelState(m.state)[1] !== "Unav
 /**
  * The model new work starts on when no one has chosen one: Radiance's resident model, else the first
  * it offers, which loads on use. A cloud model runs only when a person picks it or makes it a default,
- * and one no administrator has reviewed only when someone picks it.
+ * and one an administrator has yet to review or has turned off only when someone picks it.
  */
-export function firstReady<T extends { cloud: boolean; state: string; unreviewed?: boolean }>(
-  list: T[],
-) {
-  const local = list.filter((m) => !m.cloud && !m.unreviewed);
+export function firstReady<
+  T extends { cloud: boolean; state: string; disabled?: boolean; unreviewed?: boolean },
+>(list: T[]) {
+  const local = list.filter((m) => !m.cloud && !m.unreviewed && !m.disabled);
   return local.find((m) => m.state === "resident") ?? local[0];
 }
 

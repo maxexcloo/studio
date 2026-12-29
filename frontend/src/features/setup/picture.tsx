@@ -2,6 +2,7 @@ import { onSettled, Show } from "solid-js";
 
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { useModelClasses } from "../../queries/work";
 import { ErrorMessage } from "../../ui/error-message";
 import { Group } from "../../ui/group";
 import { Row } from "../../ui/row";
@@ -45,7 +46,8 @@ export function PictureStep(props: StepProps) {
 /** The composer's own draft and run, so the picture starts here and Images shows it being made. */
 function FirstPicture(props: StepProps) {
   const me = useMe();
-  const media = useMediaModels();
+  const media = useMediaModels(),
+    classes = useModelClasses();
   const generate = useGenerate();
   onSettled(() => {
     switchKind("image");
@@ -90,6 +92,7 @@ function FirstPicture(props: StepProps) {
           <ModelSelect
             label="Model"
             models={models()}
+            classes={classes.rows("image")}
             value={selectedModel()}
             unset="Automatic"
             onChange={(id) => updateDraft({ model: id ?? "" })}

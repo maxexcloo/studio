@@ -152,7 +152,7 @@ func TestDynamicMediaModelsAndRestrictedEnforcement(t *testing.T) {
 	}
 	defer db.Close()
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(t.Context(), "CREATE TABLE IF NOT EXISTS library_items(owner_id INTEGER, kind TEXT, id TEXT, reviewed_at INTEGER)"); err != nil {
+		if _, err := tx.ExecContext(t.Context(), "CREATE TABLE IF NOT EXISTS library_items(owner_id INTEGER, kind TEXT, id TEXT, data TEXT, reviewed_at INTEGER)"); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(t.Context(), "INSERT INTO restricted_models(model) VALUES (?)", "gpt-image-1")

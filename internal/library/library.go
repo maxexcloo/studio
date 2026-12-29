@@ -196,6 +196,10 @@ type modelData struct {
 	Defaults map[string]json.RawMessage `json:"defaults"`
 	// Fallback is the local model a cloud model's work moves to; empty leaves the choice to Studio.
 	Fallback string `json:"fallback"`
+	// Speed is the class people choose the model by, fast or quality, over its card's.
+	Speed string `json:"speed"`
+	// Enabled is false for a model turned off: choosers and Studio's own choices leave it out.
+	Enabled *bool `json:"enabled"`
 }
 
 // ModelFallback is the local model a cloud model's Library record names for its work that can't

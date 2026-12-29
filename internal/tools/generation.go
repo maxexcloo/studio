@@ -116,7 +116,7 @@ var (
 var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":"Output kind; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt). Omit for account default, tier, or LoRA-matched model."},
 ` + recipeSchema + `,
-"tier":{` + plugin.Enum(queue.Tiers...) + `,"description":"Speed/quality tier; ignored when models is set."},
+"tier":{` + plugin.Enum(queue.Speeds...) + `,"description":"Run the user's Fast or Quality model without naming one; ignored when models is set."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
 "title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
@@ -154,9 +154,9 @@ func (s services) generationTools() map[string]plugin.Tool {
 	if s.enabled("chat") {
 		enhancePrefix, enhanceSuffix = enhanceSchema+",", ","+enhanceSchema
 	}
-	modelsDesc := "List available Radiance models with capabilities, speed tiers, account defaults and prompting guides."
+	modelsDesc := "List available Radiance models with capabilities, tiers (fast or quality), account defaults and prompting guides."
 	if s.enabled("cloud") {
-		modelsDesc = "List available Radiance and cloud models with capabilities, speed tiers, account defaults and prompting guides."
+		modelsDesc = "List available Radiance and cloud models with capabilities, tiers (fast or quality), account defaults and prompting guides."
 	}
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(enhancePrefix+generateSchema, ""), Call: s.generate,
@@ -304,8 +304,8 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(args.Title) > store.MaxTitle || slices.ContainsFunc(args.Titles, func(title string) bool { return len(title) > store.MaxTitle }) {
 		return nil, invalid(fmt.Sprintf("keep each title to %d bytes", store.MaxTitle))
 	}
-	if len(args.Models) == 0 && args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
-		return nil, invalid("choose a tier of " + strings.Join(queue.Tiers, ", "))
+	if len(args.Models) == 0 && args.Tier != "" && queue.SpeedOf(args.Tier) == "" {
+		return nil, invalid("choose a tier of " + strings.Join(queue.Speeds, " or "))
 	}
 	// Each subject is its own set and group, named by the prompt's title or else the call's: the same
 	// subject joins across the call and, in a conversation, its later calls. Untitled prompts join
@@ -591,6 +591,10 @@ func (s services) settle(ctx context.Context, a store.Account, args *generateArg
 		}
 	}
 	args.Kind = cmp.Or(args.Kind, "image")
+	// A class named as the model, as preferences may show one, is its tier.
+	if len(args.Models) == 1 && store.IsSpeed(args.Models[0]) {
+		args.Models, args.Tier = nil, args.Models[0]
+	}
 	return nil
 }
 
@@ -1014,7 +1018,7 @@ func promptProblem(given []string) string {
 }
 
 // loraModel is the chosen model when it lists every named LoRA or runs in the cloud, else the
-// kind's model that lists them all, of the tier when one is asked for, as firstFit prefers. The
+// kind's model that lists them all, of the class when one is asked for, as firstFit prefers. The
 // chosen one stays when none does, for fitLoRAs to say why.
 func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, chosen string, loras []string) (string, error) {
 	edit := kind == "edit"
@@ -1032,12 +1036,12 @@ func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, ch
 	if err != nil {
 		return "", err
 	}
-	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	withheld, err := s.Store.Withheld(ctx, "models")
 	if err != nil {
 		return "", err
 	}
 	entries = slices.DeleteFunc(entries, func(e modelEntry) bool {
-		return e.ID == chosen || unreviewed[e.ID] || !e.Capabilities.LoRAs || edit && !e.Edits || tier != "" && e.Tier != tier || !takes(e.ID)
+		return e.ID == chosen || withheld[e.ID] || !e.Capabilities.LoRAs || edit && !e.Edits || tier != "" && e.Tier != queue.SpeedOf(tier) || !takes(e.ID)
 	})
 	proven, err := s.Store.Proven(ctx, kind)
 	if err != nil {
@@ -1410,7 +1414,8 @@ func imageTier(resolution string) int {
 }
 
 type modelEntry struct {
-	ID           string             `json:"id"`
+	ID string `json:"id"`
+	// Tier is the model's class, fast or quality (Capabilities.Speed), as generate's tier takes it.
 	Tier         string             `json:"tier,omitempty"`
 	Capabilities queue.Capabilities `json:"capabilities"`
 	Edits        bool               `json:"editsImages,omitempty"`
@@ -1418,7 +1423,8 @@ type modelEntry struct {
 	// Guides are Library's prompting guides for the model, which models adds, written out on the
 	// first model that follows them and named by that model's ID on the rest.
 	Guides []string `json:"guides,omitempty"`
-	// DefaultFor lists the kinds (image, edit, video, chat) the model is the account's default for.
+	// DefaultFor lists the kinds (image, edit, video, chat) the model is the account's default for,
+	// and fast or quality where it is the one the account's Settings choose for that class.
 	DefaultFor []string `json:"defaultFor,omitempty"`
 	// Voices are the library voices a speech model offers, which generate's voice setting names
 	// besides the model's own (Capabilities.BuiltInVoices).
@@ -1429,6 +1435,8 @@ type modelEntry struct {
 	state string
 	// name is the model as Studio's pickers show it.
 	name string
+	// rank is its finer tier within its class (queue.Tiers), which Studio's own pick orders by.
+	rank string
 }
 
 // modelID is the ID of the entry people know as model, else model as given: an ID as written,
@@ -1474,8 +1482,12 @@ func squash(name string) string {
 }
 
 // Model is the ID Radiance serves for a generation model as an assistant named it, or why not,
-// naming the listed models it resembles. A cloud model, and no model, pass as given.
+// naming the listed models it resembles. A class (fast or quality) is the account's model for
+// it; a cloud model, and no model, pass as given.
 func Model(ctx context.Context, s plugin.Services, a store.Account, kind, model string) (string, error) {
+	if store.IsSpeed(model) && (kind == "image" || kind == "video") {
+		return ResolveModel(ctx, s, a, kind, model)
+	}
 	if model == "" || s.Queue.ProviderOf(kind, model) == store.ProviderCloud {
 		return model, nil
 	}
@@ -1557,10 +1569,6 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	if err != nil {
 		return nil, err
 	}
-	defaults, err := library.ModelDefaults(ctx, s.Store)
-	if err != nil {
-		return nil, err
-	}
 	cards, err := library.Capabilities(ctx, s.Store, models)
 	if err != nil {
 		return nil, err
@@ -1585,13 +1593,9 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 		}
 		entry := modelEntry{ID: m.ID, Capabilities: card, Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State,
 			name: library.ModelName(m, names[m.ID])}
-		for _, k := range []string{"image", "edit", "video", "chat"} {
-			if chosen[k] == m.ID {
-				entry.DefaultFor = append(entry.DefaultFor, k)
-			}
-		}
-		if entry.Capabilities.Kind != "" {
-			entry.Tier = entry.Capabilities.Tier(defaults[m.ID].Steps)
+		entry.DefaultFor = chosen.roles(card.Kind, m.ID)
+		if card.Generates() {
+			entry.Tier, entry.rank = card.Speed, card.Tier(0)
 		}
 		if kind == "" || entry.Capabilities.Kind == kind || kind == "chat" && entry.Chat {
 			out = append(out, entry)
@@ -1600,61 +1604,195 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 	return out, nil
 }
 
-// defaults is the account's default model of each kind from Settings › Models: image, edit
-// (the Edit menu's own choice, else the image default), video and chat.
-func (s services) defaults(ctx context.Context, a store.Account) (map[string]string, error) {
+// defaultModels is Settings › Models as an account has it, with the Edit menu's own choice.
+type defaultModels struct {
+	store.WorkDefaults
+	edit string
+}
+
+// of is the model chosen for a kind: image, edit (the Edit menu's own choice, else the image
+// default), video or chat. It may name a class (store.IsSpeed).
+func (d defaultModels) of(kind string) string {
+	switch kind {
+	case "image":
+		return d.ImageModel
+	case "edit":
+		return cmp.Or(d.edit, d.ImageModel)
+	case "video":
+		return d.VideoModel
+	case "chat":
+		return d.TextModel
+	}
+	return ""
+}
+
+// ofSpeed is the model chosen for a class of a kind, an edit's the image one.
+func (d defaultModels) ofSpeed(kind, speed string) string {
+	if kind == "edit" {
+		kind = "image"
+	}
+	return d.OfSpeed(kind, speed)
+}
+
+// roles are what a model that makes output is the default for: its kinds, through a class it is
+// chosen for too, then those classes.
+func (d defaultModels) roles(output, model string) (roles []string) {
+	for _, kind := range []string{"image", "edit", "video", "chat"} {
+		if chosen := d.of(kind); chosen == model || store.IsSpeed(chosen) && d.ofSpeed(kind, chosen) == model {
+			roles = append(roles, kind)
+		}
+	}
+	for _, speed := range queue.Speeds {
+		if d.OfSpeed(output, speed) == model {
+			roles = append(roles, speed)
+		}
+	}
+	return roles
+}
+
+func (s services) defaults(ctx context.Context, a store.Account) (defaultModels, error) {
 	work, _, err := s.Store.Work(ctx)
 	if err != nil {
-		return nil, err
+		return defaultModels{}, err
 	}
 	prefs, err := s.Store.Preferences(ctx, a.ID)
 	if err != nil {
-		return nil, err
+		return defaultModels{}, err
 	}
-	work = work.For(prefs)
-	edit := ""
+	out := defaultModels{WorkDefaults: work.For(prefs)}
 	if prefs.EditModel != nil {
-		edit = *prefs.EditModel
+		out.edit = *prefs.EditModel
 	}
-	return map[string]string{"image": work.ImageModel, "edit": cmp.Or(edit, work.ImageModel), "video": work.VideoModel, "chat": work.TextModel}, nil
+	return out, nil
 }
 
 // pickModel chooses the account's model of a kind: image, edit (an image model that takes
-// references), video or chat. Without a tier it takes the kind's default from Settings › Models, an
-// edit falling back to the image default. Otherwise it takes the tier, or the fastest sensible one:
-// fast, turbo, standard, then quality. An empty standard tier falls back to quality and turbo to fast.
+// references), video or chat. A tier asks for its class (queue.SpeedOf): the model Settings ›
+// Models chooses for it, else Studio's pick among the class's (pickSpeed). Without one it takes the
+// kind's default from Settings › Models, an edit falling back to the image default; one that names
+// a class is that class's. With neither, it is the fastest sensible one: fast, turbo, standard,
+// then quality.
 // A model a job recently finished on comes before one none has (a new model may not work yet), and
 // a loaded one before the rest.
 // Without a chat default, a chat model is a cloud assistant.model, else the assistant's local pick,
 // else the first. It also tells whether it switched from a default Radiance no longer serves.
 func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, bool, error) {
-	chosen := ""
-	if tier == "" {
-		defaults, err := s.defaults(ctx, a)
-		if err != nil {
-			return "", false, err
-		}
-		chosen = defaults[kind]
+	defaults, err := s.defaults(ctx, a)
+	if err != nil {
+		return "", false, err
 	}
-	return s.pickFrom(ctx, a, kind, tier, chosen)
+	if speed := queue.SpeedOf(tier); speed != "" {
+		return s.pickClass(ctx, a, kind, speed, defaults)
+	}
+	if chosen := defaults.of(kind); !store.IsSpeed(chosen) {
+		return s.pickFrom(ctx, a, kind, chosen)
+	}
+	return s.classModel(ctx, a, kind, defaults.of(kind))
 }
 
-// pickFrom is pickModel with the kind's default given: chosen, or none.
-func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, chosen string) (string, bool, error) {
+// classModel is the account's model for a class a default names, else, where the class has none,
+// Studio's own pick of the kind.
+func (s services) classModel(ctx context.Context, a store.Account, kind, speed string) (string, bool, error) {
+	defaults, err := s.defaults(ctx, a)
+	if err != nil {
+		return "", false, err
+	}
+	if model, switched, err := s.pickClass(ctx, a, kind, speed, defaults); err == nil {
+		return model, switched, nil
+	}
+	return s.pickFrom(ctx, a, kind, "")
+}
+
+// pickClass is the model Settings › Models chooses for a class of a kind while it can run, else
+// Studio's pick among the class's, telling whether it switched from the one chosen.
+func (s services) pickClass(ctx context.Context, a store.Account, kind, speed string, defaults defaultModels) (string, bool, error) {
+	output := kind
+	if kind == "edit" {
+		output = "image"
+	}
+	entries, err := s.catalogue(ctx, a, output)
+	if err != nil {
+		return "", false, err
+	}
+	chosen := defaults.ofSpeed(kind, speed)
+	switched := false
+	if chosen != "" {
+		if s.Queue.ProviderOf(output, chosen) == store.ProviderCloud {
+			if s.cloudAllowed(ctx, a, output, chosen) && (kind != "edit" || s.cardOf(entries, chosen).Edit) {
+				return chosen, false, nil
+			}
+			switched = true
+		} else if s.served(ctx, a, entries, output, []string{chosen}) != nil {
+			switched = true
+		} else if i := slices.IndexFunc(entries, func(e modelEntry) bool { return e.ID == chosen }); kind != "edit" || i >= 0 && entries[i].Edits {
+			return chosen, false, nil
+		}
+	}
+	model, err := s.pickSpeed(ctx, entries, kind, speed)
+	if err == nil && model == "" {
+		err = plugin.ToolError{Message: fmt.Sprintf("No %s %s model fits; name one from models", speed, output)}
+	}
+	return model, switched, err
+}
+
+// pickSpeed is Studio's own pick among entries of a kind (image, edit or video) and class, as
+// firstFit prefers, empty where there is none.
+func (s services) pickSpeed(ctx context.Context, entries []modelEntry, kind, speed string) (string, error) {
+	output, edit := kind, kind == "edit"
+	if edit {
+		output = "image"
+	}
+	withheld, err := s.Store.Withheld(ctx, "models")
+	if err != nil {
+		return "", err
+	}
+	ranks := []string{"fast", "turbo"}
+	if speed == store.SpeedQuality {
+		ranks = []string{"quality", "standard"}
+	}
+	proven, err := s.Store.Proven(ctx, output)
+	if err != nil {
+		return "", err
+	}
+	model, _ := firstFit(ranked(entries, ranks, func(m modelEntry) bool {
+		return m.Capabilities.Kind == output && !withheld[m.ID] && (!edit || m.Edits)
+	}), proven)
+	return model, nil
+}
+
+// ranked are the entries that fit, in the order of their finer tiers.
+func ranked(entries []modelEntry, ranks []string, fits func(modelEntry) bool) (out []modelEntry) {
+	for _, rank := range ranks {
+		for _, m := range entries {
+			if m.rank == rank && fits(m) {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
+// cloudAllowed reports whether the account may run a cloud model of a kind here.
+func (s services) cloudAllowed(ctx context.Context, a store.Account, kind, model string) bool {
+	allowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
+		(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
+	if allowed && kind == "chat" && !a.Access.Features["uncensoredModels"] {
+		if restricted, err := s.Store.RestrictedModel(ctx, model); err != nil || restricted {
+			return false
+		}
+	}
+	return allowed
+}
+
+// pickFrom is pickModel without a class and with the kind's default given: a model, or none.
+func (s services) pickFrom(ctx context.Context, a store.Account, kind, chosen string) (string, bool, error) {
 	edit := kind == "edit"
 	if edit {
 		kind = "image"
 	}
 	switchedCloud := false
 	if chosen != "" && (radiance.CloudModel(chosen) || s.Queue.ProviderOf(kind, chosen) == store.ProviderCloud) {
-		cloudAllowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
-			(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
-		if cloudAllowed && kind == "chat" && !a.Access.Features["uncensoredModels"] {
-			if restricted, err := s.Store.RestrictedModel(ctx, chosen); err != nil || restricted {
-				cloudAllowed = false
-			}
-		}
-		if cloudAllowed {
+		if s.cloudAllowed(ctx, a, kind, chosen) {
 			return chosen, false, nil
 		}
 		chosen, switchedCloud = "", kind != "chat"
@@ -1668,12 +1806,12 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 	if chosen != "" && s.served(ctx, a, models, kind, []string{chosen}) == nil {
 		return chosen, false, nil
 	}
-	// Studio's own pick never lands on a model no administrator has reviewed.
-	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	// Studio's own pick never lands on a model turned off or that no administrator has reviewed.
+	withheld, err := s.Store.Withheld(ctx, "models")
 	if err != nil {
 		return "", false, err
 	}
-	models = slices.DeleteFunc(models, func(m modelEntry) bool { return unreviewed[m.ID] || edit && !m.Edits })
+	models = slices.DeleteFunc(models, func(m modelEntry) bool { return withheld[m.ID] || edit && !m.Edits })
 	if chosen != "" && kind != "chat" {
 		for _, id := range s.Queue.Nearest(ctx, kind, chosen) {
 			if slices.ContainsFunc(models, func(m modelEntry) bool { return m.ID == id }) {
@@ -1710,23 +1848,7 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 			return models[0].ID, false, nil
 		}
 	}
-	order := []string{"fast", "turbo", "standard", "quality"}
-	switch tier {
-	case "standard":
-		order = []string{"standard", "quality"}
-	case "turbo":
-		order = []string{"turbo", "fast"}
-	case "fast", "quality":
-		order = []string{tier}
-	}
-	var fits []modelEntry
-	for _, want := range order {
-		for _, m := range models {
-			if m.Tier == want {
-				fits = append(fits, m)
-			}
-		}
-	}
+	fits := ranked(models, []string{"fast", "turbo", "standard", "quality"}, func(modelEntry) bool { return true })
 	proven, err := s.Store.Proven(ctx, kind)
 	if err != nil {
 		return "", false, err
@@ -1766,12 +1888,12 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	// A model no administrator has reviewed isn't offered to choose from.
-	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	// A model turned off or that no administrator has reviewed isn't offered to choose from.
+	withheld, err := s.Store.Withheld(ctx, "models")
 	if err != nil {
 		return nil, err
 	}
-	models = slices.DeleteFunc(append(models, cloud...), func(m modelEntry) bool { return unreviewed[m.ID] })
+	models = slices.DeleteFunc(append(models, cloud...), func(m modelEntry) bool { return withheld[m.ID] })
 	first := map[string]string{}
 	for i, m := range models {
 		guides, err := library.GuideTexts(ctx, s.Store, a, m.kin)
@@ -1828,11 +1950,7 @@ func (s services) cloudModels(ctx context.Context, a store.Account, kind string)
 			continue
 		}
 		entry := modelEntry{ID: id, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: radiance.CloudModelName(id)}
-		for _, k := range []string{"image", "edit", "video"} {
-			if chosen[k] == id {
-				entry.DefaultFor = append(entry.DefaultFor, k)
-			}
-		}
+		entry.DefaultFor = chosen.roles(card.Kind, id)
 		out = append(out, entry)
 	}
 	return out, nil

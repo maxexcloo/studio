@@ -31,6 +31,7 @@ export type RecordData = {
   section?: string;
   slider?: { positive: string; negative: string };
   source?: string;
+  speed?: string;
   strength?: number;
   strengthRange?: number[];
   tags?: string[];

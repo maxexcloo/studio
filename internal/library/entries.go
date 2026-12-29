@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -226,7 +227,8 @@ func validate(e *Entry) error {
 	switch e.Kind {
 	case modelKind:
 		var settings modelData
-		if json.Unmarshal(e.Data, &settings) != nil || !validModelKind(settings.Kind) {
+		if json.Unmarshal(e.Data, &settings) != nil || !validModelKind(settings.Kind) ||
+			settings.Speed != "" && !slices.Contains(queue.Speeds, settings.Speed) {
 			return errInvalid
 		}
 		for key := range settings.Defaults {

@@ -4,6 +4,8 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileCode,
   Images,
   Pause,
@@ -14,6 +16,7 @@ import {
   Plus,
   PowerOff,
   SlidersHorizontal,
+  ToggleRight,
   Trash2,
   WandSparkles,
 } from "lucide";
@@ -35,7 +38,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { byLabel } from "../../ui/menu-items";
+import { byLabel, SPEEDS } from "../../ui/menu-items";
 import { SortMenu } from "../../ui/sort-menu";
 import { type Stat, Stats } from "../../ui/stat-table";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
@@ -48,13 +51,14 @@ import { showFacet } from "../gallery/state";
 import { CloudModels, cloudModelRows } from "./cloud-models";
 import { useModelInComposer } from "./compose";
 import { AddFile } from "./downloads";
-import { blank, editing, openEditor } from "./editor";
+import { editing, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { openGuide } from "./guide";
 import { browseRow, useImportRecord, useRecordMenu } from "./menu";
 import { ModelBulk } from "./model-bulk";
 import { Duplicates } from "./model-duplicates";
 import { useModelList } from "./model-list";
+import { modelRecord, turnedOn, useTurnModels } from "./model-switch";
 import {
   FACETS,
   ModelFilterChips,
@@ -150,6 +154,14 @@ export function Models() {
         ]
       : []),
     {
+      label: turnedOn(savedOf(m.id)) ? "Disable" : "Enable",
+      description: turnedOn(savedOf(m.id))
+        ? "Leaves it out of model pickers."
+        : "Offers it in model pickers.",
+      icon: <Icon of={turnedOn(savedOf(m.id)) ? EyeOff : Eye} />,
+      onSelect: () => turn([recordOf(m)], !turnedOn(savedOf(m.id))),
+    },
+    {
       label: "Guide…",
       description: ABOUT.guide,
       icon: <Icon of={BookOpen} />,
@@ -223,23 +235,41 @@ export function Models() {
         ]
       : []),
   ];
-  const editModel = (m: Card) => {
-    const saved = savedOf(m.id);
-    openEditor(
-      saved
-        ? { entry: saved }
-        : {
-            entry: {
-              ...blank("models"),
-              id: m.id,
-              name: nameOf(m.id),
-              uncensored: uncensoredOf(m.id),
-              namedUncensored: namedUncensored(m.id),
-              data: { kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image") },
-            },
-          },
+  const recordOf = (m: Card) =>
+    modelRecord(savedOf(m.id), {
+      id: m.id,
+      kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image"),
+      name: nameOf(m.id),
+    });
+  const editModel = (m: Card) =>
+    openEditor({
+      entry: savedOf(m.id) ?? {
+        ...recordOf(m),
+        uncensored: uncensoredOf(m.id),
+        namedUncensored: namedUncensored(m.id),
+      },
+    });
+  const turn = useTurnModels();
+  /** Fast and Quality models of each output, ticked while all of them are on, to turn on or off together. */
+  const speedRows = (): MenuItem[] =>
+    (["image", "video"] as const).flatMap((kind) =>
+      Object.entries(SPEEDS).flatMap(([speed, name]) => {
+        const all = listed().filter(
+          (m) => output(m) === kind && named(m.id)?.capabilities.speed === speed,
+        );
+        const on = all.every((m) => turnedOn(savedOf(m.id)));
+        return all.length
+          ? [
+              {
+                label: `${name} ${typeTitle(kind === "image" ? "Image" : "Video")}`,
+                checked: on,
+                toggle: true,
+                onSelect: () => turn(all.map(recordOf), !on),
+              },
+            ]
+          : [];
+      }),
     );
-  };
   // A finished download's Review opens the model its file serves here, once: closed, it stays closed
   // as the list refreshes.
   const downloaded = () => {
@@ -354,6 +384,16 @@ export function Models() {
                     },
                   ]
                 : []),
+              ...(speedRows().length
+                ? [
+                    {
+                      label: "Enabled",
+                      description: "Turns Fast or Quality on or off.",
+                      icon: <Icon of={ToggleRight} />,
+                      items: speedRows(),
+                    },
+                  ]
+                : []),
               {
                 label: "Export Models",
                 icon: <Icon of={Download} />,
@@ -399,6 +439,7 @@ export function Models() {
             <RecordRow
               name={nameOf(m().id)}
               flags={[
+                !turnedOn(savedOf(m().id)) && "Disabled",
                 m().pinned && "Pinned",
                 uncensoredOf(m().id) && "Uncensored",
                 reviewMark(savedOf(m().id)),
@@ -429,7 +470,7 @@ export function Models() {
         <ModelBulk
           cards={cards().filter((m) => selection.has(m.id))}
           savedOf={savedOf}
-          nameOf={nameOf}
+          recordOf={recordOf}
           uncensoredOf={uncensoredOf}
           namedUncensored={namedUncensored}
         />

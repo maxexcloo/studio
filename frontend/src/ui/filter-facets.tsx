@@ -3,7 +3,7 @@ import { For } from "solid-js";
 
 import { sortedBy } from "../lib/sort";
 import { ToggleChip } from "./chips";
-import { byFamily } from "./menu-items";
+import { byHeading } from "./menu-items";
 import { Section } from "./section";
 
 /** A single-choice filter: Any (the empty value), then each option. */
@@ -40,16 +40,16 @@ export const FacetChoices = (props: FilterFacet) => (
   </div>
 );
 
-/** A filter on one model: Any, then the models under their families' headings, as every model picker lists them. */
+/** A filter on one model: Any, then the models under their headings, as every model picker lists them. */
 export function ModelChoices(props: {
   value: string;
-  models: { id: string; name: string; family: string }[];
+  models: { id: string; name: string; family: string; caps?: { speed?: string } }[];
   onChange: (id: string) => void;
 }) {
-  const families = () => {
-    const out: { family: string; models: { id: string; name: string }[] }[] = [];
-    for (const m of byFamily(props.models, (m) => m)) {
-      if (m.section !== undefined) out.push({ family: m.section, models: [] });
+  const groups = () => {
+    const out: { heading: string; models: { id: string; name: string }[] }[] = [];
+    for (const m of byHeading(props.models, (m) => m)) {
+      if (m.section !== undefined) out.push({ heading: m.section, models: [] });
       out.at(-1)!.models.push(m);
     }
     return out;
@@ -65,12 +65,12 @@ export function ModelChoices(props: {
         <div class="flex flex-wrap gap-2">
           <Chip id="" label="Any" />
         </div>
-        <For each={families()} keyed={(f) => f.family}>
-          {(f) => (
+        <For each={groups()} keyed={(g) => g.heading}>
+          {(g) => (
             <>
-              <p class="text-xs text-muted">{f().family}</p>
+              <p class="text-xs text-muted">{g().heading}</p>
               <div class="flex flex-wrap gap-2">
-                <For each={f().models} keyed={(m) => m.id}>
+                <For each={g().models} keyed={(m) => m.id}>
                   {(m) => <Chip id={m().id} label={m().name} />}
                 </For>
               </div>
