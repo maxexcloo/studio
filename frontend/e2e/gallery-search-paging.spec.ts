@@ -6,8 +6,7 @@ test("A searched gallery keeps its place when it refreshes while the next page l
   request,
 }) => {
   const prompt = unique("A paged shoreline");
-  // Two pages in all: a deeper list waits to be shown again before it refreshes.
-  await generate(request, { prompt, count: 60 });
+  await generate(request, { prompt, count: 100 });
   await generate(request, { prompt, count: 30 });
   const searched = (url: URL) =>
     url.pathname === "/api/media" && url.searchParams.get("q") === prompt;
@@ -22,7 +21,10 @@ test("A searched gallery keeps its place when it refreshes while the next page l
       refreshes++;
       await held;
     }
-    await route.continue();
+    // Two pages in all, the first well past the view: a deeper list waits to be shown again before it
+    // refreshes.
+    if (searched(url)) url.searchParams.set("limit", "100");
+    await route.continue({ url: url.href });
   });
   await open(page, "/images");
   await searchMedia(page, prompt);
