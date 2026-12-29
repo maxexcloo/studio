@@ -117,6 +117,28 @@ func (s *Store) ModelWaits(ctx context.Context, model string, ownOnly bool) (boo
 	return waits, err
 }
 
+// WaitingModel is a model an account's Radiance image or video work waits for, its own or Dream's.
+type WaitingModel struct {
+	Account int64
+	Model   string
+	Own     bool
+}
+
+// WaitingModels lists the models each account's unheld work waits for but those in paused, a JSON
+// array, which can't start.
+func (s *Store) WaitingModels(ctx context.Context, paused string) ([]WaitingModel, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT DISTINCT account_id, model, origin<>'dream' FROM jobs WHERE status='queued'
+		AND provider='radiance' AND kind IN ('image','video') AND model NOT IN (SELECT value FROM json_each(?1)) AND NOT `+heldJob, paused)
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (WaitingModel, error) {
+		var w WaitingModel
+		err := rows.Scan(&w.Account, &w.Model, &w.Own)
+		return w, err
+	})
+}
+
 func (s *Store) SetQueuePaused(ctx context.Context, account int64, paused bool) error {
 	_, err := s.write.ExecContext(ctx, `INSERT INTO queue_controls VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused`, account, paused)
 	return err

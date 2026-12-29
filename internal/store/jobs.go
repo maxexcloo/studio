@@ -218,7 +218,7 @@ func (j Job) Jumps(waiting Job) bool {
 
 // laneOf is the lane a waiting job of table t starts in: the one a person moved it into, else a
 // person's before Dream's, images before videos, then by tier. placeOf is its place within it: where
-// a person moved it, else after every earlier job.
+// a person moved it or groupJob put it, else after every earlier job.
 func laneOf(t string) string {
 	return strings.ReplaceAll(`coalesce(t.lane, (t.origin='dream')*8 + (t.kind='video')*4 +
 		CASE WHEN t.origin='composer' AND t.origin_ref<>'' THEN 1 WHEN t.origin IN ('chat','mcp') THEN 2 WHEN t.origin='dream' THEN 3 ELSE 0 END)`, "t.", t+".")
@@ -466,7 +466,28 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 			return j, err
 		}
 	}
+	if err := groupJob(ctx, tx, id); err != nil {
+		return j, err
+	}
 	return scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE id = ?", id))
+}
+
+// groupJob places a new Radiance image or video beside its lane's waiting jobs on the same model,
+// so the line shows each model's work together, as the queue runs it: after the last of them, by
+// sharing its place, or ahead of the lane when only a running job is on that model. A lane where a
+// job a person moved waits keeps their order, and the new job goes last.
+func groupJob(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, `WITH lane AS MATERIALIZED (
+			SELECT w.status, w.lane IS NOT NULL AS moved, `+placeOf("w")+` AS place,
+				w.model=j.model AND w.kind=j.kind AND w.provider=j.provider AS alike
+			FROM jobs j JOIN jobs w ON w.account_id=j.account_id AND w.status IN ('queued','running') AND w.id<>j.id
+				AND `+laneOf("w")+`=`+laneOf("j")+` WHERE j.id=?1),
+		beside AS (SELECT coalesce(max(place) FILTER (WHERE alike AND status='queued'),
+			iif(max(alike), min(place) FILTER (WHERE status='queued')-1, NULL)) AS place
+			FROM lane HAVING NOT coalesce(max(moved AND status='queued'), 0))
+		UPDATE jobs SET queue_position=(SELECT place FROM beside)
+		WHERE id=?1 AND provider='radiance' AND kind IN ('image','video') AND (SELECT place FROM beside) IS NOT NULL`, id)
+	return err
 }
 
 // jobSet reads a job's set and whether it is staged. A run is what was submitted together,

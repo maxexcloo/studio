@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -12,8 +13,9 @@ import (
 )
 
 // affinityLimit is how long a job that needs its model loaded waits while Radiance runs another
-// of Studio's models before it is overdue: other models then start nothing new until it has gone,
-// so no model's work starves and Radiance never juggles two of Studio's models at once.
+// of Studio's models before it is overdue: other accounts' models then start nothing new until it
+// has gone, so no account's work starves and Radiance never juggles two of Studio's models at once.
+// An account's own loaded model finishes the work queued for it first (due).
 var affinityLimit = 5 * time.Minute
 
 // fleetFresh is how often the queue reads Radiance's fleet to steer by; past fleetStale it steers
@@ -54,10 +56,10 @@ func (q *Queue) overdue(id int64) bool {
 
 // deferral is a job waiting for another model to finish before its own loads.
 type deferral struct {
-	since   time.Time
-	own     bool
-	account int64
-	model   string
+	since time.Time
+	own   bool
+	slot
+	model string
 }
 
 // modelRows are the fleet rows a request for model reaches: the model's by ID or alias, else
@@ -128,131 +130,184 @@ func (q *Queue) warm(model string) (known, warm bool) {
 	return true, slices.ContainsFunc(modelRows(q.view.fleet, q.view.cards, model), resident)
 }
 
-// byAffinity orders each account's waiting jobs within one tier and kind (images or videos),
-// grouping jobs of the same model together so queued work for an active, resident, or chosen model
-// runs back-to-back before loading another model, except a load that is overdue, whose model then
-// takes its turn. It only breaks ties: tiers, images before videos and the turns ReleasableAll
-// gives the accounts all stand.
+// loaded reports whether model runs now or is resident, or ran last while Radiance's fleet isn't
+// known; q.mu is held.
+func (q *Queue) loaded(model string) bool {
+	known, warm := q.warm(model)
+	return warm || q.inFlight(model) || !known && model == q.lastModel
+}
+
+// How soon a model can start, soonest first: one running, one resident, one parked in host memory,
+// which Radiance restores in under a second, and one it reads from disk.
+const (
+	heatActive = iota
+	heatResident
+	heatParked
+	heatCold
+)
+
+// heat is how soon model can start, every idle model counting as resident while Radiance's fleet
+// isn't known; q.mu is held.
+func (q *Queue) heat(model string) int {
+	if q.inFlight(model) {
+		return heatActive
+	}
+	if known, warm := q.warm(model); !known || warm {
+		return heatResident
+	}
+	if slices.ContainsFunc(modelRows(q.view.fleet, q.view.cards, model), func(m radiance.FleetModel) bool { return m.State == "parked" }) {
+		return heatParked
+	}
+	return heatCold
+}
+
+// slot is the waiting jobs that share a line: one account's, of one tier and kind (images or videos).
+type slot struct {
+	account int64
+	tier    int
+	video   bool
+}
+
+func slotOf(job store.Job) slot { return slot{job.AccountID, job.Tier(), job.Kind == "video"} }
+
+// byAffinity orders the waiting jobs of each slot by model, so one model's run back to back: the
+// model holding its turn first, then by heat, then the model that ran last, then as they line up.
+// It only breaks ties: tiers, images before videos and the turns ReleasableAll gives the accounts
+// all stand. An account's jobs keep the order shown while one a person moved waits among them.
 func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	activeModel := map[string]bool{}
-	for _, other := range q.active {
-		if other.paced {
-			activeModel[other.model] = true
-		}
-	}
-	type slot struct {
+	type line struct {
 		account int64
-		tier    int
-		video   bool
+		dream   bool
+	}
+	moved := map[line]bool{}
+	for _, job := range jobs {
+		if job.Moved {
+			moved[line{job.AccountID, job.Background()}] = true
+		}
 	}
 	slots := map[slot][]int{}
 	for i, job := range jobs {
-		key := slot{job.AccountID, job.Tier(), job.Kind == "video"}
-		slots[key] = append(slots[key], i)
+		if paced(job) && !moved[line{job.AccountID, job.Background()}] {
+			slots[slotOf(job)] = append(slots[slotOf(job)], i)
+		}
 	}
-	type rank struct {
-		tier   int
-		sticky int
-		first  int
-	}
+	type rank struct{ heat, last, first int }
 	ordered := slices.Clone(jobs)
 	for _, indexes := range slots {
+		ranks := map[string]rank{}
 		group := make([]store.Job, len(indexes))
-		modelRank := map[string]rank{}
 		for i, at := range indexes {
 			job := jobs[at]
 			group[i] = job
-			if !paced(job) {
+			if _, ok := ranks[job.Model]; ok {
 				continue
 			}
-			// The model holding its turn goes before another model's overdue load.
-			tier := 3
+			r := rank{heat: q.heat(job.Model), last: 1, first: i}
 			if q.hasTurn(job.Model) {
-				tier = 0
-			} else if q.overdue(job.ID) {
-				tier = 1
-			} else if known, warm := q.warm(job.Model); !known || warm || activeModel[job.Model] {
-				tier = 2
+				r.heat = -1
 			}
-			sticky := 2
-			switch {
-			case activeModel[job.Model]:
-				sticky = 0
-			case job.Model == q.lastModel:
-				sticky = 1
+			if job.Model == q.lastModel {
+				r.last = 0
 			}
-			if cur, ok := modelRank[job.Model]; !ok {
-				modelRank[job.Model] = rank{tier: tier, sticky: sticky, first: i}
-			} else {
-				if tier < cur.tier {
-					cur.tier = tier
-				}
-				modelRank[job.Model] = cur
-			}
+			ranks[job.Model] = r
 		}
-		orderOf := func(pos int, job store.Job) rank {
-			if !paced(job) {
-				return rank{tier: 2, sticky: 2, first: pos}
-			}
-			return modelRank[job.Model]
-		}
-		type item struct {
-			job  store.Job
-			rank rank
-		}
-		ranked := make([]item, len(group))
-		for i, job := range group {
-			ranked[i] = item{job: job, rank: orderOf(i, job)}
-		}
-		slices.SortStableFunc(ranked, func(a, b item) int {
-			return cmp.Or(
-				cmp.Compare(a.rank.tier, b.rank.tier),
-				cmp.Compare(a.rank.sticky, b.rank.sticky),
-				cmp.Compare(a.rank.first, b.rank.first),
-			)
+		slices.SortStableFunc(group, func(a, b store.Job) int {
+			x, y := ranks[a.Model], ranks[b.Model]
+			return cmp.Or(cmp.Compare(x.heat, y.heat), cmp.Compare(x.last, y.last), cmp.Compare(x.first, y.first))
 		})
 		for i, at := range indexes {
-			ordered[at] = ranked[i].job
+			ordered[at] = group[i]
 		}
 	}
 	return ordered
 }
 
-// waitsForLoad is the model job waits on, to load or to finish, nil for none. q.mu is held.
-func (q *Queue) waitsForLoad(job store.Job) *hold {
-	var due *deferral
+// waitingModels are the models each account's unheld work waits for, read only while a load is
+// deferred, as only due asks. Callers must not hold q.mu.
+func (q *Queue) waitingModels() []store.WaitingModel {
+	q.mu.Lock()
+	none := len(q.deferred) == 0
+	q.mu.Unlock()
+	if none {
+		return nil
+	}
+	models, err := q.db.WaitingModels(q.ctx, q.pausedModels())
+	if err != nil && q.ctx.Err() == nil {
+		slog.Error("read the models work waits for; overdue loads go first", "error", err)
+	}
+	return models
+}
+
+// due reports whether a job's overdue load goes before other models. It doesn't while its own
+// account has work waiting for another model that is loaded: affinityLimit keeps one account from
+// starving another, never a model from finishing the work its account queued for it. q.mu is held.
+func (q *Queue) due(id int64, waiting []store.WaitingModel) bool {
+	if !q.overdue(id) {
+		return false
+	}
+	if r := q.active[id]; r != nil && r.paced {
+		return true
+	}
+	d := q.deferred[id]
+	return !slices.ContainsFunc(waiting, func(w store.WaitingModel) bool {
+		return w.Account == d.account && w.Own == d.own && w.Model != d.model && q.loaded(w.Model)
+	})
+}
+
+// waitsForLoad is the model job waits on, to load or to finish, nil for none; waiting is as
+// waitingModels read it. q.mu is held.
+func (q *Queue) waitsForLoad(job store.Job, waiting []store.WaitingModel) *hold {
+	var next *deferral
+	var running bool
 	for id, d := range q.deferred {
 		// An overdue load holds the other models until Radiance has run it.
-		if r := q.active[id]; r != nil && (!r.paced || r.resting) {
+		r := q.active[id]
+		if r != nil && (!r.paced || r.resting) {
 			continue
 		}
 		// The account whose model least recently took a turn goes first, so one person's many
 		// models don't each go before another person's one.
-		if (d.own || !ownWork(job)) && time.Since(d.since) >= affinityLimit && (due == nil ||
-			cmp.Or(q.turns[d.account].Compare(q.turns[due.account]), d.since.Compare(due.since)) < 0) {
-			due = &d
+		if (d.own || !ownWork(job)) && q.due(id, waiting) && (next == nil ||
+			cmp.Or(q.turns[d.account].Compare(q.turns[next.account]), d.since.Compare(next.since)) < 0) {
+			next, running = &d, r != nil
 		}
+	}
+	// A turn is its slot's, whose order says which model takes it, and a job a person moved goes
+	// before the rest of its account's.
+	mine := next != nil && !running && next.slot == slotOf(job)
+	ahead := next != nil && !running && job.Moved && next.account == job.AccountID
+	if next != nil && !mine && !ahead && next.model != job.Model && !q.hasTurn(job.Model) {
+		return &hold{model: next.model, loads: true}
 	}
 	known, warm := q.warm(cmp.Or(job.Member, job.Model))
-	if due != nil && due.model != job.Model && !q.hasTurn(job.Model) {
-		return &hold{model: due.model, loads: true}
-	}
 	other := q.otherModel(job, ownWork(job))
-	if !known || warm || other == "" {
-		if !q.overdue(job.ID) {
-			delete(q.deferred, job.ID)
-		} else if !q.hasTurn(job.Model) {
-			q.turn = turn{job.Model, time.Now()}
-			q.turns[job.AccountID] = q.turn.since
+	d, deferred := q.deferred[job.ID]
+	if !deferred {
+		d = deferral{time.Now(), ownWork(job), slotOf(job), job.Model}
+	}
+	if known && !warm && other != "" {
+		q.deferred[job.ID] = d
+		// Should that run end during this pass, the next one starts this job rather than a later one.
+		q.passed[other] = true
+		return &hold{model: other}
+	}
+	turns := mine || q.due(job.ID, waiting)
+	if turns && !q.hasTurn(job.Model) {
+		q.turn = turn{job.Model, time.Now()}
+		q.turns[job.AccountID] = q.turn.since
+	}
+	if turns || job.Moved && known && !warm {
+		// Its load counts as overdue while it runs, so no loaded model starts beside it.
+		if time.Since(d.since) < affinityLimit {
+			d.since = time.Now().Add(-affinityLimit)
 		}
-		return nil
+		q.deferred[job.ID] = d
+	} else {
+		delete(q.deferred, job.ID)
 	}
-	if _, ok := q.deferred[job.ID]; !ok {
-		q.deferred[job.ID] = deferral{time.Now(), ownWork(job), job.AccountID, job.Model}
-	}
-	return &hold{model: other}
+	return nil
 }
 
 // finishesIn says about how long the run on model has left, from its pace so far, as ", about 3

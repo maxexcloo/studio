@@ -33,6 +33,7 @@ type residentHeld struct {
 type loads struct {
 	mu       sync.Mutex
 	resident string
+	parked   string
 	models   []string
 }
 
@@ -70,7 +71,14 @@ func (h residentHeld) fleet(context.Context) (radiance.Fleet, map[string]radianc
 	defer h.loads.mu.Unlock()
 	var fleet radiance.Fleet
 	for _, id := range []string{"warm", "cold", "cool", "chill"} {
-		fleet.Models = append(fleet.Models, radiance.FleetModel{ID: id, State: map[bool]string{true: "resident", false: "cold"}[id == h.loads.resident]})
+		state := "cold"
+		switch id {
+		case h.loads.resident:
+			state = "resident"
+		case h.loads.parked:
+			state = "parked"
+		}
+		fleet.Models = append(fleet.Models, radiance.FleetModel{ID: id, State: state})
 	}
 	return fleet, nil, nil
 }
@@ -158,10 +166,16 @@ func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
 	if first := f.admit("warm", ""); f.next() != first.ID {
 		t.Fatal("the first job should start at once")
 	}
-	cold := f.admit("cold", "")
+	// Another account's Chat work lines up behind this one's, so only its overdue load goes first.
+	other := f
+	var err error
+	if other.account, err = f.q.db.Account(t.Context(), "other", "Other"); err != nil {
+		t.Fatal(err)
+	}
+	cold := other.admit("cold", "chat")
 	warm := f.admit("warm", "")
 	f.idle()
-	if job, _ := f.q.db.Job(t.Context(), f.account.ID, cold.ID); job.Waiting != "Waiting for Warm to finish" {
+	if job, _ := f.q.db.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "Waiting for Warm to finish" {
 		t.Errorf("a deferred load shows %q", job.Waiting)
 	}
 	f.provider.finish <- struct{}{}
@@ -188,7 +202,7 @@ func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
 	if got := f.next(); got != later.ID {
 		t.Fatalf("job %d started, want the resident model's %d after the load", got, later.ID)
 	}
-	if job, _ := f.q.db.Job(t.Context(), f.account.ID, cold.ID); job.Waiting != "" {
+	if job, _ := f.q.db.Job(t.Context(), other.account.ID, cold.ID); job.Waiting != "" {
 		t.Errorf("a released load still shows %q", job.Waiting)
 	}
 }
@@ -222,6 +236,165 @@ func TestMultiModelBatchDrainsResidentModelBeforeColdModels(t *testing.T) {
 	f.provider.finish <- struct{}{}
 	if got := f.next(); got != batch[2].ID {
 		t.Fatalf("job %d started fourth, want cold model job %d", got, batch[2].ID)
+	}
+}
+
+// models finishes each run in turn, returning the models that started from the one running now on.
+func (f affinityFixture) models(running string, more int) string {
+	f.t.Helper()
+	got := []string{running}
+	for range more {
+		f.provider.finish <- struct{}{}
+		select {
+		case job := <-f.provider.started:
+			got = append(got, job.Model)
+		case <-time.After(10 * time.Second):
+			f.t.Fatalf("no job started after %v", got)
+		}
+	}
+	return strings.Join(got, " ")
+}
+
+// line is the account's waiting models as Activity lists them.
+func (f affinityFixture) line() string {
+	f.t.Helper()
+	waiting, err := f.q.db.Waiting(f.t.Context(), f.account.ID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	models := make([]string, len(waiting))
+	for i, job := range waiting {
+		models[i] = job.Model
+	}
+	return strings.Join(models, " ")
+}
+
+// A Chat call queues each scene across its models as the scene is written: every model's jobs line
+// up and run together, loading once, however long past affinityLimit the others wait.
+func TestScenesAcrossModelsRunOneModelAtATime(t *testing.T) {
+	for _, kind := range []string{"image", "video"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newLoadingFixture(t, &loads{})
+			setAffinityLimit(t, f.q, time.Millisecond)
+			ctx := WithOrigin(t.Context(), store.Origin{Kind: "chat", Ref: "talk"}, "turn")
+			for range 3 {
+				var scene []store.Job
+				for _, model := range []string{"warm", "cold", "cool"} {
+					scene = append(scene, store.Job{Kind: kind, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
+				}
+				if err := f.q.AdmitBatch(ctx, f.account, scene, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.next()
+			f.idle()
+			time.Sleep(5 * time.Millisecond)
+			if got := f.line(); got != "warm warm cold cold cold cool cool cool" {
+				t.Errorf("the queue shows %s, want each model's jobs together", got)
+			}
+			if got := f.models("warm", 8); got != "warm warm warm cold cold cold cool cool cool" {
+				t.Errorf("models ran in the order %s", got)
+			}
+			if got := f.provider.loads.models; len(got) != 3 {
+				t.Errorf("models loaded in the order %v, want each once", got)
+			}
+		})
+	}
+}
+
+// A run that ends during a pass, after a load was held for it, leaves later models to the next pass.
+func TestALoadHeldForAnEndedRunKeepsItsPlace(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.q.mu.Lock()
+	defer f.q.mu.Unlock()
+	job := func(id int64, model string) store.Job {
+		return store.Job{ID: id, AccountID: f.account.ID, Kind: "image", Model: model, Status: "queued"}
+	}
+	f.q.active[-1] = &run{paced: true, own: true, model: "warm"}
+	if h := f.q.waitsFor(job(1, "cold"), company{}, nil); h == nil || h.model != "warm" {
+		t.Fatalf("the first load waits for %+v, want the run", h)
+	}
+	delete(f.q.active, -1)
+	if h := f.q.waitsFor(job(2, "cool"), company{}, nil); h == nil || !h.soon {
+		t.Fatalf("a later model's hold is %+v, want it left to the next pass", h)
+	}
+}
+
+// An account's loaded model gives way to another account's overdue load, never to its own, and
+// takes up its work again after.
+func TestOnlyAnotherAccountsOverdueLoadInterruptsABatch(t *testing.T) {
+	f := newLoadingFixture(t, &loads{})
+	setAffinityLimit(t, f.q, time.Millisecond)
+	f.admit("warm", "")
+	f.next()
+	for _, model := range []string{"cold", "warm", "cold", "warm"} {
+		f.admit(model, "")
+	}
+	other := f
+	var err error
+	if other.account, err = f.q.db.Account(t.Context(), "other", "Other"); err != nil {
+		t.Fatal(err)
+	}
+	other.admit("cool", "chat")
+	time.Sleep(5 * time.Millisecond)
+	if got := f.models("warm", 5); got != "warm cool warm warm cold cold" {
+		t.Fatalf("models ran in the order %s", got)
+	}
+}
+
+func TestParkedModelsGoBeforeColdOnes(t *testing.T) {
+	f := newLoadingFixture(t, &loads{parked: "chill"})
+	f.admit("warm", "")
+	f.next()
+	for _, model := range []string{"cold", "chill", "warm", "cold", "chill"} {
+		f.admit(model, "")
+	}
+	if got := f.models("warm", 5); got != "warm warm chill chill cold cold" {
+		t.Fatalf("models ran in the order %s", got)
+	}
+}
+
+func TestHeatRanksActiveResidentParkedCold(t *testing.T) {
+	f := newLoadingFixture(t, &loads{resident: "warm", parked: "chill"})
+	f.q.mu.Lock()
+	f.q.active[-1] = &run{paced: true, model: "cool"}
+	f.q.mu.Unlock()
+	var jobs []store.Job
+	for i, model := range []string{"cold", "chill", "warm", "cool", "cold", "chill", "warm", "cool"} {
+		jobs = append(jobs, store.Job{ID: int64(i + 1), AccountID: f.account.ID, Kind: "image", Model: model})
+	}
+	var got []int64
+	for _, job := range f.q.byAffinity(jobs) {
+		got = append(got, job.ID)
+	}
+	f.q.mu.Lock()
+	delete(f.q.active, -1)
+	f.q.mu.Unlock()
+	if want := []int64{4, 8, 3, 7, 2, 6, 1, 5}; !slices.Equal(got, want) {
+		t.Fatalf("jobs ordered %v, want %v", got, want)
+	}
+}
+
+// A job a person moved to the front runs next though it needs its model loaded, alone, and the
+// loaded model's work follows it.
+func TestAMovedJobRunsWhereItWasPut(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.admit("warm", "")
+	f.next()
+	f.admit("warm", "")
+	f.admit("warm", "")
+	f.admit("cool", "")
+	cold := f.admit("cold", "")
+	if _, err := f.q.Move(t.Context(), f.account.ID, []int64{cold.ID}, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != cold.ID {
+		t.Fatalf("job %d started, want the moved job %d", got, cold.ID)
+	}
+	f.idle()
+	if got := f.models("cold", 3); got != "cold warm warm cool" {
+		t.Fatalf("models ran in the order %s", got)
 	}
 }
 

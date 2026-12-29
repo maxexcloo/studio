@@ -190,7 +190,7 @@ func TestAWaitingJobNamesOnlyAModelItsAccountMayUse(t *testing.T) {
 	shows("after a pass", "Waiting for Warm to finish", WaitingForWork)
 	setAffinityLimit(t, f.q, 0)
 	f.q.mu.Lock()
-	f.q.deferred[-1] = deferral{time.Now().Add(-time.Hour), true, f.account.ID, "cool"}
+	f.q.deferred[-1] = deferral{time.Now().Add(-time.Hour), true, slot{account: f.account.ID}, "cool"}
 	f.q.active[-1] = &run{paced: true, own: true, model: "cool"}
 	f.q.mu.Unlock()
 	f.q.releaseNext()

@@ -120,7 +120,7 @@ type Queue struct {
 	view       *fleetView
 	fleetDirty bool
 	lastModel  string
-	// passed are the models in flight whose waiting jobs the last release pass went by.
+	// passed are the models in flight whose waiting jobs, or others' loads, the last release pass went by.
 	passed map[string]bool
 	turn   turn
 	// turns is when a model of each account's last took a turn.
@@ -444,6 +444,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) (*run, hold) {
 		held := holder != job.Model && q.hasTurn(holder)
 		q.mu.Unlock()
 		others.turn = held && q.modelWaitsDB(holder, ownWork(job))
+		others.models = q.waitingModels()
 	}
 	q.mu.Lock()
 	if q.draining {
@@ -779,11 +780,12 @@ func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
 
 // imagesWaitDB reports whether an image waits unheld in the database that a video starts after,
 // Dream's counting only for Dream's video and none its account placed after it. None does for a
-// video that is overdue or whose model holds its turn, as the images wait for that model. Callers
+// video whose load is due or whose model holds its turn, as the images wait for that model. Callers
 // must not hold q.mu. When the queue can't be read, the video waits for a later release.
 func (q *Queue) imagesWaitDB(video store.Job) bool {
+	models := q.waitingModels()
 	q.mu.Lock()
-	first := q.overdue(video.ID) || q.hasTurn(video.Model)
+	first := q.due(video.ID, models) || q.hasTurn(video.Model)
 	q.mu.Unlock()
 	if first {
 		return false
