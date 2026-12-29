@@ -2,9 +2,9 @@ import { ChevronLeft, ChevronRight } from "lucide";
 import { Show } from "solid-js";
 
 import type { ChatVersions } from "../../api/types.gen";
-import { useShowVersion } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { useShowVersion } from "./queries";
 
 /** Previous, "2 of 3" and Next between a message's versions, while it has more than one. */
 export function VersionSteps(props: { id: string; versions?: ChatVersions; busy: boolean }) {

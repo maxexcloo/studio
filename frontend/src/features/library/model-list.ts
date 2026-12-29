@@ -1,28 +1,58 @@
-import { createMemo, type Accessor } from "solid-js";
+import { type Accessor, createMemo } from "solid-js";
 
+import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { whole } from "../../lib/format";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
-import { awaiting } from "../../queries/client";
-import { useLibraryItems, useLibraryModels } from "../../queries/library";
+import { awaiting, noop } from "../../queries/client";
+import { useLibraryItems, useLibraryModels, useSaveItem } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { useMe } from "../../queries/settings";
 import { SPEEDS } from "../../ui/menu-items";
 import type { Stat } from "../../ui/stat-table";
-import { turnedOn } from "./model-switch";
+import { blank } from "./editor";
 import {
-  FACETS,
-  kindOf,
-  statusOf,
   type Card,
   type Facet,
+  FACETS,
   type Facets,
   type Filters,
+  kindOf,
   type ModelSort,
+  statusOf,
 } from "./model-view";
+import { dataOf } from "./parts";
 import { reviewMark } from "./review";
 import { NO_FAMILY, typeOrder } from "./type-groups";
+
+/**
+ * A model's record to change: its own, else a new one as its editor would make. A new one is
+ * marked reviewed, as a model without a record counts as reviewed and would else leave the choosers.
+ */
+export const modelRecord = (
+  saved: LibraryEntry | undefined,
+  m: { id: string; kind: string; name: string },
+): LibraryEntry =>
+  saved ?? { ...blank("models"), id: m.id, name: m.name, data: { kind: m.kind }, review: true };
+
+/** Whether a model is turned on: it is without a record, or with one that doesn't say otherwise. */
+export const turnedOn = (e?: LibraryEntry) => !e || dataOf(e).enabled !== false;
+
+/** Turns models on or off for everyone's choosers and Studio's own picks, saving those that change. */
+export function useTurnModels() {
+  const save = useSaveItem();
+  return (records: LibraryEntry[], on: boolean) => {
+    for (const e of records)
+      if (turnedOn(e) !== on)
+        void save
+          .mutate({
+            ...e,
+            data: { ...(e.data as object), enabled: on ? undefined : false } as JSONValue,
+          })
+          .catch(noop);
+  };
+}
 
 /** Radiance's models as Models lists them: searched, filtered and sorted, with their facets and runs. */
 export function useModelList(

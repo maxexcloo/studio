@@ -10,9 +10,8 @@ import type {
   TastePreferenceEditInput,
 } from "../api/types.gen";
 import { keys, queries, settingsKeys, settingsQueries } from "../data/core";
-import { cloudQueries } from "../data/plugins/cloud/queries";
 import { optimistic, queryClient } from "./client";
-import { useCloud } from "./models";
+import { cloudQueries, useCloud } from "./models";
 import { patchCached } from "./settings";
 
 export const useAdmin = () => useQuery(() => queries.admin());

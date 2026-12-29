@@ -7,11 +7,13 @@ import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
-import { noop, ready, reportError } from "../../queries/client";
+import { noop, queryClient, ready, reportError } from "../../queries/client";
 import {
   cachedMedia,
   fetchItem,
   lastCreated,
+  lastDeleted,
+  useItem,
   useMarks,
   useMediaList,
   warmDetails,
@@ -25,11 +27,10 @@ import { listFilter } from "../gallery/filters";
 import { useItemChoices } from "../gallery/item-jobs";
 import { keptSeed } from "../gallery/recreate-menu";
 import { followNow, followTile, revealTile } from "../gallery/reveal";
-import { choices, kindAt, type Kind } from "../gallery/state";
+import { choices, type Kind, kindAt } from "../gallery/state";
 import { openShortcuts } from "../shell/sheets";
 import { ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
-import { useFullScreen } from "./full-screen";
 import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
 import {
   acceptable,
@@ -41,7 +42,6 @@ import {
   viewerPath,
   viewerScope,
 } from "./link";
-import { onDeleted, stepAway, useLiveItem } from "./live";
 import { drop, earlier, extend, later, loaded, loadNear, prepend } from "./paging";
 import { usePosition, viewerFilter } from "./position";
 import { PANEL, placeArrow, useViewerLayout } from "./shell";
@@ -57,6 +57,68 @@ import {
 import { useCompared, useComparing } from "./strip";
 import { useUpscaleVersions } from "./upscales";
 import { onShown, swipeToPage, zoomAtOnce } from "./zoom";
+
+/**
+ * The open item as the cache holds it now, so verdicts show at once; the list is a snapshot taken
+ * on open and holds only what the cache does not yet know. It is read from the cache directly:
+ * a query's `data` waits while the next item's query fetches, which would keep the last item, its
+ * verdict and its actions on screen. Observing the query still reads an item no cache holds.
+ */
+function useLiveItem(id: () => number, list: () => StoreMedia[]) {
+  useItem(id);
+  const [changes, setChanges] = createSignal(0);
+  onCleanup(
+    queryClient.getQueryCache().subscribe((event) => {
+      if ((event.type === "updated" && event.action.type === "success") || event.type === "removed")
+        setChanges((n) => n + 1);
+    }),
+  );
+  return createMemo(() => (changes(), cachedMedia(id()) ?? list().find((m) => m.id === id())));
+}
+
+/** Moves off a deleted item: to the next, else the previous, else closes. */
+function stepAway(viewer: PhotoSwipe, count: number) {
+  if (viewer.currIndex < count - 1) viewer.next();
+  else if (viewer.currIndex > 0) viewer.prev();
+  else viewer.close();
+}
+
+/** Runs `away` once the open item is deleted, here or elsewhere. */
+function onDeleted(item: () => StoreMedia | undefined, away: () => void) {
+  createEffect(lastDeleted, (id) => {
+    if (id !== undefined && id === untrack(item)?.id) away();
+  });
+}
+
+const leave = () => document.fullscreenElement && void document.exitFullscreen().catch(() => {});
+
+/**
+ * The viewer's Full Screen is its bars hidden (`ui` false) and, where the browser allows it, the
+ * browser full screen too: either way in or out takes both, so they never disagree. iPhones have no
+ * element full screen, so there it only hides the bars. A phone waits out a double tap's window
+ * first, so a double tap that zooms never flashes full screen; the tap's activation outlasts it.
+ */
+function useFullScreen(ui: () => boolean, setUi: (on: boolean) => void, live: () => boolean) {
+  const left = () => !document.fullscreenElement && !untrack(ui) && setUi(true);
+  document.addEventListener("fullscreenchange", left);
+  onCleanup(() => {
+    document.removeEventListener("fullscreenchange", left);
+    leave();
+  });
+  createEffect(
+    () => live() && ui(),
+    (shown) => {
+      if (shown || !untrack(live)) return void leave();
+      const root = document.documentElement;
+      if (!root.requestFullscreen || document.fullscreenElement) return;
+      const t = setTimeout(
+        () => void root.requestFullscreen({ navigationUI: "hide" }).catch(() => {}),
+        desktop() ? 0 : 300,
+      );
+      return () => clearTimeout(t);
+    },
+  );
+}
 
 /** An item's record before it arrives, but for what a tile knew of it. */
 const BLANK: StoreMedia = {

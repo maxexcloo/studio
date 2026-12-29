@@ -1,14 +1,40 @@
 import { createSignal, untrack } from "solid-js";
 
+import type { ChatConversation } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
-import { type ChatModel, useChatFamily, useChatModels } from "../../queries/assistant";
+import {
+  type ChatModel,
+  useChatFamily,
+  useChatModels,
+  useTextModel,
+} from "../../queries/assistant";
 import { offered } from "../../queries/models";
+import { usePreferences } from "../../queries/settings";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { familyOrder } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { chatPrefs } from "./current";
 import { type Preset, presetId, thinkingOf } from "./presets";
+
+/** The model a chat answers on: its own, else the account's last picked (this browser's until it loads), else Studio's text model, else the first listed. Where that is a preset, `model` is its model and `preset` its ID, which a new chat starts as. */
+export function useChatModel(conversation: () => ChatConversation | undefined) {
+  const models = useChatModels();
+  const text = useTextModel();
+  const prefs = usePreferences();
+  const listed = (id?: string) => (id ? models.data.find((m) => m.id === id) : undefined);
+  const chosen = () =>
+    listed(conversation()?.model) ??
+    listed(prefs.data?.chatModel) ??
+    listed(chatPrefs.model) ??
+    listed(text.data) ??
+    models.data.find((m) => !m.member && !m.preset);
+  const model = () => chosen()?.preset?.model ?? chosen()?.id ?? "";
+  const preset = () => (chosen()?.preset ? chosen()?.id : undefined);
+  const readsImages = () => !!chosen()?.images;
+  const readsDocuments = () => !!chosen()?.documents;
+  return { models, model, preset, readsImages, readsDocuments };
+}
 
 /** Chat models to pick from: a search, the current and recent models, then families A–Z, Other and
  * Cloud, each by name with its presets among them. Picking a preset gives its ID. */

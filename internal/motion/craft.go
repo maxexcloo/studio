@@ -8,20 +8,20 @@ import "strings"
 var (
 	// ImageStories are physical progressions that fit a short clip opening on an image.
 	ImageStories = []string{
-		"setup, turn, payoff: a normal moment is under way, one thing changes it, and the result is seen",
-		"reveal: a move of the camera or of someone in the scene uncovers what changes the meaning of what came before",
-		"interruption: something under way is cut short by something arriving, and whoever is there reacts",
-		"arrival: someone or something comes into the place and takes it in",
-		"departure: a last gesture, then leaving the place or the frame",
-		"discovery: something is found or noticed, examined, and reacted to",
-		"decision: a hesitation between two things, then committing to one",
+		"setup, turn, payoff: an action is already under way, one thing knocks it off course, and they wrestle it to a visible result",
+		"reveal: something is pulled open, knocked aside or driven past, and what it uncovers sets off a scramble",
+		"interruption: something crashes or bursts in on what is under way, and whoever is there jumps to deal with it",
+		"arrival: someone or something bursts into the place and upends what was going on",
+		"departure: they grab what they came for and rush out, leaving something swinging, spilling or toppling behind them",
+		"discovery: something hidden is dug out, pried open or yanked free, and they put it to use at once",
+		"gamble: they throw themselves into a risky move, and it pays off or goes wrong in full view",
 		"transformation: someone or something visibly changes state through a physical cause in the scene",
-		"anticipation and release: tension winds up toward one event, then the event lands",
-		"exchange: something passes between two in the scene, and how they stand with each other shifts",
-		"ritual: a practiced task carried through to its finish",
-		"aftermath: it opens on a consequence, and the reaction shows what caused it",
-		"callback: the last image echoes the first with one difference",
-		"reaction: an event outside the frame is told through a face and body",
+		"wind-up and release: something is stretched, stacked, swung or filled further and further, then it lets go",
+		"exchange: something is tossed, snatched or handed over between two in the scene, and whoever ends up with it runs with it",
+		"ritual: a practiced task done with quick, sure hands, each move setting up the next, through to its finish",
+		"aftermath: it opens just as something has crashed, spilled or burst, and they scramble to deal with it before it gets worse",
+		"callback: the opening action comes round again, bigger, and this time it ends differently",
+		"reaction: something flies, falls or charges into the frame, and they dodge, catch or grab it",
 		"pursuit: one chases or hurries after another, or after a thing getting away, and the gap closes or opens",
 		"chain reaction: one small accident sets off the next, each through a physical cause, until the last lands",
 		"contest: two sides, or one and a stubborn thing, strain against each other until one visibly wins",
@@ -32,25 +32,25 @@ var (
 	// Stories are shapes a clip can hold, adding longer or text-to-video arcs beyond ImageStories.
 	Stories = append(append([]string(nil), ImageStories...),
 		"reversal: whoever has the upper hand loses it in one move",
-		"escalation: the same action builds cleanly across beats",
+		"escalation: the same action gets bigger, faster and messier with each beat until something gives",
 	)
 	// Cameras are a clip's lead camera move and what motivates it.
 	Cameras = []string{
 		lockedOff,
-		"a steady lateral slide past foreground objects",
-		"a pull back that reveals the surroundings",
-		"a push in, as attention or realization rises",
+		"a lateral slide that keeps pace with the action, foreground objects whipping past",
+		"a pull back from the action that reveals what it has set off all around",
+		"a push in on hands or a body at work as the action comes to its peak",
 		"a truck alongside the action, with the background sliding past",
-		"a pedestal move rising or sinking past something in the foreground",
-		"a crane up that reveals the scale of the place",
-		"a pan that follows the action or joins two things",
-		"a tilt that travels from a detail to a face, or up the height of something",
+		"a pedestal move that rises or drops with whoever climbs, jumps or ducks",
+		"a crane up that follows the action as it spreads across the place",
+		"a pan that follows the action from one thing to the next",
+		"a tilt that follows something falling, climbing or thrown",
 		"a handheld camera close to the action",
 		"a gliding Steadicam follow from behind, through the space",
 		"a leading track, retreating ahead of whoever moves so the face stays in view",
-		"an arc partway around the high point of the moment",
-		"a rack focus that moves attention between the foreground and the background",
-		"a brisk push in that locks onto the reaction",
+		"an arc partway around the action at its high point",
+		"a rack focus from an action in the foreground to what it sets off in the background",
+		"a brisk push in that locks onto whoever springs to deal with it",
 		"a low, close tracking shot at the level of feet, hands or wheels",
 		"a whip pan to a surprise",
 		"a crash zoom as punctuation",
@@ -58,7 +58,7 @@ var (
 		"a follow at a run close behind someone",
 		"a fast circle around the action as it peaks",
 		"a drop from high above down to the action",
-		"a start on one detail that swings up to the face",
+		"a start on busy hands or feet that swings up to show what they are doing",
 		"a camera that lets someone pass close to the lens and turns with them",
 		"a camera that travels with a thrown or falling thing",
 	}
@@ -77,28 +77,28 @@ var (
 	}
 	// Tones are film registers for performance, pacing and sound.
 	Tones = []string{
-		"observational: unguarded, caught in passing, nobody performing",
-		"tense: alert posture, brisk guarded motion, something unresolved",
-		"intimate: close physical presence, natural real-time movement, steady attention",
+		"candid: unguarded and busy, caught mid-task, nobody performing",
+		"tense: quick hands, brisk guarded moves, a close call that has to be dealt with now",
+		"intimate: close and physical, always in motion, hands and bodies busy",
 		"kinetic: brisk momentum, physical weight, decisive follow-through",
-		"wry: dry, understated humor without winking or mugging",
-		"atmospheric: weather, light, or environment sharing the frame with the subject",
+		"wry: dry humor played out in actions, without winking or mugging",
+		"elemental: wind, water, light or weather shoving at people and things, and everyone pushing back",
 		"playful: quick, teasing, a game nobody has to name",
-		"suspenseful: something is coming, and everyone in frame can tell",
+		"suspenseful: trouble closing in fast, every move only just ahead of it",
 		"triumphant: effort pays off, big gestures, breath let go",
 		"chaotic: too much at once, hands full, everything needing saving",
-		"romantic: drawn to one another, glances held and returned, close voices",
-		"eerie: something in an ordinary place behaves a little wrong",
+		"romantic: drawn together and in motion, pulling close, spinning, chasing, laughing",
+		"eerie: something in an ordinary place moves when it shouldn't, and people act on it fast",
 	}
 	// Speeches are uses of spoken dialogue between people visibly in frame (or into a phone clearly in
 	// view), never solo self-talk.
 	Speeches = []string{
-		"a question and its brief answer between two people visibly in frame",
+		"a question and its brief answer between two people visibly in frame, thrown back and forth while they work",
 		"an off-hand remark made to someone else in frame while busy with something else",
 		"a single understated line between two people in frame that caps the action",
 		"a brief instruction or warning between two people in frame, and the physical response to it",
 		"an interrupted line between two people in frame, cut short by what happens",
-		"a whispered line shared between two people visibly in frame",
+		"an urgent whispered line between two people visibly in frame that sends them both moving",
 		"a dare and its answer between two people in frame",
 		"a bad excuse one person in frame gives another who isn't fooled",
 		"a disagreement between two people in frame over something in the scene",
@@ -109,7 +109,7 @@ var (
 	}
 )
 
-const lockedOff = "a locked-off static camera that lets the performance fill the frame"
+const lockedOff = "a locked-off camera while the action charges through the frame, toward the lens and past it"
 
 // LensFits reports whether camera and lens are physically compatible on text-to-video.
 func LensFits(camera, lens string) bool {

@@ -2,7 +2,6 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago, duration } from "../../lib/format";
-import { useCivitaiMetadata, useCivitaiPost } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { hideQuiet, unhide, type Hides } from "../browse/hides";
 import { BrowseReview, type BrowseCard } from "../browse/review";
@@ -14,6 +13,7 @@ import type { Mine } from "./civitai-mine";
 import { shownUrl } from "./civitai-options";
 import { Recipe } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
+import { useCivitaiMetadata, useCivitaiPost } from "./queries";
 
 type CivitaiCard = BrowseCard & { item: CivitaiItem };
 

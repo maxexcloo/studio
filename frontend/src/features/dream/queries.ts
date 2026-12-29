@@ -1,26 +1,213 @@
-// Dream: deck counts and state and the card deck per kind.
+// Dream: its cache keys and reads, deck counts and state, and the card deck per kind.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
 
-import { api, StudioError } from "../api/client";
-import { displayUrl, posterUrl } from "../api/media";
+import { api, StudioError } from "../../api/client";
+import { displayUrl, posterUrl } from "../../api/media";
 import type {
   DreamAllocationInput,
   DreamCard,
   DreamFeedbackInput,
   DreamPersonal,
-} from "../api/types.gen";
-import { refreshDiscards } from "../data/core";
-import {
-  cardSeen,
-  dreamKeys,
-  dreamQueries,
-  type DeckView,
-  type DreamKind,
-} from "../data/plugins/dream/queries";
-import { queryClient } from "./client";
+  StudioResponse,
+} from "../../api/types.gen";
+import { infiniteQueryOptions, queryOptions } from "../../data/cache/options";
+import { refreshDiscards } from "../../data/core";
+import { queryClient } from "../../queries/client";
 
-export type { DeckView, DreamKind };
+export type DreamState = StudioResponse<"GET /api/plugins/dream/state">;
+export type DreamCards = StudioResponse<"GET /api/plugins/dream/cards">;
+export type DreamKind = "image" | "video";
+/** What the deck shows: a kind or both (`""`), its filters (`""` for any) and its order. */
+export type DeckView = {
+  kind: DreamKind | "";
+  aspect: string;
+  family: string;
+  format: string;
+  length: string;
+  lora: string;
+  source: string;
+  model: string;
+  project: string;
+  sort: "mixed" | "newest" | "oldest";
+  seed: string;
+};
+
+// Every key starts with ["plugin", "dream"], so one invalidation of `all` refreshes Dream.
+export const dreamKeys = {
+  all: ["plugin", "dream"],
+  cards: ["plugin", "dream", "cards"],
+  chats: ["plugin", "dream", "chats"],
+  changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
+  count: ["plugin", "dream", "count"],
+  estimate: (hours = "") => ["plugin", "dream", "estimate", hours] as const,
+  inbox: ["plugin", "dream", "inbox"],
+  likeRates: ["plugin", "dream", "like-rates"],
+  morning: ["plugin", "dream", "morning"],
+  quality: ["plugin", "dream", "quality"],
+  project: (id: number) => ["plugin", "dream", "projects", id] as const,
+  projects: ["plugin", "dream", "projects"],
+  results: (id: number) => ["plugin", "dream", "projects", id, "results"] as const,
+  sources: (id: number) => ["plugin", "dream", "projects", id, "sources"] as const,
+  state: ["plugin", "dream", "state"],
+} as const;
+
+/** When each card's latest event arrived, which a count fetched after it includes. */
+export const cardSeen = new Map<number, number>();
+/** Cards an event reported no longer ready, which a mixed deck drops though no refetch lists them. */
+export const cardGone = new Set<number>();
+
+export const dreamQueries = {
+  cards: ({
+    kind,
+    aspect,
+    family,
+    format,
+    length,
+    lora,
+    source,
+    model,
+    project,
+    sort,
+    seed,
+  }: DeckView) =>
+    queryOptions({
+      // A mixed deck keeps one seeded order until Mixed is chosen again.
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/cards", {
+          query: {
+            kind,
+            aspect,
+            family,
+            format,
+            length,
+            lora,
+            source,
+            model,
+            project,
+            sort,
+            seed: sort === "mixed" ? seed : undefined,
+          },
+        }),
+      queryKey: [
+        ...dreamKeys.cards,
+        kind,
+        aspect,
+        family,
+        format,
+        length,
+        lora,
+        source,
+        model,
+        project,
+        sort,
+        sort === "mixed" ? seed : "",
+      ],
+    }),
+  /**
+   * Ready, pending and failed feed cards per kind, and ready comparisons; ready ones are the unseen.
+   * `asOf` is when the fetch began, so a change Studio saved before then is counted.
+   */
+  count: () =>
+    queryOptions({
+      queryFn: async () => {
+        const asOf = performance.now();
+        return { ...(await api.request("GET /api/plugins/dream/count")), asOf };
+      },
+      queryKey: dreamKeys.count,
+    }),
+  /** About how many items a day Dream makes in the given hours, or in its own. */
+  estimate: (hours?: string) =>
+    queryOptions({
+      placeholderData: (before: StudioResponse<"GET /api/plugins/dream/estimate"> | undefined) =>
+        before,
+      queryFn: () => api.request("GET /api/plugins/dream/estimate", { query: { window: hours } }),
+      queryKey: dreamKeys.estimate(hours),
+      staleTime: 0,
+    }),
+  /** How often recent likes and discards liked each model's and LoRA's results. */
+  likeRates: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/like-rates"),
+      queryKey: dreamKeys.likeRates,
+    }),
+  /** Morning Picks, which Studio builds when first read after the background window. */
+  morning: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/morning"),
+      queryKey: dreamKeys.morning,
+    }),
+  /** Every account's checked Dream images by model; each check changes it, so each visit rereads it. */
+  quality: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/quality"),
+      queryKey: dreamKeys.quality,
+      staleTime: 0,
+    }),
+  state: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/state"),
+      queryKey: dreamKeys.state,
+    }),
+  // Its views beyond the deck: projects and the Inbox.
+  changes: (id: number) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects/{id}/changes", {
+          params: { id: String(id) },
+        }),
+      queryKey: dreamKeys.changes(id),
+    }),
+  /** The chats attached to projects. */
+  chats: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/chats"),
+      queryKey: dreamKeys.chats,
+    }),
+  inbox: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" } }),
+      queryKey: dreamKeys.inbox,
+    }),
+  project: (id: number) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects/{id}", { params: { id: String(id) } }),
+      queryKey: dreamKeys.project(id),
+    }),
+  projects: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/projects"),
+      queryKey: dreamKeys.projects,
+    }),
+  /** The deleted projects, which Undo brings back. */
+  deletedProjects: () =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects", { query: { archived: "true" } }),
+      queryKey: [...dreamKeys.projects, "deleted"],
+    }),
+  results: (id: number) =>
+    infiniteQueryOptions({
+      getNextPageParam: pageOf,
+      initialPageParam: undefined as string | undefined,
+      queryFn: ({ pageParam }) =>
+        api.request("GET /api/plugins/dream/projects/{id}/results", {
+          params: { id: String(id) },
+          query: { cursor: pageParam },
+        }),
+      queryKey: dreamKeys.results(id),
+    }),
+  /** What was added to a project from Civitai, Reddit or the gallery, newest first. */
+  sources: (id: number) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects/{id}/sources", { params: { id: String(id) } }),
+      queryKey: dreamKeys.sources(id),
+    }),
+};
+
+const pageOf = (page: { nextCursor?: string }) => page.nextCursor || undefined;
 
 export const useDreamState = () => useQuery(() => dreamQueries.state());
 export const useCards = (view: () => DeckView) =>
@@ -206,9 +393,6 @@ export const recordVisit = () =>
     .catch(() => {});
 
 export const useMorning = () => useQuery(() => dreamQueries.morning());
-
-export const useLikeRates = (enabled: () => boolean) =>
-  useQuery(() => ({ ...dreamQueries.likeRates(), enabled: enabled() }));
 
 export const useQuality = () => useQuery(() => dreamQueries.quality());
 

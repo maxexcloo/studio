@@ -7,7 +7,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
 import type { DeckMenus } from "./menus";
-import { REASONS, type Reason } from "./verdict";
+import { type Reason, REASONS } from "./state";
 
 const NAMED = [
   ["Animate", "animate", Clapperboard],

@@ -11,14 +11,17 @@ import type {
 } from "../api/types.gen";
 import { libraryKeys, libraryQueries } from "../data/cache/library";
 import { settingsQueries } from "../data/core";
-import { loraStrength } from "../data/models";
-import { likeRateMinimum } from "../data/plugins/dream/queries";
+import { likeRateMinimum, loraStrength } from "../data/models";
+import { dreamQueries } from "../features/dream/queries";
 import { useLoraRatings } from "../features/taste/queries";
 import { queryClient, ready, shared } from "./client";
-import { useLikeRates } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
 import { sendUpload } from "./uploads";
+
+/** How often recent likes and discards liked each model's and LoRA's results in Dream. */
+export const useLikeRates = (enabled: () => boolean) =>
+  useQuery(() => ({ ...dreamQueries.likeRates(), enabled: enabled() }));
 
 /** A LoRA Radiance offers, named by its adapter, with what its Library entry and the account's ratings add. */
 export type Lora = {

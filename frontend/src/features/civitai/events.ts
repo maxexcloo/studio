@@ -2,8 +2,8 @@
 // these handlers load without the queries.
 import type { QueryClient } from "@tanstack/query-core";
 
-import { invalidate } from "../../cache/lists.ts";
-import type { StudioPlugin } from "../define.ts";
+import { invalidate } from "../../data/cache/lists.ts";
+import type { StudioPlugin } from "../../data/plugins/define.ts";
 
 // A LoRA arriving in Library or leaving it changes what its model's page and an image's recipe offer.
 const installed = (_payload: unknown, client: QueryClient) => {

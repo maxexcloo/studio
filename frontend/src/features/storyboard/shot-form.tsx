@@ -2,15 +2,15 @@ import { createSignal, Show } from "solid-js";
 
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
 import { noop } from "../../queries/client";
-import { useSaveShot } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { DialogFooter } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
 import { Stepper } from "../../ui/stepper";
 import { TextArea, TextField } from "../../ui/text-field";
-import { CastField } from "./cast-field";
+import { CastField } from "./form";
 import { useDropShot } from "./menu";
+import { useSaveShot } from "./queries";
 
 const formOf = (shot?: StoryboardShot) => ({
   prompt: shot?.prompt ?? "",

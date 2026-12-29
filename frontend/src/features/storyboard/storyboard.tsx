@@ -2,7 +2,6 @@ import { useNavigate, useParams } from "@solidjs/router";
 import { Loading, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
-import { useStoryboard } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -10,6 +9,7 @@ import { closeScreen, Screen } from "../../ui/screen";
 import { page } from "../shell/pages";
 import { Board } from "./board";
 import { Storyboards } from "./list";
+import { useStoryboard } from "./queries";
 import { Review } from "./review";
 
 /** The account's storyboards, or the one its address names, over the page it was opened from. */

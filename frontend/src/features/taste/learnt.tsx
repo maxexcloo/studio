@@ -7,7 +7,7 @@ import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Row } from "../../ui/row";
-import { ThumbStrip } from "../viewer/thumb-strip";
+import { ThumbStrip } from "../viewer/strip-row";
 import { type Entry, learntOf } from "./leanings";
 import { KIND, useRefName } from "./names";
 import { useDismissAsk } from "./queries";

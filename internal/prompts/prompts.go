@@ -99,6 +99,15 @@ func Guide(model string, guides []string) string {
 	return "Prompting guide for " + model + ", which decides the prompt's length, format and wording conventions:\n" + strings.Join(guides, "\n")
 }
 
+// GuideIn is Guide with only the sections and rules of the guides that apply to run (GuideFor).
+func GuideIn(model string, guides []string, run GuideRun) string {
+	kept := make([]string, len(guides))
+	for i, guide := range guides {
+		kept[i] = GuideFor(guide, run)
+	}
+	return Guide(model, kept)
+}
+
 // Taste is the person's taste lines (taste.Steering.Lines), or "" without any.
 func Taste(lines []string) string {
 	if len(lines) == 0 {

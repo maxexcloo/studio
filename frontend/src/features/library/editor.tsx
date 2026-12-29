@@ -4,24 +4,31 @@ import {
   createMemo,
   createSignal,
   createStore,
+  For,
   Show,
   snapshot,
   untrack,
 } from "solid-js";
 
 import {
-  MAX_ENTRY_DESCRIPTION,
-  MAX_ENTRY_ID,
-  MAX_ENTRY_NAME,
   type JSONValue,
   type LibraryEntry,
   type LibraryFilled,
+  MAX_ENTRY_DESCRIPTION,
+  MAX_ENTRY_ID,
+  MAX_ENTRY_NAME,
 } from "../../api/types.gen";
-import { useLibraryItems, useSaveItem, type LibraryKind } from "../../queries/library";
+import { dateTime } from "../../lib/format";
+import {
+  type LibraryKind,
+  useLibraryItems,
+  useRecordVersions,
+  useSaveItem,
+} from "../../queries/library";
 import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
-import { Group } from "../../ui/group";
+import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Locked } from "../../ui/row";
@@ -32,7 +39,6 @@ import { useCloudKind } from "./cloud-fields";
 import { Fields, needsFolder } from "./fields";
 import { FIELDS, type RecordData } from "./parts";
 import { reviewedLine, waiting } from "./review";
-import { Versions } from "./versions";
 
 type Request = {
   entry: LibraryEntry;
@@ -384,5 +390,51 @@ function Json(props: { value: JSONValue; onChange: (v: JSONValue) => void }) {
         <ErrorMessage>Invalid JSON. The form keeps the last valid value.</ErrorMessage>
       </Show>
     </div>
+  );
+}
+
+/**
+ * Opens the guide filed under a model's key (its family, or its own ID without one) in the record
+ * editor, or a new guide under that key, named `name`.
+ */
+export const openGuide = (guides: LibraryEntry[] | undefined, key: string, name: string) => {
+  const guide = guides?.find((g) => g.id === key);
+  openEditor(
+    guide
+      ? { entry: guide }
+      : { entry: { ...blank("guides"), id: key, name, data: { instruction: "" } }, isNew: true },
+  );
+};
+
+/** A record's versions, the earlier ones restorable into the editor. */
+function Versions(props: {
+  kind: string;
+  id: string;
+  current: number;
+  onRestore: (v: LibraryEntry) => void;
+}) {
+  const versions = useRecordVersions(
+    () => props.kind,
+    () => props.id,
+  );
+  return (
+    <Group empty={versions.data?.length ? undefined : "No Versions"}>
+      <For each={versions.data}>
+        {(v) => (
+          <RecordRow
+            name={`Version ${v.version}`}
+            flags={[v.version === props.current && "Current"]}
+            meta={[v.name, dateTime(v.savedAt), v.savedBy].filter(Boolean).join(" · ")}
+            trailing={
+              <Show when={v.version !== props.current}>
+                <Button size="sm" variant="secondary" onClick={() => props.onRestore(v)}>
+                  Restore
+                </Button>
+              </Show>
+            }
+          />
+        )}
+      </For>
+    </Group>
   );
 }

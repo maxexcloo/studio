@@ -4,13 +4,13 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { ChatMessage } from "../../api/types.gen";
 import { follow } from "../../lib/link";
-import { uploadChatFile } from "../../queries/chat";
 import { useUpload } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { toast } from "../../ui/toast";
 import { useOpenViewer } from "../viewer/link";
+import { uploadChatFile } from "./queries";
 
 /**
  * Something to send: an image (`url`, then its media `id` once uploaded), a file stored for the

@@ -1,8 +1,8 @@
 import { createEffect, createSignal } from "solid-js";
 
-import type { Thread } from "../../queries/chat";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { page } from "../shell/pages";
+import type { Thread } from "./queries";
 
 /**
  * Whether a conversation changed since it was last viewed on any of the account's devices; one never

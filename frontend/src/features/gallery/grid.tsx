@@ -19,7 +19,7 @@ import { today } from "../../lib/today";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useRating } from "../../queries/media";
-import { type Model } from "../../queries/models";
+import type { Model } from "../../queries/models";
 import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
@@ -34,22 +34,32 @@ import { useGridInput } from "./grid-input";
 import { createHeldPlace, type Place } from "./hold-place";
 import {
   BAND,
-  HEADING,
-  layout,
-  LINE,
-  LINE_MIN_WIDTH,
   type Box,
   type Cell,
+  HEADING,
+  layout,
   type Layout,
+  LINE,
+  LINE_MIN_WIDTH,
 } from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
-import { createSettled } from "./settled";
 import { comparisonOf, ofChats, stacked } from "./stack";
 import { GALLERIES, galleryPage, type Scope } from "./state";
 import { Tile, tileDetail, tileTime } from "./tile";
 import { useTileDetails } from "./tile-details";
+
+/**
+ * `read`'s value as of its last settling. Query data refetching (a next page, an event's refresh)
+ * marks everything that reads it pending, and the Loading boundary tracks each such reader; tiles
+ * that read these copies instead are never pending.
+ */
+function createSettled<T>(read: () => T) {
+  const [value, setValue] = createSignal({ is: untrack(read) });
+  createEffect(read, (is) => void setValue({ is }));
+  return () => value().is;
+}
 
 type GridProps = {
   kind: Scope;

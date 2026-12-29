@@ -1,12 +1,16 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
+import { Columns2, type IconNode, Images, Lightbulb, UserRound } from "lucide";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
+import { displayUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { useRating } from "../../queries/media";
 import { CardFace, Still } from "../../ui/deck-card";
 import { Clip } from "../../ui/deck-clip";
 import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
 import type { Fling } from "../../ui/deck-swipe";
+import { Icon, LIKE } from "../../ui/icon";
+import { MEDIA_CONTROL } from "../../ui/video-controls";
 import { useOpenViewer } from "../viewer/link";
 import { openReport } from "../viewer/report";
 import { deckMedia, pinClip } from "./clip-ahead";
@@ -14,9 +18,44 @@ import { Corners, type Sides } from "./corners";
 import { DeckBar } from "./deck-bar";
 import { warmDeckImages } from "./image-ahead";
 import type { DeckMenus } from "./menus";
-import { MixBadge } from "./mix";
-import { Pictures, type Picture } from "./pictures";
-import type { Reason, Verdict } from "./verdict";
+import type { Reason, Verdict } from "./state";
+
+type Mix = { label: string; icon: IconNode };
+const GALLERY: Mix = { label: "From Your Gallery", icon: Images };
+/** The sources outside New Ideas, grouped as Dream's Mix settings do; a Like's follow-up is its own. */
+const MIXES: Record<string, Mix> = {
+  change: GALLERY,
+  character: { label: "Character", icon: UserRound },
+  comparison: { label: "Comparison", icon: Columns2 },
+  extend: GALLERY,
+  love: { label: "From a Like", icon: LIKE },
+  remaster: GALLERY,
+  revisit: GALLERY,
+  series: GALLERY,
+};
+
+/** A card's mix group at its media's top left: an icon, which a comparison and a character name too. It opens how and why the card was made. */
+function MixBadge(props: { source: string; onOpen: () => void }) {
+  const mix = () => MIXES[props.source] ?? { label: "New Ideas", icon: Lightbulb };
+  return (
+    <button
+      type="button"
+      data-no-swipe
+      aria-label={mix().label}
+      title={mix().label}
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onOpen();
+      }}
+      class={[MEDIA_CONTROL, "absolute top-3 left-3 z-(--layer-raised) gap-1.5 px-3 text-sm"]}
+    >
+      <Icon of={mix().icon} class="size-5 shrink-0" />
+      {["character", "comparison"].includes(props.source) && (
+        <span class="pr-1">{mix().label}</span>
+      )}
+    </button>
+  );
+}
 
 const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", down: "like" };
 const FLINGS: Record<Verdict, Fling> = { accept: "right", dislike: "left", like: "down" };
@@ -303,3 +342,40 @@ export function Deck(props: {
     />
   );
 }
+
+/** One of a character's pictures; `whole` shows all of it rather than filling its place, which would cut off a head or feet. */
+type Picture = { label: string; whole: boolean; media: StoreMedia };
+
+/** A character's pictures over their card, each opening in the viewer. */
+const Pictures = (props: {
+  of: Picture[];
+  /** The card is on top, so its pictures open. */
+  active: boolean;
+  onOpen: (media: StoreMedia) => void;
+}) => (
+  <div
+    role="group"
+    aria-label="Pictures"
+    class="absolute inset-0 grid auto-rows-fr grid-cols-2 gap-1 md:grid-cols-3"
+  >
+    <For each={props.of} keyed={(p) => p.media.id}>
+      {(p) => (
+        <button
+          type="button"
+          aria-label={p().label}
+          disabled={!props.active}
+          onClick={() => props.onOpen(p().media)}
+          class="min-h-0 cursor-pointer overflow-hidden bg-default focus-visible:status-focused"
+        >
+          <img
+            src={displayUrl(p().media)}
+            alt=""
+            draggable="false"
+            decoding="async"
+            class={["size-full select-none", p().whole ? "object-contain" : "object-cover"]}
+          />
+        </button>
+      )}
+    </For>
+  </div>
+);

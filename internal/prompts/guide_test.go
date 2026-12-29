@@ -72,3 +72,18 @@ subject_definitions: an egg.`
 		}
 	}
 }
+
+// A family that makes pictures and clips gives a writer only the rules of the run.
+func TestGuideInKeepsAnotherKindsRulesOut(t *testing.T) {
+	t.Parallel()
+	guide := "Rules:\n- Be plain.\n- For edits, state the change.\n\nImage rules:\n- Name the lens.\n\nVideo rules:\n- Beats in order."
+	for kind, want := range map[string][3]bool{"image": {true, false, false}, "edit": {true, true, false}, "video": {false, false, true}} {
+		got := GuideIn("M", []string{guide}, GuideRun{Kind: kind})
+		if has := [3]bool{strings.Contains(got, "Name the lens"), strings.Contains(got, "state the change"), strings.Contains(got, "Beats in order")}; has != want {
+			t.Errorf("%s reads %v, want %v:\n%s", kind, has, want, got)
+		}
+	}
+	if GuideIn("M", nil, GuideRun{Kind: "image"}) != "" {
+		t.Error("a model without a guide got one")
+	}
+}

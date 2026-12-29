@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -181,11 +182,11 @@ func TestDynamicMediaModelsAndRestrictedEnforcement(t *testing.T) {
 	if !ok || caps.Kind != "image" || !caps.Edit {
 		t.Fatalf("gpt-image-1 caps = %+v %v", caps, ok)
 	}
-	if fam := cloudFamily("gpt-image-1"); fam != "gpt-image" {
-		t.Fatalf("cloudFamily(gpt-image-1) = %q", fam)
+	if fam := radiance.CloudFamilyOf("gpt-image-1"); fam != "gpt-image" {
+		t.Fatalf("CloudFamilyOf(gpt-image-1) = %q", fam)
 	}
-	if fam := cloudFamily("grok-imagine-image-2.0"); fam != "grok-imagine" {
-		t.Fatalf("cloudFamily(grok) = %q", fam)
+	if fam := radiance.CloudFamilyOf("grok-imagine-image-2.0"); fam != "grok-imagine" {
+		t.Fatalf("CloudFamilyOf(grok) = %q", fam)
 	}
 	// Restricted models are hidden from GET /models and refused by Authorize when uncensoredModels is false.
 	censored := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": false}}}

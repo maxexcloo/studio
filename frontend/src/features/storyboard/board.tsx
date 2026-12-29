@@ -1,34 +1,36 @@
-import { MessageSquare, Pencil, Plus, Sparkles } from "lucide";
+import { Image, MessageSquare, Pencil, Plus, Sparkles } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
+import { thumbUrl } from "../../api/media";
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
-import { storyboardKeys } from "../../data/plugins/storyboard/queries";
 import { duration } from "../../lib/format";
 import { useAskChat } from "../../lib/handover";
 import { useAppNavigate } from "../../lib/navigate";
 import { desktop } from "../../lib/viewport";
-import { noop } from "../../queries/client";
+import { noop, ready } from "../../queries/client";
+import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { hasPlugin, patchCached, useMe } from "../../queries/settings";
-import { useOrderShots, useWriteShots } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
+import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { createReorder, type Drag, Grip, type MoveActions, MoveButtons } from "../../ui/reorder";
+import { Poster } from "../../ui/tile-media";
 import { Toolbar } from "../../ui/toolbar";
 import { ratio } from "../composer/profile";
 import { useOpenViewer } from "../viewer/link";
-import { StoryboardForm, type StoryboardDraft } from "./form";
+import { type StoryboardDraft, StoryboardForm } from "./form";
 import { Header, lengthOf } from "./header";
 import { nameOf, useDeleteItem, useShotItems } from "./menu";
 import { Next } from "./next";
+import { storyboardKeys, useOrderShots, useWriteShots } from "./queries";
 import { ShotForm } from "./shot-form";
-import { Still } from "./still";
 import { approvedOf, filmed, filming, making, nextStep, unseen } from "./stills";
 import { WriteShots } from "./write";
 
@@ -336,5 +338,32 @@ function Row(props: {
         />
       </div>
     </div>
+  );
+}
+
+/** A shot's still, filling the positioned box that clips it, under the still or clip being made. */
+function Still(props: { shot: StoryboardShot }) {
+  const busy = () => making(props.shot) || filming(props.shot);
+  const id = () => (making(props.shot) ? props.shot.job : props.shot.clipJob)?.id ?? 0;
+  const job = useQueueJobs((jobs) => jobs.find((j) => j.id === id()), busy);
+  const previews = usePreviews(id, busy);
+  return (
+    <>
+      <Show
+        when={props.shot.still}
+        fallback={
+          <Show when={!making(props.shot)}>
+            <span class="absolute inset-0 grid place-items-center text-muted">
+              <Icon of={Image} class="size-5" />
+            </span>
+          </Show>
+        }
+      >
+        {(still) => <Poster src={thumbUrl(still())} class="size-full object-cover" />}
+      </Show>
+      <Show when={busy()}>
+        <GeneratingPreview src={previews()[0]} progress={ready(job)?.progress} />
+      </Show>
+    </>
   );
 }

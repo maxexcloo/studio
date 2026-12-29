@@ -272,20 +272,26 @@ func TestMotionIdeasKeepLivelyDistinctOnes(t *testing.T) {
 		idea motionIdea
 		kept bool
 	}{
-		"two events":         {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: pans}, true},
-		"one beat":           {motionAsk{}, motionIdea{Approach: "action", Label: "Wave", Beats: []string{"A wave soaks him."}, Camera: pans}, false},
-		"camera only":        {motionAsk{}, motionIdea{Approach: "travel", Label: "Push In", Beats: []string{"The camera pushes in on him.", "The view tilts up to the beam."}, Camera: pans}, false},
-		"one beat, reworded": {motionAsk{}, motionIdea{Approach: "action", Label: "Wave", Beats: []string{"A tall wave soaks the keeper.", "The tall wave soaks the keeper."}, Camera: pans}, false},
-		"crammed":            {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...), Camera: pans}, false},
-		"longer clip":        {motionAsk{seconds: 10}, motionIdea{Approach: "twist", Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...), Camera: pans}, true},
-		"no camera":          {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull}, false},
-		"plain camera":       {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera follows him."}, true},
-		"slow":               {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera slowly pans."}, false},
-		"unknown kind":       {motionAsk{}, motionIdea{Approach: "moment", Label: "Gull", Beats: gull, Camera: pans}, false},
-		"no spoken line":     {motionAsk{}, motionIdea{Approach: "conversation", Label: "Gull", Beats: gull, Camera: pans}, false},
-		"shown before":       {motionAsk{shown: []NextStep{hat.step()}}, motionIdea{Approach: "action", Label: "Lost Cap", Beats: hat.Beats, Camera: hat.Camera}, false},
-		"same label":         {motionAsk{shown: []NextStep{{Label: "gull", Request: "A dog barks."}}}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: pans}, false},
-		"made before":        {motionAsk{clips: []string{strings.Join(hat.Beats, " ")}}, hat, false},
+		"two events":          {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: pans}, true},
+		"one beat":            {motionAsk{}, motionIdea{Approach: "action", Label: "Wave", Beats: []string{"A wave soaks him."}, Camera: pans}, false},
+		"camera only":         {motionAsk{}, motionIdea{Approach: "travel", Label: "Push In", Beats: []string{"The camera pushes in on him.", "The view tilts up to the beam."}, Camera: pans}, false},
+		"one beat, reworded":  {motionAsk{}, motionIdea{Approach: "action", Label: "Wave", Beats: []string{"A tall wave soaks the keeper.", "The tall wave soaks the keeper."}, Camera: pans}, false},
+		"crammed":             {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...), Camera: pans}, false},
+		"longer clip":         {motionAsk{seconds: 10}, motionIdea{Approach: "twist", Label: "Gull", Beats: append([]string{"Rain falls.", "Thunder cracks."}, gull...), Camera: pans}, true},
+		"no camera":           {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull}, false},
+		"plain camera":        {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera follows him."}, true},
+		"slow":                {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera slowly pans."}, false},
+		"gradual":             {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: "The camera gradually pans."}, false},
+		"only standing":       {motionAsk{}, motionIdea{Approach: "action", Label: "Lookout", Beats: []string{"The keeper stands at the rail.", "He turns to the sea and smiles."}, Camera: pans}, false},
+		"one event, one look": {motionAsk{}, motionIdea{Approach: "action", Label: "Lookout", Beats: []string{"A wave smashes the rail.", "He looks up, surprised."}, Camera: pans}, false},
+		"a look with events":  {motionAsk{}, motionIdea{Approach: "action", Label: "Crank", Beats: []string{"He turns the crank and the lamp flares.", "He looks up as the shutters slam open."}, Camera: pans}, true},
+		"smiles at us":        {motionAsk{}, motionIdea{Approach: "twist", Label: "Gull", Beats: []string{gull[0], "The keeper swats at it and smiles at the camera."}, Camera: pans}, false},
+		"vlog to us":          {motionAsk{}, motionIdea{Approach: "vlog", Label: "Tour", Beats: []string{"He climbs the stairs, looks at the camera and says, \"Mind the gull.\"", "He throws the shutters open."}, Camera: pans}, true},
+		"unknown kind":        {motionAsk{}, motionIdea{Approach: "moment", Label: "Gull", Beats: gull, Camera: pans}, false},
+		"no spoken line":      {motionAsk{}, motionIdea{Approach: "conversation", Label: "Gull", Beats: gull, Camera: pans}, false},
+		"shown before":        {motionAsk{shown: []NextStep{hat.step()}}, motionIdea{Approach: "action", Label: "Lost Cap", Beats: hat.Beats, Camera: hat.Camera}, false},
+		"same label":          {motionAsk{shown: []NextStep{{Label: "gull", Request: "A dog barks."}}}, motionIdea{Approach: "twist", Label: "Gull", Beats: gull, Camera: pans}, false},
+		"made before":         {motionAsk{clips: []string{strings.Join(hat.Beats, " ")}}, hat, false},
 	} {
 		if c.ask.seconds == 0 {
 			c.ask.seconds = 5
@@ -374,6 +380,18 @@ func TestMotionIdeasAskOnceMoreWhenTooFewAreLeft(t *testing.T) {
 		}
 		if shown := s.saved.ideas(savedKey{account: a.ID, media: 8}); len(shown) != c.want {
 			t.Errorf("%s: another picture avoids %d ideas, want %d", name, len(shown), c.want)
+		}
+	}
+}
+
+// No kind of idea asks for a look, a wait or a mood by itself.
+func TestMotionKindsAreEvents(t *testing.T) {
+	t.Parallel()
+	for _, kinds := range motionSlots {
+		for _, kind := range kinds {
+			if motion.Slow(kind.text+" "+kind.camera) || idles(kind.text) || names(kind.text, []string{"wait", "waits", "responds", "atmosphere", "mood"}) {
+				t.Errorf("%s has nothing happen: %s", kind.id, kind.text)
+			}
 		}
 	}
 }

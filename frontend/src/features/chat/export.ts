@@ -1,9 +1,9 @@
 import type { ChatConversation, StoreMedia } from "../../api/types.gen";
 import { assistantQueries } from "../../data/core";
-import { chatQueries } from "../../data/plugins/chat/queries";
-import { chatResults } from "../../queries/chat";
 import { queryClient } from "../../queries/client";
+import { chatQueries } from "./cache";
 import { askedBy } from "./call";
+import { chatResults } from "./queries";
 import { toolOutcome } from "./tools";
 
 const PAGES: Record<string, string> = { image: "images", video: "videos", audio: "audio" };

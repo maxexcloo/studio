@@ -2,13 +2,13 @@ import type { Catalogue } from "./registry.ts";
 
 /** Every web plugin, keyed by the Go plugin ID it pairs with. Each loads as its own chunk. */
 export const catalogue: Catalogue = {
-  chat: () => import("./chat/index.ts"),
-  civitai: () => import("./civitai/index.ts"),
+  chat: () => import("../../features/chat/events.ts"),
+  civitai: () => import("../../features/civitai/events.ts"),
   compare: () => import("../../features/compare/events.ts"),
-  dream: () => import("./dream/index.ts"),
-  mcp: () => import("./mcp/index.ts"),
+  dream: () => import("../../features/dream/events.ts"),
+  mcp: () => import("./mcp.ts"),
   reddit: () => import("../../features/reddit/events.ts"),
   shares: () => import("../../features/shares/events.ts"),
-  storyboard: () => import("./storyboard/index.ts"),
+  storyboard: () => import("../../features/storyboard/events.ts"),
   taste: () => import("../../features/taste/events.ts"),
 };

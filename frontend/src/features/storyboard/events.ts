@@ -3,9 +3,9 @@
 // back. The keys are storyboardKeys', written out so these handlers load without the queries.
 import type { QueryClient } from "@tanstack/query-core";
 
-import type { StoreJob, StoreMedia, StoryboardStoryboard } from "../../../api/types.gen.ts";
-import { invalidate } from "../../cache/lists.ts";
-import type { StudioPlugin } from "../define.ts";
+import type { StoreJob, StoreMedia, StoryboardStoryboard } from "../../api/types.gen.ts";
+import { invalidate } from "../../data/cache/lists.ts";
+import type { StudioPlugin } from "../../data/plugins/define.ts";
 
 const all = ["plugin", "storyboard"];
 const refresh = (_: unknown, client: QueryClient) => invalidate(client, { queryKey: all });

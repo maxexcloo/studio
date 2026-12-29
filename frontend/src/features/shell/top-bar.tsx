@@ -9,7 +9,6 @@ import { withKeys } from "../../lib/shortcuts";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
 import { desktop, touchOnly, wide } from "../../lib/viewport";
-import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { reducedMotion } from "../../theme/motion";
 import { CivitaiLogo, CivitaiMark, Mark, RedditLogo, RedditMark } from "../../ui/brand-marks";
@@ -23,6 +22,7 @@ import { Activity } from "../activity/activity";
 import { useBrowseItems } from "../browse/entries";
 import { browsing, setBrowsing } from "../browse/open";
 import { chatAtList, shown as shownChat } from "../chat/current";
+import { useDreamCount } from "../dream/queries";
 import {
   choices,
   filtersChanged,

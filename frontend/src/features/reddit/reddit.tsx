@@ -17,10 +17,8 @@ import { Empty } from "../../ui/empty";
 import { More } from "../../ui/load-more";
 import { toast } from "../../ui/toast";
 import { useAddToProject } from "../browse/add-to-project";
-import { BackButton, Step } from "../browse/back-button";
-import { Frame, scrollerOf, SelectingBar } from "../browse/frame";
+import { BackButton, Frame, Pending, scrollerOf, SelectingBar, Step } from "../browse/frame";
 import { asked, setAsked, setPlace, useOpened } from "../browse/open";
-import { Pending } from "../browse/pending";
 import { SelectedActions } from "../browse/selected-actions";
 import {
   redditKeys,

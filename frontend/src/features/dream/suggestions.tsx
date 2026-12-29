@@ -3,18 +3,18 @@ import { For, Show } from "solid-js";
 
 import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../../api/types.gen";
 import { ago, count } from "../../lib/format";
-import { useDecide, useProjects } from "../../queries/dream-projects";
+import { useProjects } from "../../queries/projects";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Words } from "../../ui/long-text";
 import { TextLink } from "../../ui/text-link";
-import { ThumbStrip } from "../viewer/thumb-strip";
-import { useAnimateName } from "./project-form";
+import { ThumbStrip } from "../viewer/strip-row";
+import { About, useAnimateName } from "./project-form";
 import { useLimitNames } from "./project-limits";
+import { useDecide } from "./project-queries";
 import { acceptLabel, fieldChanges } from "./proposal-diff";
-import { About } from "./suggestion-about";
 
 /** A suggestion whose draft is open in the project form, and what accepts it as edited. */
 export type Editing = {

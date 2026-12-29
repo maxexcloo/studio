@@ -10,14 +10,7 @@ import { persisted } from "../../lib/persisted";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { ready } from "../../queries/client";
-import {
-  useDeletedProjects,
-  useDeleteProject,
-  useEditProject,
-  useProjects,
-  useProposals,
-  useRestoreProject,
-} from "../../queries/dream-projects";
+import { useProjects } from "../../queries/projects";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -36,6 +29,13 @@ import { savePrefs } from "./deck-prefs";
 import { limitBadges, NO_MODEL } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
+import {
+  useDeletedProjects,
+  useDeleteProject,
+  useEditProject,
+  useProposals,
+  useRestoreProject,
+} from "./project-queries";
 import { projectStats, ProjectSheet, RestoreButton } from "./project-sheet";
 import { bringsProject } from "./proposal-diff";
 import { NO_FILTERS } from "./state";

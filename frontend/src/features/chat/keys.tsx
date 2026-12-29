@@ -1,7 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 
 import type { ChatMessage } from "../../api/types.gen";
-import { chatKeys, type Thread } from "../../data/plugins/chat/queries";
 import { copy } from "../../lib/clipboard";
 import { setHandover } from "../../lib/handover";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
@@ -9,6 +8,7 @@ import { useShortcuts } from "../../lib/shortcuts";
 import { wide } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { cachedMedia, useRating } from "../../queries/media";
+import { chatKeys, type Thread } from "./cache";
 import { shown } from "./current";
 import { focusChatSearch } from "./list";
 import { useOpenChat } from "./rows";

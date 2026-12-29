@@ -3,14 +3,18 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createStore } from "solid-js";
 
-import { api } from "../api/client";
+import { api } from "../../api/client";
 import type {
   ChatConversation,
   ChatMessage,
   JSONValue,
   StoreChatPreset,
   StudioRequest,
-} from "../api/types.gen";
+} from "../../api/types.gen";
+import { optimistic, queryClient, shared } from "../../queries/client";
+import { onEvent } from "../../queries/events";
+import { useObserved } from "../../queries/observed";
+import { patchCached } from "../../queries/settings";
 import {
   chatKeys,
   type ChatView,
@@ -18,11 +22,7 @@ import {
   type ConversationPage,
   type Drafts,
   type Thread,
-} from "../data/plugins/chat/queries";
-import { optimistic, queryClient, shared } from "./client";
-import { onEvent } from "./events";
-import { useObserved } from "./observed";
-import { patchCached } from "./settings";
+} from "./cache";
 
 export type { Thread };
 
@@ -277,7 +277,7 @@ export const useDeleteChats = () => {
   return {
     mutate: async (list: ChatConversation[]) => {
       // Imported here so the plugin stays its own chunk; it is already loaded wherever chat shows.
-      const { relist } = await import("../data/plugins/chat");
+      const { relist } = await import("./events");
       const each = optimistic(remove, (c: ChatConversation) => {
         relist(queryClient, c.id);
         return () => relist(queryClient, c.id, c);

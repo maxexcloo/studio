@@ -3,7 +3,6 @@ import { createSignal, Show } from "solid-js";
 import type { StoryboardStoryboard } from "../../api/types.gen";
 import { noop } from "../../queries/client";
 import { useMediaModels } from "../../queries/models";
-import { useSaveStoryboard } from "../../queries/storyboard";
 import { useModelClasses } from "../../queries/work";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
@@ -12,9 +11,10 @@ import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TextArea, TextField } from "../../ui/text-field";
+import { CharactersChip } from "../characters/chip";
 import { ASPECTS } from "../composer/profile";
 import { ModelSelect } from "../settings/model-select";
-import { CastField } from "./cast-field";
+import { useSaveStoryboard } from "./queries";
 
 /** What the form starts from: a storyboard to edit, or what a new one begins with. */
 export type StoryboardDraft = {
@@ -136,3 +136,22 @@ export function StoryboardForm(props: {
     </Sheet>
   );
 }
+
+/** Which saved characters a storyboard or a shot shows. */
+export const CastField = (props: {
+  value: number[];
+  /** The most it takes, for a whole story more than a shot. */
+  most?: number;
+  onChange: (ids: number[]) => void;
+}) => (
+  <Labelled label="Characters">
+    <div class="flex">
+      <CharactersChip
+        field
+        characters={props.value}
+        most={props.most}
+        onCharacters={(ids) => props.onChange(ids)}
+      />
+    </div>
+  </Labelled>
+);

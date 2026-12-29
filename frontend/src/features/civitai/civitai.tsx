@@ -1,29 +1,18 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
-import { inOrder, MODEL_ORDER } from "../../data/plugins/civitai/following";
-import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civitai/queries";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { count } from "../../lib/format";
 import { pick } from "../../lib/pick";
-import {
-  useCivitaiInstall,
-  useCivitaiMedia,
-  useCivitaiModels,
-  useCivitaiOwnedModels,
-  useCivitaiCreator,
-} from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { ContextMenu } from "../../ui/context-menu";
 import { More } from "../../ui/load-more";
 import { toast } from "../../ui/toast";
-import { BackButton, Step } from "../browse/back-button";
-import { Frame } from "../browse/frame";
+import { BackButton, Frame, Pending, Step } from "../browse/frame";
 import { useHides } from "../browse/hides";
 import { hideItem, menuOf } from "../browse/offer";
 import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace, useOpened } from "../browse/open";
-import { Pending } from "../browse/pending";
 import { PlaceMenu } from "../browse/place-menu";
 import { useHandoff, useInstalls } from "./civitai-actions";
 import { ActiveChips, Filters, ListingSort, viewItems } from "./civitai-bar";
@@ -76,6 +65,16 @@ import { SearchField } from "./civitai-search";
 import { SelectedBar } from "./civitai-selection";
 import { FeedCard, MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
+import { inOrder, MODEL_ORDER } from "./following";
+import {
+  type CivitaiModelQuery,
+  civitaiQueries,
+  useCivitaiCreator,
+  useCivitaiInstall,
+  useCivitaiMedia,
+  useCivitaiModels,
+  useCivitaiOwnedModels,
+} from "./queries";
 
 const unique = <T extends { id: number }>(items: T[]) => [
   ...new Map(items.map((i) => [i.id, i])).values(),

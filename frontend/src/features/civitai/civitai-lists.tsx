@@ -2,12 +2,6 @@ import { Plus } from "lucide";
 import { createSignal, For, untrack } from "solid-js";
 
 import { undoable } from "../../lib/undo";
-import {
-  useCivitaiBookmark,
-  useCivitaiBookmarks,
-  useSaveCivitaiList,
-  type CivitaiBookmarkChange,
-} from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
@@ -15,6 +9,12 @@ import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { TextArea, TextField } from "../../ui/text-field";
 import { collectionRows, removedFrom } from "../browse/offer";
+import {
+  useCivitaiBookmark,
+  useCivitaiBookmarks,
+  useSaveCivitaiList,
+  type CivitaiBookmarkChange,
+} from "./queries";
 
 /** Something to like: a model, or an image or video, whose prompt teaches Taste once liked. */
 export type Ref = { kind: "model" | "media"; id: number; name: string; prompt?: string };

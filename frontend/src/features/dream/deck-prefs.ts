@@ -1,6 +1,6 @@
 // The deck's remembered choices, apart from its state so the shell can read the first cards without that.
 import { persisted } from "../../lib/persisted";
-import type { DeckView } from "../../queries/dream";
+import type { DeckView } from "./queries";
 
 /** Fresh seed for a Mixed deck order. */
 export const randomSeed = () => String(Math.floor(Math.random() * 2 ** 31));

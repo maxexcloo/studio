@@ -1,37 +1,29 @@
 // Dream's projects, suggestions and past results.
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
+import { api } from "../../api/client";
 import type {
   DreamProject,
   DreamProjectInputInput,
   DreamProposal,
   StudioResponse,
-} from "../api/types.gen";
-import { dreamKeys } from "../data/plugins/dream/queries";
-import { dreamViews } from "../data/plugins/dream/views";
-import { byName } from "../lib/sort";
-import { optimistic, queryClient } from "./client";
-import { useAssistantModel } from "./composer";
-import { gated } from "./gate";
-import { hasPlugin, useMe } from "./settings";
+} from "../../api/types.gen";
+import { optimistic, queryClient } from "../../queries/client";
+import { gated } from "../../queries/gate";
+import { write } from "../../queries/projects";
+import { hasPlugin, useMe } from "../../queries/settings";
+import { dreamKeys, dreamQueries } from "./queries";
 
-export const useProjects = (on: () => boolean = () => true) =>
-  useQuery(() => ({
-    ...dreamViews.projects(),
-    enabled: on(),
-    select: (r) => [...(r.projects ?? [])].sort(byName),
-  }));
 export const useDeletedProjects = () =>
-  useQuery(() => ({ ...dreamViews.deletedProjects(), select: (r) => r.projects ?? [] }));
+  useQuery(() => ({ ...dreamQueries.deletedProjects(), select: (r) => r.projects ?? [] }));
 export const useProjectResults = (id: () => number) =>
   useInfiniteQuery(() => ({
-    ...dreamViews.results(id()),
+    ...dreamQueries.results(id()),
     select: (data) => data.pages.flatMap((page) => page.cards ?? []),
   }));
-export const useProject = (id: () => number) => useQuery(() => dreamViews.project(id()));
+export const useProject = (id: () => number) => useQuery(() => dreamQueries.project(id()));
 export const useProjectSources = (id: () => number) =>
-  useQuery(() => ({ ...dreamViews.sources(id()), select: (r) => r.sources ?? [] }));
+  useQuery(() => ({ ...dreamQueries.sources(id()), select: (r) => r.sources ?? [] }));
 /** Takes a source out of a project; what it imported or brought stays. */
 export const useRemoveSource = () =>
   useMutation(() => ({
@@ -42,7 +34,7 @@ export const useRemoveSource = () =>
   }));
 export const useProjectChanges = (id: () => number) =>
   useQuery(() => ({
-    ...dreamViews.changes(id()),
+    ...dreamQueries.changes(id()),
     select: (r) => r.changes ?? [],
   }));
 export const useUndoProjectChange = () =>
@@ -102,29 +94,11 @@ export const useRestoreProject = () =>
     },
   }));
 
-/** The chats attached to projects, while `on`. */
-export const useProjectChats = (on: () => boolean) =>
-  useQuery(() => ({ ...dreamViews.chats(), enabled: on(), select: (r) => r.chats ?? [] }));
-/** Attaches a chat to a project, or detaches it given none. */
-export const useAttachChat = () => {
-  const client = useQueryClient();
-  return useMutation(() => ({
-    mutationFn: ({ chat, project }: { chat: string; project?: number }) =>
-      project
-        ? api.request("PUT /api/plugins/dream/chats/{chat}", {
-            params: { chat },
-            body: { projectId: project },
-          })
-        : api.request("DELETE /api/plugins/dream/chats/{chat}", { params: { chat } }),
-    onSuccess: () => client.invalidateQueries({ queryKey: dreamKeys.chats }),
-  }));
-};
-
 /** Dream's waiting suggestions; none while Dream is off. */
 export const useProposals = () => {
   const me = useMe();
   return useQuery(() => ({
-    ...gated(dreamViews.inbox(), hasPlugin(me, "dream"), null),
+    ...gated(dreamQueries.inbox(), hasPlugin(me, "dream"), null),
     select: (r: StudioResponse<"GET /api/plugins/dream/inbox"> | null) => r?.proposals ?? [],
   }));
 };
@@ -195,11 +169,6 @@ export const useDeleteDiscards = () =>
       }),
   }));
 
-/** Studio's chat model writing one text of a project from what it is given. */
-const write = async (action: string, prompt: string) =>
-  (
-    await api.request("POST /api/assistant", { body: { action, model: "", prompt } })
-  ).text?.trim() ?? "";
 /**
  * Writes or improves one text of a project's brief: the Brief from the name, the others from the
  * name and Brief; text already written is improved.
@@ -218,13 +187,5 @@ export const writeBrief = (
       .filter(Boolean)
       .join("\n\n"),
   );
-/** Writes a new project's brief from what it carries on, such as a chat or pictures' prompts. */
-export const briefFrom = (from: string) => write("brief", from.slice(0, 8000));
 /** Names a project from its brief, within the server's length. */
 export const nameProject = async (brief: string) => (await write("name", brief)).slice(0, 100);
-/** Whether Studio can write a project's texts for the account. */
-export const useWrites = () => {
-  const me = useMe();
-  const writer = useAssistantModel();
-  return () => !!me.data?.access.features?.promptAssistant && !!writer();
-};
