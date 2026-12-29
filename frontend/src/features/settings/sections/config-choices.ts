@@ -3,12 +3,12 @@ import { createMemo } from "solid-js";
 
 import type { PluginAppSetting } from "../../../api/types.gen";
 import { assistantQueries } from "../../../data/core";
-import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { byName } from "../../../lib/sort";
 import { ready } from "../../../queries/client";
 import { useLibraryItems } from "../../../queries/library";
 import {
   answered,
+  cloudQueries,
   localModel,
   type MediaModel,
   useCloud,

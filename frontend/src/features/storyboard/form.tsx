@@ -3,7 +3,6 @@ import { createSignal, Show } from "solid-js";
 import type { StoryboardStoryboard } from "../../api/types.gen";
 import { noop } from "../../queries/client";
 import { useMediaModels } from "../../queries/models";
-import { useSaveStoryboard } from "../../queries/storyboard";
 import { useModelClasses } from "../../queries/work";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
@@ -15,6 +14,7 @@ import { TextArea, TextField } from "../../ui/text-field";
 import { ASPECTS } from "../composer/profile";
 import { ModelSelect } from "../settings/model-select";
 import { CastField } from "./cast-field";
+import { useSaveStoryboard } from "./queries";
 
 /** What the form starts from: a storyboard to edit, or what a new one begins with. */
 export type StoryboardDraft = {

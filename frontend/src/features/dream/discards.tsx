@@ -4,7 +4,6 @@ import { createEffect, createMemo, createSignal, Loading, onCleanup, Show } from
 import type { StoreMedia } from "../../api/types.gen";
 import { documentScroller } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
-import { useAcceptDiscard, useDeleteDiscards } from "../../queries/dream-projects";
 import { useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { usePreferences } from "../../queries/settings";
@@ -35,6 +34,7 @@ import { FilterBody } from "../gallery/toolbar";
 import { useTypedSearch } from "../gallery/typed-search";
 import { DisplayMenu, galleryShow } from "../gallery/view-menu";
 import { useOpenViewer } from "../viewer/link";
+import { useAcceptDiscard, useDeleteDiscards } from "./project-queries";
 import { type Reason, REASONS } from "./verdict";
 
 const KINDS = [

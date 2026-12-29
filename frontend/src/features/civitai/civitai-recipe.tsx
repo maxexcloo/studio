@@ -3,7 +3,6 @@ import { createMemo, Show } from "solid-js";
 import type { CivitaiItem } from "../../api/types.gen";
 import { dateTime, duration, whole } from "../../lib/format";
 import { byName } from "../../lib/sort";
-import { useCivitaiMetadata, useCivitaiResources } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
@@ -27,6 +26,7 @@ import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, mature, ratingName, reactions, showOnly, typeName } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
+import { useCivitaiMetadata, useCivitaiResources } from "./queries";
 
 type RecipeProps = {
   item: CivitaiItem;

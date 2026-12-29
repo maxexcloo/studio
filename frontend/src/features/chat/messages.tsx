@@ -11,15 +11,6 @@ import {
 } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
-import {
-  thoughts,
-  thoughtSecs,
-  useChat,
-  useDeleteMessage,
-  useDraft,
-  useRegenerate,
-  useUpdateChat,
-} from "../../queries/chat";
 import { ready } from "../../queries/client";
 import { cachedMedia } from "../../queries/media";
 import { useThreadRuns } from "../../queries/runs";
@@ -39,6 +30,15 @@ import {
 import { madeRuns } from "./made";
 import { useChatModel } from "./model";
 import { ChatModelList } from "./model-chip";
+import {
+  thoughts,
+  thoughtSecs,
+  useChat,
+  useDeleteMessage,
+  useDraft,
+  useRegenerate,
+  useUpdateChat,
+} from "./queries";
 import { Queued } from "./queued";
 import { NON_GENERATION, toolOutcome } from "./tools";
 

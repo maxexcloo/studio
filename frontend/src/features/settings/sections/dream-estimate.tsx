@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/solid-query";
 
-import { dreamQueries } from "../../../data/plugins/dream/queries";
 import { count } from "../../../lib/format";
+import { dreamQueries } from "../../dream/queries";
 
 /** A figure as an estimate gives it: to the nearest five once past twenty. */
 const near = (n: number) => (n > 20 ? Math.round(n / 5) * 5 : n);

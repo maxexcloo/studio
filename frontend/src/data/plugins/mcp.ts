@@ -1,7 +1,7 @@
-import { invalidate } from "../../cache/lists.ts";
 // MCP's events: changing a server or token on any device refreshes the account's list of them. The
-// keys are mcpKeys', written out so these handlers load without the queries.
-import type { StudioPlugin } from "../define.ts";
+// keys are mcpKeys', in queries/account.ts, written out so these handlers load without the queries.
+import { invalidate } from "../cache/lists.ts";
+import type { StudioPlugin } from "./define.ts";
 
 export default {
   events: {

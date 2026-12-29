@@ -4,11 +4,6 @@ import { createSignal, Show } from "solid-js";
 import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/sort";
 import { useChatModels } from "../../../queries/assistant";
-import {
-  useDeleteSharedPreset,
-  useSaveSharedPreset,
-  useSharedPresets,
-} from "../../../queries/chat";
 import { ready } from "../../../queries/client";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
@@ -21,6 +16,7 @@ import { Slider } from "../../../ui/slider";
 import { TextArea } from "../../../ui/text-field";
 import { PresetForm } from "../../chat/preset-form";
 import { mergePresets, type Preset, thinkingOf, withPreset } from "../../chat/presets";
+import { useDeleteSharedPreset, useSaveSharedPreset, useSharedPresets } from "../../chat/queries";
 import { ModelSelect } from "../model-select";
 import { useChatModelLists } from "./config-choices";
 

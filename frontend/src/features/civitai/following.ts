@@ -1,5 +1,5 @@
 // What the creators followed made, joined as one listing: Civitai lists one creator at a time.
-import type { CivitaiItem, CivitaiModel } from "../../../api/types.gen.ts";
+import type { CivitaiItem, CivitaiModel } from "../../api/types.gen.ts";
 
 export type Listing = { hasNext: boolean; nextCursor: string };
 export type Cursor = { cursor?: string; page?: string };

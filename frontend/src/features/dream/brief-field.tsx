@@ -1,5 +1,6 @@
-import { useWrites, writeBrief } from "../../queries/dream-projects";
+import { useWrites } from "../../queries/projects";
 import { WrittenArea } from "../../ui/written-area";
+import { writeBrief } from "./project-queries";
 
 /** One text of a project's brief, which Studio writes from the project's name and Brief. */
 export function BriefField(props: {

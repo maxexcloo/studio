@@ -2,12 +2,10 @@ import { Trash2 } from "lucide";
 import { Loading, onCleanup, Show } from "solid-js";
 
 import { assistantKeys } from "../../data/core";
-import type { ChatView } from "../../data/plugins/chat/queries";
 import { useDismiss } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { createSearch } from "../../lib/search";
 import { useChatFamily, useChatModels } from "../../queries/assistant";
-import { chatItems, useChats } from "../../queries/chat";
 import { queryClient } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
@@ -18,8 +16,10 @@ import { SelectionBar } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
 import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
+import type { ChatView } from "./cache";
 import { setDeleting } from "./current";
 import { NewChat } from "./new-chat";
+import { chatItems, useChats } from "./queries";
 import { Rows } from "./rows";
 import { exitSelecting, selected, selecting, setSelected } from "./selection";
 

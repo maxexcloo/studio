@@ -2,13 +2,11 @@ import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 
 import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
-import { cardGone } from "../../data/plugins/dream/queries";
-import { mediaOf, prefetchCards, sendVerdict, useCards, useDreamCount } from "../../queries/dream";
-import { useProjects } from "../../queries/dream-projects";
 import { useQueueJobs } from "../../queries/jobs";
 import { useLoraTitles } from "../../queries/library";
 import { useMarks } from "../../queries/media";
 import { useModelName } from "../../queries/models";
+import { useProjects } from "../../queries/projects";
 import { DEPTH } from "../../ui/deck-stack";
 import { LoadingState } from "../../ui/empty";
 import { ROLES } from "../characters/making";
@@ -27,6 +25,7 @@ import { takeCard, undoLast } from "./deck-head";
 import { prefs } from "./deck-prefs";
 import { Details } from "./details";
 import { useDeckMenus } from "./menus";
+import { cardGone, mediaOf, prefetchCards, sendVerdict, useCards, useDreamCount } from "./queries";
 import {
   frontOf,
   deckId,

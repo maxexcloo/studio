@@ -3,8 +3,8 @@ import { flush } from "solid-js";
 import { api, StudioError } from "../../api/client";
 import type { StorePreferences } from "../../api/types.gen";
 import { keys } from "../../data/core";
-import { chatKeys, type Thread } from "../../data/plugins/chat/queries";
 import { patchCached } from "../../queries/settings";
+import { chatKeys, type Thread } from "./cache";
 import { chatPrefs, saveChatPrefs } from "./current";
 
 // Each chat's unsent message, "new" being the chat not yet started, is kept in this browser and on

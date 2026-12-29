@@ -1,7 +1,6 @@
 import { BookmarkPlus, Pencil, Plus, Trash2 } from "lucide";
 import { createMemo } from "solid-js";
 
-import { useDeleteCivitaiList, useSaveCivitaiList } from "../../queries/civitai";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -22,6 +21,7 @@ import {
   view,
 } from "./civitai-options";
 import { save, saveAction, unsave, type SavedPlaces } from "./civitai-saved-places";
+import { useDeleteCivitaiList, useSaveCivitaiList } from "./queries";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 

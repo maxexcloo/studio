@@ -2,13 +2,12 @@ import { BookmarkMinus, BookmarkPlus, ExternalLink, UserCheck, UserPlus } from "
 
 import { api } from "../../api/client";
 import type { CivitaiPlaceList } from "../../api/types.gen";
-import { civitaiKeys, type CivitaiSavedPlace } from "../../data/plugins/civitai/queries";
-import { useCivitaiPlaces } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { view } from "./civitai-options";
+import { civitaiKeys, type CivitaiSavedPlace, useCivitaiPlaces } from "./queries";
 
 /** What can be saved: a creator, which is to follow them, a model or a search. */
 type Kind = "creator" | "model" | "search";

@@ -7,8 +7,7 @@ import type {
   StudioRequest,
   StudioResponse,
 } from "../api/types.gen";
-import { keys, queries, settingsQueries } from "../data/core";
-import { mcpKeys, mcpQueries } from "../data/plugins/mcp/queries";
+import { keys, queries, queryOptions, settingsQueries } from "../data/core";
 import { disablePush, enablePush, pushStatus } from "../pwa/push";
 import { optimistic, queryClient } from "./client";
 import { patchCached } from "./settings";
@@ -54,6 +53,34 @@ export const useSignOutSession = () =>
 export const useNotifications = () => useQuery(() => queries.notifications());
 export const useDevices = () =>
   useQuery(() => ({ ...queries.pushDevices(), select: (push) => push.devices ?? [] }));
+const mcpKeys = {
+  servers: ["plugin", "mcp", "servers"],
+  tokens: ["plugin", "mcp", "tokens"],
+} as const;
+
+const mcpQueries = {
+  /** The account's outside servers by name, without their tokens. */
+  servers: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/mcp/servers"),
+      queryKey: mcpKeys.servers,
+    }),
+  /** Every tool an outside server offers, read from it each time, so a failure says it isn't answering. */
+  serverTools: (id: string) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/mcp/servers/{id}/tools", { params: { id } }),
+      queryKey: [...mcpKeys.servers, id, "tools"],
+      retry: false,
+      staleTime: 0,
+    }),
+  /** The account's MCP tokens by label, without their secrets. */
+  tokens: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/mcp/tokens"),
+      queryKey: mcpKeys.tokens,
+    }),
+};
+
 export const useMcpTokens = () =>
   useQuery(() => ({ ...mcpQueries.tokens(), select: (tokens) => tokens ?? [] }));
 

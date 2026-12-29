@@ -1,11 +1,11 @@
 import { createMemo } from "solid-js";
 
-import { useCivitaiEnums } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { suits } from "./civitai-base";
 import { installable, scoped, view } from "./civitai-options";
+import { useCivitaiEnums } from "./queries";
 
 /** What this Studio can use from Civitai: the base models its own models and LoRAs take, and what it has. */
 export function useMine() {

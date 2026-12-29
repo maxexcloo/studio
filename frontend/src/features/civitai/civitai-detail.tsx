@@ -4,7 +4,6 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
 import { bytes, compact, count, dayLabel } from "../../lib/format";
 import { collate } from "../../lib/sort";
-import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -37,6 +36,7 @@ import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
 import { Recipe } from "./civitai-recipe";
 import { shownUrl } from "./civitai-viewer";
+import { useCivitaiModel, useCivitaiSavedMedia } from "./queries";
 
 const scan = (f: CivitaiModelFile) =>
   f.pickleScanResult === "Danger" || f.virusScanResult === "Danger"

@@ -3,12 +3,12 @@ import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { AssistantArea, RadianceChatCall } from "../../api/types.gen";
-import { sendMessage, useAllowCall, useChatTools } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Markdown } from "../../ui/markdown";
 import { callArea } from "./call";
 import { pickDraft } from "./current";
+import { sendMessage, useAllowCall, useChatTools } from "./queries";
 import { toolLine, toolTitle } from "./tools";
 
 /** Chat's own tools, which show as part of the thread rather than as calls. */

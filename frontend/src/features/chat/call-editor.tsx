@@ -4,7 +4,6 @@ import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { JSONValue } from "../../api/types.gen";
 import { strengthFirst } from "../../lib/format";
-import { useRunCall } from "../../queries/chat";
 import { useLoraTitle } from "../../queries/library";
 import { useMediaModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -20,6 +19,7 @@ import { TextArea } from "../../ui/text-field";
 import { ASPECTS } from "../composer/profile";
 import { ModelSelect } from "../settings/model-select";
 import { type CallInputs, maxCount, singleItem, takesPrompt, withInputs } from "./call";
+import { useRunCall } from "./queries";
 
 /**
  * Edit & Run: a generation call's prompts, model, count, aspect, LoRAs and items, run as a new call

@@ -3,7 +3,6 @@ import { ChevronDown, Images, Layers, Pencil, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
-import { thoughts, useEditMessage, useRegenerate } from "../../queries/chat";
 import { useJobs } from "../../queries/job-batch";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -18,6 +17,7 @@ import { Actions, makeImages, replyStats } from "./actions";
 import { Sent } from "./attachments";
 import { askEdit, editAsked, setRegeneratingMessage } from "./current";
 import type { MadeRun } from "./made";
+import { thoughts, useEditMessage, useRegenerate } from "./queries";
 import { useTapToShow } from "./tap-to-show";
 import { Tools } from "./tool";
 import { fold, Unfolded } from "./unfolded";

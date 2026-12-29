@@ -2,7 +2,6 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { collate } from "../../lib/sort";
-import { useCivitaiSavedMedia, useCivitaiSavedModels } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Pending } from "../browse/pending";
@@ -10,6 +9,7 @@ import { BrowseSort } from "../browse/sort";
 import type { Saved } from "./civitai-lists";
 import { reactions, setView, TABS, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
+import { useCivitaiSavedMedia, useCivitaiSavedModels } from "./queries";
 
 /** A saved thing with what Civitai says of it now. */
 export type SavedEntry = { savedAt: number; note: string } & (

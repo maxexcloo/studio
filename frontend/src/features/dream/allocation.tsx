@@ -1,20 +1,19 @@
 import { Pause, Play, RotateCcw, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import type { DreamState } from "../../data/plugins/dream/queries";
-import { dateTime, timeLabel } from "../../lib/format";
-import { count } from "../../lib/format";
-import {
-  useDreamState,
-  usePause,
-  useResetLimit,
-  useWithdrawFailed,
-  type DreamKind,
-} from "../../queries/dream";
+import { count, dateTime, timeLabel } from "../../lib/format";
 import { Confirm } from "../../ui/confirm";
 import { Icon } from "../../ui/icon";
 import { HeaderAction, type MenuItem } from "../../ui/menu";
 import { Meter } from "../../ui/progress";
+import {
+  type DreamKind,
+  type DreamState,
+  useDreamState,
+  usePause,
+  useResetLimit,
+  useWithdrawFailed,
+} from "./queries";
 
 const KINDS = [
   { kind: "image", label: "Images" },

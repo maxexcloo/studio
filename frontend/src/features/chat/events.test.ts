@@ -1,9 +1,9 @@
 import { QueryClient } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
 
-import { createRegistry } from "../registry.ts";
-import chat from "./index.ts";
-import { chatKeys, chatQueries, type Drafts, type Thread } from "./queries.ts";
+import { createRegistry } from "../../data/plugins/registry.ts";
+import { chatKeys, chatQueries, type Drafts, type Thread } from "./cache.ts";
+import chat from "./events.ts";
 
 const conversation = {
   id: "c1",

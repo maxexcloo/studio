@@ -11,7 +11,6 @@ import { eachFrame } from "../../lib/each-frame";
 import { duration } from "../../lib/format";
 import { follow, ownControls } from "../../lib/link";
 import { batched } from "../../queries/batch";
-import { chatResults } from "../../queries/chat";
 import { queryClient, ready, shared } from "../../queries/client";
 import { same, useJobs } from "../../queries/job-batch";
 import { useCancel } from "../../queries/jobs";
@@ -30,6 +29,7 @@ import { pagePlace } from "../shell/pages";
 import { opening, useExtendViewer, useOpenViewer, viewerPath } from "../viewer/link";
 import { Act, CardActions, without } from "./card-actions";
 import { Pending, pendingCount, Slot } from "./pending";
+import { chatResults } from "./queries";
 
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 // Tiles a card mounts at a turn; every card's tiles share each frame's turns and the rest hold their

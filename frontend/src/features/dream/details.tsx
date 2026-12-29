@@ -4,7 +4,6 @@ import { Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { DreamCard, DreamProject, StoreCharacter, StoreMedia } from "../../api/types.gen";
 import { follow } from "../../lib/link";
-import { mediaOf } from "../../queries/dream";
 import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { DetailSection as Section } from "../../ui/detail-section";
@@ -18,6 +17,7 @@ import { useOpenViewer } from "../viewer/link";
 import { Shown } from "../viewer/review-details";
 import { modelOf, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
+import { mediaOf } from "./queries";
 
 /** Why Dream made this card, then the shown result's details as the viewer shows them. */
 export function Details(props: {

@@ -12,8 +12,6 @@ import type {
   StoreMedia,
 } from "../../api/types.gen";
 import { queries } from "../../data/cache/queries";
-import { civitaiQueries } from "../../data/plugins/civitai/queries";
-import { importCivitaiMedia } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { useDeployment, isAdmin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
@@ -36,6 +34,7 @@ import type { Mine } from "./civitai-mine";
 import { installable } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 import { cloneLoras } from "./clone-plan";
+import { civitaiQueries, importCivitaiMedia } from "./queries";
 
 /** The image or video the Clone sheet makes again while open. */
 export const [cloning, setCloning] = createSignal<CivitaiItem>();

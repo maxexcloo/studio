@@ -2,11 +2,11 @@ import { Download } from "lucide";
 import { Show } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
-import { useCivitaiInstall } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { useCivitaiInstall } from "./queries";
 
 /** Whether a download is a version's, started here or anywhere else: by its address on Civitai. */
 const from = (version: number | undefined, d: AgentDownload) =>

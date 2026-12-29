@@ -1,10 +1,10 @@
 import { Show } from "solid-js";
 
 import type { ChatMessage } from "../../api/types.gen";
-import { useDeleteMessage, useSteer } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Sent } from "./attachments";
 import { Said } from "./bubbles";
+import { useDeleteMessage, useSteer } from "./queries";
 
 /**
  * A message waiting for the reply to end. Steer sends it into the reply at its next step, or

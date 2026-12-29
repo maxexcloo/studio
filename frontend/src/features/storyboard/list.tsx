@@ -5,7 +5,6 @@ import { createMemo, For, Show } from "solid-js";
 import { kept } from "../../lib/entry";
 import { ago } from "../../lib/format";
 import { matches } from "../../lib/search";
-import { useStoryboards } from "../../queries/storyboard";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
@@ -16,6 +15,7 @@ import { StoryboardForm } from "./form";
 import { Header, lengthOf } from "./header";
 import { nameOf, useDeleteItem } from "./menu";
 import { drafting, setDrafting } from "./open";
+import { useStoryboards } from "./queries";
 
 /** Every storyboard, the latest changed first. */
 export function Storyboards(props: { back: () => void }) {

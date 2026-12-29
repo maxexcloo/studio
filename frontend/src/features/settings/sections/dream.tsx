@@ -1,7 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 
 import type { DreamPersonal } from "../../../api/types.gen";
-import { useDreamState, useSaveAllocation, useSaveDreamSettings } from "../../../queries/dream";
 import { useModels } from "../../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../../queries/settings";
 import { Chips } from "../../../ui/chips";
@@ -10,6 +9,7 @@ import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Slider } from "../../../ui/slider";
 import { SwitchRow } from "../../../ui/switch";
+import { useDreamState, useSaveAllocation, useSaveDreamSettings } from "../../dream/queries";
 
 type Numeric = {
   [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;

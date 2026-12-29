@@ -3,7 +3,6 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago, compact } from "../../lib/format";
-import { useCivitaiMetadata, useCivitaiPost } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
@@ -16,6 +15,7 @@ import type { Mine } from "./civitai-mine";
 import { reactions, shownUrl } from "./civitai-options";
 import { Recipe } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
+import { useCivitaiMetadata, useCivitaiPost } from "./queries";
 
 export { shownUrl };
 

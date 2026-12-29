@@ -2,18 +2,18 @@ import { Check, Clapperboard, RefreshCw, Trash2, Undo2 } from "lucide";
 
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
 import { noop } from "../../queries/client";
+import { confirmAction } from "../../ui/dialogs";
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
+import { type MoveActions, moveItems } from "../../ui/reorder";
 import {
   useApproveStills,
   useDeleteShot,
   useDeleteStoryboard,
   useMakeStills,
   useMakeVideo,
-} from "../../queries/storyboard";
-import { confirmAction } from "../../ui/dialogs";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
-import { type MoveActions, moveItems } from "../../ui/reorder";
+} from "./queries";
 import { filmed, filming, making } from "./stills";
 
 /** What a storyboard is called: its title, else the start of its brief. */

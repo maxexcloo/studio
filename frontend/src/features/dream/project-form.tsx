@@ -14,7 +14,7 @@ import type {
 } from "../../api/types.gen";
 import { reportError } from "../../queries/client";
 import { useTemplates } from "../../queries/composer";
-import { nameProject, saveProject, useWrites } from "../../queries/dream-projects";
+import { useWrites } from "../../queries/projects";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Group, Reveal } from "../../ui/group";
@@ -29,6 +29,7 @@ import { templateFolders } from "../gallery/template-menu";
 import { BriefField } from "./brief-field";
 import { ProjectCast } from "./project-cast";
 import { ProjectLimits } from "./project-limits";
+import { nameProject, saveProject } from "./project-queries";
 import { acceptLabel } from "./proposal-diff";
 import { About } from "./suggestion-about";
 

@@ -1,18 +1,9 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
-import { inOrder, MODEL_ORDER } from "../../data/plugins/civitai/following";
-import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civitai/queries";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { count } from "../../lib/format";
 import { pick } from "../../lib/pick";
-import {
-  useCivitaiInstall,
-  useCivitaiMedia,
-  useCivitaiModels,
-  useCivitaiOwnedModels,
-  useCivitaiCreator,
-} from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { ContextMenu } from "../../ui/context-menu";
@@ -76,6 +67,16 @@ import { SearchField } from "./civitai-search";
 import { SelectedBar } from "./civitai-selection";
 import { FeedCard, MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
+import { inOrder, MODEL_ORDER } from "./following";
+import {
+  type CivitaiModelQuery,
+  civitaiQueries,
+  useCivitaiCreator,
+  useCivitaiInstall,
+  useCivitaiMedia,
+  useCivitaiModels,
+  useCivitaiOwnedModels,
+} from "./queries";
 
 const unique = <T extends { id: number }>(items: T[]) => [
   ...new Map(items.map((i) => [i.id, i])).values(),
