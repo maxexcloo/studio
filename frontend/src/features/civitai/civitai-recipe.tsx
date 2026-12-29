@@ -193,7 +193,10 @@ function Generation(props: Omit<RecipeProps, "onLeave">) {
       const canInstall = !!(installs() && m && !have && installable(m.type));
       const fallbackModel =
         !have && isModel(type)
-          ? props.mine.takers(m?.baseModel || props.item.baseModel || "")[0]?.name
+          ? props.mine.takers(
+              m?.baseModel || props.item.baseModel || "",
+              props.item.kind === "video" ? "video" : "image",
+            )[0]?.name
           : undefined;
       const status = have
         ? "Installed"

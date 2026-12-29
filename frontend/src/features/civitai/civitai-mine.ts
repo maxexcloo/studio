@@ -1,9 +1,9 @@
 import { createMemo } from "solid-js";
 
+import { suits } from "../../app/lora-base";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
-import { suits } from "./civitai-base";
 import { installable, scoped, view } from "./civitai-options";
 import { useCivitaiEnums } from "./queries";
 
@@ -14,11 +14,17 @@ export function useMine() {
     loras = useLibraryItems(() => "loras");
   const taken = createMemo(() =>
     (ready(models) ?? []).flatMap((m) =>
-      (m.loraBases ?? []).map((base) => ({ base, id: m.id, name: m.name })),
+      (m.loraBases ?? []).map((base) => ({
+        base,
+        id: m.id,
+        kind: m.capabilities.kind,
+        name: m.name,
+      })),
     ),
   );
-  /** Studio's models that run a LoRA made for `base`. */
-  const takers = (base: string) => taken().filter((t) => suits(base, t.base));
+  /** Studio's models that run a LoRA made for `base`, only those that make `kind` where one is given. */
+  const takers = (base: string, kind?: string) =>
+    taken().filter((t) => (!kind || t.kind === kind) && suits(base, t.base));
   /** Whether one of Studio's models runs a LoRA for one of `bases`, as its tile and versions say; nothing for what isn't a LoRA. */
   const works = (type: string, bases: string[]) =>
     installable(type) && taken().length
@@ -42,8 +48,12 @@ export function useMine() {
         ].filter(Boolean),
       ),
   );
-  const serving = (model: number) =>
-    ready(models)?.find((m) => new RegExp(`/models/${model}(\\D|$)`).test(m.civitai ?? ""));
+  const serving = (model: number, kind?: string) =>
+    ready(models)?.find(
+      (m) =>
+        (!kind || m.capabilities.kind === kind) &&
+        new RegExp(`/models/${model}(\\D|$)`).test(m.civitai ?? ""),
+    );
   const served = (model: number) => serving(model)?.name;
   const settled = () => !enums.isPending && !models.isPending && !loras.isPending;
   return {
@@ -57,8 +67,10 @@ export function useMine() {
     loras: () => ready(loras) ?? [],
     /** The name of the model Radiance serves from a Civitai model's page. */
     served,
-    /** That model's ID here. */
-    serving: (model: number) => serving(model)?.id,
+    /** That model's ID here, where it makes `kind` if one is given. */
+    serving: (model: number, kind?: string) => serving(model, kind)?.id,
+    /** The family of one of Studio's models. */
+    familyOf: (id: string) => ready(models)?.find((m) => m.id === id)?.family,
     /** The installed LoRA that came from a Civitai model's page, whichever version it is. */
     installed: (model: number) =>
       ready(loras)?.find((l) => l.installed && page(l.source?.url) === model),

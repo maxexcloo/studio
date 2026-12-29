@@ -34,6 +34,11 @@ func TestHeaderBaseOffersOnlyWhatACardTakes(t *testing.T) {
 		"qwen_image_v1":          "Qwen-Image",
 		"minimax_h3_style":       "MiniMax H3",
 		"minimax_h3_image_style": "MiniMax H3 Image",
+		"minimax_h3_turbo_image": "MiniMax H3 Image",
+		"minimax_h3_t2i/lora":    "MiniMax H3 Image",
+		"minimax_h3_fl2v/lora":   "MiniMax H3",
+		"MiniMax-H3/Image":       "MiniMax H3 Image",
+		"MiniMax-H3/Video":       "MiniMax H3",
 	} {
 		if got := headerBase(map[string]string{"modelspec.architecture": header}, modern); got != want {
 			t.Errorf("modern %s: %q, want %q", header, got, want)
@@ -69,6 +74,28 @@ func TestHeaderBaseOffersOnlyWhatACardTakes(t *testing.T) {
 	}
 	if base, fam := matchBase("Wan Video 2.1 T2V", modern); base != "Wan 2.1" || fam != "wan21" {
 		t.Errorf("matchBase(Wan Video 2.1 T2V) = %q, %q; want Wan 2.1, wan21", base, fam)
+	}
+	for base, want := range map[string]string{
+		"MiniMax H3 Turbo Image": "MiniMax H3 Image",
+		"MiniMax H3 T2I":         "MiniMax H3 Image",
+		"minimax_h3_turbo_image": "MiniMax H3 Image",
+		"MiniMax H3 Video":       "MiniMax H3",
+		"MiniMax H3 FL2V":        "MiniMax H3",
+		"FastH3":                 "MiniMax H3",
+	} {
+		if got, fam := matchBase(base, modern); got != want || fam != modern[want] {
+			t.Errorf("matchBase(%s) = %q, %q; want %q, %q", base, got, fam, want, modern[want])
+		}
+		// Where only the other kind is served, nothing stands in for it.
+		others := map[string]string{}
+		for taken, family := range modern {
+			if taken != want {
+				others[taken] = family
+			}
+		}
+		if got, _ := matchBase(base, others); got != "" {
+			t.Errorf("matchBase(%s) without %s = %q; want none", base, want, got)
+		}
 	}
 }
 

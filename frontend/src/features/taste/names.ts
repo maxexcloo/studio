@@ -1,7 +1,7 @@
 import type { TasteRef } from "../../api/types.gen";
 import { ROLES } from "../../app/library-data";
 import { useLibraryItems } from "../../queries/library";
-import { makes, useModelNameOrId, useModels } from "../../queries/models";
+import { distinctFamilies, useModelNameOrId, useModels } from "../../queries/models";
 import { useTaste } from "../../queries/taste";
 
 /** The shapes Likes and Dislikes offer, stored by ID, with an aspect to outline each. */
@@ -36,25 +36,10 @@ export const KIND: Record<string, string> = {
   words: "Word",
 };
 
-/**
- * The families of the models that make images or videos, by key, each named as its models show it;
- * families that share a name add what they make, such as "MiniMax H3 (Videos)".
- */
+/** The families of the models that make images or videos, those that share a name told apart. */
 export function useFamilies() {
   const models = useModels();
-  return () => {
-    const made = (models.data ?? []).filter(
-      (m) => m.family && (makes(m, "image") || makes(m, "video")),
-    );
-    const names = new Map(made.map((m) => [m.family!, m.familyName ?? m.family!]));
-    const shared = (name: string) => [...names.values()].filter((n) => n === name).length > 1;
-    return [...names].map(([id, name]) => ({
-      id,
-      name: shared(name)
-        ? `${name} (${made.find((m) => m.family === id)!.capabilities.kind === "video" ? "Videos" : "Images"})`
-        : name,
-    }));
-  };
+  return () => [...distinctFamilies(models.data ?? [])].map(([id, name]) => ({ id, name }));
 }
 
 /** A reference's or learnt value's name as a person reads it, each kind by what names it elsewhere. */

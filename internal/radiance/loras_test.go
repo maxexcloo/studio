@@ -153,3 +153,36 @@ func TestRefusedLoRAsLeaveTheList(t *testing.T) {
 		t.Fatal("an adapter refused on every model it was asked about should be unloadable")
 	}
 }
+
+// An adapter whose base says what it makes never joins a model that makes only the other, even one
+// whose card names that base.
+func TestLoRAsKeepToWhatTheirModelMakes(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/loras" {
+			_, _ = w.Write([]byte(`{"data":[
+				{"id":"image","metadata":{"base_model":"MiniMax H3 Turbo Image"}},
+				{"id":"video","metadata":{"base_model":"MiniMax H3"}},
+				{"id":"plain","metadata":{"base_model":"Flux 3"}}]}`))
+			return
+		}
+		const takes = `"metadata":{"lora_base_models":["MiniMax H3","MiniMax H3 Image","Flux 3"]}`
+		_, _ = w.Write([]byte(`{"data":[
+			{"id":"images","capabilities":{"image_generation":true},` + takes + `},
+			{"id":"videos","capabilities":{"video_generation":true},` + takes + `},
+			{"id":"both","capabilities":{"image_generation":true,"video_generation":true},` + takes + `},
+			{"id":"unsaid",` + takes + `}]}`))
+	}))
+	defer upstream.Close()
+	client := New(upstream.URL, "fixture-key")
+	for model, want := range map[string][]string{
+		"images": {"image", "plain"},
+		"videos": {"video", "plain"},
+		"both":   {"image", "video", "plain"},
+		"unsaid": {"image", "video", "plain"},
+	} {
+		if got, err := client.LoRANames(t.Context(), model); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s takes %v (%v), want %v", model, got, err, want)
+		}
+	}
+}

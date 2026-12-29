@@ -10,17 +10,29 @@ import (
 // model or a variant of it, across Civitai and Radiance naming differences (Flux.2 D vs Flux 2,
 // ZImageTurbo vs Z-Image, Wan Video 2.1 T2V vs Wan 2.1, LTXV 2 vs LTX-2, Qwen vs Qwen-Image,
 // Qwen-Image 2.1 vs Qwen 2.1, MiniMax H3 vs FastH3), without conflating distinct versions or
-// architectures (Qwen 2.1 vs Qwen 2, Illustrious vs SDXL, Flux.1 S vs Flux.1 D,
-// MiniMax H3 Image vs MiniMax H3).
+// architectures (Qwen 2.1 vs Qwen 2, Illustrious vs SDXL, Flux.1 S vs Flux.1 D) or what makes
+// images with what makes videos (MiniMax H3 Turbo Image vs MiniMax H3, Flux 3 Video vs Flux 3).
+// The browser's suits (frontend/src/app/lora-base.ts) keeps the same rules.
 func BaseSuits(base, taken string) bool {
 	have, want := baseTokens(base), baseTokens(taken)
 	if len(have) == 0 || len(want) == 0 {
 		return false
 	}
+	makes, takes := BaseKind(base), BaseKind(taken)
+	if takes == "" && (want[0] == "wan" || want[0] == "ltx") {
+		// Wan 2.1 and LTX-2 make videos without saying so.
+		takes = "video"
+	}
+	if makes != "" && takes != "" && makes != takes || makes == "video" && takes == "" {
+		return false
+	}
+	// H3's two models are told apart by kind alone, wherever and however a name says it.
+	if have[0] == "h3" && want[0] == "h3" {
+		have, want = slices.DeleteFunc(have, saysKind), slices.DeleteFunc(want, saysKind)
+	}
 	target := strings.Join(want, "")
 	for i := 1; i <= len(have); i++ {
-		// MiniMax H3 Image is a model of its own, not a variant of the H3 that makes videos.
-		if i < len(have) && (isVersionToken(have[i]) || have[0] == "h3" && have[i] == "image") {
+		if i < len(have) && isVersionToken(have[i]) {
 			continue
 		}
 		if strings.Join(have[:i], "") == target {
@@ -28,6 +40,41 @@ func BaseSuits(base, taken string) bool {
 		}
 	}
 	return false
+}
+
+// BaseKind is what a base model's name says it makes, "image" or "video", by the last word that
+// says (Image to Video makes videos); empty where it doesn't say. H3 makes videos unless its name
+// says images.
+func BaseKind(base string) string {
+	words := baseWords(base)
+	for _, word := range slices.Backward(words) {
+		if kind := kindWords[word]; kind != "" {
+			return kind
+		}
+	}
+	if tokens := normaliseBaseTokens(words); len(tokens) > 0 && tokens[0] == "h3" {
+		return "video"
+	}
+	return ""
+}
+
+// kindWords are the words of a base model's name that say what it makes.
+var kindWords = map[string]string{
+	"image": "image", "t2i": "image", "i2i": "image",
+	"video": "video", "t2v": "video", "i2v": "video", "fl2v": "video", "ref2v": "video", "ti2v": "video", "ltxv": "video",
+}
+
+func saysKind(token string) bool { return kindWords[token] != "" }
+
+// MayTakeBase reports whether a model with these capabilities could run a LoRA made for base, as
+// far as what each makes says: one for images never runs on a model that makes only videos, nor
+// one for videos on a model that makes only images.
+func (c Capabilities) MayTakeBase(base string) bool {
+	if c.Image == c.Video {
+		return true
+	}
+	kind := BaseKind(base)
+	return kind == "" || (kind == "image") == c.Image
 }
 
 // isVersionToken reports whether s is a numeric version token such as "1", "2" or "2.1",
@@ -52,10 +99,13 @@ func isVersionToken(s string) bool {
 	return true
 }
 
-// baseTokens splits a base model name into canonical lowercase tokens, keeping decimal version
+// baseTokens splits a base model name into canonical lowercase tokens.
+func baseTokens(name string) []string { return normaliseBaseTokens(baseWords(name)) }
+
+// baseWords splits a base model name into its own lowercase words, keeping decimal version
 // numbers together (2.1, 3.5) while splitting dots between letters and digits (Flux.2 -> flux 2)
 // and camelCase boundaries (ZImageTurbo -> z image turbo).
-func baseTokens(name string) []string {
+func baseWords(name string) []string {
 	var b strings.Builder
 	rs := []rune(name)
 	for i, r := range rs {
@@ -84,7 +134,7 @@ func baseTokens(name string) []string {
 			b.WriteRune(unicode.ToLower(r))
 		}
 	}
-	return normaliseBaseTokens(strings.Fields(b.String()))
+	return strings.Fields(b.String())
 }
 
 // letterRunBefore counts consecutive letters in the current camelCase word immediately before index i.

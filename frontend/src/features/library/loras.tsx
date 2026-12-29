@@ -24,7 +24,7 @@ import { persisted } from "../../lib/persisted";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
 import { useCheckUpdates, useFillLora, useLibraryItems, wordsOf } from "../../queries/library";
-import { KINDS, useFamilyName } from "../../queries/models";
+import { KINDS, useDistinctFamilyName, useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useLoraRatings } from "../../queries/taste";
 import { FacetChips } from "../../ui/active-filters";
@@ -111,7 +111,9 @@ export function Loras() {
   const importRecord = useImportRecord("loras");
   const browse = useBrowseItems();
   const ratingItems = useLoraRatingItems();
-  const familyName = useFamilyName();
+  // The boxes say a family's type beside it; the filter, which lists both types, says it only where names clash.
+  const familyName = useFamilyName(),
+    distinctName = useDistinctFamilyName();
   const familyOf = (l: LibraryEntry) => {
     const family = dataOf(l).family;
     return family && familyName(family);
@@ -119,7 +121,7 @@ export function Loras() {
   const families = createMemo(() =>
     [...new Set((loras.data ?? []).map((l) => dataOf(l).family))]
       .filter((f): f is string => !!f)
-      .map((value) => ({ value, label: familyName(value) }))
+      .map((value) => ({ value, label: distinctName(value) }))
       .sort((a, b) => collate(a.label, b.label)),
   );
   // A family no LoRA is for any longer filters nothing.

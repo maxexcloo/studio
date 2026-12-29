@@ -566,7 +566,9 @@ func (m Model) NoLoRAs() bool {
 }
 
 // LoRAs lists the adapters a model takes: of Radiance's shared folder, those whose base_model
-// its card's lora_base_models names, and none for a model whose card says it applies none. Radiance loads a cold model before it can answer, so the call waits up to loadWait.
+// its card's lora_base_models names and that isn't for the other of images and videos, and none for
+// a model whose card says it applies none. Radiance loads a cold model before it can answer, so the
+// call waits up to loadWait.
 func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
 	defer cancel()
@@ -594,7 +596,9 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 			} `json:"metadata"`
 		}
 		_ = json.Unmarshal(adapter, &a)
-		return !slices.ContainsFunc(bases, func(taken string) bool { return BaseSuits(a.Metadata.BaseModel, taken) }) || refused[model][a.ID]
+		base := a.Metadata.BaseModel
+		return refused[model][a.ID] || !card.Capabilities.MayTakeBase(base) ||
+			!slices.ContainsFunc(bases, func(taken string) bool { return BaseSuits(base, taken) })
 	})
 	return json.Marshal(list)
 }
