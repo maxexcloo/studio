@@ -30,8 +30,9 @@ const FOLDERS: Record<string, LibraryTemplateGroup[]> = {
   animate: ["Action & Story", "Camera", "People", "Social & Creative"],
   change: ["Fix", "Outfit & Pose", "Scene", "Social & Creative", "Style"],
 };
-/** Whether a template still needs a folder: every one but a modifier, an uncensored one or an Improve Prompt one. */
-export const needsFolder = (d: RecordData, uncensored: boolean) =>
+/** Whether a template still needs a folder: every one but a modifier, an uncensored one, an Improve Prompt one or a built-in that leads its menu. */
+export const needsFolder = (d: RecordData, uncensored: boolean, builtIn: boolean) =>
+  !(builtIn && !d.group) &&
   !!FOLDERS[d.kind ?? ""] &&
   !d.modifier &&
   !uncensored &&
@@ -148,6 +149,8 @@ export function Fields(props: {
   kind: string;
   data: RecordData;
   uncensored?: boolean;
+  /** One of Studio's own templates, which may sit above the folders. */
+  builtIn?: boolean;
   set: (patch: Partial<RecordData>) => void;
 }) {
   const me = useMe();
@@ -207,7 +210,9 @@ export function Fields(props: {
                     label="Folder"
                     value={d().group ?? ""}
                     options={[
-                      ...(d().group ? [] : [{ value: "", label: "Choose a Folder" }]),
+                      ...(d().group
+                        ? []
+                        : [{ value: "", label: props.builtIn ? "None" : "Choose a Folder" }]),
                       ...folders(),
                     ]}
                     onChange={(v) => props.set({ group: v as LibraryTemplateGroup })}

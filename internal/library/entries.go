@@ -247,7 +247,7 @@ func validate(e *Entry) error {
 		}
 		groups, grouped := folders[style.Kind]
 		switch {
-		case style.Group != "" && !slices.Contains(groups, style.Group), grouped && style.Group == "" && !style.Modifier && !e.Uncensored:
+		case style.Group != "" && !slices.Contains(groups, style.Group), grouped && style.Group == "" && !style.Modifier && !e.Uncensored && !topLevel(e.ID):
 			return errFolder
 		}
 	}

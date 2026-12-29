@@ -32,7 +32,8 @@ type Template struct {
 	Modifier bool     `json:"modifier,omitempty"`
 	Actions  []string `json:"actions,omitempty"`
 	// Group is the folder an Animate or change template sits under in its menus. Uncensored ones sit
-	// under Uncensored instead, whatever their group, and only they and modifiers may have none.
+	// under Uncensored instead, whatever their group, and only they, modifiers and the built-ins that
+	// lead their menus above its folders (topLevel) may have none.
 	Group      TemplateGroup `json:"group,omitempty"`
 	Uncensored bool          `json:"uncensored,omitempty"`
 	// Dynamic makes the instruction a direction the writer adapts to each picture, not a script.
@@ -47,9 +48,18 @@ type Template struct {
 	// built-in settles of who talks.
 	aspect string
 	speech speech
+	// open is a built-in whose writer finds the idea in the picture itself, so nothing is drawn for
+	// it, and fresh one that also keeps apart from the account's latest work.
+	open, fresh bool
 	// Unreviewed says no administrator has reviewed it, so choosers leave it out.
 	Unreviewed bool `json:"unreviewed,omitempty"`
 }
+
+// Open reports whether the template's writer finds its idea in the picture itself, with nothing drawn.
+func (t Template) Open() bool { return t.open }
+
+// Fresh reports whether the template's idea keeps apart from the account's latest work.
+func (t Template) Fresh() bool { return t.fresh }
 
 // Need is what a modifier takes of a video model.
 type Need string
@@ -88,6 +98,8 @@ func (t Template) Decides() (parts motion.Parts, talk bool) {
 	switch {
 	case t.Modifier:
 		parts.Camera = named.Camera
+	case t.open:
+		parts.Events, parts.Camera, parts.Mood = true, true, true
 	case t.Group == GroupCamera:
 		parts.Camera = true
 	default:
@@ -106,6 +118,13 @@ func (t Template) Decides() (parts motion.Parts, talk bool) {
 	}
 	parts.Speech, parts.Silent = says != speechOpen, says == speechSilent
 	return parts, says == speechTalk
+}
+
+// topLevel reports whether an ID is a built-in's that lists above its menu's folders.
+func topLevel(id string) bool {
+	return slices.ContainsFunc(systemTemplates, func(s Template) bool {
+		return s.ID == id && s.Group == "" && !s.Modifier && folders[s.Kind] != nil
+	})
 }
 
 func (t Template) builtIn() bool {
@@ -177,7 +196,7 @@ const keptSubject = "First see who or what the picture shows: that stays its sub
 const pickedFrom = 4
 
 // Direction is what a template tells its writer: a fixed one its instruction as written, a dynamic
-// one a direction to adapt, and Pick for Me a few approaches, drawn by rng in random order, of those
+// one a direction to adapt (an open one says itself how to), and Pick for Me a few approaches, drawn by rng in random order, of those
 // in its folder that action (edit, recreate, or neither) may use. A change template's is led by
 // keptSubject.
 func (t Template) Direction(ctx context.Context, db *store.Store, a store.Account, action string, rng *rand.Rand) (string, error) {
@@ -198,7 +217,7 @@ func (t Template) Direction(ctx context.Context, db *store.Store, a store.Accoun
 	if t.Kind == "change" {
 		text = keptSubject + text
 	}
-	if t.Dynamic {
+	if t.Dynamic && !t.open {
 		text += adapted
 	}
 	return text, nil
@@ -228,7 +247,7 @@ func templateOf(e Entry) (Template, bool) {
 	// What a built-in is made for stays with it however its wording is edited.
 	if i := slices.IndexFunc(systemTemplates, func(s Template) bool { return s.ID == e.ID }); i >= 0 {
 		s := systemTemplates[i]
-		t.Pick, t.Needs, t.Opposes, t.aspect, t.speech = s.Pick, s.Needs, s.Opposes, s.aspect, s.speech
+		t.Pick, t.Needs, t.Opposes, t.aspect, t.speech, t.open, t.fresh = s.Pick, s.Needs, s.Opposes, s.aspect, s.speech, s.open, s.fresh
 	}
 	return t, true
 }

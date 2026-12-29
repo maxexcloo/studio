@@ -260,7 +260,7 @@ test("A chat result card's Animate runs on all its images, or those liked, in on
   await page.getByRole("menuitem", { name: "More in Animate All", exact: true }).click();
   await page
     .getByRole("menu", { name: "Animate All" })
-    .getByText("Action & Story", { exact: true })
+    .getByRole("menuitem", { name: "More in Action & Story", exact: true })
     .click();
   await pick(page, "Come Alive");
   await expect.poll(() => sent.map((ids) => ids.length)).toEqual([2]);

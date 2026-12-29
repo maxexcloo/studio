@@ -74,6 +74,8 @@ type Brief struct {
 	LeadLoRAs []string
 	// ChatLed says Context holds a conversation that decides what happens, over any drawn story.
 	ChatLed bool
+	// Recent are what the person's latest clips show, which this one keeps apart from.
+	Recent []string
 	// Strengths are what the Library says the model does best, and Approach how to treat it this time.
 	Strengths, Approach string
 	// OfferedLoRAs are candidate LoRAs ("id (details and prompting guide)") the writer may load up
@@ -185,6 +187,9 @@ func (b Brief) guide() string {
 	if guide == "" || b.wantsSlow() {
 		return guide
 	}
+	if b.Decided.Mood {
+		return guide + "\nThe guide decides the prompt's form, not its pace. Where the guide or its examples lean on slow motion or on someone only standing or posing, keep the form and write real-time movement at " + b.opening() + "'s own energy instead."
+	}
 	return guide + "\nThe guide decides the prompt's form, not its pace. Where the guide or its examples lean on slow, gentle, subtle, lingering or ambient-only motion, or on someone standing or posing, keep the form and write brisk real-time action instead."
 }
 
@@ -194,6 +199,14 @@ func (b Brief) chatLed() bool {
 	return b.ChatLed && strings.TrimSpace(b.Context) != "" && !b.Decided.Events && len(b.LeadLoRAs) == 0
 }
 
+// opening is what the clip opens on, as its writer is told of it.
+func (b Brief) opening() string {
+	if b.Opening == nil {
+		return "the opening scene"
+	}
+	return "the opening image"
+}
+
 // Instruction assembles the motion writer's system prompt.
 func (b Brief) Instruction() string {
 	var parts []string
@@ -201,10 +214,9 @@ func (b Brief) Instruction() string {
 	seconds := b.clipSeconds()
 	length := strconv.FormatFloat(seconds, 'f', -1, 64)
 	h3 := b.Family == H3Family
-	opening := "the opening image"
+	opening := b.opening()
 	switch {
 	case b.Opening == nil:
-		opening = "the opening scene"
 		add("You direct a short video clip for the video model " + b.Model + ". It receives only your prompt, with no image, so the prompt sets up the opening scene below in full (who is there, the place, the light and the style) before anything moves. Write that prompt.")
 		add("The opening scene below is where the clip begins. Keep everything it establishes; everything that happens grows out of it.")
 	case b.Closing != nil:
@@ -240,13 +252,21 @@ func (b Brief) Instruction() string {
 	add("Keep everyone's identity, face, build, proportions and outfit, the place, the style and the light as " + opening + " has them, unless the theme or request changes them, and name any distinctive build once so it holds through the motion. " + possible + " Show one readable action at a time, and add no on-screen text the scene lacks.")
 	if b.Opening != nil {
 		mood := "Match the opening image's mood in how people move, look and speak, never by having less happen: a calm picture can still hold a surprise."
+		if b.Decided.Mood {
+			mood = "Match the opening image's mood and energy in how people move, look and speak, as calm or as wild as it is, unless the theme, a modifier or the request asks otherwise."
+		}
 		if !viewer {
 			mood += " Eyes stay on what they are doing or whom they are with, not on the camera."
 		}
 		add(mood)
 	}
-	add("Build " + b.beats(seconds) + " that grow out of " + opening + ". Each causes the next, and the last leaves the picture visibly changed. Use what is in view or belongs to this place: people move through it, handle its things and deal with one another, and the world acts back. Each beat is a physical event a viewer could name: something is grabbed, thrown, opened, climbed, spilled, chased, broken or built. A pose, a glance, a change of expression or a camera move is not a beat. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
-	add("Never let anyone only stand, sit, pose, turn in place, gaze at the camera, wait, hesitate or watch: whoever is in frame is doing something with their hands and body, unless the theme or request asks for exactly that stillness. Never let the camera drift through or around a scene in which nothing happens.")
+	if b.Decided.Mood {
+		add("Build " + b.beats(seconds) + " that grow out of " + opening + ". Each leads to the next, and the last leaves things visibly further on. Use what is in view or belongs to this place, and let the theme and " + opening + " decide how big each beat is: it may be as small as fingers working a clasp open or as large as a leap, as long as a viewer could see it happen and name it. A held pose or a camera move alone is not a beat. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
+		add("Keep whoever is in frame naturally in motion throughout, never frozen or waiting, unless the theme or request asks for exactly that stillness. Never let the camera drift through or around a scene in which nothing happens.")
+	} else {
+		add("Build " + b.beats(seconds) + " that grow out of " + opening + ". Each causes the next, and the last leaves the picture visibly changed. Use what is in view or belongs to this place: people move through it, handle its things and deal with one another, and the world acts back. Each beat is a physical event a viewer could name: something is grabbed, thrown, opened, climbed, spilled, chased, broken or built. A pose, a glance, a change of expression or a camera move is not a beat. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
+		add("Never let anyone only stand, sit, pose, turn in place, gaze at the camera, wait, hesitate or watch: whoever is in frame is doing something with their hands and body, unless the theme or request asks for exactly that stillness. Never let the camera drift through or around a scene in which nothing happens.")
+	}
 	add(Natural + " Keep the whole frame alive behind the action (wind, water, light, steam, passers-by, traffic).")
 	if p := b.Plan; p != nil && p.Story != "" {
 		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape.")
@@ -275,10 +295,13 @@ func (b Brief) Instruction() string {
 	default:
 		add(fmt.Sprintf("The clip lasts %s seconds: plan it as up to %d shots, using at least two unless the theme or request asks for one continuous take. The first shot opens on %s exactly as it is, already moving, and lasts at least 2 seconds; every later shot lasts at least 2 seconds and shows the same action from a new angle or shot size, such as a close-up of a hand or a detail, a reaction, a reverse angle on whoever is spoken to or a wide view of the place. Cut on an action or a line.", length, shots, opening))
 	}
-	if !b.wantsSlow() {
-		add("Everything moves at normal, real-time 1x speed, brisk and decisive, without slow-motion or lagging phrasing. Choose actions that fill the clip and are still under way or following through at its last frame.")
-	} else {
+	switch {
+	case b.wantsSlow():
 		add("Pace the requested slow-motion movement fluidly and with weight, choosing an action that fills the clip and is still moving at its last frame.")
+	case b.Decided.Mood:
+		add("Everything moves at normal, real-time 1x speed, as gentle or as brisk as the scene really is, without slow-motion or lagging phrasing. Choose actions that fill the clip and are still under way or following through at its last frame.")
+	default:
+		add("Everything moves at normal, real-time 1x speed, brisk and decisive, without slow-motion or lagging phrasing. Choose actions that fill the clip and are still under way or following through at its last frame.")
 	}
 	add(b.camera(shots, guided))
 	if b.Audio {
@@ -365,6 +388,9 @@ non_diegetic_music: N/A, unless the theme, a modifier or the request asks for mu
 	}
 	if len(b.Modifiers) > 0 {
 		add("Fold these modifiers into the same scene rather than adding separate events, in proportion, and apply any that repeats the theme only once:\n- " + strings.Join(b.Modifiers, "\n- "))
+	}
+	if len(b.Recent) > 0 {
+		add("What their latest clips show, as data. Repeat none of these ideas, actions, turns or camera moves, nor a variation on one:\n- " + strings.Join(b.Recent, "\n- "))
 	}
 	add(prompts.Content(b.Explicit))
 	// Never has a line of its own.

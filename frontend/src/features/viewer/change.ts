@@ -47,7 +47,7 @@ export async function proposeChange(
   ask: ChangeAsk,
   writer: string,
   context?: string,
-  edit?: { generationModel?: string; variants?: number },
+  edit?: { generationModel?: string; loras?: string[]; variants?: number },
 ): Promise<Written> {
   const out = await askAssistant({
     action: "ask-change",
@@ -57,6 +57,7 @@ export async function proposeChange(
     generationModel: edit?.generationModel ? edit.generationModel : m.model,
     mode: edit?.generationModel ? "edit" : "recreate",
     prompt: m.prompt,
+    loras: edit?.loras,
     ...(edit?.variants && edit.variants > 1 ? { variants: edit.variants } : {}),
     ...("template" in ask ? { templateId: ask.template } : ask),
   });

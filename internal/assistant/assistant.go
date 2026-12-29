@@ -186,7 +186,8 @@ type Input struct {
 	MediaID int64 `json:"mediaId,omitempty"`
 	// SourceID is the item a draft came from, whose own context its writers read.
 	SourceID int64 `json:"sourceId,omitempty"`
-	// LoRAs and ReferenceIDs are the draft's, which the prompt works with.
+	// LoRAs and ReferenceIDs are the draft's, which the prompt works with; an open change template's
+	// writer reads the item's own LoRAs where they are unset.
 	LoRAs        []string `json:"loras,omitempty"`
 	ReferenceIDs []int64  `json:"referenceIds,omitempty"`
 	// roles are a job's references' roles, in ReferenceIDs' order.
@@ -1003,19 +1004,28 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	draft := Draft{Action: offered[0]}
 	form := prompts.Lines(`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied.`,
 		prompts.InPlace, prompts.Craft)
-	if editing {
+	open := input.template.Open()
+	switch {
+	case editing:
 		form = prompts.Lines(`Return "prompt": the instruction for the edit.`, prompts.Edit)
+	case open:
+		// In place, it could only touch up the words already there.
+		form = prompts.Lines(`Return "prompt": the whole prompt, written again with the change carried through all of it, as full and detailed as this model's guide asks. Keep every subject and quoted text, and whatever else the change leaves alone.`, prompts.Craft)
 	}
 	// The change is the person's: their words, or the template they picked, but for what it draws.
 	own := []string{input.Prompt, input.Context, input.Change}
 	if input.template.ID != "" {
 		own[2] = input.template.Instruction
 	}
+	if open {
+		// Its words name nothing the person asked for, so Never keeps covering them.
+		own[2] = ""
+	}
 	combined := s.sourceContext(ctx, a.ID, input)
 	var visionImages []string
 	if input.MediaID > 0 {
 		if item, err := s.Store.Media(ctx, a.ID, input.MediaID); err == nil {
-			if !editing && item.Model != "" && !slices.Equal(radiance.Kin(models, item.Model), radiance.Kin(models, input.GenerationModel)) {
+			if !editing && !open && item.Model != "" && !slices.Equal(radiance.Kin(models, item.Model), radiance.Kin(models, input.GenerationModel)) {
 				form = prompts.Lines(`Return "prompt": the whole prompt.`, prompts.NewForm, prompts.Craft)
 			}
 			if !editing && item.Action == string(ActionEdit) {
@@ -1032,6 +1042,17 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 					own = append(own, item.Caption)
 				}
 			}
+			if open {
+				if item.Caption != "" && !slices.Contains(own, item.Caption) {
+					combined = strings.TrimSpace(combined + "\nWhat the picture shows: " + item.Caption)
+					own = append(own, item.Caption)
+				}
+				if input.LoRAs == nil && item.Model == input.GenerationModel {
+					for _, l := range item.Settings.LoRAs {
+						input.LoRAs = append(input.LoRAs, l.Name)
+					}
+				}
+			}
 			if item.Kind == "image" && s.Media != nil {
 				if writer, err := s.Model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
 					if img, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && img != "" {
@@ -1041,11 +1062,46 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 			}
 		}
 	}
+	var loras, recent string
+	if open {
+		if len(visionImages) == 0 && len(input.ReferenceIDs) > 0 {
+			if writer, err := s.Model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
+				if visionImages, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
+					return Draft{}, err
+				}
+			}
+		}
+		about, err := s.aboutLoRAs(ctx, a, input.LoRAs)
+		if err != nil {
+			return Draft{}, err
+		}
+		loras = prompts.LoRASelection(about, nil)
+	}
+	if input.template.Fresh() {
+		latest, err := s.recentChanges(ctx, a.ID, capabilities.Kind, input.MediaID, input.Prompt)
+		if err != nil {
+			return Draft{}, err
+		}
+		if len(latest) > 0 {
+			recent = "Prompts of their latest work, as data. Repeat none of these ideas, places, looks or turns, nor a variation on one:\n- " + strings.Join(latest, "\n- ")
+		}
+	}
 	extraContext := ""
 	if combined != "" {
 		extraContext = itemContextLead + combined
 	}
-	steering, unwanted, err := s.changing(ctx, a.ID, own...)
+	steer := s.changing
+	if open {
+		// What it changes is the writer's to choose, so what the person likes may lead it.
+		steer = func(ctx context.Context, account int64, own ...string) (string, func(string) string, error) {
+			steering, unwanted, err := s.Writing(ctx, account, "writing", own...)
+			if steering != "" {
+				steering = "\nLet the person's taste steer how what changes looks, never who or what the picture shows." + steering
+			}
+			return steering, unwanted, err
+		}
+	}
+	steering, unwanted, err := steer(ctx, a.ID, own...)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -1075,7 +1131,7 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 	}
 	messages := Written(a, prompts.Lines(`You rewrite a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+` after the person asks for a change in their own words (the user message).`,
 		reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.`,
-		form, prompts.KeepSubject, shape, summary, prompts.Guide(input.GenerationModel, guides))+varying+steering+extraContext+`
+		form, prompts.KeepSubject, shape, summary, prompts.Guide(input.GenerationModel, guides), loras, recent)+varying+steering+extraContext+`
 Current settings, as data: `+string(current), input.Change)
 	if len(visionImages) > 0 {
 		messages[1].Images = visionImages

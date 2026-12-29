@@ -82,8 +82,18 @@ const motionWriters = 4
 type animateBrief struct {
 	motion.Brief
 	writerModel string
-	// picks is a Pick for Me theme, whose summary names what it chose.
-	picks bool
+	// picks is a Pick for Me theme, whose summary names what it chose, and open one whose writer finds
+	// the idea in the picture itself.
+	picks, open bool
+}
+
+// take tells the writer of clip i of an item's several to take an idea of its own, where nothing
+// drawn sets them apart; their writers can't see one another.
+func (b animateBrief) take(i, takes int) string {
+	if !b.open || takes < 2 {
+		return ""
+	}
+	return fmt.Sprintf("This is clip %d of %d written from this picture at once. Think of %d ideas for the theme that differ in what happens and how it is filmed, in order from the most fitting, and write only number %d.", i+1, takes, takes, i+1)
 }
 
 // animatedSeconds is the clip length Animate makes unless the person chose one, as 5 seconds holds
@@ -170,12 +180,26 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 		if style.Modifier {
 			return brief, library.ErrTemplate
 		}
-		brief.picks = style.Pick
+		brief.picks, brief.open = style.Pick, style.Open()
 		if brief.Theme, err = style.Direction(ctx, s.Store, a, "", Seeded()); err != nil {
 			return brief, err
 		}
 		brief.Settle(style.Decides())
-		own = append(own, style.Instruction)
+		if brief.open {
+			// Its words name nothing the person asked for, so Never keeps covering them.
+			names := make([]string, len(input.LoRAs))
+			for i, l := range input.LoRAs {
+				names[i] = l.Name
+			}
+			if brief.LoRAs, err = s.aboutLoRAs(ctx, a, names); err != nil {
+				return brief, err
+			}
+		} else {
+			own = append(own, style.Instruction)
+		}
+		if style.Fresh() {
+			brief.Recent = s.recentMotions(ctx, a.ID)
+		}
 		if input.Instruction != "" {
 			brief.Theme += "\nThe person adds: " + input.Instruction
 		}
@@ -262,7 +286,7 @@ func (s *Service) combineContext(ctx context.Context, account int64, item store.
 }
 
 // recentMotions returns action summaries of the account's latest videos, which a menu's motion ideas
-// keep apart from.
+// and Surprise Me keep apart from.
 func (s *Service) recentMotions(ctx context.Context, account int64) []string {
 	var out []string
 	_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -425,6 +449,7 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			continue
 		}
 		itemBrief.Direct(plans, rng)
+		itemBrief.Approach = brief.take(i%takes, takes)
 		drawn[i] = *itemBrief.Plan
 		plans = append([]motion.Plan{drawn[i]}, plans...)
 		wg.Go(func() {

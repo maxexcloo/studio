@@ -277,6 +277,37 @@ func (s *Service) loraGuides(ctx context.Context, a store.Account, names []strin
 	return "\nPrompting guides of the LoRAs it runs with; follow them in form only, adding no subject they name:" + out.String(), nil
 }
 
+// aboutLoRAs is what the Library says of each LoRA a change or clip runs with, for the writer that
+// builds on them: what it is for, its trigger words and how to prompt it.
+func (s *Service) aboutLoRAs(ctx context.Context, a store.Account, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	known, err := library.LoadLoRAs(ctx, s.Store)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, name := range names[:min(8, len(names))] {
+		l := known.Of(name)
+		about := []string{string(l.Role)}
+		for _, text := range []string{l.Description, l.Guidance} {
+			if text != "" {
+				about = append(about, MenuText(text, 600))
+			}
+		}
+		if triggers := l.Triggers(); len(triggers) > 0 {
+			about = append(about, "trigger words: "+strings.Join(triggers[:min(8, len(triggers))], ", "))
+		}
+		guides, err := library.GuideTexts(ctx, s.Store, a, []string{name})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, MenuText(name, 80)+" ("+strings.Join(append(about, guides...), "; ")+")")
+	}
+	return out, nil
+}
+
 // guideOf is a model's prompting guide with only what applies to the run a rewrite is for, or all of
 // it for a clip whose references may be more than its first and last frames.
 func (in Input) guideOf(kind string, texts []string) string {
