@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
@@ -26,7 +25,7 @@ func (s *service) runTool(ctx context.Context, a store.Account, c Conversation, 
 		return s.callTool(ctx, a, c, asked, name, tool, args)
 	}
 	was := ""
-	titled, noted := namedIn(args, len(generatePrompts(string(args))))
+	titled, noted := namedIn(args)
 	if !titled {
 		was = cmp.Or(assistant.MenuText(asked, 60), c.Title)
 		ctx = queue.WithRunTitle(ctx, was)
@@ -51,23 +50,18 @@ func (s *service) runTool(ctx context.Context, a store.Account, c Conversation, 
 	return result, nil
 }
 
-// namedIn reports whether a generate call's arguments name its run, by a title or one for every
-// prompt, and whether they give its notes.
-func namedIn(args json.RawMessage, prompts int) (titled, noted bool) {
-	var given struct {
-		Title, Notes string
-		Titles       []string
-	}
+// namedIn reports whether a generate call's arguments name its run, by its title rather than
+// its prompts' own, and whether they give its notes.
+func namedIn(args json.RawMessage) (titled, noted bool) {
+	var given struct{ Title, Notes string }
 	_ = json.Unmarshal(args, &given)
-	titled = strings.TrimSpace(given.Title) != "" ||
-		len(given.Titles) >= prompts && !slices.ContainsFunc(given.Titles, func(t string) bool { return strings.TrimSpace(t) == "" })
-	return titled, strings.TrimSpace(given.Notes) != ""
+	return strings.TrimSpace(given.Title) != "", strings.TrimSpace(given.Notes) != ""
 }
 
 // nameUnnamed has a writer give the run these jobs joined the title or notes its call left out,
 // after the reply moves on. The run is titled was meanwhile.
 func (s *service) nameUnnamed(a store.Account, c Conversation, asked string, args json.RawMessage, prompts []string, jobs []int64, was string) {
-	titled, noted := namedIn(args, len(prompts))
+	titled, noted := namedIn(args)
 	if titled && noted {
 		return
 	}

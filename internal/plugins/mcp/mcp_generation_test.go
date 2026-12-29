@@ -95,9 +95,9 @@ func TestMCPToolsDryRunRerunASetAndInheritVariants(t *testing.T) {
 	}
 }
 
-// Each subject a call names is its own set and group, in the queue together, and a later call in
-// the conversation on the same subject joins it.
-func TestMCPGenerateGroupsBySubject(t *testing.T) {
+// A call is one set and group in its prompts' order, whatever titles its prompts have, and a later
+// call in the conversation under the same title joins it.
+func TestMCPGenerateGroupsByTitle(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
@@ -129,17 +129,20 @@ func TestMCPGenerateGroupsBySubject(t *testing.T) {
 		}
 		return j
 	}
-	first := generate("one", fmt.Sprintf(`{"prompts":["a tabby cat","a beagle","a black cat"],"titles":["Cats","Dogs","Cats"],"models":[%q],"count":1,"notes":"Pets."}`, radiancefake.ImageModel))
-	later := generate("two", fmt.Sprintf(`{"prompt":"a ginger cat","title":"cats","models":[%q],"count":1}`, radiancefake.ImageModel))
-	cat, black, dog, ginger := job(first[0]), job(first[1]), job(first[2]), job(later[0])
-	if cat.Prompt != "a tabby cat" || black.Prompt != "a black cat" || dog.Prompt != "a beagle" {
-		t.Fatalf("a subject's prompts should queue together: %q %q %q", cat.Prompt, black.Prompt, dog.Prompt)
+	first := generate("one", fmt.Sprintf(`{"prompts":["a tabby cat","a beagle","a black cat"],"title":"Pets","titles":["Tabby","Beagle","Black Cat"],"models":[%q],"count":1,"notes":"At home."}`, radiancefake.ImageModel))
+	later := generate("two", fmt.Sprintf(`{"prompt":"a ginger cat","title":"pets","models":[%q],"count":1}`, radiancefake.ImageModel))
+	untitled := generate("two", fmt.Sprintf(`{"prompts":["a finch","a wren"],"titles":["Finch","Wren"],"models":[%q],"count":1}`, radiancefake.ImageModel))
+	tabby, finch := job(first[0]), job(untitled[0])
+	for i, want := range []string{"a tabby cat", "a beagle", "a black cat"} {
+		if j := job(first[i]); j.Prompt != want || *j.SetID != *tabby.SetID || j.GroupID != tabby.GroupID || j.SetTitle != "Pets" || j.SetNotes != "At home." {
+			t.Fatalf("prompt %d should join the call's titled run: %+v", i+1, j)
+		}
 	}
-	if *cat.SetID != *black.SetID || *cat.SetID != *ginger.SetID || *cat.SetID == *dog.SetID || cat.SetTitle != "Cats" || dog.SetTitle != "Dogs" || dog.SetNotes != "Pets." {
-		t.Fatalf("each subject should be its own titled set: %+v %+v %+v %+v", cat, black, dog, ginger)
+	if ginger := job(later[0]); *ginger.SetID != *tabby.SetID || ginger.GroupID != tabby.GroupID {
+		t.Fatalf("a later call under the title should join it: %+v", ginger)
 	}
-	if cat.GroupID != black.GroupID || cat.GroupID != ginger.GroupID || cat.GroupID == dog.GroupID {
-		t.Fatalf("each subject should be its own group: %d %d %d %d", cat.GroupID, black.GroupID, dog.GroupID, ginger.GroupID)
+	if wren := job(untitled[1]); *wren.SetID != *finch.SetID || wren.GroupID != finch.GroupID || wren.GroupID == tabby.GroupID {
+		t.Fatalf("a call with only its prompts' titles should be one run of its own: %+v %+v", finch, wren)
 	}
 }
 

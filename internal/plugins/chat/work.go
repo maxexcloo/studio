@@ -44,13 +44,16 @@ func (s *service) work(ctx context.Context, account int64, c Conversation) (stri
 	for _, id := range slices.Sorted(maps.Keys(newest)) {
 		j := newest[id]
 		title := j.SetTitle
+		// Each model a named run was asked of is a group of its own, as in Activity.
+		key := fmt.Sprint(title, "/", j.GroupID)
 		if title == "" {
 			title = untitled(j)
+			key = title
 		}
-		g := groups[title]
+		g := groups[key]
 		if g == nil {
 			g = &group{title: title, model: radiance.ModelName(j.Model), first: j.ID}
-			groups[title] = g
+			groups[key] = g
 		}
 		switch j.Status {
 		case "done":

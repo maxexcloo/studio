@@ -120,7 +120,7 @@ var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model (at most 500 per call); omit for the account default."},
 "title":{"type":"string","description":"Short Title Case subject name grouping these results; reuse to add to a group."},
 "notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what this group explores, shown in the gallery."},
-"titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt titles when prompts cover different subjects (replaces title)."},
+"titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Per-prompt result titles, in the order of prompts; the results stay in the call's group, which title names."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or reference."},
 "characters":{"type":"array","items":{"type":"string"},"maxItems":4,"description":"Saved character names from characters (prepends each appearance and attaches their pictures where the model takes references)."},
@@ -306,29 +306,18 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(args.Models) == 0 && args.Tier != "" && queue.SpeedOf(args.Tier) == "" {
 		return nil, invalid("choose a tier of " + strings.Join(queue.Speeds, " or "))
 	}
-	// Each subject is its own set and group, named by the prompt's title or else the call's: the same
-	// subject joins across the call and, in a conversation, its later calls. Untitled prompts join
-	// the turn's run. The queue runs a subject's prompts together.
+	// A call is one run, named by its title: calls with the same title join across a conversation, and
+	// untitled ones join the turn's run. A prompt's own title names only its results.
 	from, run := queue.From(ctx), queue.Run(ctx)
 	scope := from.Ref
 	if run == "" {
 		scope = "call:" + rand.Text()
 		run = scope
 	}
-	subjects := make([]string, len(prompts))
-	for i := range prompts {
-		if i < len(args.Titles) {
-			subjects[i] = strings.TrimSpace(args.Titles[i])
-		}
-		subjects[i] = cmp.Or(subjects[i], strings.TrimSpace(args.Title))
+	title := strings.TrimSpace(args.Title)
+	if title != "" {
+		run = scope + "/" + strings.ToLower(title)
 	}
-	order := make([]int, len(prompts))
-	for i := range order {
-		order[i] = i
-	}
-	slices.SortStableFunc(order, func(i, j int) int {
-		return cmp.Compare(slices.Index(subjects, subjects[i]), slices.Index(subjects, subjects[j]))
-	})
 	draft := false
 	if len(args.Models) == 0 && args.Kind == "image" {
 		var err error
@@ -443,8 +432,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if kind == "image" && provider != store.ProviderCloud {
 			perJob = store.MaxImageCount
 		}
-		for _, i := range order {
-			prompt := prompts[i]
+		for i, prompt := range prompts {
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
@@ -481,10 +469,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				if i < len(args.Titles) {
 					job.ResultTitle = strings.TrimSpace(args.Titles[i])
 				}
-				job.Run, job.SetTitle, job.SetNotes = run, cmp.Or(subjects[i], queue.RunTitle(ctx)), args.Notes
-				if subjects[i] != "" {
-					job.Run = scope + "/" + strings.ToLower(subjects[i])
-				}
+				job.Run, job.SetTitle, job.SetNotes = run, cmp.Or(title, queue.RunTitle(ctx)), args.Notes
 				if switched {
 					job = s.Queue.Switched(job, "", "")
 				}
