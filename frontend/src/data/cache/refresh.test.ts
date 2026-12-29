@@ -277,3 +277,37 @@ test("a change during a hidden query's read is read once it shows, not lost as t
     vi.useRealTimers();
   }
 });
+
+test("a list more than two pages deep reads again only once shown anew", async () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const read = vi.fn(async () => pages([[media(1)]]).pages[0]!);
+  const show = (filter: MediaFilter, deep: number) => {
+    const queryKey = keys.media(filter);
+    client.setQueryData(queryKey, pages(Array.from({ length: deep }, (_, i) => [media(9 - i)])));
+    return new InfiniteQueryObserver(client, {
+      getNextPageParam: () => undefined,
+      initialPageParam: undefined as string | undefined,
+      queryFn: read,
+      queryKey,
+      staleTime: Infinity,
+    }).subscribe(() => {});
+  };
+  const shown = [show({ q: "deep" }, 3), show({ q: "short" }, 2)];
+  try {
+    refreshSoon(client, keys.media({ q: "deep" }), true);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(read).not.toHaveBeenCalled();
+    expect(client.getQueryState(keys.media({ q: "deep" }))?.isInvalidated).toBe(true);
+    refreshSoon(client, keys.media({ q: "short" }), true);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(read).toHaveBeenCalledTimes(1);
+    refetchVisible(client);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(client.getQueryState(keys.media({ q: "deep" }))?.isInvalidated).toBe(false);
+  } finally {
+    for (const hide of shown) hide();
+    vi.useRealTimers();
+  }
+});

@@ -12,11 +12,12 @@ import type {
   StudioResponse,
 } from "../../api/types.gen.ts";
 import { assistantKeys } from "./assistant.ts";
-import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
+import { addPreview, cachedJob, queueDrifted, settleFailed, stepJob, upsertJob } from "./jobs.ts";
 import { invalidate, type Pages, patch, queriesUnder, refreshSoon, remove } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
-import { keys, type MediaFilter, type SetFilter } from "./queries.ts";
+import { keys, type MediaFilter, queries, type SetFilter } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
+import { sameBut } from "./share.ts";
 
 export function applyEvent(client: QueryClient, event: StudioEvent) {
   switch (event.type) {
@@ -60,8 +61,8 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       for (const job of event.payload ?? []) upsertJob(client, job);
       break;
     case "queue.cleared":
-      for (const queryKey of [keys.queue, keys.queueJobs, settingsKeys.jobs])
-        invalidate(client, { queryKey });
+      invalidate(client, { queryKey: settingsKeys.jobs });
+      void countCleared(client);
       break;
     case "models.paused":
       client.setQueryData(settingsKeys.pausedModels, event.payload.models);
@@ -72,13 +73,9 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "job.partial":
       addPreview(client, event.payload);
       break;
-    case "job.step": {
-      // Between saves only the progress and phase come, on the job as last heard.
-      const job = cachedJob(client, event.payload.id);
-      if (job?.status === "running")
-        upsertJob(client, { ...job, progress: event.payload.progress, phase: event.payload.phase });
+    case "job.step":
+      stepJob(client, event.payload);
       break;
-    }
     case "media.created":
       upsertMedia(client, event.payload);
       if (!event.payload.hidden) refreshSummaries(client, event.payload.kind);
@@ -265,6 +262,17 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
   }
 }
 
+/** Reads the queue's counts after a clear, however old a read under way is, and settles the list by them. */
+async function countCleared(client: QueryClient) {
+  try {
+    await client.cancelQueries({ exact: true, queryKey: keys.queue });
+    const { failed } = await client.fetchQuery({ ...queries.queue(), staleTime: 0 });
+    settleFailed(client, failed);
+  } catch {
+    invalidate(client, { queryKey: keys.queueJobs });
+  }
+}
+
 /** Refreshes the counts and the lists narrowed to a character, as whom items show may have changed. */
 function reshown(client: QueryClient) {
   invalidate(client, { queryKey: keys.facetLists });
@@ -298,11 +306,9 @@ function affected(was: string | undefined, now: string) {
 }
 
 function onlyViewedChanged(before: StoreMedia | undefined, after: StoreMedia) {
-  if (!before) return false;
-  const { viewedAt: _before, ...rest } = before;
-  const { viewedAt: _after, ...next } = after;
-  return JSON.stringify(rest) === JSON.stringify(next);
+  return !!before && sameBut(before, after, VIEWED);
 }
+const VIEWED = new Set(["viewedAt"]);
 
 /** Fields no summary reads; of `viewedAt`, only whether it is set counts. */
 const UNCOUNTED = new Set([
@@ -313,17 +319,17 @@ const UNCOUNTED = new Set([
   "sourceMetadata",
   "thumbhash",
   "timing",
+  "viewedAt",
 ]);
-const counted = (item: StoreMedia) =>
-  JSON.stringify({ ...item, viewedAt: item.viewedAt !== undefined }, (key, value: unknown) =>
-    UNCOUNTED.has(key) ? undefined : value,
-  );
 
 /** Whether a change to an item can change the summaries, which count no hidden item. */
 function summarised(before: StoreMedia | undefined, after: StoreMedia) {
   if (!before) return true;
   if (before.hidden && after.hidden) return false;
-  return counted(before) !== counted(after);
+  return (
+    (before.viewedAt === undefined) !== (after.viewedAt === undefined) ||
+    !sameBut(before, after, UNCOUNTED)
+  );
 }
 
 /**

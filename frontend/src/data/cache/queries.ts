@@ -1,7 +1,10 @@
 // Query keys and options for the core routes. Events keep these fresh, so none goes stale on a
 // timer; each root key is owned by one event handler in cache/events.ts.
+import { type QueryClient } from "@tanstack/query-core";
+
 import { api, restarting, StudioError } from "../../api/client.ts";
-import type { StoreJob, StudioRoutes } from "../../api/types.gen.ts";
+import type { StoreJob, StoreMedia, StudioRoutes } from "../../api/types.gen.ts";
+import { liveJob, liveJobs } from "./job-progress.ts";
 import { infiniteQueryOptions, queryOptions } from "./options.ts";
 
 export type MediaFilter = Omit<StudioRoutes["GET /api/media"]["query"], "cursor" | "limit">;
@@ -70,6 +73,33 @@ export const shareKeys = {
 /** The job statuses the queue lists. */
 export const queueStatuses = ["queued", "running", "cancelling", "failed"];
 
+/** Requests for an item's own record under way, by ID. */
+const reading = new Map<number, Promise<StoreMedia>>();
+/**
+ * Reads an item's own record, which both its `item` and `detail` queries hold: the first to be read
+ * fills the other, and a first load shares a request under way. A later read asks again, as an answer
+ * already on its way may predate the change it follows.
+ */
+async function readItem(
+  client: QueryClient,
+  id: number,
+  own: readonly unknown[],
+  other: readonly unknown[],
+) {
+  let asked = client.getQueryData(own) === undefined ? reading.get(id) : undefined;
+  if (!asked) {
+    const request = api.request("GET /api/media/{id}", { params: { id: String(id) } });
+    asked = request;
+    reading.set(id, request);
+    const settled = () => void (reading.get(id) === request && reading.delete(id));
+    request.then(settled, settled);
+  }
+  const item = await asked;
+  // A copy already held may have changed since this was asked, so it stays.
+  if (client.getQueryData(other) === undefined) client.setQueryData(other, item);
+  return item;
+}
+
 const nextCursor = <T>(page: Page<T>) => page.nextCursor;
 
 export const queries = {
@@ -126,7 +156,7 @@ export const queries = {
   /** An item's original file, frame rate, prompt history and timing, which only the item's own read carries. */
   detail: (id: number) =>
     queryOptions({
-      queryFn: () => api.request("GET /api/media/{id}", { params: { id: String(id) } }),
+      queryFn: ({ client }) => readItem(client, id, keys.detail(id), keys.item(id)),
       queryKey: keys.detail(id),
       select: ({ fileName, fileSize, frameRate, history, timing }) => ({
         fileName,
@@ -156,7 +186,7 @@ export const queries = {
     }),
   item: (id: number) =>
     queryOptions({
-      queryFn: () => api.request("GET /api/media/{id}", { params: { id: String(id) } }),
+      queryFn: ({ client }) => readItem(client, id, keys.item(id), keys.detail(id)),
       queryKey: keys.item(id),
     }),
   /** The models that upscale, none while Radiance serves none; it fails while Studio cannot reach it. */
@@ -170,6 +200,7 @@ export const queries = {
     queryOptions({
       queryFn: () => api.request("GET /api/jobs/{id}", { params: { id: String(id) } }),
       queryKey: keys.job(id),
+      select: liveJob,
     }),
   /** The steps a finished job's prompt took, as of its last change, since a retry takes its own. */
   jobHistory: (id: number, at: number) =>
@@ -237,7 +268,7 @@ export const queries = {
       queryFn: () => api.request("GET /api/queue"),
       queryKey: keys.queue,
     }),
-  /** Every unfinished or failed job, newest first, a page at a time. */
+  /** Every unfinished or failed job, newest first, a page at a time; a running one's progress is live. */
   queueJobs: () =>
     queryOptions({
       queryFn: async () => {
@@ -253,6 +284,7 @@ export const queries = {
         return jobs;
       },
       queryKey: keys.queueJobs,
+      select: liveJobs,
     }),
   /** How many items in the filter fall in each day or month. */
   timeline: (filter: TimelineFilter) =>

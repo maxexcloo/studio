@@ -29,7 +29,7 @@ import { useModelTimes } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { createReorder, type MoveActions } from "../../ui/reorder";
@@ -88,11 +88,15 @@ export default function QueuePanel(props: { close: () => void }) {
   const paused = () => !!(state.data?.paused || state.data?.held);
   const hasWaiting = () => (jobs.data ?? []).some((j) => j.status === "queued");
   const now = useNow(() => ready() && hasWaiting() && !paused());
-  const wait = createMemo(() =>
-    ready() && hasWaiting() && !paused()
-      ? waitSeconds(jobs.data ?? [], times.data ?? undefined, now(), (j) => isHeld(j, state.data))
-      : new Map<number, number>(),
-  );
+  const wait = createMemo(() => {
+    if (!ready() || !hasWaiting() || paused()) return new Map<number, number>();
+    const list = jobs.data ?? [],
+      typical = times.data ?? undefined,
+      at = now(),
+      held = state.data;
+    // The clock moves it on each second; a running job's steps come faster than it need follow.
+    return untrack(() => waitSeconds(list, typical, at, (j) => isHeld(j, held)));
+  });
   const [opened, setOpened] = createSignal(new Set<number>());
   const ctx: RowContext = {
     get held() {
@@ -136,7 +140,8 @@ export default function QueuePanel(props: { close: () => void }) {
   const ids = createMemo(() => movableIds(base()), {
     equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
   });
-  const entryOf = (id: string) => base().find((e) => e.id === id)!;
+  const byId = createMemo(() => new Map(base().map((e) => [e.id, e])));
+  const entryOf = (id: string) => byId().get(id)!;
   /** Every row with the movable ones in `order`, in their own slots; the rest stay put. */
   const placed = (order: string[]) => {
     const next = [...order];
@@ -272,8 +277,13 @@ export default function QueuePanel(props: { close: () => void }) {
         <Show
           when={(jobs.data?.length ?? 0) > 0}
           fallback={
-            <Show when={!uploads().length && !downloads.data?.downloads?.length}>
-              <Empty compact>No Activity</Empty>
+            <Show
+              when={!jobs.isPending}
+              fallback={<LoadingState compact class="flex-1" label="Loading Activity" />}
+            >
+              <Show when={!uploads().length && !downloads.data?.downloads?.length}>
+                <Empty compact>No Activity</Empty>
+              </Show>
             </Show>
           }
         >

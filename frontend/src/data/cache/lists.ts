@@ -122,9 +122,17 @@ export function patch<T>(client: QueryClient, key: QueryKey, change: (data: T) =
   refreshAfter(client, key, fetching);
 }
 
-/** Marks a hidden page's query stale, for `refetchVisible` to read once it shows. */
+/** Marks a query stale, for `refetchVisible` to read once it shows. */
 const markStale = (client: QueryClient, query: Query) =>
   void client.invalidateQueries({ exact: true, queryKey: query.queryKey, refetchType: "none" });
+
+/**
+ * Whether a change waits for a query to be shown again: a hidden page's, and a list so deep that
+ * reading every page of it again, one after another, would cost more than the change is worth.
+ */
+const waits = (query: Query) =>
+  !queryVisible(query) ||
+  ((query.state.data as Pages<unknown> | undefined)?.pages?.length ?? 0) > 2;
 
 /**
  * Refetches `key` once `fetching` settles, however often it is asked to. The refetch starts after
@@ -138,7 +146,7 @@ function refreshAfter(client: QueryClient, key: QueryKey, fetching: Promise<unkn
     void setTimeout(() => {
       const query = client.getQueryCache().find({ exact: true, queryKey: key });
       // Hidden, it waits to be shown, stale again as the result that landed marked it fresh.
-      if (query && !queryVisible(query)) return markStale(client, query);
+      if (query && waits(query)) return markStale(client, query);
       if (!query || !refetchBeside(client, query))
         void client.invalidateQueries({ exact: true, queryKey: key });
     });
@@ -157,7 +165,20 @@ export function invalidate(client: QueryClient, filters: QueryFilters) {
         : undefined;
     if (fetching) refreshAfter(client, query.queryKey, fetching);
   }
-  void client.invalidateQueries(filters);
+  // A hidden page's lists wait until it shows, rather than each reading every page it holds.
+  const hidden = new Set(
+    client
+      .getQueryCache()
+      .findAll(filters)
+      .filter(
+        (query) => (query.state.data as Pages<unknown> | undefined)?.pages && !queryVisible(query),
+      ),
+  );
+  for (const query of hidden) markStale(client, query);
+  void client.invalidateQueries({
+    ...filters,
+    predicate: (query) => !hidden.has(query) && (filters.predicate?.(query) ?? true),
+  });
 }
 
 /** Refetches of lists made beside them, per client and query hash, while in flight. */
@@ -193,7 +214,7 @@ function refetchBeside(client: QueryClient, query: Query) {
         // A list that paged on meanwhile would lose those pages, and its reader their place: it
         // reads again instead.
         const now = client.getQueryData<Pages<unknown>>(query.queryKey);
-        if ((now?.pages.length ?? 0) > fresh.pages.length)
+        if ((now?.pages.length ?? 0) > data.pages.length)
           return refreshSoon(client, query.queryKey, true);
         client.setQueryData(query.queryKey, fresh);
       },
@@ -238,8 +259,8 @@ export function refetchVisible(client: QueryClient) {
 /**
  * Refetches a query once per burst of changes, half a second after the burst's first. A query
  * mid-fetch finishes that fetch and then refetches, as cancelling it for each burst would starve a
- * list slower to answer than changes arrive. Queries belonging to a hidden tab are marked stale
- * without fetching until that tab becomes visible.
+ * list slower to answer than changes arrive. Queries belonging to a hidden tab, and lists more than
+ * two pages deep, are marked stale without fetching until next shown.
  */
 export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boolean) {
   let queued = due.get(client);
@@ -258,7 +279,7 @@ export function refreshSoon(client: QueryClient, queryKey: QueryKey, exact?: boo
             beside.get(query.queryHash) ??
             (query.state.fetchStatus === "fetching" ? underWay(query) : undefined);
           if (fetching) refreshAfter(client, query.queryKey, fetching);
-          if (!queryVisible(query)) {
+          if (waits(query)) {
             quiet.add(query);
             markStale(client, query);
             continue;

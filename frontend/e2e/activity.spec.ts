@@ -290,10 +290,11 @@ test.describe(() => {
       .focus();
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => moves.at(-1)).toEqual({ ids: [20], position: 0 });
-    // Inside the 2-image set, moving the second image up reorders it ahead of the first.
+    // Inside the 2-image set, moving the second image up reorders it ahead of the first, which the
+    // video moved before it now precedes.
     await queue.getByRole("button", { name: "More for Job 11", exact: true }).click();
     await page.getByRole("menuitem", { name: "Move Up", exact: true }).click();
-    await expect.poll(() => moves.at(-1)).toEqual({ ids: [11], position: 0 });
+    await expect.poll(() => moves.at(-1)).toEqual({ ids: [11], position: 1 });
   });
   test("Stop All stops at once, Dream's work too @shared", async ({ page }) => {
     const job = (id: number, origin: string) => ({

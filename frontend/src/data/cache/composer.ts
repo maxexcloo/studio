@@ -5,7 +5,7 @@ import { type QueryClient } from "@tanstack/query-core";
 import { api } from "../../api/client.ts";
 import type { StudioEvent } from "../../api/types.gen.ts";
 import { noteModelWait } from "../model-wait.ts";
-import { invalidate } from "./lists.ts";
+import { invalidate, refreshSoon } from "./lists.ts";
 import { queryOptions } from "./options.ts";
 import { keys } from "./queries.ts";
 
@@ -58,9 +58,9 @@ export function applyComposerEvent(client: QueryClient, event: StudioEvent) {
     case "group.default":
       invalidate(client, { queryKey: composerKeys.work });
       break;
-    // A model starting to load changes its state in the model list.
+    // A model starting to load changes its state in the model list, as the job it loads for does too.
     case "model.loading":
-      invalidate(client, { queryKey: keys.models });
+      refreshSoon(client, keys.models);
       break;
     case "model.waiting":
       noteModelWait(event.payload);

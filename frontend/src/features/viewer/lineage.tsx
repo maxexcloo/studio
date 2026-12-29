@@ -201,6 +201,11 @@ export function Lineage(props: { item: StoreMedia }) {
         </div>
       </Show>
       <div class="divide-y divide-separator/40">
+        <Show when={versions.isPending && !many()}>
+          <Row dense label="Versions">
+            Loading…
+          </Row>
+        </Show>
         <OriginRows item={props.item} />
         <MadeFrom item={props.item} />
         <UsedIn item={props.item} />

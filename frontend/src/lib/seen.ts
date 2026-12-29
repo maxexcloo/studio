@@ -13,7 +13,10 @@ let frame = 0;
 function check() {
   frame = 0;
   const covers = document.hidden ? [] : [...document.querySelectorAll(COVERS)];
+  // A dialog closing is made inert before it leaves.
+  covers.forEach(holdersOf);
   for (const [el, w] of watched) {
+    holdersOf(el);
     const seen =
       !document.hidden &&
       w.inView &&
@@ -40,9 +43,21 @@ const views = new IntersectionObserver(
   },
   { threshold: 0.5 },
 );
-// Layers mount on the body and leave it; what they cover is made inert.
+// Layers mount on the body and leave it. What hides an element, or takes a layer out of the way, is
+// set on what holds them, so only those are watched: watching the whole page heard of every change.
 const layers = new MutationObserver(later);
-const inert = new MutationObserver(later);
+const holders = new MutationObserver(later);
+let held = new WeakSet<Element>();
+
+/** Watches an element and all that holds it for being hidden, once each. */
+function holdersOf(el: Element) {
+  for (let at: Element | null = el; at && !held.has(at); at = at.parentElement) {
+    // One not yet on the page has holders still to come.
+    if (!at.isConnected) return;
+    held.add(at);
+    holders.observe(at, { attributeFilter: ["inert", "data-hidden"] });
+  }
+}
 
 /**
  * Calls `change` as the element leaves sight and comes back: scrolled half out of view, covered by
@@ -53,7 +68,6 @@ export function watchSeen(el: Element, change: Listener) {
   if (!watched.size) {
     document.addEventListener("visibilitychange", check);
     layers.observe(document.body, { childList: true });
-    inert.observe(document.body, { subtree: true, attributeFilter: ["inert", "data-hidden"] });
   }
   let entry = watched.get(el);
   if (entry) {
@@ -75,6 +89,7 @@ export function watchSeen(el: Element, change: Listener) {
     if (watched.size) return;
     document.removeEventListener("visibilitychange", check);
     layers.disconnect();
-    inert.disconnect();
+    holders.disconnect();
+    held = new WeakSet();
   };
 }

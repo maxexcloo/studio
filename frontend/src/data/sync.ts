@@ -7,6 +7,7 @@ import { applyAssistantEvent } from "./cache/assistant.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
 import { applyLibraryEvent } from "./cache/library-events.ts";
+import { transferring } from "./cache/library-keys.ts";
 import { refreshSoon } from "./cache/lists.ts";
 import { keys } from "./cache/queries.ts";
 import { share } from "./cache/share.ts";
@@ -51,7 +52,25 @@ export function createQueryClient(onMutationError: (error: Error) => void) {
 }
 
 /**
- * Coalesces high-frequency streaming and step progress events once per animation frame while
+ * What an event says the latest of, where a newer one of its kind replaces it; undefined for one
+ * that must be delivered. A download that ended is delivered at once, as a hidden tab draws no frame.
+ */
+function replaceable(event: StudioEvent) {
+  switch (event.type) {
+    case "descriptions.progress":
+      return "";
+    case "job.partial":
+      return event.payload.url;
+    case "job.step":
+      return event.payload.id;
+    case "library.download":
+      return transferring(event.payload) ? event.payload.id : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Coalesces high-frequency streaming and progress events once per animation frame while
  * flushing buffered events synchronously ahead of any structural event so causal ordering holds.
  */
 export function coalesceEvents(
@@ -109,9 +128,10 @@ export function coalesceEvents(
         enqueue();
         return;
       }
-      if (event.type === "job.step") {
+      const subject = replaceable(event);
+      if (subject !== undefined) {
         const at = pending.findIndex(
-          (each) => each.type === "job.step" && each.payload.id === event.payload.id,
+          (each) => each.type === event.type && replaceable(each) === subject,
         );
         if (at >= 0) pending[at] = event;
         else pending.push(event);

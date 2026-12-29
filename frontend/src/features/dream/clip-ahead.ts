@@ -14,8 +14,8 @@ let wanted: StoreMedia[] = [],
   loading = false,
   slow = false;
 
-/** Where a clip plays from: the copy loaded ahead, else Studio. */
-const clipUrl = (m: Pick<StoreMedia, "id">) => held.get(m.id) ?? fileUrl(m);
+/** Where a clip plays from: the copy loaded ahead, else Studio's, which every browser plays. */
+const clipUrl = (m: Pick<StoreMedia, "id">) => held.get(m.id) ?? displayUrl(m);
 
 /** Keeps a clip's blob URL alive while a card has it mounted. */
 export function pinClip(id: number) {
@@ -27,7 +27,7 @@ export function pinClip(id: number) {
   };
 }
 
-/** Drops a broken preloaded blob URL so playback can fall back to the server file URL. */
+/** Drops a broken preloaded blob URL so playback can fall back to the original file. */
 function dropClip(id: number) {
   const url = held.get(id);
   if (!url) return;
@@ -64,7 +64,7 @@ export async function loadAhead(clips: StoreMedia[]) {
     const { id } = m,
       began = performance.now();
     try {
-      const response = await fetch(fileUrl(m), { priority: "low" });
+      const response = await fetch(displayUrl(m), { priority: "low" });
       if (!response.ok) throw new Error(response.statusText);
       held.set(id, URL.createObjectURL(await response.blob()));
       slow = performance.now() - began > SLOW;

@@ -1,6 +1,7 @@
 // Models as the data layer reads them: Radiance's list with Studio's names and states, then the cloud
 // plugin's models and usage.
 import { useQuery } from "@tanstack/solid-query";
+import { createMemo } from "solid-js";
 
 import { api } from "../api/client";
 import type { CloudGenerationModel, QueueCapabilities, StudioResponse } from "../api/types.gen";
@@ -46,8 +47,12 @@ export const answered = <T>(models: {
   failureCount: number;
 }): T[] => (!models.isSuccess && unanswered(models) ? [] : (models.data ?? []));
 export const useModelTimes = () => useQuery(() => queries.modelTimes());
-export const useServices = () =>
-  useQuery(() => ({ ...queries.services(), select: (services) => services ?? [] }));
+export const useServices = shared(() =>
+  useQuery(
+    () => ({ ...queries.services(), select: (services) => services ?? [] }),
+    () => queryClient,
+  ),
+);
 
 /** Every cloud query sits under one root. */
 const cloudKeys = {
@@ -96,12 +101,40 @@ export function useCloud<T, R = T>(
 export const useCloudModels = shared(() =>
   useCloud(cloudQueries.models, { data: null }, (models) => models.data ?? []),
 );
+type Named = { id: string; name: string; family?: string; familyName?: string };
+/**
+ * A list's models by ID and its families' names, indexed once for every row that names one. A list
+ * still loading holds none and never makes the index wait; whoever looks a name up waits instead.
+ */
+function indexed(list: { data?: Named[]; isSuccess: boolean }) {
+  return createMemo(() => {
+    const byId = new Map<string, Named>();
+    const families = new Map<string, string | undefined>();
+    for (const m of list.isSuccess ? (list.data ?? []) : []) {
+      if (!byId.has(m.id)) byId.set(m.id, m);
+      if (m.family && !families.has(m.family)) families.set(m.family, m.familyName);
+    }
+    return { byId, families };
+  });
+}
+const modelIndex = shared(() => ({
+  cloud: indexed(useCloudModels()),
+  local: indexed(useModels()),
+}));
+
 /** A model's name on everyday screens, Radiance's or the cloud's: nothing while unknown, never its ID. */
 export function useModelName() {
   const local = useModels(),
-    cloud = useCloudModels();
-  return (id: string) =>
-    (answered(local).find((m) => m.id === id) ?? cloud.data?.find((m) => m.id === id))?.name ?? "";
+    cloud = useCloudModels(),
+    index = modelIndex();
+  return (id: string) => {
+    // Read for its wait alone while it loads.
+    if (!local.isSuccess) answered(local);
+    const own = index.local().byId.get(id);
+    if (own) return own.name;
+    if (!cloud.isSuccess) void cloud.data;
+    return index.cloud().byId.get(id)?.name ?? "";
+  };
 }
 
 /**
@@ -116,12 +149,16 @@ export function useModelNameOrId() {
 }
 /** A family's name as its models show it, else its ID as stored (a LoRA's family may have no model here). */
 export function useFamilyName() {
-  const models = useModels(),
-    cloud = useCloudModels();
-  return (family: string) =>
-    models.data?.find((m) => m.family === family)?.familyName ??
-    cloud.data?.find((m) => m.family === family)?.familyName ??
-    family;
+  const local = useModels(),
+    cloud = useCloudModels(),
+    index = modelIndex();
+  return (family: string) => {
+    if (!local.isSuccess) void local.data;
+    const own = index.local().families.get(family);
+    if (own !== undefined) return own;
+    if (!cloud.isSuccess) void cloud.data;
+    return index.cloud().families.get(family) ?? family;
+  };
 }
 /**
  * A model's or file's kind as people read it, wherever one is named. A card's capabilities are

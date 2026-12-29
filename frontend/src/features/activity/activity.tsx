@@ -51,7 +51,10 @@ function Glyph() {
   // Work under way shows its progress on the button, seen moving from any page: the running generation first, else the share done of downloads.
   const running = () => list().find((j) => j.status === "running");
   // Its live preview takes the icon's place, as the picture forms.
-  const previews = usePreviews(() => (jobs.isSuccess && running()?.id) || 0);
+  const previews = usePreviews(
+    () => running()?.id ?? 0,
+    () => !!running(),
+  );
   const ring = () => {
     const job = running();
     if (job) return { value: Math.round(job.progress), label: "Generating" };
@@ -147,7 +150,7 @@ export function Activity(props: { class: string }) {
   const jobs = useQueueJobs(),
     state = useQueueState();
   // Status reads don't wait for data, so the tooltip never holds up the top bar.
-  const list = () => (jobs.isSuccess ? jobs.data : []);
+  const list = () => (jobs.isSuccess ? (jobs.data ?? []) : []);
   const services = useServices();
   const unwell = () => services.isSuccess && services.data.some((s) => UNHEALTHY.includes(s.state));
   return (

@@ -59,18 +59,22 @@ const fresh = (value: unknown): unknown =>
       : value;
 /** Every query hands its view a fresh copy, whatever its own `select`, reusing wrapper references so TanStack memoises `select`. */
 const freshOnly = (data: unknown) => fresh(data);
-const wrapped = new WeakSet<object>([freshOnly]);
 const wrappedFor = new WeakMap<object, (data: unknown) => unknown>();
-const defaults = queryClient.defaultQueryOptions.bind(queryClient);
+/**
+ * A query's options as the data layer has them, for a reader that takes the cached data itself
+ * (`queries/observed.ts`): it holds no store, so it needs no copy. An observer given these keeps them.
+ */
+export const plainDefaults: typeof queryClient.defaultQueryOptions =
+  queryClient.defaultQueryOptions.bind(queryClient);
 queryClient.defaultQueryOptions = ((options) => {
-  const o = defaults(options);
+  // Defaults already set, by here or by `plainDefaults`, stay as they are.
+  if (options._defaulted) return plainDefaults(options);
+  const o = plainDefaults(options);
   const own = o.select;
   if (!own) return { ...o, select: freshOnly };
-  if (wrapped.has(own)) return o;
   let select = wrappedFor.get(own);
   if (!select) {
     select = (data: unknown) => fresh(own(data as never));
-    wrapped.add(select);
     wrappedFor.set(own, select);
   }
   return { ...o, select };

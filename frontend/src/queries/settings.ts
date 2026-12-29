@@ -82,13 +82,23 @@ export const isAdmin = (me: MeQuery) => me.data?.role === "administrator";
 /** Whether Studio runs a plugin and the account's group allows it; an optional part hides while it doesn't. */
 export const hasPlugin = (me: { data?: MeQuery["data"] }, id: string) =>
   !!me.data?.enabledPlugins?.includes(id) && me.data.access.features?.[id] !== false;
-export const usePreferences = () => useQuery(() => queries.preferences());
+export const usePreferences = shared(() =>
+  useQuery(
+    () => queries.preferences(),
+    () => queryClient,
+  ),
+);
 export const useAppSettings = () =>
   useQuery(() => ({
     ...settingsQueries.configuration(),
     select: (list) => list ?? [],
   }));
-export const useDeployment = () => useQuery(() => queries.deployment());
+export const useDeployment = shared(() =>
+  useQuery(
+    () => queries.deployment(),
+    () => queryClient,
+  ),
+);
 /** Settings › Models as an administrator saved it, for everyone. */
 export const useStudioDefaults = () => useQuery(() => composerQueries.work());
 export const useSignInInfo = () => useQuery(() => ({ ...queries.signIn(), retry: false }));
