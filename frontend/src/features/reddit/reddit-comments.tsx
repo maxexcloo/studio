@@ -37,7 +37,10 @@ export function UserComments(props: { onOpen: (post: { id: string; subreddit: st
       title={`u/${commentsOf() ?? shown() ?? ""} · Comments`}
       onOpenChange={(o) => !o && close()}
     >
-      <Show when={!comments.isPending} fallback={<LoadingState compact label="Loading Comments" />}>
+      <Show
+        when={!comments.isPending}
+        fallback={<LoadingState compact class="flex-1" label="Loading Comments" />}
+      >
         <Show
           when={items().length}
           fallback={

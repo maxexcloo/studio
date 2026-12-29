@@ -33,6 +33,7 @@ export function WriterChip(props: { bare?: boolean }) {
     <PickerChip
       label="Writing Model"
       shrink
+      tall
       icon={<Icon of={Bot} />}
       text={props.bare ? undefined : (listed(model())?.name ?? "Model")}
       useDefault={{ differs: !!picked(), reset: () => savePrefs({ writer: "" }) }}

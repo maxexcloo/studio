@@ -264,7 +264,8 @@ export default function QueuePanel(props: { close: () => void }) {
   return (
     <>
       <Notices close={props.close} />
-      <div class="space-y-3">
+      {/* Fills the panel, so No Activity centres in it. */}
+      <div class="flex flex-1 flex-col space-y-3">
         <Transfers />
         <Show
           when={(jobs.data?.length ?? 0) > 0}

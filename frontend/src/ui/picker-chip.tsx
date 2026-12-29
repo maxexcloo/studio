@@ -25,7 +25,7 @@ type ChipProps = {
   wide?: boolean;
   /** The narrow popup, for a short list of values. */
   narrow?: boolean;
-  /** Never shrinks while open, for a list that a search narrows. */
+  /** At least 20rem and never shrinking while open, for a list that a search narrows; a few set choices go without. */
   tall?: boolean;
   /**
    * A setting with a default: the title row shows on desktop too, holding Use Default, which greys
