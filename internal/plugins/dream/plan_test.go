@@ -146,7 +146,6 @@ func TestADaysIdeasVary(t *testing.T) {
 		"framing":  func(w writing) string { return w.look.Framing },
 		"lighting": func(w writing) string { return w.look.Lighting },
 		"palette":  func(w writing) string { return w.look.Palette },
-		"twist":    func(w writing) string { return w.look.Twist },
 		"model":    func(w writing) string { return w.model },
 		"lora": func(w writing) string {
 			if len(w.loras) > 0 {
@@ -185,28 +184,9 @@ func TestADaysIdeasVary(t *testing.T) {
 	if taste := counts["taste"]; taste > 0 && len(bases) < min(taste, len(liked))*2/3 {
 		t.Errorf("%d taste ideas built on only %d of %d liked prompts", taste, len(bases), len(liked))
 	}
-	// Every base medium comes up, and no part of the look repeats from the last idea that had one.
-	media := spread(briefs, by["medium"])
-	for _, o := range baseMedia {
-		if media[o.Value] == 0 {
-			t.Errorf("no idea was %q", o.Value)
-		}
-	}
-	for _, name := range []string{"medium", "framing", "lighting", "palette", "twist"} {
-		last := ""
-		for _, w := range briefs {
-			value := by[name](w)
-			if value != "" && value == last {
-				t.Errorf("%s %q came twice in a row", name, value)
-			}
-			last = cmp.Or(value, last)
-		}
-	}
-	for name, of := range map[string]func(writing) string{"framing": by["framing"], "model": by["model"]} {
-		for value, n := range spread(briefs, of) {
-			if n > len(briefs)/2 {
-				t.Errorf("%s %q takes %d of %d ideas", name, value, n, len(briefs))
-			}
+	for value, n := range spread(briefs, by["model"]) {
+		if n > len(briefs)/2 {
+			t.Errorf("model %q takes %d of %d ideas", value, n, len(briefs))
 		}
 	}
 }

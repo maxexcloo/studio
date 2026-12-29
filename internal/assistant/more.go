@@ -31,7 +31,7 @@ type MoreInput struct {
 const shownEarlier = 8
 
 var moreInstruction = prompts.Lines(
-	`Write %d strongly varied reimaginings inspired by the person's visual generation prompt. Keep the core subject, visual appeal, medium and format, while changing multiple elements each time — setting or location, pose or action, camera framing or angle, wardrobe or props, lighting and mood — so every result feels like a fresh shoot rather than a minor edit of the source. Keep each about as long as the source.`,
+	`Write %d strongly varied reimaginings inspired by the person's visual generation prompt. Keep the core subject, visual appeal, medium and format, while changing multiple elements each time — setting or location, pose or action, camera framing or angle, wardrobe or props, lighting and mood — so every result feels like a fresh shoot rather than a minor edit of the source. Keep each about as long as the source, unless the model's guide below asks for another length.`,
 	"%s", prompts.Craft, prompts.JSON(`{"plan": ["<short direction>"], "prompts": ["<prompt>"]}`),
 )
 
@@ -69,9 +69,27 @@ func (s *Service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, err
 	}
 	origin := s.ItemContext(ctx, a.ID, item)
-	steering, unwanted, err := s.changing(ctx, a.ID, item.Prompt, origin)
+	steering, unwanted, err := s.Writing(ctx, a.ID, "writing", item.Prompt, origin)
 	if err != nil {
 		return nil, err
+	}
+	if steering != "" {
+		steering = "\n" + likesLead + steering
+	}
+	target := cmp.Or(input.GenerationModel, item.Model)
+	about, err := s.aboutModel(ctx, a, s.known(ctx, a), target, prompts.GuideRun{Kind: item.Kind, Opens: item.Kind == "video" && item.ParentID != nil})
+	if err != nil {
+		return nil, err
+	}
+	// Another model runs without the item's own LoRAs.
+	var loras []string
+	if target == item.Model {
+		for _, l := range item.Settings.LoRAs {
+			loras = append(loras, l.Name)
+		}
+		if loras, err = s.aboutLoRAs(ctx, a, loras); err != nil {
+			return nil, err
+		}
 	}
 	rng := Seeded()
 	scenes, err := s.scenes(ctx, a.ID, rng, input.Count)
@@ -79,8 +97,8 @@ func (s *Service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		return nil, err
 	}
 	cues := prompts.SceneCues(rng, scenes, prompts.Compositions, prompts.Lighting, prompts.Moods)
-	instruction := fmt.Sprintf(moreInstruction, input.Count, prompts.Plan(input.Count)) + steering +
-		"\nOne line of drawn choices for each prompt, in order: set each in its line's place with its line's activity, and adapt them only where they clash with the subject:\n" + prompts.Numbered(cues)
+	instruction := prompts.Lines(fmt.Sprintf(moreInstruction, input.Count, prompts.Plan(input.Count)), prompts.LoRASelection(loras, nil), about) + steering +
+		"\nLoose ideas, one line for each prompt, for what your plan leaves open; pass over any that doesn't suit the subject or what the person likes:\n" + prompts.Numbered(cues)
 	if origin != "" {
 		instruction += itemContextLead + origin
 	}

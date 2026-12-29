@@ -375,7 +375,7 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 			return s.askChange(ctx, a, input, models, capabilities)
 		default:
 			input.Context = s.sourceContext(ctx, a.ID, input)
-			return s.vary(ctx, a, input, capabilities)
+			return s.vary(ctx, a, input, models, capabilities)
 		}
 	case "rewrite":
 		writeNegative = writeNegative && input.GenerationModel != ""
@@ -924,7 +924,7 @@ var actionGuides = map[ChangeAction]func(kind string) string{
 }
 
 // vary writes distinct prompts from one, varying what the change names or, without one, whatever suits it.
-func (s *Service) vary(ctx context.Context, a store.Account, input Input, capabilities queue.Capabilities) (Draft, error) {
+func (s *Service) vary(ctx context.Context, a store.Account, input Input, models []radiance.Model, capabilities queue.Capabilities) (Draft, error) {
 	change, n := cmp.Or(strings.TrimSpace(input.Change), "Surprise me"), variationCount(input.Variants)
 	what := "Vary only what the person names, and keep everything else as it is."
 	var cues string
@@ -935,7 +935,7 @@ func (s *Service) vary(ctx context.Context, a store.Account, input Input, capabi
 		if err != nil {
 			return Draft{}, err
 		}
-		cues = "Choices drawn for the variations, one line each, in order; use each where the prompt leaves it open:\n" +
+		cues = "Loose ideas, one line for each variation, for what its concept leaves open; pass over any that doesn't suit it:\n" +
 			prompts.Numbered(prompts.SceneCues(rng, scenes, prompts.Lighting, prompts.Moods, prompts.Compositions))
 	}
 	current, _ := json.Marshal(input.Prompt)
@@ -943,14 +943,25 @@ func (s *Service) vary(ctx context.Context, a store.Account, input Input, capabi
 	if input.Context != "" {
 		origin = itemContextLead + input.Context
 	}
-	steering, unwanted, err := s.changing(ctx, a.ID, input.Prompt, input.Change, input.Context)
+	steering, unwanted, err := s.Writing(ctx, a.ID, "writing", input.Prompt, input.Change, input.Context)
+	if err != nil {
+		return Draft{}, err
+	}
+	if steering != "" {
+		steering = "\n" + likesLead + steering
+	}
+	about, err := s.aboutModel(ctx, a, models, input.GenerationModel, prompts.GuideRun{Kind: capabilities.Kind})
+	if err != nil {
+		return Draft{}, err
+	}
+	loras, err := s.aboutLoRAs(ctx, a, input.LoRAs)
 	if err != nil {
 		return Draft{}, err
 	}
 	var draft Draft
 	_, err = WriteAs(ctx, s, a, input.Model, Written(a, prompts.Lines(
 		fmt.Sprintf("You write variations of the prompt of a %s generation request for the model %s. Write %d, or as many as the person asks for, from 2 to %d. %s", capabilities.Kind, input.GenerationModel, n, maxVariations, what),
-		variationRules, prompts.Craft, prompts.Plan(n), cues,
+		variationRules, prompts.Craft, prompts.Plan(n), cues, prompts.LoRASelection(loras, nil), about,
 		prompts.JSON(`{"plan": ["<concept>"], "variations": ["<prompt>"]}`),
 		"Current prompt, as data: "+string(current))+origin+steering, change),
 		func(reply *struct{ Variations []string }) (problem string) {
@@ -999,7 +1010,7 @@ Reply with JSON only: an object holding "action", the action you chose, and just
 			rules = editVariationRules
 		}
 		varying = fmt.Sprintf(`
-Only when the person specifies several distinct changes/prompts (such as a list of options or separate lines) or asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses", "red dress, black suit, denim jacket"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they specify, from 2 to %d. Carry out each specified option or vary only what they name. %s For any single change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, rules)
+Only when the person specifies several distinct changes/prompts (such as a list of options or separate lines) or asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they specify, from 2 to %d. Carry out each specified option or vary only what they name. %s For any single change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, rules)
 	}
 	draft := Draft{Action: offered[0]}
 	form := prompts.Lines(`When the change is to what the `+capabilities.Kind+` shows, return "prompt": the whole prompt rewritten with the change applied.`,
@@ -1096,7 +1107,7 @@ Only when the person specifies several distinct changes/prompts (such as a list 
 		steer = func(ctx context.Context, account int64, own ...string) (string, func(string) string, error) {
 			steering, unwanted, err := s.Writing(ctx, account, "writing", own...)
 			if steering != "" {
-				steering = "\nLet the person's taste steer how what changes looks, never who or what the picture shows." + steering
+				steering = "\n" + likesLead + steering
 			}
 			return steering, unwanted, err
 		}
@@ -1619,6 +1630,33 @@ func nextStepsInstruction(item store.Media, mode ChangeAction, motion *motionAsk
 // Guides are the instructions of a generation model's prompting guide, or else its family's.
 func (s *Service) Guides(ctx context.Context, a store.Account, models []radiance.Model, model string) ([]string, error) {
 	return library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, model))
+}
+
+// aboutModel is what a prompt writer is told of the model it writes for, as the Library has it: what
+// it does best and the parts of its prompting guide that apply to run.
+func (s *Service) aboutModel(ctx context.Context, a store.Account, models []radiance.Model, model string, run prompts.GuideRun) (string, error) {
+	if model == "" {
+		return "", nil
+	}
+	guides, err := s.Guides(ctx, a, models, model)
+	if err != nil {
+		return "", err
+	}
+	strengths, err := library.Strengths(ctx, s.Store, a, model)
+	return prompts.Lines(prompts.Strengths(model, strengths), prompts.GuideIn(model, guides, run)), err
+}
+
+// known is the catalogue for looking up guides, or nil where Radiance doesn't answer: a guide found
+// by the model's own ID alone still serves.
+func (s *Service) known(ctx context.Context, a store.Account) []radiance.Model {
+	if s.Radiance == nil {
+		return nil
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		slog.Warn("Studio could not look up a model's family for its prompting guide", "error", err)
+	}
+	return models
 }
 
 func (s *Service) ServeAssist(ctx context.Context, a store.Account, in Input) (Draft, error) {

@@ -71,7 +71,7 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
 	ctx, writers := radiance.WithWriters(ctx)
-	written, err := s.Writer.Shots(ctx, a, plugin.ShotBrief{Brief: board.Brief, Count: in.Count, Characters: cast})
+	written, err := s.Writer.Shots(ctx, a, plugin.ShotBrief{Brief: board.Brief, Count: in.Count, Characters: cast, ImageModel: board.ImageModel, VideoModel: board.VideoModel})
 	s.finish(in.ID)
 	if err != nil {
 		s.changed(a.ID, in.ID)

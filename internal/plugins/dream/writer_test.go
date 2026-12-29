@@ -28,7 +28,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("a quiet harbour at dawn ", 60)
 	w := writing{kind: "image", model: "image-model", loras: []string{"ink"}, liked: []taste.Liked{{Prompt: long, Caption: "A harbour in mist"}},
-		aim: "a new concept", look: look{Medium: "a 3D render", Framing: "a close-up", Twist: "nature behaving impossibly", Lighting: "candlelight or firelight", OtherLighting: "neon light at night", Mood: "dreamlike"},
+		aim: "a new concept", far: true, look: look{Medium: "a 3D render", Mood: "dreamlike"},
 		steering: []string{"What they like: boats"}, motifs: []string{"fog"}, disliked: []string{"Clowns"}, titles: []string{"Ferry at Noon"},
 		project: &project{Name: "Harbours", Brief: brief{Description: "Working harbours", Avoid: "cars"}}}
 	for range recentIdeas {
@@ -46,11 +46,15 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		t.Errorf("the instruction should set no scene of its own:\n%s", system)
 	}
 	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "Liked prompts:",
-		"the brief comes first", "Make it a 3D render", "Compose it as a close-up.", "twist, still one coherent scene: nature behaving impossibly.", "Loaded LoRAs — follow each prompting guide and integrate its concepts naturally:\n- ink", "Frame and dress the shot so what each loaded LoRA changes stays clearly visible.",
-		"Light it with candlelight or firelight, or neon light at night, whichever suits the scene", "Give it a dreamlike mood, shown rather than named."} {
+		"the brief comes first", "go well outside", "Loaded LoRAs — follow each prompting guide and integrate its concepts naturally:\n- ink", "Frame and dress the shot so what each loaded LoRA changes stays clearly visible."} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
+	}
+	// Its concepts are named before any cue is offered, which then only fills what the chosen one leaves open.
+	const cues = "pass over any that doesn't suit it, the brief or what the medium allows: medium: a 3D render; mood, shown rather than named: dreamlike."
+	if strings.Contains(user+naming, "3D render") || strings.Contains(user+naming, "dreamlike") || !strings.Contains(w.writes("a ferry docks"), cues) {
+		t.Errorf("the cues should come only with the chosen idea:\n%s\n%s", user, w.writes("a ferry docks"))
 	}
 	for _, recent := range []string{"fog", "Clowns", "Ferry at Noon"} {
 		if strings.Contains(user, recent) {
@@ -625,7 +629,7 @@ non_diegetic_music: N/A`))
 	s.writeClip(ctx, a, &c, cards, 8, "sometimes")
 	if !strings.HasPrefix(c.Prompt, "integrated_multimodal_description: [Shot 1]") || len(*sent) != 1 ||
 		!strings.Contains((*sent)[0], `openingScene`) || !strings.Contains((*sent)[0], "receives only your prompt") ||
-		!strings.Contains((*sent)[0], "Aim for this energy") || !strings.Contains(string(c.Inputs), `"motion"`) {
+		!strings.Contains((*sent)[0], "Lean toward this energy") || !strings.Contains(string(c.Inputs), `"motion"`) {
 		t.Fatalf("a new idea's clip opens on its scene, without a first-frame line:\n%s\n%v", c.Prompt, *sent)
 	}
 
@@ -895,6 +899,26 @@ func TestWritersPassFullLoRAMetadataAndGuidesAndDropUnchosenLoRAs(t *testing.T) 
 		}
 	}
 
+	// A clip written again names the LoRAs it runs with once, however many it had before.
+	one, _ := json.Marshal(map[string]any{"prompt": h3Prompt, "loras": []string{"ink_wash"}})
+	two, _ := json.Marshal(map[string]any{"prompt": h3Prompt, "loras": []string{"ink_wash", "slow_pan"}})
+	s, a, _ = fakeChat(t, "resident", string(one), string(two))
+	seedLoRAs(t, s.Store)
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+			VALUES (0,'loras','slow_pan','Slow Pan','A pan','{"role":"motion"}',0,1)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c = card{Kind: "video", Source: "animate", Reason: "Animating an image you liked", Prompt: "a ferryman in reeds", Inputs: json.RawMessage(`{"model":"h3"}`),
+		clip: clipWriting{theme: "Cut once.", offered: []lora{{Name: "ink_wash", Weight: 0.7}, {Name: "slow_pan", Weight: 0.7}}}}
+	for _, want := range []string{" with the Ink Wash LoRA", " with the Ink Wash and Slow Pan LoRAs"} {
+		if err := s.writeClip(ctx, a, &c, map[string]queue.Capabilities{"h3": {Kind: "video"}}, 8, "off"); err != nil || c.Reason != "Animating an image you liked"+want {
+			t.Errorf("the reason is %q, want it to end %q: %v", c.Reason, want, err)
+		}
+	}
+
 	// writeClip passes offered LoRA metadata + guides, attaches chosen LoRAs and drops unchosen ones.
 	replyWithLoRA, _ := json.Marshal(map[string]any{"prompt": h3Prompt, "loras": []string{"ink_wash"}})
 	replyNoLoRA, _ := json.Marshal(map[string]any{"prompt": h3Prompt, "loras": []string{}})
@@ -1024,7 +1048,7 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 }
 
 // A clip never takes a reply with something the person dislikes, however else it reads, while slow
-// wording alone is tidied and used.
+// wording alone in a clip asked to be fast is tidied and used.
 func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
 	t.Parallel()
 	cards := map[string]queue.Capabilities{"clip": {Kind: "video", Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
@@ -1037,7 +1061,7 @@ func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
 			t.Fatal(err)
 		}
 		c := card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`),
-			clip: clipWriting{avoided: []string{"umbrella"}}}
+			clip: clipWriting{theme: "A fast landing.", avoided: []string{"umbrella"}}}
 		err := s.writeClip(t.Context(), a, &c, cards, 8, "off")
 		if len(*sent) != 2 || errors.Is(err, radiance.ErrUnusable) != (want == "") || want != "" && (err != nil || c.Prompt != want) {
 			t.Errorf("%q: got %q, %v after %d asks, want %q", reply, c.Prompt, err, len(*sent), want)

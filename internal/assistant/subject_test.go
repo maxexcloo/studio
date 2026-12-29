@@ -19,6 +19,19 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// queueing gives s a queue whose images never finish.
+func queueing(t *testing.T, s *Service) {
+	t.Helper()
+	hub := events.New()
+	files, err := media.New(filepath.Join(t.TempDir(), "studio"), s.Store, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	s.Queue = queue.New(ctx, s.Store, files, hub, map[string]queue.Provider{"image": endless{}})
+	t.Cleanup(func() { cancel(); s.Queue.Wait() })
+}
+
 const redShed = "A gum tree beside a red shed"
 
 // tasted is a service whose account's taste is full, with its writer's replies.
@@ -37,9 +50,10 @@ func tasted(t *testing.T, replies ...string) (*Service, store.Account, *[][]radi
 	return s, a, asked
 }
 
-// A writer that changes a prompt or remakes an item sees what to include and keep out, never what
-// the person likes, which it would copy over the subject. One that fills in what is left open sees both.
-func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
+// A writer that carries out a direct change or remakes an item sees what to include and keep out,
+// never what the person likes, which it would copy over the subject. One with something left to
+// choose, variations and More Like This among them, sees both.
+func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 	t.Parallel()
 	image := queue.Capabilities{Kind: "image"}
 	change := func(mode ChangeAction) func(*testing.T, *Service, store.Account) error {
@@ -50,7 +64,7 @@ func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
 	}
 	vary := func(change string) func(*testing.T, *Service, store.Account) error {
 		return func(t *testing.T, s *Service, a store.Account) error {
-			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: redShed, Change: change}, image)
+			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: redShed, Change: change}, nil, image)
 			return err
 		}
 	}
@@ -77,8 +91,8 @@ func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
 		"a composer change": {one, change(""), false},
 		"a recreation":      {one, change(ActionRecreate), false},
 		"an edit":           {one, change(ActionEdit), false},
-		"variations":        {many, vary("weather"), false},
-		"blank variations":  {many, vary(""), false},
+		"variations":        {many, vary("weather"), true},
+		"blank variations":  {many, vary(""), true},
 		"a fix":             {one, assist(Input{Action: "fix", Issue: "The shed is blue"}), false},
 		"Tidy":              {one, assist(Input{Action: "rewrite", TemplateID: tidyStyle}), false},
 		"an add-on alone":   {one, assist(Input{Action: "rewrite", AddOns: &[]string{"improve:fix"}}), false},
@@ -93,21 +107,14 @@ func TestWritersOfChangesSeeOnlyTastesLimits(t *testing.T) {
 		}, false},
 		"More Like This": {`{"prompts":["A gum tree bends over a red shed as storm clouds gather, seen from low in wet grass"]}`, func(t *testing.T, s *Service, a store.Account) error {
 			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
-			hub := events.New()
-			files, err := media.New(filepath.Join(t.TempDir(), "studio"), s.Store, hub)
-			if err != nil {
-				return err
-			}
-			ctx, cancel := context.WithCancel(t.Context())
-			s.Queue = queue.New(ctx, s.Store, files, hub, map[string]queue.Provider{"image": endless{}})
-			t.Cleanup(func() { cancel(); s.Queue.Wait() })
+			queueing(t, s)
 			item := store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: redShed, Model: "m"}
 			if _, err := s.Store.IngestMedia(t.Context(), "fixture", &item); err != nil {
 				return err
 			}
-			_, err = s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 1, Model: "cloud/talker"})
+			_, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 1, Model: "cloud/talker"})
 			return err
-		}, false},
+		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

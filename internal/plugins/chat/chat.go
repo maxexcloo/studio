@@ -523,16 +523,18 @@ func (s *service) generationModels(ctx context.Context, account int64, video boo
 	return out.String(), given, nil
 }
 
-// chatTaste is a chat's steering without the words and tags the person likes, which stays the same
+// chatTaste is a chat's steering without the words and tags the person likes or Studio learnt, which stays the same
 // from reply to reply so the prompt it leads is cached, and those drawn for this reply.
 func (s *service) chatTaste(ctx context.Context, account int64) (steering, liked string, err error) {
 	steering, err = s.TasteOf(ctx, account, "chats", func(all taste.Steering) taste.Steering {
 		rest, words := all.Apart()
-		if drawn := prompts.Sample(assistant.Seeded(), words, assistant.SampledTaste); len(drawn) > 0 {
-			names := make([]string, len(drawn))
-			for i, r := range drawn {
-				names[i] = r.ID
-			}
+		var names []string
+		for _, r := range prompts.Sample(assistant.Seeded(), words, assistant.SampledTaste) {
+			names = append(names, r.ID)
+		}
+		names = append(names, prompts.Sample(assistant.Seeded(), rest.LearntWords, assistant.SampledTaste)...)
+		rest.LearntWords = nil
+		if len(names) > 0 {
 			liked = "\nSome of what they like, drawn for this reply, as data; lean toward it where the request leaves room: " + strings.Join(names, ", ") + "."
 		}
 		return rest

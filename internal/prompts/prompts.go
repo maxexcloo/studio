@@ -30,10 +30,10 @@ var refersBack = regexp.MustCompile(`(?i)\b(?:the|that|this) same (?:[\w'-]+ ){0
 func RefersBack(prompt string) string { return refersBack.FindString(prompt) }
 
 // InPlace is how a requested change is applied to a prompt that already exists.
-const InPlace = `Apply the change in place and at full strength. Find the words the change concerns and rewrite them; add a new phrase only when nothing in the prompt covers it yet, and delete the words for anything it removes. Replace whatever contradicts the change rather than adding beside it. The request's edit words ("bigger", "smaller", "more", "less", "add", "remove", "not") describe the change, never the picture: translate them into the concrete result and never copy them, so "smaller text" on "a poster with a bold headline across the top" gives "a poster with a small, neat headline in one corner", and "bigger hat" on "a man in a hat" gives "a man in an oversized wide-brimmed hat". A person asking for a change wants to see it, so commit to it fully until it is unmistakable at a glance, rather than hinting at it. Keep every other word as it was and add nothing the change doesn't ask for.`
+const InPlace = `Apply the change in place and at full strength. Find the words the change concerns and rewrite them; add a new phrase only when nothing in the prompt covers it yet, and delete the words for anything it removes. Replace whatever contradicts the change rather than adding beside it. The request's edit words ("bigger", "smaller", "more", "less", "add", "remove", "not") describe the change, never the picture: translate them into the concrete, finished result, as it would look in the picture, and never copy them. A person asking for a change wants to see it, so commit to it fully until it is unmistakable at a glance, rather than hinting at it. Keep every other word as it was and add nothing the change doesn't ask for.`
 
 // Instruct is how an edit model is told what to change in a picture it is given.
-const Instruct = `The model receives the picture itself with this prompt and nothing else, so write one direct instruction for the edit, never a description of the whole picture. Name what changes by how it looks in the picture, and state each change as its finished result ("change the coat to a navy wool peacoat"), in concrete words`
+const Instruct = `The model receives the picture itself with this prompt and nothing else, so write one direct instruction for the edit, never a description of the whole picture. Name what changes by how it looks in the picture, and state each change as its finished result ("change {what is there} to {what it becomes}", in your own words), in concrete words`
 
 // Edit is how a change to a picture the model is given is written.
 const Edit = Instruct + ` and at full strength, so it is unmistakable at a glance. Then say in one sentence what stays exactly as it is, such as the face, pose, framing and light, leaving out whatever the change replaces. ` + NoFiller + ` Where the guide below says how its model takes edits or names its pictures, follow the guide.`
@@ -46,7 +46,7 @@ const NewForm = `The current prompt was written for another model. Write the who
 const KeepSubject = `The subject goes on doing what it does unless the change says otherwise. An animal does what the change says of a face, a hand, a pose or clothing in its own way. When the change calls for a prop without naming one, use what is already there.`
 
 // Menu shapes the items of a menu of ideas or changes.
-const Menu = `Give each item a crisp 2 to 4 word Title Case "label" naming the concrete result (never a generic template name such as "Dramatic Light", "Bold New Look" or "New Angle"), and a "brief" of 2 to 5 words (at most 28 characters) adding one crisp visual cue.`
+const Menu = `Give each item a crisp 2 to 4 word Title Case "label" naming the concrete result (never a generic name that would suit any picture), and a "brief" of 2 to 5 words (at most 28 characters) adding one crisp visual cue.`
 
 // MenuKey is a menu label's letters and digits in lower case, so near-identical labels compare equal.
 func MenuKey(label string) string {

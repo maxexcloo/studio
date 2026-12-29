@@ -126,6 +126,13 @@ var (
 	offscreenRef  = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
 	slowAsk       = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
 	slowCue       = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slowly|slow (?:push|pull|pan|tilt|zoom|track|arc|glide|drift|motion|movement|pace|turn)|gradually|linger(?:s|ing)?|creeping (?:push|pull|pan|tilt|zoom|track|pace|camera)|unhurried|measured (?:pace|timing)|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind)|(?:background|surroundings|scene|world|crowd|room|everything(?: else)?) (?:remains?|holds?|stays?) still)\b`)
+	// fastAsk is a request for speed or high energy, notFast what it matches that is neither, and
+	// calmAsk a request for the opposite. Where a request is worded another way nothing is refused.
+	fastAsk = regexp.MustCompile(`(?i)\b(?:high[- ](?:energy|octane|speed)|energetic(?:ally)?|brisk(?:ly)?|frantic(?:ally)?|frenetic|explosive(?:ly)?|fast(?:er|[- ]paced| (?:asleep|food|cuts?|cutting))?|(?:at )?full speed|full[- ]tilt|sprint(?:s|ing)?|rapid(?:ly)?|headlong)\b`)
+	notFast = regexp.MustCompile(`(?i)^fast (?:asleep|food|cuts?|cutting)$`)
+	calmAsk = regexp.MustCompile(`(?i)\b(?:calm(?:ly)?|gentl[ey]|quiet(?:ly)?|serene(?:ly)?|peaceful(?:ly)?|tranquil|stillness|subtle|subtly|tender(?:ly)?|relaxed|unhurried|slow(?:ly)?)\b`)
+	// guideForceful is a guide saying its model needs forceful motion.
+	guideForceful = regexp.MustCompile(`(?i)\b(?:needs?|requires?|must|always|only)\b[^.\n]{0,80}\b(?:forceful|fast|energetic|vigorous|brisk|strong|full-body)\b[^.\n]{0,40}\b(?:motion|movement|action|verbs?)\b`)
 	// slowAdverb is slow wording a sentence reads well without, unless the words before it (leansOn)
 	// or after it (leansBack) need it, as in "very slowly" or "slowly but surely".
 	slowAdverb = regexp.MustCompile(`(?i)^(?:slowly|gradually)$`)
@@ -181,16 +188,9 @@ func (b Brief) shots() int {
 	return shots
 }
 
-// guide is the model's guide for this clip, which decides its form and never slows it down.
+// guide is the model's guide for this clip, as the Library has it.
 func (b Brief) guide() string {
-	guide := prompts.GuideIn(b.Model, b.Guides, prompts.GuideRun{Kind: "video", Opens: b.Opening != nil, Ends: b.Closing != nil})
-	if guide == "" || b.wantsSlow() {
-		return guide
-	}
-	if b.Decided.Mood {
-		return guide + "\nThe guide decides the prompt's form, not its pace. Where the guide or its examples lean on slow motion or on someone only standing or posing, keep the form and write real-time movement at " + b.opening() + "'s own energy instead."
-	}
-	return guide + "\nThe guide decides the prompt's form, not its pace. Where the guide or its examples lean on slow, gentle, subtle, lingering or ambient-only motion, or on someone standing or posing, keep the form and write brisk real-time action instead."
+	return prompts.GuideIn(b.Model, b.Guides, prompts.GuideRun{Kind: "video", Opens: b.Opening != nil, Ends: b.Closing != nil})
 }
 
 // chatLed reports whether the context's conversation decides what happens: nothing asked for the clip
@@ -244,32 +244,24 @@ func (b Brief) Instruction() string {
 	guided := len(b.Guides) > 0
 	asksTelling := b.asksViewer(tellingAsk)
 	telling, viewer := asksTelling && !b.Decided.Silent, asksTelling || b.asksViewer(facingAsk)
-	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". " + prompts.Footage)
+	add("Name each person, animal or object by its visible features, in the same few words each time, never as \"the subject\". " + prompts.Footage)
 	possible := "Let nothing impossible happen: no morphing, and nothing appearing from nowhere."
 	if len(b.requested(impossibleAsk)) > 0 {
 		possible = "Where the theme asks for something that could not happen, show it happening in full view; let nothing else impossible happen."
 	}
 	add("Keep everyone's identity, face, build, proportions and outfit, the place, the style and the light as " + opening + " has them, unless the theme or request changes them, and name any distinctive build once so it holds through the motion. " + possible + " Show one readable action at a time, and add no on-screen text the scene lacks.")
 	if b.Opening != nil {
-		mood := "Match the opening image's mood in how people move, look and speak, never by having less happen: a calm picture can still hold a surprise."
-		if b.Decided.Mood {
-			mood = "Match the opening image's mood and energy in how people move, look and speak, as calm or as wild as it is, unless the theme, a modifier or the request asks otherwise."
-		}
+		mood := "Match the opening image's mood and energy in how people move, look and speak, as calm or as wild as it is, unless the theme, a modifier or the request asks otherwise."
 		if !viewer {
 			mood += " Eyes stay on what they are doing or whom they are with, not on the camera."
 		}
 		add(mood)
 	}
-	if b.Decided.Mood {
-		add("Build " + b.beats(seconds) + " that grow out of " + opening + ". Each leads to the next, and the last leaves things visibly further on. Use what is in view or belongs to this place, and let the theme and " + opening + " decide how big each beat is: it may be as small as fingers working a clasp open or as large as a leap, as long as a viewer could see it happen and name it. A held pose or a camera move alone is not a beat. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
-		add("Keep whoever is in frame naturally in motion throughout, never frozen or waiting, unless the theme or request asks for exactly that stillness. Never let the camera drift through or around a scene in which nothing happens.")
-	} else {
-		add("Build " + b.beats(seconds) + " that grow out of " + opening + ". Each causes the next, and the last leaves the picture visibly changed. Use what is in view or belongs to this place: people move through it, handle its things and deal with one another, and the world acts back. Each beat is a physical event a viewer could name: something is grabbed, thrown, opened, climbed, spilled, chased, broken or built. A pose, a glance, a change of expression or a camera move is not a beat. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
-		add("Never let anyone only stand, sit, pose, turn in place, gaze at the camera, wait, hesitate or watch: whoever is in frame is doing something with their hands and body, unless the theme or request asks for exactly that stillness. Never let the camera drift through or around a scene in which nothing happens.")
-	}
+	add("Build " + b.beats(seconds) + " that grow out of " + opening + ". Each leads to the next, and the last leaves things visibly further on. Use what is in view or belongs to this place, and let the theme and " + opening + " decide how big each beat is: it may be as small as a look or a shift of weight that changes something, or as large as a leap, as long as a viewer could see it happen and name it. A camera move alone is not a beat. Whoever comes in is an adult or an animal who belongs there, and is seen arriving.")
+	add("Keep whoever is in frame naturally alive throughout, with glances, held looks and quiet moments where they suit the scene, and stillness only where the theme, the request or the scene itself calls for it. Never let the camera drift through or around a scene in which nothing happens.")
 	add(Natural + " Keep the whole frame alive behind the action (wind, water, light, steam, passers-by, traffic).")
 	if p := b.Plan; p != nil && p.Story != "" {
-		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape.")
+		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape, at a scale and pace that suit it.")
 	}
 	if b.chatLed() {
 		add("The conversation in the context below leads this clip: make what happens the next logical moment of it, from " + opening + " on. Where the person said what should happen next, that is what happens; leave out anything they said about another picture.")
@@ -278,7 +270,7 @@ func (b Brief) Instruction() string {
 		add("Unless the theme, a modifier or the request sets another mood, play it as " + p.Tone + ", in the performance, the pacing and the sound, keeping " + opening + "'s medium, look and light.")
 	}
 	if p := b.Plan; p != nil && p.Energy != "" {
-		add("Aim for this energy, unless the theme, a modifier or the request asks otherwise: " + p.Energy + ".")
+		add("Lean toward this energy as far as " + opening + " carries it, unless the theme, a modifier or the request asks otherwise: " + p.Energy + ".")
 	}
 	shots := b.shots()
 	if seconds >= LongSeconds {
@@ -298,10 +290,10 @@ func (b Brief) Instruction() string {
 	switch {
 	case b.wantsSlow():
 		add("Pace the requested slow-motion movement fluidly and with weight, choosing an action that fills the clip and is still moving at its last frame.")
-	case b.Decided.Mood:
-		add("Everything moves at normal, real-time 1x speed, as gentle or as brisk as the scene really is, without slow-motion or lagging phrasing. Choose actions that fill the clip and are still under way or following through at its last frame.")
-	default:
+	case b.wantsFast():
 		add("Everything moves at normal, real-time 1x speed, brisk and decisive, without slow-motion or lagging phrasing. Choose actions that fill the clip and are still under way or following through at its last frame.")
+	default:
+		add("Everything moves at normal, real-time 1x speed, as gentle or as brisk as the scene really is, without slow-motion effects. Choose actions that fill the clip and are still under way or following through at its last frame.")
 	}
 	add(b.camera(shots, guided))
 	if b.Audio {
@@ -315,9 +307,9 @@ func (b Brief) Instruction() string {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
 	if h3 {
-		firstFrame, shotOne := " Studio adds H3's first-frame line itself, so don't write it.", "a brief anchor to <Picture 1> in one short clause (style, who is there, and any distinctive build or silhouette traits that must stay consistent, e.g. \"[Shot 1] Live-action, medium shot of the woman in the red coat shown in <Picture 1>.\")—do not re-describe routine outfit, hair, room, or lighting details—then immediately describe the motion"
+		firstFrame, shotOne := " Studio adds H3's first-frame line itself, so don't write it.", "a brief anchor to <Picture 1> in one short clause (style, who is there, and any distinctive build or silhouette traits that must stay consistent, in the form \"[Shot 1] {style}, {shot size} of {who or what} shown in <Picture 1>.\")—do not re-describe routine outfit, hair, room, or lighting details—then immediately describe the motion"
 		if b.Opening == nil {
-			firstFrame, shotOne = "", "the style and the opening composition in full (\"[Shot 1] Live-action, cinematic, a medium shot of a woman in a red coat on a rainy platform ...\")"
+			firstFrame, shotOne = "", "the style and the opening composition in full (\"[Shot 1] {style}, {shot size} of {who or what, and where} ...\")"
 		}
 		if b.Closing != nil {
 			shotOne += ", and end it on the composition <Picture 2> shows, the motion carrying into it right at the final frame"
@@ -328,24 +320,20 @@ func (b Brief) Instruction() string {
 		}
 		later := "It is one shot, so write no later shot markers or cuts."
 		if shots > 1 {
-			later = fmt.Sprintf(`Begin each later shot with its number and its cut time in MM:SS.mmm, strictly increasing and inside the %s seconds: "[Shot 2] At %s, the camera cuts to a close-up of ...".`, length, h3CutTime(seconds))
+			later = fmt.Sprintf(`Begin each later shot with its number and its cut time in MM:SS.mmm, strictly increasing and inside the %s seconds: "[Shot 2] At %s, the camera cuts to {shot size} of {what it shows}".`, length, h3CutTime(seconds))
 		}
-		add(fmt.Sprintf(`Write in MiniMax H3's own format: the sections below in this order, each label followed by a colon and its text on the same line, with a blank line between them.%s
-integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s. %s Write each camera move as a clear action (mentioning amplitude or speed only where it matters%s): "the camera tracks right alongside her". Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: the old fisherman with a gravelly, steady voice (S1) says: <d>[English] Tide's turning.</d> Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark; keep the delivery outside.
+		add(fmt.Sprintf(`Write in MiniMax H3's own format: the sections below in this order, each label followed by a colon and its text on the same line, with a blank line between them. Text in {braces} below stands for your own words; write no braces.%s
+integrated_multimodal_description: the timeline, in the present tense. Begin with "[Shot 1]", %s. %s Write each camera move as a clear action (mentioning amplitude or speed only where it matters%s). Only where someone speaks, mark each speaker with a stable ID right after the phrase that first introduces them and their voice, then exactly one "says:" and the words in <d> tags after a language tag: {who they are and their voice} (S1) says: <d>[English] {their words}.</d> Inside <d> put only the language tag and the words, ending with one period, question mark or exclamation mark; keep the delivery outside.
 overall_soundscape: one to four sentences of ambience, the sounds of the actions and non-verbal human sounds, without dialogue.
 non_diegetic_music: N/A, unless the theme, a modifier or the request asks for music or a score; only then one to three sentences of its instruments, tempo and dynamics, without mood words.`, firstFrame, shotOne, later, speed))
 	} else {
 		cuts := ""
 		if shots > 1 {
-			secondCut := `"A hard cut to a low angle on ..."`
-			if b.avoids("low angle") {
-				secondCut = `"A hard cut to a medium shot on ..."`
-			}
-			cuts = ` Name each cut in the prose with the new shot's size and angle ("The view cuts to a close-up of her hands ...", ` + secondCut + `).`
+			cuts = " Name each cut in the prose with the new shot's size and angle, and what it shows."
 		}
 		speech := ""
 		if b.Audio {
-			speech = " Put each spoken line in double quotes right after its speaker and voice (The barista, in a warm, quick voice, says, \"Last one of the day.\") and weave each sound in where it happens."
+			speech = " Put each spoken line in double quotes right after its speaker and voice and weave each sound in where it happens."
 		}
 		from := ""
 		switch {
@@ -425,7 +413,7 @@ func (b Brief) camera(shots int, guided bool) string {
 	if angles = slices.DeleteFunc(angles, b.avoids); len(angles) == 0 {
 		angles = []string{"eye level"}
 	}
-	return "Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + strings.Join(angles, ", ") + ") and one purposeful camera behavior: a locked-off frame the action charges through, " + moves + ". " + lead + light
+	return "Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + strings.Join(angles, ", ") + ") and one purposeful camera behavior: a locked-off frame the action plays out in, " + moves + ". " + lead + light
 }
 
 // speechRule says when the clip has speech: as the theme or request asks, a plan's drawn line
@@ -638,7 +626,7 @@ func (b Brief) Check(w *Written) string {
 				named = append(named, quoted)
 			}
 		}
-		problems = append(problems, "Your prompt says "+strings.Join(named, ", ")+", but normal real-time speed and live motion are wanted; rewrite without those words, with the motion at crisp, natural 1x speed and active movement throughout the frame.")
+		problems = append(problems, "Your prompt says "+strings.Join(named, ", ")+", but the clip is asked to run fast, at real-time speed; rewrite without those words, with the motion at crisp, natural 1x speed.")
 		text = dropSlow(text, slow)
 	}
 	if still := b.unaskedStill(text); still != "" {
@@ -755,12 +743,31 @@ func (b Brief) asksViewer(re *regexp.Regexp) bool {
 	return slices.ContainsFunc(b.requested(re), func(phrase string) bool { return !backTurned.MatchString(phrase) })
 }
 
+// rulesOut reports whether the clip's theme or a modifier names one of re's phrases only to refuse it.
+func (b Brief) rulesOut(re *regexp.Regexp) bool {
+	return len(b.requested(re)) == 0 && slices.ContainsFunc(append([]string{b.Theme}, b.Modifiers...), re.MatchString)
+}
+
 func (b Brief) wantsSlow() bool { return len(b.requested(slowAsk)) > 0 }
 
-// unaskedSlow is the slow or frozen wording of a finished prompt's action that the request doesn't
-// use itself; speech and sound may be slow.
+// wantsFast reports whether the clip asks for speed or high energy itself.
+func (b Brief) wantsFast() bool {
+	return slices.ContainsFunc(b.requested(fastAsk), func(phrase string) bool { return !notFast.MatchString(phrase) })
+}
+
+func (b Brief) wantsCalm() bool { return !b.wantsFast() && len(b.requested(calmAsk)) > 0 }
+
+// forceful reports whether slow or still wording would go against the clip: its request asks for
+// speed, or the model's guide needs forceful motion and nothing asks for the picture's own mood or
+// calm. Any other clip may be as quiet as its picture.
+func (b Brief) forceful() bool {
+	return b.wantsFast() || !b.Decided.Mood && !b.wantsCalm() && guideForceful.MatchString(strings.Join(b.Guides, "\n"))
+}
+
+// unaskedSlow is the slow or frozen wording of a finished prompt's action that goes against a
+// forceful clip or a refusal of slow motion; speech and sound may be slow.
 func (b Brief) unaskedSlow(prompt string) []cue {
-	if b.wantsSlow() {
+	if b.wantsSlow() || !b.forceful() && !b.rulesOut(slowAsk) {
 		return nil
 	}
 	action := unspoken(prompt)
@@ -794,13 +801,10 @@ func unspoken(prompt string) string {
 	return spoken.ReplaceAllStringFunc(action, func(speech string) string { return strings.Repeat(".", len(speech)) })
 }
 
-// Slow reports whether text's action, leaving out what is said and heard, is worded as slow.
-func Slow(text string) bool { return len(Brief{}.unaskedSlow(text)) > 0 }
-
 // unaskedStill is the first wording in a finished prompt that has people pose or nothing move, or ""
-// where it has none or the request asks for a pose or stillness itself.
+// where it has none, the request asks for a pose or stillness itself, or nothing rules it out.
 func (b Brief) unaskedStill(prompt string) string {
-	if len(b.requested(posing)) > 0 {
+	if len(b.requested(posing)) > 0 || !b.forceful() && !b.rulesOut(posing) {
 		return ""
 	}
 	return strings.ToLower(stillCue.FindString(unspoken(prompt)))

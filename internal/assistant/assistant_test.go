@@ -192,7 +192,7 @@ func TestVaryWritesDistinctPrompts(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, a, asked := replying(t, `{"variations":["a woman in a red coat"," A woman in a red coat ","","a woman in a linen suit"]}`)
-			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: c.change}, queue.Capabilities{Kind: "image"})
+			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: c.change}, nil, queue.Capabilities{Kind: "image"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -211,7 +211,7 @@ func TestVaryTurnsAwayPromptsThatAskForAVariation(t *testing.T) {
 	t.Parallel()
 	s, a, asked := replying(t, `{"variations":["a woman wearing a random outfit","a woman in a different outfit"]}`,
 		`{"variations":["a woman in a red coat","a woman in a linen suit"]}`)
-	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit"}, queue.Capabilities{Kind: "image"})
+	draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "random outfit"}, nil, queue.Capabilities{Kind: "image"})
 	if err != nil || len(draft.Variations) != 2 {
 		t.Fatalf("draft = %+v %v", draft, err)
 	}
@@ -306,7 +306,7 @@ func TestVaryAppliesWritingTaste(t *testing.T) {
 	s.Taste = &plugin.Taste{Steering: func(context.Context, int64, string) (taste.Steering, error) {
 		return taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "neon", Never: true}}}}, nil
 	}}
-	if _, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "outfits"}, queue.Capabilities{Kind: "image"}); err != nil {
+	if _, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: "a woman", Change: "outfits"}, nil, queue.Capabilities{Kind: "image"}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains((*asked)[0][0].Content, "neon") {

@@ -10,7 +10,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -96,8 +95,8 @@ type trait struct {
 }
 
 // Words and tags are learnt by lift: how much more they were liked than the account's results as a
-// whole, so what most prompts hold whatever the verdict teaches nothing. A place or an activity is
-// never learnt as a like, so new work keeps moving.
+// whole, so what most prompts hold whatever the verdict teaches nothing. Places and activities are
+// learnt as any other word is; what keeps new work moving is that writers see a fresh draw of them.
 const (
 	// liftPrior is how many undecided results the account's own rate starts from.
 	liftPrior = 10
@@ -122,7 +121,7 @@ func lifted(weights, size map[[2]string]float64, seen map[[2]string]int, samples
 			continue
 		}
 		lift := w - usual*size[name]
-		if seen[name] < least || w*lift <= 0 || lift > 0 && prompts.NamesScene(name[0]) {
+		if seen[name] < least || w*lift <= 0 {
 			delete(weights, name)
 			continue
 		}
@@ -137,6 +136,11 @@ var ignoredWords = " about after again background before could from have into ju
 // quarter of what it earned. Liked lists each kind's best within its limit; disliked the eight
 // that most lean away. Words and tags score their lift.
 func traits(samples []sample, p Preferences) (liked, disliked []trait) {
+	return traitsWithin(samples, p, traitLimits)
+}
+
+// traitsWithin is traits with its own limits on how many of each kind are liked.
+func traitsWithin(samples []sample, p Preferences, limits map[string]int) (liked, disliked []trait) {
 	weights, size, seen := map[[2]string]float64{}, map[[2]string]float64{}, map[[2]string]int{}
 	for _, item := range samples {
 		names := map[[2]string]bool{}
@@ -205,7 +209,7 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 	counts := map[string]int{}
 	liked = slices.DeleteFunc(liked, func(t trait) bool {
 		counts[t.Kind]++
-		return counts[t.Kind] > traitLimits[t.Kind]
+		return counts[t.Kind] > limits[t.Kind]
 	})
 	return liked, disliked[:min(8, len(disliked))]
 }

@@ -26,7 +26,7 @@ func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribu
 	}
 	return plugin.Contribution{
 		Migrations: migrations, Tools: s.tools(), Prepare: s.prepare, Expand: s.expand,
-		Writer:  &plugin.Writer{Shots: s.Shots},
+		Writer:  &plugin.Writer{Shots: s.Shots, Clip: s.Clip},
 		Observe: map[string]func(int64, any){store.MediaCreated.Name(): s.PreloadNextSteps},
 		Tasks:   []func(context.Context){s.Shutdown},
 		Routes: []plugin.Route{

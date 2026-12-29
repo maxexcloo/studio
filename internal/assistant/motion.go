@@ -3,7 +3,6 @@ package assistant
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"regexp"
@@ -31,31 +30,31 @@ type motionKind struct {
 // every menu is a spread and no two of one picture come out the same. The first fills two ideas.
 var motionSlots = [][]motionKind{
 	{
-		{id: "arrival", text: "someone or something that belongs here bursts in and changes what was going on"},
+		{id: "arrival", text: "someone or something that belongs here comes in and changes what was going on"},
 		{id: "chain", text: "one small accident sets off the next, each through a physical cause"},
-		{id: "reveal", text: "something hidden is yanked, dug or blown into view, and they have to deal with it"},
-		{id: "twist", text: "a mishap or a sudden change of plan sends everyone scrambling"},
+		{id: "reveal", text: "something hidden comes into view, and they deal with it"},
+		{id: "twist", text: "a mishap or a change of plan, and how they meet it"},
 	},
 	{
 		{id: "conversation", text: "two people trade a short line each about what is in front of them, and it sets off an action", speaks: true},
-		{id: "interaction", text: "two of them tussle over one thing: tossing, snatching, hauling, helping or tricking each other out of it"},
+		{id: "interaction", text: "two of them share one thing: passing, holding, hauling, helping with it or tricking each other out of it"},
 	},
 	{
 		{id: "point-of-view", text: "we see it through someone's eyes as their hands grab, open, climb or build something", camera: "a point-of-view shot through someone's eyes"},
 		{id: "focus", text: "an action up close sets off another further back, and the focus follows from the first to the second", camera: "a rack focus between the foreground and the background"},
 		{id: "travel", text: "someone sets off through the place and the camera travels with them, past what is in the way", camera: "a gliding follow from behind, through the space"},
-		{id: "camera-reveal", text: "the camera swings out from cover onto something already crashing, charging or spilling through the scene", camera: "a move out from behind something close to the lens"},
+		{id: "camera-reveal", text: "the camera moves out from cover onto something already under way in the scene", camera: "a move out from behind something close to the lens"},
 		{id: "match", text: "one movement sets off its match: a swing, spin or splash in one thing starts the same in another", camera: "a move that swings from the first thing to the one it matches"},
 	},
 	{
-		{id: "action", text: "a bold feat carried through with the props and surroundings"},
+		{id: "action", text: "a feat, large or small, carried through with the props and surroundings"},
 		{id: "chase", text: "a race or a pursuit of someone, an animal or a thing getting away"},
 		{id: "contest", text: "a game, dare or struggle that somebody visibly wins"},
 	},
 	{
 		{id: "comic", text: "a joke told in actions, with good timing"},
 		{id: "tense", text: "a near miss: something tips, snaps or breaks loose, and they stop it with no time to spare"},
-		{id: "atmosphere", text: "wind, rain, water or a blackout slams into the place, and everyone grabs, runs or holds on"},
+		{id: "atmosphere", text: "wind, rain, water or a change of light moves through the place, and everyone there answers it"},
 		{id: "vlog", text: "someone talks to the viewer on the move, holding the camera, and tries out what they show", speaks: true, camera: "a handheld shot at arm's length"},
 		{id: "interview", text: "someone with a microphone asks one question and gets a funny or honest answer, acted out with what is at hand", speaks: true},
 		{id: "trend", text: "a short, sharp routine performed to the camera, with a beat to move to"},
@@ -180,21 +179,15 @@ func (m *motionAsk) instruction() string {
 	if m.silent {
 		sound, speech = "", "The clip has no sound, so nobody speaks."
 	}
-	_, most := motion.Beats(m.seconds)
-	example := []string{"The baker's elbow clips the doorframe and the tray tips.", "Rolls bounce down the steps and she lunges after them.", "A terrier darts in, snatches one and trots off with it."}
-	if most < len(example) {
-		example = []string{"The baker's tray tips and rolls bounce down the steps.", "A terrier darts in, snatches one and trots off with it."}
-	}
-	shown, _ := json.Marshal(example)
 	lines := []string{
-		fmt.Sprintf(`Under "motion", suggest %d ideas for a %s second video clip%s that opens on this image as its first frame. Each is a small scene in which things happen:`,
+		fmt.Sprintf(`Under "motion", suggest %d ideas for a %s second video clip%s that opens on this image as its first frame. First read the picture's own register, from quiet and tender to wild, and play every idea at it. Each is a small scene in which something happens:`,
 			motionIdeasCount, strconv.FormatFloat(m.seconds, 'f', -1, 64), sound),
 		`- "beats": ` + m.count() + ` in time order, each one present-tense sentence of 8 to 16 words showing one clear event. The first starts something, each next one happens because of it, and the last leaves things visibly different from the opening. An event takes 2 to 3 seconds to see, so never pack two into a beat.`,
-		"- Move people and animals through the place, use its props, let them deal with one another, and let the world act back: wind, animals, a crowd, something falling, opening, spilling or arriving. A pose, a glance, a turn, a smile, a change of expression or a camera move is not an event, so never suggest someone only standing, turning, looking, waiting or smiling at the camera.",
+		"- Use the place and its props, let people and animals deal with one another, and let the world act back, as gently or as forcefully as the picture suggests. A glance, a smile or a shift of weight can be a beat where it answers what came before; a camera move alone never is, and at least one beat of every idea is something done rather than only seen or felt.",
 		"- Keep everyone's identity, build and outfit, and the place, style and light. Whatever comes in must belong there. Never add a child. " + speech,
 		`- "camera": one sentence starting "The camera" that uses the move given with the idea's kind, fitted to its action; choose another only where the picture rules it out, and never use one move twice. Where the technique is the point, name it in the "brief". ` + take,
-		"- Everything moves at brisk, real-time speed from the first frame: never write slow, slowly, gradually or lingers.",
-		"Use these kinds, one idea each, in this order. Where one can't fit this picture, swap in another of its own line's alternatives; never use a kind twice:",
+		"- Everything moves in real time from the first frame, as gentle or as brisk as the scene really is.",
+		"Use these kinds, each at the picture's own register, one idea each, in this order. Where one can't fit this picture, swap in another of its own line's alternatives; never use a kind twice:",
 	}
 	for i, kind := range m.kinds {
 		others := slices.DeleteFunc(slices.Clone(motionSlots[slotOf(kind.id)]), func(k motionKind) bool {
@@ -206,9 +199,7 @@ func (m *motionAsk) instruction() string {
 		}
 		lines = append(lines, line+" Or: "+strings.Join(kindIDs(others), ", ")+".")
 	}
-	lines = append(lines, "For conversation or interaction with one person in the picture, an adult who belongs there comes in; with nobody, use its animals or objects.",
-		"An example, for a picture of a baker carrying a tray of rolls out of a shop:\n"+
-			`{"approach": "chain", "label": "Rolls Down the Steps", "brief": "Terrier grabs one", "beats": `+string(shown)+`, "camera": "The camera tracks down the steps beside the tumbling rolls."}`)
+	lines = append(lines, "For conversation or interaction with one person in the picture, an adult who belongs there comes in; with nobody, use its animals or objects.")
 	return strings.Join(lines, "\n")
 }
 
@@ -294,21 +285,22 @@ func (i motionIdea) step() NextStep {
 // cameraBeat opens a beat that only moves the camera.
 var cameraBeat = regexp.MustCompile(`(?i)^\s*(?:the |a )?(?:camera|view|shot|frame|lens)\b`)
 
-// events is how many different things happen in an idea, leaving out beats that move the camera,
-// say another again or have someone only stand, turn, look or wait.
+// events is how many different things happen in an idea, leaving out beats that move the camera or say
+// another again. A look or a pause counts beside something done, and an idea of nothing else has none.
 func (i motionIdea) events() int {
 	var kept []string
+	done := false
 	for _, beat := range i.Beats {
-		if strings.TrimSpace(beat) != "" && !cameraBeat.MatchString(beat) && !idles(beat) &&
+		if strings.TrimSpace(beat) != "" && !cameraBeat.MatchString(beat) &&
 			!slices.ContainsFunc(kept, func(other string) bool { return Overlap(other, beat, nil) >= sameIdea }) {
-			kept = append(kept, beat)
+			kept, done = append(kept, beat), done || !idles(beat)
 		}
+	}
+	if !done {
+		return 0
 	}
 	return len(kept)
 }
-
-// slowIdea is slow wording beside what a finished prompt refuses (motion.Slow).
-var slowIdea = regexp.MustCompile(`(?i)\bslow(?:ly)?\b`)
 
 var (
 	// idleVerb is what someone does while nothing happens. A turn is one only of themselves: turning a
@@ -333,8 +325,8 @@ func idles(beat string) bool {
 var quotedLine = regexp.MustCompile(`"[^"]*"|“[^”]*”`)
 
 // fits reports whether an idea is of a known kind and delivers it: people who speak are quoted, a
-// camera move goes with it, something happens, nobody only looks or poses at the viewer unless the
-// kind is played to them, and nothing is slow.
+// camera move goes with it, something happens, and nobody only looks or poses at the viewer unless
+// the kind is played to them.
 func (i motionIdea) fits() bool {
 	kind := strings.ToLower(strings.TrimSpace(i.Approach))
 	slot := slotOf(kind)
@@ -346,7 +338,7 @@ func (i motionIdea) fits() bool {
 	if kind != "vlog" && kind != "trend" && atViewer.MatchString(request) {
 		return false
 	}
-	return (!motionSlots[slot][at].speaks || quotes(request)) && !slowIdea.MatchString(quotedLine.ReplaceAllString(request, "")) && !motion.Slow(request)
+	return !motionSlots[slot][at].speaks || quotes(request)
 }
 
 // keep is a reply's usable ideas, as many as each slot takes and no two of one kind or camera, and
@@ -395,6 +387,6 @@ func (m *motionAsk) more(used []string) string {
 			left = append(left, fmt.Sprintf("%d of %s", short, strings.Join(open, ", ")))
 		}
 	}
-	return fmt.Sprintf("Only %d of your ideas can be used: the others hold a single event or too many, only have someone stand, turn, look, smile or wait, name no camera move, say slow, or repeat an idea, a kind or a camera. Write %d new ones with %s beats each: %s.",
+	return fmt.Sprintf("Only %d of your ideas can be used: the others hold a single event or too many, only have someone stand, turn, look, smile or wait, name no camera move, or repeat an idea, a kind or a camera. Write %d new ones with %s beats each: %s.",
 		len(used), motionIdeasCount-len(used), m.count(), strings.Join(left, "; "))
 }
