@@ -250,6 +250,66 @@ html[data-phone] .page-view[data-peek]:has([data-anchored]) > .h-full {
 .composer-dock[data-still] {
   transition: none;
 }
+/*
+ * A composer's part that opens and shuts by its height (`ui/fold.tsx`). It clips only while it moves
+ * or is shut, so focus rings and popups show whole once it is open. Open, it says nothing of its
+ * visibility, which would show it in a dock that is hidden.
+ */
+.fold {
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr);
+  min-height: 0;
+  & > * {
+    min-width: 0;
+    min-height: 0;
+  }
+  &[data-folded] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(4px);
+    visibility: hidden;
+    & > * {
+      overflow: hidden;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]) {
+    .fold {
+      transition:
+        grid-template-rows var(--duration-base) var(--ease-out),
+        opacity var(--duration-base) var(--ease-out),
+        transform var(--duration-base) var(--ease-out);
+      & > * {
+        transition: overflow 0s linear var(--duration-base) allow-discrete;
+      }
+      &[data-folded] {
+        transition:
+          grid-template-rows var(--duration-base) var(--ease-out),
+          opacity var(--duration-base) var(--ease-out),
+          transform var(--duration-base) var(--ease-out),
+          visibility 0s linear var(--duration-base);
+        & > * {
+          transition: none;
+        }
+      }
+    }
+    /* The dock's prompt grows and shrinks with it. Only its classes change these, never its text, so
+       typing wraps at once. */
+    .composer-prompt {
+      interpolate-size: allow-keywords;
+      transition:
+        height var(--duration-base) var(--ease-out),
+        min-height var(--duration-base) var(--ease-out),
+        max-height var(--duration-base) var(--ease-out),
+        overflow 0s linear var(--duration-base) allow-discrete;
+    }
+    .composer-dock[data-still] :is(.fold, .fold > *, .composer-prompt) {
+      transition: none;
+    }
+  }
+}
 html[data-scroll="page"] .composer-dock:not([data-anchored]) {
   position: fixed;
   bottom: var(--kb);

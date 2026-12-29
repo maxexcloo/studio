@@ -25,6 +25,7 @@ import { connection } from "../../queries/events";
 import { offered } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Fold, useFolding } from "../../ui/fold";
 import { Icon } from "../../ui/icon";
 import { focus } from "../../ui/overlay";
 import { TextArea } from "../../ui/text-field";
@@ -108,6 +109,7 @@ export function Composer(props: {
   // Images or PDFs the model can't read stay attached, hidden and unsent, for a model that can.
   const readable = () =>
     attachments().filter((a) => (readsImages() || !a.url) && (readsDocuments() || !a.pdf));
+  const attached = useFolding(() => !!readable().length && readable());
   let timer = 0;
   let pending: { id: string; text: string } | undefined;
   const flushPending = () => {
@@ -121,6 +123,8 @@ export function Composer(props: {
   window.addEventListener("pagehide", flushPending);
   onCleanup(() => window.removeEventListener("pagehide", flushPending));
   const replying = () => props.conversation?.status === "running";
+  const offering = () => !replying() && !text() && !!props.conversation?.next?.length;
+  const next = useFolding(() => offering() && props.conversation?.next);
 
   const type = (v: string) => {
     setText(v);
@@ -440,21 +444,21 @@ export function Composer(props: {
       }}
     >
       {/* Short next messages under the newest reply, while the box is empty; a tap fills the box. */}
-      <Show when={!replying() && !text() && props.conversation?.next?.length}>
+      <Fold open={offering()}>
         <div class="flex gap-1.5 overflow-x-auto pb-2 [scrollbar-width:none]">
-          <For each={props.conversation?.next ?? []} keyed={false}>
+          <For each={next() ?? []} keyed={false}>
             {(line) => (
               <Button
                 size="sm"
                 variant="secondary"
                 class="shrink-0"
                 onClick={() => {
-                  const next = line();
-                  type(next);
+                  const picked = line();
+                  type(picked);
                   requestAnimationFrame(() => {
                     if (!box) return;
                     focus(box);
-                    box.setSelectionRange(next.length, next.length);
+                    box.setSelectionRange(picked.length, picked.length);
                   });
                 }}
               >
@@ -463,15 +467,17 @@ export function Composer(props: {
             )}
           </For>
         </div>
-      </Show>
+      </Fold>
       <div
         data-popup-anchor
         class="relative border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30"
       >
-        <Attachments
-          items={readable()}
-          onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
-        />
+        <Fold open={!!readable().length}>
+          <Attachments
+            items={attached() ?? []}
+            onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
+          />
+        </Fold>
         <div class="flex flex-col gap-1">
           <div class="min-w-0">
             <TextArea

@@ -109,9 +109,6 @@ export function Templates(props: {
   return (
     <Show when={offered().length}>
       <PickerHeading>Templates</PickerHeading>
-      <For each={loose()} keyed={(s) => s.id}>
-        {row}
-      </For>
       <For each={folders()} keyed={(f) => f.label}>
         {(folder) => (
           <details class="group">
@@ -130,6 +127,9 @@ export function Templates(props: {
             </div>
           </details>
         )}
+      </For>
+      <For each={loose()} keyed={(s) => s.id}>
+        {row}
       </For>
     </Show>
   );

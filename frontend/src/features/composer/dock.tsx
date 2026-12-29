@@ -30,6 +30,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { DropHint, Spinner } from "../../ui/empty";
+import { Fold } from "../../ui/fold";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
@@ -407,7 +408,8 @@ function Docked() {
           <div
             class={[
               "flex shrink-0 flex-wrap gap-1",
-              expanded() ? "items-start" : "min-h-11 items-center",
+              "min-h-11",
+              expanded() ? "items-start" : "items-center",
               !desktop() && !expanded() && !iterating() && "cursor-pointer",
             ]}
           >
@@ -422,7 +424,7 @@ function Docked() {
               rows={1}
               placeholder={text().placeholder}
               bare
-              class={`text-base! ${
+              class={`text-base! ${desktop() ? "composer-prompt" : ""} ${
                 expanded()
                   ? "max-h-[min(30vh,12rem)] min-h-14"
                   : // A phone types Iterate's next change here, so it wraps and grows as Chat's box does.
@@ -486,7 +488,7 @@ function Docked() {
             </div>
           </Show>
           <Show when={kept()}>
-            <div class={expanded() ? "contents" : "hidden"}>
+            <Fold open={expanded()}>
               <Loading
                 fallback={
                   <Show when={expanded()}>
@@ -506,7 +508,7 @@ function Docked() {
                   />
                 </ModelsGuard>
               </Loading>
-            </div>
+            </Fold>
           </Show>
         </form>
       </div>

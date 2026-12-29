@@ -1,5 +1,5 @@
 import type { MenuItem } from "./menu";
-import { choice } from "./menu-items";
+import { byLabel, choice } from "./menu-items";
 
 /** How a part of a tile shows: always, while the tile is hovered or focused, or never. */
 export type Shown = "always" | "hover" | "never";
@@ -57,13 +57,17 @@ const PARTS = {
   differences: { label: "Differences", description: "What sets it apart from its run." },
 };
 
-/** A View menu's Show section, the same in every view of tiles: Actions, Badges and Captions, and Differences where tiles have them. */
+/**
+ * A View menu's one Show section, A–Z, the same in every view of tiles: Actions, Badges and
+ * Captions, Differences where tiles have them, and the view's own `more`.
+ */
 export const showRows = (
   shown: TileShow,
   set: (patch: Partial<TileShow>) => void,
   parts: (keyof TileShow)[] = ["actions", "badges", "captions"],
-): MenuItem[] =>
-  parts.map((part, i) => ({
+  more: MenuItem[] = [],
+): MenuItem[] => {
+  const rows = parts.map((part) => ({
     // With nothing between Always and Never, it is a checkbox.
     ...(hovers && part !== "differences"
       ? choice(
@@ -84,5 +88,6 @@ export const showRows = (
           onSelect: () => set({ [part]: shown[part] === "never" ? "always" : "never" }),
         }),
     description: PARTS[part].description,
-    section: i ? undefined : "Show",
   }));
+  return byLabel([...rows, ...more]).map((row, i) => (i ? row : { ...row, section: "Show" }));
+};

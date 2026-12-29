@@ -43,13 +43,13 @@ import { useCollections } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { differences, lineOf } from "./differences";
+import { galleryShow } from "./display-rows";
 import { filterOf, narrowed, pileFilter } from "./filters";
 import { Grid, type GridApi } from "./grid";
 import type { Place } from "./hold-place";
 import { CLOSE, type Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
 import { Skeleton } from "./skeleton";
-import { galleryShow } from "./view-menu";
 
 // The scrubber shows only on long lists by date, so its code waits for one.
 const Scrubber = lazy(() => import("./scrubber").then((m) => ({ default: m.Scrubber })));

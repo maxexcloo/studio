@@ -4,7 +4,6 @@ import {
   FileCog,
   ImageDown,
   ImagePlus,
-  IterationCw,
   PenLine,
   Pencil,
   Rewind,
@@ -60,15 +59,14 @@ export function useEditSettings() {
         "Model",
         <Icon of={FileCog} />,
         [
-          { label: choices.unpicked(items, "edit"), value: "" },
           ...classes.map((x) => ({ label: x.name, value: x.id })),
           ...byHeading(
             editors.map((x) => ({ ...x, name: x.name || modelName(x.id) })),
             (x) => ({ label: x.name, value: x.id }),
           ),
         ],
-        choices.picked(items, "edit", [...classes, ...editors]),
-        (id) => choices.setModel(items, "edit", id ?? ""),
+        choices.modelRow(items, "edit", classes),
+        (id) => id && choices.setModel(items, "edit", id),
       );
     return editors.length > 1 ? [{ ...model([m]), several: ({ items }) => model(items) }] : [];
   };
@@ -76,7 +74,7 @@ export function useEditSettings() {
 
 /**
  * An item's Edit menu. An image: Model, LoRAs and Check Prompt; the change templates A–Z and Custom…; the assistant's
- * suggestions and Refresh; then the composer, Iterate and the changes to one part of it. A video: the same settings, the change templates and
+ * suggestions and Refresh; then the composer and the changes to one part of it. A video: the same settings, the change templates and
  * Custom… where a video model takes a clip, then new versions of it, then its frame.
  */
 export function useEditMenu(ctx: {
@@ -94,8 +92,6 @@ export function useEditMenu(ctx: {
   /** Repairs part of the item, on `model`, which takes a mask; false when it couldn't be sent. */
   fix: (m: StoreMedia, model: string, fix: Fix) => Promise<boolean>;
   referenceInComposer: (items: StoreMedia[]) => void;
-  /** Starts an Iterate trail from the picture; none on a trail, whose own Continue From Here does. */
-  iterate?: (m: StoreMedia) => void;
 }) {
   const choices = useItemChoices(),
     settings = useEditSettings(),
@@ -210,15 +206,6 @@ export function useEditMenu(ctx: {
             hint: ctx.options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.edit.keys) : undefined,
             onSelect: () => ctx.editInComposer(m),
           },
-          ...(ctx.iterate
-            ? [
-                {
-                  label: "Continue in Iterate",
-                  icon: icon(IterationCw),
-                  onSelect: () => ctx.iterate!(m),
-                },
-              ]
-            : []),
           ...(masker && ctx.writing() && reads.data
             ? [
                 {

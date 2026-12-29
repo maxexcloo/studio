@@ -4,12 +4,10 @@ import { flush } from "solid-js";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
-import { setBrowsing } from "../../app/browsing";
 import { openReview, type Kind } from "../../app/gallery-state";
 import { useItemChoices, type Menu } from "../../app/item-choices";
 import { setMasking, useOpenComposer, useOverViewer } from "../../app/over";
 import { useReviewFirst } from "../../app/review-first";
-import { newTrailPath } from "../../app/trails";
 import { firstReady } from "../../data/models";
 import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
@@ -323,12 +321,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             ).catch(referenceFailed),
         );
       },
-      iterate: options.trail
-        ? undefined
-        : (m) => {
-            setBrowsing(undefined);
-            navigate(newTrailPath(m.id));
-          },
       // Each in order; in the viewer a video gives the frame showing.
       referenceInComposer: (items) =>
         compose(

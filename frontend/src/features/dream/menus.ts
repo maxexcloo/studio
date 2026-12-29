@@ -1,4 +1,12 @@
-import { CircleHelp, Layers, MessageSquare, Sparkles, Wand } from "lucide";
+import {
+  CircleHelp,
+  type IconNode,
+  IterationCw,
+  Layers,
+  MessageSquare,
+  Sparkles,
+  Wand,
+} from "lucide";
 
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { useItemChoices } from "../../app/item-choices";
@@ -7,6 +15,7 @@ import { mediaOf, useSteerDream, useVariations } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
 import { useItemActions } from "../gallery/actions";
+import { useIterateRow } from "../gallery/iterate-row";
 import type { Mode } from "../gallery/suggestions";
 
 export type DeckMenus = {
@@ -54,11 +63,13 @@ const details = (card: DreamCard) =>
     ),
   });
 
+type Ask = { label: string; icon: IconNode; divider?: boolean; run: () => unknown };
 /** Dream's questions and steering for a card's result, in Details. */
 export function useCardAsks() {
   const more = useSteerDream(),
     variations = useVariations(),
     askChat = useAskChat(),
+    toIterate = useIterateRow(),
     me = useMe();
   // Opens a new chat with the card's details and up to four image results, the one shown first; a question sends.
   const chat = (card: DreamCard, media: StoreMedia, question = "") => {
@@ -73,11 +84,19 @@ export function useCardAsks() {
       send: !!question,
     });
   };
-  // Questions, then what it makes, each A–Z.
-  return (card: DreamCard, media: StoreMedia) => [
+  const iterate = (media: StoreMedia) => {
+    if (media.kind !== "image") return [];
+    const { label, onSelect } = toIterate(() => media.id);
+    return [{ label, icon: IterationCw, run: onSelect }];
+  };
+  // Where it goes on and questions, then what it makes, each A–Z.
+  return (card: DreamCard, media: StoreMedia): Ask[] => [
+    ...(hasPlugin(me, "chat")
+      ? [{ label: "Chat About This", icon: MessageSquare, run: () => chat(card, media) }]
+      : []),
+    ...iterate(media),
     ...(hasPlugin(me, "chat")
       ? [
-          { label: "Chat About This", icon: MessageSquare, run: () => chat(card, media) },
           {
             label: "What Would Make It Better?",
             icon: Wand,

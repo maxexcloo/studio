@@ -35,12 +35,13 @@ import { Menu, MoreButton } from "../../ui/menu";
 import { SelectionBar } from "../../ui/selection-bar";
 import { SwitchRow } from "../../ui/switch";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
+import { galleryShow } from "../gallery/display-rows";
 import { FilterChips } from "../gallery/filter-chips";
 import { FilterBody } from "../gallery/filter-preload";
 import { listFilter, narrowed } from "../gallery/filters";
 import { Grid } from "../gallery/grid";
 import { CLOSE, type Cell } from "../gallery/layout";
-import { DisplayMenu, galleryShow } from "../gallery/view-menu";
+import { DisplayMenu } from "../gallery/view-menu";
 import { type Reason, REASONS } from "./state";
 
 const KINDS = [

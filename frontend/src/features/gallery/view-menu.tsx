@@ -3,7 +3,7 @@ import { BookmarkPlus, Layers, LayoutGrid, ListVideo, Pencil, Save, Trash2 } fro
 import { Show } from "solid-js";
 
 import { api } from "../../api/client";
-import type { StoreCollection, StorePreferences } from "../../api/types.gen";
+import type { StoreCollection } from "../../api/types.gen";
 import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "../../app/gallery-link";
 import {
   choices,
@@ -34,22 +34,13 @@ import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel, group } from "../../ui/menu-items";
-import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view";
 import { SHOW_TRIGGER } from "../../ui/toolbar";
 import { listToAdd, useAddToProject } from "./add-to-project";
+import { displayRows } from "./display-rows";
 import { filterOf, narrowed, openView, viewFilters } from "./filters";
 import { preloadReview } from "./review-preload";
 import { useGalleryViews, useSaveViewAs } from "./save-view";
 import { HANDED, useChatAboutThese } from "./selection-menus";
-
-/** What the gallery's tiles show. */
-export const galleryShow = (p?: StorePreferences) =>
-  tileShown({
-    actions: p?.tileActions,
-    badges: p?.tileBadges,
-    captions: p?.tileCaptions,
-    differences: p?.tileDifferences,
-  });
 
 /** How the list groups: All as it is, the rest folded into one tile each. */
 const GROUPS = ["all", "chats", "comparisons", "runs"];
@@ -61,52 +52,19 @@ export function DisplayMenu(props: { kind: Scope }) {
   const c = () => choices(props.kind);
   const prefs = usePreferences(),
     savePrefs = useSavePreferences();
-  const setLayout = (layout: Layout) => choose(props.kind, { layout });
   return (
     <Menu
       label="View"
-      items={() => [
-        ...layoutRows(c().layout, setLayout),
-        ...(props.kind !== "discards"
-          ? [
-              {
-                divider: true,
-                label: "Compact Days",
-                description: "Days that fit share one row.",
-                toggle: true,
-                checked: ready(prefs)?.compactDays === true,
-                onSelect: () => savePrefs.mutate({ compactDays: !ready(prefs)?.compactDays }),
-              },
-            ]
-          : []),
-        ...(props.kind === "image"
-          ? [
-              {
-                label: "Upscales as Items",
-                description: "Each upscale gets its own tile.",
-                toggle: true,
-                checked: c().upscales,
-                onSelect: () => choose(props.kind, { upscales: !c().upscales }),
-              },
-            ]
-          : []),
-        // A sound always has its caption, having no picture to tell it by.
-        ...showRows(
-          galleryShow(ready(prefs)),
-          (s) =>
-            savePrefs.mutate({
-              tileActions: s.actions,
-              tileBadges: s.badges,
-              tileCaptions: s.captions,
-              tileDifferences: s.differences,
-            }),
-          props.kind === "audio"
-            ? ["actions", "badges", "differences"]
-            : props.kind === "discards"
-              ? ["actions", "badges", "captions"]
-              : ["actions", "badges", "captions", "differences"],
-        ),
-      ]}
+      items={() => {
+        const kind = props.kind;
+        return displayRows(
+          kind,
+          c(),
+          ready(prefs),
+          (patch) => choose(kind, patch),
+          (patch) => void savePrefs.mutate(patch),
+        );
+      }}
       trigger={(p) => (
         <Button {...p} variant="ghost" label="View">
           <Icon of={LayoutGrid} />

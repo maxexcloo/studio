@@ -92,16 +92,20 @@ const gone = (saved: string) => (saved.startsWith("animate:") ? "Unavailable" : 
 export function useAnimateChoices(saved: () => string) {
   const offered = useAnimateOffered(saved);
   const value = () => named(offered(), saved())?.id ?? saved();
-  // After Automatic, the templates in no folder, then each folder's under its heading.
+  // After Automatic, each folder's templates under its heading, then those in none.
   const options = () => [
     { value: "", label: "Automatic" },
     ...(offered().some((t) => t.id === value()) || !value()
       ? []
       : [{ value: value(), label: gone(value()) }]),
-    ...looseTemplates(offered()).map((t) => ({ value: t.id, label: t.name })),
     ...templateFolders(offered()).flatMap(({ label, list }) =>
       list.map((t, i) => ({ value: t.id, label: titled(t), section: i ? undefined : label })),
     ),
+    ...looseTemplates(offered()).map((t, i) => ({
+      value: t.id,
+      label: t.name,
+      section: i ? undefined : "Other",
+    })),
   ];
   return {
     value,

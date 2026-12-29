@@ -17,6 +17,8 @@ const OUT = "var(--ease-out)";
 export const ENTER = { duration: OPEN, easing: OUT };
 /** What goes back under something else, seen all the way: evenly, not gone in its first frames. */
 export const FOLD = { duration: SETTLE, easing: "ease-in-out" };
+/** How long a `Fold` takes to shut, as `.fold` does. */
+export const FOLDING = BASE;
 /** A sheet slides in on the spring and out a little faster. */
 export const SLIDE_IN = { duration: SETTLE, easing: settle };
 export const SLIDE_OUT = { duration: OPEN, easing: OUT };

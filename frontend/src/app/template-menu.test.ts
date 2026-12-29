@@ -28,8 +28,7 @@ test("templates list in a submenu per folder without Map.groupBy", () => {
   }
 });
 
-// A–Z alone would put Action & Story first and Surprise Me last.
-test("templates in no folder lead the menu, above the folders", () => {
+test("folders lead the menu, above the templates in none", () => {
   const styles = [
     template("Chase", { group: "Action & Story", description: "After something getting away." }),
     template("Surprise Me", { description: "Somewhere you wouldn't expect." }),
@@ -41,15 +40,15 @@ test("templates in no folder lead the menu, above the folders", () => {
   const pressed: string[] = [];
   const rows = templateGroups(styles, (s) => ({ onSelect: () => pressed.push(s.id) }));
   expect(rows.map((r) => [r.label, r.section, r.divider, r.items?.length])).toEqual([
-    ["Best Fit", undefined, undefined, undefined],
-    ["Surprise Me", undefined, undefined, undefined],
     ["Action & Story", undefined, undefined, 1],
     ["Camera", undefined, undefined, 1],
     ["Uncensored", undefined, undefined, 1],
+    ["Best Fit", undefined, undefined, undefined],
+    ["Surprise Me", undefined, undefined, undefined],
   ]);
-  expect(rows[0]!.description).toBe("Follows the picture's own mood.");
-  rows[0]!.onSelect?.();
-  rows[1]!.onSelect?.();
+  expect(rows[3]!.description).toBe("Follows the picture's own mood.");
+  rows[3]!.onSelect?.();
+  rows[4]!.onSelect?.();
   expect(pressed).toEqual(["Best Fit", "Surprise Me"]);
 });
 
@@ -73,19 +72,19 @@ test("a folder's row runs its Pick for Me on one or several, and its arrow opens
   const shape = (list: typeof rows) =>
     list.map((r) => [r.label, r.description, !!r.split, r.items?.map((i) => i.label)]);
   const want = [
-    ["Best Fit", "", false, undefined],
     ["Action & Story", "Suits it.", true, ["Chase"]],
     // Without a Pick for Me a folder only opens.
     ["Fix", undefined, false, ["Remove Clutter"]],
+    ["Best Fit", "", false, undefined],
   ];
   expect(shape(rows)).toEqual(want);
-  expect(rows[2]!.onSelect).toBeUndefined();
-  rows[1]!.onSelect!();
+  expect(rows[1]!.onSelect).toBeUndefined();
+  rows[0]!.onSelect!();
 
   const several = forSeveral(rows, { items: [{}, {}] as never, done: () => {} });
   expect(shape(several)).toEqual(want);
-  several[1]!.onSelect!();
-  several[1]!.items![0]!.onSelect!();
+  several[0]!.onSelect!();
+  several[0]!.items![0]!.onSelect!();
   expect(ran).toEqual(["Pick for Me", "Pick for Me ×2", "Chase ×2"]);
 });
 

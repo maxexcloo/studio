@@ -99,7 +99,7 @@ export const TileHead = (props: {
 
 /**
  * The bottom corners: the caption over the foot of the picture (its title, and a fainter line of
- * detail with a count or time at its end), and the tile's buttons, a sound's Play above them.
+ * detail with a count or time at its end), a sound's Play before it, and the tile's buttons.
  */
 export function TileFoot(props: {
   caption: Shown;
@@ -112,6 +112,8 @@ export function TileFoot(props: {
   plain?: boolean;
   /** Above the caption, whether or not that shows, such as a phone's badge. */
   lead?: JSX.Element;
+  /** A button before the caption, centred on its lines, such as a sound's Play. */
+  control?: JSX.Element;
   buttons?: JSX.Element;
 }) {
   return (
@@ -125,24 +127,27 @@ export function TileFoot(props: {
       />
       <span class="relative flex min-w-0 flex-1 flex-col gap-1">
         {props.lead}
-        {/* Its last line sits on the buttons' line. */}
-        <span
-          class={[
-            "flex min-w-0 flex-col pb-1",
-            props.plain ? "text-foreground" : "text-on-media",
-            reveal(props.caption),
-          ]}
-        >
-          <Show when={props.title}>
-            <CaptionLine class="font-medium" left={props.title} right={props.side} />
-          </Show>
-          <Show when={props.detail || props.end}>
-            <CaptionLine
-              class={props.plain ? "text-muted" : "opacity-80"}
-              left={props.detail}
-              right={props.end}
-            />
-          </Show>
+        {/* The caption's last line sits on the buttons' line, which a taller control never moves. */}
+        <span class="flex min-w-0 items-center gap-2 pb-1 [&>button]:-my-1">
+          {props.control}
+          <span
+            class={[
+              "flex min-w-0 flex-1 flex-col",
+              props.plain ? "text-foreground" : "text-on-media",
+              reveal(props.caption),
+            ]}
+          >
+            <Show when={props.title}>
+              <CaptionLine class="font-medium" left={props.title} right={props.side} />
+            </Show>
+            <Show when={props.detail || props.end}>
+              <CaptionLine
+                class={props.plain ? "text-muted" : "opacity-80"}
+                left={props.detail}
+                right={props.end}
+              />
+            </Show>
+          </span>
         </span>
       </span>
       <span class="relative ml-auto flex shrink-0 flex-col items-end gap-1">{props.buttons}</span>
