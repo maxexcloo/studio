@@ -3447,6 +3447,22 @@ export type StudioResponse<R extends StudioRoute> = StudioRoutes[R]["response"];
 export type StudioEventName = keyof StudioEventMap;
 export type StudioEvent = { [K in StudioEventName]: { type: K; payload: StudioEventMap[K] } }[StudioEventName];
 
+export const IMAGE_ASPECTS = ["1:1","4:5","3:4","4:3","2:3","3:2","9:16","16:9"] as const;
+
+export const VIDEO_ASPECTS = ["16:9","9:16","3:2","2:3","4:3","3:4","1:1"] as const;
+
+export const IMAGE_TIERS = [495616,1048576,2119936,4194304] as const;
+
+export const STANDARD_PIXELS = 1048576;
+
+export const DRAFT_THRESHOLD = 1101004;
+
+export const IMPORTED_ORIGINS = ["upload","share","import","civitai","reddit"] as const;
+
+export const UPLOADED_ORIGINS = ["upload","share","import"] as const;
+
+export const GALLERY_LENGTHS = [{"id":"short","min":0,"max":6.5},{"id":"medium","min":6.5,"max":11},{"id":"long","min":11,"max":19},{"id":"extended","min":19,"max":0}] as const;
+
 export const MAX_IMAGE_COUNT = 100;
 
 export const MAX_ACCOUNT_NAME = 128;
@@ -4305,7 +4321,7 @@ export type StoreAccessChange = { "accountId": number; "groupId": string; };
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
-export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "error"?: string; "errorCode"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "error"?: string; "errorCode"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waitCode"?: StoreWaitCode; "waiting"?: string; };
 
 export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "modelName"?: string; "streak": number; "upscales": number; "videos": number; };
 
@@ -4369,7 +4385,7 @@ export type StoreHeldModel = { "error": string; "group": number; "model": string
 
 export type StoreIDs = { "ids": Array<number> | null; };
 
-export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "errorCode"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreJob = { "action"?: string; "createdAt": number; "error"?: string; "errorCode"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "phase"?: string; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "sideBySide"?: boolean; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waitCode"?: StoreWaitCode; "waiting"?: string; };
 
 export type StoreJobInput = { "aspect"?: string; "background"?: string; "change"?: string; "characters"?: Array<number>; "count"?: number; "enhance"?: string; "enhanceAddOns"?: Array<string> | null; "feather"?: number; "guidance"?: number; "guideFrame"?: number; "history"?: Array<StorePromptStep>; "instructions"?: string; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "speed"?: string; "steps"?: number; "strength"?: number; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "upscaleStrength"?: number; "voice"?: string; };
 
@@ -4452,6 +4468,8 @@ export type StoreUpscale = { "createdAt": number; "height": number; "id": number
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "modelName": string; "origin": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
+
+export type StoreWaitCode = "card" | "idle" | "images" | "memory" | "model" | "paused" | "prompt" | "storage" | "work";
 
 export type StoreWidth = "fixed" | "full";
 

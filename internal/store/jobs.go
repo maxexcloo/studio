@@ -108,7 +108,9 @@ type Job struct {
 	// ErrorDetail is the failure as reported, before Error made it plain, for administrators only.
 	ErrorDetail string `json:"-"`
 	// Waiting is why Radiance holds the unfinished job before starting it, such as "Loading Krea 2".
-	Waiting    string      `json:"waiting,omitempty"`
+	Waiting string `json:"waiting,omitempty"`
+	// WaitCode is what Waiting says as a value the app acts on, empty when it waits for nothing.
+	WaitCode   WaitCode    `json:"waitCode,omitempty"`
 	RadianceID string      `json:"-"`
 	ResultIDs  []int64     `json:"-"`
 	Results    []JobResult `json:"results"`
@@ -145,6 +147,46 @@ const (
 	SpeedFull = "full-speed"
 	SpeedSide = "side-by-side"
 )
+
+// WaitCode is what an unfinished job waits for, read from its Waiting as the job is read.
+type WaitCode string
+
+// A job's WaitCode. WaitModel is a model, to load or to finish its work.
+const (
+	WaitCard    WaitCode = "card"
+	WaitIdle    WaitCode = "idle"
+	WaitImages  WaitCode = "images"
+	WaitMemory  WaitCode = "memory"
+	WaitModel   WaitCode = "model"
+	WaitPaused  WaitCode = "paused"
+	WaitPrompt  WaitCode = "prompt"
+	WaitStorage WaitCode = "storage"
+	WaitWork    WaitCode = "work"
+)
+
+func (WaitCode) Choices() []WaitCode {
+	return []WaitCode{WaitCard, WaitIdle, WaitImages, WaitMemory, WaitModel, WaitPaused, WaitPrompt, WaitStorage, WaitWork}
+}
+
+// waitCodes are the reasons that name no model, as internal/queue words them (its tests hold the two together).
+var waitCodes = map[string]WaitCode{
+	"":                                 WaitCode(""),
+	"Paused After Repeated Failures":   WaitPaused,
+	"Preparing Prompt":                 WaitPrompt,
+	"Waiting for Images to Finish":     WaitImages,
+	"Waiting for Memory":               WaitMemory,
+	"Waiting for Other Work to Finish": WaitWork,
+	"Waiting for Storage":              WaitStorage,
+	"Waiting for Studio to Be Idle":    WaitIdle,
+	"Waiting for a Graphics Card":      WaitCard,
+}
+
+func waitCodeOf(waiting string) WaitCode {
+	if code, ok := waitCodes[waiting]; ok {
+		return code
+	}
+	return WaitModel
+}
 
 // Kinds are what a run makes.
 var Kinds = []string{"image", "video", "audio"}
@@ -357,6 +399,7 @@ func scanJob(row scanner) (Job, error) {
 	if err != nil {
 		return j, err
 	}
+	j.WaitCode = waitCodeOf(j.Waiting)
 	if upscaleAfter {
 		j.UpscaleAfter = &upscale
 	}

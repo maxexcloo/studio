@@ -1,5 +1,7 @@
 package store
 
+import "strings"
+
 // Origins are who asked for an item: Studio's composer and item actions, its chat, an MCP client,
 // Dream, Compare, or a file brought in by upload, the share sheet, a URL, Civitai or Reddit.
 var Origins = []string{"composer", "chat", "mcp", "dream", "compare", "upload", "share", "import", "civitai", "reddit"}
@@ -22,12 +24,20 @@ var UpgradeOrigin = Origin{Kind: "dream", Ref: "draft"}
 
 const UpgradeJobSQL = "(origin = 'dream' AND origin_ref = 'draft')"
 
-// imported is every item brought in from outside Studio rather than generated here; it stays out
-// of the default gallery unless asked for.
-const imported = "(origin IN ('upload','share','import','civitai','reddit'))"
+// ImportedOrigins are every item brought in from outside Studio rather than generated here; it stays
+// out of the default gallery unless asked for. UploadedOrigins are what the Uploads view lists: files
+// uploaded, shared, or imported from a URL. The browser reads both from types.gen.ts.
+var (
+	ImportedOrigins = []string{"upload", "share", "import", "civitai", "reddit"}
+	UploadedOrigins = []string{"upload", "share", "import"}
+)
 
-// uploaded is what the Uploads view lists: files uploaded, shared, or imported from a URL.
-const uploaded = "(origin IN ('upload','share','import'))"
+// imported and uploaded are those origins as SQL.
+var imported, uploaded = originIn(ImportedOrigins), originIn(UploadedOrigins)
+
+func originIn(origins []string) string {
+	return "(origin IN ('" + strings.Join(origins, "','") + "'))"
+}
 
 // Actions are what made an item from its parent; empty for none.
 var Actions = []string{"", "edit", "recreate", "animate", "extend", "upscale", "frame", "video-edit"}

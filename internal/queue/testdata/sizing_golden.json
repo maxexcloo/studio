@@ -1,0 +1,996 @@
+[
+  { "aspect": "1:1", "op": "fit", "pixels": 1048576, "want": "1024x1024" },
+  {
+    "aspect": "1:1",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1440x1440"
+  },
+  {
+    "aspect": "1:1",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1536x1536"
+  },
+  {
+    "aspect": "1:1",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "2048x2048"
+  },
+  {
+    "aspect": "1:1",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "1224x1224"
+  },
+  {
+    "aspect": "1:1",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1536x1536"
+  },
+  {
+    "aspect": "1:1",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "1248x1248"
+  },
+  { "aspect": "4:5", "op": "fit", "pixels": 1048576, "want": "912x1136" },
+  {
+    "aspect": "4:5",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1280x1600"
+  },
+  {
+    "aspect": "4:5",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1376x1728"
+  },
+  {
+    "aspect": "4:5",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1824x2272"
+  },
+  {
+    "aspect": "4:5",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "1088x1368"
+  },
+  {
+    "aspect": "4:5",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1344x1728"
+  },
+  {
+    "aspect": "4:5",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "1120x1376"
+  },
+  { "aspect": "3:4", "op": "fit", "pixels": 1048576, "want": "880x1168" },
+  {
+    "aspect": "3:4",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1248x1664"
+  },
+  {
+    "aspect": "3:4",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1344x1776"
+  },
+  {
+    "aspect": "3:4",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1760x2336"
+  },
+  {
+    "aspect": "3:4",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "1056x1408"
+  },
+  {
+    "aspect": "3:4",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1344x1728"
+  },
+  {
+    "aspect": "3:4",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "1088x1408"
+  },
+  { "aspect": "4:3", "op": "fit", "pixels": 1048576, "want": "1168x880" },
+  {
+    "aspect": "4:3",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1664x1248"
+  },
+  {
+    "aspect": "4:3",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1776x1344"
+  },
+  {
+    "aspect": "4:3",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "2336x1760"
+  },
+  {
+    "aspect": "4:3",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "1408x1056"
+  },
+  {
+    "aspect": "4:3",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1728x1344"
+  },
+  {
+    "aspect": "4:3",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "1440x1056"
+  },
+  { "aspect": "2:3", "op": "fit", "pixels": 1048576, "want": "832x1248" },
+  {
+    "aspect": "2:3",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1184x1760"
+  },
+  {
+    "aspect": "2:3",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1264x1872"
+  },
+  {
+    "aspect": "2:3",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1664x2496"
+  },
+  {
+    "aspect": "2:3",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "1000x1496"
+  },
+  {
+    "aspect": "2:3",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1280x1856"
+  },
+  {
+    "aspect": "2:3",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "1024x1504"
+  },
+  { "aspect": "3:2", "op": "fit", "pixels": 1048576, "want": "1248x832" },
+  {
+    "aspect": "3:2",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1760x1184"
+  },
+  {
+    "aspect": "3:2",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1888x1264"
+  },
+  {
+    "aspect": "3:2",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "2496x1664"
+  },
+  {
+    "aspect": "3:2",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "1496x1000"
+  },
+  {
+    "aspect": "3:2",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1856x1280"
+  },
+  {
+    "aspect": "3:2",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "1504x1024"
+  },
+  { "aspect": "9:16", "op": "fit", "pixels": 1048576, "want": "768x1360" },
+  {
+    "aspect": "9:16",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1088x1920"
+  },
+  {
+    "aspect": "9:16",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1152x2048"
+  },
+  {
+    "aspect": "9:16",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1536x2720"
+  },
+  {
+    "aspect": "9:16",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "912x1632"
+  },
+  {
+    "aspect": "9:16",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1152x2048"
+  },
+  {
+    "aspect": "9:16",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "928x1632"
+  },
+  { "aspect": "16:9", "op": "fit", "pixels": 1048576, "want": "1360x768" },
+  {
+    "aspect": "16:9",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1920x1088"
+  },
+  {
+    "aspect": "16:9",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "2048x1152"
+  },
+  {
+    "aspect": "16:9",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "2720x1536"
+  },
+  {
+    "aspect": "16:9",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "1632x912"
+  },
+  {
+    "aspect": "16:9",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "2048x1152"
+  },
+  {
+    "aspect": "16:9",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "1632x928"
+  },
+  { "aspect": "4:1", "op": "fit", "pixels": 1048576, "want": "2048x512" },
+  {
+    "aspect": "4:1",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "2912x704"
+  },
+  {
+    "aspect": "4:1",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "3072x768"
+  },
+  {
+    "aspect": "4:1",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "4096x1024"
+  },
+  {
+    "aspect": "4:1",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "2448x608"
+  },
+  {
+    "aspect": "4:1",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "3008x768"
+  },
+  {
+    "aspect": "4:1",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "2464x640"
+  },
+  { "aspect": "1:4", "op": "fit", "pixels": 1048576, "want": "512x2048" },
+  {
+    "aspect": "1:4",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "704x2912"
+  },
+  {
+    "aspect": "1:4",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "768x3072"
+  },
+  {
+    "aspect": "1:4",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1024x4096"
+  },
+  {
+    "aspect": "1:4",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "608x2448"
+  },
+  {
+    "aspect": "1:4",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "768x3008"
+  },
+  {
+    "aspect": "1:4",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "640x2432"
+  },
+  { "aspect": "1664:2496", "op": "fit", "pixels": 1048576, "want": "832x1248" },
+  {
+    "aspect": "1664:2496",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1184x1760"
+  },
+  {
+    "aspect": "1664:2496",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1264x1872"
+  },
+  {
+    "aspect": "1664:2496",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1664x2496"
+  },
+  {
+    "aspect": "1664:2496",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "1000x1496"
+  },
+  {
+    "aspect": "1664:2496",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1280x1856"
+  },
+  {
+    "aspect": "1664:2496",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "1024x1504"
+  },
+  { "aspect": "1000:777", "op": "fit", "pixels": 1048576, "want": "1152x896" },
+  {
+    "aspect": "1000:777",
+    "caps": { "sizeMultiple": 32 },
+    "op": "fit",
+    "pixels": 2119936,
+    "want": "1632x1280"
+  },
+  {
+    "aspect": "1000:777",
+    "caps": { "minPixels": 2359296 },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1744x1360"
+  },
+  {
+    "aspect": "1000:777",
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "2304x1792"
+  },
+  {
+    "aspect": "1000:777",
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "fit",
+    "pixels": 4194304,
+    "want": "1384x1072"
+  },
+  {
+    "aspect": "1000:777",
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "fit",
+    "pixels": 1048576,
+    "want": "1728x1344"
+  },
+  {
+    "aspect": "1000:777",
+    "caps": { "defaultSize": "2048x2048", "minPixels": 1500000, "sizeMultiple": 32 },
+    "op": "draft",
+    "want": "1408x1088"
+  },
+  { "op": "draft", "want": "1024x1024" },
+  { "caps": { "defaultSize": "2048x2048" }, "op": "draft", "want": "1024x1024" },
+  { "caps": { "defaultSize": "2720x1536" }, "op": "draft", "want": "1360x768" },
+  { "caps": { "defaultSize": "1536x2304" }, "op": "draft", "want": "832x1248" },
+  { "caps": { "defaultSize": "1664x928" }, "op": "draft", "want": "1360x768" },
+  { "caps": { "defaultSize": "768x768" }, "op": "draft", "want": "768x768" },
+  { "caps": { "defaultSize": "1152x896" }, "op": "draft", "want": "1152x896" },
+  { "caps": { "defaultSize": "1056x1040" }, "op": "draft", "want": "1056x1040" },
+  { "caps": { "defaultSize": "1024x1088" }, "op": "draft", "want": "1024x1024" },
+  {
+    "caps": { "defaultSize": "2048x2048", "minPixels": 2000000 },
+    "op": "draft",
+    "want": "1424x1424"
+  },
+  { "caps": { "maxPixels": 65536 }, "op": "draft", "want": "256x256" },
+  { "caps": { "maxPixels": 1048576, "minPixels": 4194304 }, "op": "draft", "want": "1024x1024" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "draft",
+    "want": "2048x2048"
+  },
+  {
+    "caps": {
+      "defaultSize": "1536x1536",
+      "maxPixels": 2400000,
+      "minPixels": 2300000,
+      "sizeMultiple": 64
+    },
+    "op": "draft",
+    "want": "1536x1536"
+  },
+  { "op": "custom", "size": "640x640", "want": "640x640" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "640x640", "want": "1536x1536" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "640x640",
+    "want": "2048x2048"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "640x640",
+    "want": "640x640"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "640x640",
+    "want": "2048x2048"
+  },
+  { "op": "custom", "size": "1000x1000", "want": "1008x1008" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "1000x1000", "want": "1536x1536" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "1000x1000",
+    "want": "2048x2048"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "1000x1000",
+    "want": "1000x1000"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "1000x1000",
+    "want": "2048x2048"
+  },
+  { "op": "custom", "size": "1001x777", "want": "1008x784" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "1001x777", "want": "1744x1360" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "1001x777",
+    "want": "2304x1792"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "1001x777",
+    "want": "1000x776"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "1001x777",
+    "want": "2304x1792"
+  },
+  { "op": "custom", "size": "1664x2496", "want": "1664x2496" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "1664x2496", "want": "1664x2496" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "1664x2496",
+    "want": "1664x2496"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "1664x2496",
+    "want": "1000x1496"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "1664x2496",
+    "want": "1664x2496"
+  },
+  { "op": "custom", "size": "832x1248", "want": "832x1248" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "832x1248", "want": "1264x1872" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "832x1248",
+    "want": "1664x2496"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "832x1248",
+    "want": "832x1248"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "832x1248",
+    "want": "1664x2496"
+  },
+  { "op": "custom", "size": "2048x2048", "want": "2048x2048" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "2048x2048", "want": "2048x2048" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "2048x2048",
+    "want": "2048x2048"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "2048x2048",
+    "want": "1224x1224"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "2048x2048",
+    "want": "2048x2048"
+  },
+  { "op": "custom", "size": "2047x2049", "want": "2048x2048" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "2047x2049", "want": "2048x2048" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "2047x2049",
+    "want": "2048x2048"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "2047x2049",
+    "want": "1224x1224"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "2047x2049",
+    "want": "2048x2048"
+  },
+  { "op": "custom", "size": "4096x2048", "want": "4096x2048" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "4096x2048", "want": "4096x2048" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "4096x2048",
+    "want": "2880x1440"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "4096x2048",
+    "want": "1728x864"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "4096x2048",
+    "want": "4096x2048"
+  },
+  { "op": "custom", "size": "2048x4096", "want": "2048x4096" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "2048x4096", "want": "2048x4096" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "2048x4096",
+    "want": "1440x2880"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "2048x4096",
+    "want": "864x1728"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "2048x4096",
+    "want": "2048x4096"
+  },
+  { "op": "custom", "size": "3000x500", "want": "3008x496" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "3000x500", "want": "3792x624" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "3000x500",
+    "want": "4960x832"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "3000x500",
+    "want": "2984x496"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "3000x500",
+    "want": "4992x832"
+  },
+  { "op": "custom", "size": "100x20", "want": "96x16" },
+  { "caps": { "minPixels": 2359296 }, "op": "custom", "size": "100x20", "want": "3760x640" },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "custom",
+    "size": "100x20",
+    "want": "3520x1152"
+  },
+  {
+    "caps": { "maxPixels": 1500000, "sizeMultiple": 8 },
+    "op": "custom",
+    "size": "100x20",
+    "want": "104x24"
+  },
+  {
+    "caps": {
+      "defaultSize": "2048x2048",
+      "maxPixels": 4194304,
+      "minPixels": 4194304,
+      "sizeMultiple": 32
+    },
+    "op": "least",
+    "size": "100x20",
+    "want": "4576x896"
+  },
+  { "caps": { "minPixels": 2359296 }, "op": "least", "size": "1535x1537", "want": "1536x1536" },
+  { "caps": { "minPixels": 2359296 }, "op": "least", "size": "1536x1536", "want": "1536x1536" },
+  { "caps": { "minPixels": 2359296 }, "op": "least", "size": "1024x1024", "want": "1536x1536" },
+  { "caps": { "minPixels": 2359296 }, "op": "least", "size": "1520x1536", "want": "1536x1536" }
+]

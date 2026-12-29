@@ -124,6 +124,24 @@ func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilte
 	})
 }
 
+// GalleryLength is a band of the Length filter: clips over Min seconds and up to Max, 0 for no bound.
+type GalleryLength struct {
+	ID  string  `json:"id"`
+	Min float64 `json:"min"`
+	Max float64 `json:"max"`
+}
+
+// GalleryLengths are the bands the Length filter offers, which the browser reads from types.gen.ts.
+var GalleryLengths = []GalleryLength{{"short", 0, 6.5}, {"medium", 6.5, 11}, {"long", 11, 19}, {"extended", 19, 0}}
+
+func (l GalleryLength) where() string {
+	where := fmt.Sprintf("duration > %v", l.Min)
+	if l.Max > 0 {
+		where += fmt.Sprintf(" AND duration <= %v", l.Max)
+	}
+	return where
+}
+
 type FacetValue struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
@@ -344,9 +362,10 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}
 
 	var (
-		total, d1, d7, d30, d365, lShort, lMed, lLong, lExt, viewedN, unviewedN, derivedN, origN, comparedN int
-		ratingCounts                                                                                        = map[string]int{}
+		total, d1, d7, d30, d365, viewedN, unviewedN, derivedN, origN, comparedN int
+		ratingCounts                                                             = map[string]int{}
 	)
+	lengths := make([]int, len(GalleryLengths))
 	group, gctx := errgroup.WithContext(ctx)
 
 	if want("tags") {
@@ -390,23 +409,27 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	} else if want("dates") || want("lengths") || want("viewed") || want("versions") || want("comparisons") {
 		group.Go(func() error {
 			now := time.Now().UnixMilli()
+			var lengthSums strings.Builder
+			counted := []any{&total, &d1, &d7, &d30, &d365}
+			for i, l := range GalleryLengths {
+				lengthSums.WriteString("coalesce(sum(" + l.where() + "), 0),")
+				counted = append(counted, &lengths[i])
+			}
+			counted = append(counted, &viewedN, &unviewedN, &derivedN, &origN, &comparedN)
 			since := func(days int) int64 { return ((now - int64(days)*86_400_000) / 3_600_000) * 3_600_000 }
 			return scan(gctx, `SELECT count(*),
 				coalesce(sum(created_at >= ?), 0),
 				coalesce(sum(created_at >= ?), 0),
 				coalesce(sum(created_at >= ?), 0),
 				coalesce(sum(created_at >= ?), 0),
-				coalesce(sum(duration > 0 AND duration <= 6.5), 0),
-				coalesce(sum(duration > 6.5 AND duration <= 11), 0),
-				coalesce(sum(duration > 11 AND duration <= 19), 0),
-				coalesce(sum(duration > 19), 0),
+				`+lengthSums.String()+`
 				coalesce(sum(viewed_at IS NOT NULL), 0),
 				coalesce(sum(viewed_at IS NULL), 0),
 				coalesce(sum(parent_id IS NOT NULL), 0),
 				coalesce(sum(parent_id IS NULL), 0),
 				coalesce(sum(`+comparedIDs+`), 0)
 				FROM kept`, func(rows *sql.Rows) error {
-				return rows.Scan(&total, &d1, &d7, &d30, &d365, &lShort, &lMed, &lLong, &lExt, &viewedN, &unviewedN, &derivedN, &origN, &comparedN)
+				return rows.Scan(counted...)
 			}, since(1), since(7), since(30), since(365))
 		})
 	}
@@ -474,12 +497,9 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 		}
 	}
 	if want("lengths") {
-		for _, l := range []struct {
-			id string
-			n  int
-		}{{"short", lShort}, {"medium", lMed}, {"long", lLong}, {"extended", lExt}} {
-			if l.n > 0 {
-				out.Lengths = append(out.Lengths, FacetValue{Value: l.id, Count: l.n})
+		for i, l := range GalleryLengths {
+			if lengths[i] > 0 {
+				out.Lengths = append(out.Lengths, FacetValue{Value: l.ID, Count: lengths[i]})
 			}
 		}
 	}
@@ -704,8 +724,8 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	var soloRuns, setRuns int
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() error {
-		const listed = "NOT " + imported + " AND review <> 'archived' AND verdict <> 'hide'"
-		const imp = imported + " AND review <> 'archived' AND verdict <> 'hide'"
+		listed := "NOT " + imported + " AND review <> 'archived' AND verdict <> 'hide'"
+		imp := imported + " AND review <> 'archived' AND verdict <> 'hide'"
 		return s.read.QueryRowContext(ctx, `SELECT
 			coalesce(sum(`+listed+`), 0),
 			coalesce(sum(`+listed+` AND origin = 'dream'), 0),

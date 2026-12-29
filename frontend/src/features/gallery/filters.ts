@@ -1,5 +1,10 @@
 // The gallery's filter labels, its choices as list query parameters, and saved views' stored form.
-import type { StoreGalleryFilterInput, StoreMedia, StoreView } from "../../api/types.gen";
+import {
+  GALLERY_LENGTHS,
+  type StoreGalleryFilterInput,
+  type StoreMedia,
+  type StoreView,
+} from "../../api/types.gen";
 import {
   choices,
   choose,
@@ -30,15 +35,19 @@ export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: numbe
 };
 export const VIEWED = { unviewed: "Unviewed", viewed: "Viewed" } as const;
 export const COMPARISONS = { compared: "Compared", standalone: "Standalone" } as const;
-export const LENGTHS: Record<
-  Exclude<Length, "any">,
-  { label: string; min?: number; max?: number }
-> = {
-  short: { label: "Under 6 s", max: 6.5 },
-  medium: { label: "6 to 11 s", min: 6.5, max: 11 },
-  long: { label: "11 to 19 s", min: 11, max: 19 },
-  extended: { label: "More Than 19 s", min: 19 },
+const LENGTH_LABELS: Record<Exclude<Length, "any">, string> = {
+  short: "Under 6 s",
+  medium: "6 to 11 s",
+  long: "11 to 19 s",
+  extended: "More Than 19 s",
 };
+/** Each length as the server bounds it, none where it says 0. */
+export const LENGTHS = Object.fromEntries(
+  GALLERY_LENGTHS.map(({ id, min, max }) => [
+    id,
+    { label: LENGTH_LABELS[id], min: min || undefined, max: max || undefined },
+  ]),
+) as Record<Exclude<Length, "any">, { label: string; min?: number; max?: number }>;
 
 /** Each facet as saved views and the counts name it. */
 export const STORED = {

@@ -180,7 +180,8 @@ func (c Capabilities) Area() int {
 }
 
 // Fit is a width:height ratio at about area pixels, within the pixels the card allows and no fewer
-// than it needs, each side a multiple of its size multiple, else 16.
+// than it needs, each side a multiple of its size multiple, else 16. The composer sizes pictures the
+// same way (fit in profile.ts): testdata/sizing_golden.json holds the two together.
 func (c Capabilities) Fit(ratio float64, area int) string {
 	area = max(area, c.floor())
 	if c.MaxPixels > 0 {
@@ -188,8 +189,9 @@ func (c Capabilities) Fit(ratio float64, area int) string {
 	}
 	multiple := c.multiple()
 	w, h := math.Sqrt(float64(area)*ratio), math.Sqrt(float64(area)/ratio)
+	// A side a hair under its multiple by floating point is on it.
 	side := func(v float64) int {
-		return max(multiple, int(math.Floor(v/float64(multiple)))*multiple)
+		return max(multiple, int(math.Floor(v/float64(multiple)+1e-9))*multiple)
 	}
 	return c.stepUp(side(w), side(h), ratio)
 }
@@ -205,15 +207,19 @@ func (c Capabilities) floor() int {
 }
 
 // stepUp is a size whose sides were rounded down, grown a step at a time, the side short of the ratio
-// first, until it has the model's fewest pixels. One that would pass its most stays as it is: where
+// first and a square's both at once, until it has the model's fewest pixels. One that would pass its most stays as it is: where
 // the two are equal, only some shapes land on them exactly.
 func (c Capabilities) stepUp(width, height int, ratio float64) string {
 	w, h := width, height
 	for w*h < c.floor() {
-		if float64(w)/float64(h) > ratio {
-			h += c.multiple()
-		} else {
-			w += c.multiple()
+		m := c.multiple()
+		switch {
+		case ratio == 1 && w == h && (c.MaxPixels <= 0 || (w+m)*(h+m) <= c.MaxPixels):
+			w, h = w+m, h+m
+		case float64(w)/float64(h) > ratio:
+			h += m
+		default:
+			w += m
 		}
 		if c.MaxPixels > 0 && w*h > c.MaxPixels {
 			return fmt.Sprintf("%dx%d", width, height)
@@ -246,6 +252,16 @@ func (c Capabilities) lifted(size string) string {
 	return size
 }
 
+// fitted is a size held to what the model makes: one past its most takes the most it makes at that
+// shape, and one short of its fewest those.
+func (c Capabilities) fitted(width, height int) string {
+	if c.MaxPixels > 0 && width*height > c.MaxPixels {
+		return c.Fit(float64(width)/float64(height), c.MaxPixels)
+	}
+	size, _ := c.lift(width, height)
+	return size
+}
+
 // CheckLeast refuses an image size under the fewest pixels the model draws well at, naming the
 // smallest it makes in that shape.
 func (c Capabilities) CheckLeast(width, height int) error {
@@ -255,19 +271,19 @@ func (c Capabilities) CheckLeast(width, height int) error {
 	return nil
 }
 
-// Draft is the size a draft is made at in a width:height ratio, or for 0 in the shape of the card's
-// default size: about StandardPixels, less where the model's own size is smaller, and never under its
+// Draft is the size a draft is made at in a width:height ratio, or for 0 in the offered shape
+// nearest the card's default size: about StandardPixels, less where the model's own size is smaller, and never under its
 // MinPixels.
 func (c Capabilities) Draft(ratio float64) string {
 	width, height := radiance.Size(c.DefaultSize)
 	own := width * height
 	if ratio == 0 {
-		if own > 0 && own <= draftThreshold && own >= c.MinPixels {
+		if own > 0 && own <= DraftThreshold && own >= c.MinPixels {
 			return c.DefaultSize
 		}
 		ratio = 1
 		if own > 0 {
-			ratio = float64(width) / float64(height)
+			ratio = offeredRatio(width, height)
 		}
 	}
 	return c.Fit(ratio, min(c.Area(), StandardPixels))
