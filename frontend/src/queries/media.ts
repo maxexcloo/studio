@@ -2,19 +2,21 @@
 // list, item and family in place as media events arrive.
 import { hashKey, type InfiniteData } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup } from "solid-js";
 
 import { api } from "../api/client";
 import type {
   HttpapiBulkResult,
   HttpapiCollectionMediaFormInput,
   HttpapiMediaPage,
+  StoreJobInputInput,
   StoreMedia,
   StoreUpscale,
 } from "../api/types.gen";
 import {
   cachedMedia as cached,
   cachedVersions,
+  likeMedia,
   marksMutation,
   queries,
   queueStatuses,
@@ -291,6 +293,29 @@ export function useRating() {
     report: (m: StoreMedia, issue: string) => report.mutate({ id: m.id, issue }),
   };
 }
+
+/**
+ * Likes the pictures being animated the moment Animate is pressed, as Studio does once their videos are
+ * queued (`likeAnimated` in internal/queue). A clip being extended and a picture already liked stay as
+ * they are. A refusal only puts the like back: queueing the video likes the picture again.
+ */
+export function likeAnimated(items: StoreMedia[]) {
+  const ids = items
+    .filter((m) => m.kind === "image" && (cachedMedia(m.id) ?? m).verdict !== "star")
+    .map((m) => m.id);
+  if (!ids[0]) return;
+  for (const part of requestsOf({ ids: [...new Set(ids)] }))
+    void likeMedia(queryClient, part.ids ?? []);
+  flush();
+}
+/** Likes the pictures a video request starts from or refers to, but not its end frame or its clips. */
+export const likeSources = (kind: string, references: StoreJobInputInput["references"]) =>
+  kind === "video" &&
+  likeAnimated(
+    (references ?? [])
+      .filter((r) => ["", "start", "reference"].includes(r.role ?? ""))
+      .flatMap((r) => cachedMedia(r.id) ?? []),
+  );
 
 /** Deletes an item and its files for good; its event removes it from every list. */
 export const useDelete = () =>

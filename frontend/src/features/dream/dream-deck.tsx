@@ -96,8 +96,9 @@ export function DreamDeck() {
     projects.isSuccess ? projects.data.find((p) => p.id === id) : undefined;
   // Taking a result to the composer accepts its card.
   let accept = () => {},
-    liked = () => false;
-  const menus = useDeckMenus({ onCompose: () => accept() });
+    liked = () => false,
+    like: (items: StoreMedia[]) => void = () => {};
+  const menus = useDeckMenus({ onCompose: () => accept(), onLike: (items) => like(items) });
   const marks = useMarks();
   const sent = new Set<number>();
   const making = useMaking();
@@ -227,7 +228,7 @@ export function DreamDeck() {
         </Show>
       }
       hold={making(entries()[0]?.card)}
-      control={(c) => ({ accept, liked } = c)}
+      control={(c) => ({ accept, liked, like } = c)}
       menus={menus}
       onShown={(m) => {
         if (m.viewedAt || sent.has(m.id)) return;

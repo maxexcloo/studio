@@ -37,7 +37,8 @@ export function Review(props: {
 }) {
   const me = useMe();
   const loraTitle = useLoraTitles();
-  const menus = useDeckMenus();
+  let like: (items: StoreMedia[]) => void = () => {};
+  const menus = useDeckMenus({ onLike: (items) => like(items) });
   const deckCard = (m: StoreMedia): DeckCard => ({
     id: m.id,
     kind: m.kind,
@@ -138,6 +139,7 @@ export function Review(props: {
     <Deck
       review
       menus={menus}
+      control={(c) => void ({ like } = c)}
       details={(p) => (
         <ReviewDetails
           open={p.open}

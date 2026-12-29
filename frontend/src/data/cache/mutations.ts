@@ -52,6 +52,22 @@ export const verdictMutation = (client: QueryClient) =>
       verdict === null ? { id } : changeMedia(client, id, { verdict }),
   });
 
+/**
+ * Likes items at once, putting back any Studio refuses. A plain request rather than a mutation, whose
+ * pending state would hold back what the page shows next until it lands.
+ */
+export async function likeMedia(client: QueryClient, ids: number[]) {
+  const changes = ids.map((id) => changeMedia(client, id, { verdict: "star" }));
+  const putBack = rollBackMedia(client);
+  try {
+    const results = await api.request("POST /api/media/bulk", { body: { action: "star", ids } });
+    const refused = new Set(results?.filter((r) => r.error).map((r) => r.id));
+    for (const change of changes) if (refused.has(change.id)) putBack(undefined, undefined, change);
+  } catch (error) {
+    for (const change of changes) putBack(error, undefined, change);
+  }
+}
+
 /** Records what is wrong with an item, which also marks it reviewed and takes off any like. */
 export const reportMutation = () =>
   mutationOptions({
