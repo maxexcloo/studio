@@ -1412,6 +1412,10 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				if result, err = s.keepInstructions(ctx, account, c.ID, call.Function.Arguments); err != nil {
 					return nil, err
 				}
+				// Pictures made later in this reply keep to them too.
+				if kept, ok := result.(map[string]string)["saved"]; ok {
+					c.Instructions = kept
+				}
 			} else if name == charactersTool {
 				if result, err = s.keepCharacters(ctx, account, c.ID, call.Function.Arguments); err != nil {
 					return nil, err

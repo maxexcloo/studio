@@ -152,3 +152,32 @@ func TestAPicturesIdeaIsAStepOfItsPromptHistory(t *testing.T) {
 		}
 	}
 }
+
+// Standing instructions saved in a reply hold for the scenes the same reply then asks for.
+func TestScenesKeepToInstructionsSavedInTheirReply(t *testing.T) {
+	t.Parallel()
+	const standing = "Only realistic photos of women"
+	s := ideasScript(func(idea string, _ bool) string { return "Seen up close, " + idea + "." })
+	generate := s.reply
+	s.reply = func(round int, sent []said, st *stream) {
+		if round == 0 {
+			st.chunk(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "keep", "type": "function",
+				"function": map[string]string{"name": "standing_instructions", "arguments": `{"instructions":"` + standing + `"}`}}}}, "")
+			st.end()
+			return
+		}
+		generate(round-1, sent, st)
+	}
+	f := batchStudio(t, t.TempDir(), s.serve(t))
+	settled(t, f, ask(t, f))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.written) != 3 {
+		t.Fatalf("%d writers were asked", len(s.written))
+	}
+	for _, sent := range s.written {
+		if !strings.Contains(sent[1].Content, standing) {
+			t.Errorf("a writer was asked %q", sent[1].Content)
+		}
+	}
+}

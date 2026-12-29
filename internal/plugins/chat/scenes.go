@@ -32,15 +32,18 @@ var errScenes = errors.New("Studio could not write these scenes; write each prom
 // sceneInstruction is the same for every picture of a call, so providers cache it. What is one
 // picture's own goes last in the user message (sceneBrief.ask), as writers answering without
 // reasoning follow that message and pass over an idea set among instructions.
-var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that, changing none of it: name its subject, action, place and things in the first sentence. Make anything general particular: name the job, sport, dish or breed. A number of pictures asked for is the whole series', never what one shows. Drawn choices only fill what is left open: take the options that suit it best and leave out any that clash.`,
+var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that, changing none of it: name its subject, action, place and things in the first sentence. Keep to the chat's standing instructions wherever they say who or what is shown, the style, the place or what to leave out. Make anything general particular, but give nobody a job or trade unless what is asked for is about work. A number of pictures asked for is the whole series', never what one shows. Drawn choices only fill what is left open: take the options that suit it best and leave out any that clash.`,
 	prompts.Hint, prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
 // planInstruction asks for every picture's idea at once, as writers that each see one picture all
 // settle on the same first idea, and the same person. It asks for spare ones, so Studio leaves out
 // those like recent work (prompts.LeastAlike): a writer shown that work to avoid copies it.
-const planInstruction = `Name %d ideas for pictures or clips of what the person asks for (the user message), each showing one. Only some will be made, so give that many whatever number they ask for. Another writer turns each into a prompt without seeing the rest. Every idea keeps all they ask for and nothing they rule out. In at most 20 words, say who or what it shows, what they are doing and where, naming the job, sport, dish or breed. Set each where that really happens.
-Whatever the request leaves open differs in every idea: no two share a job, sport, dish, breed, action, kind of place or thing in hand. Whatever it asks to be the same stays the same.
-Only where it is for people and leaves open who they are, each is a different adult: spread them over men and women, every decade from the twenties to the eighties, and builds, skin tones, hair and clothes, with no feature or garment given twice. Where it is for an animal, thing, place or event, add nobody who isn't part of it: a match has its players, but dogs need nobody. Anyone shown is an adult unless they ask otherwise.`
+//
+// It names no kinds of thing to tell apart, as a list that led with jobs had every batch show trades
+// nobody asked for, and varies who is shown only where nothing says who they are.
+const planInstruction = `Name %d ideas for pictures or clips of what the person asks for (the user message), each showing one. Only some will be made, so give that many whatever number they ask for. Another writer turns each into a prompt without seeing the rest. Every idea keeps all they ask for, there and in the chat's standing instructions, and nothing they rule out. In at most 20 words, say who or what it shows, what they are doing and where, in particular words rather than general ones. Set each where that really happens.
+Make every idea distinct within what the request and standing instructions ask for: wherever they leave it open, each has a subject, moment, setting and action of its own. Whatever they settle, such as who is shown, the style or the place, stays so in every idea. Give nobody a job or trade unless what is asked for is about work.
+Only where it is for people, and the request, the standing instructions and the person's taste all leave completely open who they are, make each a different adult, varying age, gender, build, skin tone, hair and clothes as is natural to the request. Where any of them says who to show, keep to it. Where it is for an animal, thing, place or event, add nobody who isn't part of it: a match has its players, but dogs need nobody. Anyone shown is an adult unless they ask otherwise.`
 
 // mostSpares is the most ideas a plan is asked for beyond one for each picture.
 const mostSpares = 12
@@ -143,10 +146,13 @@ func (s *service) ideas(ctx context.Context, a store.Account, model string, brie
 	for i, open := range brief.open {
 		suggested[i] = open.Suggested
 	}
-	instruction := prompts.Lines(fmt.Sprintf(planInstruction, asked), prompts.JSON(`{"ideas": ["<idea>"]}`), brief.steering, brief.people,
-		prompts.Hint, "Suggestions drawn for the first ideas, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
+	hints := ""
+	if strings.Join(suggested, "") != "" {
+		hints = prompts.Lines(prompts.Hint, "Suggestions drawn for the first ideas, in order: use one only where it suits the request, and leave out the rest:\n"+prompts.Numbered(suggested))
+	}
+	instruction := prompts.Lines(fmt.Sprintf(planInstruction, asked), prompts.JSON(`{"ideas": ["<idea>"]}`), brief.steering, brief.people, hints)
 	ctx, writers := radiance.WithWriters(radiance.WithPrompts(radiance.WithJob(ctx, "chat-plan"), asked))
-	reply, err := assistant.WriteAs(ctx, s.Service, a, model, assistant.Written(a, instruction, brief.request),
+	reply, err := assistant.WriteAs(ctx, s.Service, a, model, assistant.Written(a, instruction, brief.asked()),
 		func(*struct{ Ideas []string }) string { return "" })
 	if err != nil {
 		return plan, err
@@ -163,7 +169,7 @@ func (s *service) ideas(ctx context.Context, a store.Account, model string, brie
 			plan.dropped++
 		}
 	}
-	picked := prompts.LeastAlike(usable, titles, brief.request, n)
+	picked := prompts.LeastAlike(usable, titles, brief.settled(), n)
 	plan.spare = len(usable) - len(picked)
 	// An idea keeps the choices it was suggested with, and the other pictures share out the rest.
 	rest := slices.Clone(brief.open)
@@ -225,7 +231,7 @@ func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation
 	var again atomic.Int32
 	err := s.eachPrompt(ctx, a, model, messages, func(i int, prompt string) string {
 		idea := plan.ideas[i]
-		if prompts.TakesUp(prompt, idea, brief.request) {
+		if prompts.TakesUp(prompt, idea, brief.settled()) {
 			return ""
 		}
 		again.Add(1)
@@ -273,23 +279,38 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c Conversati
 type sceneBrief struct {
 	// request is what every scene shares, and guide, steering and people the blocks each writer reads.
 	request, guide, steering, people string
+	// standing is the chat's standing instructions, which settle what the request leaves out.
+	standing string
 	// unwanted is why Taste rules out a text, or "".
 	unwanted func(text string) string
 	// open is what is drawn for each scene, or nil for a chat at low Variety.
 	open []prompts.Open
 }
 
-// ask is the user message the writer of the picture at i answers: the request, then what is this
+// asked is what the person asks for: the request, then the chat's standing instructions. Both go in the
+// user message, which writers follow over their instructions.
+func (b sceneBrief) asked() string {
+	if b.standing == "" {
+		return b.request
+	}
+	return b.request + "\nThe person's standing instructions for this chat, which hold for every picture unless the request says otherwise. " +
+		"Keep to what they say of what is shown and how it looks, and pass over what is only about the chat, such as models, replies or numbers of results:\n" + b.standing
+}
+
+// settled is the words of what the person asks for, which any picture may have, so they tell none apart.
+func (b sceneBrief) settled() string { return b.request + "\n" + b.standing }
+
+// ask is the user message the writer of the picture at i answers: what the person asks for, then what is this
 // picture's own, its idea last.
 func (b sceneBrief) ask(i int, idea string) string {
 	if b.open == nil {
-		return b.request
+		return b.asked()
 	}
 	drawn := b.open[i].Choices
 	if idea != "" {
 		drawn = b.open[i].Look
 	}
-	parts := []string{"What the person asks for, all of which the prompt keeps: " + b.request}
+	parts := []string{"What the person asks for, all of which the prompt keeps: " + b.asked()}
 	if drawn != "" {
 		parts = append(parts, "Drawn choices for this picture: "+drawn)
 	}
@@ -315,7 +336,7 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 	if strings.TrimSpace(args.Prompt) == "" {
 		return brief, errors.New("Give what every scene shares in prompt")
 	}
-	brief.request = args.Prompt
+	brief.request, brief.standing = args.Prompt, strings.TrimSpace(c.Instructions)
 	if brief.steering, brief.unwanted, err = s.Writing(ctx, a.ID, "chats"); err != nil {
 		return brief, err
 	}
@@ -351,7 +372,7 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 	if err != nil {
 		return brief, err
 	}
-	brief.open = prompts.OpenCues(assistant.Seeded(), args.Prompt, len(args.Characters) > 0, scenes, recent, avoid, varietyAxes(c.Variety)...)
+	brief.open = prompts.OpenCues(assistant.Seeded(), brief.request, brief.standing, len(args.Characters) > 0, scenes, recent, avoid, varietyAxes(c.Variety)...)
 	return brief, nil
 }
 
