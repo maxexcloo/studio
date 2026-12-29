@@ -137,7 +137,7 @@ export function AccountRows(props: AccountProps) {
         {...props}
         name="imageModel"
         label="Image Model"
-        hint="New images start on this model: Fast as ~1K drafts, others at full size."
+        hint="New images start on this model, Fast as ~1K drafts."
         models={media.known("image")}
         classes={classes.rows("image")}
         comesTo={start("image")}

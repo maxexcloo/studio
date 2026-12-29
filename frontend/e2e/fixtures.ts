@@ -239,7 +239,7 @@ export async function seed(api: APIRequestContext): Promise<Seeded> {
     [
       "styles/golden-hour",
       {
-        name: "Golden Hour",
+        name: "Fixture Golden Hour",
         data: {
           kind: "change",
           instruction: "Light it at golden hour.",
