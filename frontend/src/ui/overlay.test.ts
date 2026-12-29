@@ -15,6 +15,8 @@ const holding = (fields: object[]) =>
           : [],
   }) as unknown as HTMLElement;
 
+// Test files share globals, so only the two stubbed here are put back.
+const before = { addEventListener: globalThis.addEventListener, document: globalThis.document };
 let desktop = true;
 let overlay: typeof import("./overlay");
 beforeAll(async () => {
@@ -23,13 +25,11 @@ beforeAll(async () => {
   vi.doMock("../lib/back", () => ({}));
   vi.doMock("../lib/viewport", () => ({ desktop: () => desktop }));
   vi.doMock("./backdrop", () => ({}));
-  vi.resetModules();
   overlay = await import("./overlay");
 });
 afterAll(() => {
   for (const path of ["../lib/back", "../lib/viewport", "./backdrop"]) vi.doUnmock(path);
-  vi.unstubAllGlobals();
-  vi.resetModules();
+  Object.assign(globalThis, before);
 });
 
 test("a press opens on a shown text field or the overlay itself, a key on the first control", () => {
