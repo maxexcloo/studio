@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
@@ -13,12 +11,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/prompts"
+
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func isInvalid(err error) bool {
@@ -124,7 +126,7 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 	zero, half, over, far := 0.0, 0.5, 1.5, 2.5
 	args := Request{Kind: "video", LoRAs: []AskedLoRA{{"off", &zero}, {"soft", &half}, {"full", nil}, {"slider", nil}}}
 	settings, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, capability.Set{})
-	if want := []store.LoRA{{Name: "soft", Strength: 0.5}, {Name: "full", Strength: 1}, {Name: "slider", Strength: 0.6}}; err != nil || !reflect.DeepEqual(settings.LoRAs, want) {
+	if want := []provenance.LoRA{{Name: "soft", Strength: 0.5}, {Name: "full", Strength: 1}, {Name: "slider", Strength: 0.6}}; err != nil || !reflect.DeepEqual(settings.LoRAs, want) {
 		t.Fatalf("LoRAs %+v, %v; want %+v", settings.LoRAs, err, want)
 	}
 	// One refusal names every LoRA out of range.
@@ -138,11 +140,11 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 		t.Fatal(err)
 	}
 	known, _ := library.LoadLoRAs(t.Context(), db)
-	if named, err := loras(known, reused.LoRAs); err != nil || !reflect.DeepEqual(named, []store.LoRA{{Name: "slider", Strength: 0.6}}) || *reused.Steps != 4 {
+	if named, err := loras(known, reused.LoRAs); err != nil || !reflect.DeepEqual(named, []provenance.LoRA{{Name: "slider", Strength: 0.6}}) || *reused.Steps != 4 {
 		t.Fatalf("reuse's LoRAs %+v, %v", named, err)
 	}
 	over = 3
-	args = Request{Kind: "video", Settings: store.Settings{LoRAs: []store.LoRA{{Name: "soft", Strength: over}}}}
+	args = Request{Kind: "video", Settings: provenance.Settings{LoRAs: []provenance.LoRA{{Name: "soft", Strength: over}}}}
 	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, capability.Set{}); err == nil {
 		t.Fatal("a strength past 2 was accepted")
 	}
@@ -171,7 +173,7 @@ func TestFitLoRAsNamesAModelPassedAsALoRA(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	s := Service{Services: plugin.Services{Radiance: radiance.New(upstream.URL, "")}}
-	err := s.fitLoRAs(t.Context(), radiancefake.ImageModel, []store.LoRA{{Name: radiancefake.VideoModel, Strength: 1}, {Name: "fixture", Strength: 1}})
+	err := s.fitLoRAs(t.Context(), radiancefake.ImageModel, []provenance.LoRA{{Name: radiancefake.VideoModel, Strength: 1}, {Name: "fixture", Strength: 1}})
 	if err == nil || !strings.Contains(err.Error(), radiancefake.VideoModel+" is a model, not a LoRA") || !strings.Contains(err.Error(), "did you mean "+radiancefake.Adapter) {
 		t.Fatalf("misnamed LoRAs: %v", err)
 	}
@@ -182,13 +184,13 @@ func TestGenerateRefusesLoRAsThatDontFitTogether(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	s := Service{Services: plugin.Services{Radiance: radiance.New(upstream.URL, "")}}
-	loras := []store.LoRA{{Name: radiancefake.Adapter, Strength: 1}}
+	loras := []provenance.LoRA{{Name: radiancefake.Adapter, Strength: 1}}
 	for i := range 4 {
 		name := fmt.Sprintf("fixture-extra-%d", i)
 		if _, err := s.Radiance.SetAdapter(ctx, name, "/fixture/"+name+".safetensors", true); err != nil {
 			t.Fatal(err)
 		}
-		loras = append(loras, store.LoRA{Name: name, Strength: 1})
+		loras = append(loras, provenance.LoRA{Name: name, Strength: 1})
 	}
 	if err := s.fitLoRAs(ctx, radiancefake.ImageModel, loras[:4]); err != nil {
 		t.Fatalf("four LoRAs within the slots were refused: %v", err)
@@ -263,16 +265,16 @@ func TestCharacterPicturesFitTheModel(t *testing.T) {
 	both.KeyframesWithRefs = true
 	for name, test := range map[string]struct {
 		kind string
-		own  []store.Reference
+		own  []provenance.Reference
 		card capability.Set
-		want []store.Reference
+		want []provenance.Reference
 	}{
-		"editor":              {"image", []store.Reference{{ID: 9}}, capability.Set{Kind: "image", Edit: true, References: 2}, []store.Reference{{ID: 9}, {ID: 1}}},
+		"editor":              {"image", []provenance.Reference{{ID: 9}}, capability.Set{Kind: "image", Edit: true, References: 2}, []provenance.Reference{{ID: 9}, {ID: 1}}},
 		"no editor":           {"image", nil, capability.Set{Kind: "image"}, nil},
-		"own picture":         {"image", []store.Reference{{ID: 1}}, capability.Set{Kind: "image", References: 4}, []store.Reference{{ID: 1}, {ID: 2}, {ID: 3}}},
-		"video":               {"video", nil, video, []store.Reference{{ID: 1, Role: "reference"}, {ID: 2, Role: "reference"}}},
-		"video from a frame":  {"video", []store.Reference{{ID: 9}}, video, []store.Reference{{ID: 9}}},
-		"frame & references":  {"video", []store.Reference{{ID: 9, Role: "start"}}, both, []store.Reference{{ID: 9, Role: "start"}, {ID: 1, Role: "reference"}, {ID: 2, Role: "reference"}}},
+		"own picture":         {"image", []provenance.Reference{{ID: 1}}, capability.Set{Kind: "image", References: 4}, []provenance.Reference{{ID: 1}, {ID: 2}, {ID: 3}}},
+		"video":               {"video", nil, video, []provenance.Reference{{ID: 1, Role: "reference"}, {ID: 2, Role: "reference"}}},
+		"video from a frame":  {"video", []provenance.Reference{{ID: 9}}, video, []provenance.Reference{{ID: 9}}},
+		"frame & references":  {"video", []provenance.Reference{{ID: 9, Role: "start"}}, both, []provenance.Reference{{ID: 9, Role: "start"}, {ID: 1, Role: "reference"}, {ID: 2, Role: "reference"}}},
 		"video, frames alone": {"video", nil, capability.Set{Kind: "video", StartFrame: true}, nil},
 	} {
 		if got := withPictures(test.kind, test.own, []int64{1, 2, 3}, test.card); !slices.Equal(got, test.want) {

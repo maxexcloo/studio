@@ -15,6 +15,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // prepare settles a job's enhancement, and says whether a text model can write a long clip's parts.
@@ -52,7 +54,7 @@ func (s *Service) expand(ctx context.Context, a store.Account, job *store.Job, p
 		return nil
 	}
 	jobrequest.SetClipParts(params, parts)
-	prompthistory.Note(job, params, store.StepParts, writers.Last(), "")
+	prompthistory.Note(job, params, provenance.StepParts, writers.Last(), "")
 	return nil
 }
 
@@ -77,7 +79,7 @@ func (s *Service) adaptMotion(ctx context.Context, a store.Account, job *store.J
 			from = append(from, family(first.Model))
 		}
 	}
-	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, job.Model))
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, job.Model))
 	if err != nil {
 		return err
 	}
@@ -86,7 +88,7 @@ func (s *Service) adaptMotion(ctx context.Context, a store.Account, job *store.J
 	}
 	send := func(text, model string) {
 		params["prompt"], _ = json.Marshal(text)
-		prompthistory.Note(job, params, store.StepAdapted, model, "")
+		prompthistory.Note(job, params, provenance.StepAdapted, model, "")
 	}
 	ctx, writers := radiance.WithWriters(ctx)
 	written, err := s.adapted(ctx, a, models, *job, prompting, params, prompt)
@@ -119,7 +121,7 @@ func (s *Service) movedFrom(ctx context.Context, models []radiance.Model, job st
 	return name
 }
 
-func (s *Service) adapted(ctx context.Context, a store.Account, models []radiance.Model, job store.Job, prompting store.Prompting, params map[string]json.RawMessage, prompt string) (string, error) {
+func (s *Service) adapted(ctx context.Context, a store.Account, models []radiance.Model, job store.Job, prompting models.Prompting, params map[string]json.RawMessage, prompt string) (string, error) {
 	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return "", err
@@ -163,7 +165,7 @@ func (s *Service) writeParts(ctx context.Context, a store.Account, job store.Job
 	if err != nil {
 		return err
 	}
-	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, job.Model))
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, job.Model))
 	if err != nil {
 		return err
 	}

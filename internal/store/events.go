@@ -33,21 +33,6 @@ type Cleared struct {
 	Cleared int64 `json:"cleared"`
 }
 
-// ModelLoading is a model Radiance is loading for a request.
-type ModelLoading struct {
-	Model string `json:"model"`
-}
-
-// ModelWaiting is how far Radiance has got with a model that text being written for the account waits
-// on, such as "Loading Qwen · 40% Read"; empty once it waits no more.
-type ModelWaiting struct {
-	Model   string `json:"model"`
-	Waiting string `json:"waiting"`
-}
-
-// Last reports whether the text waits no more.
-func (w ModelWaiting) Last() bool { return w.Waiting == "" }
-
 // The events more than one part of Studio publishes or observes. Others sit beside what publishes them.
 var (
 	AccountChanged     = events.Of[AccessChange]("account.changed")
@@ -73,8 +58,6 @@ var (
 	MediaMarked        = events.Of[Media]("media.marked")
 	MediaUpdated       = events.Of[Media]("media.updated")
 	MediaVerdict       = events.Of[Media]("media.verdict")
-	ModelLoads         = events.Of[ModelLoading]("model.loading")
-	ModelWaits         = events.Of[ModelWaiting]("model.waiting")
 	PreferencesChanged = events.Of[Preferences]("preferences.changed")
 	PromptChanged      = events.Of[PromptRecord]("prompt.changed")
 	PromptsRemoved     = events.Of[PromptRemoved]("prompt.removed")

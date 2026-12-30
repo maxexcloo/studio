@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func actionStudio(t *testing.T) apitest.Fixture {
@@ -52,7 +53,7 @@ func actionStudioAt(t *testing.T, url string) apitest.Fixture {
 func generated(t *testing.T, f apitest.Fixture, prompt string) store.Media {
 	t.Helper()
 	item, err := f.Files.Ingest(t.Context(), prompt, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-		Model: radiancefake.ImageModel, Prompt: prompt, Width: 64, Height: 64, Settings: store.SettingsOf([]byte(`{"seed":7,"size":"64x64","num_inference_steps":4}`), nil, nil)},
+		Model: radiancefake.ImageModel, Prompt: prompt, Width: 64, Height: 64, Settings: provenance.SettingsOf([]byte(`{"seed":7,"size":"64x64","num_inference_steps":4}`), nil, nil)},
 		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +147,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	queued := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", animate, body(`,"prompt":"the branches sway"`), nil, 202))
 	params := apitest.RequestOf(t, f, queued.Jobs[0].ID)
 	if len(queued.Jobs) != 1 || queued.Jobs[0].Kind != "video" || string(params["prompt"]) != `"the branches sway"` ||
-		string(params["seconds"]) != `"5"` || !slices.Equal(apitest.ReferencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "start"}}) {
+		string(params["seconds"]) != `"5"` || !slices.Equal(apitest.ReferencesOf(t, f, queued.Jobs[0].ID), []provenance.Reference{{ID: item.ID, Role: "start"}}) {
 		t.Fatalf("Animate queued the wrong video: %+v %s", queued, params)
 	}
 	if animated := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", item.ID), "", nil, 200)); animated.Verdict != "star" {
@@ -201,7 +202,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	edited := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", change,
 		fmt.Sprintf(`{"id":%d,"model":"fixture-chat","change":"fixture:reply {\"prompt\":\"a gum tree in golden light\"}"}`, item.ID), nil, 202))
 	if params := apitest.RequestOf(t, f, edited.Jobs[0].ID); len(edited.Jobs) != 1 || string(params["prompt"]) != `"a gum tree in golden light"` ||
-		!slices.Equal(apitest.ReferencesOf(t, f, edited.Jobs[0].ID), []store.Reference{{ID: item.ID, Role: "reference"}}) {
+		!slices.Equal(apitest.ReferencesOf(t, f, edited.Jobs[0].ID), []provenance.Reference{{ID: item.ID, Role: "reference"}}) {
 		t.Fatalf("Edit queued the wrong job: %+v %s", edited, params)
 	}
 	// A clip's edit runs on a video model that takes it as its reference clip.
@@ -217,7 +218,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	clipEdit := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", change,
 		fmt.Sprintf(`{"id":%d,"model":"fixture-chat","generationModel":%q,"change":"fixture:reply {\"prompt\":\"a creek in snow\"}"}`, clip, radiancefake.FramesVideoModel), nil, 202))
 	if len(clipEdit.Jobs) != 1 || clipEdit.Jobs[0].Kind != "video" || clipEdit.Jobs[0].Action != "edit" ||
-		!slices.Equal(apitest.ReferencesOf(t, f, clipEdit.Jobs[0].ID), []store.Reference{{ID: clip, Role: "video"}}) {
+		!slices.Equal(apitest.ReferencesOf(t, f, clipEdit.Jobs[0].ID), []provenance.Reference{{ID: clip, Role: "video"}}) {
 		t.Fatalf("a clip's edit queued the wrong job: %+v", clipEdit)
 	}
 
@@ -341,8 +342,8 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T)
 			t.Fatalf("the run should add the guide's and LoRAs' negatives once and keep the one asked for: %s %+v", sent["negative_prompt"], item.Settings)
 		}
 		if string(sent["prompt"]) != fmt.Sprintf("%q", "ohwx, rain, "+typed) || item.Prompt != typed || string(apitest.RequestOf(t, f, id)["prompt"]) != fmt.Sprintf("%q", typed) ||
-			!slices.EqualFunc(item.Settings.LoRAs, []store.LoRA{{Name: radiancefake.Adapter, Strength: 0}, {Name: "other", Strength: 0.3, Triggers: []string{"Rain"}}},
-				func(a, b store.LoRA) bool { return a.Name == b.Name && slices.Equal(a.Triggers, b.Triggers) }) {
+			!slices.EqualFunc(item.Settings.LoRAs, []provenance.LoRA{{Name: radiancefake.Adapter, Strength: 0}, {Name: "other", Strength: 0.3, Triggers: []string{"Rain"}}},
+				func(a, b provenance.LoRA) bool { return a.Name == b.Name && slices.Equal(a.Triggers, b.Triggers) }) {
 			t.Fatalf("the run should lead with each missing chosen trigger once and keep the typed prompt and triggers: %s %q %s %+v",
 				sent["prompt"], item.Prompt, apitest.RequestOf(t, f, id)["prompt"], item.Settings.LoRAs)
 		}
@@ -867,7 +868,7 @@ func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 	}
 	source, kept := generated(t, f, "a harbour"), generated(t, f, "a creek")
 	refs := fmt.Sprintf(`[{"id":%d,"role":"reference"}]`, source.ID)
-	edited, _ := recreate(t, f, jobrequest.Reuse{Settings: store.Settings{References: []store.Reference{{ID: source.ID, Role: "reference"}}}}, kept.ID)
+	edited, _ := recreate(t, f, jobrequest.Reuse{Settings: provenance.Settings{References: []provenance.Reference{{ID: source.ID, Role: "reference"}}}}, kept.ID)
 	var item int64
 	for deadline := time.Now().Add(20 * time.Second); item == 0; time.Sleep(20 * time.Millisecond) {
 		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", edited[0].ID), "", nil, 200))

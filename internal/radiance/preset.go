@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // Preset is a preset someone chose in place of a text model, with the ID that names it. Its setup
@@ -117,7 +118,7 @@ func Prepared(ctx context.Context, model string, messages []ChatMessage) (contex
 func (a *Assistant) chosen(ctx context.Context, id string) (string, *Preset) {
 	if !store.IsPreset(id) {
 		if account := accountOf(ctx); id != "" && account.ID != 0 && !account.Access.Features["uncensoredModels"] &&
-			(store.NamedUncensored(id) || a.Restricted != nil && a.Restricted(ctx, id)) {
+			(models.NamedUncensored(id) || a.Restricted != nil && a.Restricted(ctx, id)) {
 			return "", nil
 		}
 		return id, nil

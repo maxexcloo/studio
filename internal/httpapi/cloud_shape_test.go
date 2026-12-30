@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Grok is sent the resolution and shape asked for, and only shapes xAI lists.
@@ -99,7 +100,7 @@ func TestGrokIsSentTheResolutionAndShapeAskedFor(t *testing.T) {
 	apitest.Exec(t, f, "UPDATE media SET draft = 1 WHERE id = ?", items[0].ID)
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"draftBulkImages":"remake"}`, nil, 200).Body.Close()
 	rate(t, f, items[0].ID, "star")
-	if up := upgrade(t, f); up.Provider != store.ProviderCloud || up.Action != "recreate" {
+	if up := upgrade(t, f); up.Provider != provenance.ProviderCloud || up.Action != "recreate" {
 		t.Fatalf("a liked cloud draft was not remade: %+v", up)
 	}
 	if got := <-sent; got.Resolution != "2k" {

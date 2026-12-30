@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // listedLoRA is a LoRA as the assistant chooses from it: its name and the start of its description;
@@ -171,8 +172,8 @@ func (l library) loraTakers(ctx context.Context, a store.Account) (loraTakers, e
 	}
 	cards, err := Capabilities(ctx, l.Store, models)
 	return loraTakers{models, cards, func(model string) bool {
-		return radiance.CloudModel(model) || slices.ContainsFunc(store.Kinds, func(kind string) bool {
-			return l.Queue.ProviderOf(kind, model) == store.ProviderCloud
+		return radiance.CloudModel(model) || slices.ContainsFunc(provenance.Kinds, func(kind string) bool {
+			return l.Queue.ProviderOf(kind, model) == provenance.ProviderCloud
 		})
 	}}, err
 }
@@ -208,7 +209,7 @@ func (l library) loraChooser(ctx context.Context) (loraChooser, error) {
 	if err != nil {
 		return loraChooser{}, err
 	}
-	unreviewed, err := l.Store.Unreviewed(ctx, "loras")
+	unreviewed, err := l.Store.Models.Unreviewed(ctx, "loras")
 	return loraChooser{l, known, unreviewed}, err
 }
 

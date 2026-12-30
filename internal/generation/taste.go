@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // The rules an Invalid names, which a log carries without the refusal's text.
@@ -86,7 +87,7 @@ func (s Service) wanted(ctx context.Context, a store.Account, whole bool, prompt
 	return nil
 }
 
-func (s Service) wantedReuse(ctx context.Context, a store.Account, ids []int64, kind, model string, overrides store.Settings) error {
+func (s Service) wantedReuse(ctx context.Context, a store.Account, ids []int64, kind, model string, overrides provenance.Settings) error {
 	if !s.On("taste") {
 		return nil
 	}
@@ -160,7 +161,7 @@ func neverModel(never taste.Side, facts taste.Facts, model string) bool {
 
 // WantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
 // account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
-func (s Service) WantedSettings(ctx context.Context, a store.Account, model string, settings store.Settings, card capability.Set) error {
+func (s Service) WantedSettings(ctx context.Context, a store.Account, model string, settings provenance.Settings, card capability.Set) error {
 	never, facts, err := s.never(ctx, a)
 	if err != nil || len(never.Refs) == 0 {
 		return err

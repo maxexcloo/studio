@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // WriteLovePrompts writes a pending love card's members anew, each a moment of its own (moments) for a model its project allows,
@@ -161,7 +162,7 @@ func (s *Service) WriteLoveClip(ctx context.Context, a store.Account, c *wire.Ca
 	in.Sides = []wire.Side{{Label: "Another Seed"}, {Label: "Second Seed"}}
 	c.Reason = "Growing a clip you liked on two more seeds"
 	if len(written.Ideas) > 0 {
-		in.Ideas, in.Guides = []store.PromptStep{{}, written.Ideas[0]}, append([]string{""}, written.Guides...)
+		in.Ideas, in.Guides = []provenance.PromptStep{{}, written.Ideas[0]}, append([]string{""}, written.Guides...)
 		in.Prompts = []string{first.Prompt, take.Prompt}
 		in.Writer = writers.Last()
 		in.Sides[1].Label = "New Take"

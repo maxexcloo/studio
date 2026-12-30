@@ -15,6 +15,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -43,7 +44,7 @@ func cleaner(t *testing.T) (*Files, func(name string, data []byte) store.Media) 
 	}
 	return files, func(name string, data []byte) store.Media {
 		t.Helper()
-		item, err := files.Receive(t.Context(), io.NopCloser(bytes.NewReader(data)), a.ID, name, store.Origin{Kind: "upload"})
+		item, err := files.Receive(t.Context(), io.NopCloser(bytes.NewReader(data)), a.ID, name, provenance.Origin{Kind: "upload"})
 		if err != nil {
 			t.Fatal(name, err)
 		}

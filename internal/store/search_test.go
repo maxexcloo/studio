@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 func TestWordsMeetByTheirForms(t *testing.T) {
@@ -109,7 +111,7 @@ func TestSearchListsBestMatchesFirst(t *testing.T) {
 		}
 	}
 	star := "star"
-	if _, err := s.Verdict(ctx, account.ID, tagged, &star); err != nil {
+	if _, _, err := s.Rate(ctx, account.ID, tagged, &star); err != nil {
 		t.Fatal(err)
 	}
 	filter.Sort = "starred"
@@ -163,7 +165,7 @@ func TestSearchFindsNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceLibraryNames(ctx, []LibraryName{{Kind: "model", Alias: "krea-dev", ID: "krea-dev", Name: "Krea 2"}, {Kind: "lora", Alias: "wc.safetensors", ID: "wc", Name: "Watercolour Wash"}}); err != nil {
+	if err := s.Models.ReplaceLibraryNames(ctx, []models.LibraryName{{Kind: "model", Alias: "krea-dev", ID: "krea-dev", Name: "Krea 2"}, {Kind: "lora", Alias: "wc.safetensors", ID: "wc", Name: "Watercolour Wash"}}); err != nil {
 		t.Fatal(err)
 	}
 	err = s.Write(ctx, func(tx *sql.Tx) error {

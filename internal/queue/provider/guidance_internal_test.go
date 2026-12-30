@@ -47,7 +47,7 @@ func TestGuidanceNamesANegativePrompt(t *testing.T) {
 func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
 	t.Parallel()
 	db := testsqlite.OpenStore(t)
-	if err := db.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"cold": json.RawMessage(`{"image_generation":true,"image_negative_prompt":true}`)}); err != nil {
+	if err := db.Models.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"cold": json.RawMessage(`{"image_generation":true,"image_negative_prompt":true}`)}); err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

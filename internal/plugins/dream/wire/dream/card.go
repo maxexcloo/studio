@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // WroteBy keeps on a card the model that wrote its prompt, where one did.
@@ -24,7 +25,7 @@ func (c *Card) WroteBy(writers *radiance.Writers) {
 
 // History is the steps that led to the prompt of a card's member before Taste finishes it: those of
 // the item whose prompt it runs or changes, else Dream's own idea, then what its writer made of it.
-func (c Card) History(in Inputs, member int, source store.Media, made store.PromptHistory, project, negative string) store.PromptHistory {
+func (c Card) History(in Inputs, member int, source store.Media, made provenance.PromptHistory, project, negative string) provenance.PromptHistory {
 	prompt := c.Prompt
 	if member < len(in.Prompts) {
 		prompt = in.Prompts[member]
@@ -35,18 +36,18 @@ func (c Card) History(in Inputs, member int, source store.Media, made store.Prom
 		guide = in.Guides[min(member, len(in.Guides)-1)]
 	}
 	detail := func(lead string) string { return strings.Trim(lead+" · "+guide, " ·") }
-	var idea store.PromptHistory
+	var idea provenance.PromptHistory
 	if member < len(in.Ideas) && in.Ideas[member].Prompt != "" {
-		idea = store.PromptHistory{in.Ideas[member]}
+		idea = provenance.PromptHistory{in.Ideas[member]}
 	}
-	var led store.PromptHistory
+	var led provenance.PromptHistory
 	if from := strings.TrimSpace(source.Prompt); from != "" && (c.Source == "change" || c.Source == "remaster" || from == strings.TrimSpace(c.Prompt)) {
 		led = made.LedTo(source.Prompt, negative)
 		rewritten = true
 	} else if rewritten {
-		led = store.PromptHistory{{Step: store.StepDream, Detail: project, Prompt: c.Prompt}}
+		led = provenance.PromptHistory{{Step: provenance.StepDream, Detail: project, Prompt: c.Prompt}}
 	} else {
-		led = store.PromptHistory{{Step: store.StepDream, Model: in.Writer, Detail: detail(project), Prompt: prompt}}
+		led = provenance.PromptHistory{{Step: provenance.StepDream, Model: in.Writer, Detail: detail(project), Prompt: prompt}}
 	}
 	for i := range led {
 		led[i].Negative = strings.TrimSpace(negative)
@@ -55,20 +56,20 @@ func (c Card) History(in Inputs, member int, source store.Media, made store.Prom
 		return append(idea, led...)
 	}
 	led = append(led, idea...)
-	kind := store.StepVaried
+	kind := provenance.StepVaried
 	switch {
 	case c.Source == "change":
-		kind = store.StepChanged
+		kind = provenance.StepChanged
 	case c.Source == "remaster", c.Axis == "model":
-		kind = store.StepAdapted
+		kind = provenance.StepAdapted
 	}
-	return led.With(store.PromptStep{Step: kind, Model: in.Writer, Detail: detail(in.Change), Prompt: prompt, Negative: negative})
+	return led.With(provenance.PromptStep{Step: kind, Model: in.Writer, Detail: detail(in.Change), Prompt: prompt, Negative: negative})
 }
 
 // Pictureless reports whether the card is a clip written without a picture only as there was none to open
 // on. An exploring or cloud turn, or a project's idea, is written so by choice.
 func (c Card) Pictureless() bool {
-	return c.Kind == "video" && c.Source == "taste" && c.Provider != store.ProviderCloud
+	return c.Kind == "video" && c.Source == "taste" && c.Provider != provenance.ProviderCloud
 }
 
 // A character card (source "character") suggests a whole character: a name, an appearance and the
@@ -125,17 +126,17 @@ type Card struct {
 	Status      string `json:"status"`
 	Prompt      string `json:"prompt"`
 	// Plain is the prompt as one line for people, as store.Media has it.
-	Plain      string         `json:"plain,omitempty"`
-	Reason     string         `json:"reason"`
-	Error      string         `json:"error,omitempty"`
-	Verdict    string         `json:"verdict,omitempty"`
-	CreatedAt  int64          `json:"createdAt"`
-	SourceID   *int64         `json:"sourceId,omitempty"`
-	ParentCard *int64         `json:"parentCardId,omitempty"`
-	Jobs       []CardJob      `json:"jobs"`
-	Provider   store.Provider `json:"provider"`
-	ProjectID  *int64         `json:"projectId,omitempty"`
-	PassReason string         `json:"passReason,omitempty"`
+	Plain      string              `json:"plain,omitempty"`
+	Reason     string              `json:"reason"`
+	Error      string              `json:"error,omitempty"`
+	Verdict    string              `json:"verdict,omitempty"`
+	CreatedAt  int64               `json:"createdAt"`
+	SourceID   *int64              `json:"sourceId,omitempty"`
+	ParentCard *int64              `json:"parentCardId,omitempty"`
+	Jobs       []CardJob           `json:"jobs"`
+	Provider   provenance.Provider `json:"provider"`
+	ProjectID  *int64              `json:"projectId,omitempty"`
+	PassReason string              `json:"passReason,omitempty"`
 	// Inputs records why the card was made: its project, the likes and styles drawn and its sides.
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`

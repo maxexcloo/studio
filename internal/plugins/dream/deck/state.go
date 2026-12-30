@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func (s *Service) State(ctx context.Context, a store.Account, _ plugin.None) (wire.StateView, error) {
@@ -64,7 +65,7 @@ func (s *Service) State(ctx context.Context, a store.Account, _ plugin.None) (wi
 
 // cloudStatusOf is Dream's cloud status, or nil where the account has no cloud model to use.
 func (s *Service) cloudStatusOf(ctx context.Context, state wire.AccountState, today int) *wire.CloudStatus {
-	if !state.CloudAllowed || len(s.ModelsFor(ctx, "image", store.ProviderCloud))+len(s.ModelsFor(ctx, "video", store.ProviderCloud)) == 0 {
+	if !state.CloudAllowed || len(s.ModelsFor(ctx, "image", provenance.ProviderCloud))+len(s.ModelsFor(ctx, "video", provenance.ProviderCloud)) == 0 {
 		return nil
 	}
 	held, resets := s.CloudHeld(ctx, state)

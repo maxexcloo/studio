@@ -146,7 +146,7 @@ func TestRedditSaveImportSingleIndexAndWholePost(t *testing.T) {
 	}
 	// A rating the account gave stays; the rest of a post liked since arrive liked, without teaching Taste again.
 	for _, verdict := range []string{"hide", "neutral"} {
-		if _, err := s.Store.Verdict(t.Context(), account.ID, single.ID, &verdict); err != nil {
+		if _, _, err := s.Store.Rate(t.Context(), account.ID, single.ID, &verdict); err != nil {
 			t.Fatal(err)
 		}
 	}

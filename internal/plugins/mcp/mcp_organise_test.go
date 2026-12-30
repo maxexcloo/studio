@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // An MCP client organises the gallery as its menus do: collections and saved views by name, a
@@ -272,7 +273,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		clip, err := f.Files.Receive(t.Context(), io.NopCloser(bytes.NewReader(append(body, make([]byte, i)...))), 1, "clip.mp4", store.Origin{Kind: "upload"})
+		clip, err := f.Files.Receive(t.Context(), io.NopCloser(bytes.NewReader(append(body, make([]byte, i)...))), 1, "clip.mp4", provenance.Origin{Kind: "upload"})
 		if err != nil {
 			t.Fatal(err)
 		}

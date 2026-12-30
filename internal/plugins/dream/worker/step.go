@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 var errPeopleBusy = errors.New("people's work waits or runs")
@@ -57,9 +58,9 @@ func peopleBusy(ctx context.Context, tx *sql.Tx) (busy bool, err error) {
 
 // yields is errPeopleBusy while anyone's own work waits or runs on Radiance and a Radiance job's
 // model isn't resident, so Dream never loads a model under people's work.
-func yields(ctx context.Context, tx *sql.Tx, provider store.Provider, jobs []store.Job, resident map[string]bool) error {
+func yields(ctx context.Context, tx *sql.Tx, provider provenance.Provider, jobs []store.Job, resident map[string]bool) error {
 	others, err := peopleBusy(ctx, tx)
-	if err == nil && (others && provider == store.ProviderRadiance && slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] })) {
+	if err == nil && (others && provider == provenance.ProviderRadiance && slices.ContainsFunc(jobs, func(j store.Job) bool { return !resident[j.Model] })) {
 		err = errPeopleBusy
 	}
 	return err
@@ -194,7 +195,7 @@ func (v snapshot) kinds(ctx context.Context, s *Service) []string {
 			return 1
 		}
 		return float64(q.Used) / float64(q.Limit)
-	}, v.run, func(kind string) bool { return s.Home(ctx, v.state, kind) == store.ProviderRadiance })
+	}, v.run, func(kind string) bool { return s.Home(ctx, v.state, kind) == provenance.ProviderRadiance })
 }
 
 // ordered sorts kinds by share, least first, putting the kind of an unfinished run on Radiance
@@ -275,7 +276,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// withdrawn; a card on the other provider waits for its turn.
 	var stale []int64
 	v.pending = slices.DeleteFunc(v.pending, func(c wire.Card) bool {
-		off := !state.Makes(s.Settings, c.Kind) || !s.Runs(ctx, c.Kind, c.Provider) || c.Provider == store.ProviderCloud && !state.CloudAllowed
+		off := !state.Makes(s.Settings, c.Kind) || !s.Runs(ctx, c.Kind, c.Provider) || c.Provider == provenance.ProviderCloud && !state.CloudAllowed
 		if off {
 			stale = append(stale, c.ID)
 		}
@@ -354,7 +355,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	has := func(kind string) bool {
 		return slices.ContainsFunc(v.pending, func(c wire.Card) bool { return c.Kind == kind })
 	}
-	if ahead || len(kinds) == 0 || kinds[0] != v.run.Kind || !v.run.Continues(v.run.Kind) || s.Home(ctx, state, v.run.Kind) != store.ProviderRadiance {
+	if ahead || len(kinds) == 0 || kinds[0] != v.run.Kind || !v.run.Continues(v.run.Kind) || s.Home(ctx, state, v.run.Kind) != provenance.ProviderRadiance {
 		slices.SortStableFunc(kinds, func(x, y string) int {
 			if ahead {
 				return boolOrder(has(x)) - boolOrder(has(y))
@@ -374,18 +375,18 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// own work or all of Dream's, while Dream would wait for Studio to be idle, or where only cloud
 	// models of the kind are chosen, and only while the provider's quota is under Stops Cloud At.
 	held, resets := s.CloudHeld(ctx, state)
-	where := func(kind string) store.Provider {
-		if held || !state.CloudAllowed || !s.Runs(ctx, kind, store.ProviderCloud) {
+	where := func(kind string) provenance.Provider {
+		if held || !state.CloudAllowed || !s.Runs(ctx, kind, provenance.ProviderCloud) {
 			return s.Home(ctx, state, kind)
 		}
-		if !s.Runs(ctx, kind, store.ProviderRadiance) || v.othersBusy || ahead || !v.idleDue(s.Settings.Idle(), now).IsZero() {
-			return store.ProviderCloud
+		if !s.Runs(ctx, kind, provenance.ProviderRadiance) || v.othersBusy || ahead || !v.idleDue(s.Settings.Idle(), now).IsZero() {
+			return provenance.ProviderCloud
 		}
-		return store.ProviderRadiance
+		return provenance.ProviderRadiance
 	}
 	r := &core.RadianceModels{Account: a, OthersBusy: v.othersBusy}
 	kind, provider, selected, lean, err := s.chooseKind(ctx, v, kinds, where, held, resets, ahead, r, now)
-	if err != nil || kind == "" || ahead && has(kind) && provider != store.ProviderCloud {
+	if err != nil || kind == "" || ahead && has(kind) && provider != provenance.ProviderCloud {
 		return err
 	}
 	listed, cards := r.Listed, r.Cards
@@ -393,8 +394,8 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// cloud keeps while the quota has room, and which a Radiance kind adds to its new ideas where
 	// Taste leans to cloud results.
 	var cloudModels []string
-	if provider == store.ProviderRadiance && !held && state.CloudAllowed {
-		cloudModels = slices.DeleteFunc(slices.Clone(s.ModelsFor(ctx, kind, store.ProviderCloud)), func(m string) bool { return !lean.Allows("model:" + m) })
+	if provider == provenance.ProviderRadiance && !held && state.CloudAllowed {
+		cloudModels = slices.DeleteFunc(slices.Clone(s.ModelsFor(ctx, kind, provenance.ProviderCloud)), func(m string) bool { return !lean.Allows("model:" + m) })
 	}
 	extra := cloudModels
 	if lean.Steering.TraitLean("cloud") <= 1 {
@@ -418,14 +419,14 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	// as does one on a provider not making the kind now.
 	fits := func(c wire.Card) bool {
 		return c.Kind == kind && !c.Rests(r.Resting) && c.Members <= allowance.Available() && !full(c.Source) &&
-			(c.Provider == provider || c.Provider == store.ProviderCloud && len(cloudModels) > 0)
+			(c.Provider == provider || c.Provider == provenance.ProviderCloud && len(cloudModels) > 0)
 	}
 	i := slices.IndexFunc(v.pending, fits)
 	written := i >= 0
 	// Only writing a card reads the LoRA catalogue.
 	var catalogue map[string][]string
 	readCatalogue := func() error {
-		if provider != store.ProviderRadiance || catalogue != nil {
+		if provider != provenance.ProviderRadiance || catalogue != nil {
 			return nil
 		}
 		read, err := s.learn.LoRACatalogue(ctx, a, state.Version, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
@@ -446,7 +447,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		// A comparison loads only LoRA stacks Radiance has confirmed; one it hasn't is asked about once
 		// its model is open.
 		var confirmed func(model string, stack []string) bool
-		if provider == store.ProviderRadiance {
+		if provider == provenance.ProviderRadiance {
 			confirmed = func(model string, stack []string) bool {
 				if s.Radiance.KeptLoRAFit(ctx, model, stack...) {
 					return true
@@ -459,7 +460,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 			s.generate.Shapes(ctx, a, kind, provider, selected, cards), *lean, full, before)
 	}
 	// While nobody is here and a Radiance model writes, Dream writes a run before making it.
-	if writer := s.localWriter(ctx, a); writer != "" && !ahead && provider == store.ProviderRadiance {
+	if writer := s.localWriter(ctx, a); writer != "" && !ahead && provider == provenance.ProviderRadiance {
 		written := 0
 		for _, c := range v.pending {
 			if fits(c) {
@@ -532,7 +533,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		if err != nil {
 			return err
 		}
-		if ahead && provider != store.ProviderCloud {
+		if ahead && provider != provenance.ProviderCloud {
 			var in wire.Inputs
 			if json.Unmarshal(pending.Inputs, &in) == nil && in.Model != "" && s.Queue != nil {
 				s.Queue.Preload(radiance.WithBackground(ctx), in.Model)
@@ -563,7 +564,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 		if pending.Source == "saved" {
 			what = "a prompt from what you saved"
 			made := generate.SavedModels{Models: models, Cards: cards, Families: families, Seconds: state.Work.VideoSeconds, LongClips: state.Effective.LongClips}
-			if pending.Provider == store.ProviderRadiance {
+			if pending.Provider == provenance.ProviderRadiance {
 				if err := readCatalogue(); err != nil {
 					return err
 				}
@@ -607,7 +608,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	}
 	jobs, err := s.generate.MakeJobs(ctx, a, pending, models, families, cards, state.Work.VideoSeconds, *lean)
 	// A card whose model isn't resident waits while people's work runs rather than failing.
-	if errors.Is(err, generate.ErrLimits) && v.othersBusy && pending.Provider == store.ProviderRadiance {
+	if errors.Is(err, generate.ErrLimits) && v.othersBusy && pending.Provider == provenance.ProviderRadiance {
 		return s.poll(ctx, id, state.Version, yieldPoll, "Waiting for Other Work to Finish")
 	}
 	if errors.Is(err, generate.ErrLimits) || errors.Is(err, generate.ErrSource) {

@@ -79,7 +79,7 @@ func Unoffered(ctx context.Context, db *store.Store, a store.Account) (map[strin
 	if err != nil {
 		return nil, err
 	}
-	unreviewed, err := db.Unreviewed(ctx, "loras")
+	unreviewed, err := db.Models.Unreviewed(ctx, "loras")
 	maps.Copy(restricted, unreviewed)
 	return restricted, err
 }

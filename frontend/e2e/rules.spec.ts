@@ -1,7 +1,7 @@
 // The Owner's Rules in DESIGN.md that a page can be asked about, checked on the screens used most.
 import type { Page } from "@playwright/test";
 
-import { expect, open, settled, test } from "./fixtures";
+import { expect, open, type Seeded, settled, test } from "./fixtures";
 
 const everyday = [
   "/images",
@@ -49,30 +49,31 @@ const wrapped = (page: Page) =>
     return [...out];
   });
 
-test("No button, tab or menu label wraps on a 390 px screen @shared", async ({ page, seeded }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of [...everyday, `/images/${seeded.media[0]}`]) {
-    await shown(page, route);
-    expect(await wrapped(page), route).toEqual([]);
-  }
-});
+// Each screen is a test of its own, so a slow machine has the whole time allowed for one.
+for (const route of [...everyday, "an item"]) {
+  const at = (seeded: Seeded) => (route === "an item" ? `/images/${seeded.media[0]}` : route);
 
-test("Everyday screens show models by name, never by ID @shared", async ({ page, seeded }) => {
-  const models = (await (await page.request.get("/api/models")).json()) as {
-    data: { id: string; name: string }[];
-  };
-  const ids = models.data.filter((m) => m.id !== m.name).map((m) => m.id);
-  expect(ids.length).toBeGreaterThan(0);
-  for (const route of [...everyday, `/images/${seeded.media[0]}`]) {
-    await shown(page, route);
+  test(`${route}: no button, tab or menu label wraps on a 390 px screen @shared`, async ({
+    page,
+    seeded,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shown(page, at(seeded));
+    expect(await wrapped(page)).toEqual([]);
+  });
+
+  test(`${route}: models show by name, never by ID @shared`, async ({ page, seeded }) => {
+    const models = (await (await page.request.get("/api/models")).json()) as {
+      data: { id: string; name: string }[];
+    };
+    const ids = models.data.filter((m) => m.id !== m.name).map((m) => m.id);
+    expect(ids.length).toBeGreaterThan(0);
+    await shown(page, at(seeded));
     // A tool call another spec typed into a chat is the person's own words.
     const text = (await page.locator("body").innerText()).replace(/^fixture:.*$/gm, "");
-    expect(
-      ids.filter((id) => text.includes(id)),
-      route,
-    ).toEqual([]);
-  }
-});
+    expect(ids.filter((id) => text.includes(id))).toEqual([]);
+  });
+}
 
 test("No menu holds a single action @shared", async ({ page, seeded }) => {
   for (const route of ["/images", `/images/${seeded.media[0]}`, "/chat", "/dream", "/iterate"]) {

@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type videoEditForm struct {
@@ -31,7 +32,7 @@ type joinForm struct {
 // joinClips joins the account's videos in the order given; it goes on if the page leaves, as it may
 // take minutes.
 func (a API) joinClips(ctx context.Context, account store.Account, in joinForm) (store.Media, error) {
-	joined, err := a.Media.JoinClips(context.WithoutCancel(ctx), account.ID, in.IDs, store.Origin{})
+	joined, err := a.Media.JoinClips(context.WithoutCancel(ctx), account.ID, in.IDs, provenance.Origin{})
 	return joined, editError(err)
 }
 

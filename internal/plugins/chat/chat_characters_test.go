@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type keeping struct {
@@ -102,7 +103,7 @@ func TestChatGeneratesWithItsCharacters(t *testing.T) {
 		for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 		}
 	}
-	newest := func() (string, []store.Reference, []int64) {
+	newest := func() (string, []provenance.Reference, []int64) {
 		t.Helper()
 		var id int64
 		for _, j := range apitest.ReadJSON[struct{ Items []store.Job }](t, apitest.Request(t, f, "GET", "/api/jobs", "", nil, 200)).Items {

@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const pageSize = 30
@@ -37,12 +38,12 @@ type comparison struct {
 }
 
 type variant struct {
-	Position int            `json:"position"`
-	Label    string         `json:"label"`
-	Kind     string         `json:"kind"`
-	Provider store.Provider `json:"provider"`
-	Model    string         `json:"model"`
-	JobID    *int64         `json:"jobId,omitempty"`
+	Position int                 `json:"position"`
+	Label    string              `json:"label"`
+	Kind     string              `json:"kind"`
+	Provider provenance.Provider `json:"provider"`
+	Model    string              `json:"model"`
+	JobID    *int64              `json:"jobId,omitempty"`
 	// Status is its job's, "cleared" once that is gone, or "held" while it waits for its model to be
 	// chosen.
 	Status   string `json:"status"`

@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // MaxTokenName bounds a token's name, in bytes.
@@ -72,8 +73,8 @@ type principal struct {
 
 // origin names the work the client asks for: its conversation (else the token) and, with a turn,
 // a run per turn.
-func (p principal) origin() (store.Origin, string) {
-	from := store.Origin{Kind: "mcp", Ref: cmp.Or(p.conversation, p.tokenID), Detail: p.client}
+func (p principal) origin() (provenance.Origin, string) {
+	from := provenance.Origin{Kind: "mcp", Ref: cmp.Or(p.conversation, p.tokenID), Detail: p.client}
 	if p.conversation == "" || p.turn == "" {
 		return from, ""
 	}

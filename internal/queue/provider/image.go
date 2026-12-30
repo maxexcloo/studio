@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type imageProvider struct {
@@ -235,10 +236,10 @@ func keepDefaultLoRAs(request map[string]json.RawMessage, card radiance.Model) {
 		return
 	}
 	sent, _ := json.Marshal(map[string]json.RawMessage{"loras": request["loras"]})
-	named := store.SettingsOf(sent, nil, nil).LoRAs
+	named := provenance.SettingsOf(sent, nil, nil).LoRAs
 	var loras []json.RawMessage
 	for _, d := range card.DefaultLoRAs() {
-		if !slices.ContainsFunc(named, func(l store.LoRA) bool { return l.Name == d.Name }) {
+		if !slices.ContainsFunc(named, func(l provenance.LoRA) bool { return l.Name == d.Name }) {
 			text, _ := json.Marshal(d.Name + ":" + strconv.FormatFloat(d.Weight, 'g', -1, 64))
 			loras = append(loras, text)
 		}

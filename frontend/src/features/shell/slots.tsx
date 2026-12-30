@@ -15,5 +15,5 @@ fillSlots({
       <Preview {...props} />
     </Loading>
   ),
-  review: lazy(() => import("../dream/review").then((m) => ({ default: m.Review }))),
+  review: lazy(() => import("../dream/deck/review").then((m) => ({ default: m.Review }))),
 });

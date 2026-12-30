@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const (
@@ -37,7 +38,7 @@ func openStudio(t *testing.T, replies ...string) (*Service, store.Account, store
 		{Kind: "image", MIME: "image/png", Prompt: lanternShot},
 		{Kind: "video", MIME: "video/mp4", Prompt: kiteClip},
 		{Kind: "image", MIME: "image/png", Prompt: "A sailor on a pier", Caption: calmCaption, Model: radiancefake.ImageModel,
-			Settings: store.Settings{LoRAs: []store.LoRA{{Name: "netting", Strength: .8}}}},
+			Settings: provenance.Settings{LoRAs: []provenance.LoRA{{Name: "netting", Strength: .8}}}},
 	} {
 		item = m
 		item.AccountID, item.Width, item.Height, item.Path = a.ID, 8, 8, "p"
@@ -95,14 +96,14 @@ func TestOpenAnimateTemplatesFollowThePictureNotADraw(t *testing.T) {
 	for theme, fresh := range map[string]bool{"animate:best-fit": false, "animate:surprise-me": true} {
 		s, a, item, asked := openStudio(t, `{"prompt":"The sailor draws the twine through the net as gulls lift off the pier."}`)
 		res, err := s.Animate(t.Context(), a, AnimateInput{IDs: []int64{item.ID}, Model: "cloud/talker", GenerationModel: radiancefake.VideoModel, Theme: theme,
-			Seconds: 5, Modifiers: []string{"animate:handheld"}, LoRAs: []store.LoRA{{Name: "netting", Strength: .8}}}, false)
+			Seconds: 5, Modifiers: []string{"animate:handheld"}, LoRAs: []provenance.LoRA{{Name: "netting", Strength: .8}}}, false)
 		if err != nil || res.Prompts[0].Error != "" {
 			t.Fatalf("%s: %+v %v", theme, res, err)
 		}
 		// The first call names ideas, which the picture leads too.
 		naming, ask := (*asked)[0], (*asked)[len(*asked)-1]
 		told(t, theme+" ideas", naming[0].Content+naming[1].Content, []string{"House guide: name the lens first.", "Shipyards at night", calmCaption}, nil)
-		if steps := res.Prompts[0].Steps; len(steps) != 2 || steps[0].Step != store.StepIdea || !strings.Contains(ask[0].Content+ask[1].Content, steps[0].Prompt) {
+		if steps := res.Prompts[0].Steps; len(steps) != 2 || steps[0].Step != provenance.StepIdea || !strings.Contains(ask[0].Content+ask[1].Content, steps[0].Prompt) {
 			t.Errorf("%s: the clip should be written from its idea: %+v", theme, steps)
 		}
 		want := []string{"First read what is really in it", "as calm or as wild as it is", "House guide: name the lens first.", "Shipyards at night", "Knotted rope textures", "kn0t", "The camera is handheld"}

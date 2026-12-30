@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -29,7 +30,7 @@ type EditInput struct {
 	// instruction for the part, as Inspect's Repair words it.
 	Area *Area `json:"area,omitempty"`
 	// LoRAs run the change, none when empty; unset keeps the item's own on its own model.
-	LoRAs *[]store.LoRA `json:"loras,omitempty"`
+	LoRAs *[]provenance.LoRA `json:"loras,omitempty"`
 }
 
 type editResult struct {
@@ -118,17 +119,17 @@ func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		}
 		change = template.Name
 	}
-	steps := func(kind store.PromptStepKind, prompt string) store.PromptHistory {
-		var wrote store.PromptHistory
+	steps := func(kind provenance.PromptStepKind, prompt string) provenance.PromptHistory {
+		var wrote provenance.PromptHistory
 		if i := slices.Index(draft.Variations, prompt); i >= 0 {
 			wrote = draft.VariationSteps[i]
 		}
-		return variedFrom(made.LedTo(item.Prompt, item.Settings.Negative), wrote, store.PromptStep{Step: kind, Model: writers.Last(), Detail: change, Prompt: prompt, Negative: item.Settings.Negative})
+		return variedFrom(made.LedTo(item.Prompt, item.Settings.Negative), wrote, provenance.PromptStep{Step: kind, Model: writers.Last(), Detail: change, Prompt: prompt, Negative: item.Settings.Negative})
 	}
-	shape := store.Settings{Size: draft.Size, Aspect: draft.Aspect}
+	shape := provenance.Settings{Size: draft.Size, Aspect: draft.Aspect}
 	if len(draft.Variations) > 0 {
 		reuse := jobrequest.Reuse{Settings: shape, LoRAs: input.LoRAs, Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff,
-			History: func(prompt string) store.PromptHistory { return steps(store.StepVaried, prompt) }}
+			History: func(prompt string) provenance.PromptHistory { return steps(provenance.StepVaried, prompt) }}
 		if input.Mode == "edit" {
 			reuse.Reference = true
 		} else {
@@ -142,7 +143,7 @@ func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		return editResult{}, plugin.ToolError{Message: "That change doesn't alter what the " + item.Kind + " shows"}
 	}
 	reuse := jobrequest.Reuse{Settings: shape, LoRAs: input.LoRAs, Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff,
-		History: func(prompt string) store.PromptHistory { return steps(store.StepChanged, prompt) }}
+		History: func(prompt string) provenance.PromptHistory { return steps(provenance.StepChanged, prompt) }}
 	if input.Mode == "edit" {
 		reuse.Reference = true
 	} else {
@@ -173,7 +174,7 @@ func (s *Service) editArea(ctx context.Context, a store.Account, item store.Medi
 	}
 	count := int64(max(1, input.Count))
 	in := store.JobInput{Prompt: prompt, Mask: mask, Enhance: enhanceOff, EnhanceAddOns: &[]string{},
-		Settings: store.Settings{Count: &count, References: []store.Reference{{ID: item.ID, Role: "reference"}}}}
+		Settings: provenance.Settings{Count: &count, References: []provenance.Reference{{ID: item.ID, Role: "reference"}}}}
 	if s.ModelCard(ctx, a, model).Feather {
 		in.Feather = new(softness(item))
 	}
@@ -184,7 +185,7 @@ func (s *Service) editArea(ctx context.Context, a store.Account, item store.Medi
 	}
 	job := in.Job("image", s.Queue.ProviderOf("image", model))
 	job.Model, job.ParentID, job.Action = model, &item.ID, "edit"
-	job.History = made.LedTo(item.Prompt, item.Settings.Negative).With(store.PromptStep{Step: store.StepFixed, Prompt: prompt})
+	job.History = made.LedTo(item.Prompt, item.Settings.Negative).With(provenance.PromptStep{Step: provenance.StepFixed, Prompt: prompt})
 	if job, err = s.Queue.Admit(ctx, a, job); err != nil {
 		return editResult{}, err
 	}

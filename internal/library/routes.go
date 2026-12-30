@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 type listQuery struct {
@@ -213,7 +214,7 @@ type modelList struct {
 }
 
 func (l library) models(ctx context.Context, a store.Account, _ plugin.None) (modelList, error) {
-	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
+	catalogue, err := l.Radiance.Catalogue(ctx, l.Store, a)
 	if err != nil {
 		return modelList{}, plugin.UpstreamError(err)
 	}
@@ -221,17 +222,17 @@ func (l library) models(ctx context.Context, a store.Account, _ plugin.None) (mo
 	if err != nil {
 		return modelList{}, err
 	}
-	restricted, err := l.Store.RestrictedModels(ctx)
+	restricted, err := l.Store.Models.RestrictedModels(ctx)
 	if err != nil {
 		return modelList{}, err
 	}
 	out := []modelSummary{}
-	for _, m := range models {
+	for _, m := range catalogue {
 		// A pool's members are its variants, listed once as the pool, as /api/models lists them.
 		if m.Member {
 			continue
 		}
-		out = append(out, modelSummary{Model: m.Card, Name: ModelName(m, records[m.ID].Name), Uncensored: restricted.Has(m.ID), Named: store.NamedUncensored(m.ID)})
+		out = append(out, modelSummary{Model: m.Card, Name: ModelName(m, records[m.ID].Name), Uncensored: restricted.Has(m.ID), Named: models.NamedUncensored(m.ID)})
 	}
 	return modelList{out}, nil
 }

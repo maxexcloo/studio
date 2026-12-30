@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 //go:embed migrations/*.sql
@@ -238,7 +239,7 @@ func (s *service) importMedia(ctx context.Context, a store.Account, in importFor
 // ingest saves one image or video of a post to the account's Uploads, in the post's run.
 func (s *service) ingest(ctx context.Context, a store.Account, shown post, index int, each postMedia) (store.Media, error) {
 	source := "https://www.reddit.com/comments/" + shown.ID + "/"
-	from := store.Origin{Kind: "reddit", Ref: source, Detail: "r/" + shown.Subreddit}
+	from := provenance.Origin{Kind: "reddit", Ref: source, Detail: "r/" + shown.Subreddit}
 	// Redlib's MP4 of a Reddit video is its picture alone, so the video is rebuilt from its stream,
 	// which has its sound; the MP4 stands in when the stream doesn't rebuild.
 	id := vidPath.FindStringSubmatch(each.Path)
@@ -292,7 +293,7 @@ func importKey(a store.Account, id string, index int) string {
 }
 
 // open downloads one of Redlib's media paths once it proves to be the kind asked for.
-func (s *service) open(ctx context.Context, a store.Account, kind, path string, from store.Origin) (media.Input, error) {
+func (s *service) open(ctx context.Context, a store.Account, kind, path string, from provenance.Origin) (media.Input, error) {
 	body, _, err := media.Fetch(ctx, s.files, s.client.Base.String()+s.redgifs.path(ctx, path))
 	if err != nil {
 		return media.Input{}, err
@@ -301,7 +302,7 @@ func (s *service) open(ctx context.Context, a store.Account, kind, path string, 
 }
 
 // upload takes downloaded media once it proves to be the kind asked for.
-func upload(body io.ReadCloser, a store.Account, kind string, from store.Origin) (media.Input, error) {
+func upload(body io.ReadCloser, a store.Account, kind string, from provenance.Origin) (media.Input, error) {
 	input, err := media.Upload(body, a.ID, "", from)
 	if err == nil && input.Record.Kind != kind {
 		input.Body.Close()

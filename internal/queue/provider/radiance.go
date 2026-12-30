@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // The queue takes what each provider can do from its methods and goes without one it lacks, such as a
@@ -36,7 +37,7 @@ func Radiance(db *store.Store, files *media.Files, client *radiance.Client, vide
 
 func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64, served string) (store.Media, error) {
 	sent, err := json.Marshal(request)
-	settings := store.SettingsOf(sent, job.References, job.LoRATriggers)
+	settings := provenance.SettingsOf(sent, job.References, job.LoRATriggers)
 	if seed != nil {
 		settings.Seed = seed
 	}

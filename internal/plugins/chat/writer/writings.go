@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Writings are who wrote the prompts of one of a chat's calls: the steps that led to each, by its
@@ -20,7 +20,7 @@ type Writings struct {
 	model   string
 	writers *radiance.Writers
 	mu      sync.Mutex
-	steps   map[string]store.PromptHistory
+	steps   map[string]provenance.PromptHistory
 }
 
 type writingsKey struct{}
@@ -33,20 +33,20 @@ func WritingsOf(ctx context.Context) *Writings {
 
 // WithWritings gathers what is written for a call the model's reply made, under the ctx it returns.
 func WithWritings(ctx context.Context, model string) (context.Context, *Writings) {
-	w := &Writings{model: model, steps: map[string]store.PromptHistory{}}
+	w := &Writings{model: model, steps: map[string]provenance.PromptHistory{}}
 	ctx, w.writers = radiance.WithWriters(ctx)
 	ctx = prompthistory.WithSteps(prompthistory.WithWriter(ctx, model), w.led)
 	return context.WithValue(ctx, writingsKey{}, w), w
 }
 
-func (w *Writings) led(prompt string) store.PromptHistory {
+func (w *Writings) led(prompt string) provenance.PromptHistory {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return slices.Clone(w.steps[prompt])
 }
 
 // Wrote records that a prompt of ctx's call became another, by the step made, whose prompt that is.
-func Wrote(ctx context.Context, from, to string, made store.PromptStep) {
+func Wrote(ctx context.Context, from, to string, made provenance.PromptStep) {
 	w := WritingsOf(ctx)
 	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
 	if w == nil || from == to || to == "" {
@@ -56,7 +56,7 @@ func Wrote(ctx context.Context, from, to string, made store.PromptStep) {
 	defer w.mu.Unlock()
 	steps := w.steps[from]
 	if steps == nil && from != "" {
-		steps = store.PromptHistory{{Step: store.StepChat, Model: w.model, Prompt: from}}
+		steps = provenance.PromptHistory{{Step: provenance.StepChat, Model: w.model, Prompt: from}}
 	}
 	made.Prompt = to
 	w.steps[to] = steps.With(made)

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) {
@@ -28,7 +30,7 @@ func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) 
 		t.Helper()
 		item := Media{AccountID: account, Kind: "image", Path: "a.png", MIME: "image/png", ParentID: parent}
 		for _, id := range refs {
-			item.Settings.References = append(item.Settings.References, Reference{ID: id, Role: "reference"})
+			item.Settings.References = append(item.Settings.References, provenance.Reference{ID: id, Role: "reference"})
 		}
 		if err := db.Write(ctx, func(tx *sql.Tx) error { return insertMedia(ctx, tx, &item) }); err != nil {
 			t.Fatal(err)
@@ -45,7 +47,7 @@ func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) 
 	made := add(owner.ID, nil, nil)
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		job, err := insertJob(ctx, tx, Job{AccountID: owner.ID, Kind: "image", Model: "m", Request: json.RawMessage("{}"),
-			References: []Reference{{ID: source, Role: "reference"}}}, false)
+			References: []provenance.Reference{{ID: source, Role: "reference"}}}, false)
 		if err == nil {
 			_, err = tx.ExecContext(ctx, "UPDATE media SET job_id = ? WHERE id = ?", job.ID, made)
 		}
@@ -127,7 +129,7 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	hide := "hide"
-	if _, err := db.Verdict(ctx, owner.ID, disliked, &hide); err != nil {
+	if _, _, err := db.Rate(ctx, owner.ID, disliked, &hide); err != nil {
 		t.Fatal(err)
 	}
 	got, err = db.Sets(ctx, owner.ID, GalleryFilter{Kind: "image"}, 0, 20)
@@ -199,7 +201,7 @@ func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {
 		t.Fatalf("EditMedia on retired row: %v", err)
 	}
 	verdict := "star"
-	if _, err := db.Verdict(ctx, owner.ID, itemID, &verdict); !errors.Is(err, sql.ErrNoRows) {
+	if _, _, err := db.Rate(ctx, owner.ID, itemID, &verdict); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("Verdict on retired row: %v", err)
 	}
 }
@@ -243,7 +245,7 @@ func TestRatingManyAnswersWhatUndoGivesBack(t *testing.T) {
 	for i := range 300 {
 		id := addPicture(t, db, Media{AccountID: owner})
 		had[id] = verdicts[i%3]
-		if _, err := db.Verdict(ctx, owner, id, &verdicts[i%3]); err != nil {
+		if _, _, err := db.Rate(ctx, owner, id, &verdicts[i%3]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -257,7 +259,7 @@ func TestRatingManyAnswersWhatUndoGivesBack(t *testing.T) {
 		undo[id] = was
 	}
 	for id, was := range undo {
-		if item, err := db.Verdict(ctx, owner, id, &was); err != nil || item.Verdict != had[id] {
+		if item, _, err := db.Rate(ctx, owner, id, &was); err != nil || item.Verdict != had[id] {
 			t.Fatalf("undo left %q on an item that had %q: %v", item.Verdict, had[id], err)
 		}
 	}

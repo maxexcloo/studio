@@ -118,7 +118,7 @@ func (s *Service) Clip(ctx context.Context, a store.Account, clip domains.ClipBr
 	if err != nil {
 		return "", "", err
 	}
-	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, clip.Model))
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, clip.Model))
 	if err != nil {
 		return "", "", err
 	}

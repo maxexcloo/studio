@@ -17,6 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Natural keeps a clip's movement believable and running from its first frame to its last, for every
@@ -28,7 +30,7 @@ type Brief struct {
 	// Model names the video model to the writer, and Prompting is what its Library guide says of its
 	// prompts' format and its cuts.
 	Model     string
-	Prompting store.Prompting
+	Prompting models.Prompting
 	// Audio is a model that makes sound and speech with the picture.
 	Audio bool
 	// Seconds is the clip's length, 0 when unknown.
@@ -488,7 +490,7 @@ func (b Brief) Source() string {
 			out["setNotes"] = item.SetNotes
 		}
 		// The composer's names a fault already repaired, which a clip mustn't bring back.
-		if item.OriginDetail != "" && item.Origin != store.OriginComposer {
+		if item.OriginDetail != "" && item.Origin != provenance.OriginComposer {
 			out["originDetail"] = item.OriginDetail
 		}
 		return out

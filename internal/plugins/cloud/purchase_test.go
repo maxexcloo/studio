@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A cloud video the provider took is bought again only once the provider says it failed. Not
@@ -56,7 +57,7 @@ func TestATakenCloudVideoIsBoughtAgainOnlyOnceItFailed(t *testing.T) {
 			}))
 			defer gateway.Close()
 			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL, time.Minute)
-			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -112,7 +113,7 @@ func TestACloudOrderThatLostItsConnectionStops(t *testing.T) {
 					address = "http://127.0.0.1:1"
 				}
 				q, db, account, _ := cloudVideos(t, t.TempDir(), address, 500*time.Millisecond)
-				first, err := q.Admit(t.Context(), account, store.Job{Kind: kind, Provider: store.ProviderCloud, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
+				first, err := q.Admit(t.Context(), account, store.Job{Kind: kind, Provider: provenance.ProviderCloud, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 				if err != nil {
 					t.Fatal(err)
 				}

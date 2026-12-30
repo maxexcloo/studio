@@ -14,6 +14,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func castPicture(t *testing.T, db *store.Store, account int64) (id int64) {
@@ -58,7 +59,7 @@ func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		jobs, err := s.MakeJobs(ctx, a, wire.Card{ID: id, Kind: test.kind, Provider: store.ProviderRadiance, Members: 1, Source: "project", Prompt: "a reef", Inputs: raw},
+		jobs, err := s.MakeJobs(ctx, a, wire.Card{ID: id, Kind: test.kind, Provider: provenance.ProviderRadiance, Members: 1, Source: "project", Prompt: "a reef", Inputs: raw},
 			[]string{"m"}, nil, map[string]capability.Set{"m": test.card}, 5, learn.Leaning{})
 		if err != nil || len(jobs) != 1 {
 			t.Fatalf("%s: %v", test.name, err)

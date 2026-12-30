@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type batchKey struct{}
@@ -17,18 +18,18 @@ func WithBatch(ctx context.Context, jobs []store.Job) context.Context {
 type originKey struct{}
 
 type jobOrigin struct {
-	store.Origin
+	provenance.Origin
 	run string
 }
 
 // WithOrigin marks the jobs queued under ctx with who asked, such as a chat or an MCP client, and
 // gathers their results into run, such as a chat turn, when it is set.
-func WithOrigin(ctx context.Context, from store.Origin, run string) context.Context {
+func WithOrigin(ctx context.Context, from provenance.Origin, run string) context.Context {
 	return context.WithValue(ctx, originKey{}, jobOrigin{from, run})
 }
 
 // From is who WithOrigin said asked under ctx, its Kind empty for Studio's own screens.
-func From(ctx context.Context) store.Origin {
+func From(ctx context.Context) provenance.Origin {
 	from, _ := ctx.Value(originKey{}).(jobOrigin)
 	return from.Origin
 }

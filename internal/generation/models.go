@@ -16,6 +16,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // The sources a ModelEntry names.
@@ -109,7 +111,7 @@ func (s Service) Model(ctx context.Context, a store.Account, kind, model string)
 		r, err := s.ResolveModel(ctx, a, Role(kind), model)
 		return r.Model, err
 	}
-	if model == "" || s.Queue.ProviderOf(kind, model) == store.ProviderCloud {
+	if model == "" || s.Queue.ProviderOf(kind, model) == provenance.ProviderCloud {
 		return model, nil
 	}
 	entries, err := s.catalogue(ctx, a, kind)
@@ -127,7 +129,7 @@ func (s Service) Model(ctx context.Context, a store.Account, kind, model string)
 func (s Service) served(ctx context.Context, a store.Account, entries []ModelEntry, kind string, models []string) error {
 	listed := func(entries []ModelEntry, unopened bool) func(string) bool {
 		return func(model string) bool {
-			return s.Queue.ProviderOf(kind, model) == store.ProviderCloud || slices.ContainsFunc(entries, func(e ModelEntry) bool {
+			return s.Queue.ProviderOf(kind, model) == provenance.ProviderCloud || slices.ContainsFunc(entries, func(e ModelEntry) bool {
 				return e.ID == model && (!unopened || e.Capabilities.Kind == "unknown")
 			})
 		}
@@ -289,10 +291,10 @@ func (s Service) cloudModels(ctx context.Context, a store.Account, kind string) 
 	if err != nil {
 		return nil, err
 	}
-	var restricted *store.Restricted
+	var restricted *models.Restricted
 	if !a.Access.Features["uncensoredModels"] {
 		var err error
-		if restricted, err = s.Store.RestrictedModels(ctx); err != nil {
+		if restricted, err = s.Store.Models.RestrictedModels(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -381,9 +383,9 @@ func (s Service) ModelTimes(ctx context.Context, a store.Account) (map[string]fl
 	if err != nil {
 		return nil, err
 	}
-	var restricted *store.Restricted
+	var restricted *models.Restricted
 	if !a.Access.Features["uncensoredModels"] {
-		if restricted, err = s.Store.RestrictedModels(ctx); err != nil {
+		if restricted, err = s.Store.Models.RestrictedModels(ctx); err != nil {
 			return nil, err
 		}
 	}

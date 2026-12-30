@@ -86,7 +86,7 @@ func KnownCard(ctx context.Context, db *store.Store, model string) (radiance.Mod
 		return cached.card, cached.seen, nil
 	}
 	var card radiance.Model
-	raw, minPixels, seen, err := db.ModelCapability(ctx, model)
+	raw, minPixels, seen, err := db.Models.ModelCapability(ctx, model)
 	if err != nil || !seen {
 		return card, false, err
 	}

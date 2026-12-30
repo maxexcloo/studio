@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // ModelUse is how many items a model made and when it made the newest, in Unix milliseconds.
@@ -24,7 +26,7 @@ func (s *Store) ModelUses(ctx context.Context, account int64) (map[string]ModelU
 					AND origin NOT IN ('upload','share','import','civitai','reddit')
 				GROUP BY model
 			), records AS (
-				SELECT `+resolved("model", "made.model")+` AS id, sum(uses) AS uses, max(latest) AS latest FROM made GROUP BY 1
+				SELECT `+models.Resolved("model", "made.model")+` AS id, sum(uses) AS uses, max(latest) AS latest FROM made GROUP BY 1
 			)
 			SELECT id, uses, latest FROM records
 			UNION SELECT n.alias, r.uses, r.latest FROM records r JOIN library_names n ON n.kind='model' AND n.id=r.id`, account)

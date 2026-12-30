@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Template is a Library template that shapes a prompt writer: an Improve Prompt template (kind improve), an
@@ -154,12 +155,12 @@ var errFolder error = plugin.InputError("Choose a folder for this template")
 // Shape is the size or aspect a template made for one screen asks an image model for on Recreate,
 // and what to tell its writer of it, both empty for any other. The writer otherwise words the
 // picture it is shown.
-func (t Template) Shape(c capability.Set, provider store.Provider) (s store.Settings, words string) {
+func (t Template) Shape(c capability.Set, provider provenance.Provider) (s provenance.Settings, words string) {
 	ratio, ok := capability.Ratio(t.Aspect)
 	switch {
 	case !ok || c.Kind != "image":
 		return s, ""
-	case provider == store.ProviderCloud:
+	case provider == provenance.ProviderCloud:
 		s.Aspect = t.Aspect
 	default:
 		s.Size = c.Fit(ratio, c.Area())

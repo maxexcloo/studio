@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A cloud video still rendering is followed, over a restart too, and never bought again once
@@ -58,7 +59,7 @@ func TestASlowCloudVideoIsNeverBoughtAgain(t *testing.T) {
 			defer gateway.Close()
 			dir := t.TempDir()
 			q, db, account, stop := cloudVideos(t, dir, gateway.URL, time.Minute)
-			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}

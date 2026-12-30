@@ -44,7 +44,7 @@ import { Grid } from "../gallery/grid/grid";
 import { CLOSE, type Cell } from "../gallery/layout/layout";
 import { galleryShow } from "../gallery/views/display-rows";
 import { DisplayMenu } from "../gallery/views/view-menu";
-import { type Reason, REASONS } from "./state";
+import { type Reason, REASONS } from "./deck/verdict";
 
 const KINDS = [
   { value: "all", label: "All" },

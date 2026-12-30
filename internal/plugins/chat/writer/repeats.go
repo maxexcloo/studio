@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // lookedBack is how many of a thread's latest prompts are shown to a writer that takes from them what
@@ -119,7 +120,7 @@ func (s *Service) rewritePrompts(ctx context.Context, a store.Account, model, in
 	}
 	for i, p := range positions {
 		if prompt := strings.TrimSpace(rewritten.Prompts[i]); prompt != "" {
-			Wrote(ctx, prompts[p], prompt, store.PromptStep{Step: store.StepReworded, Model: writers.Last()})
+			Wrote(ctx, prompts[p], prompt, provenance.PromptStep{Step: provenance.StepReworded, Model: writers.Last()})
 			prompts[p] = completed(ctx, always, prompt)
 		}
 	}

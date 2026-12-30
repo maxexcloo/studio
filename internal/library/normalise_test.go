@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -98,7 +99,7 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	}
 	add := func(model string) store.Media {
 		m := store.Media{AccountID: account.ID, Kind: "image", Path: model + ".png", Width: 64, Height: 64, MIME: "image/png", Prompt: "a rowboat",
-			Model: model, Settings: store.Settings{LoRAs: []store.LoRA{{Name: "Film_Grain.safetensors", Strength: 1}}}}
+			Model: model, Settings: provenance.Settings{LoRAs: []provenance.LoRA{{Name: "Film_Grain.safetensors", Strength: 1}}}}
 		if _, err := db.IngestMedia(ctx, m.Path, &m); err != nil {
 			t.Fatal(err)
 		}

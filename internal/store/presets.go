@@ -105,7 +105,7 @@ func (s *Store) Preset(ctx context.Context, a Account, id string) (ChatPreset, e
 	if a.Access.Features["uncensoredModels"] {
 		return p, nil
 	}
-	restricted, err := s.RestrictedModels(ctx)
+	restricted, err := s.Models.RestrictedModels(ctx)
 	if err != nil {
 		return ChatPreset{}, err
 	}

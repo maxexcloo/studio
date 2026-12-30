@@ -7,6 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // characterSources is the most pictures of a person one of theirs is made from: more only blur who
@@ -17,18 +18,18 @@ const characterSources = 2
 // model with these capabilities: an edit of the pictures there are of them where the model takes
 // any, else a picture from their appearance alone. Source is the picture they started from, 0 for
 // none. It is false for an unknown role.
-func CharacterPicture(c store.Character, role string, source int64, provider store.Provider, model string, caps capability.Set) (store.Job, bool) {
+func CharacterPicture(c store.Character, role string, source int64, provider provenance.Provider, model string, caps capability.Set) (store.Job, bool) {
 	i := slices.IndexFunc(prompts.Cards.Cards, func(card prompts.Card) bool { return card.Role == role })
 	if i < 0 {
 		return store.Job{}, false
 	}
 	card := prompts.Cards.Cards[i]
 	parts := []string{strings.TrimSpace(c.Appearance)}
-	var references []store.Reference
+	var references []provenance.Reference
 	if caps.Edit || caps.References > 0 {
 		for _, id := range characterReferences(c, role, source) {
 			if len(references) < max(caps.References, 1) {
-				references = append(references, store.Reference{ID: id, Role: "reference"})
+				references = append(references, provenance.Reference{ID: id, Role: "reference"})
 			}
 		}
 	}
@@ -38,7 +39,7 @@ func CharacterPicture(c store.Character, role string, source int64, provider sto
 	parts = append(parts, card.Prompt)
 	ratio, _ := capability.Ratio(card.Aspect)
 	job := store.JobInput{
-		Settings: store.Settings{Size: caps.Fit(ratio, caps.Area()), References: references},
+		Settings: provenance.Settings{Size: caps.Fit(ratio, caps.Area()), References: references},
 		Prompt:   strings.TrimSpace(strings.Join(parts, "\n\n")),
 		// Its prompt runs as written.
 		Enhance: "off", EnhanceAddOns: &[]string{},

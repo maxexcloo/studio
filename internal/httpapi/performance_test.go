@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const qualityBenchFile = `{"schema_version":1,"qualitybench_version":"1.2","model":"talker","generated":"2026-12-01T10:00+11:00","env":{},
@@ -25,13 +26,13 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
 	speed := apitest.ReadJSON[[]store.Benchmark](t, apitest.Request(t, f, "POST", "/api/admin/benchmarks", apitest.BetterBenchFile, nil, 201))
-	if len(speed) != 1 || speed[0].Suite != store.SuiteBetterBench || speed[0].Provider != store.ProviderRadiance || *speed[0].Metrics.DecodeMedian != 50 ||
+	if len(speed) != 1 || speed[0].Suite != store.SuiteBetterBench || speed[0].Provider != provenance.ProviderRadiance || *speed[0].Metrics.DecodeMedian != 50 ||
 		*speed[0].Metrics.Prefill != 1000 || *speed[0].Metrics.TTFTMs != 200 || speed[0].RanAt != time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC).UnixMilli() {
 		t.Fatalf("BetterBench result: %+v", speed)
 	}
 	quality := apitest.ReadJSON[[]store.Benchmark](t, apitest.Request(t, f, "POST", "/api/admin/benchmarks?model=cloud/talker", qualityBenchFile, nil, 201))
 	if len(quality) != 2 || quality[0].Reasoning != "off" || *quality[0].Score != 70 || quality[1].Reasoning != "on" || *quality[1].Score != 90 ||
-		quality[0].Tasks["GSM8K"] != 80 || quality[0].Provider != store.ProviderCloud || quality[0].RanAt == 0 {
+		quality[0].Tasks["GSM8K"] != 80 || quality[0].Provider != provenance.ProviderCloud || quality[0].RanAt == 0 {
 		t.Fatalf("QualityBench results: %+v", quality)
 	}
 	apitest.Request(t, f, "POST", "/api/admin/benchmarks", `{"suite":"qualitybench","model":"other","score":71.5,"tasks":{"IFEval":71.5},"details":{"note":"by hand"}}`, nil, 201).Body.Close()

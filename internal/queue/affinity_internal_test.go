@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -276,7 +277,7 @@ func TestScenesAcrossModelsRunOneModelAtATime(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			f := newLoadingFixture(t, &loads{})
 			setAffinityLimit(t, f.q, time.Millisecond)
-			ctx := jobrequest.WithOrigin(t.Context(), store.Origin{Kind: "chat", Ref: "talk"}, "turn")
+			ctx := jobrequest.WithOrigin(t.Context(), provenance.Origin{Kind: "chat", Ref: "talk"}, "turn")
 			for range 3 {
 				var scene []store.Job
 				for _, model := range []string{"warm", "cold", "cool"} {

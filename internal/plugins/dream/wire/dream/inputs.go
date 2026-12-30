@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // LoRA is one entry of a request's LoRA stack.
@@ -64,7 +64,7 @@ type Inputs struct {
 	// Saved is the outside item a saved card is made from.
 	Saved *SavedInput `json:"saved,omitempty"`
 	// Ideas are those chosen for the card, as steps of Prompt History: one, or one for each of Prompts.
-	Ideas []store.PromptStep `json:"ideas,omitempty"`
+	Ideas []provenance.PromptStep `json:"ideas,omitempty"`
 	// Guides name the prompting guides its prompt was written to, or each of Prompts.
 	Guides []string `json:"guides,omitempty"`
 	// Writer is the text model that wrote the card's prompt, or its sides' where it has Prompts.

@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 var errProvider = plugin.Refuse(http.StatusBadGateway, "Radiance could not analyse your preferences")
@@ -91,7 +92,7 @@ type promptIdea struct {
 	Brief  string `json:"brief,omitempty"`
 	Prompt string `json:"prompt"`
 	// Steps are those from the idea to its prompt, for Prompt History.
-	Steps store.PromptHistory `json:"steps,omitempty"`
+	Steps provenance.PromptHistory `json:"steps,omitempty"`
 }
 
 // draftKind is what the draft's generation model makes, image or video, or "" when it names
@@ -151,7 +152,7 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 			return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model"}
 		}
 		if !a.Access.Features["uncensoredModels"] {
-			restricted, err := s.Store.RestrictedModel(ctx, in.Model)
+			restricted, err := s.Store.Models.RestrictedModel(ctx, in.Model)
 			if err != nil {
 				return promptIdeas{}, err
 			}
@@ -284,7 +285,7 @@ func (s *service) ideasGuide(ctx context.Context, a store.Account, b *ideas.Brie
 		return "", err
 	}
 	b.Model, b.About, b.Guide = model, prompts.Strengths(model, strengths), prompts.GuideIn(model, guides, prompts.GuideRun{Kind: b.Kind})
-	prompting, err := s.Store.Prompting(ctx, kin)
+	prompting, err := s.Store.Models.Prompting(ctx, kin)
 	if err != nil {
 		return "", err
 	}

@@ -17,6 +17,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type GalleryFilter struct {
@@ -558,18 +560,18 @@ func filterWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	switch {
 	case filter.Uploads && len(filter.Origins) > 0:
-		where = append(where, uploaded, "origin IN ("+list(filter.Origins)+")")
+		where = append(where, provenance.UploadedSQL, "origin IN ("+list(filter.Origins)+")")
 	case filter.Uploads:
-		where = append(where, uploaded)
+		where = append(where, provenance.UploadedSQL)
 	case filter.Imported && len(filter.Origins) > 0:
-		where = append(where, imported, "origin IN ("+list(filter.Origins)+")")
+		where = append(where, provenance.ImportedSQL, "origin IN ("+list(filter.Origins)+")")
 	case filter.Imported:
-		where = append(where, imported)
+		where = append(where, provenance.ImportedSQL)
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
 	// Imported items list only when asked for, or chosen, or in a set, a collection or a comparison.
 	case !filter.Chosen && filter.Set == 0 && filter.Collection == "" && !filter.Comparisons && filter.ComparisonID == 0:
-		where = append(where, "NOT "+imported)
+		where = append(where, "NOT "+provenance.ImportedSQL)
 	}
 	if filter.OriginRef != "" {
 		// Naming the reference as set lets media_origin_ref, which indexes only set ones, find the thread.
@@ -598,10 +600,10 @@ func filterWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		add("kind = ?", filter.Kind)
 	}
 	if len(filter.Models) > 0 {
-		where = append(where, resolved("model", "media.model")+" IN ("+list(filter.Models)+")")
+		where = append(where, models.Resolved("model", "media.model")+" IN ("+list(filter.Models)+")")
 	}
 	if len(filter.Families) > 0 {
-		model := resolved("model", "media.model")
+		model := models.Resolved("model", "media.model")
 		var parts []string
 		if len(filter.FamilyModels) > 0 {
 			parts = append(parts, model+" IN ("+list(filter.FamilyModels)+")")
@@ -622,7 +624,7 @@ func filterWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		args = append(args, string(chosen))
 	}
 	if len(filter.LoRAs) > 0 {
-		where = append(where, "EXISTS (SELECT 1 FROM media_loras l WHERE l.media_id = media.id AND "+resolved("lora", "l.name")+" IN ("+list(filter.LoRAs)+"))")
+		where = append(where, "EXISTS (SELECT 1 FROM media_loras l WHERE l.media_id = media.id AND "+models.Resolved("lora", "l.name")+" IN ("+list(filter.LoRAs)+"))")
 	}
 	if len(filter.Tags) > 0 {
 		where = append(where, "EXISTS (SELECT 1 FROM media_tags t WHERE t.media_id = media.id AND t.tag IN ("+list(filter.Tags)+"))")
@@ -760,13 +762,8 @@ func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *
 		WHERE account_id = ?3 AND id = ?4 AND deleted_at IS NULL RETURNING `+mediaReturning, title, notes, account, id))
 }
 
-// A nil verdict undoes the latest change for this item.
-func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string) (Media, error) {
-	item, _, err := s.Rate(ctx, account, id, verdict)
-	return item, err
-}
-
-// Rate is Verdict, also answering the verdict the item had, which a bulk Undo gives back.
+// Rate sets an item's verdict, also answering the one it had, which a bulk Undo gives back. A nil
+// verdict undoes the latest change for this item.
 func (s *Store) Rate(ctx context.Context, account, id int64, verdict *string) (item Media, was string, err error) {
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id).Scan(&was); err != nil {

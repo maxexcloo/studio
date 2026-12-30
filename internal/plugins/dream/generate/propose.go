@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // deckOrder lists the mix categories furthest below their share of the recent deck first. Videos
@@ -96,7 +97,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration st
 	return share, rows.Err()
 }
 
-func (s *Service) Propose(ctx context.Context, a store.Account, state wire.AccountState, kind string, provider store.Provider, models, cloud []string,
+func (s *Service) Propose(ctx context.Context, a store.Account, state wire.AccountState, kind string, provider provenance.Provider, models, cloud []string,
 	cards map[string]capability.Set, available int, catalogue map[string][]string, families map[string]string,
 	fits func(model string, stack []string) bool, shapes map[string]requests.Shape, lean learn.Leaning, full func(source string) bool, before wire.Card) (wire.Card, error) {
 	// before is the card written ahead that a new one would run in place of: only the cards that go
@@ -409,7 +410,7 @@ func (s *Service) modifiers(ctx context.Context, a store.Account) ([]library.Tem
 
 // Shapes reads each model's tier and frame from its defaults, the frame from its card where the
 // defaults name none. cards are the Radiance models' capabilities, none for a cloud provider.
-func (s *Service) Shapes(ctx context.Context, a store.Account, kind string, provider store.Provider, models []string, cards map[string]capability.Set) map[string]requests.Shape {
+func (s *Service) Shapes(ctx context.Context, a store.Account, kind string, provider provenance.Provider, models []string, cards map[string]capability.Set) map[string]requests.Shape {
 	out := map[string]requests.Shape{}
 	for _, model := range models {
 		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Provider: provider, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})

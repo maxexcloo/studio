@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // New clips mostly animate a liked picture, but their exploring, project and cloud turns come up while
@@ -37,13 +38,13 @@ func TestNewClipsExploreWhilePicturesWait(t *testing.T) {
 	const turns = 200
 	for i := range turns {
 		g.Read(func(ctx context.Context, tx *sql.Tx) error {
-			c, err := builder{s: New(&core.Service{Store: g.DB, Core: dreamtest.Tasted(g.DB, nil)}), tx: tx, ctx: ctx, account: g.A, kind: "video", provider: store.ProviderRadiance,
+			c, err := builder{s: New(&core.Service{Store: g.DB, Core: dreamtest.Tasted(g.DB, nil)}), tx: tx, ctx: ctx, account: g.A, kind: "video", provider: provenance.ProviderRadiance,
 				models: []string{"quick", "full"}, cloud: []string{"cloud"}, kindCount: i, draft: &writer.Writing{}, rng: rand.New(rand.NewPCG(uint64(i), 1)),
 				prompts: []taste.Liked{{Prompt: "a pier"}}, settings: wire.Personal{DraftFirst: true, Exploration: "balanced"},
 				steering: taste.Steering{On: true}, mix: learn.Mix{Kind: "video", Judged: map[string]learn.Tally{"model:full": {Liked: 1, Total: 20}}},
 				cards:  map[string]capability.Set{"quick": frame, "full": frame},
 				shapes: map[string]requests.Shape{"quick": {Width: 832, Height: 480, Quick: true}, "full": {Rank: 2, Width: 832, Height: 480}}}.idea()
-			if c.Provider == store.ProviderCloud {
+			if c.Provider == provenance.ProviderCloud {
 				sources["cloud"]++
 			} else {
 				sources[c.Source]++
@@ -87,7 +88,7 @@ func TestTasteIdeasRotateOverusedLoRAs(t *testing.T) {
 		var draft writer.Writing
 		var in wire.Inputs
 		g.Read(func(ctx context.Context, tx *sql.Tx) error {
-			c, err := builder{s: New(&core.Service{Store: g.DB, Core: dreamtest.Tasted(g.DB, nil)}), tx: tx, ctx: ctx, account: g.A, kind: "image", provider: store.ProviderRadiance,
+			c, err := builder{s: New(&core.Service{Store: g.DB, Core: dreamtest.Tasted(g.DB, nil)}), tx: tx, ctx: ctx, account: g.A, kind: "image", provider: provenance.ProviderRadiance,
 				models: []string{"other", "theirs"}, count: 1, draft: &draft, rng: dreamtest.Seeded(), steering: taste.Steering{On: true},
 				mix:     learn.Mix{Kind: "image", Used: map[string]int{"lora:grain": used}, Made: 10},
 				prompts: []taste.Liked{{ID: id, Prompt: "a harbour"}}, catalogue: map[string][]string{"theirs": {"grain", "ink", "glow"}}}.idea()

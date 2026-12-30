@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // rewriteLimit is how many of a run's prompts are rewritten at once where nothing says how many the
@@ -79,7 +80,7 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 		return job, failures.Permanent{Err: jobrequest.ErrUnwrittenParts}
 	}
 	if job.History.Began() {
-		prompthistory.Note(&job, params, store.StepSent, job.Model, "")
+		prompthistory.Note(&job, params, provenance.StepSent, job.Model, "")
 	}
 	job.Request, err = json.Marshal(params)
 	return job, err

@@ -4,10 +4,11 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // onRadiance reuses items on models Radiance makes, reading no database.
-var onRadiance = NewReuser(nil, func(string, string) store.Provider { return store.ProviderRadiance })
+var onRadiance = NewReuser(nil, func(string, string) provenance.Provider { return provenance.ProviderRadiance })
 
 func TestReuseNamesItsAction(t *testing.T) {
 	t.Parallel()
@@ -32,13 +33,13 @@ func TestReuseEditsAClipAsItsReference(t *testing.T) {
 func TestReuseKeepsAnEditsStrengthWithItsReferences(t *testing.T) {
 	t.Parallel()
 	strength := 0.3
-	refs := []store.Reference{{ID: 9, Role: "reference"}}
-	item := store.Media{ID: 5, Kind: "image", Model: "m", Prompt: "a gum tree", Settings: store.Settings{Strength: &strength, References: refs}}
-	job, err := onRadiance.Job(t.Context(), item, Reuse{Settings: store.Settings{Size: "1536x1536", References: refs}})
+	refs := []provenance.Reference{{ID: 9, Role: "reference"}}
+	item := store.Media{ID: 5, Kind: "image", Model: "m", Prompt: "a gum tree", Settings: provenance.Settings{Strength: &strength, References: refs}}
+	job, err := onRadiance.Job(t.Context(), item, Reuse{Settings: provenance.Settings{Size: "1536x1536", References: refs}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := store.SettingsOf(job.Request, job.References, nil); s.Strength == nil || *s.Strength != strength || len(s.References) != 1 {
+	if s := provenance.SettingsOf(job.Request, job.References, nil); s.Strength == nil || *s.Strength != strength || len(s.References) != 1 {
 		t.Fatalf("the edit runs again with %s and %v", job.Request, job.References)
 	}
 }
@@ -47,14 +48,14 @@ func TestReuseKeepsAnEditsStrengthWithItsReferences(t *testing.T) {
 func TestReuseKeepsTheSourceAndTakesTheLoRAsNamed(t *testing.T) {
 	t.Parallel()
 	for kind, role := range map[string]string{"image": "reference", "video": "start"} {
-		refs := []store.Reference{{ID: 9, Role: role}}
-		item := store.Media{ID: 5, Kind: kind, Model: "m", Prompt: "a gum tree", Settings: store.Settings{LoRAs: []store.LoRA{{Name: "own", Strength: 1}}, References: refs}}
-		for want, named := range map[string]*[]store.LoRA{"own": nil, "": {}, "other": {{Name: "other", Strength: 0.5}}} {
+		refs := []provenance.Reference{{ID: 9, Role: role}}
+		item := store.Media{ID: 5, Kind: kind, Model: "m", Prompt: "a gum tree", Settings: provenance.Settings{LoRAs: []provenance.LoRA{{Name: "own", Strength: 1}}, References: refs}}
+		for want, named := range map[string]*[]provenance.LoRA{"own": nil, "": {}, "other": {{Name: "other", Strength: 0.5}}} {
 			job, err := onRadiance.Job(t.Context(), item, Reuse{LoRAs: named})
 			if err != nil {
 				t.Fatal(err)
 			}
-			s := store.SettingsOf(job.Request, job.References, nil)
+			s := provenance.SettingsOf(job.Request, job.References, nil)
 			got := ""
 			if len(s.LoRAs) > 0 {
 				got = s.LoRAs[0].Name

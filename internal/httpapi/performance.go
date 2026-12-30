@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Performance is Administration › Performance's speeds: Studio's own samples, Radiance's fleet
@@ -259,12 +260,12 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account store.
 			b.Model = model
 		}
 		if provider := r.URL.Query().Get("provider"); provider != "" {
-			b.Provider = store.Provider(provider)
+			b.Provider = provenance.Provider(provider)
 		}
 		if b.Provider == "" {
-			b.Provider = store.ProviderRadiance
+			b.Provider = provenance.ProviderRadiance
 			if radiance.CloudModel(b.Model) {
-				b.Provider = store.ProviderCloud
+				b.Provider = provenance.ProviderCloud
 			}
 		}
 		b.Model = strings.TrimSpace(b.Model)
@@ -292,7 +293,7 @@ func invalidBenchmark(b store.Benchmark) string {
 		return "Name the model in up to 200 characters"
 	case len(b.Setup) > 200:
 		return "Describe the setup in up to 200 characters"
-	case b.Provider != store.ProviderRadiance && b.Provider != store.ProviderCloud:
+	case b.Provider != provenance.ProviderRadiance && b.Provider != provenance.ProviderCloud:
 		return "Name the provider: radiance or cloud"
 	case b.Score == nil && len(b.Tasks) == 0 && b.Metrics == (store.BenchmarkMetrics{}):
 		return "Give a score, task scores or metrics"
