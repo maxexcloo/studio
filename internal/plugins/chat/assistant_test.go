@@ -9,6 +9,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -28,7 +30,7 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 	t.Parallel()
 	s, a, _ := replying(t)
 	ctx := t.Context()
-	conv := Conversation{ID: "conv-1", Turn: "t1"}
+	conv := wire.Conversation{ID: "conv-1", Turn: "t1"}
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,instructions,updated_at)
 			VALUES (?,?,?,'cloud/talker','idle','','t1',?,1)`, conv.ID, a.ID, "Culture Shock Series", "Candid slice-of-life film feel."); err != nil {
@@ -40,7 +42,7 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 			{Role: "user", Content: "Round 2 in a neon arcade"},
 			{Role: "user", Content: "Round 3 in a busy Tokyo hotel lobby"},
 		} {
-			if _, err := appendMessages(ctx, tx, conv, Message{ChatMessage: m}); err != nil {
+			if _, err := conversations.AppendMessages(ctx, tx, conv, wire.Message{ChatMessage: m}); err != nil {
 				return err
 			}
 		}
@@ -103,7 +105,7 @@ func TestChatOriginReadsTheTurnsThatMadeAPicture(t *testing.T) {
 			{"t3", []radiance.ChatMessage{{Role: "user", Content: "Now a desert"}, {Role: "assistant", Content: "Queued a desert."}}},
 		} {
 			for _, m := range turn.messages {
-				if _, err := appendMessages(ctx, tx, Conversation{ID: "c", Turn: turn.id}, Message{ChatMessage: m}); err != nil {
+				if _, err := conversations.AppendMessages(ctx, tx, wire.Conversation{ID: "c", Turn: turn.id}, wire.Message{ChatMessage: m}); err != nil {
 					return err
 				}
 			}
@@ -132,12 +134,12 @@ func TestTitlesAreWrittenInAustralianEnglishOnly(t *testing.T) {
 		return `{"title":"Harbour Sunset"}`, nil
 	}}
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := appendMessages(t.Context(), tx, Conversation{ID: "c", Turn: "t"}, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Harbour sunset"}})
+		_, err := conversations.AppendMessages(t.Context(), tx, wire.Conversation{ID: "c", Turn: "t"}, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Harbour sunset"}})
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.title(t.Context(), a, Conversation{ID: "c", Model: "cloud/talker"}, "Queued it.")
+	s.title(t.Context(), a, wire.Conversation{ID: "c", Model: "cloud/talker"}, "Queued it.")
 	if strings.Contains(titleSystem, prompts.AmericanEnglish) {
 		t.Fatalf("title system prompt contradicted Australian English with American English: %s", titleSystem)
 	}

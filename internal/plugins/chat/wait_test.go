@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -65,7 +67,7 @@ func localChat(t *testing.T, limit time.Duration, card string, count func(http.R
 		case "chat.turn":
 			turns <- value.(plugin.ChatTurn)
 		case "chat.conversation.changed":
-			waits <- value.(Conversation).Waiting
+			waits <- value.(wire.Conversation).Waiting
 		}
 	})
 	s.Radiance, a.Access.AllModels = radiance.New(radianceStub.URL, ""), true
@@ -75,9 +77,9 @@ func localChat(t *testing.T, limit time.Duration, card string, count func(http.R
 			return err
 		}
 		// An earlier exchange gives the reply's context a turn to leave out, so Chat counts tokens.
-		_, err := appendMessages(t.Context(), tx, Conversation{ID: "c", Turn: "t"},
-			Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Name a wading bird"}},
-			Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: "A heron."}})
+		_, err := conversations.AppendMessages(t.Context(), tx, wire.Conversation{ID: "c", Turn: "t"},
+			wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Name a wading bird"}},
+			wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: "A heron."}})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -92,7 +94,7 @@ func localChat(t *testing.T, limit time.Duration, card string, count func(http.R
 		}
 		last = why
 	}
-	m, err := s.records(context.Background(), a.ID, "c", 0, true)
+	m, err := s.conversations.Records(context.Background(), a.ID, "c", 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,9 +207,7 @@ const coldQwen = `{"id":"qwen","state":"cold","max_model_len":32768,"capabilitie
 
 // waitingIn is what the conversation c shows its reply waiting for.
 func waitingIn(s *service) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.waiting["c"]
+	return s.conversations.WaitsFor("c")
 }
 
 // awaitWaiting returns once the conversation shows its reply waiting for why, failing the test if it
@@ -275,7 +275,7 @@ func TestLocalReplyStopsWhileCounting(t *testing.T) {
 		case <-time.After(5 * time.Second):
 		}
 	}, nil)
-	m, err := served.records(context.Background(), 1, "c", 0, true)
+	m, err := served.conversations.Records(context.Background(), 1, "c", 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,13 +367,13 @@ func TestTitleWaitsForMemory(t *testing.T) {
 		if _, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='qwen', title_auto=1 WHERE id='c'"); err != nil {
 			return err
 		}
-		_, err := appendMessages(t.Context(), tx, Conversation{ID: "c", Turn: "t"},
-			Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Name a wading bird"}})
+		_, err := conversations.AppendMessages(t.Context(), tx, wire.Conversation{ID: "c", Turn: "t"},
+			wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Name a wading bird"}})
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.title(t.Context(), a, Conversation{ID: "c", Model: "qwen"}, "A heron.")
+	s.title(t.Context(), a, wire.Conversation{ID: "c", Model: "qwen"}, "A heron.")
 	var title string
 	if err := s.Store.Read(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(t.Context(), "SELECT title FROM chat_conversations WHERE id='c'").Scan(&title)

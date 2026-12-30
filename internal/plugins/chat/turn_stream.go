@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -30,11 +32,11 @@ const continueNudge = "Your last reply was cut off. Continue from where it stopp
 // roundReply is a round's reply as far as it came, with err what ended it early.
 type roundReply struct {
 	reply radiance.ChatMessage
-	stats *Stats
+	stats *wire.Stats
 	text  string
 	// kept is what the thread holds of an early batch once the reply is cut short, and interrupted
 	// whether the person did that.
-	kept        []Message
+	kept        []wire.Message
 	interrupted bool
 	err         error
 }
@@ -47,21 +49,21 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 	for attempt := 0; ; attempt++ {
 		// What the last attempt streamed leaves the open thread as this one starts.
 		if t.streamed {
-			draftDropped.Publish(s.Publish, t.account, droppedDraft{t.c.ID})
+			conversations.DraftDropped.Publish(s.Publish, t.account, wire.DroppedDraft{ConversationID: t.c.ID})
 		}
 		// Text after a call that is already in the thread comes with the rest of the reply.
 		saved := &atomic.Bool{}
-		stream := func(kind events.Kind[streamedText]) func(string) {
+		stream := func(kind events.Kind[wire.StreamedText]) func(string) {
 			return func(text string) {
 				if !saved.Load() {
-					s.stream(t.account, t.c, kind, text)
+					s.conversations.Stream(t.account, t.c, kind, text)
 				}
 			}
 		}
-		deltas, thinking := batchDeltas(stream(replyStreamed)), batchDeltas(stream(thinkingStreamed))
+		deltas, thinking := batchDeltas(stream(conversations.ReplyStreamed)), batchDeltas(stream(conversations.ThinkingStreamed))
 		written.Reset()
 		begins := &beginning{}
-		begin := func() { begins.begin(func() { s.wait(t.account, t.c.ID, "") }) }
+		begin := func() { begins.begin(func() { s.conversations.Wait(t.account, t.c.ID, "") }) }
 		started, first, firstAnswer, reasoned, pieces := time.Now(), time.Time{}, time.Time{}, false, 0
 		piece := func() {
 			if first.IsZero() {
@@ -100,7 +102,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 				return
 			}
 			given := readCall(args)
-			s.wait(t.account, t.c.ID, writingPrompts(len(given.prompts), given.expected()))
+			s.conversations.Wait(t.account, t.c.ID, writingPrompts(len(given.prompts), given.expected()))
 			// The calls before it could change what a later one makes, so only the first queues early.
 			if call.ID == "" || call.ID != firstCall {
 				return
@@ -137,13 +139,13 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 				select {
 				case <-done:
 				case <-timer.C:
-					begins.before(func() { s.wait(t.account, t.c.ID, "Waiting for "+radiance.CloudModelName(t.c.Model)) })
+					begins.before(func() { s.conversations.Wait(t.account, t.c.ID, "Waiting for "+radiance.CloudModelName(t.c.Model)) })
 				}
 			})
 			out.reply, out.err = s.Chat(replying, t.c.Model, history, step.offered, write)
 			close(done)
 			slow.Wait()
-			s.wait(t.account, t.c.ID, "")
+			s.conversations.Wait(t.account, t.c.ID, "")
 		} else {
 			out.reply, out.err = s.localReply(replying, t.account, t.c, t.opening, held, history, step.offered, write, begins)
 			if out.err == nil {
@@ -156,11 +158,8 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 		thinking.close()
 		deltas.close()
 		// Dropped before the reply is saved, so a thread never reads it beside its saved message.
-		s.mu.Lock()
-		t.streamed = s.drafts[t.c.ID] != nil
-		delete(s.drafts, t.c.ID)
-		s.mu.Unlock()
-		out.stats = &Stats{Model: t.c.Model, OutputTokens: cmp.Or(out.reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
+		t.streamed = s.conversations.DropDraft(t.c.ID)
+		out.stats = &wire.Stats{Model: t.c.Model, OutputTokens: cmp.Or(out.reply.OutputTokens, pieces), DurationMS: time.Since(started).Milliseconds()}
 		if !first.IsZero() {
 			out.stats.FirstTokenMS = first.Sub(started).Milliseconds()
 		}
@@ -197,9 +196,9 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 		t.continued = begins.hasBegun() && radiance.MadeWay(out.err)
 		delay := retryDelay(attempt, retryAfter)
 		slog.Warn("Chat reply failed transiently; retrying", "conversation", t.c.ID, "model", t.c.Model, "attempt", attempt+1, "delay", delay, "trace", radiance.Trace(ctx), "error", out.err)
-		s.wait(t.account, t.c.ID, s.retryLine(ctx, t.c, out.err))
+		s.conversations.Wait(t.account, t.c.ID, s.retryLine(ctx, t.c, out.err))
 		if waitErr := sleepCtx(ctx, delay); waitErr != nil {
-			s.wait(t.account, t.c.ID, "")
+			s.conversations.Wait(t.account, t.c.ID, "")
 			return out, waitErr
 		}
 		held = time.Now()

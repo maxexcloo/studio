@@ -1,4 +1,4 @@
-package chat
+package conversations
 
 import (
 	"database/sql"
@@ -6,8 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/files"
+
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -16,7 +20,7 @@ import (
 func TestListSearchesTitlesAndMessages(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := newChatStore(t)
+	db := chattest.NewStore(t)
 	var account int64
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&account); err != nil {
@@ -32,13 +36,13 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 			{"replied", "Ideas", []radiance.ChatMessage{{Role: "user", Content: "Ideas?"}, {Role: "assistant", Content: "A red fox at dusk, 100% sharp."}}},
 			{"tool", "Search", []radiance.ChatMessage{{Role: "tool", Content: `{"title":"fox"}`}}},
 		} {
-			conversation := Conversation{ID: c.id, Turn: "t"}
+			conversation := wire.Conversation{ID: c.id, Turn: "t"}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at)
 				VALUES (?,?,?,'m','idle','','t',?)`, c.id, account, c.title, i); err != nil {
 				return err
 			}
 			for _, m := range c.messages {
-				if _, err := appendMessages(ctx, tx, conversation, Message{ChatMessage: m}); err != nil {
+				if _, err := AppendMessages(ctx, tx, conversation, wire.Message{ChatMessage: m}); err != nil {
 					return err
 				}
 			}
@@ -48,9 +52,9 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Service: assistant.New(plugin.Services{Store: db})}
+	s := newService(assistant.New(plugin.Services{Store: db}))
 	found := func(query string) []string {
-		list, _, err := s.list(ctx, account, false, listing{Query: query}, "", 10)
+		list, _, err := s.page(ctx, account, false, listing{Query: query}, "", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,7 +77,7 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 		t.Errorf("no query found %v", got)
 	}
 	// A row shows its newest text, and a chat with no messages isn't listed.
-	list, _, err := s.list(ctx, account, false, listing{}, "", 10)
+	list, _, err := s.page(ctx, account, false, listing{}, "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +93,7 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 	} {
 		var got []string
 		for after := "start"; after != ""; {
-			page, next, err := s.list(ctx, account, false, listing{Sort: sort}, strings.TrimPrefix(after, "start"), 1)
+			page, next, err := s.page(ctx, account, false, listing{Sort: sort}, strings.TrimPrefix(after, "start"), 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -140,3 +144,5 @@ func TestShownKeepsWhatTheThreadReads(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func newService(a *assistant.Service) *Service { return New(a, files.New(a)) }

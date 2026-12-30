@@ -17,6 +17,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -27,7 +30,7 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 	publish func(kind string, value any)) (*service, store.Account) {
 	t.Helper()
 	ctx := t.Context()
-	db := newChatStore(t)
+	db := chattest.NewStore(t)
 	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
@@ -42,12 +45,11 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 	}
 	listed := []radiance.Model{{ID: "cloud/talker"}}
 	listed[0].Capabilities.Chat, listed[0].Capabilities.Tools = true, true
-	s := &service{Service: assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
+	s := newService(assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
 		Publish: func(_ int64, kind string, value any) error { publish(kind, value); return nil },
 		Cloud: &plugin.Cloud{
 			Models:   func(context.Context) ([]radiance.Model, error) { return listed, nil },
-			Converse: converse}}),
-		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
+			Converse: converse}}))
 	t.Cleanup(s.wg.Wait)
 	return s, a
 }
@@ -55,8 +57,8 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 // say starts a turn on "c" with the person's words and waits for it to end, returning its last event.
 func say(t *testing.T, s *service, a store.Account, turns <-chan plugin.ChatTurn, words string) plugin.ChatTurn {
 	t.Helper()
-	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
-		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}, nil
+	ask := func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
+		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}, nil
 	}
 	if _, err := s.begin(t.Context(), a, "c", "", nil, ask); err != nil {
 		t.Fatal(err)
@@ -164,8 +166,8 @@ func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
-		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Hi"}}}, nil
+	ask := func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
+		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Hi"}}}, nil
 	}
 	if _, err := s.begin(t.Context(), a, "c", "", nil, ask); !errors.Is(err, assistant.ErrModel) {
 		t.Fatalf("a model no longer offered: %v", err)
@@ -315,7 +317,7 @@ func testAssistant() *radiance.Assistant {
 func TestChatOffersNextMessages(t *testing.T) {
 	t.Parallel()
 	turns := make(chan plugin.ChatTurn, 8)
-	changed := make(chan Conversation, 8)
+	changed := make(chan wire.Conversation, 8)
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
 		return radiance.ChatMessage{Role: "assistant", Content: "Here you go."}, nil
 	}, func(kind string, value any) {
@@ -323,24 +325,24 @@ func TestChatOffersNextMessages(t *testing.T) {
 		case "chat.turn":
 			turns <- value.(plugin.ChatTurn)
 		case "chat.conversation.changed":
-			changed <- value.(Conversation)
+			changed <- value.(wire.Conversation)
 		}
 	})
 	say(t, s, a, turns, "A lighthouse")
 	s.wg.Wait()
-	var last Conversation
+	var last wire.Conversation
 	for len(changed) > 0 {
 		last = <-changed
 	}
 	if !slices.Equal(last.Next, []string{"Make it night", "Animate it"}) {
 		t.Fatalf("offered %v", last.Next)
 	}
-	c, err := s.lookup(t.Context(), a.ID, "c")
+	c, err := s.conversations.Lookup(t.Context(), a.ID, "c")
 	if err != nil || len(c.Next) != 2 {
 		t.Fatal(c.Next, err)
 	}
-	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
-		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "More"}}}, nil
+	ask := func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
+		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "More"}}}, nil
 	}
 	if c, err = s.begin(t.Context(), a, "c", "", nil, ask); err != nil || len(c.Next) != 0 {
 		t.Fatalf("a new turn kept %v, %v", c.Next, err)
@@ -423,7 +425,7 @@ func TestChatAskEndsTheReply(t *testing.T) {
 	})
 	turn := say(t, s, a, turns, "Make a poster")
 	s.wg.Wait()
-	records, err := s.records(t.Context(), a.ID, "c", 0, true)
+	records, err := s.conversations.Records(t.Context(), a.ID, "c", 0, true)
 	if err != nil || turn.Status != "idle" || rounds != 2 {
 		t.Fatalf("turn %v after %d rounds, %v", turn, rounds, err)
 	}
@@ -473,7 +475,7 @@ func TestChatHoldsAnOutsideChange(t *testing.T) {
 	}
 	say(t, s, a, turns, "Turn on")
 	s.wg.Wait()
-	records, err := s.records(t.Context(), a.ID, "c", 0, true)
+	records, err := s.conversations.Records(t.Context(), a.ID, "c", 0, true)
 	if err != nil || ran != 0 || records[len(records)-1].Content != `{"held":"`+held+`"}` {
 		t.Fatalf("ran %d times, ending %+v, %v", ran, records[len(records)-1], err)
 	}
@@ -485,7 +487,7 @@ func TestChatHoldsAnOutsideChange(t *testing.T) {
 	}
 	say(t, s, a, turns, "Allow")
 	s.wg.Wait()
-	if ran != 1 || s.mayRun(t.Context(), a.ID, "c", "home__on", "{}") {
+	if ran != 1 || s.conversations.UseAllowance(t.Context(), a.ID, "c", allowance("home__on", "{}")) {
 		t.Fatalf("an allowed call ran %d times, or stayed allowed", ran)
 	}
 }
@@ -513,7 +515,7 @@ func TestChatHoldsARiskyChange(t *testing.T) {
 		}}}
 	say(t, s, a, turns, "Restart")
 	s.wg.Wait()
-	records, err := s.records(t.Context(), a.ID, "c", 0, true)
+	records, err := s.conversations.Records(t.Context(), a.ID, "c", 0, true)
 	if err != nil || ran != 0 || records[len(records)-1].Content != `{"held":"`+held+`"}` {
 		t.Fatalf("ran %d times, ending %+v, %v", ran, records[len(records)-1], err)
 	}
@@ -523,7 +525,7 @@ func TestChatHoldsARiskyChange(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if s.mayRun(t.Context(), a.ID, "c", "maintenance", `{"action":"restart","service":"image"}`) {
+	if s.conversations.UseAllowance(t.Context(), a.ID, "c", allowance("maintenance", `{"action":"restart","service":"image"}`)) {
 		t.Fatal("an allowed call let another run")
 	}
 	say(t, s, a, turns, "Allow")
@@ -596,12 +598,12 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 	}}}
 	// Seed a failed turn that already called generate and then got cut off mid-reply.
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
-		c := Conversation{ID: "c"}
-		if _, err := appendMessages(t.Context(), tx, c,
-			Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Make two foxes"}},
-			Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "call-1", Type: "function", Function: radiance.ChatFunction{Name: "generate", Arguments: `{}`}}}}},
-			Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: "call-1", Content: `{"queued":1}`}},
-			Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: "I started"}},
+		c := wire.Conversation{ID: "c"}
+		if _, err := conversations.AppendMessages(t.Context(), tx, c,
+			wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Make two foxes"}},
+			wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "call-1", Type: "function", Function: radiance.ChatFunction{Name: "generate", Arguments: `{}`}}}}},
+			wire.Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: "call-1", Content: `{"queued":1}`}},
+			wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: "I started"}},
 		); err != nil {
 			return err
 		}
@@ -610,7 +612,7 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.begin(t.Context(), a, "c", "", nil, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+	if _, err := s.begin(t.Context(), a, "c", "", nil, func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
 		return nil, nil, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -632,7 +634,7 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 func TestChatInstructionMentionsPluginsOnlyWhenEnabled(t *testing.T) {
 	t.Parallel()
 	check := func(enabled ...string) string {
-		s := &service{Service: assistant.New(plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }})}
+		s := newService(assistant.New(plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }}))
 		return s.instruction()
 	}
 	none := strings.ToLower(check())
@@ -777,7 +779,7 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 			case "chat.turn":
 				turns <- value.(plugin.ChatTurn)
 			case "chat.conversation.changed":
-				if w := value.(Conversation).Waiting; w != "" {
+				if w := value.(wire.Conversation).Waiting; w != "" {
 					mu.Lock()
 					waited = append(waited, w)
 					mu.Unlock()
@@ -856,7 +858,7 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 			case "chat.turn":
 				turns <- value.(plugin.ChatTurn)
 			case "chat.conversation.changed":
-				if strings.HasPrefix(value.(Conversation).Waiting, "Retrying ") {
+				if strings.HasPrefix(value.(wire.Conversation).Waiting, "Retrying ") {
 					select {
 					case retrying <- struct{}{}:
 					default:
@@ -864,8 +866,8 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 				}
 			}
 		})
-		ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
-			return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Hello"}}}, nil
+		ask := func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
+			return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Hello"}}}, nil
 		}
 		if _, err := s.begin(t.Context(), a, "c", "", nil, ask); err != nil {
 			t.Fatal(err)
@@ -1036,8 +1038,8 @@ func TestChatKnowsThePersonsDay(t *testing.T) {
 	}
 	day := func() string { return time.Now().In(there).Format("Monday, 2 January 2006") }
 	before := day()
-	if _, err := s.begin(t.Context(), a, "c", "", nil, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
-		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What did I make today?"}, TimeZone: zone}}, nil
+	if _, err := s.begin(t.Context(), a, "c", "", nil, func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
+		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "What did I make today?"}, TimeZone: zone}}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}

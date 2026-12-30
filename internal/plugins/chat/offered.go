@@ -12,7 +12,7 @@ import (
 type offered struct{ s *service }
 
 func (offered) Conversations(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]domains.Conversation, error) {
-	return conversations(ctx, tx, account, ids)
+	return conversationsOf(ctx, tx, account, ids)
 }
 
 func (offered) RecentConversations(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]domains.Conversation, error) {

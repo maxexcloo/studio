@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -52,13 +53,13 @@ func TestARetriedReplyShowsOnlyItsNewestAttempt(t *testing.T) {
 				mu.Lock()
 				defer mu.Unlock()
 				switch v := value.(type) {
-				case streamedText:
+				case wire.StreamedText:
 					if kind == "chat.thinking" {
 						shown += v.Text
 					}
-				case droppedDraft:
+				case wire.DroppedDraft:
 					shown = ""
-				case threadMessage:
+				case wire.ThreadMessage:
 					if v.Message.Role == "assistant" {
 						atSave = shown
 					}

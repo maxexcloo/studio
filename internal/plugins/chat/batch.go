@@ -16,6 +16,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -36,7 +38,7 @@ type batch struct {
 	*service
 	batchCall
 	a store.Account
-	c Conversation
+	c wire.Conversation
 
 	// parent is the turn's context; ctx also ends when a steer cuts the batch short.
 	parent, ctx context.Context
@@ -72,8 +74,8 @@ type batch struct {
 	queued  []int
 	out     any
 	refused string
-	result  Message
-	pending []Message
+	result  wire.Message
+	pending []wire.Message
 	closed  bool
 	// late is a streamed call once it is whole.
 	late streamedCall
@@ -102,13 +104,13 @@ type batchCall struct {
 
 	// answer is the reply a call still being written belongs to, saved with its first job, which
 	// shown then tells; settings are the call's as its model gave them, and halt ends the reply.
-	answer   *Message
+	answer   *wire.Message
 	shown    *atomic.Bool
 	settings map[string]json.RawMessage
 	halt     func(error)
 }
 
-func (s *service) newBatch(ctx context.Context, a store.Account, c Conversation, call batchCall) *batch {
+func (s *service) newBatch(ctx context.Context, a store.Account, c wire.Conversation, call batchCall) *batch {
 	b := &batch{service: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(assistant.MenuText(call.asked, 60), c.Title),
 		ready: make(chan int, maxPrompts), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
 	if b.written, _ = ctx.Value(writingsKey{}).(*writings); b.written == nil {
@@ -321,9 +323,9 @@ func (b *batch) queue(i int) {
 // short after them, and the reply itself while its model still writes it.
 func (b *batch) record(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 	b.pending = nil
-	var pending []Message
+	var pending []wire.Message
 	if b.answer != nil && !b.whole {
-		reply, err := putMessage(ctx, tx, b.c, b.soFar())
+		reply, err := conversations.PutMessage(ctx, tx, b.c, b.soFar())
 		if err != nil {
 			return err
 		}
@@ -332,7 +334,7 @@ func (b *batch) record(ctx context.Context, tx *sql.Tx, jobs []store.Job) error 
 	m := b.result
 	m.ChatMessage = radiance.ChatMessage{Role: "tool", ToolCallID: b.id, Content: b.tell(b.unfinished(append(b.shared.Jobs(), jobs...), cutShort))}
 	m.Writers = b.written.models("generate", string(b.arguments(b.queuedAsGiven(), nil)))
-	saved, err := putMessage(ctx, tx, b.c, m)
+	saved, err := conversations.PutMessage(ctx, tx, b.c, m)
 	if err == nil {
 		b.pending = append(pending, saved)
 	}
@@ -348,11 +350,9 @@ func (b *batch) show() {
 			b.answer = &m
 			// What the reply said is in its message now.
 			b.shown.Store(true)
-			b.service.mu.Lock()
-			delete(b.drafts, b.c.ID)
-			b.service.mu.Unlock()
+			b.conversations.DropDraft(b.c.ID)
 		}
-		messageSaved.Publish(b.Publish, b.a.ID, threadMessage{b.c.ID, m})
+		conversations.MessageSaved.Publish(b.Publish, b.a.ID, wire.ThreadMessage{ConversationID: b.c.ID, Message: m})
 	}
 }
 
@@ -412,7 +412,7 @@ func (b *batch) close() {
 		delete(b.batches, b.c.ID)
 	}
 	b.service.mu.Unlock()
-	b.wait(b.a.ID, b.c.ID, "")
+	b.conversations.Wait(b.a.ID, b.c.ID, "")
 }
 
 // finish ends the batch once every prompt is with it, wrote being why the rest could not be

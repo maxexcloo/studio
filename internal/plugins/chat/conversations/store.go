@@ -1,4 +1,4 @@
-package chat
+package conversations
 
 import (
 	"cmp"
@@ -11,100 +11,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/assistant"
-	"github.com/maxexcloo/studio/internal/domains"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-type Conversation struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Model     string `json:"model"`
-	Status    string `json:"status"`
-	Error     string `json:"error,omitempty"`
-	Turn      string `json:"turn,omitempty"`
-	UpdatedAt int64  `json:"updatedAt"`
-	// ContextFrom is the oldest message the last turn sent its model; any before it fell outside.
-	ContextFrom int64 `json:"contextFrom,omitempty"`
-	// Instructions are the person's own, sent to the model before Studio's.
-	Instructions string `json:"instructions,omitempty"`
-	// Thinking is how hard a reasoning model thinks: off, low, medium or high; empty leaves it to
-	// the model.
-	Thinking string `json:"thinking,omitempty"`
-	// Variety is how far a batch's prompts differ from one another: low or high; empty is between.
-	Variety string `json:"variety,omitempty"`
-	// Temperature and TopP are how freely the preset the chat was set up with has it write, unset for
-	// the model's own, and FallbackModel answers where Model fails or refuses.
-	Temperature   *float64 `json:"temperature,omitempty"`
-	TopP          *float64 `json:"topP,omitempty"`
-	FallbackModel string   `json:"fallbackModel,omitempty"`
-	// Servers are the outside MCP servers whose tools the chat offers.
-	Servers []string `json:"servers,omitempty"`
-	// Characters are the saved characters the chat keeps in what it generates, in the order picked.
-	Characters []int64 `json:"characters,omitempty"`
-	// Next are short messages the person might send after the newest reply, which a new turn clears.
-	Next []string `json:"next,omitempty"`
-	// Pinned conversations head the list.
-	Pinned bool `json:"pinned,omitempty"`
-	// Waiting is what a running reply on a local model waits for before its first token, such as
-	// loading the model or memory; Studio keeps it only while it lasts.
-	Waiting string `json:"waiting,omitempty"`
-	// Preview is the start of the newest message or reply with text, and Cover the newest item the
-	// chat made, for its row in the list.
-	Preview string `json:"preview,omitempty"`
-	Cover   int64  `json:"cover,omitempty"`
-	// Match is, in a search, the newest message or reply containing the query, of those on show if
-	// any do, with the line it appears on; nil when only the title matches.
-	Match *Match `json:"match,omitempty"`
-	// Unsent is the message the person is writing, read only when the conversation opens.
-	Unsent string `json:"unsent,omitempty"`
-}
-
-type Message struct {
-	ID   int64  `json:"id"`
-	Turn string `json:"turn"`
-	radiance.ChatMessage
-	// Images are the media IDs of the images a user message carries.
-	Images []int64 `json:"images,omitempty"`
-	// Files are the PDFs and text files a user message attaches.
-	Files []File `json:"files,omitempty"`
-	Stats *Stats `json:"stats,omitempty"`
-	// Writers are the text models that wrote the prompts of a tool result's call.
-	Writers []string `json:"writers,omitempty"`
-	// TimeZone is the browser's a user message was sent from.
-	TimeZone string `json:"timeZone,omitempty"`
-	// Queue is "next" for a message waiting for the running turn to end and "steer" for one waiting
-	// for its next step; it is empty once the message is sent.
-	Queue string `json:"queue,omitempty"`
-	// Versions place a sent message among its siblings, the other edits of a message or other
-	// replies to it, when it has any.
-	Versions *Versions `json:"versions,omitempty"`
-}
-
-// Versions is a message's place, from 1, among the Count versions at its point in the thread, which
-// IDs lists in order.
-type Versions struct {
-	Index int     `json:"index"`
-	Count int     `json:"count"`
-	IDs   []int64 `json:"ids"`
-}
-
-// Stats is how an assistant message was written: its model, its length in tokens (as the server
-// counted them, else its streamed pieces) and, in milliseconds, how long until its first token,
-// first visible answer after reasoning, and in all; Stopped marks a reply the person stopped.
-type Stats struct {
-	Model         string `json:"model"`
-	OutputTokens  int    `json:"outputTokens"`
-	FirstTokenMS  int64  `json:"firstTokenMs,omitempty"`
-	FirstAnswerMS int64  `json:"firstAnswerMs,omitempty"`
-	DurationMS    int64  `json:"durationMs"`
-	Stopped       bool   `json:"stopped,omitempty"`
-}
 
 const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,temperature,top_p,fallback_model,servers,next,pinned,
 	(SELECT json_group_array(k.character_id ORDER BY k.id) FROM chat_characters k WHERE k.conversation_id=chat_conversations.id),
@@ -112,14 +26,8 @@ const fields = `id,title,model,status,error,turn,updated_at,context_from,instruc
 	coalesce((SELECT r.id FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
 		AND r.origin_ref<>'' AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL ORDER BY r.id DESC LIMIT 1),0)`
 
-// Match is a message a search found and the line of it that matched.
-type Match struct {
-	MessageID int64  `json:"messageId"`
-	Line      string `json:"line"`
-}
-
-func scan(row interface{ Scan(...any) error }, extra ...any) (Conversation, error) {
-	var c Conversation
+func scan(row interface{ Scan(...any) error }, extra ...any) (wire.Conversation, error) {
+	var c wire.Conversation
 	var servers, next, characters []byte
 	err := row.Scan(append([]any{&c.ID, &c.Title, &c.Model, &c.Status, &c.Error, &c.Turn, &c.UpdatedAt, &c.ContextFrom, &c.Instructions,
 		&c.Thinking, &c.Variety, &c.Temperature, &c.TopP, &c.FallbackModel, &servers, &next, &c.Pinned, &characters, &c.Preview, &c.Cover}, extra...)...)
@@ -145,8 +53,8 @@ func matchedLine(text, query string) string {
 	return ""
 }
 
-func (s *service) lookup(ctx context.Context, account int64, id string) (Conversation, error) {
-	var c Conversation
+func (s *Service) Lookup(ctx context.Context, account int64, id string) (wire.Conversation, error) {
+	var c wire.Conversation
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE account_id=? AND id=?", account, id))
@@ -164,7 +72,7 @@ type listing struct {
 	// Media keeps chats that made an item, Pinned only pinned ones and Model those on that model.
 	Media, Pinned bool
 	Model         string
-	// found is what the index finds of Query, which list reads where it isn't given.
+	// found is what the index finds of Query, which page reads where it isn't given.
 	found foundIn
 }
 
@@ -184,15 +92,8 @@ var listOrders = map[string]struct {
 	"nameReverse":   {"lower(title)", true},
 }
 
-// ConversationFacets lists which filter choices actually exist among the account's conversations.
-type ConversationFacets struct {
-	Models    []string `json:"models"`
-	HasMedia  bool     `json:"hasMedia"`
-	HasPinned bool     `json:"hasPinned"`
-}
-
-func (s *service) conversationFacets(ctx context.Context, account int64) (ConversationFacets, error) {
-	out := ConversationFacets{Models: []string{}}
+func (s *Service) facets(ctx context.Context, account int64) (wire.ConversationFacets, error) {
+	out := wire.ConversationFacets{Models: []string{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var total, pinned, media int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(pinned<>0),0),
@@ -216,10 +117,10 @@ func (s *service) conversationFacets(ctx context.Context, account int64) (Conver
 	return out, err
 }
 
-// list reads up to limit of the account's pinned or unpinned conversations that have messages
+// page reads up to limit of the account's pinned or unpinned conversations that have messages
 // and match l, after a cursor from a previous page, and the cursor for the next page, if any.
-func (s *service) list(ctx context.Context, account int64, pinned bool, l listing, after string, limit int) ([]Conversation, string, error) {
-	out := []Conversation{}
+func (s *Service) page(ctx context.Context, account int64, pinned bool, l listing, after string, limit int) ([]wire.Conversation, string, error) {
+	out := []wire.Conversation{}
 	order := listOrders[l.Sort]
 	var afterKey any
 	afterID := ""
@@ -287,7 +188,7 @@ func (s *service) list(ctx context.Context, account int64, pinned bool, l listin
 			return err
 		}
 		var keys []string
-		out, err = store.Collect(rows, func(rows *sql.Rows) (Conversation, error) {
+		out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Conversation, error) {
 			var key string
 			c, err := scan(rows, &key)
 			keys = append(keys, key)
@@ -341,7 +242,7 @@ func find(ctx context.Context, tx *sql.Tx, account int64, query string) (foundIn
 
 // matches gives each conversation the newest sent message or reply its query finds, those on show
 // before newer ones on other versions, as opening the result shows the one it names.
-func matches(ctx context.Context, tx *sql.Tx, l listing, items []Conversation) error {
+func matches(ctx context.Context, tx *sql.Tx, l listing, items []wire.Conversation) error {
 	at := make(map[string]int, len(items))
 	chats, ids := []string{}, []int64{}
 	useIndex := indexed(l.Query)
@@ -378,7 +279,7 @@ func matches(ctx context.Context, tx *sql.Tx, l listing, items []Conversation) e
 	}
 	_, err = store.Collect(rows, func(rows *sql.Rows) (struct{}, error) {
 		var id, content string
-		var m Match
+		var m wire.Match
 		err := rows.Scan(&id, &m.MessageID, &content)
 		if err == nil {
 			m.Line = matchedLine(content, l.Query)
@@ -389,11 +290,11 @@ func matches(ctx context.Context, tx *sql.Tx, l listing, items []Conversation) e
 	return err
 }
 
-// messageFields are a message's columns as scanMessage reads them.
-const messageFields = "id,turn,content,json_set(value,'$.role',role),queue"
+// MessageFields are a message's columns as ScanMessage reads them.
+const MessageFields = "id,turn,content,json_set(value,'$.role',role),queue"
 
-func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
-	var m Message
+func ScanMessage(row interface{ Scan(...any) error }) (wire.Message, error) {
+	var m wire.Message
 	var raw string
 	if err := row.Scan(&m.ID, &m.Turn, &m.Content, &raw, &m.Queue); err != nil {
 		return m, err
@@ -401,27 +302,27 @@ func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	return m, json.Unmarshal([]byte(raw), &m)
 }
 
-// branch lists, as SQL for a conversation's ID in ?1, the sent messages on the branch its head ends,
+// Branch lists, as SQL for a conversation's ID in ?1, the sent messages on the branch its head ends,
 // for `id IN branch`; a branch's IDs rise from its first message to its head.
-const branch = `WITH RECURSIVE branch(id) AS (SELECT head FROM chat_conversations WHERE id=?1 AND head<>0
+const Branch = `WITH RECURSIVE branch(id) AS (SELECT head FROM chat_conversations WHERE id=?1 AND head<>0
 	UNION ALL SELECT m.parent FROM chat_messages m JOIN branch b ON m.id=b.id WHERE m.parent<>0) `
 
-// records reads the messages on a conversation's branch after an ID, queued ones included, with
+// Records reads the messages on a conversation's branch after an ID, queued ones included, with
 // their versions; for history, all the sent ones.
-func (s *service) records(ctx context.Context, account int64, id string, after int64, history bool) ([]Message, error) {
-	out := []Message{}
+func (s *Service) Records(ctx context.Context, account int64, id string, after int64, history bool) ([]wire.Message, error) {
+	out := []wire.Message{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		query := branch + "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id > ?3
+		query := Branch + "SELECT " + MessageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id > ?3
 			AND (queue<>'' OR id IN branch) AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id LIMIT ` + strconv.Itoa(pageSize+1)
 		if history {
-			query = branch + "SELECT " + messageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id IN branch
+			query = Branch + "SELECT " + MessageFields + ` FROM chat_messages WHERE conversation_id=?1 AND id IN branch
 				AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2) ORDER BY id`
 		}
 		rows, err := tx.QueryContext(ctx, query, id, account, after)
 		if err != nil {
 			return err
 		}
-		if out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil || history {
+		if out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return ScanMessage(rows) }); err != nil || history {
 			return err
 		}
 		return forThread(ctx, tx, id, out)
@@ -435,19 +336,19 @@ const pageSize = 100
 // recordsBefore reads the last messages on a conversation's branch before an ID, 0 for its newest
 // with every queued one, and the ID to read back from next, 0 at the thread's start. A page starts
 // where a turn does while it can, so a call and its result, and a reply's parts, come together.
-func (s *service) recordsBefore(ctx context.Context, account int64, id string, before int64) (out []Message, next int64, err error) {
+func (s *Service) recordsBefore(ctx context.Context, account int64, id string, before int64) (out []wire.Message, next int64, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, branch+"SELECT "+messageFields+` FROM chat_messages WHERE conversation_id=?1
+		rows, err := tx.QueryContext(ctx, Branch+"SELECT "+MessageFields+` FROM chat_messages WHERE conversation_id=?1
 			AND EXISTS (SELECT 1 FROM chat_conversations WHERE id=?1 AND account_id=?2)
 			AND (?3=0 AND queue<>'' OR id IN (SELECT id FROM branch WHERE ?3=0 OR id<?3 ORDER BY id DESC LIMIT ?4)) ORDER BY queue<>'',id`,
 			id, account, before, pageSize+1)
 		if err != nil {
 			return err
 		}
-		if out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil {
+		if out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return ScanMessage(rows) }); err != nil {
 			return err
 		}
-		sent := slices.IndexFunc(out, func(m Message) bool { return m.Queue != "" })
+		sent := slices.IndexFunc(out, func(m wire.Message) bool { return m.Queue != "" })
 		if sent < 0 {
 			sent = len(out)
 		}
@@ -455,7 +356,7 @@ func (s *service) recordsBefore(ctx context.Context, account int64, id string, b
 			from := pageStart(out[:sent])
 			out, next = out[from:], out[from].ID
 		}
-		slices.SortFunc(out, func(a, b Message) int { return cmp.Compare(a.ID, b.ID) })
+		slices.SortFunc(out, func(a, b wire.Message) int { return cmp.Compare(a.ID, b.ID) })
 		return forThread(ctx, tx, id, out)
 	})
 	return out, next, err
@@ -463,17 +364,17 @@ func (s *service) recordsBefore(ctx context.Context, account int64, id string, b
 
 // pageStart is where a page of the messages starts, after the first, which only shows more come
 // before it: at the first turn to start, else at the first message that isn't a call's result.
-func pageStart(items []Message) int {
+func pageStart(items []wire.Message) int {
 	for i, m := range items[1:] {
 		if m.Role == "user" && m.Turn != items[i].Turn {
 			return i + 1
 		}
 	}
-	return 1 + max(0, slices.IndexFunc(items[1:], func(m Message) bool { return m.Role != "tool" }))
+	return 1 + max(0, slices.IndexFunc(items[1:], func(m wire.Message) bool { return m.Role != "tool" }))
 }
 
 // forThread makes messages what the thread reads: results as shown cuts them, with their versions.
-func forThread(ctx context.Context, tx *sql.Tx, conversation string, items []Message) error {
+func forThread(ctx context.Context, tx *sql.Tx, conversation string, items []wire.Message) error {
 	tools := map[string]string{}
 	for i, m := range items {
 		for _, call := range m.Calls {
@@ -578,7 +479,7 @@ const siblingsQuery = `SELECT id,parent,role FROM chat_messages INDEXED BY chat_
 
 // versions places each sent message or reply among its siblings: the sent messages with its
 // parent and role. It reads only what follows the same messages these do.
-func versions(ctx context.Context, tx *sql.Tx, conversation string, items []Message) error {
+func versions(ctx context.Context, tx *sql.Tx, conversation string, items []wire.Message) error {
 	var ids []int64
 	for _, m := range items {
 		if m.Queue == "" && (m.Role == "user" || m.Role == "assistant") {
@@ -613,15 +514,15 @@ func versions(ctx context.Context, tx *sql.Tx, conversation string, items []Mess
 	}
 	for i, m := range items {
 		if p, ok := of[m.ID]; ok && len(siblings[p]) > 1 {
-			items[i].Versions = &Versions{Index: slices.Index(siblings[p], m.ID) + 1, Count: len(siblings[p]), IDs: siblings[p]}
+			items[i].Versions = &wire.Versions{Index: slices.Index(siblings[p], m.ID) + 1, Count: len(siblings[p]), IDs: siblings[p]}
 		}
 	}
 	return nil
 }
 
-// appendMessages saves messages to the conversation and returns them as the thread shows them.
-func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Message) ([]Message, error) {
-	out := make([]Message, 0, len(items))
+// AppendMessages saves messages to the conversation and returns them as the thread shows them.
+func AppendMessages(ctx context.Context, tx *sql.Tx, c wire.Conversation, items ...wire.Message) ([]wire.Message, error) {
+	out := make([]wire.Message, 0, len(items))
 	for _, m := range items {
 		data, err := messageValue(m)
 		if err != nil {
@@ -645,24 +546,24 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 }
 
 // messageValue is a message's value column: all but its text and role, which have their own.
-func messageValue(m Message) (string, error) {
+func messageValue(m wire.Message) (string, error) {
 	rest := m.ChatMessage
 	rest.Content = ""
 	data, err := json.Marshal(struct {
 		radiance.ChatMessage
-		Images   []int64  `json:"images,omitempty"`
-		Files    []File   `json:"files,omitempty"`
-		Stats    *Stats   `json:"stats,omitempty"`
-		TimeZone string   `json:"timeZone,omitempty"`
-		Writers  []string `json:"writers,omitempty"`
+		Images   []int64     `json:"images,omitempty"`
+		Files    []wire.File `json:"files,omitempty"`
+		Stats    *wire.Stats `json:"stats,omitempty"`
+		TimeZone string      `json:"timeZone,omitempty"`
+		Writers  []string    `json:"writers,omitempty"`
 	}{rest, m.Images, m.Files, m.Stats, m.TimeZone, m.Writers})
 	return string(data), err
 }
 
-// putMessage saves a message over the one with its ID, or appends it when it has none.
-func putMessage(ctx context.Context, tx *sql.Tx, c Conversation, m Message) (Message, error) {
+// PutMessage saves a message over the one with its ID, or appends it when it has none.
+func PutMessage(ctx context.Context, tx *sql.Tx, c wire.Conversation, m wire.Message) (wire.Message, error) {
 	if m.ID == 0 {
-		saved, err := appendMessages(ctx, tx, c, m)
+		saved, err := AppendMessages(ctx, tx, c, m)
 		if err != nil {
 			return m, err
 		}
@@ -683,80 +584,34 @@ func setHead(ctx context.Context, tx *sql.Tx, conversation string, id int64) err
 	return err
 }
 
-// resume restarts the turns a shutdown cut, from their saved messages. One that can't restart fails with Retry.
-// Starting, it also clears files never attached.
-func (s *service) resume(ctx context.Context) {
-	type cut struct {
-		account int64
-		id      string
+// Save saves a message to the conversation, over the one it was where it has an ID, adds it to the
+// turn's records and shows it.
+func (s *Service) Save(ctx context.Context, account int64, c wire.Conversation, records *[]wire.Message, m wire.Message) error {
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		m, err = PutMessage(ctx, tx, c, m)
+		return err
+	}); err != nil {
+		return err
 	}
-	var cuts []cut
+	MessageSaved.Publish(s.Publish, account, wire.ThreadMessage{ConversationID: c.ID, Message: m})
+	*records = append(*records, m)
+	return nil
+}
+
+// MarkContext records the oldest message a turn sent its model, so the thread can show where
+// earlier ones fell outside the model's context.
+func (s *Service) MarkContext(ctx context.Context, account int64, id string, from int64) {
+	var c wire.Conversation
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if err := clearUnattached(ctx, tx); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, `UPDATE chat_conversations SET status='idle' WHERE status='running' RETURNING account_id,id`)
-		if err != nil {
-			return err
-		}
-		cuts, err = store.Collect(rows, func(rows *sql.Rows) (cut, error) {
-			var c cut
-			return c, rows.Scan(&c.account, &c.id)
-		})
+		var err error
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET context_from=? WHERE id=? AND account_id=? RETURNING `+fields,
+			from, id, account))
 		return err
 	})
 	if err != nil {
-		slog.Error("Find chat replies to resume", "error", err)
+		slog.Warn("Save where a chat's context starts", "conversation", id, "error", err)
+		return
 	}
-	s.sweepFiles(ctx)
-	for _, c := range cuts {
-		a, err := s.Store.EnabledAccount(ctx, c.account)
-		if err == nil {
-			_, err = s.begin(ctx, a, c.id, "", nil, func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
-				return nil, nil, nil
-			})
-		}
-		if err == nil {
-			continue
-		}
-		slog.Warn("Resume a chat reply", "conversation", c.id, "error", err)
-		var changed Conversation
-		if s.Store.Write(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
-			changed, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='failed',error='Studio restarted during this reply',
-				updated_at=? WHERE id=? AND status<>'running' RETURNING `+fields, time.Now().UnixMilli(), c.id))
-			return err
-		}) == nil {
-			s.changed(c.account, changed)
-		}
-	}
-}
-
-// conversations reads the account's chats ids name for domains.Chats, most recently updated first.
-func conversations(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]domains.Conversation, error) {
-	list, err := json.Marshal(ids)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,title,instructions FROM chat_conversations
-		WHERE account_id=? AND id IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC`, account, string(list))
-	if err != nil {
-		return nil, err
-	}
-	return store.Collect(rows, scanNamed)
-}
-
-// recentConversations reads the account's latest chats for domains.Chats, leaving out any without a
-// message the person sent.
-func recentConversations(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]domains.Conversation, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,title,instructions FROM chat_conversations c WHERE account_id=? AND updated_at>=? AND head<>0
-		AND EXISTS(SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id AND m.role='user' AND m.queue='' AND trim(m.content)<>'')
-		ORDER BY updated_at DESC,id LIMIT ?`, account, since, limit)
-	if err != nil {
-		return nil, err
-	}
-	return store.Collect(rows, scanNamed)
-}
-
-func scanNamed(rows *sql.Rows) (c domains.Conversation, err error) {
-	return c, rows.Scan(&c.ID, &c.Title, &c.Instructions)
+	s.Changed(account, c)
 }

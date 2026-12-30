@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -94,15 +95,15 @@ func TestRequestedSeriesIsNotReworded(t *testing.T) {
 		woman + "climbs a stone stairway between hillside houses, carrying tangerines." + style,
 		woman + "browses vinyl records in a basement shop, headphones around her neck." + style,
 	}
-	c := Conversation{ID: "c", Model: "cloud/talker", Instructions: "No laundry."}
+	c := wire.Conversation{ID: "c", Model: "cloud/talker", Instructions: "No laundry."}
 	s, a, asked := replying(t)
-	records := []Message{{ID: 1, ChatMessage: radiance.ChatMessage{Role: "user", Content: "Korean women in their early 20s with curvy proportions, candid film photos"}}}
+	records := []wire.Message{{ID: 1, ChatMessage: radiance.ChatMessage{Role: "user", Content: "Korean women in their early 20s with curvy proportions, candid film photos"}}}
 	for _, step := range []struct {
 		said    string
 		prompts []string
 	}{{"", first}, {"make 10 more with different outfits", more}} {
 		if step.said != "" {
-			records = append(records, Message{ID: 3, ChatMessage: radiance.ChatMessage{Role: "user", Content: step.said}})
+			records = append(records, wire.Message{ID: 3, ChatMessage: radiance.ChatMessage{Role: "user", Content: step.said}})
 		}
 		before, said := askedBefore(records, nil)
 		check := promptCheck{before: before, said: said}
@@ -113,7 +114,7 @@ func TestRequestedSeriesIsNotReworded(t *testing.T) {
 		if got := generatePrompts(string(s.checked(t.Context(), a, c, json.RawMessage(args), check))); !slices.Equal(got, step.prompts) {
 			t.Errorf("queued %q", got)
 		}
-		records = append(records, Message{ID: 2, ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{generate(step.prompts...)}}})
+		records = append(records, wire.Message{ID: 2, ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{generate(step.prompts...)}}})
 	}
 	if len(*asked) != 0 {
 		t.Errorf("a writer was asked %d times", len(*asked))
@@ -130,7 +131,7 @@ func TestLowVarietyRewritesOnlyExactRepeats(t *testing.T) {
 	t.Parallel()
 	const fresh = "A lighthouse keeper in a wool sweater pauses on the spiral stairs."
 	s, a, asked := replying(t, `{"prompts":["`+fresh+`"]}`)
-	c := Conversation{ID: "c", Model: "cloud/talker", Variety: "low"}
+	c := wire.Conversation{ID: "c", Model: "cloud/talker", Variety: "low"}
 	check := promptCheck{before: series[:3]}
 	args := json.RawMessage(generate(reworded[0], reworded[1]).Function.Arguments)
 	if check.flawed(c, string(args)) {
@@ -155,7 +156,7 @@ func TestRewriteRepeatsKeepsToWhatWasAsked(t *testing.T) {
 	fresh := "An old fisherman pours tea from a dented flask in a boat shed, ropes coiled on hooks above." + style
 	for variety, first := range map[string]string{"": reworded[1], "low": series[1]} {
 		s, a, asked := replying(t, mustJSON(t, first), mustJSON(t, fresh))
-		c := Conversation{ID: "c", Model: "cloud/talker", Variety: variety, Instructions: "Never show laundry."}
+		c := wire.Conversation{ID: "c", Model: "cloud/talker", Variety: variety, Instructions: "Never show laundry."}
 		check := promptCheck{before: series[:4], said: []string{"Old Korean fishermen, no hats", "10 more"}}
 		got := s.checked(t.Context(), a, c, json.RawMessage(generate(series[2]).Function.Arguments), check)
 		if !slices.Equal(generatePrompts(string(got)), []string{fresh}) {

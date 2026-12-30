@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -59,9 +60,9 @@ func (b *beginning) hasBegun() bool {
 // on the conversation why Radiance holds the reply (opening, until Radiance gives a reason: loading
 // the model unless it is open), sends it again after a refusal for memory's Retry-After, and fails with the reason once it
 // has waited holdLimit since start. begins knows once the model has sent anything.
-func (s *service) localReply(ctx context.Context, account int64, c Conversation, opening string, start time.Time,
+func (s *service) localReply(ctx context.Context, account int64, c wire.Conversation, opening string, start time.Time,
 	messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string), begins *beginning) (radiance.ChatMessage, error) {
-	defer s.wait(account, c.ID, "")
+	defer s.conversations.Wait(account, c.ID, "")
 	name := s.ModelName(ctx, c.Model)
 	// Radiance names the model it loads for the reply, as the queue shows a loading job.
 	shown := radiance.Loading(ctx)
@@ -72,7 +73,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 		}
 		begins.before(func() {
 			if !s.showsLoad(c.ID, name) {
-				s.wait(account, c.ID, loadingLine(name))
+				s.conversations.Wait(account, c.ID, loadingLine(name))
 			}
 		})
 		select {
@@ -82,7 +83,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 	})
 	reason := queue.HoldReason(s.Radiance, s.Store, c.Model)
 	for {
-		s.wait(account, c.ID, opening)
+		s.conversations.Wait(account, c.ID, opening)
 		attempt, stop := context.WithCancelCause(ctx)
 		done := make(chan struct{})
 		var watch sync.WaitGroup
@@ -97,7 +98,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 			waits := begins.before(func() {
 				// A check that finds no reason keeps what the reply last showed, such as Loading.
 				if why != "" {
-					s.wait(account, c.ID, named(why, name))
+					s.conversations.Wait(account, c.ID, named(why, name))
 				}
 				if ended = time.Since(start) >= holdLimit; ended {
 					stop(s.held(c.ID))
@@ -143,13 +144,13 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 // waitForMemory waits out a refusal for memory's Retry-After, showing so on the conversation, and
 // returns nil to send the request again; any other refusal, or a wait past holdLimit since start,
 // returns the refusal to end the reply with its reason.
-func (s *service) waitForMemory(ctx context.Context, account int64, c Conversation, start time.Time, err error) error {
+func (s *service) waitForMemory(ctx context.Context, account int64, c wire.Conversation, start time.Time, err error) error {
 	again, ok := radiance.Again(err)
 	refused, is := errors.AsType[*radiance.HTTPError](err)
 	if !ok || !is || refused.Code != "insufficient_memory" || time.Since(start)+again >= holdLimit {
 		return err
 	}
-	s.wait(account, c.ID, queue.WaitingForCard)
+	s.conversations.Wait(account, c.ID, queue.WaitingForCard)
 	slog.Info("Chat waits for Radiance", "conversation", c.ID, "model", c.Model, "for", again, "trace", radiance.Trace(ctx), "error", err)
 	select {
 	case <-ctx.Done():
@@ -161,9 +162,7 @@ func (s *service) waitForMemory(ctx context.Context, account int64, c Conversati
 
 // held is the reply's failure once it has waited holdLimit, named for what the conversation shows.
 func (s *service) held(id string) queue.HeldError {
-	s.mu.Lock()
-	why, _, _ := strings.Cut(s.waiting[id], " · ")
-	s.mu.Unlock()
+	why, _, _ := strings.Cut(s.conversations.WaitsFor(id), " · ")
 	return queue.HeldError{Why: cmp.Or(why, waitingForModel)}
 }
 
@@ -171,12 +170,12 @@ func (s *service) held(id string) queue.HeldError {
 // is open, so for one that isn't the conversation shows opening first; a refusal for memory is
 // waited out as for the reply, and the count ends with the reason once the reply has waited
 // holdLimit since start.
-func (s *service) inputTokens(ctx context.Context, account int64, c Conversation, opening string, start time.Time,
+func (s *service) inputTokens(ctx context.Context, account int64, c wire.Conversation, opening string, start time.Time,
 	messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
 	counting, cancel := context.WithDeadline(ctx, start.Add(holdLimit))
 	defer cancel()
 	for {
-		s.wait(account, c.ID, opening)
+		s.conversations.Wait(account, c.ID, opening)
 		tokens, err := s.countWhileHeld(counting, account, c, messages, tools)
 		if err == nil {
 			return tokens, nil
@@ -197,7 +196,7 @@ func (s *service) inputTokens(ctx context.Context, account int64, c Conversation
 }
 
 // countWhileHeld counts as inputTokens does, showing meanwhile why Radiance holds the count.
-func (s *service) countWhileHeld(ctx context.Context, account int64, c Conversation, messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
+func (s *service) countWhileHeld(ctx context.Context, account int64, c wire.Conversation, messages []radiance.ChatMessage, tools []radiance.ChatTool) (int, error) {
 	following, stop := context.WithCancel(ctx)
 	var follow sync.WaitGroup
 	defer follow.Wait()
@@ -206,7 +205,7 @@ func (s *service) countWhileHeld(ctx context.Context, account int64, c Conversat
 		name := s.ModelName(following, c.Model)
 		queue.FollowLoad(following, queue.HoldReason(s.Radiance, s.Store, c.Model), func(why string) {
 			if why != "" {
-				s.wait(account, c.ID, named(why, name))
+				s.conversations.Wait(account, c.ID, named(why, name))
 			}
 		})
 	})
@@ -217,7 +216,7 @@ func (s *service) countWhileHeld(ctx context.Context, account int64, c Conversat
 const pausedLine = "Paused for another model"
 
 // retryLine says a reply that failed with err is tried again.
-func (s *service) retryLine(ctx context.Context, c Conversation, err error) string {
+func (s *service) retryLine(ctx context.Context, c wire.Conversation, err error) string {
 	if radiance.MadeWay(err) {
 		return pausedLine
 	}
@@ -257,38 +256,6 @@ func named(why, name string) string {
 // showsLoad reports whether the conversation already shows the model named name loading or being
 // restored, perhaps with how far that is.
 func (s *service) showsLoad(id, name string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	why := s.waiting[id]
+	why := s.conversations.WaitsFor(id)
 	return why != "" && why == named(why, name) && why != queue.WaitingForCard && why != queue.WaitingForMemory
-}
-
-// wait shows on the conversation what its reply waits for, or clears it.
-func (s *service) wait(account int64, id, why string) {
-	s.mu.Lock()
-	if s.waiting[id] == why {
-		s.mu.Unlock()
-		return
-	}
-	if why == "" {
-		delete(s.waiting, id)
-	} else {
-		s.waiting[id] = why
-	}
-	s.mu.Unlock()
-	ctx := context.WithoutCancel(s.Context)
-	c, err := s.lookup(ctx, account, id)
-	if err != nil {
-		return
-	}
-	s.changed(account, c)
-}
-
-// changed publishes the conversation as it now stands, with what its reply waits for, and returns it.
-func (s *service) changed(account int64, c Conversation) Conversation {
-	s.mu.Lock()
-	c.Waiting = s.waiting[c.ID]
-	s.mu.Unlock()
-	conversationChanged.Publish(s.Publish, account, c)
-	return c
 }

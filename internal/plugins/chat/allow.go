@@ -2,10 +2,8 @@ package chat
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -13,6 +11,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -65,34 +65,15 @@ func clashes(value any) bool {
 	return false
 }
 
-// mayRun reports whether the person allowed this call for the chat's next one, using the
-// allowance up; a failure to read it holds the call.
-func (s *service) mayRun(ctx context.Context, account int64, id, name, args string) bool {
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `UPDATE chat_conversations SET allowed='' WHERE id=? AND account_id=? AND allowed=? RETURNING id`,
-			id, account, allowance(name, args)).Scan(&id)
-	})
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		slog.Warn("Read a chat's allowed tool", "conversation", id, "error", err)
-	}
-	return err == nil
-}
-
-type allowRequest struct {
-	conversationPath
-	CallID string `json:"-" path:"callId"`
-	Always bool   `json:"always"`
-}
-
 // allowCall answers a held call: Allow lets its next call run, Always Allow lets every call of an
 // outside tool run without asking, which Studio's own never do. The answer joins the thread as the person's message, and the
 // reply carries on from there.
-func (s *service) allowCall(ctx context.Context, a store.Account, in allowRequest) (Conversation, error) {
-	c, err := s.lookup(ctx, a.ID, in.ID)
+func (s *service) allowCall(ctx context.Context, a store.Account, in wire.AllowRequest) (wire.Conversation, error) {
+	c, err := s.conversations.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return c, err
 	}
-	records, err := s.records(ctx, a.ID, c.ID, 0, true)
+	records, err := s.conversations.Records(ctx, a.ID, c.ID, 0, true)
 	if err != nil {
 		return c, err
 	}
@@ -121,8 +102,5 @@ func (s *service) allowCall(ctx context.Context, a store.Account, in allowReques
 	if in.Always {
 		answer = "Always Allow"
 	}
-	return s.begin(ctx, a, c.ID, "", nil, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
-		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET allowed=? WHERE id=? AND account_id=?`, allowance(name, args), c.ID, a.ID)
-		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: answer}}}, err
-	})
+	return s.begin(ctx, a, c.ID, "", nil, conversations.Allowing(a.ID, allowance(name, args), answer))
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -23,11 +24,11 @@ func (t *turnState) runCalls(ctx context.Context, step turnStep, out roundReply)
 	// The reply and each tool result are saved as they come, so a restart resumes after the
 	// calls that finished rather than making their work again.
 	prior := len(t.records)
-	whole := Message{ChatMessage: out.reply, Stats: out.stats}
+	whole := wire.Message{ChatMessage: out.reply, Stats: out.stats}
 	if t.early != nil {
 		err = t.early.saveReply(ctx, &t.records, whole)
 	} else {
-		err = s.save(ctx, t.account, t.c, &t.records, whole)
+		err = s.conversations.Save(ctx, t.account, t.c, &t.records, whole)
 	}
 	if err != nil {
 		return nil, false, err
@@ -74,7 +75,7 @@ func (t *turnState) runCalls(ctx context.Context, step turnStep, out roundReply)
 				return nil, false, err
 			}
 		} else if _, theirs := t.outside[name]; (theirs && step.usable[name].Mutates || asks(step.usable[name], call.Function.Arguments)) &&
-			!s.mayRun(ctx, t.account, t.c.ID, name, call.Function.Arguments) {
+			!s.conversations.UseAllowance(ctx, t.account, t.c.ID, allowance(name, call.Function.Arguments)) {
 			result, asking = heldResult, true
 		} else if tool, ok := step.usable[name]; ok && allowedTool(name, tool, a) {
 			args, err := s.withCharacters(ctx, t.account, t.c.ID, name, assistantArguments(name, json.RawMessage(call.Function.Arguments)))
@@ -141,7 +142,7 @@ func (t *turnState) runCalls(ctx context.Context, step turnStep, out roundReply)
 		if err != nil {
 			return nil, false, err
 		}
-		if err = s.save(ctx, t.account, t.c, &t.records, Message{ID: saved, Role: "tool", ToolCallID: call.ID, Content: string(raw), Writers: written.models(name, call.Function.Arguments)}); err != nil {
+		if err = s.conversations.Save(ctx, t.account, t.c, &t.records, wire.Message{ID: saved, Role: "tool", ToolCallID: call.ID, Content: string(raw), Writers: written.models(name, call.Function.Arguments)}); err != nil {
 			return nil, false, err
 		}
 	}
@@ -171,21 +172,21 @@ func (s *service) preloadGenerateModel(ctx context.Context, a store.Account, arg
 
 // drafted are a generate call's arguments with its scenes written and its prompts checked, ready to
 // queue together; the conversation shows the prompts being written meanwhile.
-func (s *service) drafted(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, scenes int, check promptCheck) (json.RawMessage, error) {
-	defer s.wait(a.ID, c.ID, "")
+func (s *service) drafted(ctx context.Context, a store.Account, c wire.Conversation, args json.RawMessage, scenes int, check promptCheck) (json.RawMessage, error) {
+	defer s.conversations.Wait(a.ID, c.ID, "")
 	args, err := s.writeScenes(ctx, a, c, args, scenes)
 	if err != nil {
 		return args, err
 	}
 	if check.flawed(c, string(args)) {
-		s.wait(a.ID, c.ID, writingPrompts(0, 0))
+		s.conversations.Wait(a.ID, c.ID, writingPrompts(0, 0))
 	}
 	return s.checked(ctx, a, c, args, check), nil
 }
 
 // askedBefore are the prompts of the thread's generate calls and those before one in its reply, and the
 // person's messages, oldest first.
-func askedBefore(records []Message, calls []radiance.ChatCall) (before, said []string) {
+func askedBefore(records []wire.Message, calls []radiance.ChatCall) (before, said []string) {
 	calls = slices.Clone(calls)
 	for _, m := range records {
 		calls = append(calls, m.Calls...)
@@ -216,12 +217,12 @@ type promptCheck struct {
 }
 
 // allAsked is everything the person has asked for in a chat, whose words any of its prompts may share.
-func allAsked(c Conversation, said []string) string {
+func allAsked(c wire.Conversation, said []string) string {
 	return strings.Join(said, "\n") + "\n" + c.Instructions
 }
 
 // repeats are the positions of prompts that repeat an earlier one.
-func (p promptCheck) repeats(c Conversation, args string) []int {
+func (p promptCheck) repeats(c wire.Conversation, args string) []int {
 	if p.repeat {
 		return nil
 	}
@@ -234,14 +235,14 @@ func (p promptCheck) leaning(args string) []int {
 }
 
 // flawed reports whether checked would reword any prompt.
-func (p promptCheck) flawed(c Conversation, args string) bool {
+func (p promptCheck) flawed(c wire.Conversation, args string) bool {
 	return len(p.repeats(c, args))+len(p.leaning(args)) > 0
 }
 
 // checked are a generate call's arguments with prompts that repeat the thread's earlier ones varied
 // where the person leaves them open and prompts that refer back written out, each step unless it
 // fails, when the prompts queue as they were.
-func (s *service) checked(ctx context.Context, a store.Account, c Conversation, args json.RawMessage, check promptCheck) json.RawMessage {
+func (s *service) checked(ctx context.Context, a store.Account, c wire.Conversation, args json.RawMessage, check promptCheck) json.RawMessage {
 	ctx, writerModel := s.writerModel(ctx, a, c.Model)
 	if same := check.repeats(c, string(args)); len(same) > 0 {
 		if fresh, err := s.rewriteRepeats(ctx, a, writerModel, c, args, same, check); err == nil {

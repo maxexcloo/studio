@@ -3,32 +3,23 @@ package chat
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
-	"strings"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
-const errPresets = plugin.InputError("Give each preset its own name of up to 60 characters and a chat's settings, with a temperature of 0 to 2 and a top P above 0 to 1, for up to 50 presets")
+var presetsChanged = events.Of[struct{}]("chat.presets.changed")
 
-// setUp sets a chat up as a preset does.
-func setUp(ctx context.Context, tx *sql.Tx, conversation string, p store.ChatPreset) error {
-	servers, err := json.Marshal(append([]string{}, p.Servers...))
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE chat_conversations SET model=?,thinking=?,instructions=?,variety=?,servers=?,temperature=?,top_p=?,fallback_model=? WHERE id=?`,
-		p.Model, p.Thinking, strings.TrimSpace(p.Instructions), p.Variety, string(servers), p.Temperature, p.TopP, p.FallbackModel, conversation)
-	return err
-}
+const errPresets = plugin.InputError("Give each preset its own name of up to 60 characters and a chat's settings, with a temperature of 0 to 2 and a top P above 0 to 1, for up to 50 presets")
 
 // sharedPresets are the presets offered to everyone that the account may use.
 func (s *service) sharedPresets(ctx context.Context, a store.Account, _ plugin.None) ([]store.ChatPreset, error) {
@@ -36,18 +27,8 @@ func (s *service) sharedPresets(ctx context.Context, a store.Account, _ plugin.N
 	return a.Shown(presets), err
 }
 
-// savedPreset is a route's preset, by the name it is saved under.
-type savedPreset struct {
-	Saved string `json:"-" query:"name"`
-}
-
-type presetForm struct {
-	savedPreset
-	store.ChatPreset
-}
-
 // savePreset saves a preset over the one it names, or else over any of its own name.
-func (s *service) savePreset(ctx context.Context, a store.Account, in presetForm) ([]store.ChatPreset, error) {
+func (s *service) savePreset(ctx context.Context, a store.Account, in wire.PresetForm) ([]store.ChatPreset, error) {
 	in.Saved = cmp.Or(in.Saved, in.Name)
 	if in.Uncensored && !a.Access.Features["uncensoredModels"] {
 		return nil, store.FeatureError("uncensoredModels")
@@ -63,7 +44,7 @@ func (s *service) savePreset(ctx context.Context, a store.Account, in presetForm
 	}, in.Saved, in.Name)
 }
 
-func (s *service) deletePreset(ctx context.Context, a store.Account, in savedPreset) ([]store.ChatPreset, error) {
+func (s *service) deletePreset(ctx context.Context, a store.Account, in wire.SavedPreset) ([]store.ChatPreset, error) {
 	return s.changePresets(ctx, a, func(presets []store.ChatPreset) ([]store.ChatPreset, error) {
 		i := slices.IndexFunc(presets, store.ChatPreset{Name: in.Saved}.Named)
 		if i < 0 {
@@ -184,7 +165,7 @@ func (s *service) presetsTool(ctx context.Context, a store.Account, raw json.Raw
 			return nil, plugin.Refuse(http.StatusNotFound, "Preset not found")
 		}
 		if args.Everyone {
-			_, err = s.deletePreset(ctx, a, savedPreset{args.Name})
+			_, err = s.deletePreset(ctx, a, wire.SavedPreset{Saved: args.Name})
 		} else {
 			err = s.saveOwn(ctx, a, slices.Delete(saved, at, at+1))
 		}
@@ -230,7 +211,7 @@ func (s *service) presetsTool(ctx context.Context, a store.Account, raw json.Raw
 	set(&preset.Servers, args.Servers)
 	set(&preset.Uncensored, args.Uncensored)
 	if args.Everyone {
-		_, err = s.savePreset(ctx, a, presetForm{savedPreset{args.Name}, preset})
+		_, err = s.savePreset(ctx, a, wire.PresetForm{SavedPreset: wire.SavedPreset{Saved: args.Name}, ChatPreset: preset})
 		return preset, err
 	}
 	if at >= 0 {

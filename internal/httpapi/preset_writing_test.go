@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -168,15 +169,15 @@ func TestPresetsListAndSetUpChats(t *testing.T) {
 	}
 
 	const path = "/api/plugins/chat/conversations"
-	c := apitest.ReadJSON[chat.Conversation](t, apitest.Request(t, f, "POST", path, `{"model":"preset:own:Helper"}`, nil, 201))
+	c := apitest.ReadJSON[wire.Conversation](t, apitest.Request(t, f, "POST", path, `{"model":"preset:own:Helper"}`, nil, 201))
 	if c.Model != "cloud/writes" || c.FallbackModel != "cloud/refuses" || c.Thinking != "high" || c.Instructions != "Be brief." || c.Temperature == nil || *c.Temperature != temperature {
 		t.Errorf("a chat made with a preset is %+v", c)
 	}
-	c = apitest.ReadJSON[chat.Conversation](t, apitest.Request(t, f, "PUT", path+"/"+c.ID, `{"model":"cloud/refuses"}`, nil, 200))
+	c = apitest.ReadJSON[wire.Conversation](t, apitest.Request(t, f, "PUT", path+"/"+c.ID, `{"model":"cloud/refuses"}`, nil, 200))
 	if c.Model != "cloud/refuses" || c.FallbackModel != "" || c.Temperature != nil || c.Instructions != "Be brief." {
 		t.Errorf("another model should drop the preset's sampling and fallback alone: %+v", c)
 	}
-	c = apitest.ReadJSON[chat.Conversation](t, apitest.Request(t, f, "PUT", path+"/"+c.ID, `{"model":"cloud/writes","temperature":0.5,"topP":0.5,"fallbackModel":"cloud/fails"}`, nil, 200))
+	c = apitest.ReadJSON[wire.Conversation](t, apitest.Request(t, f, "PUT", path+"/"+c.ID, `{"model":"cloud/writes","temperature":0.5,"topP":0.5,"fallbackModel":"cloud/fails"}`, nil, 200))
 	if c.FallbackModel != "cloud/fails" || c.TopP == nil || *c.TopP != 0.5 || c.Temperature == nil || *c.Temperature != 0.5 {
 		t.Errorf("a preset's whole setup should be taken with its model: %+v", c)
 	}

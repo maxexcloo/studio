@@ -1,14 +1,15 @@
-package chat
+package conversations
 
 import (
 	"database/sql"
-	"io/fs"
 	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -22,8 +23,8 @@ func TestVersionsKeepFlatChats(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	migrations, _ := fs.Sub(embedded, "migrations")
-	if err := db.MigratePlugin(ctx, "chat", testsqlite.MigrationsBefore(t, migrations, "012")); err != nil {
+	source := migrations.Files
+	if err := db.MigratePlugin(ctx, "chat", testsqlite.MigrationsBefore(t, source, "012")); err != nil {
 		t.Fatal(err)
 	}
 	var account int64
@@ -42,26 +43,26 @@ func TestVersionsKeepFlatChats(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Before versions a thread read every message in order.
-	var before []Message
+	var before []wire.Message
 	err = db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+messageFields+" FROM chat_messages WHERE conversation_id='c' ORDER BY id")
+		rows, err := tx.QueryContext(ctx, "SELECT "+MessageFields+" FROM chat_messages WHERE conversation_id='c' ORDER BY id")
 		if err == nil {
-			before, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) })
+			before, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return ScanMessage(rows) })
 		}
 		return err
 	})
 	if err != nil || len(before) != 7 {
 		t.Fatalf("before: %d messages, %v", len(before), err)
 	}
-	if err := db.MigratePlugin(ctx, "chat", migrations); err != nil {
+	if err := db.MigratePlugin(ctx, "chat", source); err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Service: assistant.New(plugin.Services{Store: db})}
-	after, err := s.records(ctx, account, "c", 0, false)
+	s := newService(assistant.New(plugin.Services{Store: db}))
+	after, err := s.Records(ctx, account, "c", 0, false)
 	if err != nil || !reflect.DeepEqual(after, before) {
 		t.Fatalf("after versions:\n%+v\nwant\n%+v (%v)", after, before, err)
 	}
-	history, err := s.records(ctx, account, "c", 0, true)
+	history, err := s.Records(ctx, account, "c", 0, true)
 	if err != nil || len(history) != 6 {
 		t.Fatalf("history: %d messages, %v", len(history), err)
 	}

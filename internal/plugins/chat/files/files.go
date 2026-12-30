@@ -1,4 +1,4 @@
-package chat
+package files
 
 import (
 	"bytes"
@@ -17,40 +17,34 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// File is a PDF or text file attached to a message, as the message carries it.
-type File struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	MIME string `json:"mime"`
-	Size int64  `json:"size"`
-}
-
 const (
-	pdf  = "application/pdf"
-	text = "text/plain"
+	PDF  = "application/pdf"
+	Text = "text/plain"
 	// maxFile bounds an attached file, in bytes.
 	maxFile = 32 << 20
 )
 
 var (
 	errFile      = errors.New("Attach a PDF or a text file of up to 32 MB")
-	errFiles     = errors.New("Attach up to 8 of your own files")
-	errDocuments = errors.New("This text model cannot read PDFs")
+	ErrFiles     = errors.New("Attach up to 8 of your own files")
+	ErrDocuments = errors.New("This text model cannot read PDFs")
 )
 
-type fileUpload struct {
-	plugin.File
-	Name string `json:"-" query:"name"`
+// respond answers with an error as Chat's other routes do.
+func respond(w http.ResponseWriter, err error) bool {
+	return plugin.Respond(w, assistant.Answer(plugin.Missing(err, wire.NotFound)), "")
 }
 
-// upload keeps a PDF or text file, its name in the query, for a message to attach.
-func (s *service) upload(w http.ResponseWriter, r *http.Request, a store.Account) {
+// Upload keeps a PDF or text file, its name in the query, for a message to attach.
+func (s *Service) Upload(w http.ResponseWriter, r *http.Request, a store.Account) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile+1))
@@ -58,36 +52,36 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Problem(w, 400, errFile.Error())
 		return
 	}
-	f := File{Name: name, Size: int64(len(data))}
+	f := wire.File{Name: name, Size: int64(len(data))}
 	switch {
 	case bytes.HasPrefix(data, []byte("%PDF-")):
-		f.MIME = pdf
+		f.MIME = PDF
 	case utf8.Valid(data):
-		f.MIME = text
+		f.MIME = Text
 	default:
 		plugin.Problem(w, 400, errFile.Error())
 		return
 	}
 	now := time.Now()
 	if prev := s.lastCleaned.Load(); now.UnixMilli()-prev >= time.Hour.Milliseconds() && s.lastCleaned.CompareAndSwap(prev, now.UnixMilli()) {
-		if err := s.Store.Write(r.Context(), func(tx *sql.Tx) error { return clearUnattached(r.Context(), tx) }); !respond(w, err) {
+		if err := s.Store.Write(r.Context(), func(tx *sql.Tx) error { return ClearUnattached(r.Context(), tx) }); !respond(w, err) {
 			return
 		}
-		s.sweepFiles(r.Context())
+		s.Sweep(r.Context())
 	}
 	if f.ID, err = s.keepFile(r.Context(), a.ID, f, data, now); respond(w, err) {
 		plugin.JSON(w, 201, f)
 	}
 }
 
-// clearUnattached removes files uploaded over a day ago that no message attaches.
-func clearUnattached(ctx context.Context, tx *sql.Tx) error {
+// ClearUnattached removes files uploaded over a day ago that no message attaches.
+func ClearUnattached(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM chat_files WHERE created_at<?
 		AND NOT EXISTS (SELECT 1 FROM chat_message_files m WHERE m.file_id=chat_files.id)`, time.Now().Add(-24*time.Hour).UnixMilli())
 	return err
 }
 
-func (s *service) file(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) Serve(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "fileId", "file")
 	if !ok {
 		return
@@ -109,9 +103,9 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, a store.Account) 
 		return
 	}
 	defer content.Close()
-	w.Header().Set("Content-Type", f.MIME+map[string]string{text: "; charset=utf-8"}[f.MIME])
+	w.Header().Set("Content-Type", f.MIME+map[string]string{Text: "; charset=utf-8"}[f.MIME])
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": f.Name}))
-	if f.MIME == pdf {
+	if f.MIME == PDF {
 		w.Header().Set("Content-Security-Policy", "sandbox")
 	}
 	// A file never changes, but another account on this browser may not read it.
@@ -121,21 +115,21 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, a store.Account) 
 	http.ServeContent(w, r, "", time.Time{}, content)
 }
 
-// attachedFiles reads the files a message attaches, up to 8 of the account's own.
-func (s *service) attachedFiles(ctx context.Context, account int64, ids []int64) ([]File, error) {
+// Attached reads the files a message attaches, up to 8 of the account's own.
+func (s *Service) Attached(ctx context.Context, account int64, ids []int64) ([]wire.File, error) {
 	if len(ids) > 8 {
-		return nil, errFiles
+		return nil, ErrFiles
 	}
 	if len(ids) == 0 {
 		return nil, nil
 	}
 	for i, id := range ids {
 		if slices.Contains(ids[:i], id) {
-			return nil, errFiles
+			return nil, ErrFiles
 		}
 	}
 	rawIDs, _ := json.Marshal(ids)
-	found := map[int64]File{}
+	found := map[int64]wire.File{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,name,mime,iif(hash='',length(data),size) FROM chat_files
 			WHERE account_id=? AND id IN (SELECT value FROM json_each(?))`, account, string(rawIDs))
@@ -144,7 +138,7 @@ func (s *service) attachedFiles(ctx context.Context, account int64, ids []int64)
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var f File
+			var f wire.File
 			if err := rows.Scan(&f.ID, &f.Name, &f.MIME, &f.Size); err != nil {
 				return err
 			}
@@ -155,20 +149,20 @@ func (s *service) attachedFiles(ctx context.Context, account int64, ids []int64)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]File, 0, len(ids))
+	out := make([]wire.File, 0, len(ids))
 	for _, id := range ids {
 		f, ok := found[id]
 		if !ok {
-			return nil, errFiles
+			return nil, ErrFiles
 		}
 		out = append(out, f)
 	}
 	return out, nil
 }
 
-// withFiles gives a message its files as its model reads them: as file parts on a model that
+// AddTo gives a message its files as its model reads them: as file parts on a model that
 // reads documents, else text files inline after its text and PDFs named as unreadable.
-func (s *service) withFiles(ctx context.Context, account int64, m *Message, documents bool) error {
+func (s *Service) AddTo(ctx context.Context, account int64, m *wire.Message, documents bool) error {
 	if len(m.Files) == 0 {
 		return nil
 	}
@@ -199,7 +193,7 @@ func (s *service) withFiles(ctx context.Context, account int64, m *Message, docu
 		if !ok {
 			continue
 		}
-		if !documents && f.MIME != text {
+		if !documents && f.MIME != Text {
 			m.ChatMessage.Content += "\n\n(" + f.Name + " is a PDF this model cannot read.)"
 			continue
 		}

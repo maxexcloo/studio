@@ -3,12 +3,10 @@ package chat
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -45,57 +43,10 @@ func (s *service) keepCharacters(ctx context.Context, account int64, id, raw str
 	if len(ids) > queue.MaxReferences {
 		return map[string]string{"error": "Keep at most four characters"}, nil
 	}
-	var c Conversation
-	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if err := setCharacters(ctx, tx, account, id, ids); err != nil {
-			return err
-		}
-		var err error
-		c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE id=? AND account_id=?", id, account))
-		return err
-	}); err != nil {
+	if err := s.conversations.ChangeCharacters(ctx, account, id, ids); err != nil {
 		return nil, err
 	}
-	s.changed(account, c)
 	return map[string]any{"kept": args.Characters}, nil
-}
-
-// setCharacters replaces the characters a conversation keeps with those of the account's ids name.
-func setCharacters(ctx context.Context, tx *sql.Tx, account int64, conversation string, ids []int64) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM chat_characters WHERE conversation_id=?", conversation); err != nil {
-		return err
-	}
-	for _, id := range ids {
-		added, err := tx.ExecContext(ctx, `INSERT INTO chat_characters(conversation_id,character_id)
-			SELECT v.id,c.id FROM chat_conversations v JOIN characters c ON c.account_id=v.account_id WHERE v.account_id=? AND v.id=? AND c.id=?`,
-			account, conversation, id)
-		if err != nil {
-			return err
-		}
-		if n, err := added.RowsAffected(); err != nil || n != 1 {
-			return assistant.ErrInput
-		}
-	}
-	return nil
-}
-
-// kept are the characters a conversation keeps, as they are saved now, in the order picked.
-func (s *service) kept(ctx context.Context, account int64, id string) ([]store.Character, error) {
-	c, err := s.lookup(ctx, account, id)
-	if err != nil || len(c.Characters) == 0 {
-		return nil, err
-	}
-	saved, err := s.Store.Characters(ctx, account)
-	if err != nil {
-		return nil, err
-	}
-	var out []store.Character
-	for _, id := range c.Characters {
-		if at := slices.IndexFunc(saved, func(c store.Character) bool { return c.ID == id }); at >= 0 {
-			out = append(out, saved[at])
-		}
-	}
-	return out, nil
 }
 
 // keptHolds tells a model that calls tools how the characters a chat keeps reach what it makes.
@@ -111,7 +62,7 @@ func (s *service) withCharacters(ctx context.Context, account int64, id, name st
 	if said, ok := args["characters"]; ok && !bytes.Equal(said, []byte("null")) || string(args["kind"]) == `"audio"` {
 		return arguments, nil
 	}
-	characters, err := s.kept(ctx, account, id)
+	characters, err := s.conversations.Kept(ctx, account, id)
 	if err != nil || len(characters) == 0 {
 		return arguments, err
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -22,7 +23,7 @@ const liveNote = "\n\nFrom Studio, not the person:"
 
 // thinkingEffort is the reasoning effort a reply asks for: the person's choice, else low on a cloud
 // model, which would otherwise think longest, and a local model's own default.
-func thinkingEffort(c Conversation) string {
+func thinkingEffort(c wire.Conversation) string {
 	if c.Thinking == "" && radiance.CloudModel(c.Model) {
 		return "low"
 	}
@@ -77,7 +78,7 @@ var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and 
 // assemble reads the thread and all that steers its reply, and returns the ctx its rounds run with.
 func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 	s, err := t.s, error(nil)
-	t.records, err = s.records(ctx, t.account, t.c.ID, 0, true)
+	t.records, err = s.conversations.Records(ctx, t.account, t.c.ID, 0, true)
 	if err != nil {
 		return ctx, err
 	}
@@ -123,7 +124,7 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 		return ctx, err
 	}
 	own += project
-	characters, err := s.kept(ctx, t.account, t.c.ID)
+	characters, err := s.conversations.Kept(ctx, t.account, t.c.ID)
 	if err != nil {
 		return ctx, err
 	}
@@ -164,11 +165,11 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 				return ctx, err
 			}
 		}
-		if err = s.withFiles(ctx, t.account, &t.records[i], t.model.Capabilities.Documents); err != nil {
+		if err = s.files.AddTo(ctx, t.account, &t.records[i], t.model.Capabilities.Documents); err != nil {
 			return ctx, err
 		}
 	}
-	t.summary, t.summaryTo, err = s.summary(ctx, t.account, t.c.ID, t.records)
+	t.summary, t.summaryTo, err = s.conversations.Summary(ctx, t.account, t.c.ID, t.records)
 	if err != nil {
 		return ctx, err
 	}
@@ -183,7 +184,7 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 		}
 	}
 	if last := len(t.records) - 1; last >= 0 && t.records[last].Role == "assistant" && len(t.records[last].Calls) == 0 && strings.TrimSpace(t.records[last].Content) != "" {
-		t.records = append(t.records, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
+		t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
 	}
 	for _, m := range t.records {
 		for _, call := range m.Calls {
@@ -196,7 +197,7 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 // join adds the messages sent into the turn since its last step.
 func (t *turnState) join(ctx context.Context) error {
 	s := t.s
-	steered, err := s.steered(ctx, t.account, t.c)
+	steered, err := s.conversations.Steered(ctx, t.account, t.c)
 	if err != nil {
 		return err
 	}
@@ -209,7 +210,7 @@ func (t *turnState) join(ctx context.Context) error {
 				return err
 			}
 		}
-		if err = s.withFiles(ctx, t.account, &m, t.model.Capabilities.Documents); err != nil {
+		if err = s.files.AddTo(ctx, t.account, &m, t.model.Capabilities.Documents); err != nil {
 			return err
 		}
 		t.records = append(t.records, m)
@@ -345,7 +346,7 @@ func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held t
 			return s.inputTokens(ctx, t.account, t.c, t.opening, held, t.prompt(step, start), step.offered)
 		})
 		if err != nil {
-			s.wait(t.account, t.c.ID, "")
+			s.conversations.Wait(t.account, t.c.ID, "")
 			return nil, err
 		}
 		t.countedStart = start
@@ -353,16 +354,16 @@ func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held t
 	// Messages left out for the first time are summarised, once a turn, so the model keeps their gist.
 	if start > 0 && t.records[start].ID > t.summaryTo && !t.summarised {
 		t.summarised = true
-		s.wait(t.account, t.c.ID, "Summarising earlier messages")
+		s.conversations.Wait(t.account, t.c.ID, "Summarising earlier messages")
 		t.summary, t.summaryTo = s.summarise(ctx, t.account, t.c, t.records, start, t.summary, t.summaryTo)
-		s.wait(t.account, t.c.ID, "")
+		s.conversations.Wait(t.account, t.c.ID, "")
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 	}
 	if from := t.records[start].ID; from != t.contextFrom {
 		t.contextFrom = from
-		s.markContext(ctx, t.account, t.c.ID, from)
+		s.conversations.MarkContext(ctx, t.account, t.c.ID, from)
 	}
 	return t.prompt(step, start), nil
 }
@@ -376,7 +377,7 @@ const (
 
 // withhold is the person's latest message, or safety.ErrRefused when Studio refuses it; earlier
 // ones it refused are kept from the model.
-func withhold(records []Message) (asked string, err error) {
+func withhold(records []wire.Message) (asked string, err error) {
 	refused := false
 	for i, m := range records {
 		if m.Role != "user" {

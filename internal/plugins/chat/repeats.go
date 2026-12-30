@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -179,7 +180,7 @@ func theirWords(said []string, standing string) string {
 // them open, or with a detail changed at low Variety. The writer is told all the person asked for, but
 // not the earlier prompts, as one shown them copies them, and asked once more where a prompt still
 // repeats one.
-func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model string, c Conversation, args json.RawMessage, positions []int, check promptCheck) (json.RawMessage, error) {
+func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model string, c wire.Conversation, args json.RawMessage, positions []int, check promptCheck) (json.RawMessage, error) {
 	list, instruction := generatePrompts(string(args)), rewriteInstruction
 	if c.Variety == "low" {
 		instruction = closeInstruction

@@ -11,6 +11,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -20,7 +22,7 @@ import (
 func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := newChatStore(t)
+	db := chattest.NewStore(t)
 	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
@@ -56,11 +58,11 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 	listed := []radiance.Model{{ID: "cloud/talker"}}
 	listed[0].Capabilities.Chat = true
 	turns := make(chan plugin.ChatTurn, 4)
-	s := &service{Service: assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
+	s := newService(assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
 		Publish: func(_ int64, kind string, value any) error {
 			switch kind {
 			case "chat.delta":
-				published <- value.(streamedText).Text
+				published <- value.(wire.StreamedText).Text
 			case "chat.turn":
 				turns <- value.(plugin.ChatTurn)
 			}
@@ -70,12 +72,11 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil },
 			Converse: func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
 				return gateway.Chat(ctx, model, messages, tools, delta)
-			}}}),
-		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
+			}}}))
 	t.Cleanup(s.wg.Wait)
 
-	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
-		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Why is the sky blue?"}}}, nil
+	ask := func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
+		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Why is the sky blue?"}}}, nil
 	}
 	if _, err := s.begin(ctx, a, "c", "cloud/talker", nil, ask); err != nil {
 		t.Fatal(err)
@@ -84,7 +85,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 		select {
 		case turn := <-turns:
 			if turn.Status != "running" {
-				m, err := s.records(ctx, a.ID, "c", 0, true)
+				m, err := s.conversations.Records(ctx, a.ID, "c", 0, true)
 				if err != nil || len(m) == 0 || m[len(m)-1].Content != "The sky is blue." {
 					t.Fatalf("the turn ended %v without the whole reply: %v", turn, err)
 				}

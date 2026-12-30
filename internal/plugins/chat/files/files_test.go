@@ -1,4 +1,4 @@
-package chat
+package files
 
 import (
 	"database/sql"
@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -13,7 +14,7 @@ import (
 func TestUnusedFilesAreCleared(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := newChatStore(t)
+	db := chattest.NewStore(t)
 	now, old := time.Now().UnixMilli(), time.Now().Add(-25*time.Hour).UnixMilli()
 	exec := func(query string, args ...any) {
 		t.Helper()
@@ -51,7 +52,7 @@ func TestUnusedFilesAreCleared(t *testing.T) {
 	if got := files(); !slices.Equal(got, []int64{1, 4, 5}) {
 		t.Fatalf("after deleting a message and a chat, files %v remain", got)
 	}
-	if err := db.Write(ctx, func(tx *sql.Tx) error { return clearUnattached(ctx, tx) }); err != nil {
+	if err := db.Write(ctx, func(tx *sql.Tx) error { return ClearUnattached(ctx, tx) }); err != nil {
 		t.Fatal(err)
 	}
 	if got := files(); !slices.Equal(got, []int64{1, 4}) {

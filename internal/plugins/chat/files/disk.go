@@ -1,4 +1,4 @@
-package chat
+package files
 
 import (
 	"bytes"
@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"time"
 
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -23,11 +24,11 @@ import (
 // they were, or to a Studio without a data directory, as some tests start, is in its row instead.
 //
 // Rows go in many ways, by the triggers in Chat's migrations and an account's erasing among them, so
-// sweepFiles compares the folder with the rows and removes the files none has.
+// Sweep compares the folder with the rows and removes the files none has.
 
 // storedFile is a file as its row holds it: on disk under hash, or as data where that is empty.
 type storedFile struct {
-	File
+	wire.File
 	hash string
 	data []byte
 }
@@ -43,7 +44,7 @@ func hashOf(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *service) filePath(hash string) string {
+func (s *Service) filePath(hash string) string {
 	return filepath.Join(s.DataDir, "chat-files", hash)
 }
 
@@ -52,14 +53,14 @@ type inline struct{ *bytes.Reader }
 
 func (inline) Close() error { return nil }
 
-func (s *service) openFile(f storedFile) (io.ReadSeekCloser, error) {
+func (s *Service) openFile(f storedFile) (io.ReadSeekCloser, error) {
 	if f.hash == "" {
 		return inline{bytes.NewReader(f.data)}, nil
 	}
 	return os.Open(s.filePath(f.hash))
 }
 
-func (s *service) readFile(f storedFile) ([]byte, error) {
+func (s *Service) readFile(f storedFile) ([]byte, error) {
 	if f.hash == "" {
 		return f.data, nil
 	}
@@ -67,7 +68,7 @@ func (s *service) readFile(f storedFile) ([]byte, error) {
 }
 
 // keepFile saves an uploaded file and returns its ID.
-func (s *service) keepFile(ctx context.Context, account int64, f File, data []byte, now time.Time) (id int64, err error) {
+func (s *Service) keepFile(ctx context.Context, account int64, f wire.File, data []byte, now time.Time) (id int64, err error) {
 	hash, held := "", data
 	if s.DataDir != "" {
 		s.disk.Lock()
@@ -105,8 +106,8 @@ func writeFile(path string, data []byte) error {
 	return os.Rename(path+".part", path)
 }
 
-// tidyFiles removes the files of accounts erased while Studio runs, which Chat isn't told of.
-func (s *service) tidyFiles(ctx context.Context) {
+// Tidy removes the files of accounts erased while Studio runs, which Chat isn't told of.
+func (s *Service) Tidy(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
@@ -114,7 +115,7 @@ func (s *service) tidyFiles(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			s.sweepFiles(ctx)
+			s.Sweep(ctx)
 		}
 	}
 }
@@ -122,8 +123,8 @@ func (s *service) tidyFiles(ctx context.Context) {
 // diskName matches the names of files on disk, a cut-short write's included.
 var diskName = regexp.MustCompile(`^([0-9a-f]{64})(\.part)?$`)
 
-// sweepFiles removes from disk the files no row has any more. One that can't go now goes next time.
-func (s *service) sweepFiles(ctx context.Context) {
+// Sweep removes from disk the files no row has any more. One that can't go now goes next time.
+func (s *Service) Sweep(ctx context.Context) {
 	if s.DataDir == "" {
 		return
 	}

@@ -2,15 +2,13 @@ package chat
 
 import (
 	"context"
-	"database/sql"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
-	"github.com/maxexcloo/studio/internal/radiance"
-
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 var summaryInstruction = prompts.Lines("Condense this earlier part of a conversation between a person and the Studio assistant into a brief of at most 150 words for carrying it on: what the person asked for and still wants, such as models, shapes, looks and exclusions, what they decided, and what was made. Record a count only when they asked for it to hold from now on; otherwise each count belonged to its own request.",
@@ -19,25 +17,11 @@ var summaryInstruction = prompts.Lines("Condense this earlier part of a conversa
 // earlier introduces the summary of the messages a turn leaves out of its model's context.
 const earlier = "\n\nEarlier in this conversation, before the messages you can see: "
 
-// summary is the conversation's rolling summary of messages before the one with ID to, or nothing
-// when that message isn't on the branch records follow, as after an earlier message is edited.
-func (s *service) summary(ctx context.Context, account int64, id string, records []Message) (string, int64, error) {
-	var summary string
-	var to int64
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT summary, summary_to FROM chat_conversations WHERE id=? AND account_id=?`, id, account).Scan(&summary, &to)
-	})
-	if err != nil || !slices.ContainsFunc(records, func(m Message) bool { return m.ID == to }) {
-		return "", 0, err
-	}
-	return summary, to, nil
-}
-
 // summarise folds the messages a turn leaves out, from start back to the summary's end, into the
 // rolling summary. It runs ahead to the user message halfway through what is still sent, so the
 // next turns' trims fall inside it and it is written once a stretch rather than every turn. A
 // failure keeps the summary as it was.
-func (s *service) summarise(ctx context.Context, account int64, c Conversation, records []Message, start int, summary string, to int64) (string, int64) {
+func (s *service) summarise(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, summary string, to int64) (string, int64) {
 	ctx = radiance.WithJob(ctx, "summary")
 	var cuts []int
 	for i := start; i < len(records); i++ {
@@ -85,10 +69,7 @@ func (s *service) summarise(ctx context.Context, account int64, c Conversation, 
 		return summary, to
 	}
 	to = records[end].ID
-	if err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET summary=?, summary_to=? WHERE id=? AND account_id=?`, reply, to, c.ID, account)
-		return err
-	}); err != nil {
+	if err = s.conversations.SetSummary(ctx, account, c.ID, reply, to); err != nil {
 		slog.Warn("Save a chat's summary", "conversation", c.ID, "error", err)
 	}
 	return reply, to

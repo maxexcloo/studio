@@ -87,7 +87,7 @@ func TestRunCallAgain(t *testing.T) {
 	}
 	<-calls
 
-	records, err := s.records(t.Context(), a.ID, "c", 0, true)
+	records, err := s.conversations.Records(t.Context(), a.ID, "c", 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}

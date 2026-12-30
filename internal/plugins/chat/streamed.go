@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -125,8 +127,8 @@ var errLate = errors.New("The call gave settings after its prompts")
 // streamedBatch starts queueing the prompts of a generate call its model is still writing, as the
 // person's request, with the text the reply has said. It returns nil for a call that queues once
 // it is whole, as one that needs the person's word does.
-func (s *service) streamedBatch(ctx context.Context, a store.Account, c Conversation, call radiance.ChatCall, given streamedCall, tool plugin.Tool,
-	records []Message, asked, said string, shown *atomic.Bool, halt func(error)) *batch {
+func (s *service) streamedBatch(ctx context.Context, a store.Account, c wire.Conversation, call radiance.ChatCall, given streamedCall, tool plugin.Tool,
+	records []wire.Message, asked, said string, shown *atomic.Bool, halt func(error)) *batch {
 	raw, err := json.Marshal(given.settings)
 	if err != nil || !given.queues() || !allowedTool("generate", tool, a) || asks(tool, string(raw)) {
 		return nil
@@ -143,7 +145,7 @@ func (s *service) streamedBatch(ctx context.Context, a store.Account, c Conversa
 	before, theirs := askedBefore(records, nil)
 	return s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, said: theirs, before: before,
 		cut: queuedBeforeCut(records), repeat: own.Repeat, halt: halt, settings: given.settings, shown: shown,
-		answer: &Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: radiance.WithoutThinking(said)}}})
+		answer: &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: radiance.WithoutThinking(said)}}})
 }
 
 // take adds the call's prompts that have finished since the last.
@@ -169,7 +171,7 @@ func (b *batch) continues(reply radiance.ChatMessage) bool {
 }
 
 // soFar is the reply as it stands with the prompts queued so far, b.saving held.
-func (b *batch) soFar() Message {
+func (b *batch) soFar() wire.Message {
 	args := maps.Clone(b.settings)
 	args["prompts"], _ = json.Marshal(b.queuedAsGiven())
 	raw, _ := json.Marshal(args)
@@ -179,11 +181,11 @@ func (b *batch) soFar() Message {
 }
 
 // saveReply saves the finished reply over what the thread shows of it.
-func (b *batch) saveReply(ctx context.Context, records *[]Message, m Message) error {
+func (b *batch) saveReply(ctx context.Context, records *[]wire.Message, m wire.Message) error {
 	b.saving.Lock()
 	defer b.saving.Unlock()
 	m.ID = b.answer.ID
-	if err := b.save(ctx, b.a.ID, b.c, records, m); err != nil {
+	if err := b.conversations.Save(ctx, b.a.ID, b.c, records, m); err != nil {
 		return err
 	}
 	saved := (*records)[len(*records)-1]
@@ -201,14 +203,14 @@ func (b *batch) complete(arguments string) bool {
 		b.close()
 		return len(b.shared.Jobs()) > 0
 	}
-	b.wait(b.a.ID, b.c.ID, writingPrompts(len(call.prompts), len(call.prompts)))
+	b.conversations.Wait(b.a.ID, b.c.ID, writingPrompts(len(call.prompts), len(call.prompts)))
 	b.take(call.prompts)
 	return true
 }
 
 // abandon ends the batch of a reply that did not finish and, where prompts of it had queued, returns
 // the reply and result the thread keeps for them; the model reads there which they are.
-func (b *batch) abandon(stats *Stats) ([]Message, error) {
+func (b *batch) abandon(stats *wire.Stats) ([]wire.Message, error) {
 	b.cancel(radiance.ErrEnded)
 	b.close()
 	jobs := b.shared.Jobs()
@@ -218,7 +220,7 @@ func (b *batch) abandon(stats *Stats) ([]Message, error) {
 	b.name(jobs)
 	if b.parent.Err() != nil {
 		// They are saved as they were when the last prompt queued.
-		return []Message{*b.answer, b.result}, nil
+		return []wire.Message{*b.answer, b.result}, nil
 	}
 	why := cutShort
 	if b.steered() {
@@ -227,17 +229,17 @@ func (b *batch) abandon(stats *Stats) ([]Message, error) {
 	reply, result := b.soFar(), b.result
 	reply.Stats, result.Content = stats, b.tell(b.unfinished(jobs, why))
 	if err := b.Store.Write(b.parent, func(tx *sql.Tx) (err error) {
-		if reply, err = putMessage(b.parent, tx, b.c, reply); err == nil {
-			result, err = putMessage(b.parent, tx, b.c, result)
+		if reply, err = conversations.PutMessage(b.parent, tx, b.c, reply); err == nil {
+			result, err = conversations.PutMessage(b.parent, tx, b.c, result)
 		}
 		return err
 	}); err != nil {
 		return nil, err
 	}
-	for _, m := range []Message{reply, result} {
-		messageSaved.Publish(b.Publish, b.a.ID, threadMessage{b.c.ID, m})
+	for _, m := range []wire.Message{reply, result} {
+		conversations.MessageSaved.Publish(b.Publish, b.a.ID, wire.ThreadMessage{ConversationID: b.c.ID, Message: m})
 	}
-	return []Message{reply, result}, nil
+	return []wire.Message{reply, result}, nil
 }
 
 // nameLate names the run by the title its call gave after its prompts, if it did.

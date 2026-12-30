@@ -11,21 +11,20 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/domains"
-	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	"github.com/maxexcloo/studio/internal/plugins/chat/files"
+	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -43,101 +42,6 @@ func (Plugin) Description() string {
 // On runs the plugin unless the configuration turns it off.
 func (Plugin) On() bool { return true }
 
-type service struct {
-	// Service is Chat's own, for its writing alone: the core assistant's runs everything in the background.
-	*assistant.Service
-	mu          sync.Mutex
-	stopping    bool
-	wg          sync.WaitGroup
-	lastCleaned atomic.Int64
-	// disk is held while a file is kept or removed, so none goes as another upload of it arrives.
-	disk sync.Mutex
-	// running stops each conversation's running turn, by conversation.
-	running map[string]context.CancelCauseFunc
-	// batches are the generate calls whose prompts are queueing one by one, by conversation; s.mu
-	// guards it.
-	batches map[string]*batch
-	// drafts holds the reply each running turn has streamed so far, by conversation, for threads
-	// opened mid-reply; s.mu guards it.
-	drafts map[string]*draft
-	// waiting is what each running reply waits for before its first token, by conversation; s.mu
-	// guards it.
-	waiting map[string]string
-}
-
-// draft is the text and reasoning a turn's reply has streamed so far.
-type draft struct {
-	Turn     string `json:"turn"`
-	Text     string `json:"text"`
-	Thinking string `json:"thinking"`
-}
-
-// stream publishes streamed text or reasoning and keeps it for threads opened later.
-func (s *service) stream(account int64, c Conversation, kind events.Kind[streamedText], text string) {
-	s.mu.Lock()
-	d := s.drafts[c.ID]
-	if d == nil || d.Turn != c.Turn {
-		d = &draft{Turn: c.Turn}
-		s.drafts[c.ID] = d
-	}
-	if kind == replyStreamed {
-		d.Text += text
-	} else {
-		d.Thinking += text
-	}
-	s.mu.Unlock()
-	kind.Publish(s.Publish, account, streamedText{c.ID, c.Turn, text})
-}
-
-// draftOf is the reply a conversation has streamed so far, nil when none is under way.
-func (s *service) draftOf(id string) *draft {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if d := s.drafts[id]; d != nil {
-		copied := *d
-		return &copied
-	}
-	return nil
-}
-
-var (
-	conversationChanged = events.Of[Conversation]("chat.conversation.changed")
-	draftDropped        = events.Of[droppedDraft]("chat.draft.dropped")
-	messageSaved        = events.Of[threadMessage]("chat.message")
-	messagesDeleted     = events.Of[deletedMessages]("chat.messages.deleted")
-	messagesRemoved     = events.Of[removedAfter]("chat.messages.removed")
-	presetsChanged      = events.Of[struct{}]("chat.presets.changed")
-	replyStreamed       = events.Of[streamedText]("chat.delta")
-	thinkingStreamed    = events.Of[streamedText]("chat.thinking")
-)
-
-type threadMessage struct {
-	ConversationID string  `json:"conversationId"`
-	Message        Message `json:"message"`
-}
-
-type deletedMessages struct {
-	ConversationID string  `json:"conversationId"`
-	IDs            []int64 `json:"ids"`
-}
-
-// removedAfter says a thread drops every message after one, as another branch takes their place.
-type removedAfter struct {
-	After          int64  `json:"after"`
-	ConversationID string `json:"conversationId"`
-}
-
-// droppedDraft says a reply is being written again, so what it had streamed no longer counts.
-type droppedDraft struct {
-	ConversationID string `json:"conversationId"`
-}
-
-type streamedText struct {
-	ConversationID string `json:"conversationId"`
-	Turn           string `json:"turn"`
-	Text           string `json:"text"`
-}
-
 // errToolRounds ends a turn whose model kept calling tools instead of replying.
 var errToolRounds = errors.New("Chat reached its tool-round limit")
 
@@ -145,53 +49,42 @@ var errBlank = errors.New("The model sent an empty reply — try again or switch
 
 var errImages = errors.New("Choose up to 8 of your own images")
 
-var errBlind = errors.New("This text model cannot read images")
-
-var errNoMessage = errors.New("This chat has no message to answer")
-
-var errIdle = errors.New("No reply is running in this conversation")
-
 var errStopped = errors.New("stopped by the user")
-
-var errMade = errors.New("This chat has already been started")
-
-var errRunning = errors.New("A reply is already running in this conversation")
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	if len(settings) != 0 {
 		return plugin.Contribution{}, errors.New("Chat has no plugin settings")
 	}
-	s := &service{Service: assistant.New(deps), running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}
-	tasks := []func(context.Context){s.shutdown, s.resume, s.tidyFiles}
-	files, _ := fs.Sub(embedded, "migrations")
+	s := newService(assistant.New(deps))
+	tasks := []func(context.Context){s.shutdown, s.resume, s.files.Tidy}
 	return plugin.Contribution{
-		Migrations: migrations{files}, Tools: s.tools(),
+		Migrations: migrations.Files, Tools: s.tools(),
 		Offers: domains.Offers{Chats: offered{s}},
 		Tasks:  tasks,
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/conversations", Handler: handle(200, s.listConversations)},
+			{Method: "GET", Path: "/conversations", Handler: handle(200, s.conversations.List)},
 			{Method: "POST", Path: "/conversations", Handler: handle(201, s.createConversation)},
-			{Method: "GET", Path: "/conversations/{id}", Handler: handle(200, s.openConversation)},
-			{Method: "PUT", Path: "/conversations/{id}", Handler: handle(200, s.editConversation)},
-			{Method: "DELETE", Path: "/conversations/{id}", Handler: handle(200, s.deleteConversation)},
+			{Method: "GET", Path: "/conversations/{id}", Handler: handle(200, s.conversations.Open)},
+			{Method: "PUT", Path: "/conversations/{id}", Handler: handle(200, s.conversations.Edit)},
+			{Method: "DELETE", Path: "/conversations/{id}", Handler: handle(200, s.conversations.Delete)},
 			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/run", Handler: handle(202, s.runCall)},
 			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/allow", Handler: handle(202, s.allowCall)},
-			{Method: "PUT", Path: "/conversations/{id}/draft", Handler: handle(200, s.setUnsent)},
-			{Method: "POST", Path: "/conversations/{id}/fork", Handler: handle(201, s.fork)},
+			{Method: "PUT", Path: "/conversations/{id}/draft", Handler: handle(200, s.conversations.SetUnsent)},
+			{Method: "POST", Path: "/conversations/{id}/fork", Handler: handle(201, s.conversations.Fork)},
 			{Method: "POST", Path: "/conversations/{id}/messages", Handler: handle(202, s.start)},
 			{Method: "PUT", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(202, s.resend)},
-			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(200, s.remove)},
+			{Method: "DELETE", Path: "/conversations/{id}/messages/{messageId}", Handler: handle(200, s.conversations.Remove)},
 			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/steer", Handler: handle(202, s.steer)},
-			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/version", Handler: handle(200, s.version)},
-			{Method: "PUT", Path: "/conversations/{id}/read", Handler: handle(200, s.markRead)},
+			{Method: "POST", Path: "/conversations/{id}/messages/{messageId}/version", Handler: handle(200, s.conversations.Version)},
+			{Method: "PUT", Path: "/conversations/{id}/read", Handler: handle(200, s.conversations.MarkRead)},
 			{Method: "POST", Path: "/conversations/{id}/regenerate", Handler: handle(202, s.regenerate)},
 			{Method: "POST", Path: "/conversations/{id}/stop", Handler: handle(202, s.stop)},
-			{Method: "POST", Path: "/files", Handler: plugin.Raw[fileUpload, File]("json", s.upload)},
-			{Method: "GET", Path: "/files/{fileId}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", s.file)},
+			{Method: "POST", Path: "/files", Handler: plugin.Raw[wire.FileUpload, wire.File]("json", s.files.Upload)},
+			{Method: "GET", Path: "/files/{fileId}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", s.files.Serve)},
 			{Method: "GET", Path: "/presets", Handler: handle(200, s.sharedPresets)},
 			{Method: "PUT", Path: "/presets", Handler: handle(200, s.savePreset)},
 			{Method: "DELETE", Path: "/presets", Handler: handle(200, s.deletePreset)},
-			{Method: "GET", Path: "/reads", Handler: handle(200, s.reads)},
+			{Method: "GET", Path: "/reads", Handler: handle(200, s.conversations.Reads)},
 			{Method: "GET", Path: "/tools", Handler: handle(200, s.listTools)},
 		},
 	}, nil
@@ -265,26 +158,32 @@ func (s *service) choreModel(ctx context.Context, a store.Account, conversationM
 	return ctx, conversationModel
 }
 
+// handle serves a call as a route, answering Chat's own errors.
+func handle[In, Out any](status int, call plugin.Call[In, Out]) plugin.Handler {
+	return plugin.HandleStatus(status, func(ctx context.Context, a store.Account, in In) (Out, error) {
+		out, err := call(ctx, a, in)
+		return out, answer(err)
+	})
+}
+
 // answer is an error as a route answers it: Chat's own with their statuses, others as the assistant's.
 func answer(err error) error {
 	switch {
-	case errors.Is(err, errNoMessage):
+	case errors.Is(err, conversations.ErrNoMessage):
 		return plugin.InputError(err.Error())
-	case errors.Is(err, errImages), errors.Is(err, errBlind):
+	case errors.Is(err, errImages), errors.Is(err, conversations.ErrBlind):
 		return queue.FieldError{Field: "images", Err: err}
-	case errors.Is(err, errFiles), errors.Is(err, errDocuments):
+	case errors.Is(err, files.ErrFiles), errors.Is(err, files.ErrDocuments):
 		return queue.FieldError{Field: "files", Err: err}
-	case errors.Is(err, errRunning), errors.Is(err, errIdle), errors.Is(err, errMade):
+	case errors.Is(err, conversations.ErrRunning), errors.Is(err, conversations.ErrIdle), errors.Is(err, conversations.ErrMade):
 		return plugin.ConflictError(err.Error())
 	case errors.Is(err, sql.ErrNoRows):
-		return plugin.Missing(err, "Chat record not found")
+		return plugin.Missing(err, wire.NotFound)
 	}
 	return assistant.Answer(err)
 }
 
-func respond(w http.ResponseWriter, err error) bool { return plugin.Respond(w, answer(err), "") }
-
-func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {
+func (s *service) finish(ctx context.Context, a store.Account, c wire.Conversation, last *wire.Message, failure error) {
 	// A stopped turn leaves the conversation idle, its partial reply saved.
 	stopped := failure != nil && errors.Is(context.Cause(ctx), errStopped)
 	// A turn Studio's shutdown cut stays running, and resumes when Studio starts again.
@@ -302,31 +201,19 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 	if stopped {
 		// A reply stopped before its first word is kept empty, so the thread still shows it stopped.
 		if last == nil {
-			last = &Message{ChatMessage: radiance.ChatMessage{Role: "assistant"}, Stats: &Stats{Model: c.Model}}
+			last = &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant"}, Stats: &wire.Stats{Model: c.Model}}
 		}
 		if last.Stats != nil {
 			last.Stats.Stopped = true
 		}
 	}
-	var records []Message
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if last != nil {
-			var err error
-			records, err = appendMessages(ctx, tx, c, *last)
-			if err != nil {
-				return err
-			}
-		}
-		_, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET status=?,error=?,updated_at=?
-			WHERE id=? AND account_id=? AND turn=?`, status, message, time.Now().UnixMilli(), c.ID, a.ID, c.Turn)
-		return err
-	})
+	records, err := s.conversations.EndTurn(ctx, a.ID, c, status, message, last)
 	if err != nil {
 		slog.Error("save Chat reply", "conversation", c.ID, "error", err)
 		return
 	}
 	for _, m := range records {
-		messageSaved.Publish(s.Publish, a.ID, threadMessage{c.ID, m})
+		conversations.MessageSaved.Publish(s.Publish, a.ID, wire.ThreadMessage{ConversationID: c.ID, Message: m})
 	}
 	if stopped {
 		status = "stopped"

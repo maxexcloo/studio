@@ -17,6 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -137,7 +139,7 @@ func TestUncensoredTextModel(t *testing.T) {
 			if got, err := s.Writer(ctx, a, "cloud/talker"); err != nil || got != "cloud/talker" {
 				t.Errorf("a named model became %q %v", got, err)
 			}
-			if made, err := s.createConversation(ctx, a, newConversation{}); err != nil || made.Model != c.want {
+			if made, err := s.createConversation(ctx, a, wire.NewConversation{}); err != nil || made.Model != c.want {
 				t.Errorf("a new chat answers on %q %v", made.Model, err)
 			}
 			if _, err := s.Assist(ctx, a, assistant.Input{Action: "rewrite", Model: "cloud/talker", Prompt: "a harbour"}); err != nil {
@@ -155,13 +157,13 @@ func TestUncensoredTextModel(t *testing.T) {
 					VALUES (?,'video','x',1,1,0,'video/mp4','a harbour','m',0) RETURNING id`, a.ID).Scan(&harbour); err != nil {
 					return err
 				}
-				_, err := appendMessages(ctx, tx, Conversation{ID: "c", Turn: "t"}, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Harbour"}})
+				_, err := conversations.AppendMessages(ctx, tx, wire.Conversation{ID: "c", Turn: "t"}, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Harbour"}})
 				return err
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			s.title(ctx, a, Conversation{ID: "c", Model: "cloud/talker"}, "Done.")
+			s.title(ctx, a, wire.Conversation{ID: "c", Model: "cloud/talker"}, "Done.")
 			if _, err := s.Assist(ctx, a, assistant.Input{Action: "next-steps", Model: "cloud/talker", MediaID: harbour}); err != nil {
 				t.Fatal(err)
 			}
@@ -293,7 +295,7 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 		return radiance.ChatMessage{Role: "assistant", Content: text}, nil
 	}
 	brief := sceneBrief{request: "people at work", unwanted: func(string) string { return "" }, wanted: ideas.Brief{Request: "people at work"}}
-	if err := s.eachScene(t.Context(), a, Conversation{ID: "c", Model: "cloud/talker"}, brief, 2, func(int, string) {}); err != nil {
+	if err := s.eachScene(t.Context(), a, wire.Conversation{ID: "c", Model: "cloud/talker"}, brief, 2, func(int, string) {}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())

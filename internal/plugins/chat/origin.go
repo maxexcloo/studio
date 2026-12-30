@@ -12,6 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	"github.com/maxexcloo/studio/internal/plugins/chat/files"
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -73,7 +76,7 @@ func (s *service) chatOrigin(ctx context.Context, account int64, item, origin st
 func (s *service) chatContext(ctx context.Context, account int64, chat string, item, made int64) ([]string, error) {
 	var title, instructions, summary, reply string
 	var summaryTo int64
-	var asked, followed []Message
+	var asked, followed []wire.Message
 	var refused []string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT title,instructions,summary,summary_to FROM chat_conversations WHERE account_id=? AND id=?`,
@@ -84,15 +87,15 @@ func (s *service) chatContext(ctx context.Context, account int64, chat string, i
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, upTo+"SELECT "+messageFields+` FROM chat_messages WHERE id IN branch AND role='user' ORDER BY id`, end)
+		rows, err := tx.QueryContext(ctx, upTo+"SELECT "+conversations.MessageFields+` FROM chat_messages WHERE id IN branch AND role='user' ORDER BY id`, end)
 		if err != nil {
 			return err
 		}
-		if asked, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil {
+		if asked, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return conversations.ScanMessage(rows) }); err != nil {
 			return err
 		}
 		// The summary covers this item's part of the chat only where it ends on the way to it.
-		if !slices.ContainsFunc(asked, func(m Message) bool { return m.ID == summaryTo }) {
+		if !slices.ContainsFunc(asked, func(m wire.Message) bool { return m.ID == summaryTo }) {
 			summary = ""
 		}
 		if made != 0 {
@@ -104,12 +107,12 @@ func (s *service) chatContext(ctx context.Context, account int64, chat string, i
 				return err
 			}
 			// A result on a version of the chat no longer shown has nothing after it.
-			rows, err = tx.QueryContext(ctx, branch+"SELECT "+messageFields+` FROM chat_messages WHERE id IN branch AND ?2 IN branch
+			rows, err = tx.QueryContext(ctx, conversations.Branch+"SELECT "+conversations.MessageFields+` FROM chat_messages WHERE id IN branch AND ?2 IN branch
 				AND id>?2 AND role='user' AND queue='' ORDER BY id LIMIT ?3`, chat, end, followUps)
 			if err != nil {
 				return err
 			}
-			if followed, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil {
+			if followed, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return conversations.ScanMessage(rows) }); err != nil {
 				return err
 			}
 		}
@@ -141,7 +144,7 @@ func (s *service) chatContext(ctx context.Context, account int64, chat string, i
 	}
 	add(assistant.ChatTitled, title)
 	add("Chat direction: ", instructions)
-	characters, err := s.kept(ctx, account, chat)
+	characters, err := s.conversations.Kept(ctx, account, chat)
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +197,7 @@ func recentRequests(requests []string, room int) int {
 
 // request is a person's message on one line with what it attached: its pictures by what they show,
 // a short text file whole and any other file by name.
-func (s *service) request(ctx context.Context, account int64, m Message) string {
+func (s *service) request(ctx context.Context, account int64, m wire.Message) string {
 	words := strings.Join(strings.Fields(m.Content), " ")
 	var attached []string
 	for _, id := range m.Images {
@@ -207,12 +210,12 @@ func (s *service) request(ctx context.Context, account int64, m Message) string 
 		}
 	}
 	for _, file := range m.Files {
-		if file.MIME != text || file.Size > attachedText {
+		if file.MIME != files.Text || file.Size > attachedText {
 			attached = append(attached, "the file "+file.Name)
 			continue
 		}
-		short := Message{Files: []File{file}}
-		if err := s.withFiles(ctx, account, &short, false); err != nil {
+		short := wire.Message{Files: []wire.File{file}}
+		if err := s.files.AddTo(ctx, account, &short, false); err != nil {
 			slog.Warn("Read a chat's attached file", "file", file.ID, "error", err)
 		}
 		attached = append(attached, "the file "+strings.Join(strings.Fields(short.Content), " "))
