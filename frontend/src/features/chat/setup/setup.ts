@@ -32,7 +32,35 @@ import { useSaveSharedPreset, useSharedPresets } from "./queries";
 
 /** The chat model or preset last picked in this session, which New Chat starts on until cleared. */
 const [sessionModel, setSessionModel] = createSignal<string>();
-onAccountReset(() => setSessionModel(undefined));
+
+// What else is chosen for a new chat stays until it's made, whatever the message box does meanwhile: a
+// change of width makes the box anew. Its instructions start as the account's Chat Instructions, as
+// the server's do, and all of these as the preset's where Studio's text model is one.
+const [freshThinking, setFreshThinking] = createSignal<string>();
+const [freshVariety, setFreshVariety] = createSignal<string>();
+const [freshEnhance, setFreshEnhance] = createSignal<Enhance>();
+const [freshExtras, setFreshExtras] = createSignal<Extras>();
+const [pickedServers, setFreshServers] = createSignal<string[]>();
+const [freshInstructions, setFreshInstructions] = createSignal<string>();
+/** The characters picked, on the draft handed over that they were picked for, if any. */
+const [pickedCharacters, setPickedCharacters] = createSignal<{ on: unknown; list: number[] }>();
+/** A new chat's characters, which start as those it was handed. */
+const freshCharacters = () => {
+  const picked = pickedCharacters(),
+    draft = handover();
+  return picked && picked.on === draft ? picked.list : (draft?.characters ?? []);
+};
+const setFreshCharacters = (list: number[]) => void setPickedCharacters({ on: handover(), list });
+onAccountReset(() => {
+  setSessionModel(undefined);
+  setFreshThinking(undefined);
+  setFreshVariety(undefined);
+  setFreshEnhance(undefined);
+  setFreshExtras(undefined);
+  setFreshServers(undefined);
+  setFreshInstructions(undefined);
+  setPickedCharacters(undefined);
+});
 
 /**
  * What the open chat answers with, and changing it: a chat's own as Studio has it, and a new chat's
@@ -51,14 +79,6 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
   const update = useUpdateChat();
   const prefs = usePreferences();
   const savePrefs = useSavePreferences();
-  // A new chat keeps its Thinking, Tools, Variety, Enhance and Standing Instructions until it's made; its
-  // instructions start as the account's Chat Instructions, as the server's do, and all of them as
-  // the preset's where Studio's text model is one.
-  const [freshThinking, setFreshThinking] = createSignal<string>();
-  const [freshVariety, setFreshVariety] = createSignal<string>();
-  const [freshEnhance, setFreshEnhance] = createSignal<Enhance>();
-  const [freshExtras, setFreshExtras] = createSignal<Extras>();
-  const [pickedServers, setFreshServers] = createSignal<string[]>();
   // Until picked, a new chat's servers are those ticked for new chats.
   const me = useMe();
   const servers = useMcpServers(() => hasPlugin(me, "mcp"));
@@ -66,11 +86,6 @@ export function useSetup(conversation: () => ChatConversation | undefined, fresh
     pickedServers() ??
     starting()?.servers ??
     (servers.isSuccess ? (servers.data ?? []).filter((s) => s.default).map((s) => s.id) : []);
-  const [freshInstructions, setFreshInstructions] = createSignal<string>();
-  // A new chat's characters start as those it was handed.
-  const [freshCharacters, setFreshCharacters] = createSignal<number[]>(
-    () => handover()?.characters ?? [],
-  );
   const change = (c: ChatChange) => {
     const open = conversation();
     return open && update.mutate({ id: open.id, change: c });

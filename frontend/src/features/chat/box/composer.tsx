@@ -45,13 +45,18 @@ export function Composer(props: {
     () => (fresh() ? prefs.data?.chatDraft : props.conversation?.unsent),
     () => fresh() && handover()?.text,
   );
-  const { text, type } = typing;
   const attached = useAttachments(
-    () => (fresh() && handover()) || { images: [] },
+    () => props.id,
+    () => (fresh() && handover()) || undefined,
     chat.readsImages,
     chat.readsDocuments,
   );
-  const { add, attach, setAttachments } = attached;
+  const { adder, attach, setAttachments } = attached;
+  const { text } = typing;
+  const type = (v: string) => {
+    attached.keep();
+    typing.type(v);
+  };
   /** Why nothing can be sent for want of a model. */
   const noModel = () =>
     chat.model()
@@ -207,7 +212,7 @@ export function Composer(props: {
             <span class="grow" />
             <AttachChip
               items={readable()}
-              onAdd={add}
+              adder={adder}
               onRemove={(id) => setAttachments((l) => l.filter((x) => x.id !== id))}
               onFiles={attach}
               images={chat.readsImages()}

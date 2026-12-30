@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, generate, open, solidPng, test, unique } from "./fixtures";
+import { pick, tab, viewerAction } from "./helpers";
 import {
   answered,
   chatWithReply,
@@ -10,7 +11,33 @@ import {
   newChat,
   openChat,
   say,
+  send,
 } from "./helpers-chat";
+import { showCard } from "./helpers-dream";
+
+const attachText = async (page: Page, name: string) => {
+  await page.getByRole("button", { name: "Attach Files", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Attach Files", exact: true });
+  const stored = page.waitForResponse((r) => r.url().includes("/chat/files?") && r.ok());
+  const input = picker.getByLabel("Upload Files", { exact: true });
+  await input.focus();
+  await input.setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("Shot one.") });
+  await stored;
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+};
+
+/** Pastes a picture into the message box, which uploads it. */
+const pastePicture = (page: Page) =>
+  messageBox(page).evaluate(
+    (box, png) => {
+      const files = new DataTransfer();
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      files.items.add(new File([bytes], "pasted.png", { type: "image/png" }));
+      box.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, clipboardData: files }));
+    },
+    solidPng(24, 24, [40, 120, 200]).toString("base64"),
+  );
 
 test("A chat's unsent message follows the account to another browser @shared", async ({
   page,
@@ -96,6 +123,7 @@ test("A message that fails after moving to another chat waits in its own @shared
   const sending = page.waitForRequest(
     (r) => r.method() === "POST" && r.url().endsWith(`/conversations/${first.id}/messages`),
   );
+  await attachText(page, "shots.md");
   await say(page, "Meant for the first");
   await sending;
   await go(second);
@@ -106,6 +134,7 @@ test("A message that fails after moving to another chat waits in its own @shared
   await expect(log(page).getByText(/Refused for now/)).toBeHidden();
   await go(first);
   await expect(messageBox(page)).toHaveValue("Meant for the first");
+  await expect(page.getByRole("button", { name: "Remove shots.md", exact: true })).toBeVisible();
 });
 
 test("A second New Chat starts without the first one's settings @shared", async ({ page }) => {
@@ -334,17 +363,6 @@ const goTo = async (page: Page, chat: { title: string }) => {
   await chats.getByRole("link", { name: new RegExp(`^${chat.title} `) }).click();
   await expect(page.getByRole("heading", { name: chat.title, exact: true })).toBeVisible();
 };
-const attachText = async (page: Page, name: string) => {
-  await page.getByRole("button", { name: "Attach Files", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "Attach Files", exact: true });
-  const stored = page.waitForResponse((r) => r.url().includes("/chat/files?") && r.ok());
-  const input = picker.getByLabel("Upload Files", { exact: true });
-  await input.focus();
-  await input.setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("Shot one.") });
-  await stored;
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
-};
 
 test("A new chat that fails goes back to New Chat with its words, settings and file, and goes again @shared", async ({
   page,
@@ -395,6 +413,7 @@ test("A new chat that fails after moving to another waits in New Chat @shared", 
 }) => {
   const other = await chatWithReply(request, "Moved On", "Two");
   await newChatAlone(page);
+  await attachText(page, "shots.md");
   const making = await holdSend(page, MAKES);
   const sent = making.sent();
   await say(page, "Never made");
@@ -408,6 +427,7 @@ test("A new chat that fails after moving to another waits in New Chat @shared", 
   await expect(log(page).getByText(/Refused for now/)).toBeHidden();
   await toNewChat(page);
   await expect(messageBox(page)).toHaveValue("Never made");
+  await expect(page.getByRole("button", { name: "Remove shots.md", exact: true })).toBeVisible();
 });
 
 test("A new chat that fails after a change of width goes back to New Chat @shared", async ({
@@ -477,6 +497,63 @@ test("A message that goes once its chat is left leaves both chats' words alone @
   await expect(log(page).getByText("fixture:reply Went.", { exact: true })).toHaveCount(1);
 });
 
+test("What is attached stays with its chat, as an upload finishes after it is left @shared", async ({
+  page,
+  request,
+}) => {
+  const [first, second] = [
+    await chatWithReply(request, "Attached Here", "One"),
+    await chatWithReply(request, "Not Here", "Two"),
+  ];
+  const stored = Promise.withResolvers<void>();
+  await openChat(page, first);
+  await attachText(page, "shots.md");
+  await page.route("**/api/media/import", async (route) => {
+    await stored.promise;
+    await route.fallback();
+  });
+  await pastePicture(page);
+  const file = page.getByRole("button", { name: "Remove shots.md", exact: true });
+  const picture = page.getByRole("button", { name: "Remove pasted.png", exact: true });
+  await expect(picture).toBeVisible();
+  await goTo(page, second);
+  await expect(file).toBeHidden();
+  await expect(picture).toBeHidden();
+  const done = page.waitForResponse((r) => r.url().endsWith("/api/media/import") && r.ok());
+  stored.resolve();
+  await done;
+  await toNewChat(page);
+  await expect(file).toBeHidden();
+  await goTo(page, first);
+  await expect(file).toBeVisible();
+  await expect(picture).toBeVisible();
+  // A change of width makes the message box anew.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await expect(file).toBeVisible();
+  const sent = page.waitForRequest(`**/conversations/${first.id}/messages`);
+  await send(page).click();
+  const { files, images } = (await sent).postDataJSON();
+  expect([files.length, images.length]).toEqual([1, 1]);
+  await expect(file).toBeHidden();
+});
+
+test("A new chat's settings and file stay as the page changes width @shared", async ({ page }) => {
+  await newChatAlone(page);
+  const settings = page.getByRole("button", { name: "Chat Settings", exact: true });
+  const high = page
+    .getByRole("group", { name: "Variety", exact: true })
+    .getByRole("button", { name: /^High/ });
+  await settings.click();
+  await high.click();
+  await attachText(page, "shots.md");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove shots.md", exact: true })).toBeVisible();
+  await settings.click();
+  await expect(high).toHaveAttribute("aria-pressed", "true");
+});
+
 test("Text typed in one tab shows in another, and what each then types stays @shared", async ({
   context,
   page,
@@ -510,3 +587,135 @@ test("Text typed in one tab shows in another, and what each then types stays @sh
   await expect(messageBox(page)).toHaveValue("In the first");
   await expect(messageBox(other)).toHaveValue("In the second");
 });
+
+test("A question about a card refused at once waits in New Chat with its words, picture and file @shared", async ({
+  page,
+  request,
+}) => {
+  // Refused in the page itself, so the answer can come before the new chat's address shows, as it
+  // did on the first run of a Studio just started.
+  await page.addInitScript(() => {
+    const ask = window.fetch;
+    window.fetch = (input, init) => {
+      const request = new Request(input, init);
+      return request.method === "POST" && request.url.endsWith("/chat/conversations")
+        ? Promise.resolve(Response.json({ error: "Refused for now" }, { status: 400 }))
+        : ask(request);
+    };
+  });
+  await showCard(page, request, "image");
+  await page.getByRole("button", { name: "Details" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Details" });
+  await sheet.getByRole("button", { name: "More", exact: true }).click();
+  await pick(page, "Why This Card?");
+  await expect(page.getByText(/Refused for now/).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(messageBox(page)).toHaveValue("Why did Dream show me this card?");
+  await expect(page.getByRole("button", { name: /^Remove Dream card/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+});
+
+test("A picture still uploading as its new chat is refused goes back with it and sends @shared", async ({
+  page,
+}) => {
+  await newChatAlone(page);
+  const making = await holdSend(page, MAKES);
+  const stored = Promise.withResolvers<void>();
+  await page.route("**/api/media/import", async (route) => {
+    await stored.promise;
+    await route.fallback();
+  });
+  const first = making.sent();
+  await say(page, "Never made");
+  await expect(page).toHaveURL(new RegExp(`/chat/${(await first).postDataJSON().id}$`));
+  await pastePicture(page);
+  const picture = page.getByRole("button", { name: "Remove pasted.png", exact: true });
+  await expect(picture).toBeVisible();
+  making.refuse();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(picture).toBeVisible();
+  // Shown from this device until it is stored.
+  const shows = picture.locator("..").locator("img");
+  await expect
+    .poll(() => shows.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+    .toBe(24);
+  stored.resolve();
+  await expect(shows).not.toHaveAttribute("src", /^blob:/);
+  await expect(send(page)).toBeEnabled();
+});
+
+test("A video's frame picked in Attach Files goes to the chat it was picked in @shared", async ({
+  page,
+  request,
+}) => {
+  const [first, second] = [
+    await chatWithReply(request, "Frame Here", "One"),
+    await chatWithReply(request, "No Frame", "Two"),
+  ];
+  const prompt = unique("A clip to attach");
+  await generate(request, { prompt }, "done", { kind: "video", model: "fixture-video" });
+  const ready = Promise.withResolvers<void>();
+  const asked = Promise.withResolvers<void>();
+  await page.route("**/api/reference-assets/from-gallery", async (route) => {
+    asked.resolve();
+    await ready.promise;
+    await route.fallback();
+  });
+  await openChat(page, first);
+  await page.getByRole("button", { name: "Attach Files", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Attach Files", exact: true });
+  await picker.getByRole("textbox", { name: /^Search/ }).fill(prompt);
+  const pictures = picker.getByRole("group", { name: "Pictures", exact: true });
+  await pictures.getByRole("button", { name: prompt }).click();
+  await asked.promise;
+  await page.keyboard.press("Escape");
+  await goTo(page, second);
+  const done = page.waitForResponse((r) => r.url().endsWith("/from-gallery") && r.ok());
+  ready.resolve();
+  await done;
+  const attached = page.getByRole("button", { name: /^Remove / });
+  await goTo(page, first);
+  await expect(attached).toHaveCount(1);
+  await goTo(page, second);
+  await expect(attached).toHaveCount(0);
+});
+
+test("A handed draft typed over keeps its picture with its words in New Chat @shared", async ({
+  page,
+  request,
+}) => {
+  const other = await chatWithReply(request, "Other", "One");
+  const [image] = (await generate(request, { prompt: unique("A pier to ask about") })).results;
+  await open(page, `/images/${image}`);
+  await viewerAction(page, "Chat About This");
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  const attached = page.getByRole("button", { name: /^Remove / });
+  await expect(attached).toHaveCount(2);
+  await messageBox(page).fill("Why so grey?");
+  await goTo(page, other);
+  await expect(attached).toHaveCount(0);
+  await toNewChat(page);
+  await expect(messageBox(page)).toHaveValue("Why so grey?");
+  await expect(attached).toHaveCount(2);
+});
+
+for (const by of ["New Chat", "its own chat"])
+  test(`A new chat refused after leaving ${by} for Images leaves the person there @shared`, async ({
+    page,
+  }) => {
+    await newChatAlone(page);
+    const making = await holdSend(page, MAKES);
+    const first = making.sent();
+    await say(page, "Never made");
+    await expect(page).toHaveURL(new RegExp(`/chat/${(await first).postDataJSON().id}$`));
+    if (by === "New Chat") await toNewChat(page);
+    await tab(page, "Images").click();
+    await expect(page).toHaveURL(/\/images$/);
+    making.refuse();
+    await expect(page.getByText(/waits in New Chat/).first()).toBeVisible();
+    await expect(page).toHaveURL(/\/images$/);
+    await tab(page, "Chat").click();
+    await expect(page).toHaveURL(/\/chat\/new$/);
+    await expect(messageBox(page)).toHaveValue("Never made");
+  });
