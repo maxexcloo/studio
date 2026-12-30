@@ -320,9 +320,8 @@ func (s *Service) makePictures(ctx context.Context, a store.Account, version int
 	})
 	switch {
 	case err == nil:
-		plugin.DreamCardChanged.Publish(s.Publish, id, plugin.DreamCard{ID: c.ID, Status: "generating"})
 		s.Signal(id)
-		return true, nil
+		return true, s.tellGenerating(ctx, id, c.ID)
 	case ctx.Err() != nil:
 		return false, ctx.Err()
 	case errors.Is(err, core.ErrConflict):
@@ -351,7 +350,8 @@ func (s *Service) restCharacters(account int64, now time.Time) {
 }
 
 // giveUpCharacter drops a character Dream couldn't make, but someone from Taste's old cast waits for
-// another day, with the pictures they have, until characterTries.
+// another day, with the pictures they have, until characterTries. One a picture of which runs again
+// since the step read its failure (rerun) is kept, for that picture's end to settle.
 func (s *Service) giveUpCharacter(ctx context.Context, account, id int64, now time.Time) error {
 	var status string
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -360,8 +360,12 @@ func (s *Service) giveUpCharacter(ctx context.Context, account, id int64, now ti
 		}
 		return tx.QueryRowContext(ctx, `UPDATE dream_cards SET attempts=attempts+1,inputs=json_set(inputs,'$.character.tried',?),
 			status=iif(coalesce(inputs->>'$.character.words','')!='' AND attempts+1<?,'pending','withdrawn')
-			WHERE id=? AND status IN ('pending','generating') RETURNING status`, now.UnixMilli(), characterTries, id).Scan(&status)
-	}); err != nil {
+			WHERE id=? AND status IN ('pending','generating') AND NOT EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+				WHERE d.card_id=dream_cards.id AND d.active=1 AND j.status IN ('queued','running','cancelling')) RETURNING status`, now.UnixMilli(), characterTries, id).Scan(&status)
+	}); errors.Is(err, sql.ErrNoRows) {
+		s.Signal(account)
+		return nil
+	} else if err != nil {
 		return err
 	}
 	s.characterPlaced(ctx, account, id, status)

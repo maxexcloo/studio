@@ -3,12 +3,15 @@ package worker
 import (
 	"cmp"
 	"context"
+	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// JobFinished wakes Dream when a job ends: Dream's own for that account, or any non-Dream job,
-// which other accounts waiting on the idle delay or Radiance may be waiting on.
+// JobFinished settles the cards of Dream's own job as it ends, as the account's step may be writing its
+// next idea for as long as the text model takes. It then wakes Dream: for that account, or after any
+// non-Dream job also for others, which may be waiting on the idle delay or Radiance. The queue calls it
+// holding its own locks, so what needs those or the store runs beside it.
 func (s *Service) JobFinished(account int64, value any) {
 	if job, ok := value.(store.Job); ok {
 		if job.Staged && job.Status == "done" {
@@ -20,6 +23,16 @@ func (s *Service) JobFinished(account int64, value any) {
 		if job.Status == "done" && cmp.Or(job.Provider, store.ProviderRadiance) == store.ProviderRadiance {
 			if ctx := s.Context; ctx != nil && ctx.Err() == nil && s.Radiance != nil {
 				s.GoTask(func() { s.judgeLoRAs(ctx, job.Model) })
+			}
+		}
+		if job.Origin == "dream" {
+			if ctx := s.Context; ctx != nil && ctx.Err() == nil {
+				s.GoTask(func() {
+					// The step this wakes tries again.
+					if err := s.reconcile(ctx, account); err != nil && ctx.Err() == nil {
+						slog.Warn("Dream could not settle a finished job's card", "account", account, "job", job.ID, "error", err)
+					}
+				})
 			}
 		}
 		s.Signal(account)

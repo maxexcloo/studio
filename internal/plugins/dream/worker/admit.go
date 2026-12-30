@@ -83,9 +83,11 @@ func (s *Service) admit(ctx context.Context, a store.Account, version int64, pen
 		}
 		return s.admissionFailed(ctx, id, pending.ID, err)
 	}
-	plugin.DreamCardChanged.Publish(s.Publish, id, plugin.DreamCard{ID: pending.ID, Status: "generating"})
 	// The next step fills another GPU or writes ahead.
 	s.Signal(id)
+	if err := s.tellGenerating(ctx, id, pending.ID); err != nil {
+		return err
+	}
 	status := core.Learning
 	if pending.Source == "explore" {
 		status = core.Exploring
