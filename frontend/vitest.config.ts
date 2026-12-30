@@ -5,5 +5,10 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [solid()],
   ssr: { resolve: { conditions: ["browser"] } },
-  test: { isolate: false, server: { deps: { inline: [/solid/] } } },
+  test: {
+    isolate: false,
+    server: { deps: { inline: [/solid/] } },
+    // `test:server` asks a real Studio, so it keeps the real fetch.
+    setupFiles: process.env.STUDIO_BINARY ? [] : ["./vitest.setup.ts"],
+  },
 });
