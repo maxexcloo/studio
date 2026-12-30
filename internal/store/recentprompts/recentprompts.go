@@ -1,7 +1,7 @@
-// Package prompts holds the prompts and negative prompts an account used lately, which the composer offers
+// Package recentprompts holds the prompts and negative prompts an account used lately, which the composer offers
 // again: finding, liking and forgetting them. A trigger adds each as its job is saved,
 // for an account that keeps them.
-package prompts
+package recentprompts
 
 import (
 	"context"

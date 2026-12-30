@@ -1,4 +1,4 @@
-package prompts
+package recentprompts
 
 import "github.com/maxexcloo/studio/internal/events"
 
