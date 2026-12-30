@@ -62,7 +62,8 @@ function markSaved(id: string, text: string) {
   const { drafts, unsaved } = savedChatPrefs();
   const { [id]: _, ...rest } = unsaved;
   saveChatPrefs({ drafts: { ...drafts, [id]: text }, unsaved: rest });
-  patchUnsent(id, text);
+  // Nothing tells of a chat's text; the account's events keep New Chat's, another device's newer one too.
+  if (id !== "new") patchUnsent(id, text);
 }
 
 /** Forgets a chat's unsent message, as of one Studio refused to make. */
