@@ -232,7 +232,11 @@ export const useTags = (filter: () => MediaFilter, search: () => string) =>
 export const timelineQuery = (filter: MediaFilter) =>
   queries.timeline({ ...filter, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 export const useWaveform = (id: () => number) => useQuery(() => queries.waveform(id()));
-export const usePageCounts = (kind: () => string) => useQuery(() => queries.pageCounts(kind()));
+export const usePageCounts = (kind: () => string) =>
+  useQuery(
+    () => queries.pageCounts(kind()),
+    () => queryClient,
+  );
 export const useTimeline = (filter: () => MediaFilter, enabled: () => boolean = () => true) =>
   useObserved(() => ({ ...timelineQuery(filter()), enabled: enabled() }));
 /** An item's original file name, size, prompt history and timing, which only its own read carries. */
