@@ -50,7 +50,15 @@ import {
 } from "./queries";
 import { ChatSettingsChip } from "./settings-chip";
 import { ToolsChip } from "./tools-chip";
-import { keepUnsent, saveAllUnsent, saveUnsent } from "./unsent";
+import {
+  forgetUnsent,
+  isUnsaved,
+  keepUnsent,
+  noteUnsent,
+  saveAllUnsent,
+  saveUnsent,
+  unsentText,
+} from "./unsent";
 
 /** A failed send, shown in the chat it was sent from ("new" for one that never started). */
 export type Failure = { chat: string; message: string; retry: () => void };
@@ -84,7 +92,7 @@ export function Composer(props: {
   // the account; this browser's copy paints it at once and the account's replaces it until typing
   // starts, unless this browser has text the account has yet to take.
   const [text, setText] = createSignal(
-    () => (fresh() && handover()?.text) || untrack(() => chatPrefs.drafts[props.id]) || "",
+    () => (fresh() && handover()?.text) || untrack(() => unsentText(props.id)),
   );
   const prefs = usePreferences();
   const savePrefs = useSavePreferences();
@@ -92,8 +100,9 @@ export function Composer(props: {
   createEffect(
     () => (fresh() ? prefs.data?.chatDraft : props.conversation?.unsent),
     (unsent) => {
-      if (unsent === undefined || typedIn === props.id || chatPrefs.unsaved[props.id]) return;
-      if (!(fresh() && handover()?.text)) setText(unsent);
+      if (unsent === undefined || typedIn === props.id || (fresh() && handover()?.text)) return;
+      // Text yet to be saved may be another tab's, which shows here too.
+      setText(isUnsaved(props.id) ? unsentText(props.id) : unsent);
     },
   );
   const saveUnsentNow = (id: string, v: string) => {
@@ -130,9 +139,11 @@ export function Composer(props: {
 
   const type = (v: string) => {
     setText(v);
-    typedIn = props.id;
-    clearTimeout(timer);
     const id = props.id;
+    typedIn = id;
+    // At once, so a message box made anew, as when a phone is turned, has every key.
+    noteUnsent(id, v);
+    clearTimeout(timer);
     pending = { id, text: v };
     timer = window.setTimeout(() => {
       pending = undefined;
@@ -291,7 +302,7 @@ export function Composer(props: {
       const reason = (e as Error).message;
       // Another chat open by now stays as it is; the text waits in its own.
       if (props.id !== id) {
-        saveUnsentNow(id, joined(content, chatPrefs.drafts[id]));
+        saveUnsentNow(id, joined(content, unsentText(id)));
         toast.error(`Your message wasn't sent and waits in its chat. ${reason}`);
         return;
       }
@@ -357,10 +368,8 @@ export function Composer(props: {
       flushPending();
       setFresh(was, characters);
       // With what was typed in either chat since.
-      saveUnsentNow("new", joined(content, chatPrefs.drafts[id], chatPrefs.drafts.new));
-      const { [id]: _, ...drafts } = chatPrefs.drafts;
-      const { [id]: __, ...unsaved } = chatPrefs.unsaved;
-      saveChatPrefs({ drafts, unsaved });
+      saveUnsentNow("new", joined(content, unsentText(id), unsentText("new")));
+      forgetUnsent(id);
       if (!open) {
         forgetChat(id);
         toast.error(`Your message wasn't sent and waits in New Chat. ${reason}`);
@@ -490,7 +499,14 @@ export function Composer(props: {
           />
         </Fold>
         <div class="flex flex-col gap-1">
-          <div class="min-w-0">
+          <div
+            class="min-w-0"
+            // Typing that leaves the text as it was, as pasting over it does, changes nothing for the
+            // box to report, yet makes it this browser's.
+            onInput={(e) => {
+              if (typedIn !== props.id) type((e.target as HTMLTextAreaElement).value);
+            }}
+          >
             <TextArea
               hideLabel
               label="Message"
