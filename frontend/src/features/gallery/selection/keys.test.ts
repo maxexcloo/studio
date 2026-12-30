@@ -34,7 +34,7 @@ vi.stubGlobal("history", { state: null });
 vi.stubGlobal("location", { pathname: "/images", search: "" });
 
 const { clearSelection, selecting, selection, setEverything, setSelecting, setSelection } =
-  await import("../../../app/selected");
+  await import("../../../app/gallery/selected");
 const { selectAll } = await import("./keys");
 const { useBulkRun } = await import("./bulk-run");
 const { confirm } = await import("../../../ui/dialogs/dialogs");

@@ -1,6 +1,5 @@
 import { mediaLabel, shown } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { originName } from "../../../app/origins";
 import { named } from "../../../data/models/models";
 import {
   bytes,
@@ -12,6 +11,7 @@ import {
 } from "../../../lib/values/format";
 import type { Model } from "../../../queries/models/models";
 import { qualityLabel, resolutionLabel, samplerName } from "../../models/profile";
+import { originName } from "./origins";
 
 type Row = [string, string | undefined];
 

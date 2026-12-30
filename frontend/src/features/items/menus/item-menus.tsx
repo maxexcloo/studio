@@ -4,10 +4,10 @@ import { flush } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { StoreMedia } from "../../../api/types.gen";
-import { openReview, type Kind } from "../../../app/gallery-state";
-import { useItemChoices, type Menu } from "../../../app/item-choices";
-import { setMasking, useOpenComposer, useOverViewer } from "../../../app/over";
-import { useReviewFirst } from "../../../app/review-first";
+import { openReview, type Kind } from "../../../app/gallery/gallery-state";
+import { useItemChoices, type Menu } from "../../../app/items/item-choices";
+import { useReviewFirst } from "../../../app/items/review-first";
+import { setMasking, useOpenComposer, useOverViewer } from "../../../app/viewer/over";
 import { firstReady } from "../../../data/models/models";
 import { leave } from "../../../lib/history/back";
 import { persisted } from "../../../lib/saved/persisted";

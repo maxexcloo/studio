@@ -1,7 +1,7 @@
 import { Upload } from "lucide";
 import { Show } from "solid-js";
 
-import { type Sort, sortsWhere } from "../../../app/gallery-state";
+import { type Sort, sortsWhere } from "../../../app/gallery/gallery-state";
 import { useFacets } from "../../../queries/media/media";
 import { Controls } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";

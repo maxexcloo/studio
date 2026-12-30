@@ -4,7 +4,7 @@ import { FolderKanban, Plus } from "lucide";
 
 import { api } from "../../../api/client";
 import type { DreamSourceInputInput, StoreMedia } from "../../../api/types.gen";
-import { openNewProject, plainDraft, type Written } from "../../../app/new-project";
+import { openNewProject, plainDraft, type Written } from "../../../app/openers/new-project";
 import { byName } from "../../../lib/lists/sort";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { briefFrom, useProjects, useWrites } from "../../../queries/plugins/projects";

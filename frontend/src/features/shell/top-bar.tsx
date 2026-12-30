@@ -3,8 +3,9 @@ import type { JSX } from "@solidjs/web";
 import { ChevronDown } from "lucide";
 import { Errored, For, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
-import { useBrowseItems } from "../../app/browse-entries";
-import { browsing, setBrowsing } from "../../app/browsing";
+import { useBrowseItems } from "../../app/browse/browse-entries";
+import { browsing, setBrowsing } from "../../app/browse/browsing";
+import { CivitaiLogo, CivitaiMark, RedditLogo, RedditMark } from "../../app/browse/site-marks";
 import {
   choices,
   filtersChanged,
@@ -13,8 +14,9 @@ import {
   setTransient,
   showAll,
   transient,
-} from "../../app/gallery-state";
-import { setHandover } from "../../app/handover";
+} from "../../app/gallery/gallery-state";
+import { setHandover } from "../../app/openers/handover";
+import { iteratePath } from "../../app/openers/trails";
 import {
   indicator,
   page,
@@ -25,9 +27,7 @@ import {
   setLeaving,
   TABS,
   usePages,
-} from "../../app/pages";
-import { CivitaiLogo, CivitaiMark, RedditLogo, RedditMark } from "../../app/site-marks";
-import { iteratePath } from "../../app/trails";
+} from "../../app/pages/pages";
 import { tapToTop } from "../../lib/gestures/taps";
 import { follow } from "../../lib/history/link";
 import { withKeys } from "../../lib/keys/shortcuts";

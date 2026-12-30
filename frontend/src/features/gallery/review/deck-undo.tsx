@@ -1,7 +1,7 @@
 import { Undo2 } from "lucide";
 import { createSignal } from "solid-js";
 
-import type { Page } from "../../../app/pages";
+import type { Page } from "../../../app/pages/pages";
 import { RATING_KEYS } from "../../../lib/keys/shortcuts";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";

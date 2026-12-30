@@ -8,7 +8,7 @@ import {
   unnarrow,
   transient,
   type Kind,
-} from "../../app/gallery-state";
+} from "../../app/gallery/gallery-state";
 import { leave, pushEntry, skipEntry } from "../../lib/history/back";
 import { desktop, ios } from "../../lib/screen/viewport";
 import { documentScroller, programmaticScroll } from "../../lib/scroll/document-scroll";

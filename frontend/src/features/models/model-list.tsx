@@ -1,7 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 
-import { NotReviewed } from "../../app/unreviewed";
 import { collate } from "../../lib/lists/sort";
 import { elapsed } from "../../lib/values/format";
 import { ready } from "../../queries/client/client";
@@ -10,6 +9,7 @@ import { familyOrder, headingOf } from "../../ui/menus/menu-items";
 import { GroupedPicker } from "../../ui/pickers/grouped-picker";
 import { Choice } from "../../ui/pickers/picker-chip";
 import { modelLabel, stateOf } from "./profile";
+import { NotReviewed } from "./unreviewed";
 
 export const Dot = (props: { state: string }) => (
   <span class={["size-2 shrink-0 rounded-full", stateOf(props.state).dot]} />

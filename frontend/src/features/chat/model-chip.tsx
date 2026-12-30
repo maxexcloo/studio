@@ -1,13 +1,13 @@
 import { createSignal } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
-import { type Preset, presetId, thinkingOf } from "../../app/chat-presets";
 import { ready } from "../../queries/client/client";
 import { useChatModels, useTextModel } from "../../queries/models/assistant";
 import { answered, unanswered } from "../../queries/models/models";
 import { Segmented } from "../../ui/buttons/segmented";
 import { PickerChip } from "../../ui/pickers/picker-chip";
 import { ChatModelList } from "../models/chat-model-list";
+import { type Preset, presetId, thinkingOf } from "../models/chat-presets";
 
 /** The model a chat answers on: its own, a new one's as picked for it alone, else the account's text model, else the first listed. Where that is a preset, `model` is its model and `preset` its ID, which a new chat starts as. It is empty until the models are read, and while Radiance isn't answering for a model only it lists: another never stands in then. */
 export function useChatModel(

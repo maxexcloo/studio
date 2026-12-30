@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import type { DreamCast } from "../../../api/types.gen";
-import { openCharacter } from "../../../app/characters";
+import { openCharacter } from "../../../app/openers/characters";
 import { useCharacters } from "../../../queries/media/characters";
 import { Button } from "../../../ui/buttons/button";
 import { familyGroups } from "../../../ui/pickers/many-picker";

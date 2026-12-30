@@ -2,7 +2,12 @@ import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
 import type { AssistantInputInput, LibraryTemplate, CapabilitySet } from "../../../api/types.gen";
-import { allows, looseTemplates, templateFolders, templateLine } from "../../../app/template-menu";
+import {
+  allows,
+  looseTemplates,
+  templateFolders,
+  templateLine,
+} from "../../../app/library/template-menu";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { reportError } from "../../../queries/client/client";
 import { useTemplates } from "../../../queries/library/library";

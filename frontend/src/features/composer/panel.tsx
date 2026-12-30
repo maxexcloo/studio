@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { ArrowUp, AudioLines, Film, Image } from "lucide";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
-import { GALLERIES } from "../../app/gallery-state";
+import { GALLERIES } from "../../app/gallery/gallery-state";
 import { keyName } from "../../lib/keys/shortcuts";
 import { glide, reducedMotion } from "../../lib/screen/motion";
 import { useFirstFrame } from "../../lib/screen/reveal";

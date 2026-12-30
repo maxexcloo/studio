@@ -3,10 +3,10 @@ import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, flush, onCleanup, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { choices, type Kind, kindAt } from "../../app/gallery-state";
-import { useItemChoices } from "../../app/item-choices";
-import { useOpenComposer } from "../../app/over";
-import { openShortcuts } from "../../app/sheets";
+import { choices, type Kind, kindAt } from "../../app/gallery/gallery-state";
+import { useItemChoices } from "../../app/items/item-choices";
+import { openShortcuts } from "../../app/pages/sheets";
+import { useOpenComposer } from "../../app/viewer/over";
 import {
   acceptable,
   closeViewer,
@@ -16,7 +16,7 @@ import {
   setAcceptable,
   viewerPath,
   viewerScope,
-} from "../../app/viewer-link";
+} from "../../app/viewer/viewer-link";
 import { burst } from "../../lib/gestures/taps";
 import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { useShortcuts } from "../../lib/keys/shortcuts";

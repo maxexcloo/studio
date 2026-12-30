@@ -12,10 +12,10 @@ import {
 } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
-import { GALLERIES, galleryPage, type Scope } from "../../../app/gallery-state";
-import { page } from "../../../app/pages";
-import { selecting, selection, selectionMenu } from "../../../app/selected";
-import { viewerPath } from "../../../app/viewer-link";
+import { GALLERIES, galleryPage, type Scope } from "../../../app/gallery/gallery-state";
+import { selecting, selection, selectionMenu } from "../../../app/gallery/selected";
+import { page } from "../../../app/pages/pages";
+import { viewerPath } from "../../../app/viewer/viewer-link";
 import { desktop } from "../../../lib/screen/viewport";
 import { watchAbove } from "../../../lib/scroll/above";
 import { offsetOf, placeOf, programmaticScroll } from "../../../lib/scroll/document-scroll";

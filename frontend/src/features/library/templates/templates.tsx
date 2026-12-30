@@ -2,9 +2,9 @@ import { Plus, RotateCcw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
-import { dataOf } from "../../../app/library-data";
-import { openEditor } from "../../../app/record-editor";
-import { firstLine, recordLine } from "../../../app/record-line";
+import { dataOf } from "../../../app/library/library-data";
+import { firstLine, recordLine } from "../../../app/library/record-line";
+import { openEditor } from "../../../app/openers/record-editor";
 import { kept } from "../../../lib/history/entry";
 import { matches } from "../../../lib/lists/search";
 import { byName } from "../../../lib/lists/sort";

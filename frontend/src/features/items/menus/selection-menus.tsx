@@ -7,9 +7,9 @@ import type {
   StoreCollection,
   StoreMedia,
 } from "../../../api/types.gen";
-import { choices, type Kind } from "../../../app/gallery-state";
-import { chatAbout, useAskChat } from "../../../app/handover";
-import { finished, selection } from "../../../app/selected";
+import { choices, type Kind } from "../../../app/gallery/gallery-state";
+import { finished, selection } from "../../../app/gallery/selected";
+import { chatAbout, useAskChat } from "../../../app/openers/handover";
 import { byName } from "../../../lib/lists/sort";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { noop, reportError } from "../../../queries/client/client";

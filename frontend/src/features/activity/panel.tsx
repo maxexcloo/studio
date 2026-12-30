@@ -11,9 +11,9 @@ import {
   untrack,
 } from "solid-js";
 
-import { lockReason } from "../../app/locked";
 import { settingsQueries } from "../../data/cache/settings";
 import { useHoldDream } from "../../queries/account/admin";
+import { lockReason } from "../../queries/account/locked";
 import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/account/settings";
 import {
   useClearFailed,

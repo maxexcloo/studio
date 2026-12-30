@@ -3,15 +3,21 @@ import { createSignal } from "solid-js";
 
 import { displayUrl, shown } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { columnsOf, type Kind, pile, setColumns, type Scope } from "../../../app/gallery-state";
+import {
+  columnsOf,
+  type Kind,
+  pile,
+  setColumns,
+  type Scope,
+} from "../../../app/gallery/gallery-state";
 import {
   selecting,
   selection,
   setSelecting,
   setSelection,
   toggleSelected,
-} from "../../../app/selected";
-import { viewerPath } from "../../../app/viewer-link";
+} from "../../../app/gallery/selected";
+import { viewerPath } from "../../../app/viewer/viewer-link";
 import { pinch } from "../../../lib/gestures/pinch";
 import { pick } from "../../../lib/lists/pick";
 import { stacked } from "../../items/facts/stands-for";

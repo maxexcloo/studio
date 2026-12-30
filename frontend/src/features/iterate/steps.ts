@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
-import { page } from "../../app/pages";
-import { trail, trails } from "../../app/trails";
-import { trailSteps } from "../../app/trails";
+import { trail, trails } from "../../app/openers/trails";
+import { trailSteps } from "../../app/openers/trails";
+import { page } from "../../app/pages/pages";
 import { queries } from "../../data/cache/queries";
 import { useQueueJobs } from "../../queries/jobs/jobs";
 import { useItem } from "../../queries/media/media";

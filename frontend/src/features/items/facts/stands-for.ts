@@ -1,6 +1,6 @@
 // What a tile stands for in the gallery's grouped views, apart from the stacks that show it.
 import type { StoreMedia } from "../../../api/types.gen";
-import { choices, type Kind } from "../../../app/gallery-state";
+import { choices, type Kind } from "../../../app/gallery/gallery-state";
 
 /** Whether a folded list's tile stands for a run, a chat or a comparison of several items. */
 export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;

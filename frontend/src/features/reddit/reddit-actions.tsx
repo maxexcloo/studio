@@ -3,10 +3,15 @@ import { Download, ExternalLink, Images, Layers, Plus, Rss, User, type IconNode 
 import { createMemo, createSignal, flush } from "solid-js";
 
 import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
-import { isLora, leftText, matchInstalledLora, stripLoraTags } from "../../app/browse-prompt";
-import { setBrowsing } from "../../app/browsing";
-import { narrow, openNarrowed } from "../../app/gallery-state";
-import { useOpenComposer } from "../../app/over";
+import {
+  isLora,
+  leftText,
+  matchInstalledLora,
+  stripLoraTags,
+} from "../../app/browse/browse-prompt";
+import { setBrowsing } from "../../app/browse/browsing";
+import { narrow, openNarrowed } from "../../app/gallery/gallery-state";
+import { useOpenComposer } from "../../app/viewer/over";
 import { queries } from "../../data/cache/queries";
 import { collate } from "../../lib/lists/sort";
 import { count } from "../../lib/values/format";

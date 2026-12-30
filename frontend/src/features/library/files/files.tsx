@@ -10,7 +10,7 @@ import {
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import type { AgentDisk, AgentFile, LibraryListedFile } from "../../../api/types.gen";
-import { openEditor } from "../../../app/record-editor";
+import { openEditor } from "../../../app/openers/record-editor";
 import { kept } from "../../../lib/history/entry";
 import { matches } from "../../../lib/lists/search";
 import { collate } from "../../../lib/lists/sort";

@@ -12,8 +12,8 @@ import {
 } from "lucide";
 
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
-import { narrow, openNarrowed } from "../../app/gallery-state";
-import { useOpenComposer } from "../../app/over";
+import { narrow, openNarrowed } from "../../app/gallery/gallery-state";
+import { useOpenComposer } from "../../app/viewer/over";
 import { canRun } from "../../data/models/models";
 import { noop, reportError } from "../../queries/client/client";
 import { type MediaModel, offered, useMediaModels } from "../../queries/models/models";

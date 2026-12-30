@@ -4,9 +4,9 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { mediaLabel, placeholderOf, thumbUrl } from "../../../api/media";
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
-import type { Kind } from "../../../app/gallery-state";
-import { StripRow, StripThumb, THUMB } from "../../../app/strip-row";
-import { useOpenViewer } from "../../../app/viewer-link";
+import type { Kind } from "../../../app/gallery/gallery-state";
+import { StripRow, StripThumb, THUMB } from "../../../app/viewer/strip-row";
+import { useOpenViewer } from "../../../app/viewer/viewer-link";
 import { queries, queueStatuses } from "../../../data/cache/queries";
 import { persisted } from "../../../lib/saved/persisted";
 import { duration } from "../../../lib/values/format";

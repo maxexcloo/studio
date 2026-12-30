@@ -13,7 +13,7 @@ import {
   viewIsOrigin,
   type Facet,
   type Scope,
-} from "../../../app/gallery-state";
+} from "../../../app/gallery/gallery-state";
 import { leave } from "../../../lib/history/back";
 import { ios } from "../../../lib/screen/viewport";
 import { ready } from "../../../queries/client/client";

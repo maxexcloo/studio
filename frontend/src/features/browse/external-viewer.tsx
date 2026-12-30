@@ -3,8 +3,8 @@ import type { IconNode } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import { setPlaying, setViewing, viewing } from "../../app/browsing";
-import { StripRow, StripThumb } from "../../app/strip-row";
+import { setPlaying, setViewing, viewing } from "../../app/browse/browsing";
+import { StripRow, StripThumb } from "../../app/viewer/strip-row";
 import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { useShortcuts } from "../../lib/keys/shortcuts";
 import { play, releaseVideo } from "../../lib/playback/play";

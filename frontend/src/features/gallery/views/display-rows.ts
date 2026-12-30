@@ -1,5 +1,5 @@
 import type { StorePreferences } from "../../../api/types.gen";
-import type { Scope } from "../../../app/gallery-state";
+import type { Scope } from "../../../app/gallery/gallery-state";
 import {
   layoutRows,
   showRows,

@@ -1,7 +1,7 @@
 import { FileText, Film, Image, Images, Rss } from "lucide";
 import { createSignal } from "solid-js";
 
-import { places } from "../../app/browsing";
+import { places } from "../../app/browse/browsing";
 import { persisted } from "../../lib/saved/persisted";
 import type { Columns } from "../../lib/screen/columns";
 import { desktop } from "../../lib/screen/viewport";

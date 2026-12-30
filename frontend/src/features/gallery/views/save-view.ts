@@ -1,5 +1,5 @@
 import type { StoreGalleryFilterInput } from "../../../api/types.gen";
-import { isImportedView } from "../../../app/gallery-link";
+import { isImportedView } from "../../../app/gallery/gallery-link";
 import {
   choices,
   choose,
@@ -8,8 +8,8 @@ import {
   transient,
   viewIsRating,
   type Kind,
-} from "../../../app/gallery-state";
-import { TABS } from "../../../app/pages";
+} from "../../../app/gallery/gallery-state";
+import { TABS } from "../../../app/pages/pages";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { noop, ready } from "../../../queries/client/client";
 import { useCollections } from "../../../queries/media/collections";

@@ -1,6 +1,6 @@
 import { lazy, Loading, Show } from "solid-js";
 
-import { asked, asking, setAsking } from "../../../app/new-project";
+import { asked, asking, setAsking } from "../../../app/openers/new-project";
 
 const ProjectForm = lazy(() => import("./project-form").then((m) => ({ default: m.ProjectForm })));
 

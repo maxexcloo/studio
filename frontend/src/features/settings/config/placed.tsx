@@ -3,11 +3,10 @@ import { useQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { PluginAppSetting } from "../../../api/types.gen";
-import { presetName } from "../../../app/chat-presets";
-import { lockReason } from "../../../app/locked";
 import { settingsQueries } from "../../../data/cache/settings";
 import { collate } from "../../../lib/lists/sort";
 import { useRevealed } from "../../../lib/screen/reveal";
+import { lockReason } from "../../../queries/account/locked";
 import {
   hasPlugin,
   useAppSettings,
@@ -23,6 +22,7 @@ import { SwitchRow } from "../../../ui/fields/switch";
 import { EnvCallout, extractEnvVar } from "../../../ui/notices/env-callout";
 import { Group } from "../../../ui/rows/group";
 import { Locked, Row, RowValue } from "../../../ui/rows/row";
+import { presetName } from "../../models/chat-presets";
 import { ModelSelect } from "../../models/model-select";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";

@@ -1,8 +1,8 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Loading, Show } from "solid-js";
 
-import { Guard } from "../../app/guard";
-import { page } from "../../app/pages";
+import { Guard } from "../../app/pages/guard";
+import { page } from "../../app/pages/pages";
 import { leave } from "../../lib/history/back";
 import { Button } from "../../ui/buttons/button";
 import { closeScreen, Screen } from "../../ui/layers/screen";

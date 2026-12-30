@@ -1,7 +1,6 @@
 import { createMemo } from "solid-js";
 
 import type { PluginAppSetting } from "../../../api/types.gen";
-import { cloudModel, useChatModelLists } from "../../../app/chat-model-lists";
 import { byName } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client/client";
 import { useLibraryItems } from "../../../queries/library/library";
@@ -15,6 +14,7 @@ import {
   useModels,
 } from "../../../queries/models/models";
 import { type Choice } from "../../../ui/fields/select";
+import { cloudModel, useChatModelLists } from "../../models/chat-model-lists";
 import { keyTitle } from "./key-title";
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>[+<kind>]+cloud`. */

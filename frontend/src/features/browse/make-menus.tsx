@@ -1,7 +1,7 @@
 // Animate's, Edit's and Recreate's choices for a browsed picture or clip: the gallery's own menus, built for
 // the item as Studio would import it, which import it only once a row is chosen.
 import type { StoreLoRA, StoreMedia } from "../../api/types.gen";
-import { playing } from "../../app/browsing";
+import { playing } from "../../app/browse/browsing";
 import type { MenuItem } from "../../ui/menus/menu";
 import { toast } from "../../ui/notices/toast";
 import { useItemMenus } from "../items/menus/action-menus";

@@ -3,8 +3,8 @@ import { Images, Link, Pencil, Pin, PinOff, Plus, SquareCheck, Trash2 } from "lu
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import { TABS } from "../../app/pages";
-import { newTrailPath, trail, trailPath } from "../../app/trails";
+import { newTrailPath, trail, trailPath } from "../../app/openers/trails";
+import { TABS } from "../../app/pages/pages";
 import { useDismiss } from "../../lib/history/back";
 import { collate } from "../../lib/lists/sort";
 import { ticked } from "../../lib/lists/ticked";

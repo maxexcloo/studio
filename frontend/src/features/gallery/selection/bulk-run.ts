@@ -1,6 +1,6 @@
 import type { HttpapiBulkResult } from "../../../api/types.gen";
-import { type Kind } from "../../../app/gallery-state";
-import { chosen, selection, setSelecting, setSelection } from "../../../app/selected";
+import { type Kind } from "../../../app/gallery/gallery-state";
+import { chosen, selection, setSelecting, setSelection } from "../../../app/gallery/selected";
 import { unfinished } from "../../../lib/lists/pick";
 import { count } from "../../../lib/values/format";
 import { noop } from "../../../queries/client/client";

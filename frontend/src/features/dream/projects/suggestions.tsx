@@ -2,7 +2,7 @@ import { Check, Pencil, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../../../api/types.gen";
-import { ThumbStrip } from "../../../app/strip-row";
+import { ThumbStrip } from "../../../app/viewer/strip-row";
 import { ago, count } from "../../../lib/values/format";
 import { useProjects } from "../../../queries/plugins/projects";
 import { Button } from "../../../ui/buttons/button";

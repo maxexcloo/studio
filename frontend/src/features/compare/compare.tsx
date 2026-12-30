@@ -4,11 +4,11 @@ import { Save, X } from "lucide";
 import { createMemo, Loading, Show } from "solid-js";
 
 import type { CompareComparison, StoreMedia } from "../../api/types.gen";
-import { Guard } from "../../app/guard";
-import { useOpenComposer } from "../../app/over";
-import { page } from "../../app/pages";
-import { openShortcuts } from "../../app/sheets";
-import { newTrailPath } from "../../app/trails";
+import { newTrailPath } from "../../app/openers/trails";
+import { Guard } from "../../app/pages/guard";
+import { page } from "../../app/pages/pages";
+import { openShortcuts } from "../../app/pages/sheets";
+import { useOpenComposer } from "../../app/viewer/over";
 import { leave } from "../../lib/history/back";
 import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { useShortcuts } from "../../lib/keys/shortcuts";

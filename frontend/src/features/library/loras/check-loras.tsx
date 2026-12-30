@@ -1,8 +1,8 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../../api/types.gen";
-import { dataOf } from "../../../app/library-data";
-import { editing, opened, openEditor } from "../../../app/record-editor";
+import { dataOf } from "../../../app/library/library-data";
+import { editing, opened, openEditor } from "../../../app/openers/record-editor";
 import { count } from "../../../lib/values/format";
 import { Button } from "../../../ui/buttons/button";
 import { useInstalls } from "../../civitai/civitai-actions";

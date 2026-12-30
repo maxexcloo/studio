@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
 
-import { warmImages } from "../../app/warm-images";
+import { warmImages } from "../../app/pages/warm-images";
 import { attached } from "../../lib/screen/ref";
 import { desktop } from "../../lib/screen/viewport";
 import { watchAbove } from "../../lib/scroll/above";

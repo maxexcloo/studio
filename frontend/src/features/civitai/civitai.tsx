@@ -8,8 +8,8 @@ import {
   setCivitaiKind,
   setPlace,
   useOpened,
-} from "../../app/browsing";
-import { civitaiLink, civitaiVersion, type CivitaiLink } from "../../app/civitai-link";
+} from "../../app/browse/browsing";
+import { civitaiLink, civitaiVersion, type CivitaiLink } from "../../app/browse/civitai-link";
 import { pick, unfinished } from "../../lib/lists/pick";
 import { columnsOn, withColumns } from "../../lib/screen/columns";
 import { count } from "../../lib/values/format";

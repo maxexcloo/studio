@@ -5,8 +5,8 @@ import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { AssistantMoodboard, StoreMedia } from "../../../api/types.gen";
-import { openNewProject } from "../../../app/new-project";
-import { ThumbStrip } from "../../../app/strip-row";
+import { openNewProject } from "../../../app/openers/new-project";
+import { ThumbStrip } from "../../../app/viewer/strip-row";
 import { strengthFirst } from "../../../lib/values/format";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { noop } from "../../../queries/client/client";

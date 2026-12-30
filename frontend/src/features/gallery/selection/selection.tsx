@@ -11,7 +11,7 @@ import {
 import { createMemo, For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { type Kind } from "../../../app/gallery-state";
+import { type Kind } from "../../../app/gallery/gallery-state";
 import {
   chosen,
   finished,
@@ -19,7 +19,7 @@ import {
   setSelecting,
   setSelection,
   setSelectionMenu,
-} from "../../../app/selected";
+} from "../../../app/gallery/selected";
 import { desktop } from "../../../lib/screen/viewport";
 import { useMe } from "../../../queries/account/settings";
 import { useShownItems } from "../../../queries/media/media";

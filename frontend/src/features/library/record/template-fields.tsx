@@ -2,7 +2,7 @@
 import { Show } from "solid-js";
 
 import type { LibraryNeed, LibrarySpeech } from "../../../api/types.gen";
-import { dataOf, type RecordData } from "../../../app/library-data";
+import { dataOf, type RecordData } from "../../../app/library/library-data";
 import { useLibraryItems } from "../../../queries/library/library";
 import { Select } from "../../../ui/fields/select";
 import { SwitchRow } from "../../../ui/fields/switch";

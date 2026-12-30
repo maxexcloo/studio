@@ -3,9 +3,9 @@ import { ArrowLeft, GitBranch, Pencil, Shuffle } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { page, scrollers } from "../../app/pages";
-import { listing, newTrailPath, trail, trailAt, trailPath } from "../../app/trails";
-import { useOpenViewer } from "../../app/viewer-link";
+import { listing, newTrailPath, trail, trailAt, trailPath } from "../../app/openers/trails";
+import { page, scrollers } from "../../app/pages/pages";
+import { useOpenViewer } from "../../app/viewer/viewer-link";
 import { leave } from "../../lib/history/back";
 import { follow } from "../../lib/history/link";
 import { fadeIn, reducedMotion } from "../../lib/screen/motion";

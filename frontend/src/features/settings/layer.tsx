@@ -2,9 +2,9 @@ import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
-import { browsing } from "../../app/browsing";
-import { Guard } from "../../app/guard";
-import { beneath, setLayerTitle } from "../../app/pages";
+import { browsing } from "../../app/browse/browsing";
+import { Guard } from "../../app/pages/guard";
+import { beneath, setLayerTitle } from "../../app/pages/pages";
 import { leave } from "../../lib/history/back";
 import { persisted } from "../../lib/saved/persisted";
 import { useFirstFrame, useVisited } from "../../lib/screen/reveal";

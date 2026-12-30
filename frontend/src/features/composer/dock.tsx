@@ -14,14 +14,14 @@ import {
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { choices, galleryPage, kindAt } from "../../app/gallery-state";
-import { Guard } from "../../app/guard";
-import { composing, masking, setComposing, setMasking, useOverViewer } from "../../app/over";
-import { barPage, front, page, setPage } from "../../app/pages";
-import { selecting } from "../../app/selected";
-import { listing } from "../../app/trails";
-import { viewerPath } from "../../app/viewer-link";
-import { ahead } from "../../app/warm";
+import { choices, galleryPage, kindAt } from "../../app/gallery/gallery-state";
+import { selecting } from "../../app/gallery/selected";
+import { listing } from "../../app/openers/trails";
+import { Guard } from "../../app/pages/guard";
+import { barPage, front, page, setPage } from "../../app/pages/pages";
+import { ahead } from "../../app/pages/warm";
+import { composing, masking, setComposing, setMasking, useOverViewer } from "../../app/viewer/over";
+import { viewerPath } from "../../app/viewer/viewer-link";
 import { departing, leave } from "../../lib/history/back";
 import { desktop } from "../../lib/screen/viewport";
 import { hasPlugin, useMe } from "../../queries/account/settings";

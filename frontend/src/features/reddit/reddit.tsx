@@ -9,7 +9,7 @@ import {
   untrack,
 } from "solid-js";
 
-import { asked, setAsked, setPlace, useOpened } from "../../app/browsing";
+import { asked, setAsked, setPlace, useOpened } from "../../app/browse/browsing";
 import { unfinished } from "../../lib/lists/pick";
 import { collate } from "../../lib/lists/sort";
 import { columnsOn, withColumns } from "../../lib/screen/columns";

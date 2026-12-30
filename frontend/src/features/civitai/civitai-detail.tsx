@@ -2,7 +2,7 @@ import { Check, Download, Library, ThumbsUp, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
-import { civitaiPage, civitaiVersion } from "../../app/civitai-link";
+import { civitaiPage, civitaiVersion } from "../../app/browse/civitai-link";
 import { collate } from "../../lib/lists/sort";
 import { bytes, compact, count, dayLabel } from "../../lib/values/format";
 import { isAdmin, useMe } from "../../queries/account/settings";

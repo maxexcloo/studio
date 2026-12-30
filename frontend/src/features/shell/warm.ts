@@ -1,7 +1,7 @@
-import { kindAt } from "../../app/gallery-state";
-import { isPage, PAGES, TABS } from "../../app/pages";
-import { Review } from "../../app/slots";
-import { setAhead, slowLink, whenIdle, whenStill } from "../../app/warm";
+import { kindAt } from "../../app/gallery/gallery-state";
+import { isPage, PAGES, TABS } from "../../app/pages/pages";
+import { Review } from "../../app/pages/slots";
+import { setAhead, slowLink, whenIdle, whenStill } from "../../app/pages/warm";
 import { queries } from "../../data/cache/queries";
 import { hasPlugin, meQuery } from "../../queries/account/settings";
 import { queryClient } from "../../queries/client/client";

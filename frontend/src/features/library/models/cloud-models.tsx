@@ -2,8 +2,8 @@ import { useNavigate } from "@solidjs/router";
 import { BookOpen, Eye, EyeOff, Images, Pencil, WandSparkles } from "lucide";
 import { For, Show, snapshot } from "solid-js";
 
-import { showFacet, type Kind } from "../../../app/gallery-state";
-import { openEditor } from "../../../app/record-editor";
+import { showFacet, type Kind } from "../../../app/gallery/gallery-state";
+import { openEditor } from "../../../app/openers/record-editor";
 import { matches } from "../../../lib/lists/search";
 import { byName } from "../../../lib/lists/sort";
 import { useLibraryItems } from "../../../queries/library/library";

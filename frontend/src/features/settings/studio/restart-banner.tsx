@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
 
-import { lockReason } from "../../../app/locked";
-import { confirmRestart } from "../../../app/restart";
 import { settingsQueries } from "../../../data/cache/settings";
+import { lockReason } from "../../../queries/account/locked";
 import { noop } from "../../../queries/client/client";
 import { UpdateNotice } from "../../../ui/notices/update-notice";
 import { useFleet, useReloadRadiance } from "../../library/files/fleet-queries";
 import { useRestart } from "./queries";
+import { confirmRestart } from "./restart";
 
 const [dismissedRestart, setDismissedRestart] = createSignal("");
 const [dismissedFleet, setDismissedFleet] = createSignal("");

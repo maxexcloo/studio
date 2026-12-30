@@ -11,7 +11,7 @@ vi.mock("../../api/client", () => ({ api: {} }));
 vi.mock("../../api/media", () => ({}));
 vi.mock("../../data/cache/queries", () => ({ shareKeys: {} }));
 vi.mock("../../ui/notices/clipboard", () => ({}));
-vi.mock("../../app/handover", () => ({}));
+vi.mock("../../app/openers/handover", () => ({}));
 vi.mock("../../lib/history/link", () => ({}));
 vi.mock("../../lib/keys/shortcut-keys", () => ({}));
 vi.mock("../../lib/lists/ticked", () => ({ ticked: () => ({}) }));

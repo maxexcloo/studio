@@ -1,12 +1,12 @@
 import { Show } from "solid-js";
 
-import { useChatModelLists } from "../../../app/chat-model-lists";
-import { type RecordData } from "../../../app/library-data";
+import { type RecordData } from "../../../app/library/library-data";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { useLibraryItems } from "../../../queries/library/library";
 import { type MediaModel, useMediaModels, useModels } from "../../../queries/models/models";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { Labelled } from "../../../ui/rows/group";
+import { useChatModelLists } from "../../models/chat-model-lists";
 import { ModelSelect } from "../../models/model-select";
 import { useCloudKind } from "./cloud-fields";
 import { useLibraryModels } from "./queries";

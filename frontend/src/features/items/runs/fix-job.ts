@@ -1,5 +1,5 @@
 import type { StoreMedia } from "../../../api/types.gen";
-import { useItemChoices } from "../../../app/item-choices";
+import { useItemChoices } from "../../../app/items/item-choices";
 import { useSubmit } from "../../../queries/jobs/jobs";
 import { useCloudModels, useModels } from "../../../queries/models/models";
 import { askedFor, shortened, stepped } from "../../composer/draft/prompt-steps";

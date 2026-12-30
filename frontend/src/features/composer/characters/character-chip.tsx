@@ -3,7 +3,7 @@ import { type ComponentProps, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { StoreCharacter } from "../../../api/types.gen";
-import { openCharacter } from "../../../app/characters";
+import { openCharacter } from "../../../app/openers/characters";
 import { matches } from "../../../lib/lists/search";
 import { desktop } from "../../../lib/screen/viewport";
 import { ready } from "../../../queries/client/client";

@@ -3,8 +3,8 @@ import { Dynamic } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
-import { Guard } from "../../app/guard";
-import { beneath } from "../../app/pages";
+import { Guard } from "../../app/pages/guard";
+import { beneath } from "../../app/pages/pages";
 import { leave, pushEntry } from "../../lib/history/back";
 import { useShortcuts } from "../../lib/keys/shortcuts";
 import { isAdmin, useMe } from "../../queries/account/settings";

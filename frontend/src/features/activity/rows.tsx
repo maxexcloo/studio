@@ -15,7 +15,6 @@ import {
 import { createMemo, For, Show } from "solid-js";
 
 import type { HttpapiModelEntry, StoreHeldModel, StoreJob } from "../../api/types.gen";
-import { originDetailOf } from "../../app/origins";
 import { desktop } from "../../lib/screen/viewport";
 import { duration, elapsed } from "../../lib/values/format";
 import {
@@ -37,6 +36,7 @@ import { toast } from "../../ui/notices/toast";
 import { RecordRow } from "../../ui/rows/group";
 import { Grip, moveItems, type Drag, type MoveActions } from "../../ui/rows/reorder";
 import { fromJob } from "../composer/draft/draft";
+import { originDetailOf } from "../items/facts/origins";
 import { ABOUT } from "../items/menus/about";
 import { composerKind } from "../models/profile";
 import { useOriginThread } from "../viewer/details/origin";

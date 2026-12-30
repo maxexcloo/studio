@@ -13,7 +13,7 @@ import {
 
 import { thumbUrl } from "../../../api/media";
 import type { HttpapiUploadResult, StoreMedia } from "../../../api/types.gen";
-import { ReferencePreview } from "../../../app/slots";
+import { ReferencePreview } from "../../../app/pages/slots";
 import { createSearch } from "../../../lib/lists/search";
 import { useUploadReferences } from "../../../queries/jobs/references";
 import { Segmented } from "../../../ui/buttons/segmented";

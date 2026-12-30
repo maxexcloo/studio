@@ -4,7 +4,7 @@ import { Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { pile, setPile, type Kind } from "../../../app/gallery-state";
+import { pile, setPile, type Kind } from "../../../app/gallery/gallery-state";
 import { queries } from "../../../data/cache/queries";
 import { count } from "../../../lib/values/format";
 import { queryClient } from "../../../queries/client/client";

@@ -4,8 +4,8 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { DreamProject } from "../../../api/types.gen";
-import { openNewProject, plainDraft } from "../../../app/new-project";
-import { SuggestionsButton } from "../../../app/suggestions-button";
+import { openNewProject, plainDraft } from "../../../app/openers/new-project";
+import { SuggestionsButton } from "../../../app/openers/suggestions-button";
 import { kept } from "../../../lib/history/entry";
 import { byName } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";

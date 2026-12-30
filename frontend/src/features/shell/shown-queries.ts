@@ -1,5 +1,5 @@
-import type { Kind } from "../../app/gallery-state";
-import type { Page } from "../../app/pages";
+import type { Kind } from "../../app/gallery/gallery-state";
+import type { Page } from "../../app/pages/pages";
 import type { MediaFilter, SetFilter } from "../../data/cache/queries";
 
 const GALLERIES: Record<Kind, Page> = { audio: "audio", image: "images", video: "videos" };

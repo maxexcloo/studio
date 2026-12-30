@@ -1,11 +1,11 @@
 import { flush } from "solid-js";
 
 import type { LibraryEntry } from "../../../api/types.gen";
-import { dataOf } from "../../../app/library-data";
-import { loraKind, runsLora } from "../../../app/lora-base";
+import { dataOf } from "../../../app/library/library-data";
 import { canRun, firstReady, loraStrength } from "../../../data/models/models";
 import { offered, useMediaModels, useModels } from "../../../queries/models/models";
 import { useModelClasses, useWorkDefaults } from "../../../queries/models/work";
+import { loraKind, runsLora } from "../../models/lora-base";
 import { chooseModel, composer, draft, type Kind, switchKind, updateDraft } from "./draft";
 
 /** Whether Use in Composer means something for the record. */

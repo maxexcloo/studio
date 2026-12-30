@@ -12,8 +12,8 @@ import type {
   StoreRecipe,
   StudioRequest,
 } from "../../../api/types.gen";
-import { useItemChoices } from "../../../app/item-choices";
-import { imageSizes, type Size, sizeKey, videoFit } from "../../../app/upscale-sizes";
+import { useItemChoices } from "../../../app/items/item-choices";
+import { imageSizes, type Size, sizeKey, videoFit } from "../../../app/items/upscale-sizes";
 import { modelWaitShort } from "../../../data/models/model-wait";
 import { canRun } from "../../../data/models/models";
 import { onAccountReset } from "../../../lib/saved/account-reset";

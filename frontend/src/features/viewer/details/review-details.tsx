@@ -2,7 +2,7 @@ import { ArrowUpRight } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { useOpenViewer } from "../../../app/viewer-link";
+import { useOpenViewer } from "../../../app/viewer/viewer-link";
 import { Sheet } from "../../../ui/layers/sheet";
 import { Icon } from "../../../ui/marks/icon";
 import { Menu, MoreButton } from "../../../ui/menus/menu";

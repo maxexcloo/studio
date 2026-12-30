@@ -1,9 +1,8 @@
 import { createMemo, createSignal, Show } from "solid-js";
 
 import type { PluginAppSetting } from "../../api/types.gen";
-import { lockReason } from "../../app/locked";
-import { confirmRestart, movesTo } from "../../app/restart";
 import { firstReady } from "../../data/models/models";
+import { lockReason } from "../../queries/account/locked";
 import {
   hasPlugin,
   useAppSettings,
@@ -21,6 +20,7 @@ import { Locked, Row } from "../../ui/rows/row";
 import { NothingYet } from "../gallery/grid/nothing-yet";
 import { useSettingChoices } from "../settings/config/config-choices";
 import { Placed } from "../settings/config/placed";
+import { confirmRestart, movesTo } from "../settings/studio/restart";
 import { useApplySettings, useRenameMe } from "./queries";
 import { Step, type StepProps } from "./step";
 

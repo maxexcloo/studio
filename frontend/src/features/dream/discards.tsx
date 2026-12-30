@@ -10,7 +10,7 @@ import {
   filtersChanged,
   setColumns,
   useTypedSearch,
-} from "../../app/gallery-state";
+} from "../../app/gallery/gallery-state";
 import {
   clearSelection,
   selecting,
@@ -18,8 +18,8 @@ import {
   setSelecting,
   setSelection,
   setSelectionMenu,
-} from "../../app/selected";
-import { useOpenViewer } from "../../app/viewer-link";
+} from "../../app/gallery/selected";
+import { useOpenViewer } from "../../app/viewer/viewer-link";
 import { desktop } from "../../lib/screen/viewport";
 import { documentScroller } from "../../lib/scroll/document-scroll";
 import { usePreferences } from "../../queries/account/settings";

@@ -3,7 +3,7 @@ import { Clapperboard, GitBranch, Maximize2, Pencil, RefreshCw } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { useOpenViewer } from "../../app/viewer-link";
+import { useOpenViewer } from "../../app/viewer/viewer-link";
 import { desktop } from "../../lib/screen/viewport";
 import { cachedMedia, useShownItem } from "../../queries/media/media";
 import { Button } from "../../ui/buttons/button";

@@ -12,10 +12,11 @@ import {
   Show,
 } from "solid-js";
 
-import { awayNotice } from "../../app/away-notice";
-import { browsing, openLink, setBrowsing } from "../../app/browsing";
-import { choices, kindAt, narrowFromLink } from "../../app/gallery-state";
-import { recovery } from "../../app/guard";
+import { browsing, openLink, setBrowsing } from "../../app/browse/browsing";
+import { choices, kindAt, narrowFromLink } from "../../app/gallery/gallery-state";
+import { showIterate } from "../../app/openers/trails";
+import { awayNotice } from "../../app/pages/away-notice";
+import { recovery } from "../../app/pages/guard";
 import {
   barPage,
   isPage,
@@ -25,12 +26,11 @@ import {
   setPagePlace,
   TABS,
   usePages,
-} from "../../app/pages";
-import { pluginList } from "../../app/plugins";
-import { openShortcuts } from "../../app/sheets";
-import { showIterate } from "../../app/trails";
-import { pagePath } from "../../app/viewer-link";
-import { whenIdle } from "../../app/warm";
+} from "../../app/pages/pages";
+import { pluginList } from "../../app/pages/plugins";
+import { openShortcuts } from "../../app/pages/sheets";
+import { whenIdle } from "../../app/pages/warm";
+import { pagePath } from "../../app/viewer/viewer-link";
 import { departs, returnsWith } from "../../lib/history/back";
 import { STUDIO_KEYS, useShortcuts } from "../../lib/keys/shortcuts";
 import { desktop, inApp } from "../../lib/screen/viewport";

@@ -23,7 +23,7 @@ const pluginOf = (path) => {
 /**
  * The features from lowest to highest: each imports only from those before it, so no two ever import
  * each other. What two share goes in `src/app/`, or in the lower one; a screen a lower one shows but
- * a higher one owns goes through `src/app/slots.ts`.
+ * a higher one owns goes through `src/app/pages/slots.ts`.
  */
 export const LAYERS = [
   "models",

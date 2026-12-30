@@ -3,8 +3,8 @@ import { ArrowLeft, Layers, LayoutGrid, SquareCheck } from "lucide";
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { StudioError } from "../../api/client";
-import { browsing } from "../../app/browsing";
-import { Bar } from "../../app/slots";
+import { browsing } from "../../app/browse/browsing";
+import { Bar } from "../../app/pages/slots";
 import { pinch } from "../../lib/gestures/pinch";
 import { tapToTop } from "../../lib/gestures/taps";
 import { useBack } from "../../lib/history/back";

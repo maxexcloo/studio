@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 
-import { openLink } from "../../app/browsing";
+import { openLink } from "../../app/browse/browsing";
 import { hasPlugin, useMe } from "../../queries/account/settings";
 import { Button } from "../../ui/buttons/button";
 import { toolLinks } from "./tools";

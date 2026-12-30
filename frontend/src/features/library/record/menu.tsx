@@ -14,8 +14,8 @@ import {
 } from "lucide";
 
 import type { LibraryEntry } from "../../../api/types.gen";
-import { dataOf } from "../../../app/library-data";
-import { openEditor } from "../../../app/record-editor";
+import { dataOf } from "../../../app/library/library-data";
+import { openEditor } from "../../../app/openers/record-editor";
 import { type LibraryKind, wordsOf } from "../../../queries/library/library";
 import { confirmAction } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";

@@ -1,8 +1,8 @@
 import { createSignal, createStore, For, Show } from "solid-js";
 
 import type { LibraryEntry, LibraryFilled } from "../../../api/types.gen";
-import { ROLES } from "../../../app/library-data";
-import { dataOf, FIELDS, type RecordData } from "../../../app/library-data";
+import { ROLES } from "../../../app/library/library-data";
+import { dataOf, FIELDS, type RecordData } from "../../../app/library/library-data";
 import { count } from "../../../lib/values/format";
 import { useFamilyName } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";

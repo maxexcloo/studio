@@ -12,7 +12,7 @@ import (
 // Qwen-Image 2.1 vs Qwen 2.1, MiniMax H3 vs FastH3), without conflating distinct versions or
 // architectures (Qwen 2.1 vs Qwen 2, Illustrious vs SDXL, Flux.1 S vs Flux.1 D) or what makes
 // images with what makes videos (MiniMax H3 Turbo Image vs MiniMax H3, Flux 3 Video vs Flux 3).
-// The browser's suits (frontend/src/app/lora-base.ts) keeps the same rules.
+// The browser's suits (frontend/src/features/models/lora-base.ts) keeps the same rules.
 func BaseSuits(base, taken string) bool {
 	have, want := baseTokens(base), baseTokens(taken)
 	if len(have) == 0 || len(want) == 0 {

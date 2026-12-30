@@ -1,7 +1,7 @@
 import { type Accessor, createMemo } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
-import { dataOf } from "../../../app/library-data";
+import { dataOf } from "../../../app/library/library-data";
 import { matches } from "../../../lib/lists/search";
 import { byName, collate } from "../../../lib/lists/sort";
 import { whole } from "../../../lib/values/format";

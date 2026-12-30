@@ -13,8 +13,8 @@ import {
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { choices, type Kind } from "../../app/gallery-state";
-import { listing, opening, useOpenViewer, viewerPath } from "../../app/viewer-link";
+import { choices, type Kind } from "../../app/gallery/gallery-state";
+import { listing, opening, useOpenViewer, viewerPath } from "../../app/viewer/viewer-link";
 import { cachedJob } from "../../data/items/jobs";
 import { follow, ownControls } from "../../lib/history/link";
 import { eachFrame } from "../../lib/screen/each-frame";

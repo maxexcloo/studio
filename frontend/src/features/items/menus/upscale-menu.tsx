@@ -1,7 +1,7 @@
 import { Shuffle, SlidersHorizontal } from "lucide";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { useItemChoices } from "../../../app/item-choices";
+import { useItemChoices } from "../../../app/items/item-choices";
 import {
   edgeLabel,
   imageSizes,
@@ -9,7 +9,7 @@ import {
   sizeKey,
   strengths,
   videoFits,
-} from "../../../app/upscale-sizes";
+} from "../../../app/items/upscale-sizes";
 import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
 import { byName } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client/client";

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { type Role } from "../../app/characters";
+import { type Role } from "../../app/openers/characters";
 import { added, moved, nextUp, type Making } from "./making";
 
 const making = (patch: Partial<Making>): Making => ({

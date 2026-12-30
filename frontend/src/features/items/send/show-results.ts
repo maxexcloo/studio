@@ -8,7 +8,7 @@ import {
   openNarrowed,
   showFacet,
   showSimilar,
-} from "../../../app/gallery-state";
+} from "../../../app/gallery/gallery-state";
 import type { MediaFilter } from "../../../data/cache/queries";
 import { toast } from "../../../ui/notices/toast";
 

@@ -16,8 +16,8 @@ import {
 } from "lucide";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { chatAbout, useAskChat } from "../../../app/handover";
-import { openReport } from "../../../app/report";
+import { chatAbout, useAskChat } from "../../../app/openers/handover";
+import { openReport } from "../../../app/openers/report";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
 // greyed rather than hidden.

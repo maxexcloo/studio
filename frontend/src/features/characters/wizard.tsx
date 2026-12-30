@@ -3,9 +3,9 @@ import { Dices, Sparkles } from "lucide";
 import { createEffect, createSignal, flush, For, Show } from "solid-js";
 
 import { StudioError } from "../../api/client";
-import { ROLES, type Role } from "../../app/characters";
-import type { From } from "../../app/characters";
-import { ReferencePreview } from "../../app/slots";
+import { ROLES, type Role } from "../../app/openers/characters";
+import type { From } from "../../app/openers/characters";
+import { ReferencePreview } from "../../app/pages/slots";
 import { useMe } from "../../queries/account/settings";
 import { useCancel } from "../../queries/jobs/jobs";
 import { useUploadReferences } from "../../queries/jobs/references";

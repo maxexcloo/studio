@@ -1,15 +1,15 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../../api/types.gen";
-import { isImportedView } from "../../../app/gallery-link";
+import { isImportedView } from "../../../app/gallery/gallery-link";
 import {
   choices,
   choose,
   viewIsRating,
   type Choices,
   type Scope,
-} from "../../../app/gallery-state";
-import { Guard } from "../../../app/guard";
+} from "../../../app/gallery/gallery-state";
+import { Guard } from "../../../app/pages/guard";
 import { sortedBy } from "../../../lib/lists/sort";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { FacetChoices, type FilterFacet } from "../../../ui/filters/filter-facets";

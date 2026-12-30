@@ -3,7 +3,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { fileUrl } from "../../../api/media";
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
-import { timeLeft, useNow } from "../../../app/job-time";
+import { timeLeft, useNow } from "../../../app/items/job-time";
 import { watchSeen } from "../../../lib/playback/seen";
 import { ready } from "../../../queries/client/client";
 import { useModelTimes } from "../../../queries/models/models";

@@ -1,7 +1,7 @@
 import { createMemo, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
-import { dataOf } from "../../../app/library-data";
+import { dataOf } from "../../../app/library/library-data";
 import { collate } from "../../../lib/lists/sort";
 import { count } from "../../../lib/values/format";
 import { useDistinctFamilyName, useModels } from "../../../queries/models/models";

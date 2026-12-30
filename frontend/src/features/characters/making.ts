@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
 import type { StoreCharacter } from "../../api/types.gen";
-import { type From, ROLES, type Role } from "../../app/characters";
+import { type From, ROLES, type Role } from "../../app/openers/characters";
 // The character being made or edited. It outlives its sheet, so its pictures keep coming while
 // the sheet is closed; Cancel and saving end it.
 import { onAccountReset } from "../../lib/saved/account-reset";

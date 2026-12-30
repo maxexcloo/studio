@@ -12,8 +12,8 @@ import {
   type Component,
 } from "solid-js";
 
-import { Guard } from "../../app/guard";
-import { front, page, TABS, usePages, type Page } from "../../app/pages";
+import { Guard } from "../../app/pages/guard";
+import { front, page, TABS, usePages, type Page } from "../../app/pages/pages";
 import { refetchVisible, setQueryVisibility } from "../../data/cache/lists";
 import { returning } from "../../lib/history/back";
 import { InPage } from "../../lib/keys/shortcuts";

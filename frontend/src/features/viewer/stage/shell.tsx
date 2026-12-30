@@ -3,7 +3,7 @@ import { Info, Maximize, X } from "lucide";
 import type PhotoSwipe from "photoswipe";
 import { createEffect, Show } from "solid-js";
 
-import { STRIP_HEIGHT } from "../../../app/strip-row";
+import { STRIP_HEIGHT } from "../../../app/viewer/strip-row";
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { saveSound, sound } from "../../../lib/playback/sound";
 import { desktop } from "../../../lib/screen/viewport";

@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 
-import type { Kind } from "../../app/gallery-state";
+import type { Kind } from "../../app/gallery/gallery-state";
 import { keys } from "../../data/cache/queries";
 
 /** Reads one gallery's lists, timelines, counts and filters again, however each is narrowed; the others stay. */

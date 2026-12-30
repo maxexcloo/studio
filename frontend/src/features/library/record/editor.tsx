@@ -17,8 +17,13 @@ import {
   MAX_ENTRY_ID,
   MAX_ENTRY_NAME,
 } from "../../../api/types.gen";
-import { FIELDS, type RecordData } from "../../../app/library-data";
-import { type EditorRequest, openEditor, request, setRequest } from "../../../app/record-editor";
+import { FIELDS, type RecordData } from "../../../app/library/library-data";
+import {
+  type EditorRequest,
+  openEditor,
+  request,
+  setRequest,
+} from "../../../app/openers/record-editor";
 import { dateTime } from "../../../lib/values/format";
 import { useMe } from "../../../queries/account/settings";
 import { type LibraryKind, useLibraryItems } from "../../../queries/library/library";

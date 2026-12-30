@@ -1,8 +1,8 @@
 import { createMemo, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
-import { isLora, matchInstalledLora } from "../../app/browse-prompt";
-import { civitaiPage } from "../../app/civitai-link";
+import { isLora, matchInstalledLora } from "../../app/browse/browse-prompt";
+import { civitaiPage } from "../../app/browse/civitai-link";
 import { byName } from "../../lib/lists/sort";
 import { dateTime, duration, whole } from "../../lib/values/format";
 import { ready } from "../../queries/client/client";

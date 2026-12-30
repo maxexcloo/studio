@@ -23,10 +23,10 @@ import {
 } from "lucide";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
-import { useBrowseItems, usePageHere } from "../../../app/browse-entries";
-import { showFacet } from "../../../app/gallery-state";
-import { savedFacts } from "../../../app/library-data";
-import { editing, openEditor } from "../../../app/record-editor";
+import { useBrowseItems, usePageHere } from "../../../app/browse/browse-entries";
+import { showFacet } from "../../../app/gallery/gallery-state";
+import { savedFacts } from "../../../app/library/library-data";
+import { editing, openEditor } from "../../../app/openers/record-editor";
 import { kept } from "../../../lib/history/entry";
 import { persisted } from "../../../lib/saved/persisted";
 import { useFirstFrame } from "../../../lib/screen/reveal";
