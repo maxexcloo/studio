@@ -1,7 +1,7 @@
 import { Minus, Plus } from "lucide";
 import { lazy, Loading } from "solid-js";
 
-import { columnRange } from "../../lib/columns";
+import { columnRange } from "../../lib/screen/columns";
 import { Button } from "../buttons/button";
 import { Icon } from "../marks/icon";
 

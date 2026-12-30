@@ -3,9 +3,9 @@ import { createMemo, createSignal, Errored, flush, For, Loading, Show } from "so
 
 import type { RadianceChatCall, StoreJob } from "../../api/types.gen";
 import { queries } from "../../data/core";
-import { count } from "../../lib/format";
-import { useAppNavigate } from "../../lib/navigate";
-import { desktop } from "../../lib/viewport";
+import { useAppNavigate } from "../../lib/history/navigate";
+import { desktop } from "../../lib/screen/viewport";
+import { count } from "../../lib/values/format";
 import { queryClient } from "../../queries/client";
 import { same, useJobs } from "../../queries/job-batch";
 import { useLoraStrength, useLoraTitle } from "../../queries/library";

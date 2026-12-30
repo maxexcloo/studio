@@ -3,7 +3,7 @@ import { For, Show } from "solid-js";
 
 import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../../../api/types.gen";
 import { ThumbStrip } from "../../../app/strip-row";
-import { ago, count } from "../../../lib/format";
+import { ago, count } from "../../../lib/values/format";
 import { useDecide } from "../../../queries/dream-projects";
 import { useProjects } from "../../../queries/projects";
 import { Button } from "../../../ui/buttons/button";

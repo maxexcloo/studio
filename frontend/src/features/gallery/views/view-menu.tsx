@@ -16,8 +16,8 @@ import {
   type Kind,
   type Scope,
 } from "../../../app/gallery-state";
-import { sortedBy } from "../../../lib/sort";
-import { desktop } from "../../../lib/viewport";
+import { sortedBy } from "../../../lib/lists/sort";
+import { desktop } from "../../../lib/screen/viewport";
 import { ready } from "../../../queries/client";
 import { usePageCounts } from "../../../queries/media";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../../queries/settings";

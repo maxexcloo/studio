@@ -1,7 +1,7 @@
 import { createRoot, flush } from "solid-js";
 import { afterEach, expect, test, vi } from "vitest";
 
-vi.mock("../../lib/play", () => ({
+vi.mock("../../lib/playback/play", () => ({
   play: vi.fn<() => void>(),
   playWhileSeen: () => () => {},
   stop: vi.fn<() => void>(),

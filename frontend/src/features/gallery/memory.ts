@@ -9,10 +9,10 @@ import {
   transient,
   type Kind,
 } from "../../app/gallery-state";
-import { leave, pushEntry, skipEntry } from "../../lib/back";
-import { documentScroller, programmaticScroll } from "../../lib/document-scroll";
-import { onScrollFrame } from "../../lib/scroll-frame";
-import { desktop, ios } from "../../lib/viewport";
+import { leave, pushEntry, skipEntry } from "../../lib/history/back";
+import { desktop, ios } from "../../lib/screen/viewport";
+import { documentScroller, programmaticScroll } from "../../lib/scroll/document-scroll";
+import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 
 const depth = (): number => history.state?._depth ?? 0;
 

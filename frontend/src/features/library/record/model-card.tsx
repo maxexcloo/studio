@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import { modelState } from "../../../data/models";
-import { whole } from "../../../lib/format";
+import { whole } from "../../../lib/values/format";
 import { useLibraryModels } from "../../../queries/library";
 import { KINDS, useModels, type Model } from "../../../queries/models";
 import { Labelled } from "../../../ui/rows/group";

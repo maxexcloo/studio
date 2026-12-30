@@ -5,7 +5,7 @@ import { thumbUrl } from "../../../api/media";
 import type { DreamCard, DreamProject, StoreCharacter, StoreMedia } from "../../../api/types.gen";
 import { openCharacter } from "../../../app/characters";
 import { useOpenViewer } from "../../../app/viewer-link";
-import { follow } from "../../../lib/link";
+import { follow } from "../../../lib/history/link";
 import { mediaOf } from "../../../queries/dream";
 import { useLoraTitles } from "../../../queries/library";
 import { useModelName } from "../../../queries/models";

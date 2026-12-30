@@ -10,9 +10,9 @@ import {
 } from "solid-js";
 
 import { asked, setAsked, setPlace, useOpened } from "../../app/browsing";
-import { columnsOn, withColumns } from "../../lib/columns";
-import { onScrollFrame } from "../../lib/scroll-frame";
-import { collate } from "../../lib/sort";
+import { collate } from "../../lib/lists/sort";
+import { columnsOn, withColumns } from "../../lib/screen/columns";
+import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { queryClient } from "../../queries/client";
 import { Empty } from "../../ui/marks/empty";
 import { toast } from "../../ui/notices/toast";

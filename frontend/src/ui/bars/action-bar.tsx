@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { omit, Show } from "solid-js";
 
-import { withKeys } from "../../lib/shortcuts";
-import { desktop } from "../../lib/viewport";
+import { withKeys } from "../../lib/keys/shortcuts";
+import { desktop } from "../../lib/screen/viewport";
 import { Button, type ButtonProps } from "../buttons/button";
 
 /**

@@ -1,7 +1,7 @@
 import { flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 
-import { dayLabel } from "./format";
+import { dayLabel } from "../../../lib/values/format";
 
 test("the day follows the clock overnight and when a slept tab shows again", async () => {
   const tab = new EventTarget();

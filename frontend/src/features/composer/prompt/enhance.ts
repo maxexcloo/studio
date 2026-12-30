@@ -1,8 +1,8 @@
 // Prompt enhancement: the Improve Prompt level Studio rewrites a prompt with before it runs, and
 // the add-ons on top of it.
 import { DEFAULT_ADD_ONS, DEFAULT_ENHANCE, type LibraryTemplate } from "../../../api/types.gen";
-import { firstLine, recordLine } from "../../../lib/record-line";
-import { sortedBy } from "../../../lib/sort";
+import { firstLine, recordLine } from "../../../app/record-line";
+import { sortedBy } from "../../../lib/lists/sort";
 import { askAssistant, useAssistantModel, useTemplates } from "../../../queries/composer";
 import { usePreferences } from "../../../queries/settings";
 import { composer, draft, updateDraft } from "../draft/draft";

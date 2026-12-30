@@ -5,7 +5,7 @@ import { createSignal } from "solid-js";
 import { StudioError } from "../../../api/client";
 import type { AssistantNextStep, StoreMedia } from "../../../api/types.gen";
 import { assistantKeys, assistantQueries, type NextSteps } from "../../../data/core";
-import { persisted } from "../../../lib/persisted";
+import { persisted } from "../../../lib/saved/persisted";
 import { queryClient, ready } from "../../../queries/client";
 import { askAssistant, useAssistantModel } from "../../../queries/composer";
 import { askText } from "../../../ui/dialogs/dialogs";

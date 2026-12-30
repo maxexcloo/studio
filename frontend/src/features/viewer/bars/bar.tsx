@@ -2,7 +2,7 @@ import { Ellipsis } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { ActionButton, BarDivider, NamedAction } from "../../../ui/bars/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../../ui/menus/menu";

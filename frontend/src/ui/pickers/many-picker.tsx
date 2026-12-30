@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
-import { sortedBy } from "../../lib/sort";
+import { sortedBy } from "../../lib/lists/sort";
 import { Button } from "../buttons/button";
 import { familyOrder, headingOf } from "../menus/menu-items";
 import { GroupedPicker } from "./grouped-picker";

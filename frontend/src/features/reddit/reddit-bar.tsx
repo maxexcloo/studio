@@ -13,7 +13,7 @@ import {
 } from "lucide";
 import { Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { Button } from "../../ui/buttons/button";
 import { Segmented } from "../../ui/buttons/segmented";
 import { askText, confirmAction, taken } from "../../ui/dialogs/dialogs";

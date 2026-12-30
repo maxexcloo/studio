@@ -1,7 +1,7 @@
 import { Bot } from "lucide";
 import { createEffect, onCleanup } from "solid-js";
 
-import { persisted } from "../../../lib/persisted";
+import { persisted } from "../../../lib/saved/persisted";
 import { useChatModels } from "../../../queries/assistant";
 import { useAssistantModel } from "../../../queries/composer";
 import { unanswered } from "../../../queries/models";

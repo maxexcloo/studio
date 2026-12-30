@@ -1,7 +1,7 @@
 import { ArrowBigUp } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { compact } from "../../lib/format";
+import { compact } from "../../lib/values/format";
 import { Button } from "../../ui/buttons/button";
 import { TextLink } from "../../ui/buttons/text-link";
 import { Sheet } from "../../ui/layers/sheet";

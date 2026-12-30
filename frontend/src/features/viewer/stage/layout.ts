@@ -1,7 +1,7 @@
 import { createSignal, onSettled } from "solid-js";
 
-import { persisted } from "../../../lib/persisted";
-import { desktop, wide as roomy } from "../../../lib/viewport";
+import { persisted } from "../../../lib/saved/persisted";
+import { desktop, wide as roomy } from "../../../lib/screen/viewport";
 
 // A wide screen opens with Details beside the media; the strip waits for its handle.
 const [layout, saveLayout] = persisted("viewer", { panel: true, strip: false });

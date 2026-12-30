@@ -4,8 +4,8 @@ import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_LINK } from "../../../api/types.gen";
 import { civitaiLink, civitaiVersion } from "../../../app/civitai-link";
-import { bytes } from "../../../lib/format";
-import { createSearch } from "../../../lib/search";
+import { createSearch } from "../../../lib/lists/search";
+import { bytes } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import { useDownload, useFiles, useInstall, useUploadFile } from "../../../queries/library";
 import { hasPlugin, useMe } from "../../../queries/settings";

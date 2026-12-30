@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import { useItemChoices } from "../../../app/item-choices";
 import { edgeLabel } from "../../../app/upscale-sizes";
-import { byName } from "../../../lib/sort";
+import { byName } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client";
 import { useUpscalers } from "../../../queries/edits";
 import { type Choice, Select } from "../../../ui/fields/select";

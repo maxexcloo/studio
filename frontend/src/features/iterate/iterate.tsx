@@ -6,17 +6,17 @@ import type { StoreMedia } from "../../api/types.gen";
 import { page, scrollers } from "../../app/pages";
 import { listing, newTrailPath, trail, trailAt, trailPath } from "../../app/trails";
 import { useOpenViewer } from "../../app/viewer-link";
-import { leave } from "../../lib/back";
+import { leave } from "../../lib/history/back";
+import { follow } from "../../lib/history/link";
+import { fadeIn, reducedMotion } from "../../lib/screen/motion";
+import { desktop, wide } from "../../lib/screen/viewport";
 import {
   documentScroller,
   ownsWindow,
   programmaticScroll,
   scrollWithWindow,
-} from "../../lib/document-scroll";
-import { follow } from "../../lib/link";
-import { fadeIn, reducedMotion } from "../../lib/motion";
-import { onScrollFrame } from "../../lib/scroll-frame";
-import { desktop, wide } from "../../lib/viewport";
+} from "../../lib/scroll/document-scroll";
+import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { cachedMedia } from "../../queries/media";
 import { Button } from "../../ui/buttons/button";
 import { Empty, LoadingState } from "../../ui/marks/empty";
@@ -111,7 +111,7 @@ export default function Iterate() {
     },
   );
   const arrives = (step: Step) => settled === trail() && !step.items.length;
-  // On a phone the list scrolls with the window while it shows (lib/document-scroll.ts). An open trail
+  // On a phone the list scrolls with the window while it shows (lib/scroll/document-scroll.ts). An open trail
   // always scrolls its own pane, as Chat's thread does, so the composer stays anchored beneath it.
   createEffect(
     () => !desktop() && page() === "iterate" && listing(),

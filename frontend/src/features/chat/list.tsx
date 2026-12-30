@@ -2,9 +2,9 @@ import { Trash2 } from "lucide";
 import { Loading, onCleanup, Show } from "solid-js";
 
 import { assistantKeys } from "../../data/core";
-import { useDismiss } from "../../lib/back";
-import { persisted } from "../../lib/persisted";
-import { createSearch } from "../../lib/search";
+import { useDismiss } from "../../lib/history/back";
+import { createSearch } from "../../lib/lists/search";
+import { persisted } from "../../lib/saved/persisted";
 import { useChatFamily, useChatModels } from "../../queries/assistant";
 import { queryClient, ready } from "../../queries/client";
 import { SelectionBar } from "../../ui/bars/selection-bar";

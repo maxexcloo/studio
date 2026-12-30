@@ -11,12 +11,12 @@ import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "so
 
 import type { AgentDisk, AgentFile, LibraryListedFile } from "../../../api/types.gen";
 import { openEditor } from "../../../app/record-editor";
-import { kept } from "../../../lib/entry";
-import { count, bytes, dayLabel } from "../../../lib/format";
-import { persisted } from "../../../lib/persisted";
-import { useRevealed } from "../../../lib/reveal";
-import { matches } from "../../../lib/search";
-import { collate } from "../../../lib/sort";
+import { kept } from "../../../lib/history/entry";
+import { matches } from "../../../lib/lists/search";
+import { collate } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
+import { useRevealed } from "../../../lib/screen/reveal";
+import { count, bytes, dayLabel } from "../../../lib/values/format";
 import { useFleet, useRenameFile, useVerifyFile } from "../../../queries/fleet";
 import { useDeleteFile, useFiles, useLibraryItems, useMoveFile } from "../../../queries/library";
 import {

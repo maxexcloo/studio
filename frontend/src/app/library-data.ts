@@ -4,9 +4,9 @@ import type {
   LibrarySpeech,
   LibraryTemplateGroup,
 } from "../api/types.gen";
-import { dayLabel } from "../lib/format";
-import { recordLine } from "../lib/record-line";
+import { dayLabel } from "../lib/values/format";
 import type { Stat } from "../ui/rows/stat-table";
+import { recordLine } from "./record-line";
 
 /** The fields Library's record kinds keep in `data`; each kind uses its own. */
 export type RecordData = {

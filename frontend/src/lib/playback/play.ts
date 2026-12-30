@@ -39,7 +39,7 @@ export function releaseVideo(el: Element | undefined) {
 }
 
 /**
- * Keeps a video from playing unseen (`lib/seen.ts`): it pauses as it leaves sight, however it was
+ * Keeps a video from playing unseen (`lib/playback/seen.ts`): it pauses as it leaves sight, however it was
  * started, and plays on when it is back. Returns what stops this.
  */
 export function playWhileSeen(v: HTMLVideoElement) {

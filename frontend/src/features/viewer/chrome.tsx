@@ -3,9 +3,9 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { shown as variant } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { compactDateTime } from "../../lib/format";
-import { SHORTCUTS } from "../../lib/shortcut-keys";
-import { desktop } from "../../lib/viewport";
+import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
+import { desktop } from "../../lib/screen/viewport";
+import { compactDateTime } from "../../lib/values/format";
 import type { Model } from "../../queries/models";
 import { ActionButton } from "../../ui/bars/action-bar";
 import { Button } from "../../ui/buttons/button";

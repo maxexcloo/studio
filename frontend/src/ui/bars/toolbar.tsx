@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { Search, X } from "lucide";
 import { createContext, createMemo, createSignal, omit, Show, untrack, useContext } from "solid-js";
 
-import { desktop, wide } from "../../lib/viewport";
+import { desktop, wide } from "../../lib/screen/viewport";
 import { Button } from "../buttons/button";
 import { SearchField } from "../fields/text-field";
 import { Icon } from "../marks/icon";

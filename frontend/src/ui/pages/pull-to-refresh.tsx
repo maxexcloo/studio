@@ -1,8 +1,8 @@
 import { ArrowDown } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 
-import { documentScroller } from "../../lib/document-scroll";
-import { pullDown } from "../../lib/drag";
+import { pullDown } from "../../lib/gestures/drag";
+import { documentScroller } from "../../lib/scroll/document-scroll";
 import { Spinner } from "../marks/empty";
 import { Icon } from "../marks/icon";
 

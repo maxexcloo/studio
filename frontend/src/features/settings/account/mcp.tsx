@@ -2,8 +2,8 @@ import { Eye, RefreshCw, Trash2 } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { MAX_TOKEN_NAME } from "../../../api/types.gen";
-import { dateTime } from "../../../lib/format";
-import { sortedBy } from "../../../lib/sort";
+import { sortedBy } from "../../../lib/lists/sort";
+import { dateTime } from "../../../lib/values/format";
 import {
   useMcpTokens,
   useNewToken,

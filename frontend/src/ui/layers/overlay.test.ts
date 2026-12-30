@@ -22,13 +22,14 @@ let overlay: typeof import("./overlay");
 beforeAll(async () => {
   vi.stubGlobal("addEventListener", (type: string, on: (e: object) => void) => heard.set(type, on));
   vi.stubGlobal("document", { documentElement: { toggleAttribute() {} } });
-  vi.doMock("../../lib/back", () => ({}));
-  vi.doMock("../../lib/viewport", () => ({ desktop: () => desktop }));
+  vi.doMock("../../lib/history/back", () => ({}));
+  vi.doMock("../../lib/screen/viewport", () => ({ desktop: () => desktop }));
   vi.doMock("./backdrop", () => ({}));
   overlay = await import("./overlay");
 });
 afterAll(() => {
-  for (const path of ["../../lib/back", "../../lib/viewport", "./backdrop"]) vi.doUnmock(path);
+  for (const path of ["../../lib/history/back", "../../lib/screen/viewport", "./backdrop"])
+    vi.doUnmock(path);
   Object.assign(globalThis, before);
 });
 

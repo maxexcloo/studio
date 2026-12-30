@@ -74,7 +74,7 @@ test("no two features import each other", () => {
 
 test("motion.ts times its animations by the theme's durations", () => {
   const css = readFileSync(new URL("./theme/tokens.css", import.meta.url), "utf8");
-  const [, motion] = sources.find(([path]) => path === "./lib/motion.ts")!;
+  const [, motion] = sources.find(([path]) => path === "./lib/screen/motion.ts")!;
   for (const [name, token] of [
     ["FAST", "fast"],
     ["BASE", "base"],

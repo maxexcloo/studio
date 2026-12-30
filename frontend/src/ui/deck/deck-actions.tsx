@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { Check, RefreshCw, Undo2 } from "lucide";
 import { Show } from "solid-js";
 
-import { SHORTCUTS } from "../../lib/shortcut-keys";
+import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { ActionBar, ActionButton, BarDivider } from "../bars/action-bar";
 import { DISLIKE, Icon, LIKE } from "../marks/icon";
 import { ContextMenu } from "../menus/context-menu";

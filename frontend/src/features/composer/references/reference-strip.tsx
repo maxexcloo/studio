@@ -3,8 +3,8 @@ import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import { ReferencePreview } from "../../../app/slots";
-import { reorder } from "../../../lib/reorder";
-import { touchOnly } from "../../../lib/viewport";
+import { reorder } from "../../../lib/gestures/reorder";
+import { touchOnly } from "../../../lib/screen/viewport";
 import { Icon } from "../../../ui/marks/icon";
 import { SQUARE } from "../../../ui/media/tile-corners";
 import { Menu } from "../../../ui/menus/menu";

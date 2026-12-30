@@ -4,9 +4,9 @@ import type PhotoSwipe from "photoswipe";
 import { createEffect, Show } from "solid-js";
 
 import { STRIP_HEIGHT } from "../../../app/strip-row";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { saveSound, sound } from "../../../lib/sound";
-import { desktop } from "../../../lib/viewport";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { saveSound, sound } from "../../../lib/playback/sound";
+import { desktop } from "../../../lib/screen/viewport";
 import { ActionButton } from "../../../ui/bars/action-bar";
 import { Sheet } from "../../../ui/layers/sheet";
 import { Icon } from "../../../ui/marks/icon";

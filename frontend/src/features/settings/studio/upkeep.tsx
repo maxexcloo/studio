@@ -4,8 +4,8 @@ import { createSignal, Show } from "solid-js";
 import { api } from "../../../api/client";
 import type { GalleryStatus, GalleryTask, UpdaterStatus } from "../../../api/types.gen";
 import { confirmRestart } from "../../../app/restart";
-import { dayLabel, timeLabel, whole } from "../../../lib/format";
-import { follow } from "../../../lib/link";
+import { follow } from "../../../lib/history/link";
+import { dayLabel, timeLabel, whole } from "../../../lib/values/format";
 import {
   useApplyUpdate,
   useCatchUp,

@@ -2,9 +2,9 @@ import { Dynamic, type JSX } from "@solidjs/web";
 import { ChevronDown } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import { follow } from "../../lib/link";
-import { fluid } from "../../lib/motion";
-import { desktop } from "../../lib/viewport";
+import { follow } from "../../lib/history/link";
+import { fluid } from "../../lib/screen/motion";
+import { desktop } from "../../lib/screen/viewport";
 import { Button } from "../buttons/button";
 import { Chip } from "../buttons/chips";
 import { Empty } from "../marks/empty";

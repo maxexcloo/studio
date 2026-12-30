@@ -12,8 +12,8 @@ import {
 } from "../../app/job-time";
 import { originName, originOf } from "../../app/origins";
 // The queue's reading of its jobs: order, run groups, pace-based time left and the summary line.
-import { onAccountReset } from "../../lib/account-reset";
-import { count, duration } from "../../lib/format";
+import { onAccountReset } from "../../lib/saved/account-reset";
+import { count, duration } from "../../lib/values/format";
 
 export { setWantedJob, stale, summary, timeLeft, UNHEALTHY, useNow, wantedJob };
 

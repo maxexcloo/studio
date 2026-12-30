@@ -1,5 +1,5 @@
+import { scrollTop } from "../gestures/taps";
 import { tops } from "./status-tap";
-import { scrollTop } from "./taps";
 
 /**
  * iOS sends a status-bar tap only to the document's own scroll, and Studio scrolls inside its

@@ -2,7 +2,7 @@ import { ScanSearch } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { collate } from "../../../lib/sort";
+import { collate } from "../../../lib/lists/sort";
 import { useReadsImages } from "../../../queries/assistant";
 import { closeThen, noop, ready } from "../../../queries/client";
 import { useInspect, useRating } from "../../../queries/media";

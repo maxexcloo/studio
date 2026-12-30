@@ -1,8 +1,8 @@
 import { lazy, Loading, Show } from "solid-js";
 
 import { modelWait } from "../../../data/model-wait";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { touchOnly } from "../../../lib/viewport";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { touchOnly } from "../../../lib/screen/viewport";
 import { likePrompt } from "../../../queries/composer";
 import { usePreferences } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";

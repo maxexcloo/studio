@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, untrack } from "solid-js";
 
-import { columnsOn } from "../../lib/columns";
-import { fadeIn } from "../../lib/motion";
-import { onScrollFrame } from "../../lib/scroll-frame";
+import { columnsOn } from "../../lib/screen/columns";
+import { fadeIn } from "../../lib/screen/motion";
+import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { createPlaced, Masonry } from "../browse/masonry";
 import { mediaOf, modelOf, type Entry } from "./civitai-menu";
 import { flush, view } from "./civitai-options";

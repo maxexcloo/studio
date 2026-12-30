@@ -1,7 +1,7 @@
 import { Lightbulb, ListX } from "lucide";
 import { lazy, Loading, Show } from "solid-js";
 
-import { count } from "../../../lib/format";
+import { count } from "../../../lib/values/format";
 import { useSuggest } from "../../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { useClearSuggestions, useSuggestionCounts } from "../../../queries/suggestions";

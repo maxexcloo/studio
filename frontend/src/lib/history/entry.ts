@@ -3,7 +3,7 @@ import { createSignal, untrack } from "solid-js";
 /**
  * What a screen keeps for as long as its history entry lasts: a search, a scroll. A screen that
  * unmounts for another page finds it again when history returns to the entry, while a fresh visit
- * starts clean. Held in memory, the entry carrying only the id of its bag (`lib/back.ts` keeps it
+ * starts clean. Held in memory, the entry carrying only the id of its bag (`lib/history/back.ts` keeps it
  * through a replace and along iOS's trail).
  */
 const bags = new Map<string, Map<string, unknown>>();

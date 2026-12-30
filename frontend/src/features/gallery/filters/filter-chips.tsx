@@ -14,8 +14,8 @@ import {
   type Facet,
   type Scope,
 } from "../../../app/gallery-state";
-import { leave } from "../../../lib/back";
-import { ios } from "../../../lib/viewport";
+import { leave } from "../../../lib/history/back";
+import { ios } from "../../../lib/screen/viewport";
 import { ready } from "../../../queries/client";
 import { runTitle, useThreadRuns } from "../../../queries/runs";
 import { Button } from "../../../ui/buttons/button";

@@ -2,7 +2,7 @@ import { Check, Pencil, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { TasteAsk, TasteRef, TasteSuggestion } from "../../api/types.gen";
-import { ago } from "../../lib/format";
+import { ago } from "../../lib/values/format";
 import { settle } from "../../queries/client";
 import {
   undoSuggestion,

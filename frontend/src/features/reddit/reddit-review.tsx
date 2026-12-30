@@ -1,6 +1,6 @@
 import { createMemo, createSignal } from "solid-js";
 
-import { ago } from "../../lib/format";
+import { ago } from "../../lib/values/format";
 import { hideQuiet, unhide } from "../browse/hides";
 import { BrowseReview, type BrowseCard } from "../browse/review";
 import type { ReviewPages } from "../browse/review-pages";

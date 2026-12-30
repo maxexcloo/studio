@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
-import { follow } from "../../../lib/link";
-import { collate } from "../../../lib/sort";
+import { follow } from "../../../lib/history/link";
+import { collate } from "../../../lib/lists/sort";
 import { NameOrId } from "../../../ui/marks/stored-id";
 import { CopyButton } from "../../../ui/notices/copy-button";
 import { DetailSection as Section } from "../../../ui/rows/detail-section";

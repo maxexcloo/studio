@@ -2,8 +2,8 @@ import { ChartColumn } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { originName } from "../../../app/origins";
-import { persisted } from "../../../lib/persisted";
-import { byName, collate, sortedBy } from "../../../lib/sort";
+import { byName, collate, sortedBy } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
 import { useAdmin, useUsage } from "../../../queries/admin";
 import { KINDS } from "../../../queries/models";
 import { useDeployment } from "../../../queries/settings";

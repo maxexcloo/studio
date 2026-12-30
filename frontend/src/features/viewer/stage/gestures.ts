@@ -1,6 +1,6 @@
 import type PhotoSwipe from "photoswipe";
 
-import { doubleTapper, TAP_SLOP } from "./taps";
+import { doubleTapper, TAP_SLOP } from "../../../lib/gestures/taps";
 
 type Handlers = {
   /** `onMedia` is false when the tap landed beside the image or video. */

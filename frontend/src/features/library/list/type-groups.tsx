@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, For, Show, type Accessor } from "solid-js";
 
-import { useRevealed } from "../../../lib/reveal";
-import { collate } from "../../../lib/sort";
+import { collate } from "../../../lib/lists/sort";
+import { useRevealed } from "../../../lib/screen/reveal";
 import { familyOrder } from "../../../ui/menus/menu-items";
 import { Group } from "../../../ui/rows/group";
 

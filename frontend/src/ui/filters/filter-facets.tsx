@@ -1,7 +1,7 @@
 // What a Filters panel holds, apart from its button so the first screen loads only that.
 import { For } from "solid-js";
 
-import { sortedBy } from "../../lib/sort";
+import { sortedBy } from "../../lib/lists/sort";
 import { ToggleChip } from "../buttons/chips";
 import { byHeading } from "../menus/menu-items";
 import { Section } from "../rows/section";

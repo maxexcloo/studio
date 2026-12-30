@@ -3,7 +3,7 @@ import { createMemo, For, Show } from "solid-js";
 
 import type { StoreJob, StorePromptStep } from "../../../api/types.gen";
 import { finished, queries } from "../../../data/core";
-import { count } from "../../../lib/format";
+import { count } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import { useDetail } from "../../../queries/media";
 import { CopyButton } from "../../../ui/notices/copy-button";

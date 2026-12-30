@@ -3,7 +3,7 @@ import { Check, CircleCheck, CircleSlash, Download, Play, ThumbsUp } from "lucid
 import { Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
-import { compact, duration } from "../../lib/format";
+import { compact, duration } from "../../lib/values/format";
 import { scaled } from "../../theme/presets";
 import { Ring, Tick } from "../../ui/bars/selection-bar";
 import { Icon } from "../../ui/marks/icon";

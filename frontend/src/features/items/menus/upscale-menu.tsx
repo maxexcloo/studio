@@ -10,8 +10,8 @@ import {
   strengths,
   videoFits,
 } from "../../../app/upscale-sizes";
-import { keyHint, RATING_KEYS } from "../../../lib/shortcuts";
-import { byName } from "../../../lib/sort";
+import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
+import { byName } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client";
 import { useUpscalers } from "../../../queries/edits";
 import { chooseModels } from "../../../ui/dialogs/dialogs";

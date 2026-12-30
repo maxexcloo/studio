@@ -1,7 +1,7 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { desktop } from "../../../lib/viewport";
+import { desktop } from "../../../lib/screen/viewport";
 import { Button } from "../../../ui/buttons/button";
 import { Menu } from "../../../ui/menus/menu";
 import { PREPARE_AFTER } from "../../items/menus/action-menus";

@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { CircleAlert, CircleCheck, X } from "lucide";
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { Button } from "../buttons/button";
 import { ClampedText } from "../marks/clamped-text";
 import { Spinner } from "../marks/empty";

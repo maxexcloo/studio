@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, GripVertical } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { reorder } from "../../lib/reorder";
+import { reorder } from "../../lib/gestures/reorder";
 import { Button } from "../buttons/button";
 import { Icon } from "../marks/icon";
 import type { MenuItem } from "../menus/menu";
@@ -23,7 +23,7 @@ export type MoveActions = {
 };
 
 /**
- * Reordering over row ids by a grip, by touch, mouse or ↑ and ↓ (`lib/drag.ts`), within the
+ * Reordering over row ids by a grip, by touch, mouse or ↑ and ↓ (`lib/gestures/drag.ts`), within the
  * `data-reorder` list. `order` holds the dragged order, kept after the drop until `reset` so rows
  * don't snap back before the server answers; `drop` receives the final order and the row moved. A row moves only to
  * a place `allowed` takes, so one it refuses is no drop target.

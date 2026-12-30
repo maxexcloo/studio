@@ -2,7 +2,7 @@ import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
 import { createSignal, merge, Show, untrack } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { holdHeight } from "./held";
 import { closeFocus, firstControl, focus, openFocus, topOnly, useOverlay } from "./overlay";
 import { Sheet } from "./sheet";

@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { onCleanup, Show } from "solid-js";
 
-import { fadeOutCopy } from "../../lib/motion";
+import { fadeOutCopy } from "../../lib/screen/motion";
 import { Button } from "../buttons/button";
 import { Icon } from "../marks/icon";
 export { Ring, Tick } from "../marks/selection-marks";

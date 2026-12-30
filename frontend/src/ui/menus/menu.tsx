@@ -3,8 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink } from "lucide";
 import { createMemo, createSignal, For, omit, Show } from "solid-js";
 
-import { useBack } from "../../lib/back";
-import { desktop, standalone } from "../../lib/viewport";
+import { useBack } from "../../lib/history/back";
+import { desktop, standalone } from "../../lib/screen/viewport";
 import { Button, type ButtonProps } from "../buttons/button";
 import { swallowClick } from "../layers/backdrop";
 import { closeFocus, focus, useOverlay } from "../layers/overlay";

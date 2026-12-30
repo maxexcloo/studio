@@ -11,7 +11,7 @@ import {
 } from "solid-js";
 
 import { warmImages } from "../../app/warm-images";
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { Button } from "../../ui/buttons/button";
 import { DeckActions } from "../../ui/deck/deck-actions";
 import { CardFace, FullScreen, type DeckMedia } from "../../ui/deck/deck-card";

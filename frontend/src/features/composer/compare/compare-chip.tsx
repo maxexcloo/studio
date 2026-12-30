@@ -1,7 +1,7 @@
 import { Columns2, Dices } from "lucide";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
-import { persisted } from "../../../lib/persisted";
+import { persisted } from "../../../lib/saved/persisted";
 import { useLoras } from "../../../queries/library";
 import { useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";

@@ -1,10 +1,10 @@
 import { createMemo, For, Show } from "solid-js";
 
-import { kept } from "../../../lib/entry";
-import { count } from "../../../lib/format";
-import { persisted } from "../../../lib/persisted";
-import { matches } from "../../../lib/search";
-import { collate } from "../../../lib/sort";
+import { kept } from "../../../lib/history/entry";
+import { matches } from "../../../lib/lists/search";
+import { collate } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
+import { count } from "../../../lib/values/format";
 import { usePerformance } from "../../../queries/admin";
 import { KINDS, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";

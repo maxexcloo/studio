@@ -18,9 +18,9 @@ import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../../
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
 import { viewerPath } from "../../../app/viewer-link";
 import { named } from "../../../data/core";
-import { dayLabel, duration, elapsed, timeLabel } from "../../../lib/format";
-import { ownControls } from "../../../lib/link";
-import { desktop } from "../../../lib/viewport";
+import { ownControls } from "../../../lib/history/link";
+import { desktop } from "../../../lib/screen/viewport";
+import { dayLabel, duration, elapsed, timeLabel } from "../../../lib/values/format";
 import type { Model } from "../../../queries/models";
 import { scaled } from "../../../theme/presets";
 import { Button } from "../../../ui/buttons/button";

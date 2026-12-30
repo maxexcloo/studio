@@ -1,7 +1,7 @@
 import { api } from "../../../api/client";
 import { choices, type Kind, setPile, transient } from "../../../app/gallery-state";
 import { selecting, setEverything, setSelecting } from "../../../app/selected";
-import { GALLERY_KEYS, useShortcuts } from "../../../lib/shortcuts";
+import { GALLERY_KEYS, useShortcuts } from "../../../lib/keys/shortcuts";
 import { cachedMedia, useRating } from "../../../queries/media";
 import { confirmDelete } from "../../items/dialogs/dialogs";
 import { filterOf } from "../filters/filters";

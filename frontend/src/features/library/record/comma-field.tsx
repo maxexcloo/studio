@@ -1,6 +1,6 @@
 import { createEffect, createSignal, untrack } from "solid-js";
 
-import { words } from "../../../lib/format";
+import { words } from "../../../lib/values/format";
 import { TextField } from "../../../ui/fields/text-field";
 
 /** Comma-separated words held as typed so commas and spaces stay while editing. */

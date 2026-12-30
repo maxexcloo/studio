@@ -3,8 +3,8 @@ import { createEffect, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { duration } from "../../../lib/format";
-import { desktop } from "../../../lib/viewport";
+import { desktop } from "../../../lib/screen/viewport";
+import { duration } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import { useWaveform } from "../../../queries/media";
 import type { Model } from "../../../queries/models";

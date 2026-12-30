@@ -19,7 +19,7 @@ import {
   setSelection,
   setSelectionMenu,
 } from "../../../app/selected";
-import { desktop } from "../../../lib/viewport";
+import { desktop } from "../../../lib/screen/viewport";
 import { BOARD } from "../../../queries/composer";
 import { useShownItems } from "../../../queries/media";
 import { useMe } from "../../../queries/settings";

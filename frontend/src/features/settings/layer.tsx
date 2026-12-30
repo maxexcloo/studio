@@ -5,11 +5,11 @@ import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-j
 import { browsing } from "../../app/browsing";
 import { Guard } from "../../app/guard";
 import { beneath, setLayerTitle } from "../../app/pages";
-import { leave } from "../../lib/back";
-import { documentScroller } from "../../lib/document-scroll";
-import { persisted } from "../../lib/persisted";
-import { useFirstFrame, useVisited } from "../../lib/reveal";
-import { desktop, inApp, touchOnly } from "../../lib/viewport";
+import { leave } from "../../lib/history/back";
+import { persisted } from "../../lib/saved/persisted";
+import { useFirstFrame, useVisited } from "../../lib/screen/reveal";
+import { desktop, inApp, touchOnly } from "../../lib/screen/viewport";
+import { documentScroller } from "../../lib/scroll/document-scroll";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { SectionHeading, SectionTitle, Toolbar } from "../../ui/bars/toolbar";

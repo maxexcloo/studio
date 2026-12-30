@@ -1,7 +1,7 @@
 import { createEffect } from "solid-js";
 
-import { useBack, useDismiss } from "../../lib/back";
-import { desktop } from "../../lib/viewport";
+import { useBack, useDismiss } from "../../lib/history/back";
+import { desktop } from "../../lib/screen/viewport";
 import { tapOut } from "./backdrop";
 
 const dialogs = new Set<() => void>();
@@ -9,7 +9,7 @@ const dialogs = new Set<() => void>();
 export const closeDialogs = () => dialogs.forEach((close) => close());
 
 /**
- * What every overlay shares. While `back` holds, Back closes it (`lib/back.ts`); route-backed ones
+ * What every overlay shares. While `back` holds, Back closes it (`lib/history/back.ts`); route-backed ones
  * leave that to their route. A dialog or sheet is a `layer`, taking a history entry on desktop too,
  * so Back closes it alone; given `reopen`, it opens again when history returns to the page a link
  * inside it left. Returns its backdrop's tap-out, for those with a backdrop.

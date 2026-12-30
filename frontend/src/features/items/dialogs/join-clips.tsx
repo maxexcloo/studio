@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { mediaLabel, shown, thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { duration } from "../../../lib/format";
+import { duration } from "../../../lib/values/format";
 import { noop } from "../../../queries/client";
 import { useJoinClips } from "../../../queries/edits";
 import { Button } from "../../../ui/buttons/button";

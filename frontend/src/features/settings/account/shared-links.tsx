@@ -4,7 +4,7 @@ import { createSignal, Show } from "solid-js";
 
 import { coverUrl } from "../../../api/media";
 import type { SharesSharedLink } from "../../../api/types.gen";
-import { dateTime } from "../../../lib/format";
+import { dateTime } from "../../../lib/values/format";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { Icon } from "../../../ui/marks/icon";

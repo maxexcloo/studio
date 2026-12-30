@@ -2,8 +2,8 @@ import { ContextMenu as KContextMenu } from "@kobalte/core/context-menu";
 import type { JSX } from "@solidjs/web";
 import { createSignal } from "solid-js";
 
-import { useDismiss } from "../../lib/back";
-import { HOLD_MS } from "../../lib/drag";
+import { HOLD_MS } from "../../lib/gestures/drag";
+import { useDismiss } from "../../lib/history/back";
 import { holdClick } from "../layers/backdrop";
 import { closeFocus } from "../layers/overlay";
 import { closing, Items, LIST, type MenuItem, opening, PANEL, WIDTH } from "./menu";

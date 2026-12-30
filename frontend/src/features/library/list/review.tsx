@@ -1,7 +1,7 @@
 import { createEffect, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../../api/types.gen";
-import { shortDate } from "../../../lib/format";
+import { shortDate } from "../../../lib/values/format";
 import { useMarkReviewed } from "../../../queries/library";
 import type { FilterFacet } from "../../../ui/filters/filter-facets";
 import { BulkButton } from "./selection";

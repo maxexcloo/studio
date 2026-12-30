@@ -13,7 +13,7 @@ import type {
 } from "../../api/types.gen";
 // Chat on the data layer's keys and queries; its sync keeps conversations, threads and the streaming
 // drafts current. What is added here is how long each reply thought and the reasoning kept above it.
-import { onAccountReset } from "../../lib/account-reset";
+import { onAccountReset } from "../../lib/saved/account-reset";
 import { optimistic, queryClient, shared } from "../../queries/client";
 import { onEvent } from "../../queries/events";
 import { useObserved } from "../../queries/observed";

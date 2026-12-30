@@ -19,7 +19,7 @@ import {
 } from "../../../api/types.gen";
 import { FIELDS, type RecordData } from "../../../app/library-data";
 import { type EditorRequest, openEditor, request, setRequest } from "../../../app/record-editor";
-import { dateTime } from "../../../lib/format";
+import { dateTime } from "../../../lib/values/format";
 import {
   type LibraryKind,
   useLibraryItems,

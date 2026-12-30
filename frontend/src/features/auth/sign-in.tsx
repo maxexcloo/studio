@@ -2,7 +2,7 @@ import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 
-import { appPath } from "../../lib/link";
+import { appPath } from "../../lib/history/link";
 import { queryClient } from "../../queries/client";
 import { DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
 import { Button } from "../../ui/buttons/button";

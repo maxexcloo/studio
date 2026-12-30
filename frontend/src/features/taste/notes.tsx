@@ -1,7 +1,7 @@
 import { Pencil, Trash2 } from "lucide";
 
 import type { TasteNote } from "../../api/types.gen";
-import { dayLabel } from "../../lib/format";
+import { dayLabel } from "../../lib/values/format";
 import { useRemoveNote, useSaveNote } from "../../queries/taste";
 import { Button } from "../../ui/buttons/button";
 import { askText } from "../../ui/dialogs/dialogs";

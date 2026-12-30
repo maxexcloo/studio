@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp } from "lucide";
 import { Show } from "solid-js";
 
-import { scrolling } from "../../lib/scrolling";
+import { scrolling } from "../../lib/scroll/scrolling";
 import { Button } from "../buttons/button";
 import { Icon } from "../marks/icon";
 

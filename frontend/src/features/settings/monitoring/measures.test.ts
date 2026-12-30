@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { elapsed } from "../../../lib/format.ts";
+import { elapsed } from "../../../lib/values/format.ts";
 import type { Stat } from "../../../ui/rows/stat-table.tsx";
 import { averages, benchmarkResult } from "./measures.ts";
 

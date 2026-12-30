@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import { count, long, shortDate } from "../../../lib/format";
+import { count, long, shortDate } from "../../../lib/values/format";
 import { useStats } from "../../../queries/account";
 import { Group } from "../../../ui/rows/group";
 import { Facts } from "../../../ui/rows/row";

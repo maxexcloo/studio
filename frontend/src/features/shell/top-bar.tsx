@@ -28,12 +28,12 @@ import {
 } from "../../app/pages";
 import { CivitaiLogo, CivitaiMark, RedditLogo, RedditMark } from "../../app/site-marks";
 import { iteratePath } from "../../app/trails";
-import { follow } from "../../lib/link";
-import { reducedMotion } from "../../lib/motion";
-import { withKeys } from "../../lib/shortcuts";
-import { scrollsOnStatusTap } from "../../lib/status-tap";
-import { tapToTop } from "../../lib/taps";
-import { desktop, touchOnly, wide } from "../../lib/viewport";
+import { tapToTop } from "../../lib/gestures/taps";
+import { follow } from "../../lib/history/link";
+import { withKeys } from "../../lib/keys/shortcuts";
+import { reducedMotion } from "../../lib/screen/motion";
+import { desktop, touchOnly, wide } from "../../lib/screen/viewport";
+import { scrollsOnStatusTap } from "../../lib/scroll/status-tap";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button, CountBadge } from "../../ui/buttons/button";

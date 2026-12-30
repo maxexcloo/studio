@@ -1,4 +1,4 @@
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { Button } from "../buttons/button";
 import { SNACKBAR } from "./notice-slot";
 

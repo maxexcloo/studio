@@ -13,7 +13,6 @@ import {
 
 import { lockReason } from "../../app/locked";
 import { settingsQueries } from "../../data/core";
-import { GPU_USES } from "../../lib/speed";
 import { useHoldDream } from "../../queries/admin";
 import {
   useClearFailed,
@@ -33,6 +32,7 @@ import { Empty, LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";
 import { Menu } from "../../ui/menus/menu";
 import { createReorder, type MoveActions } from "../../ui/rows/reorder";
+import { GPU_USES } from "../composer/settings/speeds";
 import { pauseAll, pauseDream, stopEverything } from "./about";
 import { RunGroup } from "./group";
 import { Notices } from "./health";

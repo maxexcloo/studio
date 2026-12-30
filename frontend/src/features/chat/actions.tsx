@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { GitFork, ImagePlus, Trash2 } from "lucide";
 
 import type { ChatMessage, ChatStats } from "../../api/types.gen";
-import { elapsed } from "../../lib/format";
+import { elapsed } from "../../lib/values/format";
 import { reportError } from "../../queries/client";
 import { Icon } from "../../ui/marks/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menus/menu";

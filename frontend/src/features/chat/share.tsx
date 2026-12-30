@@ -4,7 +4,7 @@ import { Copy, Globe, Link, Link2Off, RefreshCw, Share } from "lucide";
 import { api } from "../../api/client";
 import type { ChatConversation } from "../../api/types.gen";
 import { shareKeys } from "../../data/cache/queries";
-import { onAccountReset } from "../../lib/account-reset";
+import { onAccountReset } from "../../lib/saved/account-reset";
 import { queryClient, ready, reportError, shared } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { confirmAction } from "../../ui/dialogs/dialogs";

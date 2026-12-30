@@ -4,7 +4,7 @@ import { flush, For, Show, snapshot } from "solid-js";
 import { thumbUrl } from "../../../api/media";
 import type { StoreCharacter } from "../../../api/types.gen";
 import { ROLES } from "../../../app/characters";
-import { matches } from "../../../lib/search";
+import { matches } from "../../../lib/lists/search";
 import { Ring, Tick } from "../../../ui/bars/selection-bar";
 import { Empty } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";

@@ -1,7 +1,7 @@
 // Which trail Iterate shows, apart from `composer/prompt/trail.ts` so the shell reads it without the composer's code.
 import { createSignal } from "solid-js";
 
-import { wide } from "../lib/viewport";
+import { wide } from "../lib/screen/viewport";
 
 /** Every trail's steps: sets of pictures, newest first. */
 export const trails = { "origin-ref-prefix": "trail:", kind: "image" };

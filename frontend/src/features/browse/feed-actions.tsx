@@ -1,7 +1,7 @@
 import { Check, Download, WandSparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { ago, dateTime } from "../../lib/format";
+import { ago, dateTime } from "../../lib/values/format";
 import { BarDivider } from "../../ui/bars/action-bar";
 import { Button } from "../../ui/buttons/button";
 import { DISLIKE, Icon, LIKE } from "../../ui/marks/icon";

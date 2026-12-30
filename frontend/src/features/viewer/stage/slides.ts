@@ -13,12 +13,12 @@ import {
   thumbUrl,
 } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { viewerGestures } from "../../../lib/gestures";
-import { play, releaseVideo } from "../../../lib/play";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { sound } from "../../../lib/sound";
-import { desktop } from "../../../lib/viewport";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { play, releaseVideo } from "../../../lib/playback/play";
+import { sound } from "../../../lib/playback/sound";
+import { desktop } from "../../../lib/screen/viewport";
 import { toast } from "../../../ui/notices/toast";
+import { viewerGestures } from "./gestures";
 
 /** The active slide's zoom as a fraction of the media's own size. */
 export const [zoom, setZoom] = createSignal(0);

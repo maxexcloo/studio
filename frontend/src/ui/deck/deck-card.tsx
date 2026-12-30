@@ -2,8 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { Expand, Info, Shrink } from "lucide";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
-import { SHORTCUTS } from "../../lib/shortcut-keys";
-import { withKeys } from "../../lib/shortcuts";
+import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
+import { withKeys } from "../../lib/keys/shortcuts";
 import { Icon } from "../marks/icon";
 import { LoadingSign, useLoading } from "../marks/loading-sign";
 import { MEDIA_CONTROL } from "../media/video-controls";

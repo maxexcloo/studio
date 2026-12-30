@@ -1,7 +1,7 @@
 import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
-import { touchOnly } from "../../../lib/viewport";
+import { touchOnly } from "../../../lib/screen/viewport";
 import { changePassword, changeUsername, useResetPreferences } from "../../../queries/account";
 import {
   hasPlugin,

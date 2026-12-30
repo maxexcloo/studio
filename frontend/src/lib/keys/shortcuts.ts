@@ -1,7 +1,7 @@
 import { createContext, createSignal, onCleanup, useContext } from "solid-js";
 
-import { sortedBy } from "./sort";
-import { touchOnly } from "./viewport";
+import { sortedBy } from "../lists/sort";
+import { touchOnly } from "../screen/viewport";
 
 /** `page` marks a page's own keys, which any screen or viewer over it comes before. */
 type Scope = { name: string; list: Shortcut[]; page?: boolean };

@@ -4,14 +4,14 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
 import { openEditor } from "../../../app/record-editor";
-import { kept } from "../../../lib/entry";
-import { count } from "../../../lib/format";
-import { persisted } from "../../../lib/persisted";
-import { firstLine, recordLine } from "../../../lib/record-line";
-import { useRevealed } from "../../../lib/reveal";
-import { matches } from "../../../lib/search";
-import { byName } from "../../../lib/sort";
-import { desktop } from "../../../lib/viewport";
+import { firstLine, recordLine } from "../../../app/record-line";
+import { kept } from "../../../lib/history/entry";
+import { matches } from "../../../lib/lists/search";
+import { byName } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
+import { useRevealed } from "../../../lib/screen/reveal";
+import { desktop } from "../../../lib/screen/viewport";
+import { count } from "../../../lib/values/format";
 import { optimistic } from "../../../queries/client";
 import {
   useDeleteItem,

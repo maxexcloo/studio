@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal } from "solid-js";
 
-import { documentScroller, ownsWindow } from "../../lib/document-scroll";
-import { leftAt, onLeave } from "../../lib/left";
-import { desktop } from "../../lib/viewport";
+import { leftAt, onLeave } from "../../lib/history/left";
+import { desktop } from "../../lib/screen/viewport";
+import { documentScroller, ownsWindow } from "../../lib/scroll/document-scroll";
 import { Controls, type ToolbarSlots } from "../bars/toolbar";
 import { Page } from "./page";
 import { PullIndicator, usePullToRefresh } from "./pull-to-refresh";

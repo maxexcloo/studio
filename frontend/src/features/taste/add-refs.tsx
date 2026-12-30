@@ -4,7 +4,7 @@ import { createSignal, Show } from "solid-js";
 import type { TasteRef } from "../../api/types.gen";
 import { ROLES } from "../../app/library-data";
 import { dataOf } from "../../app/library-data";
-import { sortedBy } from "../../lib/sort";
+import { sortedBy } from "../../lib/lists/sort";
 import { useLibraryItems } from "../../queries/library";
 import { localModel, pictureModels, useDistinctFamilyName, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";

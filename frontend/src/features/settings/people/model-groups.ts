@@ -1,4 +1,4 @@
-import { collate } from "../../../lib/sort";
+import { collate } from "../../../lib/lists/sort";
 import { KINDS, type MediaModel } from "../../../queries/models";
 import { familyOrder, headingOf } from "../../../ui/menus/menu-items";
 

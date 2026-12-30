@@ -1,6 +1,6 @@
 import { createSignal, createUniqueId, Show } from "solid-js";
 
-import { ago } from "../../../lib/format";
+import { ago } from "../../../lib/values/format";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { TextField } from "../../../ui/fields/text-field";

@@ -3,9 +3,9 @@ import { Play } from "lucide";
 import { createEffect, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../api/media";
-import { follow } from "../lib/link";
-import { reducedMotion } from "../lib/motion";
-import { attached } from "../lib/ref";
+import { follow } from "../lib/history/link";
+import { reducedMotion } from "../lib/screen/motion";
+import { attached } from "../lib/screen/ref";
 import { Icon } from "../ui/marks/icon";
 import { Poster } from "../ui/media/tile-media";
 import { useOpenViewer } from "./viewer-link";

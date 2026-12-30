@@ -2,7 +2,7 @@ import { createMemo, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
-import { strengthFirst } from "../../lib/format";
+import { strengthFirst } from "../../lib/values/format";
 import { useLibraryItems } from "../../queries/library";
 import { askedSize } from "../models/profile";
 

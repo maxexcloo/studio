@@ -7,9 +7,9 @@ import type { DreamProject } from "../../../api/types.gen";
 import { Guard } from "../../../app/guard";
 import { SuggestionsButton } from "../../../app/suggestions-button";
 import { useOpenViewer } from "../../../app/viewer-link";
-import { leave } from "../../../lib/back";
-import { follow } from "../../../lib/link";
-import { desktop } from "../../../lib/viewport";
+import { leave } from "../../../lib/history/back";
+import { follow } from "../../../lib/history/link";
+import { desktop } from "../../../lib/screen/viewport";
 import { noop, ready } from "../../../queries/client";
 import { mediaOf } from "../../../queries/dream";
 import {

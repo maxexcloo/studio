@@ -3,7 +3,7 @@ import { ChevronDown, Images, Layers, Pencil, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, StoreJob } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { useJobs } from "../../queries/job-batch";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/buttons/button";

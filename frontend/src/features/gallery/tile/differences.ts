@@ -3,7 +3,7 @@
 // ("0.8 Detail · CFG 4"); a phone tile shows the shortest of them as a badge.
 import type { StoreMedia } from "../../../api/types.gen";
 import { named } from "../../../data/models";
-import { stepsLabel, strengthFirst } from "../../../lib/format";
+import { stepsLabel, strengthFirst } from "../../../lib/values/format";
 import type { Cell } from "../layout/layout";
 
 /** What a tile differs in from its run, and those of it its phone badge has room for. */

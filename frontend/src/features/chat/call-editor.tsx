@@ -3,7 +3,7 @@ import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { JSONValue } from "../../api/types.gen";
-import { strengthFirst } from "../../lib/format";
+import { strengthFirst } from "../../lib/values/format";
 import { useLoraTitle } from "../../queries/library";
 import { useMediaModels } from "../../queries/models";
 import { Button } from "../../ui/buttons/button";
