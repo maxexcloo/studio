@@ -3,14 +3,14 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
 import type { DreamProposal, StudioResponse, TasteSuggestion } from "../../api/types.gen";
+import { dreamKeys, dreamQueries } from "../../data/plugin-cache/dream";
+import { tasteKeys } from "../../data/plugin-cache/taste";
 import { hasPlugin, useMe } from "../account/settings";
 import { optimistic, queryClient, ready, settle } from "../client/client";
 import { gated } from "../client/gate";
-import { dreamKeys, dreamQueries } from "./dream";
 import {
   decideSuggestion,
   hideTidyUps,
-  tasteKeys,
   undoSuggestion,
   useSuggestedAvoids,
   useTaste,

@@ -2,26 +2,14 @@ import { createMemo } from "solid-js";
 
 import { api } from "../../api/client";
 import type { PluginHidden } from "../../api/types.gen";
-import { queryOptions } from "../../data/cache/options";
+import { hidesKey, hidesQuery, type Source } from "../../data/plugin-cache/hides";
 import { count } from "../../lib/values/format";
 import { queryClient } from "../../queries/client/client";
 import { useObserved } from "../../queries/client/observed";
 import { toast } from "../../ui/notices/toast";
 
-/** Where something was hidden from. */
-export type Source = "civitai" | "reddit";
 /** What a hide names: its kind (an item, a creator, a model, a subreddit) and key. */
 export type HideRef = { kind: string; key: string };
-
-const hidesKey = (source: Source) => ["plugin", source, "hides"];
-const hidesQuery = (source: Source) =>
-  queryOptions({
-    queryFn: () =>
-      source === "civitai"
-        ? api.request("GET /api/plugins/civitai/hides")
-        : api.request("GET /api/plugins/reddit/hides"),
-    queryKey: hidesKey(source),
-  });
 
 const same = (a: HideRef, b: HideRef) =>
   a.kind === b.kind && a.key.toLowerCase() === b.key.toLowerCase();

@@ -15,11 +15,12 @@ import {
   WandSparkles,
 } from "lucide";
 
+import type { Source } from "../../data/plugin-cache/hides";
 import { DISLIKE, Icon, LIKE } from "../../ui/marks/icon";
 import { type MenuItem, newTab } from "../../ui/menus/menu";
 import { byLabel, group, menuSection } from "../../ui/menus/menu-items";
 import type { ExternalAction } from "./external-viewer";
-import { hide, unhide, type HideRef, type Source } from "./hides";
+import { hide, unhide, type HideRef } from "./hides";
 
 /** Something Dislike hides: the item itself, or who made it, its model or its place. */
 export type Hideable = HideRef & {

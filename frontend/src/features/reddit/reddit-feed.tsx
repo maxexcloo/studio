@@ -14,7 +14,7 @@ import { Icon } from "../../ui/marks/icon";
 import { Menu, type MenuItem } from "../../ui/menus/menu";
 import { copy } from "../../ui/notices/clipboard";
 import { Group, RecordRow } from "../../ui/rows/group";
-import { redditQueries } from "./queries";
+import { redditQueries } from "./cache";
 import { asking, setAsking, type FeedAsked, type Reddit } from "./reddit-actions";
 import { open, spot } from "./reddit-state";
 import { exportFeeds, feedId, importFeeds, typed } from "./redlib";

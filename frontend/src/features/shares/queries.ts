@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
-import { shareKeys } from "../../data/cache/queries";
+import { shareKeys } from "../../data/plugin-cache/shares";
 import { queryClient } from "../../queries/client/client";
 import { clearLinks } from "./events";
 

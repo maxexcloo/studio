@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
 import { queryOptions } from "../../../data/cache/options";
-import { mcpKeys } from "../../../queries/account/mcp";
+import { mcpKeys } from "../../../data/plugin-cache/mcp";
 import { queryClient } from "../../../queries/client/client";
 
 /** The account's MCP tokens by label, without their secrets. */

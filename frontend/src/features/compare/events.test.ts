@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { expect, test } from "vitest";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen.ts";
-import { compareKeys } from "../../queries/plugins/compare.ts";
+import { compareKeys } from "../../data/plugin-cache/compare.ts";
 import compare from "./events.ts";
 import type { Comparison } from "./queries.ts";
 

@@ -2,10 +2,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
+import { dreamKeys, dreamQueries } from "../../data/plugin-cache/dream";
 import { byName } from "../../lib/lists/sort";
 import { useMe } from "../account/settings";
 import { useAssistantModel } from "../models/assistant";
-import { dreamKeys, dreamQueries } from "./dream";
 
 export const useProjects = (on: () => boolean = () => true) =>
   useQuery(() => ({

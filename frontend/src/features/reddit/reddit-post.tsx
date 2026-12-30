@@ -23,13 +23,8 @@ import {
   type FactLink,
 } from "../viewer/details/detail-parts";
 import { LoraSection, useLoraFacts } from "../viewer/details/lora-section";
-import {
-  type CommentSort,
-  type RedditComment,
-  type RedditPost,
-  useRedditMetadata,
-  useRedditPost,
-} from "./queries";
+import type { CommentSort } from "./cache";
+import { type RedditComment, type RedditPost, useRedditMetadata, useRedditPost } from "./queries";
 import type { Reddit } from "./reddit-actions";
 import { Flags } from "./reddit-meta";
 import { openText } from "./reddit-state";

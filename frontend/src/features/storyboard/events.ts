@@ -1,23 +1,24 @@
 // Storyboard's events keep the list and an open storyboard current, as does a character one names
 // being renamed or deleted, a change of default models, a still's or clip's job starting again or settling and one leaving or coming
-// back. The keys are storyboardKeys', written out so these handlers load without the queries.
+// back.
 import type { QueryClient } from "@tanstack/query-core";
 
 import type { StoreJob, StoreMedia, StoryboardStoryboard } from "../../api/types.gen.ts";
 import { invalidate } from "../../data/cache/lists.ts";
 import type { StudioPlugin } from "../../data/plugins/define.ts";
+import { storyboardKeys } from "./cache.ts";
 
-const all = ["plugin", "storyboard"];
-const refresh = (_: unknown, client: QueryClient) => invalidate(client, { queryKey: all });
+const refresh = (_: unknown, client: QueryClient) =>
+  invalidate(client, { queryKey: storyboardKeys.all });
 const changed = ({ id }: { id: number }, client: QueryClient) => {
-  invalidate(client, { queryKey: [...all, "list"] });
-  invalidate(client, { queryKey: [...all, "storyboard", id] });
+  invalidate(client, { queryKey: storyboardKeys.list });
+  invalidate(client, { queryKey: storyboardKeys.storyboard(id) });
 };
 
 type Shot = NonNullable<StoryboardStoryboard["shots"]>[number];
 function holding(client: QueryClient, held: (shot: Shot) => boolean, video?: number) {
   for (const [, board] of client.getQueriesData<StoryboardStoryboard>({
-    queryKey: [...all, "storyboard"],
+    queryKey: storyboardKeys.storyboards,
   }))
     if (board?.shots?.some(held) || (video && board?.video?.id === video)) changed(board, client);
 }

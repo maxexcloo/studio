@@ -9,10 +9,10 @@ import { settingsQueries } from "../../data/cache/settings";
 import { libraryQueries } from "../../data/library/library";
 import { libraryKeys } from "../../data/library/library-keys";
 import { likeRateMinimum, loraStrength } from "../../data/models/models";
+import { dreamQueries } from "../../data/plugin-cache/dream";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "../account/settings";
 import { queryClient, ready, shared } from "../client/client";
 import { gated } from "../client/gate";
-import { dreamQueries } from "../plugins/dream";
 import { useLoraRatings } from "../plugins/taste";
 
 /** How often recent likes and discards liked each model's and LoRA's results in Dream. */

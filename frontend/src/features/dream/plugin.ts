@@ -1,8 +1,8 @@
 import { lazy } from "solid-js";
 
+import { dreamQueries } from "../../data/plugin-cache/dream";
 import type { PluginScreen } from "../../data/plugins/define";
 import { queryClient } from "../../queries/client/client";
-import { dreamQueries } from "../../queries/plugins/dream";
 import { prefs } from "./cards/deck-prefs";
 import { deckQueries } from "./queries/deck";
 

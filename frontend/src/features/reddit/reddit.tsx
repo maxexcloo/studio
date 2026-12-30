@@ -21,13 +21,8 @@ import { More } from "../../ui/pages/load-more";
 import { BackButton, Frame, Pending, scrollerOf, SelectingBar, Step } from "../browse/frame";
 import { SelectedActions } from "../browse/selected-actions";
 import { useAddToProject } from "../items/send/add-to-project";
-import {
-  redditKeys,
-  type RedditPost,
-  useRedditListing,
-  useRedditPost,
-  useResolveShare,
-} from "./queries";
+import { redditKeys } from "./cache";
+import { type RedditPost, useRedditListing, useRedditPost, useResolveShare } from "./queries";
 import { useReddit } from "./reddit-actions";
 import { SortControls, Where, type SavedSort } from "./reddit-bar";
 import { UserComments } from "./reddit-comments";

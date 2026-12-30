@@ -4,23 +4,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
 import type { CompareRunInputInput } from "../../api/types.gen";
-import { queryOptions } from "../../data/cache/options";
-
-export const compareKeys = {
-  all: ["plugin", "compare"],
-  comparison: (id: number) => ["plugin", "compare", "comparison", id],
-} as const;
-
-const compareQueries = {
-  comparison: (id: number) =>
-    queryOptions({
-      queryFn: () =>
-        api.request("GET /api/plugins/compare/comparisons/{id}", {
-          params: { id: String(id) },
-        }),
-      queryKey: compareKeys.comparison(id),
-    }),
-};
+import { compareQueries } from "../../data/plugin-cache/compare";
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
 /** Compares existing images as they are, generating nothing. */

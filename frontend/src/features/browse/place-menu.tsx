@@ -2,6 +2,7 @@ import { EyeOff } from "lucide";
 import { Show } from "solid-js";
 
 import type { PluginHidden } from "../../api/types.gen";
+import type { Source } from "../../data/plugin-cache/hides";
 import { desktop } from "../../lib/screen/viewport";
 import { SHOW_TRIGGER } from "../../ui/bars/toolbar";
 import { Button } from "../../ui/buttons/button";
@@ -9,7 +10,7 @@ import { Icon } from "../../ui/marks/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menus/menu";
 import { byLabel } from "../../ui/menus/menu-items";
 import { toast } from "../../ui/notices/toast";
-import { hide, unhide, type Source } from "./hides";
+import { hide, unhide } from "./hides";
 
 /**
  * Where a browser is looking, as the gallery's View: its button names the place, with a count or a

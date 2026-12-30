@@ -3,13 +3,13 @@ import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
 import type { TasteProfile, TasteSuggestion } from "../../api/types.gen";
+import { tasteKeys } from "../../data/plugin-cache/taste";
 import { optimistic, queryClient } from "../../queries/client/client";
 import {
   decideSuggestion,
   type Decision,
   hideTidyUps,
   showProfile,
-  tasteKeys,
   useSaveTaste,
 } from "../../queries/plugins/taste";
 

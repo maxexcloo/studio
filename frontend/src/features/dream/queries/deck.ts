@@ -14,9 +14,9 @@ import type {
 } from "../../../api/types.gen";
 import { queryOptions } from "../../../data/cache/options";
 import { refreshDiscards } from "../../../data/items/media";
+import { dreamKeys } from "../../../data/plugin-cache/dream";
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { queryClient } from "../../../queries/client/client";
-import { dreamKeys } from "../../../queries/plugins/dream";
 
 export type DreamState = StudioResponse<"GET /api/plugins/dream/state">;
 export type DreamCards = StudioResponse<"GET /api/plugins/dream/cards">;
