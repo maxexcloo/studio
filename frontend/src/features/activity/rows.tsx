@@ -39,8 +39,8 @@ import { toast } from "../../ui/toast";
 import { fromJob } from "../composer/draft/draft";
 import { ABOUT } from "../items/menus/about";
 import { composerKind } from "../models/profile";
-import { useOriginThread } from "../viewer/origin";
-import { JobPromptHistory } from "../viewer/prompt-history";
+import { useOriginThread } from "../viewer/details/origin";
+import { JobPromptHistory } from "../viewer/details/prompt-history";
 import { pauseRun } from "./about";
 import {
   heading,

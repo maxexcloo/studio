@@ -26,7 +26,7 @@ import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
 import type { Offer } from "../browse/offer";
 import { SheetBar } from "../browse/offer-bar";
-import { FactSection, TitleSection } from "../viewer/detail-parts";
+import { FactSection, TitleSection } from "../viewer/details/detail-parts";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
 import { useInstall } from "./civitai-install";
