@@ -95,6 +95,34 @@ test("a shared reader is made once, for every caller", async () => {
   expect(made).toBe(1);
 });
 
+test("a shared reader goes on hearing its query after what first read it is gone", async () => {
+  // Solid Query takes its server path without a window.
+  Object.assign(globalThis, { window: globalThis });
+  const { createRoot, flush } = await import("solid-js");
+  const { useQuery } = await import("@tanstack/solid-query");
+  const { queryClient, shared } = await import("./client");
+  const read = Promise.withResolvers<string>();
+  const useReader = shared(() =>
+    useQuery(
+      () => ({ queryKey: ["outlives"], queryFn: () => read.promise }),
+      () => queryClient,
+    ),
+  );
+  const shown = () => {
+    flush();
+    const reader = useReader();
+    return reader.isSuccess ? reader.data : "waiting";
+  };
+  // Phone width's layout reads first, and goes while the read is still waiting.
+  const phone = createRoot((dispose) => (useReader(), { dispose }));
+  expect(shown()).toBe("waiting");
+  phone.dispose();
+  read.resolve("one");
+  await expect.poll(shown).toBe("one");
+  queryClient.setQueryData(["outlives"], "two");
+  await expect.poll(shown).toBe("two");
+});
+
 test("defaultQueryOptions keeps select references stable so TanStack memoises select", async () => {
   const { queryClient } = await import("./client");
   const a = queryClient.defaultQueryOptions({ queryKey: ["stable-a"] });
