@@ -32,12 +32,12 @@ import (
 
 // Service reads the names from Library's records and Radiance's cards.
 type Service struct {
-	Store    *store.Store
-	Radiance *radiance.Client
+	store    *store.Store
+	radiance *radiance.Client
 }
 
 func New(db *store.Store, client *radiance.Client) *Service {
-	return &Service{Store: db, Radiance: client}
+	return &Service{store: db, radiance: client}
 }
 
 // A catalogue is what stored references may name, by kind: "model" (Radiance's cards and Library's
@@ -244,7 +244,7 @@ var errNoCatalogue = errors.New("radiance's models are unavailable")
 // catalogue reads Library's records and Radiance's cards.
 func (s *Service) catalogue(ctx context.Context) (catalogue, error) {
 	c := catalogue{known: map[string]map[string]bool{}, aliases: map[string]map[string]string{}, runs: map[string]string{}}
-	raw, partial, err := s.Radiance.ListModels(ctx)
+	raw, partial, err := s.radiance.ListModels(ctx)
 	if err != nil {
 		return c, fmt.Errorf("%w: %w", errNoCatalogue, err)
 	}
@@ -274,7 +274,7 @@ func (s *Service) catalogue(ctx context.Context) (catalogue, error) {
 	}
 	// A job or preference asks for no enhancing with "off".
 	c.add("template", "off")
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+	err = s.store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT kind, id, data FROM library_items WHERE owner_id=0 AND kind IN (?, 'loras') OR kind='styles'", records.ModelKind)
 		if err != nil {
 			return err
@@ -444,7 +444,7 @@ type normalisation struct {
 // Each reference is read outside the write lock, then written, if it maps anything, in its own transaction.
 func (s *Service) normalise(ctx context.Context, c catalogue, apply bool) (normalisation, error) {
 	tables := map[string]bool{}
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='table'")
 		if err != nil {
 			return err
@@ -468,7 +468,7 @@ func (s *Service) normalise(ctx context.Context, c catalogue, apply bool) (norma
 			continue
 		}
 		var held map[string]int
-		err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		err := s.store.Read(ctx, func(tx *sql.Tx) (err error) {
 			held, err = r.values(ctx, tx)
 			return err
 		})
@@ -489,7 +489,7 @@ func (s *Service) normalise(ctx context.Context, c catalogue, apply bool) (norma
 		if !apply || len(mapped) == 0 {
 			continue
 		}
-		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if err := s.store.Write(ctx, func(tx *sql.Tx) error {
 			for from, to := range mapped {
 				if err := r.rewrite(ctx, tx, from, to); err != nil {
 					return err
@@ -500,7 +500,7 @@ func (s *Service) normalise(ctx context.Context, c catalogue, apply bool) (norma
 			return normalisation{}, err
 		}
 		if r.where == rolesSaved {
-			s.Store.Models.RenameRoles(mapped)
+			s.store.Models.RenameRoles(mapped)
 		}
 	}
 	out := normalisation{Mapped: []remap{}, Orphaned: []remap{}, Applied: apply}
@@ -555,7 +555,7 @@ func (s *Service) Tidy(ctx context.Context) bool {
 func (s *Service) normaliseOnce(ctx context.Context, c catalogue) {
 	fingerprint := c.fingerprint()
 	var done bool
-	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+	if err := s.store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM library_normalised WHERE fingerprint=?)", fingerprint).Scan(&done)
 	}); err != nil || done {
 		return
@@ -565,7 +565,7 @@ func (s *Service) normaliseOnce(ctx context.Context, c catalogue) {
 		slog.Error("Studio could not normalise metadata", "error", err)
 		return
 	}
-	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+	if err := s.store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO library_normalised VALUES (1, ?) ON CONFLICT DO UPDATE SET fingerprint=excluded.fingerprint", fingerprint)
 		return err
 	}); err != nil {

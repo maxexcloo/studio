@@ -30,7 +30,7 @@ func (s *Service) refreshNames(ctx context.Context) {
 		names = append(names, models.LibraryName{Kind: kind, Alias: alias, ID: id, Name: name})
 	}
 	saved := map[string]string{}
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT kind, id, name, data FROM library_items WHERE owner_id=0 AND kind IN (?, 'loras')", records.ModelKind)
 		if err != nil {
 			return err
@@ -69,7 +69,7 @@ func (s *Service) refreshNames(ctx context.Context) {
 		return
 	}
 	// Without Radiance's cards, models keep the names their records give until it answers.
-	if raw, err := s.Radiance.Models(ctx); err == nil {
+	if raw, err := s.radiance.Models(ctx); err == nil {
 		var catalogue struct{ Data []radiance.Model }
 		if json.Unmarshal(raw, &catalogue) == nil {
 			// Pools go first, so a member names its pool rather than itself.
@@ -94,7 +94,7 @@ func (s *Service) refreshNames(ctx context.Context) {
 	for _, family := range radiance.HostedFamilies() {
 		add("model", family, family, radiance.CloudModelName(family))
 	}
-	stored, err := s.Store.Models.MediaSpellings(ctx)
+	stored, err := s.store.Models.MediaSpellings(ctx)
 	if err != nil {
 		slog.Error("Studio could not read the models and LoRAs media name", "error", err)
 		return
@@ -110,7 +110,7 @@ func (s *Service) refreshNames(ctx context.Context) {
 			add("lora", s.Alias, s.Alias, radiance.ModelName(strings.TrimSuffix(s.Alias, ".safetensors")))
 		}
 	}
-	if err := s.Store.Models.ReplaceLibraryNames(ctx, names); err != nil {
+	if err := s.store.Models.ReplaceLibraryNames(ctx, names); err != nil {
 		slog.Error("Studio could not save the Library's names", "error", err)
 	}
 }

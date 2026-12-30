@@ -128,7 +128,7 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 		t.Fatalf("ran again for the same catalogue: %q", read.Model)
 	}
 	cards = `{"data":[{"id":"lighthouse-iq8r"},{"id":"harbour-iq8r"}]}`
-	s.Radiance.InvalidateModels()
+	s.radiance.InvalidateModels()
 	s.TidyOnStart(ctx)
 	for id, want := range map[int64]string{late.ID: "lighthouse-iq8r", kept.ID: "harbour-iq8r"} {
 		if read, _ := db.Items.Media(ctx, account.ID, id); read.Model != want {
@@ -139,7 +139,7 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	missing := add("harbour-q8")
 	down := httptest.NewServer(http.NotFoundHandler())
 	defer down.Close()
-	s.Radiance.WithTextServer(down.URL, "")
+	s.radiance.WithTextServer(down.URL, "")
 	if s.Tidy(ctx) {
 		t.Fatal("tidied without the text server's models")
 	}

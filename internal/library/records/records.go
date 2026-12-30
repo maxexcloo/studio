@@ -132,7 +132,7 @@ func Entries(ctx context.Context, db *store.Store, owner int64, kind, query, aft
 	return items, err
 }
 
-// EntriesIn is entries within a read that goes on to read more as of the same moment.
+// EntriesIn is Entries within a read that goes on to read more as of the same moment.
 func EntriesIn(ctx context.Context, tx *sql.Tx, owner int64, kind, query, after string, account accounts.Account, limit int) ([]Entry, error) {
 	allowed, err := json.Marshal(account.Access.Models)
 	if err != nil {
