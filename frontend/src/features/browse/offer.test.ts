@@ -1,10 +1,7 @@
-import { afterAll, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { Hideable, Offer } from "./offer";
 
-vi.resetModules();
-// Test files share their modules, so the next one must not load these mocks.
-afterAll(() => void vi.resetModules());
 vi.mock("../../ui/marks/icon", () => ({ DISLIKE: [], Icon: () => null, LIKE: [] }));
 vi.mock("../../ui/menus/menu", () => ({ newTab: () => [{ label: "Open in New Tab" }] }));
 vi.mock("./hides", () => ({}));

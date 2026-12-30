@@ -47,7 +47,7 @@ test("a read gives up after the retry window with the restart message", async ()
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test("a request the unit tests leave unanswered sets no timer for a later file", async () => {
+test("a request the unit tests leave unanswered sets no timer for a later one", async () => {
   vi.useFakeTimers();
   void api.request("GET /api/me").catch(() => {});
   await vi.advanceTimersByTimeAsync(0);

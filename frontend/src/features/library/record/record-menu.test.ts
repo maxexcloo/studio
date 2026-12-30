@@ -1,11 +1,8 @@
-import { afterAll, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { LibraryEntry } from "../../../api/types.gen";
 
 const copy = vi.fn();
-vi.resetModules();
-// Test files share their modules, so the next one must not load these mocks.
-afterAll(() => void vi.resetModules());
 vi.mock("@solidjs/router", () => ({ useNavigate: () => () => {} }));
 vi.mock("@tanstack/solid-query", () => ({}));
 vi.mock("../../../app/record-editor", () => ({}));

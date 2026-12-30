@@ -14,7 +14,6 @@ vi.stubGlobal("window", {
   removeEventListener() {},
 });
 
-// Stubbed below the client, as a mocked module would stay for the files that share this worker.
 const request = vi.fn(async (_url: string, _init: RequestInit) => Response.json({}));
 vi.stubGlobal("fetch", request);
 

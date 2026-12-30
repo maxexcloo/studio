@@ -1,7 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
-
-// Files share a worker, so what an earlier one loaded would stand in for the modules mocked here.
-beforeAll(() => void vi.resetModules());
+import { afterAll, beforeEach, expect, test, vi } from "vitest";
 
 const { events } = vi.hoisted(() => ({
   events: [] as [string, (payload: never) => void][],

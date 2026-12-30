@@ -1,15 +1,9 @@
-import { afterAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import type { ChatConversation } from "../../api/types.gen";
 
 let plugins = ["shares"];
 let links: { chatId: string; createdAt: number; url?: string }[] | undefined = [];
-vi.resetModules();
-// Test files share their modules, so the next one must not load these mocks.
-afterAll(() => {
-  vi.resetModules();
-  vi.unstubAllGlobals();
-});
 vi.stubGlobal("location", { origin: "https://studio.test", pathname: "/chat" });
 vi.mock("@solidjs/router", () => ({}));
 vi.mock("@tanstack/solid-query", () => ({ useQuery: () => ({}) }));

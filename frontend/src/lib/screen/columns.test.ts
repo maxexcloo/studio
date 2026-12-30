@@ -10,8 +10,6 @@ vi.mock("./viewport", () => ({
   sideways: () => screen.sideways,
   wide: () => screen.wide,
 }));
-// Test files share modules, so one may have loaded these with the real screen.
-vi.resetModules();
 const { columnRange, columnsOn, withColumns } = await import("./columns");
 
 const on = (desktop: boolean, sideways = false, wide = desktop) =>
