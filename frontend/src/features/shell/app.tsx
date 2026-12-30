@@ -248,12 +248,12 @@ function Shell(props: { children: JSX.Element }) {
   navigator.serviceWorker?.addEventListener("message", tapped);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", tapped));
   useShortcuts("Studio", () => [
-    { ...STUDIO_KEYS.help, run: openShortcuts },
     ...pages().map((p, i) => ({
       keys: String(i + 1),
       label: TABS[p].label,
       run: () => navigate(`/${p}`, { scroll: false }),
     })),
+    { ...STUDIO_KEYS.help, run: openShortcuts },
     { ...STUDIO_KEYS.composer, run: () => navigate("/create") },
   ]);
   return (

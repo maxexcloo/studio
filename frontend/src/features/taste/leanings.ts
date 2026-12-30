@@ -16,6 +16,12 @@ export type Entry = {
   ask?: number;
 };
 
+/** What of the themes fell back, once there are some; until then there is nothing to say of them. */
+export const themesNote = ({ learnt }: TasteProfile) =>
+  [...(learnt.liked ?? []), ...(learnt.disliked ?? [])].some((t) => t.kind === "themes")
+    ? learnt.lost
+    : undefined;
+
 /**
  * What Studio learnt for and against: from requests, then from ratings and creations, then from
  * Dream's verdicts, where a model, LoRA or tag liked at least as often as its kind on the whole

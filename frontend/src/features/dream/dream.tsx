@@ -21,7 +21,7 @@ import { DreamStatus, useStatusActions } from "./allocation";
 import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
 import { prefs, randomSeed, savePrefs } from "./deck-prefs";
 import { DreamDeck } from "./dream-deck";
-import { morningCards, MorningPicks, openMorning } from "./morning-picks";
+import { morningCards, MorningPicks, morningShown, openMorning } from "./morning-picks";
 import { activeFilters, lastJudged, NO_FILTERS } from "./state";
 
 function DreamMenu() {
@@ -86,6 +86,7 @@ function DreamMenu() {
 
 /** Dream: the deck to judge (`/dream`, and any address under it). */
 export default function Dream() {
+  const morning = useMorning();
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
   const pull = usePullToRefresh(
     () => (desktop() ? scroller() : documentScroller()),
@@ -122,7 +123,12 @@ export default function Dream() {
         <Toolbar
           placed
           noun="Dream"
-          start={<KindMenu />}
+          start={
+            <KindMenu
+              picks={morningCards(ready(morning))}
+              announced={morningShown(ready(morning))}
+            />
+          }
           filters={
             <Loading>
               <DeckFilters />

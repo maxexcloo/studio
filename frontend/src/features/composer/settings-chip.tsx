@@ -2,6 +2,7 @@ import { Combine, Dices, SlidersHorizontal, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT } from "../../api/types.gen";
+import { count as counted } from "../../lib/format";
 import { SPEEDS } from "../../lib/speed";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -28,9 +29,8 @@ export function CountChip() {
   const { current } = useCurrent();
   const taps = () =>
     Array.from({ length: Math.min(8, current()?.caps.batch || 8) }, (_, i) => i + 1);
-  const name = (n: number) => `${n} Image${n > 1 ? "s" : ""}`;
   return (
-    <PickerChip label="Count" text={name(count())} narrow>
+    <PickerChip label="Count" text={counted(count(), "Image")} narrow>
       {(close) => (
         <div class={CHOICES}>
           <For each={taps()}>
@@ -42,7 +42,7 @@ export function CountChip() {
                   close();
                 }}
               >
-                {name(n)}
+                {n}
               </Choice>
             )}
           </For>

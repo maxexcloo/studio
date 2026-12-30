@@ -63,7 +63,10 @@ test("A cloud image model makes several images as jobs of one run @shared", asyn
   await page.keyboard.press("Enter");
   await expect(picker).toBeHidden();
   await inputs.getByRole("button", { name: "1 Image", exact: true }).click();
-  await page.getByRole("button", { name: "3 Images", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Count", exact: true })
+    .getByRole("button", { name: "3", exact: true })
+    .click();
   await page.getByRole("button", { name: "Generate 3 Images", exact: true }).click();
   let jobs: { id: number; provider: string; groupId: number }[] = [];
   await expect(async () => {

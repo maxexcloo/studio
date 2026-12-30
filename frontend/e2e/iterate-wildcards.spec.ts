@@ -6,7 +6,10 @@ test("A step with wildcards makes each picture from its own prompt, as one step 
 }) => {
   await freshTrail(page);
   await page.getByRole("button", { name: "1 Image", exact: true }).click();
-  await page.getByRole("button", { name: "3 Images", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Count", exact: true })
+    .getByRole("button", { name: "3", exact: true })
+    .click();
   await page.keyboard.press("Escape");
   const name = unique("Tram");
   const accepted = page.waitForResponse(

@@ -198,18 +198,16 @@ export const useHoldQueue = holding("held", (paused) =>
 export const useHoldDream = holding("dreamHeld", (paused) =>
   api.request("PUT /api/admin/queue/dream", { body: { paused } }),
 );
-/** Pauses or resumes Studio's dispatch to a Radiance service, or stops the work running there. */
+/** Pauses or resumes Studio's dispatch to a Radiance service. */
 export const useServiceAction = () =>
   useMutation(() => ({
-    mutationFn: (p: { service: string; action: "pause" | "resume" | "stop" }): Promise<unknown> => {
+    mutationFn: (p: { service: string; action: "pause" | "resume" }): Promise<unknown> => {
       const params = { service: p.service };
       switch (p.action) {
         case "pause":
           return api.request("POST /api/admin/services/{service}/pause", { params });
         case "resume":
           return api.request("POST /api/admin/services/{service}/resume", { params });
-        case "stop":
-          return api.request("POST /api/admin/services/{service}/stop", { params });
       }
     },
     onSettled: () => {

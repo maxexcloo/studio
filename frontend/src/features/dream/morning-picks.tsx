@@ -33,14 +33,17 @@ export const openMorning = () => void setOpen(true);
 /** The picks still to judge. */
 export const morningCards = (m?: DreamMorning) => (m?.cards ?? []).filter((c) => !isOff(c.id));
 
+/** Whether their line shows over the deck. */
+export const morningShown = (m?: DreamMorning) =>
+  morningCards(m).length > 0 && seen.dismissed !== m?.builtAt;
+
 /** One line over the deck while Morning Picks has some to judge, until dismissed, and the sheet it opens. */
 export function MorningPicks() {
   const morning = useMorning();
   const picks = createMemo(() => morningCards(ready(morning)));
-  const shown = () => picks().length > 0 && seen.dismissed !== ready(morning)?.builtAt;
   return (
     <>
-      <Show when={shown()}>
+      <Show when={morningShown(ready(morning))}>
         <Page class="flex shrink-0 items-center gap-2 pb-2 text-sm">
           <span class="min-w-0 flex-1 truncate">
             Morning Picks <span class="text-muted tabular-nums">{picks().length}</span>

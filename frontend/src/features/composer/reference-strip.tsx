@@ -7,7 +7,7 @@ import { reorder } from "../../lib/reorder";
 import { touchOnly } from "../../lib/viewport";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { ROUND } from "../../ui/tile-corners";
+import { SQUARE } from "../../ui/tile-corners";
 import { composer, draft, updateDraft, type ReferenceField } from "./draft";
 import { clipSlots, slots } from "./profile";
 import { forgetReference, move, withoutAt } from "./reference-slots";
@@ -91,7 +91,7 @@ export function ReferenceStrip() {
                         />
                         <span
                           class={[
-                            "absolute bottom-1 left-1 grid size-5 place-items-center rounded-full text-xs tabular-nums",
+                            "absolute bottom-1 left-1 grid size-5 place-items-center rounded-sm text-xs tabular-nums",
                             over() ? "bg-danger text-danger-foreground" : "bg-scrim text-on-media",
                           ]}
                         >
@@ -134,7 +134,7 @@ export function ReferenceStrip() {
                             aria-label={`Remove ${name(e().at)}`}
                             title={`Remove ${name(e().at)}`}
                             onClick={remove}
-                            class={`${ROUND} absolute top-0.5 right-0.5 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100`}
+                            class={`${SQUARE} absolute top-0.5 right-0.5 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100`}
                           >
                             <Icon of={X} />
                           </button>
