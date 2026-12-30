@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from "@solidjs/router";
 import { Download, ExternalLink, FileSearch, FlaskConical, Images, Plus, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
+import { coverUrl } from "../../../api/media";
 import type { LibraryEntry } from "../../../api/types.gen";
 import { useBrowseItems, usePageHere } from "../../../app/browse-entries";
 import { showFacet } from "../../../app/gallery-state";
@@ -456,7 +457,7 @@ export function Loras() {
                 l().uncensored && "Uncensored",
                 reviewMark(l()),
               ]}
-              cover={dataOf(l()).cover}
+              cover={coverUrl(dataOf(l()).cover)}
               meta={meta(l())}
               facts={<Stats layout="row" stats={facts(l())} />}
               menu={() => menuFor(l())}

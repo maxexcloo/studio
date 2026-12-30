@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 
-import { mediaLabel, shown } from "../../../api/media";
+import { mediaLabel, shown, thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { duration } from "../../../lib/format";
 import { noop } from "../../../queries/client";
@@ -63,7 +63,7 @@ export function JoinClips(props: { clips: StoreMedia[]; done: () => void }) {
                 name={mediaLabel(m())}
                 oneLine
                 meta={duration(m().duration)}
-                cover={shown(m()).id}
+                cover={thumbUrl(shown(m()))}
                 trailing={
                   <div class="flex shrink-0 items-center">
                     <MoveButtons

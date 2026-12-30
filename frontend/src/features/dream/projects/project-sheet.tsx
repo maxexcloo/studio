@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Pencil, Undo2 } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
-import { thumbUrl } from "../../../api/media";
+import { coverUrl, thumbUrl } from "../../../api/media";
 import type { DreamProject } from "../../../api/types.gen";
 import { SuggestionsButton } from "../../../app/suggestions-button";
 import { useOpenViewer } from "../../../app/viewer-link";
@@ -321,7 +321,7 @@ function Sources(props: { project: number }) {
               name={s.title || SITES[s.site]!}
               flags={[SITES[s.site]]}
               meta={s.note}
-              cover={s.media?.[0]}
+              cover={coverUrl(s.media?.[0])}
               lead={
                 <Show when={!s.media?.length && s.picture}>
                   {(src) => (
