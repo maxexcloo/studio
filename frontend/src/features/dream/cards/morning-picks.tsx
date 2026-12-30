@@ -6,7 +6,6 @@ import type { DreamCard, DreamMorning, StoreMedia } from "../../../api/types.gen
 import { persisted } from "../../../lib/saved/persisted";
 import { duration, long } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
-import { mediaOf, sendMore, sendVerdict, useMorning, type DreamKind } from "../../../queries/dream";
 import { useModelName } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";
@@ -20,6 +19,7 @@ import { Page } from "../../../ui/pages/page";
 import { Group } from "../../../ui/rows/group";
 import { StatTable } from "../../../ui/rows/stat-table";
 import { TileThumbs } from "../../gallery/tile/tile-actions";
+import { mediaOf, sendMore, sendVerdict, useMorning, type DreamKind } from "../queries/deck";
 import { modelOf, titleOfCard } from "./card";
 import { takeCard, undoLast } from "./deck-head";
 import { savePrefs } from "./deck-prefs";

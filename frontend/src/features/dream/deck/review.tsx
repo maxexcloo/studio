@@ -4,12 +4,12 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from "soli
 import type { StoreMedia } from "../../../api/types.gen";
 import { page, type Page } from "../../../app/pages";
 import { reportError } from "../../../queries/client";
-import { isDecided, sendReview, type ReviewAction } from "../../../queries/dream";
 import { useLoraTitles } from "../../../queries/library";
 import { isAdmin, useMe } from "../../../queries/settings";
 import { setReviewDrop, setReviewTop, setReviewUndo } from "../../gallery/review/deck-undo";
 import { mediaLoraNames, plainModelName } from "../../items/facts/facts";
 import { ReviewDetails } from "../../viewer/details/review-details";
+import { isDecided, sendReview, type ReviewAction } from "../queries/deck";
 import { mediaCaption, titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
 import { useDeckMenus } from "./menus";

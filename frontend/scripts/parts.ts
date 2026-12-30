@@ -330,6 +330,10 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
   },
   dream: {
+    queries: {
+      job: "What Dream's pages ask of Studio: the deck's cards, counts and verdicts, Dream's state and settings, and its projects.",
+      open: ["deck", "projects"],
+    },
     deck: {
       job: "Judging one result at a time, as gallery Review does and Dream's cards build on: the deck's card, bar and menus, and what each verdict means.",
       open: ["review"],

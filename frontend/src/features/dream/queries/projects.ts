@@ -1,29 +1,68 @@
-// Dream's projects, suggestions and past results.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
-import type {
-  DreamProject,
-  DreamProjectInputInput,
-  DreamProposal,
-  StudioResponse,
-} from "../api/types.gen";
-import { optimistic, queryClient } from "./client";
-import { dreamKeys, dreamQueries } from "./dream";
-import { gated } from "./gate";
-import { write } from "./projects";
-import { hasPlugin, useMe } from "./settings";
+import { api } from "../../../api/client";
+import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../../../api/types.gen";
+import { infiniteQueryOptions, queryOptions } from "../../../data/cache/options";
+import { optimistic } from "../../../queries/client";
+import { dreamKeys } from "../../../queries/dream";
+import { write } from "../../../queries/projects";
+// Dream's projects, suggestions and past results.
+import { hideProposals } from "../../../queries/suggestions";
+
+const pageOf = (page: { nextCursor?: string }) => page.nextCursor || undefined;
+
+const projectQueries = {
+  changes: (id: number) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects/{id}/changes", {
+          params: { id: String(id) },
+        }),
+      queryKey: dreamKeys.changes(id),
+    }),
+  project: (id: number) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects/{id}", { params: { id: String(id) } }),
+      queryKey: dreamKeys.project(id),
+    }),
+  /** The deleted projects, which Undo brings back. */
+  deletedProjects: () =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects", { query: { archived: "true" } }),
+      queryKey: [...dreamKeys.projects, "deleted"],
+    }),
+  results: (id: number) =>
+    infiniteQueryOptions({
+      getNextPageParam: pageOf,
+      initialPageParam: undefined as string | undefined,
+      queryFn: ({ pageParam }) =>
+        api.request("GET /api/plugins/dream/projects/{id}/results", {
+          params: { id: String(id) },
+          query: { cursor: pageParam },
+        }),
+      queryKey: dreamKeys.results(id),
+    }),
+  /** What was added to a project from Civitai, Reddit or the gallery, newest first. */
+  sources: (id: number) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/dream/projects/{id}/sources", { params: { id: String(id) } }),
+      queryKey: dreamKeys.sources(id),
+    }),
+};
 
 export const useDeletedProjects = () =>
-  useQuery(() => ({ ...dreamQueries.deletedProjects(), select: (r) => r.projects ?? [] }));
+  useQuery(() => ({ ...projectQueries.deletedProjects(), select: (r) => r.projects ?? [] }));
 export const useProjectResults = (id: () => number) =>
   useInfiniteQuery(() => ({
-    ...dreamQueries.results(id()),
+    ...projectQueries.results(id()),
     select: (data) => data.pages.flatMap((page) => page.cards ?? []),
   }));
-export const useProject = (id: () => number) => useQuery(() => dreamQueries.project(id()));
+export const useProject = (id: () => number) => useQuery(() => projectQueries.project(id()));
 export const useProjectSources = (id: () => number) =>
-  useQuery(() => ({ ...dreamQueries.sources(id()), select: (r) => r.sources ?? [] }));
+  useQuery(() => ({ ...projectQueries.sources(id()), select: (r) => r.sources ?? [] }));
 /** Takes a source out of a project; what it imported or brought stays. */
 export const useRemoveSource = () =>
   useMutation(() => ({
@@ -34,7 +73,7 @@ export const useRemoveSource = () =>
   }));
 export const useProjectChanges = (id: () => number) =>
   useQuery(() => ({
-    ...dreamQueries.changes(id()),
+    ...projectQueries.changes(id()),
     select: (r) => r.changes ?? [],
   }));
 export const useUndoProjectChange = () =>
@@ -94,36 +133,10 @@ export const useRestoreProject = () =>
     },
   }));
 
-/** Dream's waiting suggestions; none while Dream is off. */
-export const useProposals = () => {
-  const me = useMe();
-  return useQuery(() => ({
-    ...gated(dreamQueries.inbox(), hasPlugin(me, "dream"), null),
-    select: (r: StudioResponse<"GET /api/plugins/dream/inbox"> | null) => r?.proposals ?? [],
-  }));
-};
 export const useSuggest = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/inbox/suggest"),
   }));
-type Inbox = StudioResponse<"GET /api/plugins/dream/inbox">;
-const showProposals = (change: (waiting: DreamProposal[]) => DreamProposal[]) =>
-  queryClient.setQueryData<Inbox | null>(
-    dreamKeys.inbox,
-    (inbox) => inbox && { ...inbox, proposals: change(inbox.proposals ?? []) },
-  );
-const showAgain = (back: DreamProposal[]) =>
-  void showProposals((waiting) => [
-    ...waiting.filter((p) => !back.some((x) => x.id === p.id)),
-    ...back,
-  ]);
-/** Takes waiting suggestions, or the one given, off every screen at once, and answers what shows them again. */
-export const hideProposals = (id?: number) => {
-  const all = queryClient.getQueryData<Inbox | null>(dreamKeys.inbox)?.proposals ?? [];
-  const gone = all.filter((p) => id === undefined || p.id === id);
-  showProposals((waiting) => waiting.filter((p) => !gone.some((x) => x.id === p.id)));
-  return () => showAgain(gone);
-};
 
 type Decision = {
   id: number;
@@ -146,13 +159,6 @@ export const useDecide = (onSuccess: (p: DreamProposal) => void) => {
   }));
   return optimistic(decide, ({ id }: Decision) => hideProposals(id));
 };
-/** Takes a decision back, and its suggestion shows again. */
-export const undoDecision = async (id: number) =>
-  showAgain([
-    await api.request("DELETE /api/plugins/dream/inbox/{id}/decision", {
-      params: { id: String(id) },
-    }),
-  ]);
 
 export const useAcceptDiscard = () =>
   useMutation(() => ({

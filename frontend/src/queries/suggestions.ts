@@ -1,11 +1,12 @@
-// What waits for a decision: Dream's projects and changes to them, and Taste's tidy-ups and avoidances.
-import { useMutation } from "@tanstack/solid-query";
+import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { TasteSuggestion } from "../api/types.gen";
+import type { DreamProposal, StudioResponse, TasteSuggestion } from "../api/types.gen";
 import { optimistic, queryClient, ready, settle } from "./client";
-import { dreamKeys } from "./dream";
-import { hideProposals, undoDecision, useProposals } from "./dream-projects";
+import { dreamKeys, dreamQueries } from "./dream";
+import { gated } from "./gate";
+// What waits for a decision: Dream's projects and changes to them, and Taste's tidy-ups and avoidances.
+import { hasPlugin, useMe } from "./settings";
 import {
   decideSuggestion,
   hideTidyUps,
@@ -59,3 +60,42 @@ export const useClearSuggestions = (onSuccess: (cleared: number, undo: () => voi
     hideTidyUps(tidyUps);
   });
 };
+
+/** Dream's waiting suggestions; none while Dream is off. */
+export const useProposals = () => {
+  const me = useMe();
+  return useQuery(() => ({
+    ...gated(dreamQueries.inbox(), hasPlugin(me, "dream"), null),
+    select: (r: StudioResponse<"GET /api/plugins/dream/inbox"> | null) => r?.proposals ?? [],
+  }));
+};
+
+type Inbox = StudioResponse<"GET /api/plugins/dream/inbox">;
+
+const showProposals = (change: (waiting: DreamProposal[]) => DreamProposal[]) =>
+  queryClient.setQueryData<Inbox | null>(
+    dreamKeys.inbox,
+    (inbox) => inbox && { ...inbox, proposals: change(inbox.proposals ?? []) },
+  );
+
+const showAgain = (back: DreamProposal[]) =>
+  void showProposals((waiting) => [
+    ...waiting.filter((p) => !back.some((x) => x.id === p.id)),
+    ...back,
+  ]);
+
+/** Takes waiting suggestions, or the one given, off every screen at once, and answers what shows them again. */
+export const hideProposals = (id?: number) => {
+  const all = queryClient.getQueryData<Inbox | null>(dreamKeys.inbox)?.proposals ?? [];
+  const gone = all.filter((p) => id === undefined || p.id === id);
+  showProposals((waiting) => waiting.filter((p) => !gone.some((x) => x.id === p.id)));
+  return () => showAgain(gone);
+};
+
+/** Takes a decision back, and its suggestion shows again. */
+export const undoDecision = async (id: number) =>
+  showAgain([
+    await api.request("DELETE /api/plugins/dream/inbox/{id}/decision", {
+      params: { id: String(id) },
+    }),
+  ]);

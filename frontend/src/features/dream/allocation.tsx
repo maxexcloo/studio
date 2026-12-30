@@ -2,6 +2,11 @@ import { Pause, Play, RotateCcw, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { count, dateTime, timeLabel } from "../../lib/values/format";
+import { useQueueState } from "../../queries/jobs";
+import { Confirm } from "../../ui/dialogs/confirm";
+import { Icon } from "../../ui/marks/icon";
+import { Meter } from "../../ui/marks/progress";
+import { HeaderAction, type MenuItem } from "../../ui/menus/menu";
 import {
   type DreamKind,
   type DreamState,
@@ -9,12 +14,7 @@ import {
   usePause,
   useResetLimit,
   useWithdrawFailed,
-} from "../../queries/dream";
-import { useQueueState } from "../../queries/jobs";
-import { Confirm } from "../../ui/dialogs/confirm";
-import { Icon } from "../../ui/marks/icon";
-import { Meter } from "../../ui/marks/progress";
-import { HeaderAction, type MenuItem } from "../../ui/menus/menu";
+} from "./queries/deck";
 
 const KINDS = [
   { kind: "image", label: "Images" },

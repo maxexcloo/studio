@@ -2,7 +2,7 @@
 import { flush } from "solid-js";
 
 import { persisted } from "../../../lib/saved/persisted";
-import type { DeckView } from "../../../queries/dream";
+import type { DeckView } from "../queries/deck";
 
 /** Fresh seed for a Mixed deck order. */
 export const randomSeed = () => String(Math.floor(Math.random() * 2 ** 31));

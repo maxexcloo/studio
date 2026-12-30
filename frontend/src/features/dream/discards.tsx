@@ -22,7 +22,6 @@ import {
 import { useOpenViewer } from "../../app/viewer-link";
 import { desktop } from "../../lib/screen/viewport";
 import { documentScroller } from "../../lib/scroll/document-scroll";
-import { useAcceptDiscard, useDeleteDiscards } from "../../queries/dream-projects";
 import { useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { usePreferences } from "../../queries/settings";
@@ -45,6 +44,7 @@ import { CLOSE, type Cell } from "../gallery/layout/layout";
 import { galleryShow } from "../gallery/views/display-rows";
 import { DisplayMenu } from "../gallery/views/view-menu";
 import { type Reason, REASONS } from "./deck/verdict";
+import { useAcceptDiscard, useDeleteDiscards } from "./queries/projects";
 
 const KINDS = [
   { value: "all", label: "All" },

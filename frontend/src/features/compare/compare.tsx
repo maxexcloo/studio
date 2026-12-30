@@ -16,12 +16,7 @@ import { persisted } from "../../lib/saved/persisted";
 import { desktop } from "../../lib/screen/viewport";
 import { count } from "../../lib/values/format";
 import { noop } from "../../queries/client";
-import {
-  useComparison,
-  useContinueComparison,
-  usePickWinner,
-  useRetryVariant,
-} from "../../queries/compare";
+import { useComparison } from "../../queries/compare";
 import { useLoraTitles, useSaveStrength } from "../../queries/library";
 import { useModelName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -40,6 +35,7 @@ import { firstResults, sidesOf, strengthOf } from "../viewer/compare/compare-sid
 import { zoomFit, zoomIn, zoomOut } from "../viewer/compare/compare-split";
 import { matrixOf } from "./grid";
 import { useComparisonMenu } from "./menu";
+import { useContinueComparison, usePickWinner, useRetryVariant } from "./queries";
 import { Stage } from "./stage";
 
 const list = (labels: string[]) => new Intl.ListFormat("en-AU").format(labels);

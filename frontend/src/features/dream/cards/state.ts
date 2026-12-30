@@ -2,8 +2,8 @@ import { createSignal } from "solid-js";
 
 import type { DreamCard } from "../../../api/types.gen";
 import { onAccountReset } from "../../../lib/saved/account-reset";
-import type { DeckView } from "../../../queries/dream";
 import type { Member, Reason } from "../deck/verdict";
+import type { DeckView } from "../queries/deck";
 import { prefs } from "./deck-prefs";
 
 /** The deck's filters, all off. */

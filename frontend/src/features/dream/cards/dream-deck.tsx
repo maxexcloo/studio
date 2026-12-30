@@ -5,14 +5,6 @@ import { ROLES } from "../../../app/characters";
 import { page } from "../../../app/pages";
 import { setKeeping } from "../../../app/viewer-link";
 import { named } from "../../../data/models/models";
-import {
-  cardGone,
-  mediaOf,
-  prefetchCards,
-  sendVerdict,
-  useCards,
-  useDreamCount,
-} from "../../../queries/dream";
 import { useLoraTitles } from "../../../queries/library";
 import { useMarks } from "../../../queries/media";
 import { useModelName } from "../../../queries/models";
@@ -27,6 +19,14 @@ import type { Sides } from "../deck/corners";
 import { Deck, type DeckCard } from "../deck/deck";
 import { useDeckMenus } from "../deck/menus";
 import { feedback, member } from "../deck/verdict";
+import {
+  cardGone,
+  mediaOf,
+  prefetchCards,
+  sendVerdict,
+  useCards,
+  useDreamCount,
+} from "../queries/deck";
 import { axisOf, captionOf, hasSides, headingOf, lorasOf, sideDetail, sideLabels } from "./card";
 import { deal } from "./deal";
 import { DeckEmpty, readyOf } from "./deck-empty";

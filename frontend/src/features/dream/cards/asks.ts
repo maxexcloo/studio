@@ -10,9 +10,9 @@ import {
 
 import type { DreamCard, StoreMedia } from "../../../api/types.gen";
 import { useAskChat } from "../../../app/handover";
-import { mediaOf, useSteerDream, useVariations } from "../../../queries/dream";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { useIterateRow } from "../../items/send/iterate-row";
+import { mediaOf, useSteerDream, useVariations } from "../queries/deck";
 
 /** What Chat learns of a card, attached as a text file; its field names describe it to the model. */
 const details = (card: DreamCard) =>
