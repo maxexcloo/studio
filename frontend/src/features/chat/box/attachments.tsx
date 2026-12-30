@@ -1,10 +1,10 @@
 import { FileText, X } from "lucide";
 import { For, Show } from "solid-js";
 
-import { Button } from "../../ui/buttons/button";
-import { Spinner } from "../../ui/marks/empty";
-import { Icon } from "../../ui/marks/icon";
-import type { Attachment } from "./unsent/attachments";
+import { Button } from "../../../ui/buttons/button";
+import { Spinner } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import type { Attachment } from "../unsent/attachments";
 
 /** The attachments waiting to be sent, each with Remove. */
 export const Attachments = (props: { items: Attachment[]; onRemove: (key: number) => void }) => (

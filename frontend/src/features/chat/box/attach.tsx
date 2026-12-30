@@ -1,22 +1,22 @@
 import { Paperclip, Upload } from "lucide";
 import { createSignal, Loading, Show } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
-import type { StoreMedia } from "../../api/types.gen";
-import { createSearch } from "../../lib/lists/search";
-import { LoadingState } from "../../ui/marks/empty";
-import { Icon } from "../../ui/marks/icon";
-import { PickerChip } from "../../ui/pickers/picker-chip";
-import { referenceFailed, referenceOf } from "../composer/draft/draft";
+import { thumbUrl } from "../../../api/media";
+import type { StoreMedia } from "../../../api/types.gen";
+import { createSearch } from "../../../lib/lists/search";
+import { LoadingState } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { PickerChip } from "../../../ui/pickers/picker-chip";
+import { referenceFailed, referenceOf } from "../../composer/draft/draft";
 import {
   fresh,
   listOf,
   type PickerFilter,
   PickerBar,
   PICTURE_TYPES,
-} from "../composer/references/reference-filters";
-import { Grid } from "../composer/references/reference-grid";
-import { type Attachment, textTypes } from "./unsent/attachments";
+} from "../../composer/references/reference-filters";
+import { Grid } from "../../composer/references/reference-grid";
+import { type Attachment, textTypes } from "../unsent/attachments";
 
 /**
  * Attach Files: the composer's reference picker over the gallery and uploads, where a tap attaches

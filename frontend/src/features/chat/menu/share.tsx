@@ -1,18 +1,18 @@
 import { useQuery } from "@tanstack/solid-query";
 import { Copy, Globe, Link, Link2Off, RefreshCw, Share } from "lucide";
 
-import { api } from "../../api/client";
-import type { ChatConversation } from "../../api/types.gen";
-import { shareKeys } from "../../data/plugin-cache/shares";
-import { onAccountReset } from "../../lib/saved/account-reset";
-import { hasPlugin, useMe } from "../../queries/account/settings";
-import { queryClient, ready, reportError, shared } from "../../queries/client/client";
-import { confirmAction } from "../../ui/dialogs/dialogs";
-import { Icon } from "../../ui/marks/icon";
-import type { MenuItem } from "../../ui/menus/menu";
-import { copyMenu } from "../../ui/menus/menu-items";
-import { copy } from "../../ui/notices/clipboard";
-import { toast } from "../../ui/notices/toast";
+import { api } from "../../../api/client";
+import type { ChatConversation } from "../../../api/types.gen";
+import { shareKeys } from "../../../data/plugin-cache/shares";
+import { onAccountReset } from "../../../lib/saved/account-reset";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { queryClient, ready, reportError, shared } from "../../../queries/client/client";
+import { confirmAction } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { copyMenu } from "../../../ui/menus/menu-items";
+import { copy } from "../../../ui/notices/clipboard";
+import { toast } from "../../../ui/notices/toast";
 
 /** The account's public chat links, read once for every chat's menu; none while Shares is off. */
 export const useChatLinks = shared(() => {

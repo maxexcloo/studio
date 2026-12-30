@@ -1,11 +1,11 @@
 import { expect, test, vi } from "vitest";
 
-import type { StoreJob } from "../../api/types.gen";
+import type { StoreJob } from "../../../api/types.gen";
 
-vi.mock("./conversation/queries", () => ({ chatResults: () => ({}) }));
-vi.mock("../../queries/client/client", () => ({ ready: () => undefined }));
-vi.mock("../../queries/jobs/job-batch", () => ({ same: Object.is, useJobs: () => ({}) }));
-vi.mock("../../app/viewer/viewer-link", () => ({}));
+vi.mock("../conversation/queries", () => ({ chatResults: () => ({}) }));
+vi.mock("../../../queries/client/client", () => ({ ready: () => undefined }));
+vi.mock("../../../queries/jobs/job-batch", () => ({ same: Object.is, useJobs: () => ({}) }));
+vi.mock("../../../app/viewer/viewer-link", () => ({}));
 const { shownItems } = await import("./listing");
 
 const job = (status: string, ...ids: number[]) =>

@@ -2,52 +2,50 @@ import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Square } from "lucide";
 import { createEffect, createSignal, For, Loading, onCleanup, Show, untrack } from "solid-js";
 
-import { StudioError } from "../../api/client";
-import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
-import { handover, setHandover } from "../../app/openers/handover";
-import { onAccountReset } from "../../lib/saved/account-reset";
-import { desktop, touchOnly } from "../../lib/screen/viewport";
-import { connection } from "../../queries/account/events";
-import { useMcpServers } from "../../queries/account/mcp";
+import { StudioError } from "../../../api/client";
+import type { ChatConversation, StoreChatPreset } from "../../../api/types.gen";
+import { handover, setHandover } from "../../../app/openers/handover";
+import { onAccountReset } from "../../../lib/saved/account-reset";
+import { desktop, touchOnly } from "../../../lib/screen/viewport";
+import { connection } from "../../../queries/account/events";
+import { useMcpServers } from "../../../queries/account/mcp";
 import {
   hasPlugin,
   useMe,
   usePreferences,
   useSavePreferences,
-} from "../../queries/account/settings";
-import { ready } from "../../queries/client/client";
-import { offered } from "../../queries/models/models";
-import { Button } from "../../ui/buttons/button";
-import { TextArea } from "../../ui/fields/text-field";
-import { focus } from "../../ui/layers/overlay";
-import { Icon } from "../../ui/marks/icon";
-import { toast } from "../../ui/notices/toast";
-import { Fold, useFolding } from "../../ui/rows/fold";
-import { CharactersChip } from "../composer/characters/character-chip";
-import { chatPrefs, saveChatPrefs } from "../models/chat-prefs";
+} from "../../../queries/account/settings";
+import { ready } from "../../../queries/client/client";
+import { offered } from "../../../queries/models/models";
+import { Button } from "../../../ui/buttons/button";
+import { TextArea } from "../../../ui/fields/text-field";
+import { focus } from "../../../ui/layers/overlay";
+import { Icon } from "../../../ui/marks/icon";
+import { toast } from "../../../ui/notices/toast";
+import { Fold, useFolding } from "../../../ui/rows/fold";
+import { CharactersChip } from "../../composer/characters/character-chip";
+import { chatPrefs, saveChatPrefs } from "../../models/chat-prefs";
+import { type Preset, presetId } from "../../models/chat-presets";
+import { askEdit, draftPicked, pickDraft } from "../conversation/asked";
+import { useStop } from "../conversation/messages";
+import { type ChatChange, messagesOf, useUpdateChat } from "../conversation/queries";
+import { forgetChat, type Outgoing, sendMessage, startChat, titleFrom } from "../conversation/send";
+import { useChatModel } from "../setup/chat-model";
+import { ChatModelChip } from "../setup/model-chip";
 import {
   activePreset,
   type Extras,
   extrasOf,
   mergePresets,
   offeredPresets,
-  type Preset,
-  presetId,
   type Setup,
   setupOf,
   withPreset,
-} from "../models/chat-presets";
-import { AttachChip } from "./attach";
-import { Attachments } from "./attachments";
-import { askEdit, draftPicked, pickDraft } from "./conversation/asked";
-import { useStop } from "./conversation/messages";
-import { type ChatChange, messagesOf, useUpdateChat } from "./conversation/queries";
-import { forgetChat, type Outgoing, sendMessage, startChat, titleFrom } from "./conversation/send";
-import { ChatModelChip, useChatModel } from "./model-chip";
-import { useSaveSharedPreset, useSharedPresets } from "./preset-queries";
-import { ChatSettingsChip } from "./settings-chip";
-import { ToolsChip } from "./tools-chip";
-import { type Attachment, useAttachments } from "./unsent/attachments";
+} from "../setup/presets";
+import { useSaveSharedPreset, useSharedPresets } from "../setup/queries";
+import { ChatSettingsChip } from "../setup/settings-chip";
+import { ToolsChip } from "../setup/tools-chip";
+import { type Attachment, useAttachments } from "../unsent/attachments";
 import {
   forgetUnsent,
   isUnsaved,
@@ -58,7 +56,9 @@ import {
   saveUnsent,
   setPutBack,
   unsentText,
-} from "./unsent/unsent";
+} from "../unsent/unsent";
+import { AttachChip } from "./attach";
+import { Attachments } from "./attachments";
 
 /** A failed send, shown in the chat it was sent from ("new" for one that never started). */
 export type Failure = { chat: string; message: string; retry: () => void };

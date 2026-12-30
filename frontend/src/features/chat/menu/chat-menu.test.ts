@@ -1,48 +1,34 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { ChatConversation } from "../../api/types.gen";
+import type { ChatConversation } from "../../../api/types.gen";
 
 let plugins = ["shares"];
 let links: { chatId: string; createdAt: number; url?: string }[] | undefined = [];
 vi.stubGlobal("location", { origin: "https://studio.test", pathname: "/chat" });
-vi.mock("@solidjs/router", () => ({}));
 vi.mock("@tanstack/solid-query", () => ({ useQuery: () => ({}) }));
-vi.mock("../../api/client", () => ({ api: {} }));
-vi.mock("../../api/media", () => ({}));
-vi.mock("../../data/cache/queries", () => ({ shareKeys: {} }));
-vi.mock("../../ui/notices/clipboard", () => ({}));
-vi.mock("../../app/openers/handover", () => ({}));
-vi.mock("../../lib/history/link", () => ({}));
-vi.mock("../../lib/keys/shortcut-keys", () => ({}));
-vi.mock("../../lib/lists/ticked", () => ({ ticked: () => ({}) }));
-vi.mock("../../lib/screen/viewport", () => ({}));
-vi.mock("../../queries/client/client", () => ({
+vi.mock("../../../api/client", () => ({ api: {} }));
+vi.mock("../../../data/plugin-cache/shares", () => ({ shareKeys: {} }));
+vi.mock("../../../ui/notices/clipboard", () => ({}));
+vi.mock("../../../lib/lists/ticked", () => ({ ticked: () => ({}) }));
+vi.mock("../../../queries/client/client", () => ({
   ready: () => links,
   shared: (use: unknown) => use,
 }));
-vi.mock("../../queries/account/settings", () => ({
+vi.mock("../../../queries/account/settings", () => ({
   hasPlugin: (_: unknown, id: string) => plugins.includes(id),
   useMe: () => ({}),
 }));
-vi.mock("../../ui/buttons/button", () => ({}));
-vi.mock("../../ui/menus/context-menu", () => ({}));
-vi.mock("../../ui/dialogs/dialogs", () => ({}));
-vi.mock("../../ui/marks/empty", () => ({}));
-vi.mock("../../ui/marks/icon", () => ({ Icon: () => null }));
-vi.mock("../../ui/pages/load-more", () => ({}));
-vi.mock("../../ui/menus/menu", () => ({ newTab: () => [{ label: "Open in New Tab" }] }));
-vi.mock("../../ui/bars/selection-bar", () => ({}));
-vi.mock("../../ui/notices/toast", () => ({}));
-vi.mock("../items/send/show-results", () => ({}));
-vi.mock("./conversation/current", () => ({}));
+vi.mock("../../../ui/dialogs/dialogs", () => ({}));
+vi.mock("../../../ui/marks/icon", () => ({ Icon: () => null }));
+vi.mock("../../../ui/menus/menu", () => ({ newTab: () => [{ label: "Open in New Tab" }] }));
+vi.mock("../../../ui/notices/toast", () => ({}));
+vi.mock("../../items/send/show-results", () => ({}));
+vi.mock("../conversation/asked", () => ({}));
 vi.mock("./export", () => ({}));
-vi.mock("./results/menu-open", () => ({}));
-vi.mock("./project-menu", () => ({}));
-vi.mock("./conversation/queries", () => ({}));
-vi.mock("./unread/unread", () => ({}));
+vi.mock("../conversation/queries", () => ({}));
 
-const { chatMenu } = await import("./rows");
-const { sectionsOf } = await import("../../ui/menus/menu-rows.fixture");
+const { chatMenu } = await import("./chat-menu");
+const { sectionsOf } = await import("../../../ui/menus/menu-rows.fixture");
 
 const chat = { id: "a", title: "Wattles", status: "idle" } as ChatConversation;
 const menu = (row: boolean, change: Partial<ChatConversation> = {}) =>

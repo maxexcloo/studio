@@ -458,6 +458,14 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What is written and not yet sent: each chat's text, kept until it is sent or the account has it, and a message's attachments.",
       open: [],
     },
+    setup: {
+      job: "What a chat answers with: its model, thinking, presets, tools, variety and Standing Instructions.",
+      open: ["preset-form", "presets", "queries"],
+    },
+    box: {
+      job: "The message box: writing, attaching and sending, and Attach Files.",
+      open: [],
+    },
     results: {
       job: "What a call made or found, as tiles: how they lie, what is still to come, their run's controls and the actions under them.",
       open: [],
@@ -470,9 +478,21 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "One message or reply: its words, reasoning, sent files, actions, versions and the runs it made.",
       open: [],
     },
+    menu: {
+      job: "A chat's menu, the same on its row and over it: opening, renaming and pinning it, its Dream project, sharing it by a public link, copying and exporting it.",
+      open: [],
+    },
+    list: {
+      job: "The list of chats: its search, sort, filters and rows, those ticked, and New Chat.",
+      open: [],
+    },
+    thread: {
+      job: "The open chat: its messages and how they load and scroll, and the items a viewer over it pages through.",
+      open: [],
+    },
     ".": {
-      job: "Chat's screens, still to be divided, with its keys; and what it loads ahead and does with its events.",
-      open: ["events", "plugin", "preset-form", "preset-queries"],
+      job: "Chat itself: the list beside the open chat, its keys, what it loads ahead and what it does with its events.",
+      open: ["events", "plugin"],
     },
   },
   dream: {
