@@ -3,10 +3,11 @@ import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { AssistantArea, RadianceChatCall } from "../../../api/types.gen";
+import { toolTitle } from "../../../app/tools/words";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";
 import { Markdown } from "../../../ui/text/markdown";
-import { toolLine, toolTitle } from "../answers/tools";
+import { toolLine } from "../answers/tools";
 import { pickDraft } from "../conversation/asked";
 import { sendMessage } from "../conversation/send";
 import { callArea } from "./call";

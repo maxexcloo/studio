@@ -1,13 +1,22 @@
 import { lazy } from "solid-js";
 
+import { loadToolReaders } from "../../app/tools/readers";
 import type { PluginScreen } from "../../data/plugins/define";
 import { assistantQueries } from "../../data/prompts/assistant";
-import { queryClient } from "../../queries/client/client";
+import { meQuery } from "../../queries/account/settings";
+import { noop, queryClient } from "../../queries/client/client";
 import { chatQueries } from "./conversation/cache";
 import { current } from "./conversation/current";
 
 export default {
-  screen: lazy(() => import("./chat")),
+  // With how the plugins' tools read, so a card never changes its words as it shows.
+  screen: lazy(async () => {
+    const readers = queryClient
+      .fetchQuery(meQuery)
+      .then((me) => loadToolReaders(me.enabledPlugins ?? []));
+    const [chat] = await Promise.all([import("./chat"), readers.catch(noop)]);
+    return chat;
+  }),
   preload: (path) => {
     void queryClient.prefetchQuery(assistantQueries.models());
     void queryClient.prefetchInfiniteQuery(chatQueries.conversations());

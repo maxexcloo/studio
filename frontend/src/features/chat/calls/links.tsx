@@ -1,34 +1,24 @@
 import { useNavigate } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 
-import { openLink } from "../../../app/browse/browsing";
+import { openLink, type Source } from "../../../app/browse/browsing";
+import { toolReader } from "../../../app/tools/readers";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
-import { toolLinks } from "../answers/tools";
+import { toolLinks } from "../answers/tool-info";
 
 /** A call's records as buttons that open them. */
 export function Links(props: { name: string; result?: string }) {
   const navigate = useNavigate();
   const me = useMe();
-  const links = createMemo(() =>
-    toolLinks(props.name, props.result).filter(
-      (l) =>
-        (!l.href.startsWith("/compare/") || hasPlugin(me, "compare")) &&
-        (!l.href.startsWith("/storyboard/") || hasPlugin(me, "storyboard")) &&
-        (!l.href.startsWith("/dream-settings/taste") || hasPlugin(me, "taste")) &&
-        (!l.href.startsWith("/dream-settings/") ||
-          l.href.startsWith("/dream-settings/taste") ||
-          hasPlugin(me, "dream")) &&
-        (l.href !== "/dream" || hasPlugin(me, "dream")) &&
-        (!l.href.startsWith("/browse/civitai/") || hasPlugin(me, "civitai")) &&
-        (!l.href.startsWith("/browse/reddit/") || hasPlugin(me, "reddit")),
-    ),
-  );
+  // A plugin's records open only while it is on.
+  const links = createMemo(() => {
+    const plugin = toolReader(props.name)?.plugin;
+    return plugin && !hasPlugin(me, plugin) ? [] : toolLinks(props.name, props.result);
+  });
   const open = (href: string) => {
-    if (href.startsWith("/browse/civitai/"))
-      return openLink("civitai", href.slice("/browse/civitai".length));
-    if (href.startsWith("/browse/reddit/"))
-      return openLink("reddit", href.slice("/browse/reddit".length));
+    const [, site, path] = /^\/browse\/([^/]+)(\/.*)$/.exec(href) ?? [];
+    if (site && path) return openLink(site as Source, path);
     navigate(href);
   };
   return (
