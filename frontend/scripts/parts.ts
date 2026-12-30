@@ -156,13 +156,14 @@ export const PARTS: Record<string, Record<string, Part>> = {
   },
   data: {
     cache: {
-      job: "How Studio's answers are kept: their keys and reads, edits to paged lists, and sharing what a new answer leaves the same.",
+      job: "How Studio's answers are kept: their keys and reads, Settings' own among them, edits to paged lists, and sharing what a new answer leaves the same.",
       open: ["client", "lists", "options", "queries", "settings"],
     },
     models: {
       job: "A model as Studio reads it: its name and state, whether it can run, and how long a prompt waits for one to load.",
       open: ["model-wait", "models"],
     },
+    // `fixtures` is open to other areas' tests alone.
     items: {
       job: "Jobs and gallery items as the cache holds them, each change reaching every list that shows it.",
       open: ["fixtures", "jobs", "media"],
@@ -179,12 +180,14 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What a web plugin gives Studio, and loading the events of those that run.",
       open: ["catalogue", "define", "registry"],
     },
+    // `stream` is open to the server's test alone.
     changes: {
       job: "What changes the cache: the account's event stream, what finished while away, and a person's own changes shown at once.",
       open: ["away", "mutations", "stream", "sync"],
     },
   },
   queries: {
+    // `within.fixture` is open to other areas' tests alone.
     client: {
       job: "The one query client, and how a screen reads through it: one reader for all, by ID in batches, and reporting what failed.",
       open: ["client", "gate", "observed", "within.fixture"],
