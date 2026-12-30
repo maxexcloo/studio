@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -144,7 +145,7 @@ func (s *Service) Early(ctx context.Context, a store.Account, c wire.Conversatio
 		return nil
 	}
 	s.preloadGenerateModel(ctx, a, args)
-	before, theirs := writer.AskedBefore(records, nil)
+	before, theirs := promptlist.AskedBefore(records, nil)
 	return s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, said: theirs, before: before,
 		cut: queuedBeforeCut(records), repeat: own.Repeat, halt: halt, settings: given.settings, shown: shown,
 		answer: &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: radiance.WithoutThinking(said)}}})

@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
@@ -76,8 +77,8 @@ func (s *Service) Run(ctx context.Context, a store.Account, in wire.RunRequest) 
 		given := args
 		work, written := writer.WithWritings(work, model)
 		// Prompts the person wrote over the call's are theirs.
-		was := writer.GeneratePrompts(call.Function.Arguments)
-		for i, prompt := range writer.GeneratePrompts(string(given)) {
+		was := promptlist.Of(call.Function.Arguments)
+		for i, prompt := range promptlist.Of(string(given)) {
 			if i < len(was) {
 				writer.Wrote(work, was[i], prompt, store.PromptStep{Step: store.StepEdited})
 			}

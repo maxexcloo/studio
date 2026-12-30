@@ -18,15 +18,13 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
-
-// MaxPrompts is how many prompts one generate call queues.
-const MaxPrompts = 100
 
 // promptWriters is how many of a call's prompts are written at once, each by its own writer call.
 const promptWriters = 12
@@ -229,7 +227,7 @@ func (s *Service) writeScenes(ctx context.Context, a store.Account, c wire.Conve
 	}
 	// Titles name prompts the call gave, which scenes replace.
 	delete(raw, "titles")
-	return WithPrompts(raw, list)
+	return promptlist.With(raw, list)
 }
 
 // A SceneBrief is what the writers of a generate call's scenes are told.
@@ -283,7 +281,7 @@ func (s *Service) SceneBrief(ctx context.Context, a store.Account, c wire.Conver
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return brief, err
 	}
-	if scenes > MaxPrompts {
+	if scenes > promptlist.Max {
 		return brief, errors.New("Ask for at most 100 scenes at a time")
 	}
 	if strings.TrimSpace(args.Prompt) == "" {
@@ -333,30 +331,6 @@ func (s *Service) SceneBrief(ctx context.Context, a store.Account, c wire.Conver
 		brief.wanted.Goal += freeLook
 	}
 	return brief, nil
-}
-
-// Sharing gives a generate call for scenes that came without a prompt the person's own latest words
-// as what every scene shares, as some models leave it empty.
-func Sharing(arguments json.RawMessage, scenes int, latest string) json.RawMessage {
-	var args map[string]json.RawMessage
-	if scenes < 1 || strings.TrimSpace(latest) == "" || json.Unmarshal(arguments, &args) != nil ||
-		strings.TrimSpace(strings.Join(GeneratePrompts(string(arguments)), "")) != "" {
-		return arguments
-	}
-	args["prompt"], _ = json.Marshal(latest)
-	delete(args, "prompts")
-	out, err := json.Marshal(args)
-	if err != nil {
-		return arguments
-	}
-	return out
-}
-
-// WithPrompts are a generate call's arguments queueing these prompts.
-func WithPrompts(args map[string]json.RawMessage, list []string) (json.RawMessage, error) {
-	delete(args, "prompt")
-	args["prompts"], _ = json.Marshal(list)
-	return json.Marshal(args)
 }
 
 // WritingPrompts says a generate call's prompts are being written, with how many are done, of total

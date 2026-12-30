@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -57,7 +57,7 @@ func Trim(records []wire.Message, generates, mutates func(tool string) bool) []r
 		call := made[m.ToolCallID]
 		switch {
 		case generates(call.Name):
-			out[i].Content = withoutPrompts(m.Content, writer.GeneratePrompts(call.Arguments))
+			out[i].Content = withoutPrompts(m.Content, promptlist.Of(call.Arguments))
 		// Taste holds for the rest of a chat once read.
 		case i < previous && len(m.Content) > longLookup && call.Name != "taste" && !mutates(call.Name):
 			out[i].Content = radiance.Truncate(m.Content, keptLookup) + "… (cut short; call " + call.Name + " again for the rest)"
