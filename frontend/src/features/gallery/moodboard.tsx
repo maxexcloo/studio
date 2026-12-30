@@ -121,9 +121,7 @@ export function Moodboard() {
         }
       >
         <div class="space-y-4">
-          <div class="overflow-x-auto">
-            <ThumbStrip ids={board().map((m) => m.id)} />
-          </div>
+          <ThumbStrip ids={board().map((m) => m.id)} />
           <Switch>
             <Match when={read.isPending}>
               <LoadingState label="Finding the Look" />

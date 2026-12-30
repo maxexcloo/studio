@@ -153,11 +153,11 @@ export function StripThumb(props: {
   );
 }
 
-/** A row of small image thumbnails, each opening the viewer over the page and paging through the rest. */
+/** A row of small image thumbnails, each opening the viewer over the page and paging through the rest. It scrolls within its own width, so many never widen what holds it. */
 export function ThumbStrip(props: { ids: number[]; size?: "sm" }) {
   const openViewer = useOpenViewer();
   return (
-    <div class="flex gap-1">
+    <div class="flex max-w-full min-w-0 gap-1 overflow-x-auto overscroll-x-contain no-scrollbar">
       <For each={props.ids}>
         {(id) => (
           <a
@@ -166,7 +166,8 @@ export function ThumbStrip(props: { ids: number[]; size?: "sm" }) {
             draggable="false"
             aria-label="Open Result"
             class={[
-              "overflow-hidden rounded-sm bg-default focus-visible:status-focused",
+              // Its focus ring sits inside its edge, over the picture, as the scroller would clip one around it.
+              "relative shrink-0 overflow-hidden rounded-sm bg-default outline-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:rounded-[inherit] focus-visible:after:status-focused-inset",
               props.size === "sm" ? "size-10" : "size-14",
             ]}
           >

@@ -390,3 +390,83 @@ test("Reddit's posts hold unbroken titles, authors and flair without overflowing
   await expectContained(page, post);
   await expectLegible(post);
 });
+
+test("Suggestions hold unbroken words, long names and many thumbnails without overflowing", async ({
+  page,
+  request,
+  seeded,
+}) => {
+  const word = UNBROKEN_TITLE;
+  const make = async (name: string) => {
+    const brief = { description: `A lighthouse ${word}`, avoid: "" };
+    const made = await request.post("/api/plugins/dream/projects", {
+      data: { name, brief, enabled: true },
+    });
+    expect(made.ok()).toBe(true);
+    return (await made.json()) as { id: number };
+  };
+  const project = await make(unique("Coast_UnbrokenProjectNameWithManyCharacters"));
+  const folded = await make(unique("Fold_UnbrokenProjectNameWithManyCharacters"));
+  const shared = {
+    createdAt: 1,
+    evidence: Array.from({ length: 12 }, (_, i) => seeded.media[i % seeded.media.length]!),
+    examples: [word],
+    scope: word,
+    status: "pending",
+    title: word,
+    why: word,
+  };
+  const draft = {
+    brief: { description: `A cliff ${UNBROKEN_URL}`, avoid: word, loras: [UNBROKEN_FILE] },
+    constraints: {},
+    enabled: true,
+    name: word,
+  };
+  const proposals = [
+    { ...shared, draft, id: 9801, kind: "project" },
+    { ...shared, draft, id: 9802, kind: "merge", mergeId: folded.id, projectId: project.id },
+  ];
+  await page.route("**/api/plugins/dream/inbox?*", (route) =>
+    route.fulfill({ json: { proposals } }),
+  );
+  const suggestion = {
+    change: {
+      dislikes: { add: [{ id: UNBROKEN_FILE, kind: "loras", never: true }] },
+      forget: [{ phrase: word }],
+      likes: {
+        add: [{ id: word, kind: "words" }],
+        remove: [{ id: UNBROKEN_URL, kind: "words" }],
+      },
+    },
+    createdAt: 1,
+    id: 9803,
+    kind: "generalise",
+    preview: 12,
+    status: "pending",
+    title: word,
+    why: word,
+  };
+  await page.route("**/api/plugins/taste/profile", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        asks: [{ id: 9804, kind: "avoid", phrase: word, count: 4, suggested: true }],
+        suggestions: [suggestion],
+      },
+    });
+  });
+
+  await open(page, "/dream-settings/suggestions");
+  const cards = page.getByRole("article");
+  await expect(cards).toHaveCount(4);
+  for (const card of await cards.all()) {
+    await expectContained(page, card);
+    await expectButtonsInside(card, card);
+  }
+  // The thumbnails keep their size and scroll within the card.
+  const thumb = cards.first().getByRole("link", { name: "Open Result" }).first();
+  const box = (await thumb.boundingBox())!;
+  expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
+});

@@ -100,17 +100,15 @@ function Choices(props: Props) {
 /** A project Dream suggests: the pictures behind it, its name and why. */
 export function SuggestedProject(props: Props) {
   return (
-    <article class="flex flex-col gap-3 rounded-lg bg-(--card-surface) p-4">
+    <article class="flex min-w-0 flex-col gap-3 rounded-lg bg-(--card-surface) p-4 wrap-break-word">
       <div>
-        <h3 class="text-base font-medium wrap-break-word">{props.proposal.title}</h3>
+        <h3 class="text-base font-medium">{props.proposal.title}</h3>
         <Age proposal={props.proposal} />
       </div>
       <Show when={props.proposal.evidence?.length}>
-        <div class="overflow-x-auto no-scrollbar">
-          <ThumbStrip ids={props.proposal.evidence ?? []} />
-        </div>
+        <ThumbStrip ids={props.proposal.evidence ?? []} />
       </Show>
-      <p class="line-clamp-2 flex-1 text-sm wrap-break-word text-muted" title={props.proposal.why}>
+      <p class="line-clamp-2 flex-1 text-sm text-muted" title={props.proposal.why}>
         {props.proposal.why}
       </p>
       <Choices {...props} />
@@ -127,9 +125,9 @@ export function SuggestedChange(props: Props & { project: DreamProject }) {
   // The project a merge folds into this one and archives.
   const folded = () => projects.data.find((x) => x.id === props.proposal.mergeId);
   return (
-    <article class="space-y-3 rounded-lg bg-(--card-surface) p-4">
+    <article class="min-w-0 space-y-3 rounded-lg bg-(--card-surface) p-4 wrap-break-word">
       <div>
-        <h4 class="text-base font-medium wrap-break-word">{props.proposal.title}</h4>
+        <h4 class="text-base font-medium">{props.proposal.title}</h4>
         <p class="text-sm">
           <TextLink href={`/dream-settings/projects?project=${props.project.id}`}>
             {props.project.name}
@@ -137,12 +135,10 @@ export function SuggestedChange(props: Props & { project: DreamProject }) {
         </p>
         <Age proposal={props.proposal} />
       </div>
-      <p class="text-sm wrap-break-word text-muted">{props.proposal.why}</p>
+      <p class="text-sm text-muted">{props.proposal.why}</p>
       <About proposal={props.proposal} />
       <Show when={props.proposal.evidence?.length}>
-        <div class="overflow-x-auto no-scrollbar">
-          <ThumbStrip ids={props.proposal.evidence ?? []} />
-        </div>
+        <ThumbStrip ids={props.proposal.evidence ?? []} />
       </Show>
       <div class="space-y-2 rounded-md bg-default p-3 text-sm leading-relaxed empty:hidden">
         <Show when={folded()}>
