@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { createClient, ProxySignedOut, retryWindow, StudioError } from "./client.ts";
+import { api, createClient, ProxySignedOut, retryWindow, StudioError } from "./client.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -44,6 +44,13 @@ test("a read gives up after the retry window with the restart message", async ()
   await settled;
   expect(fetcher.mock.calls.length).toBeGreaterThan(3);
   expect(Date.now() - started).toBeLessThanOrEqual(retryWindow);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a request the unit tests leave unanswered sets no timer for a later file", async () => {
+  vi.useFakeTimers();
+  void api.request("GET /api/me").catch(() => {});
+  await vi.advanceTimersByTimeAsync(0);
   expect(vi.getTimerCount()).toBe(0);
 });
 
