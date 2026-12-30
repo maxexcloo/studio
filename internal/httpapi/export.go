@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // exportPage is how many items a whole-gallery export reads at a time.
@@ -30,7 +31,7 @@ type exportQuery struct {
 }
 
 // export packs the items an exportQuery chooses, all but the ids streamed a page at a time.
-func (a API) export(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	owner := account.ID
 	query := r.URL.Query()
 	var upscaled bool

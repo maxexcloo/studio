@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // maxSavedPrompt is the most of a prompt a bookmark keeps, well past what any model reads.
@@ -77,7 +77,7 @@ func keepMedia(ctx context.Context, tx *sql.Tx, account, id int64, m *SavedMedia
 
 // shareLiked tells other parts of the images and videos just liked, asking Civitai for any that came
 // without their details. One Civitai doesn't answer for stays liked, and is told of when it is imported.
-func (s *Service) shareLiked(ctx context.Context, a store.Account, liked []BookmarkEdit) {
+func (s *Service) shareLiked(ctx context.Context, a accounts.Account, liked []BookmarkEdit) {
 	var missing []int64
 	for _, each := range liked {
 		if each.Media == nil {
@@ -112,7 +112,7 @@ func (s *Service) shareLiked(ctx context.Context, a store.Account, liked []Bookm
 
 // SavedMedia reads images and videos from Civitai in batches, as a bookmark keeps them; those it
 // doesn't answer for are left out.
-func (s *Service) SavedMedia(ctx context.Context, a store.Account, ids []int64) map[int64]*SavedMedia {
+func (s *Service) SavedMedia(ctx context.Context, a accounts.Account, ids []int64) map[int64]*SavedMedia {
 	out := map[int64]*SavedMedia{}
 	if len(ids) == 0 {
 		return out
@@ -137,7 +137,7 @@ func (s *Service) SavedMedia(ctx context.Context, a store.Account, ids []int64) 
 
 // Saved reads an image or video the account liked or imported: how it was made from its import, which
 // read its file too, and else as its bookmark kept it, else from Civitai.
-func (s *Service) Saved(ctx context.Context, a store.Account, key string) (plugin.Saved, error) {
+func (s *Service) Saved(ctx context.Context, a accounts.Account, key string) (plugin.Saved, error) {
 	id, err := strconv.ParseInt(key, 10, 64)
 	if err != nil {
 		return plugin.Saved{}, err
@@ -167,7 +167,7 @@ func (s *Service) Saved(ctx context.Context, a store.Account, key string) (plugi
 
 // imported is how an imported image or video was made, as its import kept it, or nil when it was not
 // imported. The gallery holds its picture.
-func (s *Service) imported(ctx context.Context, a store.Account, id int64) (*SavedMedia, error) {
+func (s *Service) imported(ctx context.Context, a accounts.Account, id int64) (*SavedMedia, error) {
 	key := browse.IngestKey(a.ID, id)
 	found, err := s.Store.IngestedMedia(ctx, a.ID, []string{key})
 	if err != nil || found[key] == 0 {
@@ -188,7 +188,7 @@ func (s *Service) imported(ctx context.Context, a store.Account, id int64) (*Sav
 }
 
 // bookmarked is a liked image or video as its bookmark kept it, else as Civitai lists it now.
-func (s *Service) bookmarked(ctx context.Context, a store.Account, id int64) (*SavedMedia, error) {
+func (s *Service) bookmarked(ctx context.Context, a accounts.Account, id int64) (*SavedMedia, error) {
 	var raw string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT media FROM civitai_bookmarks WHERE account_id=? AND kind='media' AND id=?", a.ID, id).Scan(&raw)
@@ -212,7 +212,7 @@ func (s *Service) bookmarked(ctx context.Context, a store.Account, id int64) (*S
 
 // installedLoRAs are the Library's LoRAs an item was made with, as far as its versions and file hashes say;
 // one Civitai can't name just now is left out.
-func (s *Service) installedLoRAs(ctx context.Context, a store.Account, m SavedMedia) ([]string, error) {
+func (s *Service) installedLoRAs(ctx context.Context, a accounts.Account, m SavedMedia) ([]string, error) {
 	var refs browse.ResourceRefs
 	var versions []int64
 	for _, r := range m.Resources {

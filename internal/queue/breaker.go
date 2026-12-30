@@ -182,7 +182,7 @@ func (q *Queue) forgetFailures(id string) {
 
 // announcePauses tells administrators which models are paused, naming one just paused.
 func (q *Queue) announcePauses(ctx context.Context, tripped string) {
-	admins, err := q.db.Administrators(context.WithoutCancel(ctx))
+	admins, err := q.db.Accounts.Administrators(context.WithoutCancel(ctx))
 	if err != nil {
 		slog.Warn("tell administrators of paused models", "error", err)
 		return

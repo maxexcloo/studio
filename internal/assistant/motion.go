@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -38,7 +38,7 @@ type motionAsk struct {
 
 // motionAsk paces a menu's ideas to the clip the account's Animate menu makes, and keeps them apart
 // from the menu's last ones.
-func (s *Service) motionAsk(ctx context.Context, a store.Account, key savedKey) *motionAsk {
+func (s *Service) motionAsk(ctx context.Context, a accounts.Account, key savedKey) *motionAsk {
 	s.recall(ctx, key)
 	ask := &motionAsk{seconds: animatedSeconds, shown: s.saved.ideas(key), clips: s.recentMotions(ctx, a.ID)}
 	if s.Queue == nil || s.Radiance == nil {

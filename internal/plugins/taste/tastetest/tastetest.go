@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/migrations"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -27,10 +28,10 @@ var newStore = testsqlite.Template(func(ctx context.Context, db *store.Store) er
 })
 
 // New is an account in a store with Taste's tables, and the services a part is made from.
-func New(t testing.TB) (plugin.Services, store.Account) {
+func New(t testing.TB) (plugin.Services, accounts.Account) {
 	t.Helper()
 	db := newStore(t)
-	a, err := db.Account(t.Context(), "person", "Person")
+	a, err := db.Accounts.Account(t.Context(), "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}

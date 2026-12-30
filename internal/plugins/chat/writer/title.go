@@ -10,14 +10,14 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 var titleInstruction = prompts.Lines("Title this conversation in at most six words, in Title Case and Australian English spelling, naming what the user is after.",
 	prompts.Data("the supplied text"), prompts.JSON(`{"title": "<the title>"}`))
 
 // Title is a title for a conversation, from what the person first asked and the reply to it.
-func (s *Service) Title(ctx context.Context, a store.Account, c wire.Conversation, first, reply string, h Hold) (line string, err error) {
+func (s *Service) Title(ctx context.Context, a accounts.Account, c wire.Conversation, first, reply string, h Hold) (line string, err error) {
 	ctx = radiance.WithJob(radiance.WithBackground(ctx), "title")
 	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	check := func(reply *struct{ Title string }) string {
@@ -43,7 +43,7 @@ type Hold struct {
 // local Radiance model (already resident), reuse it first to avoid unnecessary cloud spend,
 // falling back to the cloud assistant model if local fails; otherwise, or when the account prefers
 // an uncensored cloud model, use the cloud first, falling back to a local model when cloud is out.
-func afterTurn[T any](ctx context.Context, s *Service, a store.Account, c wire.Conversation, messages []radiance.ChatMessage, check func(*T) string, h Hold) error {
+func afterTurn[T any](ctx context.Context, s *Service, a accounts.Account, c wire.Conversation, messages []radiance.ChatMessage, check func(*T) string, h Hold) error {
 	ctx, done := radiance.WithCall(radiance.WithBackground(ctx))
 	defer done()
 	if !radiance.CloudModel(c.Model) && s.Radiance != nil && !radiance.CloudModel(s.Assistant.Preferred(ctx).ID) {
@@ -63,7 +63,7 @@ func afterTurn[T any](ctx context.Context, s *Service, a store.Account, c wire.C
 	return err
 }
 
-func afterTurnLocal[T any](ctx context.Context, s *Service, a store.Account, c wire.Conversation, messages []radiance.ChatMessage, check func(*T) string, h Hold) error {
+func afterTurnLocal[T any](ctx context.Context, s *Service, a accounts.Account, c wire.Conversation, messages []radiance.ChatMessage, check func(*T) string, h Hold) error {
 	var err error
 	var waited bool
 	for start := time.Now(); ; waited = true {

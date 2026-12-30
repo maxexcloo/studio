@@ -59,7 +59,7 @@ func TestResolveModelKeepsOneOrder(t *testing.T) {
 			if err := library.Migrate(ctx, db); err != nil {
 				t.Fatal(err)
 			}
-			a, err := db.Account(ctx, "person", "Person")
+			a, err := db.Accounts.Account(ctx, "person", "Person")
 			if err != nil {
 				t.Fatal(err)
 			}

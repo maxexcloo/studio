@@ -72,7 +72,7 @@ func TestCloudModelEmbedsTheGallery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "local", "Studio", true)
+	a, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestAPictureIsCaptionedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "local", "Studio", true)
+	a, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}

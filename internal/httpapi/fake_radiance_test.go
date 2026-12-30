@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
@@ -241,7 +242,7 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 	if got := apitest.ReadJSON[estimate](t, apitest.Request(t, f, "POST", path, body, nil, 200)); got.Samples != 0 || got.Seconds != nil {
 		t.Fatalf("estimate without history: %+v", got)
 	}
-	me := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
+	me := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	// Queued from 0 to 1000 ms, then ran 4 s; the job without a start time has no run time.
 	err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,started_at,updated_at)

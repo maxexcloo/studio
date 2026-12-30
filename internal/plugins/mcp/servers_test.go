@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -23,7 +24,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := newStore(t)
-	admin := store.Account{Role: store.Administrator}
+	admin := accounts.Account{Role: accounts.Administrator}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&admin.ID)
 	}); err != nil {
@@ -48,7 +49,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	}))
 	defer upstream.Close()
 	s := &service{key: []byte(strings.Repeat("k", 32)), Services: plugin.Services{Store: db, Publish: func(int64, string, any) error { return nil }}}
-	add := func(a store.Account, token string) *httptest.ResponseRecorder {
+	add := func(a accounts.Account, token string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(map[string]string{"name": "Home Assistant", "address": upstream.URL, "token": token})
 		r := httptest.NewRequestWithContext(ctx, "POST", "/servers", strings.NewReader(string(body)))
 		r.Header.Set("Content-Type", "application/json")
@@ -67,7 +68,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	if badNameRec.Code != 400 {
 		t.Fatalf("a punctuation-only server name was accepted: %d", badNameRec.Code)
 	}
-	if w := add(store.Account{ID: admin.ID, Role: "user"}, "secret-token"); w.Code != 502 {
+	if w := add(accounts.Account{ID: admin.ID, Role: "user"}, "secret-token"); w.Code != 502 {
 		t.Fatalf("an ordinary account reached a private address: %d", w.Code)
 	}
 	w := add(admin, "secret-token")
@@ -127,7 +128,7 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 		t.Fatalf("ticking gave %d %s", w.Code, w.Body)
 	}
 	// A server an administrator offers to everyone reaches another account's chats, unchangeable there.
-	other := store.Account{Role: "user"}
+	other := accounts.Account{Role: "user"}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('other','Other','user') RETURNING id").Scan(&other.ID)
 	}); err != nil {

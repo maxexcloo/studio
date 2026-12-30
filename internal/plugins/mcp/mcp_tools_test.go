@@ -373,7 +373,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	// A prompt lacking what their taste always includes is refused, naming it, until it has it.
 	// An administrator works on another account's taste and Dream, as Administration › Users does.
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +548,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	// An ordinary account sees no administrator tools and only the Library kinds it may read.
-	user, err := f.DB.SignIn(t.Context(), "fixture user", "A User", false)
+	user, err := f.DB.Accounts.SignIn(t.Context(), "fixture user", "A User", false)
 	if err != nil {
 		t.Fatal(err)
 	}

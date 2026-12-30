@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Fix This (#4972): a person names a fault, the vision model says where it is, and a masked edit
@@ -209,7 +210,7 @@ func sighted(reply string, err error) (out sighting, _ error) {
 
 // sight looks for a fault and returns the answer to keep: what cloud looks agree on, whatever became
 // of the rest, else a Radiance model's one look where the cloud is out or has no model for it.
-func (s *Service) sight(ctx context.Context, a store.Account, instruction, picture string) (sighting, error) {
+func (s *Service) sight(ctx context.Context, a accounts.Account, instruction, picture string) (sighting, error) {
 	type glance struct {
 		call  context.Context
 		reply string
@@ -279,7 +280,7 @@ func (s *Service) sight(ctx context.Context, a store.Account, instruction, pictu
 
 // locateImage has the vision model find a named fault in an image and write the instruction that has
 // an edit model put it right.
-func (s *Service) locateImage(ctx context.Context, a store.Account, prompt, fault, picture string) Inspection {
+func (s *Service) locateImage(ctx context.Context, a accounts.Account, prompt, fault, picture string) Inspection {
 	ctx = radiance.WithUncensored(s.WriteFor(ctx, a), a.Access.Features["uncensoredModels"])
 	named, _ := json.Marshal(MenuText(fault, MaxFault))
 	summary, _ := json.Marshal(MenuText(prompt, 2000))

@@ -30,7 +30,7 @@ func (t *turnState) runCalls(ctx context.Context, step turnStep, out roundReply)
 	}
 	// Images a tool returned follow its results as a message the model sees but chat doesn't keep.
 	for i, call := range out.reply.Calls {
-		a, err := s.Store.EnabledAccount(ctx, t.account)
+		a, err := s.Store.Accounts.EnabledAccount(ctx, t.account)
 		if err != nil {
 			return nil, false, err
 		}

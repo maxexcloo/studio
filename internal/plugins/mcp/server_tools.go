@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // maxServerTools bounds the choices one server keeps.
@@ -25,7 +25,7 @@ type serverTool struct {
 }
 
 // outsideServer is the account's server the path names.
-func (s *service) outsideServer(ctx context.Context, a store.Account, id string) (outsideServer, error) {
+func (s *service) outsideServer(ctx context.Context, a accounts.Account, id string) (outsideServer, error) {
 	list, err := s.outsideServers(ctx, a.ID)
 	if err != nil {
 		return outsideServer{}, err
@@ -38,7 +38,7 @@ func (s *service) outsideServer(ctx context.Context, a store.Account, id string)
 
 // listServerTools reads every tool a server offers, those turned off included, so Settings shows
 // whether it answers and what it can do.
-func (s *service) listServerTools(ctx context.Context, a store.Account, in byID) ([]serverTool, error) {
+func (s *service) listServerTools(ctx context.Context, a accounts.Account, in byID) ([]serverTool, error) {
 	o, err := s.outsideServer(ctx, a, in.ID)
 	if err != nil {
 		return nil, err
@@ -62,7 +62,7 @@ type toolChoices struct {
 
 // chooseServerTools saves what the person chose for a server's tools: "off" keeps one from Chat,
 // and "always" lets Chat call one that changes things without asking first.
-func (s *service) chooseServerTools(ctx context.Context, a store.Account, in toolChoices) (outsideServer, error) {
+func (s *service) chooseServerTools(ctx context.Context, a accounts.Account, in toolChoices) (outsideServer, error) {
 	if len(in.Tools) > maxServerTools {
 		return outsideServer{}, plugin.ToolError{Message: "Choose for fewer tools"}
 	}
@@ -83,7 +83,7 @@ func (s *service) chooseServerTools(ctx context.Context, a store.Account, in too
 }
 
 // saveChoices keeps what the person chose for a server's tools.
-func (s *service) saveChoices(ctx context.Context, a store.Account, id string, tools map[string]string) error {
+func (s *service) saveChoices(ctx context.Context, a accounts.Account, id string, tools map[string]string) error {
 	if tools == nil {
 		tools = map[string]string{}
 	}
@@ -97,7 +97,7 @@ func (s *service) saveChoices(ctx context.Context, a store.Account, id string, t
 }
 
 // allowTool lets Chat call the tool it offers by name, among ids's servers, without asking first.
-func (s *service) allowTool(ctx context.Context, a store.Account, ids []string, name string) error {
+func (s *service) allowTool(ctx context.Context, a accounts.Account, ids []string, name string) error {
 	list, err := s.outsideServers(ctx, a.ID)
 	if err != nil {
 		return err
@@ -107,7 +107,7 @@ func (s *service) allowTool(ctx context.Context, a store.Account, ids []string, 
 			continue
 		}
 		if !o.Mine {
-			return store.ErrForbidden
+			return accounts.ErrForbidden
 		}
 		listed, err := s.listTools(ctx, a, o, false)
 		if err != nil {
@@ -132,7 +132,7 @@ type serverDefault struct {
 }
 
 // tickServer ticks a server for every new chat, or unticks it.
-func (s *service) tickServer(ctx context.Context, a store.Account, in serverDefault) (outsideServer, error) {
+func (s *service) tickServer(ctx context.Context, a accounts.Account, in serverDefault) (outsideServer, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET ticked=? WHERE id=? AND account_id=? RETURNING id", in.Default, in.ID, a.ID).Scan(&in.ID)
 	})
@@ -149,8 +149,8 @@ type serverSharing struct {
 }
 
 // shareServer offers an administrator's own server to everyone, or stops offering it.
-func (s *service) shareServer(ctx context.Context, a store.Account, in serverSharing) (outsideServer, error) {
-	if a.Role != store.Administrator {
+func (s *service) shareServer(ctx context.Context, a accounts.Account, in serverSharing) (outsideServer, error) {
+	if a.Role != accounts.Administrator {
 		return outsideServer{}, plugin.Refuse(http.StatusForbidden, "Only an administrator offers a server to everyone")
 	}
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {

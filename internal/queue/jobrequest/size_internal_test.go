@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -28,7 +29,7 @@ func TestDreamsRunsAreNotBulkDrafts(t *testing.T) {
 	t.Parallel()
 	job := store.Job{Kind: "image", Origin: "dream"}
 	params := map[string]json.RawMessage{"size": json.RawMessage(`"2048x2048"`)}
-	if err := (Fitter{}).applyDraftSize(t.Context(), store.Account{}, &job, params, 100); err != nil || job.Draft || string(params["size"]) != `"2048x2048"` {
+	if err := (Fitter{}).applyDraftSize(t.Context(), accounts.Account{}, &job, params, 100); err != nil || job.Draft || string(params["size"]) != `"2048x2048"` {
 		t.Errorf("Dream's run became %s, draft %v: %v", params["size"], job.Draft, err)
 	}
 }
@@ -38,7 +39,7 @@ func TestDreamsRunsAreNotBulkDrafts(t *testing.T) {
 func TestAClipIsFramedByItsPicture(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testsqlite.OpenStore(t)
-	account, err := db.Account(ctx, "a", "a")
+	account, err := db.Accounts.Account(ctx, "a", "a")
 	if err != nil {
 		t.Fatal(err)
 	}

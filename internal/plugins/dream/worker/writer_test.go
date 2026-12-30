@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A refusal that reaches Dream is final, its uncensored version already tried, and Dream says so.
@@ -44,24 +44,24 @@ func TestRefusedIdeaIsFinal(t *testing.T) {
 func TestEveryDreamPromptFollowsItsAccountsAccess(t *testing.T) {
 	t.Parallel()
 	change := writer.Writing{Kind: "image", Model: "m", Mode: "edit", Change: "Make it night.", Source: "A pier."}
-	for name, write := range map[string]func(*Service, store.Account){
-		"idea": func(s *Service, a store.Account) {
+	for name, write := range map[string]func(*Service, accounts.Account){
+		"idea": func(s *Service, a accounts.Account) {
 			s.writer.WriteIdea(t.Context(), a, &wire.Card{}, writer.Writing{Template: "A new idea.", Kind: "image", Model: "m"})
 		},
-		"change": func(s *Service, a store.Account) { s.writer.WriteChange(t.Context(), a, &wire.Card{}, change) },
-		"wording": func(s *Service, a store.Account) {
+		"change": func(s *Service, a accounts.Account) { s.writer.WriteChange(t.Context(), a, &wire.Card{}, change) },
+		"wording": func(s *Service, a accounts.Account) {
 			c := wire.WithInputs(wire.Card{}, wire.Inputs{Sides: []wire.Side{{Label: learn.NewWording}}})
 			s.writer.WriteWording(t.Context(), a, &c, change)
 		},
-		"series": func(s *Service, a store.Account) {
+		"series": func(s *Service, a accounts.Account) {
 			c := wire.WithInputs(wire.Card{}, wire.Inputs{Prompts: []string{"A pier."}})
 			s.writer.WriteSeries(t.Context(), a, &c, writer.Writing{Kind: "image", Model: "m", Source: "A pier."})
 		},
-		"clip": func(s *Service, a store.Account) {
+		"clip": func(s *Service, a accounts.Account) {
 			c := wire.Card{Kind: "video", Source: "explore", Prompt: "Waves at a pier.", Inputs: json.RawMessage(`{"model":"h3"}`)}
 			s.writer.WriteClip(t.Context(), a, &c, map[string]capability.Set{}, 5, "off")
 		},
-		"character": func(s *Service, a store.Account) {
+		"character": func(s *Service, a accounts.Account) {
 			listed, _ := s.Radiance.Catalogue(t.Context(), s.Store, a)
 			s.writeCharacter(t.Context(), a, "A tall sailor", pictureMaker{RadianceModels: &core.RadianceModels{Listed: listed}})
 		},

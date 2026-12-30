@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -46,7 +47,7 @@ type videoForm struct {
 
 // makeVideo queues a clip from each shot's approved still, then has them joined in order once the
 // last is made. Nothing starts until every shot's current still is approved.
-func (s *service) makeVideo(ctx context.Context, a store.Account, in videoForm) (storyboard, error) {
+func (s *service) makeVideo(ctx context.Context, a accounts.Account, in videoForm) (storyboard, error) {
 	board, cast, err := s.withCast(ctx, a, in.ID)
 	if err != nil {
 		return storyboard{}, err

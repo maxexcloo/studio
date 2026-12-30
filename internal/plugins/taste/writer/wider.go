@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // WiderLeast narrow entries make one wider one.
@@ -22,7 +22,7 @@ type Narrow struct{ Key, Text string }
 // Wider asks the text model for one wider phrase in place of several narrow entries on a side, likes or
 // dislikes, that share an idea. It gives those the phrase replaces, by their place in narrow, and "" for
 // none.
-func (s *Service) Wider(ctx context.Context, a store.Account, side string, narrow []Narrow) (phrase string, replaces []int, err error) {
+func (s *Service) Wider(ctx context.Context, a accounts.Account, side string, narrow []Narrow) (phrase string, replaces []int, err error) {
 	var list strings.Builder
 	for i, e := range narrow {
 		fmt.Fprintf(&list, "%d. %s\n", i+1, e.Text)

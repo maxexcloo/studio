@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/civitaitest"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/migrations"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -69,7 +69,7 @@ func TestFollowsAndPagesBecomePlaces(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "civitai", testsqlite.MigrationsBefore(t, migrations.Files, "149")); err != nil {
 		t.Fatal(err)
 	}
-	a, err := db.Account(ctx, "person", "Person")
+	a, err := db.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestFollowsAndPagesBecomePlaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(plugin.Services{Store: db}, nil)
-	list, err := s.ListPlaces(context.Background(), store.Account{ID: a.ID}, plugin.None{})
+	list, err := s.ListPlaces(context.Background(), accounts.Account{ID: a.ID}, plugin.None{})
 	if err != nil {
 		t.Fatal(err)
 	}

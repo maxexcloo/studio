@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type installation struct {
@@ -23,7 +23,7 @@ type installation struct {
 
 // Install downloads a LoRA version's model file into Radiance's lora-dir, checked against the
 // SHA-256 Civitai publishes; with replaces, as the update of the LoRA record named. Radiance serves converted models, so checkpoints aren't installed.
-func (s *Service) Install(ctx context.Context, a store.Account, in installation) (agent.Download, error) {
+func (s *Service) Install(ctx context.Context, a accounts.Account, in installation) (agent.Download, error) {
 	if err := s.MayManageFiles(a); err != nil {
 		return agent.Download{}, err
 	}
@@ -65,7 +65,7 @@ func (s *Service) Install(ctx context.Context, a store.Account, in installation)
 // InstallLink installs what a Civitai link names, for Library's one way in: a version by its
 // download or version link (/api/download/models/{version}, /model-versions/{version}) or a model
 // page's ?modelVersionId=, else a model page's newest version.
-func (s *Service) InstallLink(ctx context.Context, a store.Account, link *url.URL) (agent.Download, error) {
+func (s *Service) InstallLink(ctx context.Context, a accounts.Account, link *url.URL) (agent.Download, error) {
 	if err := s.MayManageFiles(a); err != nil {
 		return agent.Download{}, err
 	}

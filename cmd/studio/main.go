@@ -43,6 +43,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
@@ -200,7 +201,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	defer files.Close()
 	authCtx, done := context.WithTimeout(ctx, 15*time.Second)
 	defer done()
-	accounts, err := auth.New(authCtx, db, cfg.Auth, cfg.Server.PublicURL)
+	signIn, err := auth.New(authCtx, db, cfg.Auth, cfg.Server.PublicURL)
 	if err != nil {
 		return err
 	}
@@ -270,14 +271,14 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		hub.Observe(event, func(int64, any) { background.Wake() })
 	}
 	services := plugin.Services{Ideas: ideas.NewMemory(), Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
-		SingleUser: accounts.SingleUser(),
+		SingleUser: signIn.SingleUser(),
 		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Models.Text, Away: cfg.Models.BackgroundText, Vision: cfg.Models.Vision,
 			Presets: db.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended,
 			Restricted: func(ctx context.Context, model string) bool {
 				restricted, err := db.Models.RestrictedModel(ctx, model)
 				return err != nil || restricted
 			},
-			LocalModels: func(ctx context.Context, a store.Account) ([]radiance.Model, error) {
+			LocalModels: func(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
 				return client.Catalogue(ctx, db, a)
 			}}, Admin: &plugin.Admin{}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
@@ -300,7 +301,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteMicroBenchmark: cfg.Benchmarks.MicroBenchmark, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
 	benchmarks.Vision = func() string { return services.StudioModels().Vision }
 	api := httpapi.API{
-		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
+		Auth: signIn, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Version: version,
 		Settings: settings, Agent: services.Agent, Benchmarks: benchmarks,
 	}

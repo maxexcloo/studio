@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -52,7 +52,7 @@ type feedList struct {
 	Items []feed `json:"items"`
 }
 
-func (s *service) listFeeds(ctx context.Context, a store.Account, _ plugin.None) (feedList, error) {
+func (s *service) listFeeds(ctx context.Context, a accounts.Account, _ plugin.None) (feedList, error) {
 	var list feedList
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,name,subreddits,user FROM reddit_feeds
@@ -78,7 +78,7 @@ type feedsForm struct {
 }
 
 // saveFeeds replaces the account's feeds with the ones given, in their order, so a move saves at once.
-func (s *service) saveFeeds(ctx context.Context, a store.Account, input feedsForm) (feedList, error) {
+func (s *service) saveFeeds(ctx context.Context, a accounts.Account, input feedsForm) (feedList, error) {
 	if len(input.Feeds) > maxFeeds {
 		return feedList{}, plugin.ToolError{Message: "Keep at most 100 feeds"}
 	}

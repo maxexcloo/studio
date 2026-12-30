@@ -143,7 +143,7 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 	taught(false)
 
 	// A card saves only the account's own character in its place.
-	other, err := f.DB.SignIn(t.Context(), "fixture-other", "Other", false)
+	other, err := f.DB.Accounts.SignIn(t.Context(), "fixture-other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}

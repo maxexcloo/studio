@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 //go:embed migrations/*.sql
@@ -174,7 +175,7 @@ func (s *service) init(context.Context) error {
 	user, admin := s.server(false, ""), s.server(true, "")
 	s.router = sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
 		p, _ := r.Context().Value(authKey{}).(principal)
-		isAdmin := p.account.Role == store.Administrator
+		isAdmin := p.account.Role == accounts.Administrator
 		// Only initialise returns instructions, so only it is built with the account's taste.
 		if p.initialize {
 			if lines := s.tasteLines(r.Context(), p.account); lines != "" {
@@ -190,7 +191,7 @@ func (s *service) init(context.Context) error {
 }
 
 // tasteLines are the account's Always and Never taste rules from Dream › Taste, framed as data.
-func (s *service) tasteLines(ctx context.Context, a store.Account) string {
+func (s *service) tasteLines(ctx context.Context, a accounts.Account) string {
 	if !s.Enabled("taste") {
 		return ""
 	}
@@ -231,7 +232,7 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 					return toolError("Studio MCP bearer token required"), nil
 				}
 				if !tool.Allowed(p.account) {
-					return toolError(store.ErrForbidden.Error()), nil
+					return toolError(accounts.ErrForbidden.Error()), nil
 				}
 				from, run := p.origin()
 				started := time.Now()

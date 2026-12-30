@@ -3,6 +3,8 @@ package store
 import (
 	"errors"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestPresetsValidChecksSamplingAndFallback(t *testing.T) {
@@ -38,7 +40,7 @@ func TestPresetResolvesByIDWithinAccess(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	s, id := selectionStore(t)
-	a := Account{ID: id}
+	a := accounts.Account{ID: id}
 	a.Access.Features = map[string]bool{"uncensoredModels": true}
 	own := []ChatPreset{{Name: "Helper", Model: "cloud/own", FallbackModel: "cloud/own-uncensored"}, {Name: "Open", Model: "cloud/own", Uncensored: true}, {Name: "Bare", Model: "cloud/own-uncensored"}}
 	if _, err := s.PatchPreferences(ctx, a.ID, Preferences{ChatPresets: &own}); err != nil {

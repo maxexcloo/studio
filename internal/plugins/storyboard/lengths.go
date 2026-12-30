@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -17,7 +18,7 @@ const lengthsWait = 3 * time.Second
 
 // lengths are what each whole second asked of a video model comes out at, from 1 to the longest it
 // makes, or none while that isn't known.
-func (s *service) lengths(ctx context.Context, a store.Account, model string) []float64 {
+func (s *service) lengths(ctx context.Context, a accounts.Account, model string) []float64 {
 	ctx, cancel := context.WithTimeout(ctx, lengthsWait)
 	defer cancel()
 	l := tools.ClipLength(ctx, s.Services, a, model)

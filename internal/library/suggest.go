@@ -10,11 +10,11 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // everyModel reads the whole catalogue, for picking a Radiance chat model to write with.
-var everyModel = store.Account{Access: store.Access{AllModels: true, Features: map[string]bool{"uncensoredModels": true}}}
+var everyModel = accounts.Account{Access: accounts.Access{AllModels: true, Features: map[string]bool{"uncensoredModels": true}}}
 
 // loraSuggestion is what the text model suggests for a LoRA record's fields still empty.
 type loraSuggestion struct {

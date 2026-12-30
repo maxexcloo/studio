@@ -30,7 +30,7 @@ func TestATurnedPhotoIsStoredAndReadUpright(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer files.Close()
-	a, err := db.Account(ctx, "local", "Studio")
+	a, err := db.Accounts.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}

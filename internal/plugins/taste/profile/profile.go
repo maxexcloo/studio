@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tidy"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Service reads and edits what Taste holds of an account.
@@ -83,11 +84,11 @@ func (s *Service) profile(ctx context.Context, account int64) (profile, error) {
 	return out, err
 }
 
-func (s *Service) ReadProfile(ctx context.Context, a store.Account, _ plugin.None) (profile, error) {
+func (s *Service) ReadProfile(ctx context.Context, a accounts.Account, _ plugin.None) (profile, error) {
 	return s.profile(ctx, a.ID)
 }
 
-func (s *Service) EditProfile(ctx context.Context, a store.Account, in preferences.PreferenceEdit) (profile, error) {
+func (s *Service) EditProfile(ctx context.Context, a accounts.Account, in preferences.PreferenceEdit) (profile, error) {
 	return s.editProfileOf(ctx, a.ID, in)
 }
 

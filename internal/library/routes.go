@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -26,7 +26,7 @@ type recordPage struct {
 	NextCursor string  `json:"nextCursor"`
 }
 
-func (l library) list(ctx context.Context, a store.Account, in listQuery) (recordPage, error) {
+func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (recordPage, error) {
 	owner, ok := l.scope(in.Kind, a)
 	if !ok {
 		return recordPage{}, plugin.Refuse(http.StatusForbidden, "Library collection unavailable")
@@ -82,18 +82,18 @@ type recordRef struct {
 }
 
 // owner is who holds a record the account may read, or change where change is set.
-func (l library) owner(ctx context.Context, a store.Account, ref recordRef, change bool) (int64, error) {
+func (l library) owner(ctx context.Context, a accounts.Account, ref recordRef, change bool) (int64, error) {
 	owner, ok := l.scope(ref.Kind, a)
-	if !ok || change && owner == 0 && a.Role != store.Administrator {
-		return 0, store.ErrForbidden
+	if !ok || change && owner == 0 && a.Role != accounts.Administrator {
+		return 0, accounts.ErrForbidden
 	}
 	if ref.Kind == modelKind {
-		return owner, plugin.Missing(l.Store.CheckModel(ctx, a, ref.ID), notFound)
+		return owner, plugin.Missing(l.Store.Accounts.CheckModel(ctx, a, ref.ID), notFound)
 	}
 	return owner, nil
 }
 
-func (l library) item(ctx context.Context, a store.Account, ref recordRef) (Entry, error) {
+func (l library) item(ctx context.Context, a accounts.Account, ref recordRef) (Entry, error) {
 	owner, err := l.owner(ctx, a, ref, false)
 	if err != nil {
 		return Entry{}, err
@@ -115,7 +115,7 @@ type recordForm struct {
 }
 
 // putItem answers 201 for a new record and 200 for a changed one, so it can't be a plugin.Handle.
-func (l library) putItem(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (l library) putItem(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	var form Entry
 	if !plugin.Decode(w, r, &form) {
 		return
@@ -130,14 +130,14 @@ func (l library) putItem(w http.ResponseWriter, r *http.Request, a store.Account
 	}
 }
 
-func (l library) saveItem(ctx context.Context, a store.Account, ref recordRef, form Entry) (Entry, error) {
+func (l library) saveItem(ctx context.Context, a accounts.Account, ref recordRef, form Entry) (Entry, error) {
 	owner, err := l.owner(ctx, a, ref, true)
 	if err != nil {
 		return Entry{}, err
 	}
 	form.Owner, form.Kind, form.ID = owner, ref.Kind, ref.ID
 	if form.Uncensored && !a.Access.Features["uncensoredModels"] {
-		return Entry{}, store.FeatureError("uncensoredModels")
+		return Entry{}, accounts.FeatureError("uncensoredModels")
 	}
 	if err := validate(&form); err != nil {
 		return Entry{}, err
@@ -164,7 +164,7 @@ type deletion struct {
 	Version string `json:"-" query:"version"`
 }
 
-func (l library) deleteItem(ctx context.Context, a store.Account, in deletion) (plugin.None, error) {
+func (l library) deleteItem(ctx context.Context, a accounts.Account, in deletion) (plugin.None, error) {
 	kind, id := in.Kind, in.ID
 	owner, err := l.owner(ctx, a, in.recordRef, true)
 	if err != nil {
@@ -213,7 +213,7 @@ type modelList struct {
 	Data []modelSummary `json:"data"`
 }
 
-func (l library) models(ctx context.Context, a store.Account, _ plugin.None) (modelList, error) {
+func (l library) models(ctx context.Context, a accounts.Account, _ plugin.None) (modelList, error) {
 	catalogue, err := l.Radiance.Catalogue(ctx, l.Store, a)
 	if err != nil {
 		return modelList{}, plugin.UpstreamError(err)
@@ -267,7 +267,7 @@ type loraCards struct {
 	Data   []map[string]json.RawMessage `json:"data"`
 }
 
-func (l library) loras(ctx context.Context, a store.Account, in modelQuery) (loraCards, error) {
+func (l library) loras(ctx context.Context, a accounts.Account, in modelQuery) (loraCards, error) {
 	if err := l.canUseLoras(ctx, a, in.Model); err != nil {
 		return loraCards{}, err
 	}
@@ -298,12 +298,12 @@ func loraUpstream(err error) error {
 	return plugin.UpstreamError(err)
 }
 
-func (l library) canUseLoras(ctx context.Context, a store.Account, model string) error {
+func (l library) canUseLoras(ctx context.Context, a accounts.Account, model string) error {
 	if !a.Access.Features["loras"] {
-		return store.FeatureError("loras")
+		return accounts.FeatureError("loras")
 	}
 	if model == "" {
 		return plugin.ToolError{Message: "Choose a model"}
 	}
-	return plugin.Missing(l.Store.CheckModel(ctx, a, model), notFound)
+	return plugin.Missing(l.Store.Accounts.CheckModel(ctx, a, model), notFound)
 }

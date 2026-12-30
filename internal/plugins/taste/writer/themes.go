@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 const (
@@ -18,7 +18,7 @@ const (
 
 // ThemeNames asks the text model for a short name for each group of texts, the most telling first in each,
 // that none of taken, in lower case, is already.
-func (s *Service) ThemeNames(ctx context.Context, a store.Account, groups [][]string, taken map[string]bool) ([]string, error) {
+func (s *Service) ThemeNames(ctx context.Context, a accounts.Account, groups [][]string, taken map[string]bool) ([]string, error) {
 	var list strings.Builder
 	for n, texts := range groups {
 		fmt.Fprintf(&list, "Group %d:\n", n+1)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 var ErrToolArguments = errors.New("Invalid Studio tool arguments")
@@ -179,8 +180,8 @@ func ToolRefusal(err error) string {
 	case errors.Is(err, sql.ErrNoRows):
 		return "Studio could not find that item"
 	case errors.Is(err, failures.ErrInvalidJob), errors.Is(err, failures.ErrReference),
-		errors.Is(err, failures.ErrUnknownKind), hasType[store.FeatureError](err), errors.Is(err, failures.ErrJobState),
-		errors.Is(err, failures.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden):
+		errors.Is(err, failures.ErrUnknownKind), hasType[accounts.FeatureError](err), errors.Is(err, failures.ErrJobState),
+		errors.Is(err, failures.ErrLinkedJob), errors.Is(err, accounts.ErrModelAccess), errors.Is(err, accounts.ErrForbidden):
 		return err.Error()
 	case errors.Is(err, ErrToolArguments):
 		// The reason alone, as a sentence: a Chat card shows it to the person as it stands.

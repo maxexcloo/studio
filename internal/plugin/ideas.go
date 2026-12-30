@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // What a brief for ideas shows of the person's taste, drawn afresh each time so writers rotate through
@@ -53,7 +54,7 @@ func (s Services) Compiler(ask ideas.Ask, background bool) ideas.Compiler {
 // IdeasBrief starts a brief for ideas with all that Studio knows of the account: a draw of its taste
 // for an area and of the work it liked, its recent work and what its taste never includes, except in
 // own, the words the person typed or the prompt being varied.
-func (s Services) IdeasBrief(ctx context.Context, a store.Account, area, kind string, own ...string) (ideas.Brief, error) {
+func (s Services) IdeasBrief(ctx context.Context, a accounts.Account, area, kind string, own ...string) (ideas.Brief, error) {
 	b := ideas.Brief{Account: a.ID, Kind: kind, Explicit: a.Access.Features["uncensoredModels"]}
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		b.Recent, err = store.RecentPrompts(ctx, tx, a.ID)

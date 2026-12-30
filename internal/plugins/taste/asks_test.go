@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // wired is Taste's parts, beside the services they are made from.
@@ -25,7 +25,7 @@ type wired struct {
 }
 
 // tasteStore is Taste over a store, made from what each of with sets up.
-func tasteStore(t *testing.T, with ...func(*plugin.Services)) (wired, store.Account) {
+func tasteStore(t *testing.T, with ...func(*plugin.Services)) (wired, accounts.Account) {
 	t.Helper()
 	deps, a := tastetest.New(t)
 	deps.Core = domains.New(domains.Offers{})
@@ -47,7 +47,7 @@ func hear(t *testing.T, s wired, account int64, source, text string) {
 // learntAsks are what the account keeps asking for, as kind:phrase.
 func learntAsks(t *testing.T, s wired, account int64) []string {
 	t.Helper()
-	p, err := s.profile.ReadProfile(t.Context(), store.Account{ID: account}, plugin.None{})
+	p, err := s.profile.ReadProfile(t.Context(), accounts.Account{ID: account}, plugin.None{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 		r := httptest.NewRequest(http.MethodDelete, "/", nil)
 		r.SetPathValue("id", fmt.Sprint(id))
 		w := httptest.NewRecorder()
-		plugin.Handle(s.preferences.DismissAsk).Serve(w, r, store.Account{ID: account})
+		plugin.Handle(s.preferences.DismissAsk).Serve(w, r, accounts.Account{ID: account})
 		return w.Code
 	}
 	if code := dismiss(a.ID+1, p.Asks[0].ID); code != 404 {

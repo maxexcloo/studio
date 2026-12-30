@@ -20,7 +20,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestWriterHistoryKeepsRecentIdeasAndWhatWasPassedOn(t *testing.T) {
@@ -95,7 +95,7 @@ func TestWriterBriefTakesTheLatestChatNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := w.Messages(store.Account{}, "")[1].Content
+	user := w.Messages(accounts.Account{}, "")[1].Content
 	if !strings.Contains(user, "- More rainy streets\n- No text in images") || strings.Contains(user, "Loves trams") {
 		t.Errorf("the brief should carry the latest 2 notes: %s", user)
 	}
@@ -317,7 +317,7 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 		t.Fatalf("usable should fall back to soft-disliked bases rather than starving (never to Never): %+v", onlyDisliked)
 	}
 
-	finish := func(s *Service, a store.Account, c *wire.Card) {
+	finish := func(s *Service, a accounts.Account, c *wire.Card) {
 		t.Helper()
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 			builder{s: s, tx: tx, ctx: ctx, account: a, kind: "video", steering: steering, rng: dreamtest.Seeded()}.finish(c)

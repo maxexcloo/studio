@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -366,7 +367,7 @@ func inferTextCapabilities(id string, fields map[string]json.RawMessage) map[str
 	return caps
 }
 
-func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]Model, error) {
+func (c *Client) Catalogue(ctx context.Context, db *store.Store, account accounts.Account) ([]Model, error) {
 	listed, err := c.listed(ctx)
 	if err != nil {
 		return nil, err

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -21,9 +21,9 @@ type loraUses struct {
 }
 
 // loraUsage lists the account's LoRA use, for the composer's previews and Most Used sort.
-func (l library) loraUsage(ctx context.Context, a store.Account, _ plugin.None) (loraUses, error) {
+func (l library) loraUsage(ctx context.Context, a accounts.Account, _ plugin.None) (loraUses, error) {
 	if !a.Access.Features["loras"] {
-		return loraUses{}, store.ErrForbidden
+		return loraUses{}, accounts.ErrForbidden
 	}
 	list := []loraUse{}
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {

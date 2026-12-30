@@ -6,13 +6,14 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // markReviewed marks a model, LoRA, template or guide reviewed by the administrator asking.
-func (l library) markReviewed(ctx context.Context, a store.Account, in recordRef) (Entry, error) {
+func (l library) markReviewed(ctx context.Context, a accounts.Account, in recordRef) (Entry, error) {
 	owner, ok := l.scope(in.Kind, a)
-	if !ok || a.Role != store.Administrator {
-		return Entry{}, store.ErrForbidden
+	if !ok || a.Role != accounts.Administrator {
+		return Entry{}, accounts.ErrForbidden
 	}
 	var marked Entry
 	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -32,7 +33,7 @@ func (l library) markReviewed(ctx context.Context, a store.Account, in recordRef
 }
 
 // unreviewed lists up to 50 of a collection's records no one has reviewed yet.
-func unreviewed(ctx context.Context, db *store.Store, owner int64, kind string, a store.Account) ([]Entry, error) {
+func unreviewed(ctx context.Context, db *store.Store, owner int64, kind string, a accounts.Account) ([]Entry, error) {
 	found := []Entry{}
 	for after := ""; ; {
 		page, err := entries(ctx, db, owner, kind, "", after, a, 256)

@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Next looks for tidy-ups for one account due a look, reporting whether it looked and when the
@@ -130,7 +131,7 @@ func (s *Service) tidy(ctx context.Context, account int64) error {
 	}
 	// The text model is asked only while there is room for what it finds.
 	if waiting+len(found) < tidyWaiting && s.writer.Ready() {
-		a, err := s.Store.EnabledAccount(ctx, account)
+		a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -392,7 +393,7 @@ func (t *tidying) candidates() []Suggestion {
 
 // generalising asks the text model for one wider entry in place of several narrow ones on a side
 // that share an idea, or none. Only plain words and tags, not rules, generalise.
-func (s *Service) generalising(ctx context.Context, a store.Account, t *tidying, side string) (Suggestion, bool, error) {
+func (s *Service) generalising(ctx context.Context, a accounts.Account, t *tidying, side string) (Suggestion, bool, error) {
 	var narrow []entry
 	for _, e := range t.entries {
 		if e.side == side && e.words() && !e.ref.Always && !e.ref.Never {

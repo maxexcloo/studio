@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Fitter fits a job's request to its model, reading the media it names and the last card Radiance
@@ -25,7 +26,7 @@ func NewFitter(db *store.Store, files *media.Files) Fitter { return Fitter{db, f
 // Fit checks a job's references, mask, size and length against its model's card, and settles what the
 // card decides: sized says whether the request named its size, and batchImages how many images it is
 // admitted with, which may draft it.
-func (f Fitter) Fit(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, sized bool, batchImages int) error {
+func (f Fitter) Fit(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage, sized bool, batchImages int) error {
 	ctx, err := withKnownCard(ctx, f.db, job.Model)
 	if err != nil {
 		return err

@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
@@ -47,7 +47,7 @@ func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"`+model+`"}`))
 		w := httptest.NewRecorder()
 		a := account
-		a.Access = store.Access{Features: features}
+		a.Access = accounts.Access{Features: features}
 		plugin.Handle(s.promptideas.Write).Serve(w, r, a)
 		return w.Code
 	}
@@ -102,7 +102,7 @@ func TestTastePromptsKeepToNever(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"cloud/text"}`))
 	w := httptest.NewRecorder()
 	a := account
-	a.Access = store.Access{Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
+	a.Access = accounts.Access{Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
 	plugin.Handle(s.promptideas.Write).Serve(w, r, a)
 	// One of the prompts is written twice.
 	if w.Code != 200 || len(calls) != 7 || strings.Contains(w.Body.String(), "clown") {
@@ -143,7 +143,7 @@ func TestPromptIdeasLeaveAColdModelUnasked(t *testing.T) {
 			s, a := tasteStore(t, func(deps *plugin.Services) {
 				deps.Radiance, deps.Assistant = radiance.New(upstream.URL, ""), assistant
 			})
-			a.Access = store.Access{AllModels: true, Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
+			a.Access = accounts.Access{AllModels: true, Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
 			w := httptest.NewRecorder()
 			plugin.Handle(s.promptideas.Write).Serve(w, httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"`+radiancefake.ChatModel+`"}`)), a)
 			var made struct{ Ideas []json.RawMessage }

@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -123,7 +123,7 @@ type suggestionForm struct {
 
 // DecideSuggestion accepts or refuses a waiting suggestion; accepting one whose entries changed
 // since removes it instead.
-func (s *Service) DecideSuggestion(ctx context.Context, a store.Account, in suggestionForm) (Suggestion, error) {
+func (s *Service) DecideSuggestion(ctx context.Context, a accounts.Account, in suggestionForm) (Suggestion, error) {
 	if in.Action != "accept" && in.Action != "refuse" {
 		return Suggestion{}, plugin.ToolError{Message: "Accept or refuse a suggestion"}
 	}
@@ -198,7 +198,7 @@ func (s *Service) dropSuggestion(ctx context.Context, account, id int64) {
 }
 
 // UndoSuggestion takes back an accepted or refused suggestion, which waits again.
-func (s *Service) UndoSuggestion(ctx context.Context, a store.Account, in suggestionNamed) (Suggestion, error) {
+func (s *Service) UndoSuggestion(ctx context.Context, a accounts.Account, in suggestionNamed) (Suggestion, error) {
 	var out Suggestion
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		found, err := ReadSuggestions(ctx, tx, a.ID, "id=? AND status<>'pending'", in.ID)
@@ -224,7 +224,7 @@ func (s *Service) UndoSuggestion(ctx context.Context, a store.Account, in sugges
 	return out, plugin.Missing(err, preferences.NotFound)
 }
 
-func (s *Service) Tool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) Tool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Suggestion int64  `json:"suggestion"`
 		Action     string `json:"action"`

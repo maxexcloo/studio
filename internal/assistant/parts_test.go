@@ -11,10 +11,11 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // partsService is a service on a fake Radiance, whose account may use the prompt assistant.
-func partsService(t *testing.T) (*Service, store.Account) {
+func partsService(t *testing.T) (*Service, accounts.Account) {
 	t.Helper()
 	s, a := testService(t, nil)
 	upstream := httptest.NewServer(radiancefake.New())

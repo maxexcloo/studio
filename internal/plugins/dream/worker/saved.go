@@ -64,7 +64,7 @@ func (s *Service) unsaved(ctx context.Context, account int64, saves plugin.Saves
 // kind. An item gets one card, however often it is liked and imported; an import joins the card its
 // like already made.
 func (s *Service) queueSaved(ctx context.Context, account int64, saves plugin.Saves) error {
-	a, err := s.Store.EnabledAccount(ctx, account)
+	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !a.Access.Features["dream"] {
 		return nil
 	}

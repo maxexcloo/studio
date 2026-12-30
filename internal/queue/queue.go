@@ -40,6 +40,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type Provider interface {
@@ -75,7 +76,7 @@ type Queue struct {
 
 	// upgradeHold keeps an account's upgrades of liked drafts waiting (SetUpgradeHold), and
 	// upgradeTried is when each draft was last found impossible to upgrade; only UpgradeLiked uses it.
-	upgradeHold  func(context.Context, store.Account) bool
+	upgradeHold  func(context.Context, accounts.Account) bool
 	upgradeTried map[int64]time.Time
 
 	// dreamResumed wakes Dream once its pause for every account ends (SetDreamResumed).
@@ -117,7 +118,7 @@ type Queue struct {
 	// still to finish; q.mu guards both.
 	expansions map[int64]*expansion
 	rewrites   map[rewriteRun]*rewrites
-	rewriters  func(context.Context, store.Account) int
+	rewriters  func(context.Context, accounts.Account) int
 	// view is Radiance's fleet as last read, and deferred the jobs that wait for another model
 	// before their own loads; q.mu guards them alongside lastModel, turn and fleetDirty.
 	view       *fleetView

@@ -13,7 +13,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -26,7 +26,7 @@ const (
 
 // WriteSaved writes a saved image's prompt for w's model: the item itself (w.Source) closely, or,
 // given an idea it inspired, that idea. The writer may load up to two of the LoRAs offered.
-func (s *Service) WriteSaved(ctx context.Context, a store.Account, c *wire.Card, w Writing, idea string) error {
+func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Card, w Writing, idea string) error {
 	if s.Assistant == nil || s.Radiance == nil {
 		return radiance.ErrNoModel
 	}
@@ -84,7 +84,7 @@ func (s *Service) WriteSaved(ctx context.Context, a store.Account, c *wire.Card,
 	return nil
 }
 
-func (w Writing) savedMessages(a store.Account, idea, guide, strengths string) []radiance.ChatMessage {
+func (w Writing) savedMessages(a accounts.Account, idea, guide, strengths string) []radiance.ChatMessage {
 	aim := savedRecreated
 	if idea != "" {
 		aim = savedInspired
@@ -103,7 +103,7 @@ func (w Writing) savedMessages(a store.Account, idea, guide, strengths string) [
 
 // SavedIdea is an idea for something new that an item they saved (w.Source) inspires, as a step of
 // Prompt History.
-func (s *Service) SavedIdea(ctx context.Context, a store.Account, w Writing) (provenance.PromptStep, error) {
+func (s *Service) SavedIdea(ctx context.Context, a accounts.Account, w Writing) (provenance.PromptStep, error) {
 	if s.Assistant == nil || s.Radiance == nil {
 		return provenance.PromptStep{}, radiance.ErrNoModel
 	}

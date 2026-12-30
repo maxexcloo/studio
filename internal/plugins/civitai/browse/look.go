@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // lookMedia is a Civitai image or video inspected with vision.
@@ -38,7 +38,7 @@ type lookResource struct {
 	Weight    float64 `json:"weight,omitempty"`
 }
 
-func (s *Service) lookTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) lookTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		IDs     []int64 `json:"ids"`
 		Model   int64   `json:"model"`

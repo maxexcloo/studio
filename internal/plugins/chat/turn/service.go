@@ -20,7 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Parts are the parts of Chat a turn draws on.
@@ -76,9 +76,9 @@ func (s *Service) wait() {
 }
 
 // mayUse checks that the account may still chat with a model.
-func (s *Service) mayUse(ctx context.Context, a store.Account, id string) error {
+func (s *Service) mayUse(ctx context.Context, a accounts.Account, id string) error {
 	if !radiance.CloudModel(id) {
-		return s.Store.CheckModel(ctx, a, id)
+		return s.Store.Accounts.CheckModel(ctx, a, id)
 	}
 	models, err := s.CloudModels(ctx, a)
 	if err == nil {

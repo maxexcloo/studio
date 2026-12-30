@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // ImageHost serves Civitai's pictures, taking a rendition's options as one path segment.
@@ -53,7 +53,7 @@ type ThumbQuery struct {
 	Range string `json:"-" header:"Range"`
 }
 
-func (s *Service) Thumb(w http.ResponseWriter, r *http.Request, _ store.Account) {
+func (s *Service) Thumb(w http.ResponseWriter, r *http.Request, _ accounts.Account) {
 	src := r.URL.Query().Get("src")
 	if !strings.HasPrefix(src, ImageHost) || len(src) > 2048 {
 		plugin.Problem(w, 400, "Choose a Civitai picture")

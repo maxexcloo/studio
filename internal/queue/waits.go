@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Why a job waits when no one model is the reason.
@@ -197,11 +198,11 @@ func (q *Queue) says(h hold, account int64) string {
 
 // mayUse reports whether an account may use model, not when that can't be read.
 func (q *Queue) mayUse(account int64, model string) bool {
-	a, err := q.db.EnabledAccount(q.ctx, account)
+	a, err := q.db.Accounts.EnabledAccount(q.ctx, account)
 	if err == nil {
-		err = q.db.CheckModel(q.ctx, a, model)
+		err = q.db.Accounts.CheckModel(q.ctx, a, model)
 	}
-	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, store.ErrModelAccess) && q.ctx.Err() == nil {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, accounts.ErrModelAccess) && q.ctx.Err() == nil {
 		slog.Warn("read whether an account may use a model; its jobs don't name it", "account", account, "error", err)
 	}
 	return err == nil

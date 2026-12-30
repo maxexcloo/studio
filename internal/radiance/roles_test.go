@@ -4,14 +4,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // The Vision model reads images for people and background work alike, never giving way to a cloud
 // model nobody chose while Radiance has one that reads them.
 func TestTheVisionRoleReadsImagesFirst(t *testing.T) {
 	t.Parallel()
-	account := store.Account{ID: 1}
+	account := accounts.Account{ID: 1}
 	eyes := func(id, state string) Model {
 		return Model{ID: id, State: state, Capabilities: Capabilities{Chat: true, ImageInput: true}}
 	}
@@ -35,7 +35,7 @@ func TestTheVisionRoleReadsImagesFirst(t *testing.T) {
 				return "seen", nil
 			},
 			CloudModels: func(context.Context) ([]Model, error) { return cloud, nil },
-			LocalModels: func(context.Context, store.Account) ([]Model, error) { return c.models, nil }}
+			LocalModels: func(context.Context, accounts.Account) ([]Model, error) { return c.models, nil }}
 		ctx := WithAccount(t.Context(), account)
 		if c.version != "" {
 			ctx = WithVersions(ctx, map[string]string{c.vision: c.version})

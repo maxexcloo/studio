@@ -26,7 +26,7 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "taste", testsqlite.MigrationsBefore(t, migrations.Files, "007")); err != nil {
 		t.Fatal(err)
 	}
-	a, err := db.Account(ctx, "person", "Person")
+	a, err := db.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}

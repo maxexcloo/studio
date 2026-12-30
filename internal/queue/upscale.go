@@ -9,16 +9,17 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // CatalogueProvider is the provider of upscales, which reads the models the account may use.
 type CatalogueProvider interface {
-	Catalogue(context.Context, store.Account) ([]radiance.Model, error)
+	Catalogue(context.Context, accounts.Account) ([]radiance.Model, error)
 }
 
 // UpscaleOptions lists what the account can upscale with, by its upscaler's catalogue.
-func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (jobrequest.UpscaleOptions, error) {
+func (q *Queue) UpscaleOptions(ctx context.Context, a accounts.Account) (jobrequest.UpscaleOptions, error) {
 	models, err := q.providers["upscale"].(CatalogueProvider).Catalogue(ctx, a)
 	if err != nil {
 		return jobrequest.UpscaleOptions{}, err
@@ -34,7 +35,7 @@ func (q *Queue) upscaleAfter(job store.Job) {
 		return
 	}
 	ctx := context.WithoutCancel(q.ctx)
-	a, err := q.db.EnabledAccount(ctx, job.AccountID)
+	a, err := q.db.Accounts.EnabledAccount(ctx, job.AccountID)
 	if err != nil {
 		slog.Error("find the account to upscale for", "job", job.ID, "error", err)
 		return
@@ -72,7 +73,7 @@ func (q *Queue) upscaleAfter(job store.Job) {
 
 // UpscaleIdle queues an upscale of item to size, as jobrequest.AfterSize reads it, as Dream's work under ref. It
 // reports false for an item already that large, or that no upscaler takes.
-func (q *Queue) UpscaleIdle(ctx context.Context, a store.Account, item store.Media, size, ref string) (bool, error) {
+func (q *Queue) UpscaleIdle(ctx context.Context, a accounts.Account, item store.Media, size, ref string) (bool, error) {
 	request, err := jobrequest.AfterSize(size)
 	if err != nil {
 		return false, err

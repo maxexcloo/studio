@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -38,7 +38,7 @@ func Typed(ctx context.Context) bool {
 
 // wanted refuses prompts naming what the account's Taste never includes, and whole prompts (not a
 // part added or swapped in) lacking what it always includes, so a chat rewrites them.
-func (s Service) wanted(ctx context.Context, a store.Account, whole bool, prompts ...string) error {
+func (s Service) wanted(ctx context.Context, a accounts.Account, whole bool, prompts ...string) error {
 	if Typed(ctx) {
 		return nil
 	}
@@ -87,7 +87,7 @@ func (s Service) wanted(ctx context.Context, a store.Account, whole bool, prompt
 	return nil
 }
 
-func (s Service) wantedReuse(ctx context.Context, a store.Account, ids []int64, kind, model string, overrides provenance.Settings) error {
+func (s Service) wantedReuse(ctx context.Context, a accounts.Account, ids []int64, kind, model string, overrides provenance.Settings) error {
 	if !s.On("taste") {
 		return nil
 	}
@@ -134,7 +134,7 @@ func (s Service) wantedReuse(ctx context.Context, a store.Account, ids []int64, 
 }
 
 // never is what the account's Taste marks never, with the facts that say what it covers.
-func (s Service) never(ctx context.Context, a store.Account) (never taste.Side, facts taste.Facts, err error) {
+func (s Service) never(ctx context.Context, a accounts.Account) (never taste.Side, facts taste.Facts, err error) {
 	steering, err := s.Taste().Steering(ctx, a.ID, "")
 	if err != nil {
 		return never, facts, err
@@ -161,7 +161,7 @@ func neverModel(never taste.Side, facts taste.Facts, model string) bool {
 
 // WantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
 // account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
-func (s Service) WantedSettings(ctx context.Context, a store.Account, model string, settings provenance.Settings, card capability.Set) error {
+func (s Service) WantedSettings(ctx context.Context, a accounts.Account, model string, settings provenance.Settings, card capability.Set) error {
 	never, facts, err := s.never(ctx, a)
 	if err != nil || len(never.Refs) == 0 {
 		return err

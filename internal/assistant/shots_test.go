@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -25,20 +26,20 @@ func TestVariationsAndStoryboardsReadTheirModelsGuide(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		reply string
-		write func(*Service, store.Account, store.Media) error
+		write func(*Service, accounts.Account, store.Media) error
 		want  []string
 	}{
-		"vary": {"", func(s *Service, a store.Account, item store.Media) error {
+		"vary": {"", func(s *Service, a accounts.Account, item store.Media) error {
 			_, err := s.Assist(t.Context(), a, Input{Action: "vary", Model: "cloud/talker", GenerationModel: radiancefake.ImageModel, Prompt: item.Prompt, LoRAs: []string{"netting"}})
 			return err
 		}, []string{"kn0t", "Shipyards at night"}},
-		"more like this": {"", func(s *Service, a store.Account, item store.Media) error {
+		"more like this": {"", func(s *Service, a accounts.Account, item store.Media) error {
 			queueing(t, s)
 			a.Access.Features["loras"] = true
 			_, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 1, Model: "cloud/talker"})
 			return err
 		}, []string{"kn0t", "Shipyards at night"}},
-		"storyboard": {`{"title":"Out","shots":[{"prompt":"A sailor casts off.","camera":"wide","seconds":5,"characters":[]}]}`, func(s *Service, a store.Account, _ store.Media) error {
+		"storyboard": {`{"title":"Out","shots":[{"prompt":"A sailor casts off.","camera":"wide","seconds":5,"characters":[]}]}`, func(s *Service, a accounts.Account, _ store.Media) error {
 			if err := s.Store.SaveWork(t.Context(), a, store.WorkDefaults{TextModel: "cloud/talker"}, nil); err != nil {
 				return err
 			}

@@ -10,15 +10,15 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // AccountArgument is the argument an administrator's taste tools take to work on another account, as
 // Administration › Users does.
 const AccountArgument = `,"account":{"type":"integer","description":"An administrator's: another account's taste, by its ID from accounts."}`
 
-func (s *Service) TasteTool(action string) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) TasteTool(action string) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 		var args struct {
 			Account int64 `json:"account"`
 		}
@@ -63,7 +63,7 @@ func TasteEditSchema(chat, dream, cloud bool) string {
 ` + preferences.NoteSchema(dream)
 }
 
-func (s *Service) EditTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) EditTasteTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var edit struct {
 		preferences.PreferenceEdit
 		Note    *preferences.NoteAction `json:"note"`
@@ -87,7 +87,7 @@ func (s *Service) EditTasteTool(ctx context.Context, a store.Account, raw json.R
 	return s.EditProfile(ctx, a, edit.PreferenceEdit)
 }
 
-func (s *Service) ResetTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) ResetTasteTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Ask        int64 `json:"ask"`
 		Everything bool  `json:"everything"`
@@ -112,7 +112,7 @@ func (s *Service) ResetTasteTool(ctx context.Context, a store.Account, raw json.
 	return s.ResetLearnt(ctx, a, plugin.None{})
 }
 
-func (s *Service) RateLoRATool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) RateLoRATool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Name   string `json:"name"`
 		Rating string `json:"rating"`

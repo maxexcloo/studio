@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -44,7 +44,7 @@ type noteForm struct {
 	Text string `json:"text"`
 }
 
-func (s *Service) AddNote(ctx context.Context, a store.Account, in noteForm) (taste.Note, error) {
+func (s *Service) AddNote(ctx context.Context, a accounts.Account, in noteForm) (taste.Note, error) {
 	n := taste.Note{CreatedAt: time.Now().UnixMilli()}
 	var err error
 	if n.Text, err = noteText(in.Text); err != nil {
@@ -69,7 +69,7 @@ type noteNamed struct {
 	ID int64 `json:"-" path:"id" label:"note"`
 }
 
-func (s *Service) RemoveNote(ctx context.Context, a store.Account, in noteNamed) (plugin.None, error) {
+func (s *Service) RemoveNote(ctx context.Context, a accounts.Account, in noteNamed) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return inserted(tx.ExecContext(ctx, "DELETE FROM taste_notes WHERE id=? AND account_id=?", in.ID, a.ID))
 	})
@@ -84,7 +84,7 @@ type noteEdit struct {
 	noteForm
 }
 
-func (s *Service) EditNote(ctx context.Context, a store.Account, in noteEdit) (taste.Note, error) {
+func (s *Service) EditNote(ctx context.Context, a accounts.Account, in noteEdit) (taste.Note, error) {
 	n := taste.Note{ID: in.ID}
 	var err error
 	if n.Text, err = noteText(in.Text); err != nil {
@@ -118,7 +118,7 @@ type NoteAction struct {
 	ID     int64  `json:"id"`
 }
 
-func (s *Service) NoteTool(ctx context.Context, a store.Account, n NoteAction) (any, error) {
+func (s *Service) NoteTool(ctx context.Context, a accounts.Account, n NoteAction) (any, error) {
 	switch n.Action {
 	case "add":
 		return s.AddNote(ctx, a, noteForm{n.Text})

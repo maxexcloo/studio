@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -108,10 +109,10 @@ type Draft struct {
 	Guide  string `json:"guide,omitempty"`
 }
 
-func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Draft, error) {
+func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (Draft, error) {
 	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if !a.Access.Features["promptAssistant"] {
-		return Draft{}, store.FeatureError("promptAssistant")
+		return Draft{}, accounts.FeatureError("promptAssistant")
 	}
 	if len(input.Context) > 2000 {
 		return Draft{}, plugin.ErrToolArguments
@@ -411,7 +412,7 @@ const (
 	wait
 )
 
-func (s *Service) ServeAssist(ctx context.Context, a store.Account, in Input) (Draft, error) {
+func (s *Service) ServeAssist(ctx context.Context, a accounts.Account, in Input) (Draft, error) {
 	ctx, writers := radiance.WithWriters(ctx)
 	draft, err := s.Assist(ctx, a, in)
 	draft.Writer = writers.Last()

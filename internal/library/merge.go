@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // collection is a route's kind of record.
@@ -18,9 +18,9 @@ type collection struct {
 	Kind string `json:"-" path:"kind"`
 }
 
-func (l library) duplicates(ctx context.Context, a store.Account, in collection) (map[string][]Entry, error) {
+func (l library) duplicates(ctx context.Context, a accounts.Account, in collection) (map[string][]Entry, error) {
 	if in.Kind != modelKind {
-		return nil, store.ErrForbidden
+		return nil, accounts.ErrForbidden
 	}
 	rows, err := allVisible(ctx, l.Store, 0, in.Kind, a)
 	if err != nil {
@@ -50,10 +50,10 @@ type mergeForm struct {
 	Sources []mergeEntry `json:"sources"`
 }
 
-func (l library) merge(ctx context.Context, a store.Account, form mergeForm) (Entry, error) {
+func (l library) merge(ctx context.Context, a accounts.Account, form mergeForm) (Entry, error) {
 	kind := form.Kind
-	if a.Role != store.Administrator || kind != modelKind {
-		return Entry{}, store.ErrForbidden
+	if a.Role != accounts.Administrator || kind != modelKind {
+		return Entry{}, accounts.ErrForbidden
 	}
 	seen := map[string]bool{form.Target.ID: true}
 	if form.Target.ID == "" || form.Target.Version <= 0 || len(form.Sources) == 0 || len(form.Sources) > 20 {

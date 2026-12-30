@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -36,13 +37,13 @@ func (s *service) runLink(ctx context.Context, account, group int64) (string, er
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO shares_runs(token_hash,account_id,group_id,created_at) VALUES (?,?,?,?)`,
-			store.TokenHash(token), account, group, now.UnixMilli())
+			accounts.TokenHash(token), account, group, now.UnixMilli())
 		return err
 	})
 	if err != nil {
 		return "", err
 	}
-	runChanged.Publish(s.Publish, account, runChange{store.TokenHash(token)})
+	runChanged.Publish(s.Publish, account, runChange{accounts.TokenHash(token)})
 	return s.url(token), nil
 }
 
@@ -53,7 +54,7 @@ func (s *service) run(ctx context.Context, token string, only int64) (items []st
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT account_id,group_id FROM shares_runs WHERE token_hash=? AND created_at>?
 			AND EXISTS (SELECT 1 FROM accounts WHERE id=shares_runs.account_id AND disabled=0 AND deleted=0)`,
-			store.TokenHash(token), time.Now().Add(-runLife).UnixMilli()).Scan(&account, &group); err != nil {
+			accounts.TokenHash(token), time.Now().Add(-runLife).UnixMilli()).Scan(&account, &group); err != nil {
 			return err
 		}
 		const jobs = `(SELECT id FROM jobs WHERE account_id=?1 AND coalesce(group_id,id)=?2)`

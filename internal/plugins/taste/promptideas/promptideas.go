@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -44,7 +45,7 @@ type promptIdea struct {
 
 // draftKind is what the draft's generation model makes, image or video, or "" when it names
 // neither; reads says whether writer, when a local chat model, reads images.
-func (s *Service) draftKind(ctx context.Context, a store.Account, generation, writer string) (kind string, reads bool, err error) {
+func (s *Service) draftKind(ctx context.Context, a accounts.Account, generation, writer string) (kind string, reads bool, err error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", false, err
@@ -73,12 +74,12 @@ type promptIdeas struct {
 
 // Write has the model a person chose write four prompt ideas, from their taste and the draft they have open, and
 // refuses one they may not use.
-func (s *Service) Write(ctx context.Context, a store.Account, in promptsForm) (promptIdeas, error) {
+func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm) (promptIdeas, error) {
 	if in.Model == "" || len(in.Prompt) > 4000 {
 		return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model and keep the optional prompt under 4,000 bytes"}
 	}
 	if !a.Access.Features["promptAssistant"] {
-		return promptIdeas{}, store.FeatureError("promptAssistant")
+		return promptIdeas{}, accounts.FeatureError("promptAssistant")
 	}
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ctx = radiance.WithAccount(ctx, a)
@@ -120,7 +121,7 @@ func (s *Service) Write(ctx context.Context, a store.Account, in promptsForm) (p
 			}
 			reads = listed[i].Capabilities.ImageInput
 		}
-	} else if err := s.Store.CheckModel(ctx, a, in.Model); err != nil {
+	} else if err := s.Store.Accounts.CheckModel(ctx, a, in.Model); err != nil {
 		return promptIdeas{}, err
 	}
 	references := in.ReferenceIDs[:min(capability.MaxReferences, len(in.ReferenceIDs))]
@@ -166,7 +167,7 @@ func (s *Service) Write(ctx context.Context, a store.Account, in promptsForm) (p
 
 // ideasGuide adds what the Library says of the draft's generation model to a brief, and returns its
 // prompting guide's name and version.
-func (s *Service) ideasGuide(ctx context.Context, a store.Account, b *ideas.Brief, model string) (string, error) {
+func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.Brief, model string) (string, error) {
 	if model == "" {
 		return "", nil
 	}

@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // errToolRounds ends a turn whose model kept calling tools instead of replying.
@@ -24,7 +24,7 @@ var errToolRounds = errors.New("Chat reached its tool-round limit")
 
 var errBlank = errors.New("The model sent an empty reply — try again or switch models")
 
-func (s *Service) finish(ctx context.Context, a store.Account, c wire.Conversation, last *wire.Message, failure error) {
+func (s *Service) finish(ctx context.Context, a accounts.Account, c wire.Conversation, last *wire.Message, failure error) {
 	// A stopped turn leaves the conversation idle, its partial reply saved.
 	stopped := failure != nil && errors.Is(context.Cause(ctx), answering.ErrStopped)
 	// A turn Studio's shutdown cut stays running, and resumes when Studio starts again.

@@ -23,12 +23,13 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // FakeChat serves one chat model in the given state, answering with replies in turn, and records
 // what each chat was sent. A call that only names ideas gets some (ideastest.Reply) and isn't counted.
-func FakeChat(t *testing.T, state string, replies ...string) (plugin.Services, store.Account, *[]string) {
+func FakeChat(t *testing.T, state string, replies ...string) (plugin.Services, accounts.Account, *[]string) {
 	db, a := ScreenStore(t)
 	if err := library.Migrate(t.Context(), db); err != nil {
 		t.Fatal(err)
@@ -101,10 +102,10 @@ var NewScreenStore = templateStore(func(ctx context.Context, db *store.Store) er
 	return db.MigratePlugin(ctx, "dream", migrations.Files)
 })
 
-func ScreenStore(t *testing.T) (*store.Store, store.Account) {
+func ScreenStore(t *testing.T) (*store.Store, accounts.Account) {
 	t.Helper()
 	db := NewScreenStore(t)
-	a, err := db.SignIn(t.Context(), "fixture-owner", "Owner", true)
+	a, err := db.Accounts.SignIn(t.Context(), "fixture-owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,10 +154,10 @@ var newDreamStore = templateStore(func(ctx context.Context, db *store.Store) err
 	return db.MigratePlugin(ctx, "dream", migrations.Files)
 })
 
-func DreamStore(t *testing.T) (*store.Store, store.Account) {
+func DreamStore(t *testing.T) (*store.Store, accounts.Account) {
 	t.Helper()
 	db := newDreamStore(t)
-	a, err := db.SignIn(t.Context(), "fixture-owner", "Owner", true)
+	a, err := db.Accounts.SignIn(t.Context(), "fixture-owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}

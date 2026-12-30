@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // strengthCharacters bounds what a model's record tells a writer.
@@ -17,7 +18,7 @@ const strengthCharacters = 1200
 // Strengths are what a model's Library record says it does best, for a prompt writer to play to: its
 // description, tags, trigger words and guidance, "" where it says nothing or the account may not use
 // the model.
-func Strengths(ctx context.Context, db *store.Store, a store.Account, model string) (string, error) {
+func Strengths(ctx context.Context, db *store.Store, a accounts.Account, model string) (string, error) {
 	e, err := get(ctx, db, 0, modelKind, model)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && e.Uncensored && !a.Access.Features["uncensoredModels"] {
 		return "", nil

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -638,7 +639,7 @@ func (s *Store) LatestJob(ctx context.Context, account, id int64) (Job, error) {
 func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 	var job Job
 	err := s.Read(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		var err error

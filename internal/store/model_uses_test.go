@@ -19,11 +19,11 @@ func TestModelUsesCountWhatTheAccountMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	person, err := s.Account(ctx, "person", "Person")
+	person, err := s.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := s.Account(ctx, "other", "Other")
+	other, err := s.Accounts.Account(ctx, "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Goal says what each prompt idea is for: the prompt it starts from, "" for none, and how many reference
@@ -26,7 +26,7 @@ func Goal(prompt string, references int) string {
 // Chosen writes with the text model a person chose for their prompt ideas.
 type Chosen struct {
 	*Service
-	Account store.Account
+	Account accounts.Account
 	Model   string
 	// Preset is what the model was chosen with, nil for the model alone.
 	Preset *radiance.Preset

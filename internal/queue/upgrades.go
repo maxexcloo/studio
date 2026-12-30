@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -28,7 +29,9 @@ const (
 
 // SetUpgradeHold registers what keeps an account's upgrades of liked drafts waiting: Dream's hours,
 // where Dream runs for it.
-func (q *Queue) SetUpgradeHold(hold func(context.Context, store.Account) bool) { q.upgradeHold = hold }
+func (q *Queue) SetUpgradeHold(hold func(context.Context, accounts.Account) bool) {
+	q.upgradeHold = hold
+}
 
 // RunUpgrades upgrades liked drafts until ctx ends, looking every minute. Idle is how long nobody
 // must have been here where Dream doesn't say.
@@ -75,7 +78,7 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 		if drafts[len(drafts)-1].LikedAt > quiet {
 			continue
 		}
-		a, err := q.db.EnabledAccount(ctx, id)
+		a, err := q.db.Accounts.EnabledAccount(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -115,7 +118,7 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 
 // upgrade queues a liked draft's upgrade as the account's preferences choose, reporting whether it
 // could.
-func (q *Queue) upgrade(ctx context.Context, a store.Account, prefs store.Preferences, id int64) (bool, error) {
+func (q *Queue) upgrade(ctx context.Context, a accounts.Account, prefs store.Preferences, id int64) (bool, error) {
 	item, err := q.db.Media(ctx, a.ID, id)
 	if err != nil {
 		return false, err
@@ -135,7 +138,7 @@ func (q *Queue) upgrade(ctx context.Context, a store.Account, prefs store.Prefer
 // remakeLiked queues a native higher-res remake of item (same model, prompt, LoRAs and seed),
 // returning false so the caller can fall back to upscaling when the model has no native
 // resolution above ~1K, or the picture can't be made again: its mask isn't kept, or a reference is gone.
-func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Media) (bool, error) {
+func (q *Queue) remakeLiked(ctx context.Context, a accounts.Account, item store.Media) (bool, error) {
 	prompt := cmp.Or(item.Settings.Sent, item.Prompt)
 	if prompt == "" || item.Model == "" {
 		return false, nil

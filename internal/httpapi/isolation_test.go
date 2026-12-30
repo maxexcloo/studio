@@ -57,7 +57,7 @@ func TestAnotherAccountsWorkIsNotFound(t *testing.T) {
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}}},
 		func(s *plugin.Services) { s.DataDir = t.TempDir() })
 	ctx := t.Context()
-	other, err := f.DB.SignIn(ctx, "owner", "Owner", false)
+	other, err := f.DB.Accounts.SignIn(ctx, "owner", "Owner", false)
 	if err != nil {
 		t.Fatal(err)
 	}

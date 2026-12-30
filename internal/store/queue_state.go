@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -395,7 +396,7 @@ func (s *Store) MoveWaiting(ctx context.Context, account int64, ids []int64, pos
 			}
 		}
 		if lane < 0 && len(rest) > 0 || slices.ContainsFunc(block, func(w waiting) bool { return w.dream != block[0].dream }) {
-			return ErrForbidden
+			return accounts.ErrForbidden
 		}
 		order := slices.Concat(rest[:position], block, rest[position:])
 		now := time.Now().UnixMilli()

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -101,7 +102,7 @@ type matrixVariant struct {
 }
 
 // resume queues what a scout round held for the models chosen and drops the rest of it.
-func (s *service) resume(ctx context.Context, a store.Account, in resumeForm) (submission, error) {
+func (s *service) resume(ctx context.Context, a accounts.Account, in resumeForm) (submission, error) {
 	var kept []matrixVariant
 	var whole []store.Job
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {

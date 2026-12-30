@@ -8,10 +8,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -19,15 +21,15 @@ type characterID struct {
 	ID int64 `json:"-" path:"id" label:"character"`
 }
 
-func (a API) characters(ctx context.Context, account store.Account, _ plugin.None) ([]store.Character, error) {
+func (a API) characters(ctx context.Context, account accounts.Account, _ plugin.None) ([]store.Character, error) {
 	characters, err := a.DB.Characters(ctx, account.ID)
 	return characters, itemError(err)
 }
 
-func (a API) deleteCharacter(ctx context.Context, account store.Account, in characterID) (plugin.None, error) {
+func (a API) deleteCharacter(ctx context.Context, account accounts.Account, in characterID) (plugin.None, error) {
 	err := a.DB.DeleteCharacter(ctx, account.ID, in.ID)
 	if err == nil {
-		store.CharacterDeleted.Publish(a.Events.Publish, account.ID, store.RemovedID{ID: in.ID})
+		store.CharacterDeleted.Publish(a.Events.Publish, account.ID, events.RemovedID{ID: in.ID})
 	}
 	return plugin.None{}, itemError(err)
 }
@@ -48,11 +50,11 @@ type characterForm struct {
 	characterFields
 }
 
-func (a API) createCharacter(ctx context.Context, account store.Account, in characterFields) (store.Character, error) {
+func (a API) createCharacter(ctx context.Context, account accounts.Account, in characterFields) (store.Character, error) {
 	return a.saveCharacter(ctx, account, characterForm{characterFields: in})
 }
 
-func (a API) saveCharacter(ctx context.Context, account store.Account, in characterForm) (store.Character, error) {
+func (a API) saveCharacter(ctx context.Context, account accounts.Account, in characterForm) (store.Character, error) {
 	in.Name, in.Appearance = strings.TrimSpace(in.Name), strings.TrimSpace(in.Appearance)
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > 80 || in.Appearance == "" || len(in.Appearance) > 2000 {
 		return store.Character{}, plugin.ToolError{Message: "Provide a name and an appearance within 2,000 characters"}
@@ -83,7 +85,7 @@ type pictureForm struct {
 	Run      string              `json:"run,omitempty"`
 }
 
-func (a API) createCharacterPicture(ctx context.Context, account store.Account, in pictureForm) (store.Job, error) {
+func (a API) createCharacterPicture(ctx context.Context, account accounts.Account, in pictureForm) (store.Job, error) {
 	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
 	if err != nil {
 		return store.Job{}, plugin.UpstreamError(err)

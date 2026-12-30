@@ -53,7 +53,7 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			account, err := db.Account(ctx, "a", "a")
+			account, err := db.Accounts.Account(ctx, "a", "a")
 			if err != nil {
 				t.Fatal(err)
 			}

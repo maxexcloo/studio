@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -46,7 +47,7 @@ func TestStepsFollowTheCard(t *testing.T) {
 	}
 	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
 	// The default a model shows is the step count prepare sends without one.
-	models, err := l.Radiance.Catalogue(ctx, db, store.Account{Access: store.Access{AllModels: true}})
+	models, err := l.Radiance.Catalogue(ctx, db, accounts.Account{Access: accounts.Access{AllModels: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestStepsFollowTheCard(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.request), &params); err != nil {
 			t.Fatal(err)
 		}
-		if err := l.prepare(ctx, store.Account{Access: store.Access{AllModels: true}}, &store.Job{Kind: kindOf(c.model), Model: c.model}, params); err != nil {
+		if err := l.prepare(ctx, accounts.Account{Access: accounts.Access{AllModels: true}}, &store.Job{Kind: kindOf(c.model), Model: c.model}, params); err != nil {
 			t.Fatal(err)
 		}
 		if got := string(params["num_inference_steps"]); got != c.want {
@@ -122,7 +123,7 @@ func TestAudioModelValidationAndLoraConflict(t *testing.T) {
 			t.Errorf("invalid model defaults accepted: %s", bad)
 		}
 	}
-	admin := store.Account{Role: store.Administrator, Access: store.Access{AllModels: true, Features: map[string]bool{"loras": true}}}
+	admin := accounts.Account{Role: accounts.Administrator, Access: accounts.Access{AllModels: true, Features: map[string]bool{"loras": true}}}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(409)
@@ -132,7 +133,7 @@ func TestAudioModelValidationAndLoraConflict(t *testing.T) {
 	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
 	for _, call := range []struct {
 		url     string
-		handler func(http.ResponseWriter, *http.Request, store.Account)
+		handler func(http.ResponseWriter, *http.Request, accounts.Account)
 	}{
 		{"/loras?model=m", plugin.Handle(l.loras).Serve},
 		{"/loras/info?model=m&id=a", plugin.Handle(l.adapterInfo).Serve},

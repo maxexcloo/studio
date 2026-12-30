@@ -12,13 +12,13 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // conversationID matches an ID as rand.Text makes them.
 var conversationID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
-func (s *Service) Create(ctx context.Context, a store.Account, in wire.NewConversation) (wire.Conversation, error) {
+func (s *Service) Create(ctx context.Context, a accounts.Account, in wire.NewConversation) (wire.Conversation, error) {
 	c := wire.Conversation{ID: cmp.Or(in.ID, rand.Text()), Title: "New Conversation", Status: "idle", UpdatedAt: time.Now().UnixMilli()}
 	if !conversationID.MatchString(c.ID) || !in.Valid() {
 		return c, assistant.ErrInput

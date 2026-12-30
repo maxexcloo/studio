@@ -7,7 +7,7 @@ import (
 	"time"
 
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -18,7 +18,7 @@ const upscaleSince = 7 * 24 * time.Hour
 // week without one, on the first upscaler Radiance serves for its kind, once non-Dream work
 // has been idle for the image delay and no other Dream upscale waits or runs. Each that
 // finishes wakes Dream for the next. A character's pictures are references, so they stay as made.
-func (s *Service) UpscaleNext(ctx context.Context, a store.Account, state wire.AccountState, idle bool, now time.Time) error {
+func (s *Service) UpscaleNext(ctx context.Context, a accounts.Account, state wire.AccountState, idle bool, now time.Time) error {
 	if state.Effective.UpscaleKept == "off" || !idle {
 		return nil
 	}
@@ -66,7 +66,7 @@ func (s *Service) UpscaleNext(ctx context.Context, a store.Account, state wire.A
 
 // HoldsUpgrades reports whether the upgrades of an account's liked drafts wait for Dream's hours, as
 // they do only where Dream runs for it.
-func (s *Service) HoldsUpgrades(ctx context.Context, a store.Account) bool {
+func (s *Service) HoldsUpgrades(ctx context.Context, a accounts.Account) bool {
 	if s.Hours.Next(time.Now()).IsZero() || !a.Access.Features["dream"] {
 		return false
 	}

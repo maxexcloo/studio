@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Service asks Studio's text models.
@@ -17,9 +17,9 @@ type Service struct {
 	Radiance  *radiance.Client
 	// Catalogue lists the models an account may use, WriteFor readies a context to write for it, and
 	// OwnWriterOut reports whether an error is an outage of the account's own writer.
-	Catalogue    func(context.Context, store.Account) ([]radiance.Model, error)
-	WriteFor     func(context.Context, store.Account) context.Context
-	OwnWriterOut func(ctx context.Context, a store.Account, model string, err error) bool
+	Catalogue    func(context.Context, accounts.Account) ([]radiance.Model, error)
+	WriteFor     func(context.Context, accounts.Account) context.Context
+	OwnWriterOut func(ctx context.Context, a accounts.Account, model string, err error) bool
 	// Write answers a text model's messages; nil uses the assistant model.
 	Write func(context.Context, []radiance.ChatMessage) (string, error)
 }
@@ -31,7 +31,7 @@ func (s *Service) Ready() bool {
 
 // ask has the assistant model answer an instruction in a JSON object, read into T and
 // checked by check (radiance.Write).
-func ask[T any](ctx context.Context, s *Service, a store.Account, job, instruction string, check func(*T) string) (T, error) {
+func ask[T any](ctx context.Context, s *Service, a accounts.Account, job, instruction string, check func(*T) string) (T, error) {
 	ctx = radiance.WithJob(radiance.WithBackground(ctx), job)
 	ask := s.Write
 	if ask == nil {

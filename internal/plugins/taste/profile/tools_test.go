@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A wrong field is answered with the arguments the tool takes, whichever struct holds them.
 func TestAWrongFieldListsWhatEditTasteTakes(t *testing.T) {
 	t.Parallel()
-	_, err := (&Service{}).EditTasteTool(t.Context(), store.Account{ID: 1}, []byte(`{"preference":1}`))
+	_, err := (&Service{}).EditTasteTool(t.Context(), accounts.Account{ID: 1}, []byte(`{"preference":1}`))
 	if err == nil {
 		t.Fatal("an unknown field was taken")
 	}

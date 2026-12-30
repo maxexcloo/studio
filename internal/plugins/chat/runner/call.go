@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -40,7 +40,7 @@ type Call struct {
 // Run runs a call a reply made, returning what the model hears of it and the ID of the thread's result
 // where that is saved already. A generate call's scenes are written, and its prompts checked, first. It fails
 // only when a stop ends the turn.
-func (s *Service) Run(ctx context.Context, a store.Account, c wire.Conversation, call Call) (result any, saved int64, err error) {
+func (s *Service) Run(ctx context.Context, a accounts.Account, c wire.Conversation, call Call) (result any, saved int64, err error) {
 	args := call.Args
 	// Chat's own arguments, which Tidied drops.
 	var own struct {
@@ -92,7 +92,7 @@ func (s *Service) Run(ctx context.Context, a store.Account, c wire.Conversation,
 
 // Again runs a call the person ran from its card, as Run does a reply's. tell is its result as the
 // model reads it.
-func (s *Service) Again(ctx context.Context, a store.Account, c wire.Conversation, call Call, tell func(result any) string) (result any, saved int64, err error) {
+func (s *Service) Again(ctx context.Context, a accounts.Account, c wire.Conversation, call Call, tell func(result any) string) (result any, saved int64, err error) {
 	args := call.Args
 	// A call its words refuse goes as it is to the tool, which says so.
 	if call.Name == "generate" && !safety.Refused(call.Asked, string(args)) {
@@ -125,7 +125,7 @@ func (s *Service) Again(ctx context.Context, a store.Account, c wire.Conversatio
 
 // callTool runs one of a turn's tool calls, returning what the model hears: the result, or why the
 // tool refused. It fails only when a stop ends the turn. asked is the message the call answers.
-func (s *Service) callTool(ctx context.Context, a store.Account, c wire.Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
+func (s *Service) callTool(ctx context.Context, a accounts.Account, c wire.Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	started := time.Now()
 	if writer.WritingsOf(ctx) == nil {
 		ctx, _ = writer.WithWritings(ctx, c.Model)
@@ -148,7 +148,7 @@ func (s *Service) callTool(ctx context.Context, a store.Account, c wire.Conversa
 
 // preloadGenerateModel asks Radiance (non-evicting, async) to start loading the local media model a
 // generate call runs on while Chat finishes writing scenes, checking prompts and naming the run.
-func (s *Service) preloadGenerateModel(ctx context.Context, a store.Account, args json.RawMessage) {
+func (s *Service) preloadGenerateModel(ctx context.Context, a accounts.Account, args json.RawMessage) {
 	if s.Queue == nil {
 		return
 	}

@@ -7,7 +7,7 @@ import (
 	"errors"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -95,7 +95,7 @@ type summary struct {
 }
 
 // list is the account's storyboards, the latest changed first.
-func (s *service) list(ctx context.Context, a store.Account, _ plugin.None) ([]summary, error) {
+func (s *service) list(ctx context.Context, a accounts.Account, _ plugin.None) ([]summary, error) {
 	type timed struct {
 		summary
 		model string
@@ -135,7 +135,7 @@ func (s *service) list(ctx context.Context, a store.Account, _ plugin.None) ([]s
 	return out, nil
 }
 
-func (s *service) detail(ctx context.Context, a store.Account, in named) (storyboard, error) {
+func (s *service) detail(ctx context.Context, a accounts.Account, in named) (storyboard, error) {
 	out, err := s.board(ctx, a.ID, in.ID)
 	if err != nil {
 		return out, plugin.Missing(err, notFound)

@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -56,7 +57,7 @@ const (
 // model's LoRAs on first need.
 type offered struct {
 	plugin.Services
-	account    store.Account
+	account    accounts.Account
 	restricted map[string]bool // LoRAs
 	models     *models.Restricted
 	cards      map[string]capability.Set
@@ -64,7 +65,7 @@ type offered struct {
 	loras      map[string][]string
 }
 
-func newOffered(ctx context.Context, s plugin.Services, a store.Account) (*offered, error) {
+func newOffered(ctx context.Context, s plugin.Services, a accounts.Account) (*offered, error) {
 	o := &offered{Services: s, account: a, cards: map[string]capability.Set{}, unread: map[provenance.Provider]bool{}, loras: map[string][]string{}}
 	var err error
 	if o.restricted, err = RestrictedLoRAs(ctx, s.Store, a); err != nil {
@@ -313,7 +314,7 @@ func andList(names []string) string {
 }
 
 // Recipes are the account's saved recipes as they run now, by name.
-func Recipes(ctx context.Context, s plugin.Services, a store.Account) ([]Recipe, error) {
+func Recipes(ctx context.Context, s plugin.Services, a accounts.Account) ([]Recipe, error) {
 	saved, err := s.Store.Recipes(ctx, a.ID)
 	if err != nil || len(saved) == 0 {
 		return []Recipe{}, err
@@ -343,7 +344,7 @@ func (o *offered) recipes(ctx context.Context, saved []store.Recipe) ([]Recipe, 
 // RecipeNamed is the account's recipe of a name, in any case, for a tool to run: with closest, its
 // closest replacement where something it uses is gone, which is otherwise refused; with lorasOnly,
 // its LoRAs alone.
-func RecipeNamed(ctx context.Context, s plugin.Services, a store.Account, name string, closest, lorasOnly bool) (store.Recipe, error) {
+func RecipeNamed(ctx context.Context, s plugin.Services, a accounts.Account, name string, closest, lorasOnly bool) (store.Recipe, error) {
 	saved, err := s.Store.Recipes(ctx, a.ID)
 	if err != nil {
 		return store.Recipe{}, err
@@ -439,7 +440,7 @@ func combination(kind, model string, loras []provenance.LoRA) string {
 }
 
 // recipes lists the account's recipes and the combinations it may like to save.
-func (l library) recipes(ctx context.Context, a store.Account, _ plugin.None) (recipeList, error) {
+func (l library) recipes(ctx context.Context, a accounts.Account, _ plugin.None) (recipeList, error) {
 	out := recipeList{Items: []Recipe{}, Suggestions: []likedRecipe{}}
 	saved, err := l.Store.Recipes(ctx, a.ID)
 	if err != nil {
@@ -470,7 +471,7 @@ func (l library) recipes(ctx context.Context, a store.Account, _ plugin.None) (r
 	return out, nil
 }
 
-func (l library) saveRecipe(ctx context.Context, a store.Account, in store.Recipe) (store.Recipe, error) {
+func (l library) saveRecipe(ctx context.Context, a accounts.Account, in store.Recipe) (store.Recipe, error) {
 	saved, err := l.Store.SaveRecipe(ctx, a.ID, in)
 	if errors.Is(err, store.ErrRecipe) {
 		return saved, plugin.InputError(err.Error())
@@ -485,7 +486,7 @@ type recipeName struct {
 	Name string `json:"-" query:"name"`
 }
 
-func (l library) deleteRecipe(ctx context.Context, a store.Account, in recipeName) (plugin.None, error) {
+func (l library) deleteRecipe(ctx context.Context, a accounts.Account, in recipeName) (plugin.None, error) {
 	if err := l.Store.DeleteRecipe(ctx, a.ID, in.Name); err != nil {
 		return plugin.None{}, plugin.Missing(err, "Recipe not found")
 	}
@@ -508,7 +509,7 @@ func (l library) recipeTools() map[string]plugin.Tool {
 	}
 }
 
-func (l library) deleteRecipeTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (l library) deleteRecipeTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct{ Name string }
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -519,7 +520,7 @@ func (l library) deleteRecipeTool(ctx context.Context, a store.Account, raw json
 	return map[string]string{"deleted": args.Name}, nil
 }
 
-func (l library) recipesTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (l library) recipesTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action   string          `json:"action"`
 		Name     string          `json:"name"`

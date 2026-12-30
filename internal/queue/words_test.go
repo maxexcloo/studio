@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -39,11 +40,11 @@ func TestSexualWorkNamingAMinorIsRefused(t *testing.T) {
 		q.Wait()
 		db.Close()
 	}()
-	q.SetExpand(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
 		params["prompt"] = []byte(`"a teen, wearing lingerie"`)
 		return nil
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}

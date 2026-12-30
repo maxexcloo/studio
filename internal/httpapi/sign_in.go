@@ -9,7 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // signInOptions tell the sign-in screen how to ask.
@@ -21,7 +21,7 @@ type signInOptions struct {
 	SetUp bool `json:"setUp"`
 }
 
-func (a API) signIn(ctx context.Context, _ store.Account, _ plugin.None) (signInOptions, error) {
+func (a API) signIn(ctx context.Context, _ accounts.Account, _ plugin.None) (signInOptions, error) {
 	setUp, err := a.Auth.NeedsSetUp(ctx)
 	return signInOptions{a.Auth.Mode(), a.Auth.Passwords(), setUp}, err
 }
@@ -74,7 +74,7 @@ type passwordChange struct {
 }
 
 // changePassword replaces the account's own local password.
-func (a API) changePassword(ctx context.Context, account store.Account, in passwordChange) (plugin.None, error) {
+func (a API) changePassword(ctx context.Context, account accounts.Account, in passwordChange) (plugin.None, error) {
 	ended, err := a.Auth.ChangePassword(ctx, account.ID, sessionOf(ctx).Key, in.Current, in.Password)
 	if err != nil {
 		return plugin.None{}, signInError(err)
@@ -89,11 +89,11 @@ type usernameChange struct {
 }
 
 // changeUsername renames the username the account signs in with, behind its current password.
-func (a API) changeUsername(ctx context.Context, account store.Account, in usernameChange) (plugin.None, error) {
+func (a API) changeUsername(ctx context.Context, account accounts.Account, in usernameChange) (plugin.None, error) {
 	if err := a.Auth.ChangeUsername(ctx, account.ID, in.Current, in.Username); err != nil {
 		return plugin.None{}, signInError(err)
 	}
-	a.notifyAccess(ctx, store.AccountChanged, account.ID, "")
+	a.notifyAccess(ctx, accounts.AccountChanged, account.ID, "")
 	return plugin.None{}, nil
 }
 
@@ -105,7 +105,7 @@ func signInError(err error) error {
 		return plugin.Refuse(http.StatusTooManyRequests, err.Error())
 	case errors.Is(err, auth.ErrShortPassword), errors.Is(err, auth.ErrLongPassword), errors.Is(err, auth.ErrUsername):
 		return plugin.ToolError{Message: err.Error()}
-	case errors.Is(err, store.ErrSetUp), errors.Is(err, store.ErrUsernameTaken):
+	case errors.Is(err, accounts.ErrSetUp), errors.Is(err, accounts.ErrUsernameTaken):
 		return plugin.Refuse(http.StatusConflict, err.Error())
 	}
 	return err

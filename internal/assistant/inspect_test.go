@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Inspect Image reads with the assistant's own vision routing: a cloud assistant model that can't
@@ -31,12 +31,12 @@ func TestInspectUsesTheAssistantsVisionModel(t *testing.T) {
 	if !s.Assistant.ReadsImages(t.Context(), nil) {
 		t.Fatal("Inspect Image is hidden though a cloud model reads images")
 	}
-	got := s.inspectImage(t.Context(), store.Account{}, "a hand", "data:image/webp;base64,AA==")
+	got := s.inspectImage(t.Context(), accounts.Account{}, "a hand", "data:image/webp;base64,AA==")
 	if asked != "cloud/sighted" || got.Status != "issue" || got.Issue != "An extra finger on the left hand" {
 		t.Fatalf("inspected with %q: %+v", asked, got)
 	}
 	failure = errors.New("upstream said 400: invalid image_url")
-	got = s.inspectImage(t.Context(), store.Account{}, "a hand", "data:image/webp;base64,AA==")
+	got = s.inspectImage(t.Context(), accounts.Account{}, "a hand", "data:image/webp;base64,AA==")
 	if got.Status != "unavailable" || got.Reason != "Studio could not inspect this image right now" {
 		t.Fatalf("a failed read showed %+v", got)
 	}

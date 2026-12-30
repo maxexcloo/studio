@@ -164,7 +164,7 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 	if err = db.MigratePlugin(ctx, "dream", migrations.Files); err != nil {
 		t.Fatal(err)
 	}
-	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "fixture-owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestDreamLoadsNothingWhilePeoplesWorkRuns(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	other, err := db.SignIn(ctx, "fixture-other", "Other", false)
+	other, err := db.Accounts.SignIn(ctx, "fixture-other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestAdmissionYieldsToWorkAskedForWhileDreamPrepared(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	other, err := db.SignIn(ctx, "fixture-other", "Other", false)
+	other, err := db.Accounts.SignIn(ctx, "fixture-other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}

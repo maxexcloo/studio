@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type referenceForm struct {
@@ -19,7 +20,7 @@ type referenceForm struct {
 	At      *float64 `json:"at,omitempty"`
 }
 
-func (a API) saveReference(ctx context.Context, account store.Account, in referenceForm) (store.Media, error) {
+func (a API) saveReference(ctx context.Context, account accounts.Account, in referenceForm) (store.Media, error) {
 	if in.At != nil {
 		item, err := a.saveFrame(ctx, account.ID, in.MediaID, *in.At)
 		if err != nil {
@@ -35,7 +36,7 @@ func (a API) addReference(ctx context.Context, account, id int64) (store.Media, 
 	return item, galleryError(err)
 }
 
-func (a API) uploadReference(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) uploadReference(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	results, err := a.receiveUploads(w, r, account.ID, "upload")
 	if !lookup(w, err) {
 		return
@@ -58,7 +59,7 @@ type frameQuery struct {
 	At string `json:"-" query:"at"`
 }
 
-func (a API) frame(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) frame(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
 		return
@@ -98,6 +99,6 @@ type frameForm struct {
 }
 
 // keepFrame saves a video frame to the gallery as an image (Save Frame as Image).
-func (a API) keepFrame(ctx context.Context, account store.Account, in frameForm) (store.Media, error) {
+func (a API) keepFrame(ctx context.Context, account accounts.Account, in frameForm) (store.Media, error) {
 	return a.saveFrame(ctx, account.ID, in.ID, in.At)
 }

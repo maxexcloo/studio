@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -84,7 +84,7 @@ func (s *service) outsideServers(ctx context.Context, account int64) ([]outsideS
 	return list, err
 }
 
-func (s *service) listServers(ctx context.Context, a store.Account, _ plugin.None) ([]outsideServer, error) {
+func (s *service) listServers(ctx context.Context, a accounts.Account, _ plugin.None) ([]outsideServer, error) {
 	return s.outsideServers(ctx, a.ID)
 }
 
@@ -97,7 +97,7 @@ type serverForm struct {
 
 // saveServer adds a server, or changes the one the path names, once it answers with its tools. A
 // change without a token keeps the one Studio holds.
-func (s *service) saveServer(ctx context.Context, a store.Account, in serverForm) (outsideServer, error) {
+func (s *service) saveServer(ctx context.Context, a accounts.Account, in serverForm) (outsideServer, error) {
 	saved := outsideServer{ID: in.ID, Name: strings.TrimSpace(in.Name), Address: strings.TrimSpace(in.Address)}
 	in.Token = strings.TrimSpace(in.Token)
 	u, err := url.Parse(saved.Address)
@@ -153,12 +153,12 @@ func (s *service) saveServer(ctx context.Context, a store.Account, in serverForm
 func missingServer(err error) error { return plugin.Missing(err, errServer.Error()) }
 
 // unanswered refuses what needs a server that didn't answer.
-func unanswered(a store.Account, o outsideServer, err error) error {
+func unanswered(a accounts.Account, o outsideServer, err error) error {
 	slog.Info("MCP server did not answer", "account", a.ID, "server", o.ID, "error", err)
 	return plugin.Refuse(http.StatusBadGateway, "Couldn't connect to the server. Check its address and token.")
 }
 
-func (s *service) removeServer(ctx context.Context, a store.Account, in byID) (plugin.None, error) {
+func (s *service) removeServer(ctx context.Context, a accounts.Account, in byID) (plugin.None, error) {
 	var shared bool
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "DELETE FROM mcp_servers WHERE id=? AND account_id=? RETURNING shared", in.ID, a.ID).Scan(&shared)
@@ -177,7 +177,7 @@ func (s *service) publishServerChanged(ctx context.Context, owner int64, id stri
 		serverChanged.Publish(s.Publish, owner, payload)
 		return
 	}
-	recipients, err := s.Store.AccessRecipients(ctx, 0, "*")
+	recipients, err := s.Store.Accounts.AccessRecipients(ctx, 0, "*")
 	if err != nil {
 		serverChanged.Publish(s.Publish, owner, payload)
 		return
@@ -201,10 +201,10 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // connect opens a session with a server. Only administrators' servers reach addresses inside
 // Studio's own network, and the token never follows a redirect to another host.
-func (s *service) connect(ctx context.Context, a store.Account, o outsideServer) (*sdk.ClientSession, error) {
+func (s *service) connect(ctx context.Context, a accounts.Account, o outsideServer) (*sdk.ClientSession, error) {
 	client := remote.PublicMediaClient()
 	// A shared server is an administrator's, which may be inside Studio's network.
-	if a.Role == store.Administrator || o.Shared {
+	if a.Role == accounts.Administrator || o.Shared {
 		client = &http.Client{Transport: http.DefaultTransport}
 	}
 	client.CheckRedirect = remote.FollowSameHost
@@ -250,7 +250,7 @@ type toolList struct {
 // listTools are every tool a server offers: read afresh when fresh, as Settings and saving a server
 // ask, else kept for toolsFor. A list is kept by server, address and token, so a changed server
 // is read anew.
-func (s *service) listTools(ctx context.Context, a store.Account, o outsideServer, fresh bool) ([]*sdk.Tool, error) {
+func (s *service) listTools(ctx context.Context, a accounts.Account, o outsideServer, fresh bool) ([]*sdk.Tool, error) {
 	key := o.ID + "\n" + o.Address + "\n" + string(o.sealed)
 	s.listMu.Lock()
 	kept, ok := s.lists[key]
@@ -283,7 +283,7 @@ func (s *service) listTools(ctx context.Context, a store.Account, o outsideServe
 }
 
 // serverTools are a server's tools as Chat offers them.
-func (s *service) serverTools(ctx context.Context, a store.Account, o outsideServer) (map[string]plugin.Tool, error) {
+func (s *service) serverTools(ctx context.Context, a accounts.Account, o outsideServer) (map[string]plugin.Tool, error) {
 	listed, err := s.listTools(ctx, a, o, false)
 	if err != nil {
 		return nil, err
@@ -307,8 +307,8 @@ func (s *service) serverTools(ctx context.Context, a store.Account, o outsideSer
 
 // outsideCall runs a server's tool. Its reply reaches the model as plain text, so nothing in it
 // reads as Studio's own jobs or media.
-func (s *service) outsideCall(o outsideServer, name string) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, arguments json.RawMessage) (any, error) {
+func (s *service) outsideCall(o outsideServer, name string) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a accounts.Account, arguments json.RawMessage) (any, error) {
 		limited, cancel := context.WithTimeout(ctx, callTime)
 		defer cancel()
 		var result *sdk.CallToolResult
@@ -379,7 +379,7 @@ func resultText(result *sdk.CallToolResult) string {
 
 // chatTools are the tools of the account's servers among ids, and the names of those that didn't
 // answer.
-func (s *service) chatTools(ctx context.Context, a store.Account, ids []string) (map[string]plugin.Tool, []string, error) {
+func (s *service) chatTools(ctx context.Context, a accounts.Account, ids []string) (map[string]plugin.Tool, []string, error) {
 	list, err := s.outsideServers(ctx, a.ID)
 	if err != nil {
 		return nil, nil, err

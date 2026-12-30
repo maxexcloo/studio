@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -18,7 +19,7 @@ import (
 // when the batch meets the account's Images Bulk Draft threshold. One already about 1K is a draft as
 // it is; one its model can't make smaller runs at full size and isn't, as there is nothing to upgrade.
 // A draft run again stays one. Dream's own work keeps the size Dream chose.
-func (f Fitter) applyDraftSize(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, batchImages int) error {
+func (f Fitter) applyDraftSize(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage, batchImages int) error {
 	if job.Route() != "image" || job.Action == "upscale" {
 		return nil
 	}

@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -63,7 +63,7 @@ func TestALoraRecordedWhileTheListIsReadStaysInIt(t *testing.T) {
 	defer upstream.Close()
 	l := library{Services: plugin.Services{Agent: agent.NewClient(upstream.URL, ""), Enabled: func(string) bool { return false }, Radiance: radiance.New(upstream.URL, ""), Store: db},
 		installed: &keptListing{}}
-	page, err := l.list(ctx, store.Account{ID: 1, Access: store.Access{Features: map[string]bool{"loras": true}}}, listQuery{recordQuery: recordQuery{collection: collection{Kind: "loras"}}})
+	page, err := l.list(ctx, accounts.Account{ID: 1, Access: accounts.Access{Features: map[string]bool{"loras": true}}}, listQuery{recordQuery: recordQuery{collection: collection{Kind: "loras"}}})
 	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "ink" || page.Items[0].Source == nil {
 		t.Fatalf("got %+v %v, want ink with its source", page.Items, err)
 	}

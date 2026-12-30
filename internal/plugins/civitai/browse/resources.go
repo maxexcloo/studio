@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 const MaxResources = 20
@@ -49,7 +49,7 @@ type resourceList struct {
 
 // Resources names the model versions an image or video used, by version ID or file hash, four
 // lookups at a time. Those Civitai doesn't know, or the account may not see, are left out.
-func (s *Service) Resources(ctx context.Context, a store.Account, in ResourceRefs) (resourceList, error) {
+func (s *Service) Resources(ctx context.Context, a accounts.Account, in ResourceRefs) (resourceList, error) {
 	ids, ok := parseIDs(in.Versions)
 	if !ok {
 		return resourceList{}, plugin.ToolError{Message: "Choose valid Civitai version IDs"}
@@ -160,7 +160,7 @@ func (s *Service) lookUp(ctx context.Context, refs []string, paths map[string]st
 // named is an item's resources with the names, versions and base models Civitai gives them, those that
 // prove to be one file as one, and whether Civitai answered for all it was asked. Those it can't name
 // stay as they are, and one the account may not see keeps only what the item says of it.
-func (s *Service) named(ctx context.Context, a store.Account, list []madewith.Resource) ([]madewith.Resource, bool) {
+func (s *Service) named(ctx context.Context, a accounts.Account, list []madewith.Resource) ([]madewith.Resource, bool) {
 	var refs []string
 	paths := map[string]string{}
 	for _, r := range list[:min(len(list), MaxResources)] {

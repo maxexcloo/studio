@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -59,7 +60,7 @@ func (f *Files) removeEach(ctx context.Context, account int64, ids []int64) (mis
 	gone := make(map[int64]bool, len(deleted))
 	for _, m := range deleted {
 		gone[m.ID] = true
-		store.MediaDeleted.Publish(f.hub.Publish, account, store.RemovedID{ID: m.ID})
+		store.MediaDeleted.Publish(f.hub.Publish, account, events.RemovedID{ID: m.ID})
 	}
 	parents := map[int64]bool{}
 	for _, id := range ids {
@@ -116,9 +117,9 @@ func (f *Files) remove(ctx context.Context, account, id int64, drop func(context
 		f.cleanDeleted(ctx, path)
 	}
 	f.mu.Unlock()
-	store.MediaDeleted.Publish(f.hub.Publish, account, store.RemovedID{ID: id})
+	store.MediaDeleted.Publish(f.hub.Publish, account, events.RemovedID{ID: id})
 	for _, upscale := range copies {
-		store.MediaDeleted.Publish(f.hub.Publish, account, store.RemovedID{ID: upscale.ID})
+		store.MediaDeleted.Publish(f.hub.Publish, account, events.RemovedID{ID: upscale.ID})
 	}
 	f.showParent(ctx, account, item)
 	return nil

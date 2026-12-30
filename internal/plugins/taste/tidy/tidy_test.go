@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -28,7 +28,7 @@ func setPreferences(t *testing.T, s *Service, account int64, e preferences.Prefe
 }
 
 // service is made from learnt's, which shares its writer and embedder.
-func service(t *testing.T) (*Service, store.Account) {
+func service(t *testing.T) (*Service, accounts.Account) {
 	deps, a := tastetest.New(t)
 	write := &writer.Service{}
 	return New(deps, learnt.New(deps, nil, write, func() {}), write), a
@@ -67,7 +67,7 @@ func learntAsks(t *testing.T, s *Service, account int64) (out []string) {
 	return out
 }
 
-func decide(t *testing.T, s *Service, a store.Account, id int64, action string) {
+func decide(t *testing.T, s *Service, a accounts.Account, id int64, action string) {
 	t.Helper()
 	if _, err := s.Tool(t.Context(), a, fmt.Appendf(nil, `{"suggestion":%d,"action":%q}`, id, action)); err != nil {
 		t.Fatal(err)

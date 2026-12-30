@@ -15,12 +15,13 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // expand adds its guide's and LoRAs' negatives to a job's negative prompt and leads its prompt
 // with its LoRAs' trigger words, just before it runs.
-func (l library) expand(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (l library) expand(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
 	if err := l.negatives(ctx, a, job, params); err != nil {
 		return err
 	}

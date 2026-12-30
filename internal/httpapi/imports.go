@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -99,7 +100,7 @@ func saveTo(path string, body io.Reader) error {
 	return errors.Join(err, file.Close())
 }
 
-func (a API) uploadMedia(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) uploadMedia(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	results, err := a.receiveUploads(w, r, account.ID, "upload")
 	if lookup(w, err) {
 		plugin.JSON(w, 201, results)
@@ -110,7 +111,7 @@ type importForm struct {
 	URL string `json:"url"`
 }
 
-func (a API) importURL(ctx context.Context, account store.Account, in importForm) (store.Media, error) {
+func (a API) importURL(ctx context.Context, account accounts.Account, in importForm) (store.Media, error) {
 	item, err := a.Media.ImportURL(ctx, account.ID, in.URL)
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
 		err = plugin.Refuse(refused.Status, refused.Message)

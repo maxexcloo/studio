@@ -33,7 +33,7 @@ func TestDeleteRemovesItemAndFile(t *testing.T) {
 	files.thumbnail = func(_ context.Context, _, output string) error {
 		return os.WriteFile(output, []byte("fixture thumb"), 0o600)
 	}
-	a, err := db.Account(ctx, "local", "Studio")
+	a, err := db.Accounts.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}

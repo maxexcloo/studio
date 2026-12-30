@@ -13,6 +13,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"golang.org/x/oauth2"
 )
 
@@ -47,7 +48,7 @@ type Service struct {
 }
 
 type Session struct {
-	Account store.Account
+	Account accounts.Account
 	Key     string
 }
 
@@ -57,7 +58,7 @@ func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string
 	s.mode, s.passwords = cfg.Mode, cfg.Mode == "oidc" && cfg.PasswordSignIn
 	switch cfg.Mode {
 	case "single-user":
-		_, err := db.Account(ctx, "local", "Studio")
+		_, err := db.Accounts.Account(ctx, "local", "Studio")
 		s.local = true
 		return s, err
 	case "local":
@@ -98,11 +99,11 @@ func (s *Service) signOn(ctx context.Context) (oauth2.Config, *oidc.IDTokenVerif
 
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session, error) {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		key := store.TokenHash(cookie.Value)
+		key := accounts.TokenHash(cookie.Value)
 		account, used, err := s.sessions.read(r.Context(), s.db, key)
 		if err == nil && account.Local == s.local {
 			if time.Since(used) > sessionTouch {
-				if err := s.db.TouchSession(r.Context(), key); err != nil {
+				if err := s.db.Accounts.TouchSession(r.Context(), key); err != nil {
 					return Session{}, err
 				}
 				s.sessions.forget(key)
@@ -117,7 +118,7 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 	if !s.local {
 		return Session{}, sql.ErrNoRows
 	}
-	account, err := s.db.Account(r.Context(), "local", "Studio")
+	account, err := s.db.Accounts.Account(r.Context(), "local", "Studio")
 	if err != nil {
 		return Session{}, err
 	}
@@ -126,14 +127,14 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session,
 
 // Active reads the session itself, as an open page asks it only now and then to learn it has ended.
 func (s *Service) Active(ctx context.Context, session Session) bool {
-	a, _, err := s.db.Session(ctx, session.Key)
+	a, _, err := s.db.Accounts.Session(ctx, session.Key)
 	return err == nil && a.Local == s.local
 }
 
 func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		key := store.TokenHash(cookie.Value)
-		if err := s.db.DeleteSession(r.Context(), key); err != nil {
+		key := accounts.TokenHash(cookie.Value)
+		if err := s.db.Accounts.DeleteSession(r.Context(), key); err != nil {
 			return err
 		}
 	}
@@ -141,14 +142,14 @@ func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Service) session(r *http.Request, account store.Account) (token, key string, err error) {
+func (s *Service) session(r *http.Request, account accounts.Account) (token, key string, err error) {
 	token = oauth2.GenerateVerifier()
-	key = store.TokenHash(token)
+	key = accounts.TokenHash(token)
 	userAgent := r.UserAgent()
-	return token, key, s.db.SaveSession(r.Context(), account.ID, key, userAgent[:min(len(userAgent), 512)])
+	return token, key, s.db.Accounts.SaveSession(r.Context(), account.ID, key, userAgent[:min(len(userAgent), 512)])
 }
 
-func (s *Service) start(w http.ResponseWriter, r *http.Request, account store.Account) (Session, error) {
+func (s *Service) start(w http.ResponseWriter, r *http.Request, account accounts.Account) (Session, error) {
 	token, key, err := s.session(r, account)
 	if err != nil {
 		return Session{}, err
@@ -166,7 +167,7 @@ func (s *Service) cookie(w http.ResponseWriter, name, value string, maxAge int) 
 
 func (s *Service) SessionKey(r *http.Request) string {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
-		return store.TokenHash(cookie.Value)
+		return accounts.TokenHash(cookie.Value)
 	}
 	return ""
 }

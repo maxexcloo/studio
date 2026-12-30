@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -88,7 +89,7 @@ func (s *service) list(ctx context.Context, account int64, query, cursor string)
 	return out, err
 }
 
-func (s *service) detail(ctx context.Context, a store.Account, in named) (comparison, error) {
+func (s *service) detail(ctx context.Context, a accounts.Account, in named) (comparison, error) {
 	out, err := s.one(ctx, a.ID, in.ID)
 	return out, plugin.Missing(err, notFound)
 }

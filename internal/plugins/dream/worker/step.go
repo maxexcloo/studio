@@ -15,6 +15,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -78,7 +79,7 @@ func lapsedFailures(ctx context.Context, tx *sql.Tx, account int64, now time.Tim
 	return database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
-func (s *Service) read(ctx context.Context, a store.Account) (snapshot, error) {
+func (s *Service) read(ctx context.Context, a accounts.Account) (snapshot, error) {
 	account := a.ID
 	v := snapshot{allowance: map[string]wire.Quota{}, loved: map[string]bool{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -230,7 +231,7 @@ func (s *Service) stepWithout(ctx context.Context, id int64, bare []string, tigh
 	if err := s.projects.TryLanded(ctx, id); err != nil {
 		return err
 	}
-	a, err := s.Store.EnabledAccount(ctx, id)
+	a, err := s.Store.Accounts.EnabledAccount(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // rewriter is an expand hook that holds each rewrite until the test lets it go, noting the prompts
@@ -25,7 +26,7 @@ func newRewriter() *rewriter {
 	return &rewriter{writing: map[string]int{}, begun: make(chan string, 64), finish: make(chan struct{})}
 }
 
-func (r *rewriter) expand(ctx context.Context, _ store.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (r *rewriter) expand(ctx context.Context, _ accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
 	key := job.Model + string(params["prompt"])
 	r.mu.Lock()
 	r.writing[key]++
@@ -117,7 +118,7 @@ func TestARunRewritesNoMoreAtOnceThanItsTextModelTakes(t *testing.T) {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {
 			f, r := newAffinityFixture(t), newRewriter()
 			f.q.SetExpand(r.expand)
-			f.q.SetRewriters(func(context.Context, store.Account) int { return limit })
+			f.q.SetRewriters(func(context.Context, accounts.Account) int { return limit })
 			f.batch("warm", "a gum tree", "a creek", "a ridge", "a weir")
 			for range limit {
 				r.began(t)
@@ -158,7 +159,7 @@ func TestCopiesAreRewrittenInTurn(t *testing.T) {
 func TestPromptsSentAsWrittenPassTheRunsRewrites(t *testing.T) {
 	f, r := newAffinityFixture(t), newRewriter()
 	f.q.SetExpand(r.expand)
-	f.q.SetRewriters(func(context.Context, store.Account) int { return 1 })
+	f.q.SetRewriters(func(context.Context, accounts.Account) int { return 1 })
 	jobs := f.batch("cold", "a gum tree", "a creek")
 	r.began(t)
 	if _, err := f.q.Admit(t.Context(), f.account, store.Job{Kind: "image", Model: "warm", GroupID: jobs[0].GroupID, Request: []byte(`{"prompt":"a weir"}`)}); err != nil {
@@ -174,7 +175,7 @@ func TestPromptsSentAsWrittenPassTheRunsRewrites(t *testing.T) {
 func TestAStoppedJobIsNotRewritten(t *testing.T) {
 	f, r := newAffinityFixture(t), newRewriter()
 	f.q.SetExpand(r.expand)
-	f.q.SetRewriters(func(context.Context, store.Account) int { return 1 })
+	f.q.SetRewriters(func(context.Context, accounts.Account) int { return 1 })
 	jobs := f.batch("warm", "a gum tree", "a creek", "a ridge")
 	r.began(t)
 	if _, err := f.q.Cancel(t.Context(), f.account.ID, jobs[1].ID); err != nil {

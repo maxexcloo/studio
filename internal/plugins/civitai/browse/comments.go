@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // comment is one comment on a model, image or video, a reply set in under what it answers.
@@ -56,7 +56,7 @@ type CommentFilters struct {
 
 // Comments lists a model's, image's or video's comments, read-only. With no key to ask with, or
 // where Civitai turns the request down, there are none to show.
-func (s *Service) Comments(ctx context.Context, a store.Account, in CommentFilters) (CommentPage, error) {
+func (s *Service) Comments(ctx context.Context, a accounts.Account, in CommentFilters) (CommentPage, error) {
 	kind := commentKinds[in.Kind]
 	id, err := strconv.ParseInt(in.ID, 10, 64)
 	if kind == "" || err != nil || id <= 0 {

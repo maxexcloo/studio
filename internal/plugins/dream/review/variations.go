@@ -13,11 +13,12 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // More keeps a single card's result (or names a kept member of a decided card) and steers the
 // next new image ideas toward it.
-func (s *Service) More(ctx context.Context, a store.Account, in wire.MemberForm) (plugin.None, error) {
+func (s *Service) More(ctx context.Context, a accounts.Account, in wire.MemberForm) (plugin.None, error) {
 	var outcome *Decision
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		c, err := readCard(ctx, tx, a.ID, in.ID)
@@ -71,7 +72,7 @@ const steerCount = 2
 
 // Variations keeps a result and queues new seeds of it as the account's own job, which joins the
 // gallery as it finishes.
-func (s *Service) Variations(ctx context.Context, a store.Account, in wire.VariationsForm) (store.Job, error) {
+func (s *Service) Variations(ctx context.Context, a accounts.Account, in wire.VariationsForm) (store.Job, error) {
 	if in.Count < 1 || in.Count > 8 {
 		return store.Job{}, plugin.ToolError{Message: "Choose 1 to 8 variations"}
 	}

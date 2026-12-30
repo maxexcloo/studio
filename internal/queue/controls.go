@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -257,7 +258,7 @@ func (q *Queue) publishStates(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	enabled, err := q.db.AccessRecipients(ctx, 0, "*")
+	enabled, err := q.db.Accounts.AccessRecipients(ctx, 0, "*")
 	if err != nil {
 		return err
 	}
@@ -271,7 +272,7 @@ func (q *Queue) publishStates(ctx context.Context) error {
 
 // Retry submits a fresh attempt of a failed or cancelled job and archives the original, which it
 // claims first so two retries never both run.
-func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job, error) {
+func (q *Queue) Retry(ctx context.Context, a accounts.Account, id int64) (store.Job, error) {
 	if err := q.letGo(ctx, a.ID, id); err != nil {
 		return store.Job{}, err
 	}
@@ -289,7 +290,7 @@ func (q *Queue) letGo(ctx context.Context, account, id int64) error {
 
 // retry runs a finished job again on its model, or on the closest working one when switches is set
 // or Radiance no longer lists its model, which admission would refuse.
-func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttempts int, switches bool) (store.Job, error) {
+func (q *Queue) retry(ctx context.Context, a accounts.Account, id int64, retryAttempts int, switches bool) (store.Job, error) {
 	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
 		if old.Status != "failed" && old.Status != "cancelled" {
 			return old, failures.ErrJobState
@@ -318,7 +319,7 @@ func again(old store.Job) store.Job {
 
 // RetrySmaller makes a failed job again at three quarters of each side, for one its model had no
 // memory for, and archives the original. The size is rounded to one the model makes.
-func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (store.Job, error) {
+func (q *Queue) RetrySmaller(ctx context.Context, a accounts.Account, id int64) (store.Job, error) {
 	if err := q.letGo(ctx, a.ID, id); err != nil {
 		return store.Job{}, err
 	}
@@ -352,7 +353,7 @@ func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (st
 
 // RunLocally makes a failed cloud video again on a local video model, picked as for a refused job,
 // and archives the original.
-func (q *Queue) RunLocally(ctx context.Context, a store.Account, id int64) (store.Job, error) {
+func (q *Queue) RunLocally(ctx context.Context, a accounts.Account, id int64) (store.Job, error) {
 	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
 		if old.Status != "failed" || old.Provider != provenance.ProviderCloud || old.Kind != "video" {
 			return old, failures.ErrJobState
@@ -367,7 +368,7 @@ func (q *Queue) RunLocally(ctx context.Context, a store.Account, id int64) (stor
 
 // rerun submits next's job in place of a finished one, which it claims and archives first so two
 // reruns never both run.
-func (q *Queue) rerun(ctx context.Context, a store.Account, id int64, next func(store.Job) (store.Job, error)) (store.Job, error) {
+func (q *Queue) rerun(ctx context.Context, a accounts.Account, id int64, next func(store.Job) (store.Job, error)) (store.Job, error) {
 	old, err := q.db.JobRequest(ctx, a.ID, id)
 	if err != nil {
 		return old, err
@@ -413,7 +414,7 @@ type RetryOutcome struct {
 
 // RetryEach submits a fresh attempt of each job and archives the original, so it leaves the
 // failed list. A job that cannot be retried keeps its place and reports why.
-func (q *Queue) RetryEach(ctx context.Context, a store.Account, ids []int64) []RetryOutcome {
+func (q *Queue) RetryEach(ctx context.Context, a accounts.Account, ids []int64) []RetryOutcome {
 	outcomes := make([]RetryOutcome, 0, len(ids))
 	for _, id := range ids {
 		job, err := q.Retry(ctx, a, id)
@@ -444,7 +445,7 @@ var errStays = fmt.Errorf("%w: no other model can make this", failures.ErrJobSta
 // RetryHeld runs a run's held models again: their failed jobs and then those waiting, on the same
 // model, or each on the closest working one when switches is set. A model stays held while jobs
 // only it can make wait for it.
-func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, switches bool) ([]RetryOutcome, error) {
+func (q *Queue) RetryHeld(ctx context.Context, a accounts.Account, group int64, switches bool) ([]RetryOutcome, error) {
 	state, err := q.db.QueueState(ctx, a.ID)
 	if err != nil {
 		return nil, err
@@ -512,7 +513,7 @@ func (q *Queue) RetryHeld(ctx context.Context, a store.Account, group int64, swi
 }
 
 // RetryFailed retries the account's failed jobs that can run again, or one group's when group is positive.
-func (q *Queue) RetryFailed(ctx context.Context, a store.Account, group int64) ([]RetryOutcome, error) {
+func (q *Queue) RetryFailed(ctx context.Context, a accounts.Account, group int64) ([]RetryOutcome, error) {
 	var jobs []store.Job
 	var err error
 	if group > 0 {
@@ -580,9 +581,9 @@ func (q *Queue) CancelGroup(ctx context.Context, account, group int64, waitingOn
 
 // StopAll stops every unfinished job the account may stop, Dream's included: its own, and every
 // account's for an administrator. Work already saving its results finishes.
-func (q *Queue) StopAll(ctx context.Context, account store.Account) ([]store.Job, error) {
+func (q *Queue) StopAll(ctx context.Context, account accounts.Account) ([]store.Job, error) {
 	owner := account.ID
-	if account.Role == store.Administrator {
+	if account.Role == accounts.Administrator {
 		owner = 0
 	}
 	list, err := q.db.Stoppable(ctx, owner)

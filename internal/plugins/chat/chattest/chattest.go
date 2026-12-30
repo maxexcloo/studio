@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -48,7 +49,7 @@ func ReadString(t *testing.T, db *store.Store, query string, args ...any) (out s
 }
 
 // Route is a route that reads and answers the request itself.
-type Route func(http.ResponseWriter, *http.Request, store.Account)
+type Route func(http.ResponseWriter, *http.Request, accounts.Account)
 
 // Fetch asks the route that serves files for one.
 func Fetch(t *testing.T, serve Route, account, id int64, headers map[string]string) *httptest.ResponseRecorder {
@@ -59,7 +60,7 @@ func Fetch(t *testing.T, serve Route, account, id int64, headers map[string]stri
 		r.Header.Set(name, value)
 	}
 	w := httptest.NewRecorder()
-	serve(w, r, store.Account{ID: account})
+	serve(w, r, accounts.Account{ID: account})
 	return w
 }
 
@@ -67,7 +68,7 @@ func Fetch(t *testing.T, serve Route, account, id int64, headers map[string]stri
 func Upload(t *testing.T, keep Route, account int64, name, body string) (f wire.File) {
 	t.Helper()
 	w := httptest.NewRecorder()
-	keep(w, httptest.NewRequestWithContext(t.Context(), "POST", "/?name="+name, strings.NewReader(body)), store.Account{ID: account})
+	keep(w, httptest.NewRequestWithContext(t.Context(), "POST", "/?name="+name, strings.NewReader(body)), accounts.Account{ID: account})
 	if err := json.Unmarshal(w.Body.Bytes(), &f); err != nil || w.Code != 201 {
 		t.Fatalf("upload answered %d %s", w.Code, w.Body)
 	}

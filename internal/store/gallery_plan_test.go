@@ -21,7 +21,7 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	account, err := s.Account(ctx, "person", "Person")
+	account, err := s.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
@@ -81,7 +82,7 @@ const saved = fields + `,(SELECT saved_at FROM library_item_versions v WHERE v.o
 const createItem = `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (?1,?2,?3,?4,?5,?6,?7,
 	coalesce((SELECT max(version)+1 FROM library_item_versions WHERE owner_id=?1 AND kind=?2 AND id=?3),1))`
 
-func (l library) scope(kind string, account store.Account) (int64, bool) {
+func (l library) scope(kind string, account accounts.Account) (int64, bool) {
 	switch kind {
 	case modelKind, "styles", "guides":
 		return 0, true
@@ -122,7 +123,7 @@ func scanSaved(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, err
 }
 
-func entries(ctx context.Context, db *store.Store, owner int64, kind, query, after string, account store.Account, limit int) ([]Entry, error) {
+func entries(ctx context.Context, db *store.Store, owner int64, kind, query, after string, account accounts.Account, limit int) ([]Entry, error) {
 	var items []Entry
 	err := db.Read(ctx, func(tx *sql.Tx) (err error) {
 		items, err = entriesIn(ctx, tx, owner, kind, query, after, account, limit)
@@ -132,7 +133,7 @@ func entries(ctx context.Context, db *store.Store, owner int64, kind, query, aft
 }
 
 // entriesIn is entries within a read that goes on to read more as of the same moment.
-func entriesIn(ctx context.Context, tx *sql.Tx, owner int64, kind, query, after string, account store.Account, limit int) ([]Entry, error) {
+func entriesIn(ctx context.Context, tx *sql.Tx, owner int64, kind, query, after string, account accounts.Account, limit int) ([]Entry, error) {
 	allowed, err := json.Marshal(account.Access.Models)
 	if err != nil {
 		return nil, err

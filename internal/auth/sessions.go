@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A page asks for many things at once, each checking the same session, so one read serves them for
@@ -24,21 +25,21 @@ type sessions struct {
 }
 
 type keptSession struct {
-	account store.Account
+	account accounts.Account
 	used    time.Time
 	writes  int64
 	until   time.Time
 }
 
 // read is the session whose token hashes to key, as db holds it now or did a moment ago.
-func (s *sessions) read(ctx context.Context, db *store.Store, key string) (store.Account, time.Time, error) {
+func (s *sessions) read(ctx context.Context, db *store.Store, key string) (accounts.Account, time.Time, error) {
 	// Counted before the read, so a change made during it isn't missed.
 	writes, now := db.Writes(), time.Now()
 	s.mu.Lock()
 	kept, ok := s.kept[key]
 	s.mu.Unlock()
 	if !ok || kept.writes != writes || now.After(kept.until) {
-		account, used, err := db.Session(ctx, key)
+		account, used, err := db.Accounts.Session(ctx, key)
 		if err != nil {
 			s.forget(key)
 			return account, used, err

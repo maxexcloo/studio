@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -45,7 +45,7 @@ type loraFamilies struct {
 	Skipped  []skippedModel `json:"skipped,omitempty"`
 }
 
-func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (l library) lorasTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action string   `json:"action"`
 		Model  string   `json:"model"`
@@ -56,7 +56,7 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, err
 	}
 	if !a.Access.Features["loras"] {
-		return nil, store.FeatureError("loras")
+		return nil, accounts.FeatureError("loras")
 	}
 	switch args.Action {
 	case "list":
@@ -90,7 +90,7 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 }
 
 // loraFamilies lists several models' LoRAs, each family's once.
-func (l library) loraFamilies(ctx context.Context, a store.Account, models []string) (loraFamilies, error) {
+func (l library) loraFamilies(ctx context.Context, a accounts.Account, models []string) (loraFamilies, error) {
 	out := loraFamilies{Families: []familyLoRAs{}}
 	takers, err := l.loraTakers(ctx, a)
 	if err != nil {
@@ -165,7 +165,7 @@ type loraTakers struct {
 	cloud  func(model string) bool
 }
 
-func (l library) loraTakers(ctx context.Context, a store.Account) (loraTakers, error) {
+func (l library) loraTakers(ctx context.Context, a accounts.Account) (loraTakers, error) {
 	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
 	if err != nil {
 		return loraTakers{}, plugin.UpstreamError(err)
@@ -213,7 +213,7 @@ func (l library) loraChooser(ctx context.Context) (loraChooser, error) {
 	return loraChooser{l, known, unreviewed}, err
 }
 
-func (c loraChooser) list(ctx context.Context, a store.Account, model string) ([]listedLoRA, error) {
+func (c loraChooser) list(ctx context.Context, a accounts.Account, model string) ([]listedLoRA, error) {
 	list, err := c.loras(ctx, a, modelQuery{model})
 	if err != nil {
 		return nil, err

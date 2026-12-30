@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -35,10 +35,10 @@ func TestCreateAdminMakesTheFirstAdministratorOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if needs, err := db.NeedsSetUp(t.Context()); err != nil || needs {
+	if needs, err := db.Accounts.NeedsSetUp(t.Context()); err != nil || needs {
 		t.Fatalf("Studio still needs set-up: %v", err)
 	}
-	if err := createAdmin(t.Context(), settings, dir, "grace", strings.NewReader("another one\n")); !errors.Is(err, store.ErrSetUp) {
+	if err := createAdmin(t.Context(), settings, dir, "grace", strings.NewReader("another one\n")); !errors.Is(err, accounts.ErrSetUp) {
 		t.Fatalf("a second administrator: %v", err)
 	}
 }

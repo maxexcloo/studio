@@ -36,6 +36,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type Plugin struct{}
@@ -61,7 +62,7 @@ type service struct {
 func newService(deps plugin.Services, embedder learnt.Embedder) *service {
 	s := &service{deps: deps, wake: make(chan struct{}, 1)}
 	write := &writer.Service{Assistant: deps.Assistant, Radiance: deps.Radiance, WriteFor: deps.WriteFor, OwnWriterOut: deps.OwnWriterOut,
-		Catalogue: func(ctx context.Context, a store.Account) ([]radiance.Model, error) {
+		Catalogue: func(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
 			return deps.Radiance.Catalogue(ctx, deps.Store, a)
 		}}
 	s.preferences = preferences.New(deps)

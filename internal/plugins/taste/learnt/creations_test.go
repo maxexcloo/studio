@@ -12,10 +12,10 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-func service(t *testing.T) (*Service, store.Account) {
+func service(t *testing.T) (*Service, accounts.Account) {
 	deps, a := tastetest.New(t)
 	return New(deps, nil, &writer.Service{}, func() {}), a
 }

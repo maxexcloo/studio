@@ -10,18 +10,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-func perfStore(t *testing.T) (*Store, Account) {
+func perfStore(t *testing.T) (*Store, accounts.Account) {
 	t.Helper()
 	s, err := openTest(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	account, err := s.Account(t.Context(), "person", "Person")
+	account, err := s.Accounts.Account(t.Context(), "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +178,7 @@ func TestAPageReadsItemsWhole(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	s, account := perfStore(t)
-	other, err := s.Account(ctx, "other", "Other")
+	other, err := s.Accounts.Account(ctx, "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}

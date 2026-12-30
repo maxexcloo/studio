@@ -5,7 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // forget resets what Studio learnt for account, keeping the person's preferences unless clear is
@@ -46,10 +46,10 @@ func (s *Service) forget(ctx context.Context, account int64, clear bool) error {
 	return err
 }
 
-func (s *Service) ResetLearnt(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+func (s *Service) ResetLearnt(ctx context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
 	return plugin.None{}, s.forget(ctx, a.ID, false)
 }
 
-func (s *Service) ClearProfile(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+func (s *Service) ClearProfile(ctx context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
 	return plugin.None{}, s.forget(ctx, a.ID, true)
 }

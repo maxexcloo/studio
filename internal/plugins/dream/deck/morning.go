@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -40,7 +40,7 @@ type builtMorning struct {
 
 // Morning answers the latest summary's picks still to judge, first building a new one from existing
 // records once Upkeep's and Dream's hours have both closed since it was built.
-func (s *Service) Morning(ctx context.Context, a store.Account, _ plugin.None) (wire.Morning, error) {
+func (s *Service) Morning(ctx context.Context, a accounts.Account, _ plugin.None) (wire.Morning, error) {
 	out := wire.Morning{Cards: []wire.Card{}, Learnt: []wire.Lesson{}, Unliked: []wire.UnlikedModel{}}
 	now, closed := time.Now(), s.Background.LastClose(s.Hours).UnixMilli()
 	var built builtMorning

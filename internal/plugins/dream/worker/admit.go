@@ -15,12 +15,13 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // admit queues a card's jobs and marks it generating, unless Dream's state changed, people asked
 // for work on a model Dream would load, today's allowance or the card's lane is full meanwhile.
 // Lane is the unseen limit of the card's kind, which a comparison replaces with its own.
-func (s *Service) admit(ctx context.Context, a store.Account, version int64, pending wire.Card, jobs []store.Job, lane int, resident map[string]bool) error {
+func (s *Service) admit(ctx context.Context, a accounts.Account, version int64, pending wire.Card, jobs []store.Job, lane int, resident map[string]bool) error {
 	id := a.ID
 	comparison := pending.Source == "comparison"
 	if comparison {
@@ -115,9 +116,9 @@ const admissionAttempts = 3
 // (such as an invalid prompt, admission guard refusal or disallowed access) rather than a
 // transient store, network, model-availability or provider error.
 func admissionRefused(err error) bool {
-	_, feature := errors.AsType[store.FeatureError](err)
+	_, feature := errors.AsType[accounts.FeatureError](err)
 	return errors.Is(err, failures.ErrInvalidJob) || errors.Is(err, failures.ErrReference) ||
-		errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) ||
+		errors.Is(err, accounts.ErrModelAccess) || errors.Is(err, accounts.ErrForbidden) ||
 		errors.Is(err, radiance.ErrRefused) || errors.Is(err, safety.ErrRefused) || feature
 }
 

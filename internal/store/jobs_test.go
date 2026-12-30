@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -24,11 +25,11 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := db.SignIn(ctx, "other", "Other", false)
+	other, err := db.Accounts.SignIn(ctx, "other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +123,7 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +178,7 @@ func TestJobTitleDropsPromptFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +211,7 @@ func TestARunsCallsShareOneGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +247,7 @@ func TestAChatRunIsAGroupForEachModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +291,7 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +357,7 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 	if moved, err = db.MoveWaiting(ctx, a.ID, []int64{chat}, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.MoveWaiting(ctx, a.ID, []int64{dream}, 0); !errors.Is(err, ErrForbidden) {
+	if _, err := db.MoveWaiting(ctx, a.ID, []int64{dream}, 0); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatalf("Dream's video moved among own work: %v", err)
 	}
 	later := add("image", "composer")
@@ -385,16 +386,16 @@ func TestNewJobsJoinTheirModelInTheLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := db.SignIn(ctx, "other", "Other", false)
+	b, err := db.Accounts.SignIn(ctx, "other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	names := map[int64]string{}
-	add := func(account Account, name, kind, model, origin string, provider provenance.Provider) int64 {
+	add := func(account accounts.Account, name, kind, model, origin string, provider provenance.Provider) int64 {
 		t.Helper()
 		jobs, err := db.CreateJobBatch(ctx, []Job{{AccountID: account.ID, Kind: kind, Model: model, Origin: origin, Provider: provider, Request: []byte(`{}`)}}, nil, nil)
 		if err != nil {
@@ -461,7 +462,7 @@ func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,7 +564,7 @@ func TestAnOrderedJobIsNotSentAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}

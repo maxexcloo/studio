@@ -68,21 +68,21 @@ func TestOnlyANewlyDeletedAccountIsErased(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	admin, err := db.SignIn(ctx, "local", "Studio", true)
+	admin, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	earlier, err := db.SignIn(ctx, "earlier", "Earlier", false)
+	earlier, err := db.Accounts.SignIn(ctx, "earlier", "Earlier", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE accounts SET deleted=1,disabled=1 WHERE id=?", earlier.ID); err != nil {
 		t.Fatal(err)
 	}
-	if found, err := db.ErasingAccounts(ctx); err != nil || len(found) != 0 {
+	if found, err := db.Accounts.ErasingAccounts(ctx); err != nil || len(found) != 0 {
 		t.Errorf("an account deleted earlier is being erased: %v %v", found, err)
 	}
-	if err := db.DeleteAccount(ctx, admin.ID, earlier.ID); !errors.Is(err, sql.ErrNoRows) {
+	if err := db.Accounts.DeleteAccount(ctx, admin.ID, earlier.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("an account deleted earlier was deleted again: %v", err)
 	}
 	for _, id := range []int64{admin.ID, earlier.ID} {

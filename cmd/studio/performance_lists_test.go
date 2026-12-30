@@ -37,7 +37,7 @@ func seedLists(t *testing.T, path string) {
 	}
 	defer db.Close()
 	for i, subject := range []string{"local", "studio-fixture-2", "studio-fixture-3"} {
-		if a, err := db.SignIn(ctx, subject, "Studio", i == 0); err != nil || a.ID != int64(i+1) {
+		if a, err := db.Accounts.SignIn(ctx, subject, "Studio", i == 0); err != nil || a.ID != int64(i+1) {
 			t.Fatalf("fixture account %d: %v", a.ID, err)
 		}
 	}

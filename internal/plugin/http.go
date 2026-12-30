@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func JSON(w http.ResponseWriter, status int, v any) {
@@ -82,7 +82,7 @@ func answer(err error) (int, string) {
 		return answer(UpstreamError(err))
 	case errors.Is(err, failures.ErrJobState), errors.Is(err, failures.ErrLinkedJob), errors.Is(err, failures.ErrFinishing), hasType[ConflictError](err):
 		status = http.StatusConflict
-	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrModelAccess), hasType[store.FeatureError](err):
+	case errors.Is(err, accounts.ErrForbidden), errors.Is(err, accounts.ErrModelAccess), hasType[accounts.FeatureError](err):
 		status = http.StatusForbidden
 	case failures.Refusal(err), errors.Is(err, ErrToolArguments), hasType[InputError](err):
 		status = http.StatusBadRequest
@@ -157,9 +157,9 @@ func UpstreamError(err error) error {
 }
 
 // MayManageFiles refuses an account that may not manage model files.
-func (s Services) MayManageFiles(a store.Account) error {
+func (s Services) MayManageFiles(a accounts.Account) error {
 	switch {
-	case a.Role != store.Administrator:
+	case a.Role != accounts.Administrator:
 		return Refuse(http.StatusForbidden, "Administrator access required")
 	case s.Agent == nil:
 		return Refuse(http.StatusServiceUnavailable, "Model downloads are unavailable")
