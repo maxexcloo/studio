@@ -97,14 +97,14 @@ export function useDiscard(steps: () => Step[] = () => []) {
     return found.filter((f) => f.ids.some((id) => failed.has(id))).map((f) => f.ref);
   };
   /** Deletes the trails; onDone hears which failed, every one when the deleting did. */
-  const run = (refs: string[], onDone?: (failed: string[]) => void) =>
+  const run = (refs: string[], onDone?: (refs: string[], failed: string[]) => void) =>
     void removeTrails(refs)
       .catch((error: unknown) => {
         reportError(error);
         return refs;
       })
       .then((failed) => {
-        onDone?.(failed);
+        onDone?.(refs, failed);
         // Items no page has loaded leave no trace of their set to refresh by.
         for (const queryKey of [keys.sets, keys.mediaLists])
           void queryClient.invalidateQueries({ queryKey });
@@ -130,7 +130,7 @@ export function useDiscard(steps: () => Step[] = () => []) {
         run: () => run([t.ref]),
       }),
     /** The trails chosen in the list, all at once; onDone hears which of them failed. */
-    trails: (list: Trail[], onDone?: (failed: string[]) => void) =>
+    trails: (list: Trail[], onDone?: (refs: string[], failed: string[]) => void) =>
       confirmAction({
         title: list.length === 1 ? "Delete Session" : `Delete ${count(list.length, "Session")}`,
         action: "Delete",

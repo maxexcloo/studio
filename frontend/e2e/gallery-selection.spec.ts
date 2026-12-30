@@ -1,5 +1,17 @@
-import { expect, generate, open, solidPng, test, unique, upload } from "./fixtures";
-import { openResults, selectionBar, tile } from "./helpers";
+import type { Page } from "@playwright/test";
+
+import {
+  expect,
+  generate,
+  holdFirst,
+  isPhone,
+  open,
+  solidPng,
+  test,
+  unique,
+  upload,
+} from "./fixtures";
+import { openResults, searchFor, selectionBar, tile } from "./helpers";
 
 test("An item deleted elsewhere leaves the selection, and the rest are still collected @shared", async ({
   page,
@@ -109,4 +121,133 @@ test("More Like This runs on the chosen pictures with a prompt, and is greyed wh
   });
   await row.click();
   await expect.poll(() => asked).toEqual([made]);
+});
+
+/** Presses All with its answer held; the returned function lets it arrive and be drawn. */
+const holdAll = async (page: Page) => {
+  const listing = await holdFirst(
+    page,
+    (url) => url.pathname === "/api/media" && url.searchParams.has("ids"),
+  );
+  await selectionBar(page).getByRole("button", { name: "All", exact: true }).click();
+  await listing.asked;
+  return listing.answer;
+};
+
+test("All answering after the search changed selects nothing from the old one @shared", async ({
+  page,
+  request,
+}) => {
+  const [first, second] = [unique("A late lantern"), unique("A new lantern")];
+  await generate(request, { prompt: first, count: 3 });
+  const [shown] = (await generate(request, { prompt: second })).results;
+  await openResults(page, first, 3);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const answer = await holdAll(page);
+  await searchFor(page, second, 1);
+  await answer();
+  await tile(page, shown!).click();
+  await expect(selectionBar(page)).toContainText("1 Selected");
+});
+
+test("Delete removes only the items it asked about, though All answers before it is confirmed @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A spared lantern");
+  const [chosen, ...rest] = (await generate(request, { prompt, count: 3 })).results;
+  await openResults(page, prompt, 3);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, chosen!).click();
+  const answer = await holdAll(page);
+  await selectionBar(page).getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete Item", exact: true });
+  await expect(dialog).toBeVisible();
+  await answer();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(tile(page, chosen!)).toHaveCount(0);
+  for (const id of rest) expect((await request.get(`/api/media/${id}`)).status()).toBe(200);
+});
+
+test("An item chosen while others are animated stays selected after it @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A moving lantern");
+  const [first, second] = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, first!).click();
+  const animating = await holdFirst(page, (url) => url.pathname === "/api/assistant/animate", {
+    jobs: [],
+    prompts: [],
+  });
+  const bar = selectionBar(page);
+  await bar.getByRole("button", { name: "Animate", exact: true }).click();
+  await page
+    .getByRole("menuitem")
+    .filter({ hasText: /^Best Fit/ })
+    .click();
+  await animating.asked;
+  await tile(page, second!).click();
+  await expect(bar).toContainText("2 Selected");
+  await animating.answer();
+  await expect(bar).toContainText("1 Selected");
+});
+
+test("An item chosen while others leave a collection stays selected after it @shared", async ({
+  page,
+  request,
+}) => {
+  const words = unique("A kept lantern");
+  const [first, second] = (await generate(request, { prompt: words, count: 2 })).results;
+  const { id } = await (
+    await request.post("/api/gallery/collections", { data: { name: words } })
+  ).json();
+  await request.post(`/api/gallery/collections/${id}/media`, { data: { ids: [first, second] } });
+  await open(page, `/images?view=collection:${id}`);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, first!).click();
+  const removing = await holdFirst(page, (url) => url.pathname.endsWith(`/${id}/media`));
+  const bar = selectionBar(page);
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add to Collection", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Remove From Collection", exact: true }).click();
+  await removing.asked;
+  await tile(page, second!).click();
+  await removing.answer();
+  await expect(tile(page, first!)).toHaveCount(0);
+  await expect(bar).toContainText("1 Selected");
+});
+
+test("Items chosen while a phone shares others stay selected after it", async ({
+  page,
+  request,
+}) => {
+  test.skip(!isPhone(page), "Only a phone shares files.");
+  await page.addInitScript(() => {
+    const sheet = Promise.withResolvers<void>();
+    Object.assign(window, { closeSheet: sheet.resolve });
+    Object.assign(navigator, {
+      canShare: () => true,
+      share: () => {
+        document.title = "Sharing";
+        return sheet.promise;
+      },
+    });
+  });
+  const prompt = unique("A shared lantern");
+  const [first, second] = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await tile(page, first!).click();
+  const bar = selectionBar(page);
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Share…", exact: true }).tap();
+  await expect(page).toHaveTitle("Sharing");
+  await tile(page, second!).click();
+  await expect(bar).toContainText("2 Selected");
+  await page.evaluate(() => (window as unknown as { closeSheet: () => void }).closeSheet());
+  await expect(bar).toContainText("1 Selected");
 });

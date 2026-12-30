@@ -132,7 +132,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; watc
       picked: StoreMedia[],
       divider?: boolean,
     ): MenuItem => {
-      const sel = { picked, actions: props.actions, keep: () => {} };
+      const sel = { picked, actions: props.actions, done: () => {} };
       return {
         label,
         icon,

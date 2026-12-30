@@ -140,7 +140,7 @@ async function shareFiles(list: StoreMedia[]) {
  * Share for a phone's menu; nothing where files can't be shared. The files are fetched as the menu
  * opens, so a viewed item costs no more than the copy it shows.
  */
-export function shareItem(picked: StoreMedia[], keep?: (ids: number[]) => void): MenuItem[] {
+export function shareItem(picked: StoreMedia[], done?: () => void): MenuItem[] {
   if (!canShareFiles()) return [];
   const fits = picked.length <= MAX_SHARE;
   return [
@@ -149,7 +149,7 @@ export function shareItem(picked: StoreMedia[], keep?: (ids: number[]) => void):
       icon: <Icon of={Share} />,
       disabled: !fits,
       onOpen: () => fits && picked.forEach((m) => void prepare(m).catch(() => {})),
-      onSelect: () => void shareFiles(picked).then((shared) => shared && keep?.([])),
+      onSelect: () => void shareFiles(picked).then((shared) => shared && done?.()),
     },
   ];
 }

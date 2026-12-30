@@ -14,6 +14,7 @@ import type { StoreMedia } from "../../../api/types.gen";
 import { type Kind } from "../../../app/gallery-state";
 import {
   chosen,
+  finished,
   selection,
   setSelecting,
   setSelection,
@@ -27,7 +28,7 @@ import { SelectionBar as Bar } from "../../../ui/bars/selection-bar";
 import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
 import { Menu, type MenuItem } from "../../../ui/menus/menu";
 import { group, menuSection } from "../../../ui/menus/menu-items";
-import { confirmDelete, openMoodboard } from "../../items/dialogs/dialogs";
+import { openMoodboard } from "../../items/dialogs/dialogs";
 import { createAction, useItemActions } from "../../items/menus/actions";
 import { keptSeed } from "../../items/menus/recreate-menu";
 import {
@@ -56,7 +57,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const actions = useItemActions();
   const me = useMe();
   const chatAboutThese = useChatAboutThese();
-  const { media, run, remove, busy } = useBulkRun(() => props.kind);
+  const { run, remove, busy } = useBulkRun(() => props.kind);
   // What runs on each item, rather than on Studio, needs them all loaded. Select All may reach
   // past the loaded pages: up to a hundred items beyond them are read here, and more hide those actions.
   const beyond = () => {
@@ -75,10 +76,10 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     );
   });
   const loaded = () => picked().length === selection(props.kind).size;
-  const keep = (failed: number[]) => setSelection(props.kind, failed);
+  const clear = () => setSelection(props.kind, []);
   const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
-    keep([]);
+    clear();
   };
   // A verdict every selected item already has shows pressed, and another tap takes it back.
   const all = (verdict: string) =>
@@ -86,7 +87,12 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const collectionItems = useCollectionItems();
   const toProject = useAddToProject();
   const compareSelected = useCompareSelected();
-  const sel = () => ({ picked: picked(), actions, keep });
+  const sel = () => {
+    const items = picked(),
+      asked = items.map((m) => m.id);
+    const done = (failed: number[] = []) => finished(props.kind, asked, failed);
+    return { picked: items, actions, done };
+  };
   const chatItems = (): MenuItem[] =>
     picked().length <= HANDED ? chatAboutThese(props.kind, picked) : [];
   const boardItems = (): MenuItem[] =>
@@ -138,7 +144,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
                 split: true,
                 onSelect: () => {
                   actions.menus.edit.reference(picked());
-                  keep([]);
+                  clear();
                 },
               }),
               get items() {
@@ -157,7 +163,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
                 picked()
                   .filter(actions.menus.upscale.grows)
                   .forEach(actions.menus.upscale.runDefault);
-                keep([]);
+                clear();
               },
               get items() {
                 return upscaleItems(sel());
@@ -181,10 +187,10 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         icon: icon(Download),
         onSelect: () => {
           downloadAll(picked(), chosen(props.kind));
-          keep([]);
+          clear();
         },
       },
-      ...(loaded() ? shareItem(picked(), keep) : []),
+      ...(loaded() ? shareItem(picked(), sel().done) : []),
     ],
     record: menuSection([
       ...(loaded() && compareSelected(sel())
@@ -200,7 +206,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         label: "Delete",
         icon: icon(Trash2),
         danger: true,
-        onSelect: () => confirmDelete(media().length, remove),
+        onSelect: remove,
       },
     ],
   });

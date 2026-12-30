@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 
 import type { HttpapiCollectionMediaFormInput } from "../api/types.gen";
+import { unfinished } from "../lib/lists/pick";
 import { onAccountReset } from "../lib/saved/account-reset";
 import { onEvent } from "../queries/events";
 import type { MenuItem } from "../ui/menus/menu";
@@ -44,6 +45,9 @@ export function chosen(kind: Scope): HttpapiCollectionMediaFormInput {
 export const selection = (kind: Scope) => selections[kind][0]();
 export const setSelection = (kind: Scope, ids: Iterable<number>) =>
   selections[kind][1](new Set(ids));
+/** An action on `asked` has ended, but for what `failed`: the rest of them leave the selection. */
+export const finished = (kind: Scope, asked: number[], failed: number[] = []) =>
+  setSelection(kind, unfinished(selection(kind), asked, failed) ?? []);
 export const selecting = (kind: Scope) => modes[kind][0]();
 /** Selects nothing, staying in selection mode. */
 export function clearSelection(kind: Scope) {

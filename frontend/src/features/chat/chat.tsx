@@ -22,7 +22,7 @@ import {
 import { ChatKeys } from "./keys";
 import { ChatList } from "./list";
 import { useDeleteChats } from "./queries";
-import { selecting, setSelected, setSelecting } from "./rows";
+import { finished } from "./rows";
 import { Thread } from "./thread";
 
 /**
@@ -148,12 +148,13 @@ function Dialogs() {
           setCurrent(undefined);
           navigate("/chat", { replace: true, scroll: false });
         }
-        void remove.mutate(list).then((results) => {
-          if (!selecting()) return;
-          const failed = list.filter((_, i) => results[i].status === "rejected");
-          setSelected(new Set(failed.map((c) => c.id)));
-          if (!failed.length) setSelecting(false);
-        });
+        const ids = list.map((c) => c.id);
+        void remove.mutate(list).then((results) =>
+          finished(
+            ids,
+            ids.filter((_, i) => results[i].status === "rejected"),
+          ),
+        );
       }}
     >
       {deleting()?.length === 1

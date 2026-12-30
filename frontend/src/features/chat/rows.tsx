@@ -41,8 +41,15 @@ import { copyLinks, shareRows, useChatLinks } from "./share";
 import { useIsUnread } from "./unread";
 
 /** The conversations ticked in the list. */
-export const { selecting, setSelecting, selected, setSelected, exitSelecting, toggleSelected } =
-  ticked();
+export const {
+  selecting,
+  setSelecting,
+  selected,
+  setSelected,
+  exitSelecting,
+  finished,
+  toggleSelected,
+} = ticked();
 
 /**
  * A conversation's menu, in the same sections on its list row and in the thread header (which counts
