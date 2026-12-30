@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
-	"github.com/maxexcloo/studio/internal/plugins/chat/generate"
+	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -81,7 +81,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 			// A call only ever grows, so one that reads otherwise is its reply sent again.
 			if t.early != nil && call.ID == firstCall && !strings.HasPrefix(args, last) {
 				resent = true
-				stopReply(generate.ErrResent)
+				stopReply(runner.ErrResent)
 				return
 			}
 			// Only a quote can finish a prompt.
@@ -89,7 +89,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 			if last = args; !more && args != "" {
 				return
 			}
-			given := generate.ReadCall(args)
+			given := runner.ReadCall(args)
 			s.conversations.Wait(t.account, t.c.ID, writer.WritingPrompts(len(given.Prompts), given.Expected()))
 			// The calls before it could change what a later one makes, so only the first queues early.
 			if call.ID == "" || call.ID != firstCall {
@@ -97,7 +97,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 			}
 			if t.early == nil {
 				if tool, ok := step.Usable["generate"]; ok {
-					t.early = s.generate.Early(ctx, step.a, t.c, call, given, tool, t.records, t.asked, written.String(), saved, stopReply)
+					t.early = s.runner.Early(ctx, step.a, t.c, call, given, tool, t.records, t.asked, written.String(), saved, stopReply)
 				}
 			}
 			if t.early != nil {
@@ -140,7 +140,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 		if t.early != nil {
 			cut := out.err
 			if out.err == nil && !t.early.Continues(out.reply) {
-				cut = generate.ErrResent
+				cut = runner.ErrResent
 			}
 			if cut != nil {
 				var saveErr error

@@ -58,7 +58,7 @@ func (s *Service) Start(ctx context.Context, a store.Account, in wire.NewMessage
 		}
 		conversations.MessageSaved.Publish(s.Publish, a.ID, wire.ThreadMessage{ConversationID: c.ID, Message: queued})
 		if in.Steer {
-			s.generate.Steer(c.ID)
+			s.runner.Steer(c.ID)
 		}
 		return sent(c)
 	}
@@ -77,7 +77,7 @@ func (s *Service) Steer(ctx context.Context, a store.Account, in wire.MessagePat
 		m, err = s.conversations.SteerQueued(ctx, c.ID, in.MessageID)
 		if err == nil {
 			conversations.MessageSaved.Publish(s.Publish, a.ID, wire.ThreadMessage{ConversationID: c.ID, Message: m})
-			s.generate.Steer(c.ID)
+			s.runner.Steer(c.ID)
 			return c, nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {

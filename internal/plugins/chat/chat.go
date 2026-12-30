@@ -6,7 +6,7 @@
 //
 // Its parts are packages of their own, which this one makes and gives their routes, tools and tasks. Each
 // imports only those before it, which TestPartsImportOnlyThoseBefore checks: wire, migrations, files,
-// conversations, presets, calls, origin, writer, briefing, answering, generate and turn. What a text model is
+// conversations, presets, calls, origin, writer, briefing, answering, runner and turn. What a text model is
 // told and asked for is writer's, briefing's and answering's, apart from storage, tools and turns.
 package chat
 
@@ -23,10 +23,10 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
-	"github.com/maxexcloo/studio/internal/plugins/chat/generate"
 	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/origin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/presets"
+	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	"github.com/maxexcloo/studio/internal/plugins/chat/turn"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
@@ -56,7 +56,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	origin := origin.New(a, conversations, files)
 	writer := writer.New(a, conversations)
 	turns := turn.New(a, turn.Parts{Files: files, Conversations: conversations, Calls: calls, Origin: origin, Writer: writer,
-		Briefing: briefing.New(a), Answering: answering.New(a, conversations), Generate: generate.New(a, conversations, calls, writer)})
+		Briefing: briefing.New(a), Answering: answering.New(a, conversations), Runner: runner.New(a, conversations, calls, writer)})
 	return plugin.Contribution{
 		Migrations: migrations.Files, Tools: map[string]plugin.Tool{"chat_presets": presets.Tool()},
 		Offers: domains.Offers{Chats: origin},

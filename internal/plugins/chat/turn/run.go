@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
-	"github.com/maxexcloo/studio/internal/plugins/chat/generate"
+	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -91,7 +91,7 @@ func (s *Service) Run(ctx context.Context, a store.Account, in wire.RunRequest) 
 		var result any
 		ran := int64(0)
 		if err == nil {
-			result, ran, err = s.generate.Again(work, a, c, generate.Call{ID: again.ID, Name: name, Tool: tool, Given: string(given), Args: args, Asked: asked, Records: records},
+			result, ran, err = s.runner.Again(work, a, c, runner.Call{ID: again.ID, Name: name, Tool: tool, Given: string(given), Args: args, Asked: asked, Records: records},
 				func(result any) string { return calls.RanByPerson(result, changed) })
 		}
 		if err == nil {

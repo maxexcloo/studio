@@ -1,4 +1,4 @@
-package generate_test
+package runner_test
 
 import (
 	"context"
@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
-	"github.com/maxexcloo/studio/internal/plugins/chat/generate"
 	"github.com/maxexcloo/studio/internal/plugins/chat/origin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	"github.com/maxexcloo/studio/internal/plugins/chat/turn"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
@@ -41,7 +41,7 @@ func TestChatEndsAStreamedBatchWithItsTurn(t *testing.T) {
 	turns := make(chan plugin.ChatTurn, 8)
 	var s *assistant.Service
 	var a store.Account
-	var calling *generate.Service
+	var calling *runner.Service
 	var worked <-chan struct{}
 	s, a = chattest.New(t, func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
 		reply, err := gateway.Chat(ctx, model, messages, tools, delta)
@@ -64,9 +64,9 @@ func TestChatEndsAStreamedBatchWithItsTurn(t *testing.T) {
 	f := files.New(s)
 	c := conversations.New(s, f)
 	k, w := calls.New(s, c), writer.New(s, c)
-	calling = generate.New(s, c, k, w)
+	calling = runner.New(s, c, k, w)
 	service := turn.New(s, turn.Parts{Files: f, Conversations: c, Calls: k, Origin: origin.New(s, c, f), Writer: w, Briefing: briefing.New(s),
-		Answering: answering.New(s, c), Generate: calling})
+		Answering: answering.New(s, c), Runner: calling})
 	stopping, stop := context.WithCancel(t.Context())
 	stop()
 	t.Cleanup(func() { service.Shutdown(stopping) })

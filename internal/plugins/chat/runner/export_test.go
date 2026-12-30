@@ -1,4 +1,4 @@
-package generate
+package runner
 
 // UnderWay is the batch a conversation's reply is writing, if any, by when it has queued all it will.
 func (s *Service) UnderWay(conversation string) (worked <-chan struct{}, ok bool) {

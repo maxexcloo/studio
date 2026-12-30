@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
-	"github.com/maxexcloo/studio/internal/plugins/chat/generate"
+	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 )
@@ -61,7 +61,7 @@ func (t *turnState) runCalls(ctx context.Context, step turnStep, out roundReply)
 			if calls.Rerunnable[name] {
 				written = wrote
 			}
-			if result, saved, err = s.generate.Run(ctx, a, t.c, generate.Call{ID: call.ID, Name: name, Tool: tool, Given: call.Function.Arguments, Args: args,
+			if result, saved, err = s.runner.Run(ctx, a, t.c, runner.Call{ID: call.ID, Name: name, Tool: tool, Given: call.Function.Arguments, Args: args,
 				Asked: t.asked, Records: t.records, Prior: prior, Earlier: out.reply.Calls[:i]}); err != nil {
 				return nil, false, err
 			}

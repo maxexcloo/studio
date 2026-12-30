@@ -15,8 +15,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest/story"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
-	"github.com/maxexcloo/studio/internal/plugins/chat/generate"
 	"github.com/maxexcloo/studio/internal/plugins/chat/origin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -30,7 +30,7 @@ func newService(a *assistant.Service) *Service {
 	c := conversations.New(a, f)
 	k, w := calls.New(a, c), writer.New(a, c)
 	return New(a, Parts{Files: f, Conversations: c, Calls: k, Origin: origin.New(a, c, f), Writer: w, Briefing: briefing.New(a),
-		Answering: answering.New(a, c), Generate: generate.New(a, c, k, w)})
+		Answering: answering.New(a, c), Runner: runner.New(a, c, k, w)})
 }
 
 // replying is a chat service as chattest.Replying makes one.

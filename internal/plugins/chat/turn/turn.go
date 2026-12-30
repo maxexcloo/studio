@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
-	"github.com/maxexcloo/studio/internal/plugins/chat/generate"
+	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -176,7 +176,7 @@ type turnState struct {
 	found []string
 	// early queues a reply's first generate call as its prompts are written, and ends however the turn
 	// does.
-	early *generate.Batch
+	early *runner.Batch
 }
 
 // turn answers the conversation's last user message. Stopped or failing, it returns the text written so far.

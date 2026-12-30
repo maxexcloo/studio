@@ -14,7 +14,7 @@ import (
 // parts are Chat's packages in the order they may import one another, each only those before it. The
 // root, which wires them, may import any, and test helpers what they need, though no shipped code
 // imports those.
-var parts = []string{"wire/chat", "migrations", "files", "conversations", "presets", "calls", "origin", "writer", "briefing", "answering", "generate", "turn"}
+var parts = []string{"wire/chat", "migrations", "files", "conversations", "presets", "calls", "origin", "writer", "briefing", "answering", "runner", "turn"}
 
 // models are the parts that tell text models what to do and call them, with all of Chat each may import. None may
 // know Chat's storage, tools or turns, so they can be lifted out of Chat whole.

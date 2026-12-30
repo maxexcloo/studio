@@ -13,8 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
-	"github.com/maxexcloo/studio/internal/plugins/chat/generate"
 	"github.com/maxexcloo/studio/internal/plugins/chat/origin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/runner"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -29,7 +29,7 @@ type Parts struct {
 	Writer        *writer.Service
 	Briefing      *briefing.Service
 	Answering     *answering.Service
-	Generate      *generate.Service
+	Runner        *runner.Service
 }
 
 // Service runs the turns. Chat has one, as it knows which are running.
@@ -42,7 +42,7 @@ type Service struct {
 	writer        *writer.Service
 	briefing      *briefing.Service
 	answering     *answering.Service
-	generate      *generate.Service
+	runner        *runner.Service
 	// mu guards stopping and running. A turn starting holds it until it is running, so nothing
 	// starts once Studio stops and a turn the store calls running can be stopped.
 	mu       sync.Mutex
@@ -54,7 +54,7 @@ type Service struct {
 
 func New(a *assistant.Service, p Parts) *Service {
 	return &Service{Service: a, files: p.Files, conversations: p.Conversations, calls: p.Calls, origin: p.Origin, writer: p.Writer,
-		briefing: p.Briefing, answering: p.Answering, generate: p.Generate, running: map[string]context.CancelCauseFunc{}}
+		briefing: p.Briefing, answering: p.Answering, runner: p.Runner, running: map[string]context.CancelCauseFunc{}}
 }
 
 // Shutdown waits for Studio to stop, starts nothing more and returns once every turn has ended.
@@ -69,7 +69,7 @@ func (s *Service) Shutdown(ctx context.Context) {
 // wait returns once every turn has ended, and then what their calls left running, which only a turn starts.
 func (s *Service) wait() {
 	s.wg.Wait()
-	s.generate.Wait()
+	s.runner.Wait()
 }
 
 // mayUse checks that the account may still chat with a model.

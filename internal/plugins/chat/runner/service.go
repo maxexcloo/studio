@@ -1,6 +1,6 @@
-// Package generate runs the tool calls a chat's reply makes or its person runs again. A generate call's prompts
+// Package runner runs the tool calls a chat's reply makes or its person runs again. A generate call's prompts
 // queue as each is ready, as one run, which gets its name afterwards where the call gave none.
-package generate
+package runner
 
 import (
 	"sync"
