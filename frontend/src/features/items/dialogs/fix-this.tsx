@@ -1,7 +1,7 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { findFault } from "../../../queries/media";
+import { findFault } from "../../../queries/media/media";
 import { Button } from "../../../ui/buttons/button";
 import { TextArea, TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";

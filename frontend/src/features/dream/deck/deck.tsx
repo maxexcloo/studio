@@ -6,7 +6,7 @@ import { displayUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { openReport } from "../../../app/report";
 import { useOpenViewer } from "../../../app/viewer-link";
-import { useRating } from "../../../queries/media";
+import { useRating } from "../../../queries/media/media";
 import { CardFace, Still } from "../../../ui/deck/deck-card";
 import { Clip } from "../../../ui/deck/deck-clip";
 import { createDeck, DeckFrame, type FaceState } from "../../../ui/deck/deck-frame";

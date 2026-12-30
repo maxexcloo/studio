@@ -3,16 +3,16 @@ import { Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkDefaults } from "../../../api/types.gen";
 import { useChatModelLists } from "../../../app/chat-model-lists";
-import { useAutomaticTextModel } from "../../../queries/assistant";
-import { ready } from "../../../queries/client";
+import { useStudioDefaults } from "../../../queries/account/settings";
+import { ready } from "../../../queries/client/client";
+import { useAutomaticTextModel } from "../../../queries/models/assistant";
 import {
   type MediaModel,
   useMediaModels,
   useModelName,
   useUpscalers,
-} from "../../../queries/models";
-import { useStudioDefaults } from "../../../queries/settings";
-import { useModelClasses, type WorkOverrides } from "../../../queries/work";
+} from "../../../queries/models/models";
+import { useModelClasses, type WorkOverrides } from "../../../queries/models/work";
 import { Select } from "../../../ui/fields/select";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { SPEEDS } from "../../../ui/menus/menu-items";

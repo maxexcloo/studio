@@ -21,8 +21,8 @@ import {
   setSelectionMenu,
 } from "../../../app/selected";
 import { desktop } from "../../../lib/screen/viewport";
-import { useShownItems } from "../../../queries/media";
-import { useMe } from "../../../queries/settings";
+import { useMe } from "../../../queries/account/settings";
+import { useShownItems } from "../../../queries/media/media";
 import { ActionButton, BarDivider, NamedAction } from "../../../ui/bars/action-bar";
 import { SelectionBar as Bar } from "../../../ui/bars/selection-bar";
 import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";

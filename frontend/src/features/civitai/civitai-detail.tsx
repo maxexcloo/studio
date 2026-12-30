@@ -5,8 +5,8 @@ import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.ge
 import { civitaiPage, civitaiVersion } from "../../app/civitai-link";
 import { collate } from "../../lib/lists/sort";
 import { bytes, compact, count, dayLabel } from "../../lib/values/format";
-import { ready } from "../../queries/client";
-import { isAdmin, useMe } from "../../queries/settings";
+import { isAdmin, useMe } from "../../queries/account/settings";
+import { ready } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { Chip } from "../../ui/buttons/chips";
 import { Segmented } from "../../ui/buttons/segmented";

@@ -3,7 +3,7 @@ import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import { reorder } from "../../../lib/gestures/reorder";
-import { fetchItem } from "../../../queries/media";
+import { fetchItem } from "../../../queries/media/media";
 import { Icon } from "../../../ui/marks/icon";
 import { SQUARE } from "../../../ui/media/tile-corners";
 import { Menu } from "../../../ui/menus/menu";

@@ -5,8 +5,8 @@ import { fileUrl } from "../../../api/media";
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
 import { timeLeft, useNow } from "../../../app/job-time";
 import { watchSeen } from "../../../lib/playback/seen";
-import { ready } from "../../../queries/client";
-import { useModelTimes } from "../../../queries/models";
+import { ready } from "../../../queries/client/client";
+import { useModelTimes } from "../../../queries/models/models";
 import { DISLIKE, LIKE } from "../../../ui/marks/icon";
 import { PILL, TileButton } from "../../../ui/media/tile-corners";
 

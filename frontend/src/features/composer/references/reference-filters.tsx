@@ -2,7 +2,7 @@ import { Upload } from "lucide";
 import { Show } from "solid-js";
 
 import { type Sort, sortsWhere } from "../../../app/gallery-state";
-import { useFacets } from "../../../queries/media";
+import { useFacets } from "../../../queries/media/media";
 import { Controls } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { SearchField } from "../../../ui/fields/text-field";

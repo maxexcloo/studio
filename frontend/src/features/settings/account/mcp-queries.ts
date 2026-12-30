@@ -3,8 +3,8 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
 import { queryOptions } from "../../../data/cache/options";
-import { queryClient } from "../../../queries/client";
-import { mcpKeys } from "../../../queries/mcp";
+import { mcpKeys } from "../../../queries/account/mcp";
+import { queryClient } from "../../../queries/client/client";
 
 /** The account's MCP tokens by label, without their secrets. */
 const mcpTokensQuery = () =>

@@ -6,7 +6,7 @@ const { events } = vi.hoisted(() => ({
 vi.mock("../../../app/gallery-state", () => ({
   perKind: (make: () => unknown) => ({ image: make(), discards: make() }),
 }));
-vi.mock("../../../queries/events", () => ({
+vi.mock("../../../queries/account/events", () => ({
   connection: () => "live",
   onEvent: (type: string, handle: (payload: never) => void) => events.push([type, handle]),
 }));
@@ -102,7 +102,7 @@ test("An item deleted elsewhere leaves every selection", async () => {
 
 test("150 hand-picked items are collected a hundred a request", async () => {
   const { createRoot } = await load();
-  const { useAddToCollection } = await import("../../../queries/collections");
+  const { useAddToCollection } = await import("../../../queries/media/collections");
   const { add, dispose } = createRoot((dispose) => ({ add: useAddToCollection(), dispose }));
   await add.mutate({ collection: "c", media: { ids: range(1, 150) } });
   dispose();

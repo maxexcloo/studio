@@ -8,9 +8,9 @@ import type {
 } from "../../../api/types.gen";
 import { libraryQueries } from "../../../data/library/library";
 import { libraryKeys } from "../../../data/library/library-keys";
-import { queryClient, ready } from "../../../queries/client";
-import { gated } from "../../../queries/gate";
-import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
+import { isAdmin, useDeployment, useMe } from "../../../queries/account/settings";
+import { queryClient, ready } from "../../../queries/client/client";
+import { gated } from "../../../queries/client/gate";
 
 /** Radiance's fleet file entries: none without an administrator or a fleet file to edit, or while it can't be read. */
 export const useFleet = () => {

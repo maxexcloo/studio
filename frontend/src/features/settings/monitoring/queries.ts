@@ -5,7 +5,7 @@ import { api } from "../../../api/client";
 import type { BenchmarkRequestInput } from "../../../api/types.gen";
 import { keys } from "../../../data/cache/queries";
 import { settingsKeys, settingsQueries } from "../../../data/cache/settings";
-import { queryClient } from "../../../queries/client";
+import { queryClient } from "../../../queries/client/client";
 
 export const useAdminJobs = () =>
   useQuery(() => ({ ...settingsQueries.jobs(), select: (jobs) => jobs ?? [] }));

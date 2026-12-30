@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { ChatModel } from "../queries/assistant";
+import type { ChatModel } from "../queries/models/assistant";
 import {
   activePreset,
   mergePresets,

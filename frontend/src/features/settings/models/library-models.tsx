@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { Show } from "solid-js";
 
 import { settingsQueries } from "../../../data/cache/settings";
-import { useModelNameOrId } from "../../../queries/models";
+import { useModelNameOrId } from "../../../queries/models/models";
 import { type Stat, Stats } from "../../../ui/rows/stat-table";
 import { Models } from "../../library/models/models";
 import { Placed } from "../config/placed";

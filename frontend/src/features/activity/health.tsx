@@ -3,10 +3,10 @@ import type { JSX } from "@solidjs/web";
 import { Pause, WandSparkles, WifiOff } from "lucide";
 import { For, Show } from "solid-js";
 
-import { connection } from "../../queries/events";
-import { usePauseQueue, useQueueState } from "../../queries/jobs";
-import { useServices } from "../../queries/models";
-import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
+import { connection } from "../../queries/account/events";
+import { hasPlugin, isAdmin, useMe } from "../../queries/account/settings";
+import { usePauseQueue, useQueueState } from "../../queries/jobs/jobs";
+import { useServices } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
 import { Spinner } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";

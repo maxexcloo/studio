@@ -5,7 +5,7 @@ import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { useFirstFrame } from "../../../lib/screen/reveal";
 import { duration } from "../../../lib/values/format";
-import { useMediaList } from "../../../queries/media";
+import { useMediaList } from "../../../queries/media/media";
 import { Ring, Tick } from "../../../ui/bars/selection-bar";
 import { Empty } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";

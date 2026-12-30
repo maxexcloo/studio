@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import sizing from "../../../../internal/queue/capability/testdata/sizing_golden.json";
-import type { MediaModel } from "../../queries/models";
+import type { MediaModel } from "../../queries/models/models";
 import {
   ASPECTS,
   askedSize,

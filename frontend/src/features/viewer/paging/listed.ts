@@ -1,7 +1,7 @@
 import { createMemo, createSignal, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { cachedMedia, deleted, readMedia } from "../../../queries/media";
+import { cachedMedia, deleted, readMedia } from "../../../queries/media/media";
 import type { Source } from "./paging";
 
 /** How many items are read at a time. */

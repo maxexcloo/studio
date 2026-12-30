@@ -2,8 +2,8 @@ import { Bot } from "lucide";
 import { createEffect, onCleanup } from "solid-js";
 
 import { persisted } from "../../../lib/saved/persisted";
-import { useAssistantModel, useChatModels } from "../../../queries/assistant";
-import { unanswered } from "../../../queries/models";
+import { useAssistantModel, useChatModels } from "../../../queries/models/assistant";
+import { unanswered } from "../../../queries/models/models";
 import { Icon } from "../../../ui/marks/icon";
 import { PickerChip } from "../../../ui/pickers/picker-chip";
 import { ChatModelList } from "../../models/chat-model-list";

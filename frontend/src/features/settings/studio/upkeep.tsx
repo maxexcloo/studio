@@ -6,7 +6,7 @@ import type { GalleryStatus, GalleryTask, UpdaterStatus } from "../../../api/typ
 import { confirmRestart } from "../../../app/restart";
 import { follow } from "../../../lib/history/link";
 import { dayLabel, timeLabel, whole } from "../../../lib/values/format";
-import { useAppSettings, useDeployment } from "../../../queries/settings";
+import { useAppSettings, useDeployment } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { TextLink } from "../../../ui/buttons/text-link";
 import { Confirm } from "../../../ui/dialogs/confirm";

@@ -3,12 +3,12 @@ import { createSignal, flush, snapshot, untrack } from "solid-js";
 
 import { useReviewFirst } from "../../../app/review-first";
 import { firstReady } from "../../../data/models/models";
-import { ready } from "../../../queries/client";
-import { useCompareRun } from "../../../queries/compare";
-import { useSubmit } from "../../../queries/jobs";
-import { likeSources } from "../../../queries/media";
-import { type MediaModel, rereadModels } from "../../../queries/models";
-import { uploading } from "../../../queries/references";
+import { ready } from "../../../queries/client/client";
+import { useSubmit } from "../../../queries/jobs/jobs";
+import { uploading } from "../../../queries/jobs/references";
+import { likeSources } from "../../../queries/media/media";
+import { type MediaModel, rereadModels } from "../../../queries/models/models";
+import { useCompareRun } from "../../../queries/plugins/compare";
 import { toast } from "../../../ui/notices/toast";
 import {
   clipReferences,

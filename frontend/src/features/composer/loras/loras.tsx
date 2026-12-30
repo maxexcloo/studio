@@ -2,10 +2,10 @@ import { Layers, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 
 import { loraStrength } from "../../../data/models/models";
-import { askAssistant, useAssistantModel } from "../../../queries/assistant";
-import { reportError } from "../../../queries/client";
-import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../../queries/library";
-import { useMe } from "../../../queries/settings";
+import { useMe } from "../../../queries/account/settings";
+import { reportError } from "../../../queries/client/client";
+import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../../queries/library/library";
+import { askAssistant, useAssistantModel } from "../../../queries/models/assistant";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";
 import { toast } from "../../../ui/notices/toast";

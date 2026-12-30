@@ -6,8 +6,8 @@ import { savedChatPrefs, saveChatPrefs } from "../../app/chat-prefs";
 import { keys } from "../../data/cache/queries";
 import { accountKey } from "../../lib/saved/account";
 import { onAccountReset } from "../../lib/saved/account-reset";
-import { queryClient } from "../../queries/client";
-import { patchCached } from "../../queries/settings";
+import { patchCached } from "../../queries/account/settings";
+import { queryClient } from "../../queries/client/client";
 import { chatKeys, type Thread } from "./cache";
 import { sent } from "./sending";
 

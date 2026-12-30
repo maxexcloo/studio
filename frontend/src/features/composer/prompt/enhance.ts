@@ -1,11 +1,11 @@
 import { DEFAULT_ADD_ONS, DEFAULT_ENHANCE, type LibraryTemplate } from "../../../api/types.gen";
 import { firstLine, recordLine } from "../../../app/record-line";
 import { sortedBy } from "../../../lib/lists/sort";
+import { usePreferences } from "../../../queries/account/settings";
+import { useTemplates } from "../../../queries/library/library";
 // Prompt enhancement: the Improve Prompt level Studio rewrites a prompt with before it runs, and
 // the add-ons on top of it.
-import { askAssistant, useAssistantModel } from "../../../queries/assistant";
-import { useTemplates } from "../../../queries/library";
-import { usePreferences } from "../../../queries/settings";
+import { askAssistant, useAssistantModel } from "../../../queries/models/assistant";
 import { composer, draft, updateDraft } from "../draft/draft";
 import { finished } from "../draft/prompt-steps";
 import { previewed, propose, setBusy, stoppable } from "./proposal";

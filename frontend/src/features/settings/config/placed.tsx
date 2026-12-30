@@ -8,8 +8,13 @@ import { lockReason } from "../../../app/locked";
 import { settingsQueries } from "../../../data/cache/settings";
 import { collate } from "../../../lib/lists/sort";
 import { useRevealed } from "../../../lib/screen/reveal";
-import { useModelNameOrId, type MediaModel } from "../../../queries/models";
-import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
+import {
+  hasPlugin,
+  useAppSettings,
+  useMe,
+  useSaveSetting,
+} from "../../../queries/account/settings";
+import { useModelNameOrId, type MediaModel } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { TextLink } from "../../../ui/buttons/text-link";
 import { Select, type Choice } from "../../../ui/fields/select";

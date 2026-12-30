@@ -2,8 +2,8 @@ import { Columns2, Dices } from "lucide";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { persisted } from "../../../lib/saved/persisted";
-import { useLoras } from "../../../queries/library";
-import { useMe } from "../../../queries/settings";
+import { useMe } from "../../../queries/account/settings";
+import { useLoras } from "../../../queries/library/library";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";
 import { Stepper } from "../../../ui/fields/stepper";

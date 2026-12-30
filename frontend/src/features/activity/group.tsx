@@ -9,8 +9,8 @@ import {
   useGroupStop,
   useMove,
   usePauseGroup,
-} from "../../queries/jobs";
-import { useModelName, useModels } from "../../queries/models";
+} from "../../queries/jobs/jobs";
+import { useModelName, useModels } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
 import { LinkIcon } from "../../ui/buttons/text-link";
 import { Icon } from "../../ui/marks/icon";

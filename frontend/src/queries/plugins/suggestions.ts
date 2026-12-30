@@ -1,12 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
-import type { DreamProposal, StudioResponse, TasteSuggestion } from "../api/types.gen";
-import { optimistic, queryClient, ready, settle } from "./client";
-import { dreamKeys, dreamQueries } from "./dream";
-import { gated } from "./gate";
+import { api } from "../../api/client";
+import type { DreamProposal, StudioResponse, TasteSuggestion } from "../../api/types.gen";
 // What waits for a decision: Dream's projects and changes to them, and Taste's tidy-ups and avoidances.
-import { hasPlugin, useMe } from "./settings";
+import { hasPlugin, useMe } from "../account/settings";
+import { optimistic, queryClient, ready, settle } from "../client/client";
+import { gated } from "../client/gate";
+import { dreamKeys, dreamQueries } from "./dream";
 import {
   decideSuggestion,
   hideTidyUps,

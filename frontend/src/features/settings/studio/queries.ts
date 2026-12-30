@@ -3,8 +3,8 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
 import { settingsKeys, settingsQueries } from "../../../data/cache/settings";
-import { queryClient } from "../../../queries/client";
-import { cloudQueries, useCloud } from "../../../queries/models";
+import { queryClient } from "../../../queries/client/client";
+import { cloudQueries, useCloud } from "../../../queries/models/models";
 
 export const useUpkeep = () =>
   useQuery(() => ({ ...settingsQueries.descriptions(), refetchInterval: 60_000 }));

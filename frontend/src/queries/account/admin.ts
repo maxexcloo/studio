@@ -1,11 +1,11 @@
 // What administrators read and hold for every account, in Settings and in the Library or Activity too.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
-import type { StoreQueueState } from "../api/types.gen";
-import { keys, queries } from "../data/cache/queries";
-import { settingsQueries } from "../data/cache/settings";
-import { optimistic } from "./client";
+import { api } from "../../api/client";
+import type { StoreQueueState } from "../../api/types.gen";
+import { keys, queries } from "../../data/cache/queries";
+import { settingsQueries } from "../../data/cache/settings";
+import { optimistic } from "../client/client";
 import { patchCached } from "./settings";
 
 export const useAdmin = () => useQuery(() => queries.admin());

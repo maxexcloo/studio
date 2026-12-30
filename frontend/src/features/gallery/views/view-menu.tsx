@@ -18,14 +18,19 @@ import {
 } from "../../../app/gallery-state";
 import { sortedBy } from "../../../lib/lists/sort";
 import { desktop } from "../../../lib/screen/viewport";
-import { ready } from "../../../queries/client";
+import {
+  hasPlugin,
+  useMe,
+  usePreferences,
+  useSavePreferences,
+} from "../../../queries/account/settings";
+import { ready } from "../../../queries/client/client";
 import {
   useCollections,
   useDeleteCollection,
   useRenameCollection,
-} from "../../../queries/collections";
-import { usePageCounts } from "../../../queries/media";
-import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../../queries/settings";
+} from "../../../queries/media/collections";
+import { usePageCounts } from "../../../queries/media/media";
 import { SHOW_TRIGGER } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { askText, confirmAction, taken } from "../../../ui/dialogs/dialogs";

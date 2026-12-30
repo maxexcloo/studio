@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
-import { type MediaModel, useModelName } from "../../../queries/models";
-import { isClass, useModelClasses } from "../../../queries/work";
+import { type MediaModel, useModelName } from "../../../queries/models/models";
+import { isClass, useModelClasses } from "../../../queries/models/work";
 import { Segmented } from "../../../ui/buttons/segmented";
 import { PickerChip } from "../../../ui/pickers/picker-chip";
 import { Dot, ModelList } from "../../models/model-list";

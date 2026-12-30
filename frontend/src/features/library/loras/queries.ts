@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
 import { libraryQueries } from "../../../data/library/library";
-import { refresh } from "../../../queries/library";
+import { refresh } from "../../../queries/library/library";
 
 /** A LoRA record with its empty fields filled in from its source and file, not saved. */
 export const fillLora = (id: string) =>

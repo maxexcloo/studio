@@ -2,7 +2,7 @@ import { Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { MarkReviewed } from "../list/review";
 import { BulkButton } from "../list/selection";
 import { useSaveItem } from "../record/queries";

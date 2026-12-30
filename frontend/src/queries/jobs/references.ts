@@ -2,7 +2,7 @@
 import { useMutation } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
 
-import { api } from "../api/client";
+import { api } from "../../api/client";
 import { sendUpload } from "./uploads";
 
 const [uploads, setUploads] = createSignal(0);

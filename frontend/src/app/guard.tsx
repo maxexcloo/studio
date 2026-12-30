@@ -3,7 +3,7 @@ import { createSignal, Errored, Match, onCleanup, Switch } from "solid-js";
 
 import { StudioError } from "../api/client";
 import { chunkFailed, reloadForChunk, update } from "../pwa/register";
-import { refetchFailed } from "../queries/client";
+import { refetchFailed } from "../queries/client/client";
 import { Button } from "../ui/buttons/button";
 import { Empty } from "../ui/marks/empty";
 

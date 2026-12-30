@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago, duration } from "../../lib/values/format";
-import { ready } from "../../queries/client";
+import { ready } from "../../queries/client/client";
 import { hideQuiet, unhide, type Hides } from "../browse/hides";
 import { BrowseReview, type BrowseCard } from "../browse/review";
 import type { ReviewPages } from "../browse/review-pages";

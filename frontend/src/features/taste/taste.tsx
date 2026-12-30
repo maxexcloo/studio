@@ -2,10 +2,10 @@ import { createSignal, Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
 import { SuggestionsButton } from "../../app/suggestions-button";
-import { useLikeRates } from "../../queries/library";
-import { hasPlugin, useMe } from "../../queries/settings";
-import { useSuggestionCounts } from "../../queries/suggestions";
-import { useSaveTaste, useTaste } from "../../queries/taste";
+import { hasPlugin, useMe } from "../../queries/account/settings";
+import { useLikeRates } from "../../queries/library/library";
+import { useSuggestionCounts } from "../../queries/plugins/suggestions";
+import { useSaveTaste, useTaste } from "../../queries/plugins/taste";
 import { Toolbar } from "../../ui/bars/toolbar";
 import { Button } from "../../ui/buttons/button";
 import { Segmented } from "../../ui/buttons/segmented";

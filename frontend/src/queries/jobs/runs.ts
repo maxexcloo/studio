@@ -1,10 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
-import type { StoreGallerySet, StoreMedia } from "../api/types.gen";
-import { keys, queries, type SetFilter } from "../data/cache/queries";
-import { queryClient } from "./client";
-import { gated } from "./gate";
+import { api } from "../../api/client";
+import type { StoreGallerySet, StoreMedia } from "../../api/types.gen";
+import { keys, queries, type SetFilter } from "../../data/cache/queries";
+import { queryClient } from "../client/client";
+import { gated } from "../client/gate";
 
 /** A run's name, from the run or one of its items: its own title, else its item's title or prompt. */
 export const runTitle = (r?: StoreGallerySet | StoreMedia) =>

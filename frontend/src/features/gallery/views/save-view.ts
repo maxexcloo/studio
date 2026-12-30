@@ -10,10 +10,10 @@ import {
   type Kind,
 } from "../../../app/gallery-state";
 import { TABS } from "../../../app/pages";
-import { noop, ready } from "../../../queries/client";
-import { useCollections } from "../../../queries/collections";
-import { useFamilyName, useModelName } from "../../../queries/models";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { noop, ready } from "../../../queries/client/client";
+import { useCollections } from "../../../queries/media/collections";
+import { useFamilyName, useModelName } from "../../../queries/models/models";
 import { askText, taken } from "../../../ui/dialogs/dialogs";
 import { RATINGS } from "../../../ui/filters/filter-popup";
 import { RANGES, ratingOf, viewFilters } from "../filters/filters";

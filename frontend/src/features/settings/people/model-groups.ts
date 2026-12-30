@@ -1,5 +1,5 @@
 import { collate } from "../../../lib/lists/sort";
-import { KINDS, type MediaModel } from "../../../queries/models";
+import { KINDS, type MediaModel } from "../../../queries/models/models";
 import { familyOrder, headingOf } from "../../../ui/menus/menu-items";
 
 const KIND_LABELS: Record<string, string> = { image: "Images", video: "Videos" };

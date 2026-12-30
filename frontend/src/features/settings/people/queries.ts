@@ -9,7 +9,7 @@ import type {
 } from "../../../api/types.gen";
 import { keys } from "../../../data/cache/queries";
 import { settingsQueries } from "../../../data/cache/settings";
-import { queryClient } from "../../../queries/client";
+import { queryClient } from "../../../queries/client/client";
 
 export const useOwners = () =>
   useQuery(() => ({ ...settingsQueries.owners(), select: (owners) => owners ?? [] }));

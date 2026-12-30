@@ -34,7 +34,7 @@ import { withKeys } from "../../lib/keys/shortcuts";
 import { reducedMotion } from "../../lib/screen/motion";
 import { desktop, touchOnly, wide } from "../../lib/screen/viewport";
 import { scrollsOnStatusTap } from "../../lib/scroll/status-tap";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/account/settings";
 import { Button, CountBadge } from "../../ui/buttons/button";
 import { NAV_TAB, NAV_TAB_CROWDED, NavPill } from "../../ui/buttons/tab-indicator";
 import { closeScreen } from "../../ui/layers/screen";

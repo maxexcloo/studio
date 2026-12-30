@@ -16,7 +16,7 @@ import { assistantQueries } from "../../../data/prompts/assistant";
 // Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { desktop } from "../../../lib/screen/viewport";
-import { queryClient } from "../../../queries/client";
+import { queryClient } from "../../../queries/client/client";
 import { toast } from "../../../ui/notices/toast";
 import { undoable } from "../../../ui/notices/undo";
 import { draft, updateDraft } from "../draft/draft";

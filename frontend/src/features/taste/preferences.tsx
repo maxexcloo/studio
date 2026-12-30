@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import type { TastePreferenceEditInput, TasteProfile } from "../../api/types.gen";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/account/settings";
 import { Chips } from "../../ui/buttons/chips";
 import { Group } from "../../ui/rows/group";
 import { Rule, Side } from "./side";

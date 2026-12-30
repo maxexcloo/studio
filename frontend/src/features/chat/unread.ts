@@ -2,8 +2,8 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import { page } from "../../app/pages";
 import { onAccountReset } from "../../lib/saved/account-reset";
-import { queryClient } from "../../queries/client";
-import { usePreferences, useSavePreferences } from "../../queries/settings";
+import { usePreferences, useSavePreferences } from "../../queries/account/settings";
+import { queryClient } from "../../queries/client/client";
 import { loadBackTo, type Reads } from "./cache";
 import { type Thread, saveRead, useReads } from "./queries";
 import { isUnread, readSaver } from "./read-saver";

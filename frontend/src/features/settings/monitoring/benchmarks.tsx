@@ -9,7 +9,7 @@ import type {
 } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/lists/sort";
 import { dateTime } from "../../../lib/values/format";
-import { localModel, useModels } from "../../../queries/models";
+import { localModel, useModels } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { chooseMany } from "../../../ui/dialogs/dialogs";

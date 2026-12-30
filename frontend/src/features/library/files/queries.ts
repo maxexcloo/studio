@@ -4,8 +4,8 @@ import { useMutation } from "@tanstack/solid-query";
 import { api } from "../../../api/client";
 import type { LibraryFolderFileInput } from "../../../api/types.gen";
 import { libraryKeys } from "../../../data/library/library-keys";
-import { queryClient } from "../../../queries/client";
-import { sendUpload } from "../../../queries/uploads";
+import { queryClient } from "../../../queries/client/client";
+import { sendUpload } from "../../../queries/jobs/uploads";
 
 /** Installs a model or LoRA from its link, a Civitai one with its details; Activity follows it. */
 export const useInstall = () =>

@@ -23,9 +23,9 @@ import { openReport } from "../../../app/report";
 // greyed rather than hidden.
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
-import { noop } from "../../../queries/client";
-import { useDelete, useRating } from "../../../queries/media";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { noop } from "../../../queries/client/client";
+import { useDelete, useRating } from "../../../queries/media/media";
 import { Spinner } from "../../../ui/marks/empty";
 import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
 import { newTab, type MenuItem } from "../../../ui/menus/menu";

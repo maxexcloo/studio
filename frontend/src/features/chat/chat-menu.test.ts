@@ -16,8 +16,11 @@ vi.mock("../../lib/history/link", () => ({}));
 vi.mock("../../lib/keys/shortcut-keys", () => ({}));
 vi.mock("../../lib/lists/ticked", () => ({ ticked: () => ({}) }));
 vi.mock("../../lib/screen/viewport", () => ({}));
-vi.mock("../../queries/client", () => ({ ready: () => links, shared: (use: unknown) => use }));
-vi.mock("../../queries/settings", () => ({
+vi.mock("../../queries/client/client", () => ({
+  ready: () => links,
+  shared: (use: unknown) => use,
+}));
+vi.mock("../../queries/account/settings", () => ({
   hasPlugin: (_: unknown, id: string) => plugins.includes(id),
   useMe: () => ({}),
 }));

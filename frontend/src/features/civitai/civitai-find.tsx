@@ -2,7 +2,7 @@ import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { whole } from "../../lib/values/format";
-import { ready } from "../../queries/client";
+import { ready } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { Empty, LoadingState } from "../../ui/marks/empty";
 import type { Pages } from "../../ui/pages/load-more";

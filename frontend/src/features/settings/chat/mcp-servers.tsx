@@ -2,8 +2,8 @@ import { Pencil, SquareCheck, Trash2, UsersRound, Wrench } from "lucide";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_SERVER_NAME, type McpOutsideServer } from "../../../api/types.gen";
-import { useMcpServers } from "../../../queries/mcp";
-import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
+import { useMcpServers } from "../../../queries/account/mcp";
+import { isAdmin, useDeployment, useMe } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { TextField } from "../../../ui/fields/text-field";

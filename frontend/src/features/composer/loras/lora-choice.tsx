@@ -2,7 +2,7 @@ import { Layers } from "lucide";
 import { Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
-import type { Lora } from "../../../queries/library";
+import type { Lora } from "../../../queries/library/library";
 import { Icon } from "../../../ui/marks/icon";
 import { Choice } from "../../../ui/pickers/picker-chip";
 import { LoraRating } from "./lora-rating";

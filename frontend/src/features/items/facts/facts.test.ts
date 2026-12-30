@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import type { Model } from "../../../queries/models";
+import type { Model } from "../../../queries/models/models";
 import { headingParts } from "./facts";
 
 const media = (over: Partial<StoreMedia> = {}) =>

@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { HttpapiWorkFormInput } from "../../../api/types.gen";
-import { useStudioDefaults } from "../../../queries/settings";
+import { useStudioDefaults } from "../../../queries/account/settings";
 import { Group } from "../../../ui/rows/group";
 import { Placed } from "../config/placed";
 import { ImageCountRow, VideoLengthRow } from "./default-rows";

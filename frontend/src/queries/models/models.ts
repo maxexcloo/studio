@@ -3,13 +3,13 @@
 import { useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
-import { api } from "../api/client";
-import type { CloudGenerationModel, CapabilitySet, StudioResponse } from "../api/types.gen";
-import { queryOptions } from "../data/cache/options";
-import { keys, queries } from "../data/cache/queries";
-import { queryClient, shared } from "./client";
-import { gated } from "./gate";
-import { hasPlugin, useMe } from "./settings";
+import { api } from "../../api/client";
+import type { CloudGenerationModel, CapabilitySet, StudioResponse } from "../../api/types.gen";
+import { queryOptions } from "../../data/cache/options";
+import { keys, queries } from "../../data/cache/queries";
+import { hasPlugin, useMe } from "../account/settings";
+import { queryClient, shared } from "../client/client";
+import { gated } from "../client/gate";
 
 export type Model = NonNullable<StudioResponse<"GET /api/models">["data"]>[number];
 

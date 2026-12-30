@@ -17,10 +17,11 @@ import { imageSizes, type Size, sizeKey, videoFit } from "../../../app/upscale-s
 import { modelWaitShort } from "../../../data/models/model-wait";
 import { canRun } from "../../../data/models/models";
 import { onAccountReset } from "../../../lib/saved/account-reset";
-import { useAssistantModel } from "../../../queries/assistant";
-import { noop, ready, reportError } from "../../../queries/client";
-import { useSubmit } from "../../../queries/jobs";
-import { likeAnimated } from "../../../queries/media";
+import { useMe } from "../../../queries/account/settings";
+import { noop, ready, reportError } from "../../../queries/client/client";
+import { useSubmit } from "../../../queries/jobs/jobs";
+import { likeAnimated } from "../../../queries/media/media";
+import { useAssistantModel } from "../../../queries/models/assistant";
 import {
   type MediaModel,
   offered,
@@ -28,8 +29,7 @@ import {
   useMediaModels,
   useModels,
   useUpscalers,
-} from "../../../queries/models";
-import { useMe } from "../../../queries/settings";
+} from "../../../queries/models/models";
 import { chooseModels, chooseRows } from "../../../ui/dialogs/dialogs";
 import type { MenuItem } from "../../../ui/menus/menu";
 import { type Batch, byHeading, each, forSeveral } from "../../../ui/menus/menu-items";

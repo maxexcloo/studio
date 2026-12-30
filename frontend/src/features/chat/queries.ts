@@ -14,10 +14,10 @@ import type {
 // Chat on the data layer's keys and queries; its sync keeps conversations, threads and the streaming
 // drafts current. What is added here is how long each reply thought and the reasoning kept above it.
 import { onAccountReset } from "../../lib/saved/account-reset";
-import { optimistic, queryClient, shared } from "../../queries/client";
-import { onEvent } from "../../queries/events";
-import { useObserved } from "../../queries/observed";
-import { patchCached } from "../../queries/settings";
+import { onEvent } from "../../queries/account/events";
+import { patchCached } from "../../queries/account/settings";
+import { optimistic, queryClient, shared } from "../../queries/client/client";
+import { useObserved } from "../../queries/client/observed";
 import {
   chatKeys,
   type ChatView,

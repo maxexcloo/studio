@@ -3,8 +3,8 @@ import { For, Show } from "solid-js";
 
 import type { TasteAsk, TasteRef, TasteSuggestion } from "../../api/types.gen";
 import { ago } from "../../lib/values/format";
-import { settle } from "../../queries/client";
-import { undoSuggestion, useSuggestedAvoids } from "../../queries/taste";
+import { settle } from "../../queries/client/client";
+import { undoSuggestion, useSuggestedAvoids } from "../../queries/plugins/taste";
 import { Button } from "../../ui/buttons/button";
 import { askText } from "../../ui/dialogs/dialogs";
 import { Icon } from "../../ui/marks/icon";

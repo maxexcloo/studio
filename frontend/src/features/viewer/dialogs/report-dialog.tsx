@@ -3,10 +3,10 @@ import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
 import { collate } from "../../../lib/lists/sort";
-import { useReadsImages } from "../../../queries/assistant";
-import { closeThen, noop, ready } from "../../../queries/client";
-import { useInspect, useRating } from "../../../queries/media";
-import { useMediaModels } from "../../../queries/models";
+import { closeThen, noop, ready } from "../../../queries/client/client";
+import { useInspect, useRating } from "../../../queries/media/media";
+import { useReadsImages } from "../../../queries/models/assistant";
+import { useMediaModels } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { Chips } from "../../../ui/buttons/chips";
 import { TextField } from "../../../ui/fields/text-field";

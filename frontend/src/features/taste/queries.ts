@@ -1,9 +1,9 @@
-// What only Taste's own page changes of the profile, which `queries/taste.ts` reads for the rest of Studio.
+// What only Taste's own page changes of the profile, which `queries/plugins/taste.ts` reads for the rest of Studio.
 import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
 import type { TasteProfile, TasteSuggestion } from "../../api/types.gen";
-import { optimistic, queryClient } from "../../queries/client";
+import { optimistic, queryClient } from "../../queries/client/client";
 import {
   decideSuggestion,
   type Decision,
@@ -11,7 +11,7 @@ import {
   showProfile,
   tasteKeys,
   useSaveTaste,
-} from "../../queries/taste";
+} from "../../queries/plugins/taste";
 
 /** Refresh learns from recent ratings, Reset forgets what was learnt, Clear empties the whole profile. */
 export const useTasteAction = () =>

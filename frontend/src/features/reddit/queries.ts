@@ -10,8 +10,8 @@ import type {
   RedditSubredditInfo,
 } from "../../api/types.gen";
 import { infiniteQueryOptions, queryOptions } from "../../data/cache/options";
-import { optimistic, queryClient } from "../../queries/client";
-import { useObserved, useObservedPages } from "../../queries/observed";
+import { optimistic, queryClient } from "../../queries/client/client";
+import { useObserved, useObservedPages } from "../../queries/client/observed";
 
 export type {
   RedditBookmark,

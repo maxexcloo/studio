@@ -1,6 +1,6 @@
 import type { ChatConversation, StoreMedia } from "../../api/types.gen";
 import { assistantQueries } from "../../data/prompts/assistant";
-import { queryClient } from "../../queries/client";
+import { queryClient } from "../../queries/client/client";
 import { readWhole } from "./cache";
 import { askedBy } from "./call";
 import { chatResults } from "./queries";

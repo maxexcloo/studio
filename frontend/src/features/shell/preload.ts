@@ -4,8 +4,8 @@ import { choices, transient, unfilteredReview, type Kind } from "../../app/galle
 import type { Page } from "../../app/pages";
 import { trail, trails, trailSteps } from "../../app/trails";
 import { queries } from "../../data/cache/queries";
-import { queryClient } from "../../queries/client";
-import { timelineQuery } from "../../queries/media";
+import { queryClient } from "../../queries/client/client";
+import { timelineQuery } from "../../queries/media/media";
 import { filterOf } from "../gallery/filters/filters";
 import { PLUGINS } from "./plugins";
 
@@ -68,7 +68,7 @@ export function preload(p: Page, light = false) {
 /** Administration's code and, unless `light`, the first data of the section it opens on. */
 export function preloadAdministration(light: boolean) {
   void screens.administration.preload();
-  if (!light) void import("../../queries/library").then((m) => m.preloadModels());
+  if (!light) void import("../../queries/library/library").then((m) => m.preloadModels());
 }
 
 /** Settings' chunk, fetched as the account menu that opens it is reached. */

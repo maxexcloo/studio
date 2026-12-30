@@ -21,7 +21,7 @@ import { named } from "../../../data/models/models";
 import { ownControls } from "../../../lib/history/link";
 import { desktop } from "../../../lib/screen/viewport";
 import { dayLabel, duration, elapsed, timeLabel } from "../../../lib/values/format";
-import type { Model } from "../../../queries/models";
+import type { Model } from "../../../queries/models/models";
 import { scaled } from "../../../theme/presets";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";

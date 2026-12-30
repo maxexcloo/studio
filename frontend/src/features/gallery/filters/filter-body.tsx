@@ -11,7 +11,7 @@ import {
 } from "../../../app/gallery-state";
 import { Guard } from "../../../app/guard";
 import { sortedBy } from "../../../lib/lists/sort";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { FacetChoices, type FilterFacet } from "../../../ui/filters/filter-facets";
 import { RATING_OPTIONS } from "../../../ui/filters/filter-popup";
 import { Empty, LoadingState } from "../../../ui/marks/empty";

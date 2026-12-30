@@ -2,7 +2,7 @@ import { Pause, Play, RotateCcw, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { count, dateTime, timeLabel } from "../../lib/values/format";
-import { useQueueState } from "../../queries/jobs";
+import { useQueueState } from "../../queries/jobs/jobs";
 import { Confirm } from "../../ui/dialogs/confirm";
 import { Icon } from "../../ui/marks/icon";
 import { Meter } from "../../ui/marks/progress";

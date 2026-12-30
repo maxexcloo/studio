@@ -1,6 +1,6 @@
 import "./theme/index.css";
 import "./theme/presets";
-import "./queries/events";
+import "./queries/account/events";
 import { browserHistory, createRouter, useNavigate } from "@solidjs/router";
 import { registerDelegatedContainer, render } from "@solidjs/web";
 import { QueryClientProvider } from "@tanstack/solid-query";
@@ -13,8 +13,8 @@ import { warmStart } from "./features/shell/warm";
 import { routeChange } from "./lib/history/back";
 import { ios, trackKeyboard } from "./lib/screen/viewport";
 import { registerServiceWorker } from "./pwa/register";
-import { queryClient } from "./queries/client";
-import { meQuery } from "./queries/settings";
+import { meQuery } from "./queries/account/settings";
+import { queryClient } from "./queries/client/client";
 
 const none = () => null;
 /** The root and unknown addresses open Images. */

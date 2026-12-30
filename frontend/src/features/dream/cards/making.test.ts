@@ -2,13 +2,13 @@ import { expect, test, vi } from "vitest";
 
 import type { DreamCard, StoreJob } from "../../../api/types.gen";
 
-vi.mock("../../../queries/events", () => ({ onEvent: () => {} }));
+vi.mock("../../../queries/account/events", () => ({ onEvent: () => {} }));
 
 test("only an edit of a card's result holds its verdict", async () => {
   Object.assign(globalThis, { window: globalThis });
   const { createRoot, flush } = await import("solid-js");
   const { queries } = await import("../../../data/cache/queries");
-  const { queryClient } = await import("../../../queries/client");
+  const { queryClient } = await import("../../../queries/client/client");
   const { useMaking } = await import("./making");
   const key = queries.queueJobs().queryKey;
   const before = queryClient.getQueryData(key);

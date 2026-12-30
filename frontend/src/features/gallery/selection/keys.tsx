@@ -2,7 +2,7 @@ import { api } from "../../../api/client";
 import { choices, type Kind, setPile, transient } from "../../../app/gallery-state";
 import { selecting, selection, setEverything, setSelecting } from "../../../app/selected";
 import { GALLERY_KEYS, useShortcuts } from "../../../lib/keys/shortcuts";
-import { cachedMedia, useRating } from "../../../queries/media";
+import { cachedMedia, useRating } from "../../../queries/media/media";
 import { filterOf } from "../filters/filters";
 import { useBulkRun } from "./bulk-run";
 

@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import type { StoreDraftMode } from "../../../api/types.gen";
-import { useMe, usePreferences, useSavePreferences } from "../../../queries/settings";
+import { useMe, usePreferences, useSavePreferences } from "../../../queries/account/settings";
 import { Select } from "../../../ui/fields/select";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";

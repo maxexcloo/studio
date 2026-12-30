@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
 import type { LibraryEntry } from "../../../api/types.gen";
-import { refresh } from "../../../queries/library";
+import { refresh } from "../../../queries/library/library";
 
 /** Marks a record reviewed by whoever asks. */
 export const useMarkReviewed = () =>

@@ -4,7 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { HttpapiConnectionHealth } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/cache/settings";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";

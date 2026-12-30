@@ -2,7 +2,7 @@ import { For, Match, Show, Switch } from "solid-js";
 
 import { type RecordData } from "../../../app/library-data";
 import { desktop } from "../../../lib/screen/viewport";
-import { useModels } from "../../../queries/models";
+import { useModels } from "../../../queries/models/models";
 import { Select } from "../../../ui/fields/select";
 import { TextArea, TextField } from "../../../ui/fields/text-field";
 import { SPEEDS } from "../../../ui/menus/menu-items";

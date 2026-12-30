@@ -1,9 +1,9 @@
 import { createSignal, Show } from "solid-js";
 
 import type { StoryboardStoryboard } from "../../api/types.gen";
-import { noop } from "../../queries/client";
-import { useMediaModels } from "../../queries/models";
-import { useModelClasses } from "../../queries/work";
+import { noop } from "../../queries/client/client";
+import { useMediaModels } from "../../queries/models/models";
+import { useModelClasses } from "../../queries/models/work";
 import { Button } from "../../ui/buttons/button";
 import { Select } from "../../ui/fields/select";
 import { TextArea, TextField } from "../../ui/fields/text-field";

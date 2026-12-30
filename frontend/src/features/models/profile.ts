@@ -8,7 +8,7 @@ import {
   type CapabilitySet,
 } from "../../api/types.gen";
 import { modelState } from "../../data/models/models";
-import type { MediaModel } from "../../queries/models";
+import type { MediaModel } from "../../queries/models/models";
 
 /** The composer output a job was made for: image, video or audio, cloud or not; nothing for upscales and the like. */
 export const composerKind = (jobKind: string): "audio" | "image" | "video" | undefined => {

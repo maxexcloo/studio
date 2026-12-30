@@ -1,8 +1,8 @@
 import { Gauge } from "lucide";
 
 import type { StoreJob } from "../../api/types.gen";
-import { useSetSpeed } from "../../queries/jobs";
-import { useModels } from "../../queries/models";
+import { useSetSpeed } from "../../queries/jobs/jobs";
+import { useModels } from "../../queries/models/models";
 import { Icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";
 import { choice } from "../../ui/menus/menu-items";

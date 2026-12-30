@@ -2,7 +2,7 @@ import { hashKey, type InfiniteData } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, flush, merge, onCleanup, untrack } from "solid-js";
 
-import { api } from "../api/client";
+import { api } from "../../api/client";
 import type {
   HttpapiBulkResult,
   HttpapiCollectionMediaFormInput,
@@ -10,8 +10,8 @@ import type {
   StoreJobInputInput,
   StoreMedia,
   StoreUpscale,
-} from "../api/types.gen";
-import { keys, queries, queueStatuses, type MediaFilter } from "../data/cache/queries";
+} from "../../api/types.gen";
+import { keys, queries, queueStatuses, type MediaFilter } from "../../data/cache/queries";
 import {
   applyBulk,
   deleteMutation,
@@ -21,17 +21,17 @@ import {
   reportMutation,
   showUpscaleMutation,
   verdictMutation,
-} from "../data/changes/mutations";
-import { cachedMedia as cached, cachedVersions } from "../data/items/media";
+} from "../../data/changes/mutations";
+import { cachedMedia as cached, cachedVersions } from "../../data/items/media";
 // Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
-import { onAccountReset } from "../lib/saved/account-reset";
-import { batched } from "./batch";
-import { noop, optimistic, queryClient, shared, useRollback } from "./client";
-import { onEvent } from "./events";
-import { same } from "./job-batch";
-import { useObserved, useObservedPages } from "./observed";
-import { sendUpload } from "./uploads";
+import { onAccountReset } from "../../lib/saved/account-reset";
+import { onEvent } from "../account/events";
+import { batched } from "../client/batch";
+import { noop, optimistic, queryClient, shared, useRollback } from "../client/client";
+import { useObserved, useObservedPages } from "../client/observed";
+import { same } from "../jobs/job-batch";
+import { sendUpload } from "../jobs/uploads";
 
 type MediaPages = InfiniteData<HttpapiMediaPage, string | undefined>;
 /**

@@ -6,7 +6,7 @@ import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { desktop } from "../../lib/screen/viewport";
 import { compactDateTime } from "../../lib/values/format";
-import type { Model } from "../../queries/models";
+import type { Model } from "../../queries/models/models";
 import { ActionButton } from "../../ui/bars/action-bar";
 import { Button } from "../../ui/buttons/button";
 import { Empty } from "../../ui/marks/empty";

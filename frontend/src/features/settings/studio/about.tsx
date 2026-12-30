@@ -5,7 +5,7 @@ import { Show } from "solid-js";
 import { settingsQueries } from "../../../data/cache/settings";
 import { standalone } from "../../../lib/screen/viewport";
 import { update } from "../../../pwa/register";
-import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
+import { isAdmin, useDeployment, useMe } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";
 import { CopyButton } from "../../../ui/notices/copy-button";

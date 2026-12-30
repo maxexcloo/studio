@@ -4,8 +4,8 @@ import type { LibraryEntry } from "../../../api/types.gen";
 import { libraryKeys } from "../../../data/library/library-keys";
 import { count } from "../../../lib/values/format";
 import { isRecord } from "../../../lib/values/is-record";
-import { queryClient } from "../../../queries/client";
-import { saveItem } from "../../../queries/library";
+import { queryClient } from "../../../queries/client/client";
+import { saveItem } from "../../../queries/library/library";
 import { confirmAction } from "../../../ui/dialogs/dialogs";
 import { toast } from "../../../ui/notices/toast";
 

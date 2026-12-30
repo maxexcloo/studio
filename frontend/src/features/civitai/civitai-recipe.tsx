@@ -5,7 +5,7 @@ import { isLora, matchInstalledLora } from "../../app/browse-prompt";
 import { civitaiPage } from "../../app/civitai-link";
 import { byName } from "../../lib/lists/sort";
 import { dateTime, duration, whole } from "../../lib/values/format";
-import { ready } from "../../queries/client";
+import { ready } from "../../queries/client/client";
 import { Chip } from "../../ui/buttons/chips";
 import { DetailSection } from "../../ui/rows/detail-section";
 import { TagList } from "../../ui/rows/tag-list";

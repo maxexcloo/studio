@@ -1,8 +1,8 @@
 import { onSettled, Show } from "solid-js";
 
-import { useMediaModels } from "../../queries/models";
-import { hasPlugin, useMe } from "../../queries/settings";
-import { useModelClasses } from "../../queries/work";
+import { hasPlugin, useMe } from "../../queries/account/settings";
+import { useMediaModels } from "../../queries/models/models";
+import { useModelClasses } from "../../queries/models/work";
 import { TextArea } from "../../ui/fields/text-field";
 import { ErrorMessage } from "../../ui/marks/error-message";
 import { Group } from "../../ui/rows/group";

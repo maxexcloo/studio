@@ -1,9 +1,9 @@
 import { type MutationObserverOptions, Query, useMutation } from "@tanstack/solid-query";
 import { createRoot, flush, runWithOwner } from "solid-js";
 
-import { createQueryClient } from "../data/cache/client";
-import { underWay } from "../data/cache/lists";
-import { toast } from "../ui/notices/toast";
+import { createQueryClient } from "../../data/cache/client";
+import { underWay } from "../../data/cache/lists";
+import { toast } from "../../ui/notices/toast";
 
 /**
  * the data layer's client: events keep the cache fresh, so nothing goes stale on a timer. Failed changes
@@ -65,7 +65,7 @@ const freshOnly = (data: unknown) => fresh(data);
 const wrappedFor = new WeakMap<object, (data: unknown) => unknown>();
 /**
  * A query's options as the data layer has them, for a reader that takes the cached data itself
- * (`queries/observed.ts`): it holds no store, so it needs no copy. An observer given these keeps them.
+ * (`queries/client/observed.ts`): it holds no store, so it needs no copy. An observer given these keeps them.
  */
 export const plainDefaults: typeof queryClient.defaultQueryOptions =
   queryClient.defaultQueryOptions.bind(queryClient);

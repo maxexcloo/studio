@@ -7,7 +7,7 @@ import type { StoreMedia } from "../../../api/types.gen";
 import { pile, setPile, type Kind } from "../../../app/gallery-state";
 import { queries } from "../../../data/cache/queries";
 import { count } from "../../../lib/values/format";
-import { queryClient } from "../../../queries/client";
+import { queryClient } from "../../../queries/client/client";
 import { Icon } from "../../../ui/marks/icon";
 import { PILL } from "../../../ui/media/tile-corners";
 import { comparisonOf, ofChats } from "../../items/facts/stands-for";

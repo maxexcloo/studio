@@ -16,7 +16,7 @@ import {
 import type { LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
 import { openEditor } from "../../../app/record-editor";
-import { type LibraryKind, wordsOf } from "../../../queries/library";
+import { type LibraryKind, wordsOf } from "../../../queries/library/library";
 import { confirmAction } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";

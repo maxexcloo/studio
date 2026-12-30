@@ -10,7 +10,7 @@ import {
   usePreferences,
   useSavePreferences,
   useSetUncensored,
-} from "../../../queries/settings";
+} from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { confirmAction } from "../../../ui/dialogs/dialogs";
 import { Checkbox } from "../../../ui/fields/checkbox";

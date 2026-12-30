@@ -2,9 +2,9 @@ import { Trash2 } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import { displayUrl, fileUrl, shown, thumbUrl } from "../../api/media";
-import { ready } from "../../queries/client";
-import { cachedMedia, useDelete, useItems } from "../../queries/media";
-import { useModels } from "../../queries/models";
+import { ready } from "../../queries/client/client";
+import { cachedMedia, useDelete, useItems } from "../../queries/media/media";
+import { useModels } from "../../queries/models/models";
 import { confirmDelete } from "../items/dialogs/dialogs";
 import { AudioPanel } from "../viewer/stage/audio";
 import { ExternalViewer } from "./external-viewer";

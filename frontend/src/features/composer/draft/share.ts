@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect } from "solid-js";
 
-import { fetchItem } from "../../../queries/media";
+import { fetchItem } from "../../../queries/media/media";
 import { toast } from "../../../ui/notices/toast";
 import { addItemReference } from "./draft";
 

@@ -3,7 +3,7 @@ import { createMemo, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
 import { strengthFirst } from "../../lib/values/format";
-import { useLibraryItems } from "../../queries/library";
+import { useLibraryItems } from "../../queries/library/library";
 import { askedSize } from "../models/profile";
 
 /** What a job was sent with (prompt, negative prompt, settings and references) and a plain failure note. */

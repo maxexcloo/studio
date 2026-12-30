@@ -5,8 +5,8 @@ import { api } from "../../../api/client";
 import type { PushPreferences, PushPreferencesReply } from "../../../api/types.gen";
 import { keys, queries } from "../../../data/cache/queries";
 import { disablePush, enablePush, pushStatus } from "../../../pwa/push";
-import { optimistic, queryClient } from "../../../queries/client";
-import { patchCached } from "../../../queries/settings";
+import { patchCached } from "../../../queries/account/settings";
+import { optimistic, queryClient } from "../../../queries/client/client";
 
 const pushStatusKey = ["push-status"];
 

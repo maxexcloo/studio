@@ -3,13 +3,18 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
-import { api } from "../api/client";
-import type { QueueRetryOutcome, StoreJob, StoreQueueState, StudioRequest } from "../api/types.gen";
-import { keys, queries } from "../data/cache/queries";
-import { cancelMutation, submitMutation } from "../data/changes/mutations";
-import { cachedJob, upsertJob, type Preview } from "../data/items/jobs";
-import { queryClient, reportError, shared, useRollback } from "./client";
-import { useObserved } from "./observed";
+import { api } from "../../api/client";
+import type {
+  QueueRetryOutcome,
+  StoreJob,
+  StoreQueueState,
+  StudioRequest,
+} from "../../api/types.gen";
+import { keys, queries } from "../../data/cache/queries";
+import { cancelMutation, submitMutation } from "../../data/changes/mutations";
+import { cachedJob, upsertJob, type Preview } from "../../data/items/jobs";
+import { queryClient, reportError, shared, useRollback } from "../client/client";
+import { useObserved } from "../client/observed";
 
 /** The queue's jobs, read once for every reader. */
 const queueJobs = shared(() => useObserved(() => queries.queueJobs()));

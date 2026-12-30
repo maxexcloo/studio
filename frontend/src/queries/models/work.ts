@@ -3,11 +3,11 @@
 // the counts and lengths are merged here, the account's over Studio's.
 import { createMemo } from "solid-js";
 
-import type { StoreAccountWork } from "../api/types.gen";
-import { SPEEDS } from "../ui/menus/menu-items";
-import { ready } from "./client";
+import type { StoreAccountWork } from "../../api/types.gen";
+import { SPEEDS } from "../../ui/menus/menu-items";
+import { usePreferences, useStudioDefaults } from "../account/settings";
+import { ready } from "../client/client";
 import { type MediaModel, useMediaModels, useModelDefaults, useModelSpeeds } from "./models";
-import { usePreferences, useStudioDefaults } from "./settings";
 
 /** An account's own defaults. */
 export type WorkOverrides = Omit<StoreAccountWork, "uncensored">;

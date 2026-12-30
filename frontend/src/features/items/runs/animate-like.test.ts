@@ -3,32 +3,32 @@ import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import type { StoreMedia } from "../../../api/types.gen";
 import { media } from "../../../data/items/fixtures";
 
-vi.mock("../../../queries/events", () => ({ connection: () => "live", onEvent: () => {} }));
+vi.mock("../../../queries/account/events", () => ({ connection: () => "live", onEvent: () => {} }));
 // Unit tests compile no JSX, and Animate shows none of these.
 vi.mock("./suggestions", () => ({ itemContext: () => undefined }));
 vi.mock("../../../ui/dialogs/dialogs", () => ({}));
 // What the menus read, as an account whose assistant writes motion has it.
 const { assistant } = vi.hoisted(() => ({ assistant: { on: true } }));
 const read = vi.hoisted(() => (data: unknown) => () => ({ isSuccess: true, data }));
-vi.mock("../../../queries/assistant", () => ({ useAssistantModel: () => () => "writer" }));
-vi.mock("../../../queries/jobs", () => ({
+vi.mock("../../../queries/models/assistant", () => ({ useAssistantModel: () => () => "writer" }));
+vi.mock("../../../queries/jobs/jobs", () => ({
   useSubmit: () => ({ mutate: () => new Promise(() => {}) }),
 }));
-vi.mock("../../../queries/models", () => ({
+vi.mock("../../../queries/models/models", () => ({
   offered: () => [],
   useCloudModels: read([]),
   useMediaModels: () => ({ loaded: () => [] }),
   useModels: read([]),
   useUpscalers: read([]),
 }));
-vi.mock("../../../queries/settings", () => ({
+vi.mock("../../../queries/account/settings", () => ({
   useMe: () => ({
     data: { access: { features: { promptAssistant: assistant.on } } },
   }),
   usePreferences: read({}),
   useSavePreferences: () => ({}),
 }));
-vi.mock("../../../queries/work", () => ({
+vi.mock("../../../queries/models/work", () => ({
   useModelClasses: () => ({ resolve: () => undefined }),
   useWorkDefaults: read({}),
 }));
@@ -52,8 +52,8 @@ const to = (path: string) => sent.filter((r) => r.path.endsWith(path));
 const load = async (...items: StoreMedia[]) => {
   Object.assign(globalThis, { window: globalThis });
   const { keys } = await import("../../../data/cache/queries");
-  const { queryClient } = await import("../../../queries/client");
-  const { likeSources } = await import("../../../queries/media");
+  const { queryClient } = await import("../../../queries/client/client");
+  const { likeSources } = await import("../../../queries/media/media");
   const { useItemJobs } = await import("./item-jobs");
   for (const m of items) queryClient.setQueryData(keys.item(m.id), m);
   const onLike = vi.fn();

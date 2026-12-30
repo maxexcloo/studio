@@ -2,9 +2,9 @@ import { Show } from "solid-js";
 
 import { useChatModelLists } from "../../../app/chat-model-lists";
 import { type RecordData } from "../../../app/library-data";
-import { useLibraryItems } from "../../../queries/library";
-import { type MediaModel, useMediaModels, useModels } from "../../../queries/models";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { useLibraryItems } from "../../../queries/library/library";
+import { type MediaModel, useMediaModels, useModels } from "../../../queries/models/models";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { Labelled } from "../../../ui/rows/group";
 import { ModelSelect } from "../../models/model-select";

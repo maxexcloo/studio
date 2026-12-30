@@ -5,7 +5,7 @@ import { browsing, places, setBrowsing, SOURCES, viewing } from "../../app/brows
 import { useReopen } from "../../lib/history/back";
 import { useShortcuts } from "../../lib/keys/shortcuts";
 import { desktop } from "../../lib/screen/viewport";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/account/settings";
 import { Screen } from "../../ui/layers/screen";
 import { LoadingState } from "../../ui/marks/empty";
 import { Frame } from "../browse/frame";

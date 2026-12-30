@@ -11,7 +11,7 @@ import { layerTitle, page, TABS } from "../../app/pages";
 import type { Away } from "../../data/changes/away";
 import { desktop } from "../../lib/screen/viewport";
 import { count } from "../../lib/values/format";
-import { away } from "../../queries/events";
+import { away } from "../../queries/account/events";
 import { activeCount } from "../gallery/filters/filters";
 import { highlight, revealTile } from "../gallery/tile/reveal";
 

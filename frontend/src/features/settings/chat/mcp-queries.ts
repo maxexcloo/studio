@@ -4,8 +4,8 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../../../api/client";
 import type { StudioRequest } from "../../../api/types.gen";
 import { queryOptions } from "../../../data/cache/options";
-import { queryClient } from "../../../queries/client";
-import { mcpKeys } from "../../../queries/mcp";
+import { mcpKeys } from "../../../queries/account/mcp";
+import { queryClient } from "../../../queries/client/client";
 
 /** Every tool an outside server offers, read from it each time, so a failure says it isn't answering. */
 const serverToolsQuery = (id: string) =>

@@ -9,7 +9,7 @@ import {
   type PromptField,
   type PromptKind,
 } from "../../../data/prompts/composer";
-import { optimistic, queryClient, reportError } from "../../../queries/client";
+import { optimistic, queryClient, reportError } from "../../../queries/client/client";
 import { toast } from "../../../ui/notices/toast";
 import { undoable } from "../../../ui/notices/undo";
 

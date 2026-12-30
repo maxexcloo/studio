@@ -10,12 +10,12 @@ vi.mock("../../../app/report", () => ({ openReport: () => {} }));
 vi.mock("../../../app/handover", () => ({ useAskChat: () => () => {} }));
 vi.mock("../../../lib/keys/shortcut-keys", () => ({ SHORTCUTS: {} }));
 vi.mock("../../../lib/keys/shortcuts", () => ({ RATING_KEYS: {} }));
-vi.mock("../../../queries/client", () => ({}));
-vi.mock("../../../queries/media", () => ({
+vi.mock("../../../queries/client/client", () => ({}));
+vi.mock("../../../queries/media/media", () => ({
   useDelete: () => ({}),
   useRating: () => ({ held: () => false }),
 }));
-vi.mock("../../../queries/settings", () => ({ hasPlugin: () => false, useMe: () => ({}) }));
+vi.mock("../../../queries/account/settings", () => ({ hasPlugin: () => false, useMe: () => ({}) }));
 vi.mock("../../../ui/marks/empty", () => ({ Spinner: () => "spinner" }));
 vi.mock("../../../ui/marks/icon", () => ({ DISLIKE: [], Icon: () => "icon", LIKE: [] }));
 vi.mock("../../../ui/menus/menu", () => ({ newTab: () => [] }));

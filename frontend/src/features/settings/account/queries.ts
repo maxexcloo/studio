@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../../../api/client";
 import { keys } from "../../../data/cache/queries";
 import { settingsQueries } from "../../../data/cache/settings";
-import { queryClient } from "../../../queries/client";
+import { queryClient } from "../../../queries/client/client";
 
 export const useSessions = () =>
   useQuery(() => ({

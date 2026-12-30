@@ -5,7 +5,7 @@ import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { withKeys } from "../../../lib/keys/shortcuts";
 import { createSearch } from "../../../lib/lists/search";
 import { ago } from "../../../lib/values/format";
-import { useModelName } from "../../../queries/models";
+import { useModelName } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { SearchField } from "../../../ui/fields/text-field";
 import { DialogFooter } from "../../../ui/layers/modal";

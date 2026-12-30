@@ -2,8 +2,8 @@ import { CircleMinus, PenLine, WandSparkles } from "lucide";
 import { flush, For, Show, snapshot } from "solid-js";
 
 import { useReviewFirst } from "../../../app/review-first";
-import { useAssistantModel } from "../../../queries/assistant";
-import { useMe } from "../../../queries/settings";
+import { useMe } from "../../../queries/account/settings";
+import { useAssistantModel } from "../../../queries/models/assistant";
 import { askText } from "../../../ui/dialogs/dialogs";
 import { Spinner } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
