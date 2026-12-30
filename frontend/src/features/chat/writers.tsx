@@ -10,7 +10,7 @@ import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import type { PromptSteps } from "../composer/draft/prompt-steps";
-import { JobPromptHistory } from "../viewer/prompt-history";
+import { JobPromptHistory } from "../viewer/details/prompt-history";
 
 /** The chat models' names by ID, read once for every reply and card. */
 const chatNames = shared(() => {

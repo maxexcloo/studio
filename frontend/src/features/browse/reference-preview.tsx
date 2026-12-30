@@ -6,7 +6,7 @@ import { ready } from "../../queries/client";
 import { cachedMedia, useDelete, useItems } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { confirmDelete } from "../items/dialogs/dialogs";
-import { AudioPanel } from "../viewer/audio";
+import { AudioPanel } from "../viewer/stage/audio";
 import { ExternalViewer } from "./external-viewer";
 
 /**

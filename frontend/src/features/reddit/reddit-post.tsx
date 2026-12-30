@@ -21,8 +21,8 @@ import {
   PromptSection,
   TitleSection,
   type FactLink,
-} from "../viewer/detail-parts";
-import { LoraSection, useLoraFacts } from "../viewer/lora-section";
+} from "../viewer/details/detail-parts";
+import { LoraSection, useLoraFacts } from "../viewer/details/lora-section";
 import {
   type CommentSort,
   type RedditComment,
