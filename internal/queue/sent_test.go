@@ -53,7 +53,7 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 			server := httptest.NewServer(fleet)
 			t.Cleanup(server.Close)
 			client := radiance.New(server.URL, "")
-			client.Fits = q.Store()
+			client.Fits = q.Store().Models
 			q.SetProvider("video", provider.Radiance(q.Store(), q.Files(), client, time.Millisecond)["video"])
 			q.SetPrepare(func(_ context.Context, _ accounts.Account, job *jobs.Job, _ map[string]json.RawMessage) error {
 				job.InParts = c.parts != nil

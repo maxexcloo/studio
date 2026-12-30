@@ -55,7 +55,7 @@ func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
 	}))
 	defer server.Close()
 	client := radiance.New(server.URL, "")
-	client.Fits = db
+	client.Fits = db.Models
 	cards, err := fleet.Cards(t.Context(), client)
 	if err != nil {
 		t.Fatal(err)

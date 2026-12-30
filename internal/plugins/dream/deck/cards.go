@@ -265,7 +265,7 @@ func (s *Service) cardsView(ctx context.Context, a accounts.Account, view string
 			f.familyModels, f.familyPrefixes = modelFamilies.Resolve([]string{f.family})
 		}
 	}
-	nameOf := radiance.ModelNamer(ctx, s.Store)
+	nameOf := radiance.ModelNamer(ctx, s.Store.Models)
 	out := wire.CardPage{Cards: []wire.Card{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error

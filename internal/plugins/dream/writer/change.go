@@ -64,7 +64,7 @@ func (s *Service) WriteMoments(ctx context.Context, a accounts.Account, c *wire.
 	if s.Assistant == nil || s.Radiance == nil {
 		return radiance.ErrNoModel
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,7 @@ func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (s
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		slog.Warn("Dream's writer could not read Radiance's models", "error", err)
 		return "", err
@@ -188,7 +188,7 @@ func (s *Service) WriteComparisonPrompts(ctx context.Context, a accounts.Account
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return err
 	}

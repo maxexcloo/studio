@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -61,16 +61,16 @@ func isNumber(word string) bool {
 
 // NameOfModel names a model from its ID alone, everywhere Studio shows one: as its Library record
 // does, else its card, else its ID or file name read as words, as one that is gone or the cloud's is.
-func NameOfModel(ctx context.Context, db *store.Store, id string) string {
-	if name := db.Models.LibraryName(ctx, "model", id); name != id {
+func NameOfModel(ctx context.Context, db *models.Store, id string) string {
+	if name := db.LibraryName(ctx, "model", id); name != id {
 		return name
 	}
 	return CloudModelName(strings.TrimSuffix(id, ".safetensors"))
 }
 
 // ModelNamer resolves model IDs to display names from one bulk read of library_names.
-func ModelNamer(ctx context.Context, db *store.Store) func(string) string {
-	names := db.Models.LibraryNames(ctx, "model")
+func ModelNamer(ctx context.Context, db *models.Store) func(string) string {
+	names := db.LibraryNames(ctx, "model")
 	return func(id string) string {
 		if name, ok := names[id]; ok && name != "" {
 			return name
@@ -80,7 +80,7 @@ func ModelNamer(ctx context.Context, db *store.Store) func(string) string {
 }
 
 // ShownHistory is a prompt's history as people read it, its models by name.
-func ShownHistory(ctx context.Context, db *store.Store, h provenance.PromptHistory) provenance.PromptHistory {
+func ShownHistory(ctx context.Context, db *models.Store, h provenance.PromptHistory) provenance.PromptHistory {
 	if len(h) == 0 {
 		return nil
 	}
@@ -89,8 +89,8 @@ func ShownHistory(ctx context.Context, db *store.Store, h provenance.PromptHisto
 
 // NameOfCard names a model whose card is in hand as NameOfModel does, with the card's own name
 // for a Studio whose Library hasn't read the cards.
-func NameOfCard(ctx context.Context, db *store.Store, id string, card Model) string {
-	if name := db.Models.LibraryName(ctx, "model", id); name != id {
+func NameOfCard(ctx context.Context, db *models.Store, id string, card Model) string {
+	if name := db.LibraryName(ctx, "model", id); name != id {
 		return name
 	}
 	return cmp.Or(card.Metadata.Name, ModelName(id))

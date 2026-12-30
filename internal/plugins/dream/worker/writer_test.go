@@ -62,7 +62,7 @@ func TestEveryDreamPromptFollowsItsAccountsAccess(t *testing.T) {
 			s.writer.WriteClip(t.Context(), a, &c, map[string]capability.Set{}, 5, "off")
 		},
 		"character": func(s *Service, a accounts.Account) {
-			listed, _ := s.Radiance.Catalogue(t.Context(), s.Store, a)
+			listed, _ := s.Radiance.Catalogue(t.Context(), s.Store.Models, a)
 			s.writeCharacter(t.Context(), a, "A tall sailor", pictureMaker{RadianceModels: &core.RadianceModels{Listed: listed}})
 		},
 	} {

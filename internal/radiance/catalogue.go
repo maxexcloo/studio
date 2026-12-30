@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/statistics"
@@ -368,7 +367,7 @@ func inferTextCapabilities(id string, fields map[string]json.RawMessage) map[str
 	return caps
 }
 
-func (c *Client) Catalogue(ctx context.Context, db *store.Store, account accounts.Account) ([]Model, error) {
+func (c *Client) Catalogue(ctx context.Context, db *models.Store, account accounts.Account) ([]Model, error) {
 	listed, err := c.listed(ctx)
 	if err != nil {
 		return nil, err
@@ -379,16 +378,16 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account account
 	}
 	var restricted *models.Restricted
 	if !account.Access.Features["uncensoredModels"] {
-		restricted, err = db.Models.RestrictedModels(ctx)
+		restricted, err = db.RestrictedModels(ctx)
 		if err != nil {
 			return nil, err
 		}
 	}
-	known, err := db.Models.ModelCapabilities(ctx)
+	known, err := db.ModelCapabilities(ctx)
 	if err != nil {
 		return nil, err
 	}
-	knownPixels, err := db.Models.ModelMinPixels(ctx)
+	knownPixels, err := db.ModelMinPixels(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -421,12 +420,12 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account account
 	}
 
 	if len(seen) > 0 {
-		if err := db.Models.SaveModelCapabilities(ctx, seen); err != nil {
+		if err := db.SaveModelCapabilities(ctx, seen); err != nil {
 			return nil, err
 		}
 	}
 	if len(seenPixels) > 0 {
-		if err := db.Models.SaveModelMinPixels(ctx, seenPixels); err != nil {
+		if err := db.SaveModelMinPixels(ctx, seenPixels); err != nil {
 			return nil, err
 		}
 	}
@@ -683,7 +682,7 @@ func (c *Client) loraFits(ctx context.Context, model string, names []string, ask
 	}
 	stamp, joined := basis.stamps[model], strings.Join(names, "\x00")
 	if c.Fits != nil {
-		if fits, known, err := c.Fits.Models.LoRAFit(ctx, model, joined, stamp); err != nil || known {
+		if fits, known, err := c.Fits.LoRAFit(ctx, model, joined, stamp); err != nil || known {
 			return fits, known
 		}
 	}
@@ -711,7 +710,7 @@ func (c *Client) loraFits(ctx context.Context, model string, names []string, ask
 		return false, false
 	}
 	if c.Fits != nil {
-		if err := c.Fits.Models.SaveLoRAFit(ctx, model, joined, stamp, fits); err != nil {
+		if err := c.Fits.SaveLoRAFit(ctx, model, joined, stamp, fits); err != nil {
 			slog.Warn("Studio could not keep what Radiance said of a model's LoRAs", "model", model, "error", err)
 		}
 	}
@@ -773,7 +772,7 @@ func (c *Client) keptAlone(ctx context.Context) []aloneFit {
 	if err != nil {
 		return nil
 	}
-	kept, err := c.Fits.Models.KeptLoRAFits(ctx)
+	kept, err := c.Fits.KeptLoRAFits(ctx)
 	if err != nil {
 		return nil
 	}
@@ -807,7 +806,7 @@ func (c *Client) KnownLoRAs(ctx context.Context, model string) []string {
 	if err != nil || c.Fits == nil {
 		return nil
 	}
-	names, err := c.Fits.Models.FittingLoRAs(ctx, model, basis.stamps[model])
+	names, err := c.Fits.FittingLoRAs(ctx, model, basis.stamps[model])
 	if err != nil {
 		return nil
 	}
@@ -864,7 +863,7 @@ func (c *Client) fitBasis(ctx context.Context) (fitBasis, error) {
 	}
 	var listed map[string]json.RawMessage
 	if c.Fits != nil {
-		if listed, err = c.Fits.Models.ModelCapabilities(ctx); err != nil {
+		if listed, err = c.Fits.ModelCapabilities(ctx); err != nil {
 			return basis, err
 		}
 	}
@@ -942,7 +941,7 @@ func (c *Client) card(ctx context.Context, model string) (Model, error) {
 	card := cards.models[i]
 	m := card.Model
 	if c.Fits != nil {
-		if known, err := c.Fits.Models.ModelCapabilities(ctx); err == nil {
+		if known, err := c.Fits.ModelCapabilities(ctx); err == nil {
 			if caps, recalled := recallCaps(m.State, card.capabilities, known[m.ID]); recalled {
 				m.Recall(caps)
 			}

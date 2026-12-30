@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/database"
-	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -143,7 +142,7 @@ func (s *Store) Stats(ctx context.Context, account int64, zone *time.Location) (
 	if err != nil {
 		return out, err
 	}
-	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT date((m.created_at+`+listing.ZoneOffset(zone, "m.created_at", first, end)+`)/1000,'unixepoch'),
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT date((m.created_at+`+database.ZoneOffset(zone, "m.created_at", first, end)+`)/1000,'unixepoch'),
 	  sum(m.kind='audio'),sum(m.kind='image'),sum(m.kind='video'),
 	  sum(CASE WHEN m.kind='image' THEN coalesce(m.width*m.height,0) ELSE 0 END)
 	  FROM media m JOIN jobs j ON j.id=m.job_id WHERE j.account_id=? GROUP BY 1 ORDER BY 1`, account)

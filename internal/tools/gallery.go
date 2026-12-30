@@ -498,7 +498,7 @@ type promptStep struct {
 func (s services) promptHistory(ctx context.Context, h provenance.PromptHistory) []promptStep {
 	var out []promptStep
 	prompt, negative := "", ""
-	for _, step := range radiance.ShownHistory(ctx, s.Store, h) {
+	for _, step := range radiance.ShownHistory(ctx, s.Store.Models, h) {
 		p := promptStep{Step: step.Step, Model: step.ModelName, Detail: step.Detail}
 		if step.Prompt != prompt {
 			p.Prompt, prompt = step.Prompt, step.Prompt

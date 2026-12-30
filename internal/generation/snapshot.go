@@ -54,7 +54,7 @@ func (s Service) Models(ctx context.Context, a accounts.Account) ([]radiance.Mod
 	if s.kept != nil && s.kept.account == a.ID {
 		return s.kept.models()
 	}
-	return s.Radiance.Catalogue(ctx, s.Store, a)
+	return s.Radiance.Catalogue(ctx, s.Store.Models, a)
 }
 
 // Offered are the models the account is offered, without the members of a pool.

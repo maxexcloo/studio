@@ -60,7 +60,7 @@ func (s *Service) ServeMoodboard(ctx context.Context, a accounts.Account, in moo
 	}
 	ctx, done := radiance.WithCall(radiance.WithJob(radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"]), "moodboard"))
 	defer done()
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return moodboard{}, err
 	}

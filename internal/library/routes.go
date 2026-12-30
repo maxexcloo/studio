@@ -216,7 +216,7 @@ type modelList struct {
 }
 
 func (l library) models(ctx context.Context, a accounts.Account, _ plugin.None) (modelList, error) {
-	catalogue, err := l.Radiance.Catalogue(ctx, l.Store, a)
+	catalogue, err := l.Radiance.Catalogue(ctx, l.Store.Models, a)
 	if err != nil {
 		return modelList{}, plugin.UpstreamError(err)
 	}

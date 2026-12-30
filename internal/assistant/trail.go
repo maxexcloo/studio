@@ -110,7 +110,7 @@ func (s *Service) checkTrailStep(ctx context.Context, a accounts.Account, input 
 	if _, err := s.assistantModel(ctx, a, input.Model); err != nil {
 		return err
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return err
 	}

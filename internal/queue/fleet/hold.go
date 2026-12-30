@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // HoldReason asks Radiance why it holds a request for model it hasn't started: the model, or a
@@ -20,7 +20,7 @@ import (
 // while it only waits its turn. failure is what the run fails with if the load keeps failing,
 // empty unless Radiance's last try to load the model failed. One that found no memory waits for it
 // only while other models hold some (crowded): on idle cards it would only fail again.
-func HoldReason(client *radiance.Client, db *store.Store, model string) func(context.Context) (why, failure string) {
+func HoldReason(client *radiance.Client, db *models.Store, model string) func(context.Context) (why, failure string) {
 	return func(ctx context.Context) (string, string) {
 		fleet, err := client.FleetLoad(ctx)
 		if err != nil {

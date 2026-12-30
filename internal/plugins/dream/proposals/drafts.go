@@ -375,7 +375,7 @@ func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instru
 		instruction = never + "\n" + instruction
 	}
 	ctx = radiance.WithJob(ctx, "dream-proposal")
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return *new(T), err
 	}

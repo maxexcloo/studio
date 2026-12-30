@@ -28,7 +28,7 @@ func (s *Service) DraftGuideTool(ctx context.Context, a accounts.Account, body j
 	if args.GenerationModel == "" || len(args.Notes) > 12000 {
 		return nil, plugin.ToolError{Message: "Name the generation model and keep the notes under 12,000 characters"}
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func (s *Service) known(ctx context.Context, a accounts.Account) []radiance.Mode
 	if s.Radiance == nil {
 		return nil
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		slog.Warn("Studio could not look up a model's family for its prompting guide", "error", err)
 	}

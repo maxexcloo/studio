@@ -30,7 +30,7 @@ func (s *Service) choreModel(ctx context.Context, a accounts.Account, conversati
 		return radiance.Because(ctx, own.ID, own.Why), own.Named()
 	}
 	if s.Radiance != nil {
-		if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
+		if models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a); err == nil {
 			if resident, ok := radiance.ResidentChat(models, ""); ok {
 				if fleet, ferr := s.Radiance.FleetLoad(ctx); ferr == nil {
 					busy := slices.ContainsFunc(fleet.Models, func(m radiance.FleetModel) bool {

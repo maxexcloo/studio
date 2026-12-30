@@ -64,7 +64,7 @@ func UpscaleOptionsFrom(ctx context.Context, db *store.Store, a accounts.Account
 	engines := []UpscaleEngine{}
 	for _, model := range models {
 		if model.Capabilities.ImageUpscale {
-			e := UpscaleEngine{ID: model.ID, Name: radiance.NameOfCard(ctx, db, model.ID, model), Scales: model.Capabilities.UpscaleScales,
+			e := UpscaleEngine{ID: model.ID, Name: radiance.NameOfCard(ctx, db.Models, model.ID, model), Scales: model.Capabilities.UpscaleScales,
 				Targets: slices.Clone(UpscaleTargets), Videos: capability.UpscalesVideo(model), Strength: model.Capabilities.UpscaleStrength}
 			if e.Videos {
 				e.MaxVideoSide, e.VideoMultiple = model.Capabilities.UpscaleMaxClipSide, model.Capabilities.UpscaleClipMultiple

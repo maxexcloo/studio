@@ -46,7 +46,7 @@ type promptIdea struct {
 // draftKind is what the draft's generation model makes, image or video, or "" when it names
 // neither; reads says whether writer, when a local chat model, reads images.
 func (s *Service) draftKind(ctx context.Context, a accounts.Account, generation, writer string) (kind string, reads bool, err error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return "", false, err
 	}
@@ -171,7 +171,7 @@ func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.B
 	if model == "" {
 		return "", nil
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return "", err
 	}

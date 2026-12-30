@@ -73,7 +73,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		slog.Warn("Dream's motion writer could not read Radiance's models; the clip keeps its prompt", "error", err)
 		resetLong()
@@ -223,7 +223,7 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return err
 	}

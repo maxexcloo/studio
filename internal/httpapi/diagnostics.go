@@ -55,7 +55,7 @@ func (a API) servicesStatus(ctx context.Context, account accounts.Account, _ plu
 	if err != nil {
 		return nil, err
 	}
-	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
+	models, err := a.Radiance.Catalogue(ctx, a.DB.Models, account)
 	rows := []serviceDiagnostic{{ID: "images"}, {ID: "videos"}, {ID: "text"}, {ID: "cloud", State: "disabled"}}
 	for _, model := range models {
 		// A pool counts once, as lists offer it.
@@ -175,7 +175,7 @@ func (a API) usage(ctx context.Context, account accounts.Account, in plugin.Usag
 		return nil, err
 	}
 	rows, err := a.DB.Statistics.Usage(ctx, owner, days)
-	nameOf := radiance.ModelNamer(ctx, a.DB)
+	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
 	for i := range rows {
 		rows[i].ModelName = nameOf(rows[i].Model)
 	}
@@ -190,7 +190,7 @@ func (a API) stats(ctx context.Context, account accounts.Account, in plugin.Stat
 	}
 	stats, err := a.DB.Statistics.Stats(ctx, account.ID, zone)
 	if err == nil && stats.Model != "" {
-		stats.ModelName = radiance.NameOfModel(ctx, a.DB, stats.Model)
+		stats.ModelName = radiance.NameOfModel(ctx, a.DB.Models, stats.Model)
 	}
 	return stats, err
 }

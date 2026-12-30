@@ -51,7 +51,7 @@ func (r *RadianceModels) Selectable(ctx context.Context, s *Service, kind string
 	}
 	if r.Listed == nil {
 		var err error
-		if r.Listed, err = s.Radiance.Catalogue(ctx, s.Store, r.Account); err != nil {
+		if r.Listed, err = s.Radiance.Catalogue(ctx, s.Store.Models, r.Account); err != nil {
 			return nil, err
 		}
 		if r.Cards, err = library.Capabilities(ctx, s.Store, r.Listed); err != nil {

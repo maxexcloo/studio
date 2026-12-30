@@ -206,7 +206,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if strings.TrimSpace(text) == "" || len(text) > 16384 || len(input.Change) > 16384 {
 		return Draft{}, plugin.ErrToolArguments
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return Draft{}, err
 	}

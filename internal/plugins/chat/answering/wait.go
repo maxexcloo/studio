@@ -90,7 +90,7 @@ func (s *Service) countWhileHeld(ctx context.Context, account int64, c wire.Conv
 	defer stop()
 	follow.Go(func() {
 		name := s.ModelName(following, c.Model)
-		fleet.FollowLoad(following, fleet.HoldReason(s.Radiance, s.Store, c.Model), func(why string) {
+		fleet.FollowLoad(following, fleet.HoldReason(s.Radiance, s.Store.Models, c.Model), func(why string) {
 			if why != "" {
 				s.shows.Wait(account, c.ID, named(why, name))
 			}

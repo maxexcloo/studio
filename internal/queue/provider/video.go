@@ -40,7 +40,7 @@ func (p videoProvider) Run(ctx context.Context, job jobs.Job, reporter *queue.Re
 	if err != nil {
 		return err
 	}
-	reason := fleet.HoldReason(p.client, p.db, cmp.Or(job.Member, job.Model))
+	reason := fleet.HoldReason(p.client, p.db.Models, cmp.Or(job.Member, job.Model))
 	parts := jobrequest.ClipParts(request)
 	delete(request, jobrequest.PartsField)
 	if len(parts) > 0 {
@@ -111,7 +111,7 @@ func (p videoProvider) alignFrames(ctx context.Context, job jobs.Job, request ma
 	listed := slices.Collect(maps.Values(cards))
 	var prompting models.Prompting
 	if p.client.Fits != nil {
-		if prompting, err = p.client.Fits.Models.Prompting(ctx, radiance.Kin(listed, job.Model)); err != nil {
+		if prompting, err = p.client.Fits.Prompting(ctx, radiance.Kin(listed, job.Model)); err != nil {
 			return nil, err
 		}
 	}

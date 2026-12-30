@@ -166,12 +166,12 @@ func (s *Service) sessionMix(ctx context.Context, account, since int64) (string,
 
 // writerName is a Radiance writer model as people read it.
 func (s *Service) writerName(ctx context.Context, a accounts.Account, model string) string {
-	if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
+	if models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a); err == nil {
 		if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == model }); i >= 0 {
-			return radiance.NameOfCard(ctx, s.Store, model, models[i])
+			return radiance.NameOfCard(ctx, s.Store.Models, model, models[i])
 		}
 	}
-	return radiance.NameOfModel(ctx, s.Store, model)
+	return radiance.NameOfModel(ctx, s.Store.Models, model)
 }
 
 // crowdedRest is how long Dream sets a model aside once it couldn't load beside what else the machine

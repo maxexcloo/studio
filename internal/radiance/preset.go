@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
@@ -238,7 +237,7 @@ func (a *Assistant) cloudReads(ctx context.Context, model string) bool {
 
 // LocalChat is Assistant.LocalChat on client: a chat model the account may use answers, loaded if
 // need be, where it can read what it is shown.
-func LocalChat(client *Client, db *store.Store) func(context.Context, accounts.Account, string, []ChatMessage) (string, error) {
+func LocalChat(client *Client, db *models.Store) func(context.Context, accounts.Account, string, []ChatMessage) (string, error) {
 	return func(ctx context.Context, account accounts.Account, model string, messages []ChatMessage) (string, error) {
 		models, err := client.Catalogue(ctx, db, account)
 		if err != nil {

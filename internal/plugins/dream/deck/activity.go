@@ -151,7 +151,7 @@ func (s *Service) LikeRates(ctx context.Context, a accounts.Account, _ plugin.No
 		return err
 	})
 	for i, p := range out.Profiles {
-		out.Profiles[i].ModelName = radiance.NameOfModel(ctx, s.Store, p.Name)
+		out.Profiles[i].ModelName = radiance.NameOfModel(ctx, s.Store.Models, p.Name)
 	}
 	return out, err
 }

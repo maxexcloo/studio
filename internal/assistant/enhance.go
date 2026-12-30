@@ -260,7 +260,7 @@ func (s *Service) finishedMotion(ctx context.Context, a accounts.Account, job jo
 	if job.Kind != "video" || !screen || !job.History.Finished(prompt) {
 		return false
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		slog.Warn("Look up a clip's model", "job", job.ID, "model", job.Model, "error", err)
 	}
@@ -305,7 +305,7 @@ func (s *Service) rewriters(ctx context.Context, a accounts.Account) int {
 // guideFor is the text of a generation model's prompting guide, or "" without one. With negative, it
 // tells a model that applies a negative prompt from one that doesn't, as their rewrites differ.
 func (s *Service) guideFor(ctx context.Context, a accounts.Account, model string, negative bool) (string, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return "", err
 	}
@@ -447,7 +447,7 @@ func (s *Service) negativeOnly(ctx context.Context, a accounts.Account, input In
 	if !write || input.GenerationModel == "" {
 		return out, nil
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return Draft{}, err
 	}

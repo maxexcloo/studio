@@ -262,7 +262,7 @@ func (l library) prepare(ctx context.Context, account accounts.Account, job *job
 // holdSteps holds a model's steps to its card: a fixed schedule runs the one count, which the job
 // omits, and a card's maximum caps the steps. A card that says neither leaves them as they are.
 func (l library) holdSteps(ctx context.Context, account accounts.Account, model, route string, params map[string]json.RawMessage) error {
-	models, err := l.Radiance.Catalogue(ctx, l.Store, account)
+	models, err := l.Radiance.Catalogue(ctx, l.Store.Models, account)
 	if err != nil {
 		return err
 	}

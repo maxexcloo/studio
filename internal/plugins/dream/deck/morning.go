@@ -89,7 +89,7 @@ func (s *Service) Morning(ctx context.Context, a accounts.Account, _ plugin.None
 	if err != nil {
 		return out, err
 	}
-	nameOf := radiance.ModelNamer(ctx, s.Store)
+	nameOf := radiance.ModelNamer(ctx, s.Store.Models)
 	nameCards(out.Cards, library.LoadModelFamilies(ctx, s.Radiance, s.Store), nameOf)
 	out.Learnt = append(out.Learnt, built.Learnt...)
 	for i, l := range out.Learnt {

@@ -88,7 +88,7 @@ type pictureForm struct {
 }
 
 func (a API) createCharacterPicture(ctx context.Context, account accounts.Account, in pictureForm) (jobs.Job, error) {
-	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
+	models, err := a.Radiance.Catalogue(ctx, a.DB.Models, account)
 	if err != nil {
 		return jobs.Job{}, plugin.UpstreamError(err)
 	}

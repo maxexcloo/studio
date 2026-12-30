@@ -77,7 +77,7 @@ func newOffered(ctx context.Context, s plugin.Services, a accounts.Account) (*of
 			return nil, err
 		}
 	}
-	if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err != nil {
+	if models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a); err != nil {
 		slog.Warn("Studio could not check recipes against Radiance", "error", err)
 		o.unread[provenance.ProviderRadiance] = true
 	} else if o.cards, err = Capabilities(ctx, s.Store, models); err != nil {
@@ -146,7 +146,7 @@ func (o *offered) now(ctx context.Context, r settings.Recipe) (Recipe, error) {
 	}
 	var gone []string
 	if !o.lists(r.Kind, r.Model) {
-		gone, target = append(gone, radiance.NameOfModel(ctx, o.Store, r.Model)), o.nearest(ctx, r)
+		gone, target = append(gone, radiance.NameOfModel(ctx, o.Store.Models, r.Model)), o.nearest(ctx, r)
 	} else if gone = o.missing(ctx, r.Kind, r.Model, r.Settings.LoRAs); len(gone) == 0 {
 		return out, nil
 	}
@@ -171,7 +171,7 @@ func (o *offered) now(ctx context.Context, r settings.Recipe) (Recipe, error) {
 	closest := r
 	var uses, leaves []string
 	if target != r.Model {
-		uses = append(uses, radiance.NameOfModel(ctx, o.Store, target))
+		uses = append(uses, radiance.NameOfModel(ctx, o.Store.Models, target))
 		closest.Model, closest.Settings = target, o.onModel(r, o.cards[target], target)
 	}
 	absent := o.missing(ctx, r.Kind, target, r.Settings.LoRAs)

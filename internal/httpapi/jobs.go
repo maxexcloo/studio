@@ -269,7 +269,7 @@ type jobHistory struct {
 // one in Activity, and a chat's run.
 func (a API) jobHistory(ctx context.Context, account accounts.Account, in jobID) (jobHistory, error) {
 	steps, err := a.DB.Jobs.JobPromptHistory(ctx, account.ID, in.ID)
-	out := jobHistory{Steps: radiance.ShownHistory(ctx, a.DB, steps)}
+	out := jobHistory{Steps: radiance.ShownHistory(ctx, a.DB.Models, steps)}
 	if out.Steps == nil {
 		out.Steps = provenance.PromptHistory{}
 	}

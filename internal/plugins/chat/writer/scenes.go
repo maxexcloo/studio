@@ -300,7 +300,7 @@ func (s *Service) SceneBrief(ctx context.Context, a accounts.Account, c wire.Con
 	if err != nil {
 		return brief, plugin.ToolError{Message: plugin.ToolRefusal(err)}
 	}
-	if catalogue, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
+	if catalogue, err := s.Radiance.Catalogue(ctx, s.Store.Models, a); err == nil {
 		if brief.Guides, err = s.Guides(ctx, a, catalogue, model); err != nil {
 			return brief, err
 		}

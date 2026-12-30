@@ -54,7 +54,7 @@ func TestHoldReasonFollowsRadiancesFleet(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"data":[{"id":"krea","metadata":{"display_name":"Krea 2"}}]}`)
 		}))
-		why, failure := HoldReason(radiance.New(radianceStub.URL, ""), db, "krea")(t.Context())
+		why, failure := HoldReason(radiance.New(radianceStub.URL, ""), db.Models, "krea")(t.Context())
 		radianceStub.Close()
 		if why != want || failure != "" {
 			t.Errorf("with %s, held for %q (%q), want %q", row, why, failure, want)

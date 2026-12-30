@@ -35,7 +35,7 @@ func ShowLoads(work context.Context, publish func(int64, string, any) error, cli
 				}
 				told = why != ""
 			}
-			FollowLoad(ctx, HoldReason(client, db, model), func(why string) {
+			FollowLoad(ctx, HoldReason(client, db.Models, model), func(why string) {
 				mu.Lock()
 				if ctx.Err() == nil {
 					shown = shown || why != ""

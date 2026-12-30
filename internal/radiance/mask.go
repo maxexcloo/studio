@@ -11,8 +11,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // ErrNoMaskModel says Radiance lists no model that masks a picture's subject.
@@ -41,7 +41,7 @@ func DefaultMaskModel(models []Model) string {
 }
 
 // SubjectMask is Mask from the chosen mask model, else DefaultMaskModel.
-func (c *Client) SubjectMask(ctx context.Context, db *store.Store, account accounts.Account, picture []byte, mime string) ([]byte, error) {
+func (c *Client) SubjectMask(ctx context.Context, db *models.Store, account accounts.Account, picture []byte, mime string) ([]byte, error) {
 	models, err := c.Catalogue(ctx, db, account)
 	if err != nil {
 		return nil, err

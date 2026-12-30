@@ -62,7 +62,7 @@ func (a API) performance(ctx context.Context, account accounts.Account, in plugi
 	if err != nil {
 		return Performance{}, err
 	}
-	nameOf := radiance.ModelNamer(ctx, a.DB)
+	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
 	for i := range models {
 		models[i].ModelName = nameOf(models[i].Model)
 	}
@@ -186,7 +186,7 @@ func (a API) listBenchmarks(ctx context.Context, account accounts.Account, in pl
 		return Benchmarks{}, err
 	}
 	results, err := a.DB.Statistics.Benchmarks(ctx, statistics.Suite(in.Suite), in.Model)
-	nameOf := radiance.ModelNamer(ctx, a.DB)
+	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
 	for i := range results {
 		results[i].ModelName = nameOf(results[i].Model)
 	}
@@ -201,14 +201,14 @@ func (a API) benchmarkDetails(ctx context.Context, account accounts.Account, in 
 	if err != nil {
 		return statistics.BenchmarkDetails{}, adminError(err)
 	}
-	result.ModelName = radiance.ModelNamer(ctx, a.DB)(result.Model)
+	result.ModelName = radiance.ModelNamer(ctx, a.DB.Models)(result.Model)
 	return result, nil
 }
 
 // benchmarkRuns is the runner's status with each run's model named.
 func (a API) benchmarkRuns(ctx context.Context) benchmark.Status {
 	status := a.Benchmarks.Status()
-	nameOf := radiance.ModelNamer(ctx, a.DB)
+	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
 	for i := range status.Runs {
 		status.Runs[i].ModelName = nameOf(status.Runs[i].Model)
 	}
@@ -323,7 +323,7 @@ func (a API) runBenchmark(ctx context.Context, account accounts.Account, form be
 		}
 		suites = []statistics.Suite{form.Suite}
 	}
-	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
+	models, err := a.Radiance.Catalogue(ctx, a.DB.Models, account)
 	if err != nil {
 		return benchmark.Status{}, plugin.UpstreamError(err)
 	}

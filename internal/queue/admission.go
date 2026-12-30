@@ -291,7 +291,7 @@ func (q *Queue) prepare(ctx context.Context, a accounts.Account, job jobs.Job, b
 	if job.Characters, err = q.db.Jobs.ShownCharacters(ctx, job); err != nil {
 		return job, err
 	}
-	if err := prompthistory.Begin(ctx, q.db, a.ID, &job, params); err != nil {
+	if err := prompthistory.Begin(ctx, q.db.Items, a.ID, &job, params); err != nil {
 		return job, err
 	}
 	_, sized := params["size"]

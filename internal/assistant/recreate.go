@@ -91,7 +91,7 @@ func (s *Service) ServeRecreate(w http.ResponseWriter, r *http.Request, a accoun
 		plugin.Problem(w, 400, "This "+item.Kind+" has its own prompt")
 		return
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if !respond(w, err) {
 		return
 	}
@@ -189,7 +189,7 @@ func (s *Service) writeRecreation(ctx context.Context, a accounts.Account, item 
 			return recreation{}, err
 		}
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return recreation{}, err
 	}
@@ -245,7 +245,7 @@ func (s *Service) describe(ctx context.Context, a accounts.Account, item items.M
 		return "", err
 	}
 	if !ok {
-		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+		models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 		if err != nil {
 			return "", err
 		}

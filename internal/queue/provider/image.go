@@ -49,7 +49,7 @@ func (p imageProvider) InvalidateFleet() {
 }
 
 func (p imageProvider) HoldReason(model string) func(context.Context) (string, string) {
-	return fleet.HoldReason(p.client, p.db, model)
+	return fleet.HoldReason(p.client, p.db.Models, model)
 }
 
 // Run sends the job's image request, which fails with why Radiance held it once it has waited fleet.HoldLimit.
@@ -86,12 +86,12 @@ func (p imageProvider) Run(ctx context.Context, job jobs.Job, reporter *queue.Re
 	reporter.Submitted()
 	ctx = radiance.WithLoading(ctx, func(loading string) {
 		reporter.Loading(loading)
-		reporter.Loads("Loading " + radiance.NameOfCard(ctx, p.db, loading, cards[loading]))
+		reporter.Loads("Loading " + radiance.NameOfCard(ctx, p.db.Models, loading, cards[loading]))
 	})
 	if previews == 0 {
 		ctx = radiance.WithStarted(ctx, func() { _ = reporter.Started() })
 	}
-	reason := fleet.HoldReason(p.client, p.db, model)
+	reason := fleet.HoldReason(p.client, p.db.Models, model)
 	first := time.Now()
 	refusals := 0
 	for _, size := range batches(n, limit) {

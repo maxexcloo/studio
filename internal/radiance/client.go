@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 	"golang.org/x/sync/singleflight"
 )
@@ -49,7 +49,7 @@ type Client struct {
 
 	// Fits keeps what Radiance said of adapters on a model (LoRAFits) and of its capabilities across
 	// restarts; nil keeps nothing.
-	Fits *store.Store
+	Fits *models.Store
 	// Samples records how chat, embedding and mask requests ran; nil records nothing.
 	Samples *statistics.Store
 	// Turn waits until a chat or vision request for model may go and names the model to ask, such

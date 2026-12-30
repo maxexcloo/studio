@@ -166,7 +166,7 @@ type loraTakers struct {
 }
 
 func (l library) loraTakers(ctx context.Context, a accounts.Account) (loraTakers, error) {
-	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
+	models, err := l.Radiance.Catalogue(ctx, l.Store.Models, a)
 	if err != nil {
 		return loraTakers{}, plugin.UpstreamError(err)
 	}
