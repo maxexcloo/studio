@@ -7,7 +7,7 @@ import { civitaiLink, civitaiVersion } from "../../../app/civitai-link";
 import { createSearch } from "../../../lib/lists/search";
 import { bytes } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
-import { useDownload, useFiles, useInstall, useUploadFile } from "../../../queries/library";
+import { useDownload, useFiles } from "../../../queries/library";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";
@@ -21,6 +21,7 @@ import { fileTitle, FOLDERS } from "../../activity/transfers";
 import { useMine } from "../../civitai/civitai-mine";
 import { installable } from "../../civitai/civitai-options";
 import { civitaiQueries } from "../../civitai/queries";
+import { useInstall, useUploadFile } from "./queries";
 import { diskOf, SourceSearch } from "./source-search";
 
 const KINDS = { loras: "lora", models: "model" } as const;

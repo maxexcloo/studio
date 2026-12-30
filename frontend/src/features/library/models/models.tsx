@@ -32,8 +32,7 @@ import { persisted } from "../../../lib/saved/persisted";
 import { useFirstFrame } from "../../../lib/screen/reveal";
 import { count } from "../../../lib/values/format";
 import { awaiting } from "../../../queries/client";
-import { useFleet, useRemoveFleetModel } from "../../../queries/fleet";
-import { useDuplicates, useLibraryItems, useRadianceAction } from "../../../queries/library";
+import { useLibraryItems } from "../../../queries/library";
 import { useCloudModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
@@ -53,6 +52,7 @@ import { useModelInComposer } from "../../composer/draft/library-record";
 import { ABOUT } from "../../items/menus/about";
 import { AddFile } from "../files/downloads";
 import { FleetDialog, type FleetEdit } from "../files/fleet";
+import { useFleet, useRemoveFleetModel } from "../files/fleet-queries";
 import { reviewMark, useReviewedLink } from "../list/review";
 import { selectable, SelectButton, Selected, useSelection } from "../list/selection";
 import { TypeGroups, typeTitle } from "../list/type-groups";
@@ -75,6 +75,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
+import { useDuplicates, useRadianceAction } from "./queries";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
   by: "Name" as ModelSort,

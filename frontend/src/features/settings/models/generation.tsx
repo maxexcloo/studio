@@ -1,6 +1,8 @@
+import { useMutation } from "@tanstack/solid-query";
 import { Show } from "solid-js";
 
-import { useSaveWorkDefaults } from "../../../queries/admin";
+import { api } from "../../../api/client";
+import type { HttpapiWorkFormInput } from "../../../api/types.gen";
 import { useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/rows/group";
 import { Placed } from "../config/placed";
@@ -35,3 +37,9 @@ export default function Generation() {
     />
   );
 }
+
+/** Saves what new work starts with, for everyone. */
+const useSaveWorkDefaults = () =>
+  useMutation(() => ({
+    mutationFn: (body: HttpapiWorkFormInput) => api.request("PUT /api/admin/work", { body }),
+  }));

@@ -20,12 +20,7 @@ import {
 import { FIELDS, type RecordData } from "../../../app/library-data";
 import { type EditorRequest, openEditor, request, setRequest } from "../../../app/record-editor";
 import { dateTime } from "../../../lib/values/format";
-import {
-  type LibraryKind,
-  useLibraryItems,
-  useRecordVersions,
-  useSaveItem,
-} from "../../../queries/library";
+import { type LibraryKind, useLibraryItems } from "../../../queries/library";
 import { useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";
 import { SwitchRow } from "../../../ui/fields/switch";
@@ -39,6 +34,7 @@ import { Locked } from "../../../ui/rows/row";
 import { reviewedLine, waiting } from "../list/review";
 import { useCloudKind } from "./cloud-fields";
 import { Fields, needsFolder } from "./fields";
+import { useRecordVersions, useSaveItem } from "./queries";
 
 const listed = (keys: string[]) =>
   new Intl.ListFormat("en-AU").format(keys.map((k) => FIELDS[k] ?? k));

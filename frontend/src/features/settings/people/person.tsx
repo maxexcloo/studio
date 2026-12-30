@@ -1,13 +1,13 @@
 import { Show } from "solid-js";
 
 import type { StoreAdminAccount } from "../../../api/types.gen";
-import { useAccountPreferences } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { Modal } from "../../../ui/layers/modal";
 import { Group } from "../../../ui/rows/group";
 import { TastePreferences } from "../../taste/preferences";
 import { DefaultsGroup } from "../models/default-rows";
+import { useAccountPreferences } from "./queries";
 
 /** What an administrator sets for one person, with the components of their own Settings; each change saves at once. */
 export function PersonSettings(props: {

@@ -16,14 +16,7 @@ import {
 import type { LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
 import { openEditor } from "../../../app/record-editor";
-import {
-  loadedIds,
-  type LibraryKind,
-  useDeleteItem,
-  useMarkReviewed,
-  useSaveItem,
-  wordsOf,
-} from "../../../queries/library";
+import { type LibraryKind, wordsOf } from "../../../queries/library";
 import { confirmAction } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
@@ -33,9 +26,11 @@ import { undoable } from "../../../ui/notices/undo";
 import { usable, useLoraInComposer } from "../../composer/draft/library-record";
 import { ABOUT } from "../../items/menus/about";
 import { save as saveFile } from "../../items/send/share";
+import { useMarkReviewed } from "../list/queries";
 import { unreviewed, waiting } from "../list/review";
 import { blank } from "./editor";
 import { importRecords, readRecords } from "./import-records";
+import { loadedIds, useDeleteItem, useSaveItem } from "./queries";
 
 /** Downloads a record as the JSON the Library stores. */
 function exportEntry(e: LibraryEntry) {

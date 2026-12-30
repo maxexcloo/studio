@@ -2,13 +2,7 @@ import { Pencil, SquareCheck, Trash2, UsersRound, Wrench } from "lucide";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_SERVER_NAME, type McpOutsideServer } from "../../../api/types.gen";
-import {
-  useMcpServers,
-  useRemoveServer,
-  useSaveServer,
-  useShareServer,
-  useTickServer,
-} from "../../../queries/account";
+import { useMcpServers } from "../../../queries/mcp";
 import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
@@ -16,6 +10,7 @@ import { TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { Icon } from "../../../ui/marks/icon";
 import { Group, Preview, RecordRow } from "../../../ui/rows/group";
+import { useRemoveServer, useSaveServer, useShareServer, useTickServer } from "./mcp-queries";
 import { ServerTools } from "./mcp-server-tools";
 
 /** The outside MCP servers this account's chats may call. */

@@ -1,8 +1,8 @@
 import { whole } from "../../../lib/values/format";
-import { useNormalise } from "../../../queries/admin";
 import { Button } from "../../../ui/buttons/button";
 import { Group, Preview } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
+import { useNormalise } from "./queries";
 
 /**
  * Normalise Metadata: what stored data names that no longer exists, and what each maps to where

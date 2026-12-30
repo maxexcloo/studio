@@ -4,7 +4,6 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { HttpapiConnectionHealth } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/cache/settings";
-import { testConnections } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
@@ -14,6 +13,7 @@ import { Row } from "../../../ui/rows/row";
 import { Stats } from "../../../ui/rows/stat-table";
 import { Placed } from "../config/placed";
 import { CloudCredit } from "./cloud-credit";
+import { testConnections } from "./queries";
 
 /** Test's mark: a shape and a word as well as a colour. */
 const STATES = {

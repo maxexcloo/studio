@@ -4,7 +4,6 @@ import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
 import { collate } from "../../../lib/lists/sort";
 import { count } from "../../../lib/values/format";
-import { useDeleteItem, useSaveItem } from "../../../queries/library";
 import { useDistinctFamilyName, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";
 import { confirmAction } from "../../../ui/dialogs/dialogs";
@@ -14,6 +13,7 @@ import { useCivitaiInstall } from "../../civitai/queries";
 import { MarkReviewed } from "../list/review";
 import { BulkButton } from "../list/selection";
 import { NO_FAMILY } from "../list/type-groups";
+import { useDeleteItem, useSaveItem } from "../record/queries";
 import { fillDetails } from "./fill-details";
 
 /** What a LoRA selection can do at once, A–Z, then Delete. */

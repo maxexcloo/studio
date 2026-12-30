@@ -7,7 +7,7 @@ import { byName, collate } from "../../../lib/lists/sort";
 import { whole } from "../../../lib/values/format";
 import { useUsage } from "../../../queries/admin";
 import { awaiting, noop } from "../../../queries/client";
-import { useLibraryItems, useLibraryModels, useSaveItem } from "../../../queries/library";
+import { useLibraryItems } from "../../../queries/library";
 import { useModels } from "../../../queries/models";
 import { useMe } from "../../../queries/settings";
 import { SPEEDS } from "../../../ui/menus/menu-items";
@@ -15,6 +15,7 @@ import type { Stat } from "../../../ui/rows/stat-table";
 import { reviewMark } from "../list/review";
 import { NO_FAMILY, typeOrder } from "../list/type-groups";
 import { blank } from "../record/editor";
+import { useLibraryModels, useSaveItem } from "../record/queries";
 import {
   type Card,
   type Facet,

@@ -13,12 +13,7 @@ import { useRevealed } from "../../../lib/screen/reveal";
 import { desktop } from "../../../lib/screen/viewport";
 import { count } from "../../../lib/values/format";
 import { optimistic } from "../../../queries/client";
-import {
-  useDeleteItem,
-  useLibraryItems,
-  useRestoreStyle,
-  useSaveItem,
-} from "../../../queries/library";
+import { useLibraryItems } from "../../../queries/library";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { confirmAction } from "../../../ui/dialogs/dialogs";
@@ -36,6 +31,8 @@ import { BulkButton, selectable, SelectButton, Selected, useSelection } from "..
 import { blank } from "../record/editor";
 import { TYPES } from "../record/fields";
 import { useImportRecord, useRecordMenu } from "../record/menu";
+import { useDeleteItem, useSaveItem } from "../record/queries";
+import { useRestoreStyle } from "./queries";
 
 const MENUS = [
   { value: "animate", label: "Animate" },

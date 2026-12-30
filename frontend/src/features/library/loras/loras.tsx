@@ -14,7 +14,7 @@ import { matches } from "../../../lib/lists/search";
 import { byName, collate } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { ago, count } from "../../../lib/values/format";
-import { useCheckUpdates, useFillLora, useLibraryItems, wordsOf } from "../../../queries/library";
+import { useLibraryItems, wordsOf } from "../../../queries/library";
 import { KINDS, useDistinctFamilyName, useFamilyName } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { useLoraRatings } from "../../../queries/taste";
@@ -42,6 +42,7 @@ import { CheckLoras } from "./check-loras";
 import { FillDetails, FillProgress } from "./fill-details";
 import { LoraBulk } from "./lora-bulk";
 import { LoraTest } from "./lora-test";
+import { useCheckUpdates, useFillLora } from "./queries";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
