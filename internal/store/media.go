@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type Media struct {
@@ -110,7 +111,7 @@ type Timing struct {
 // its source metadata, or nil for media without either.
 func (s *Store) MediaTiming(ctx context.Context, account, id int64) (*Timing, error) {
 	var t Timing
-	err := s.read.QueryRowContext(ctx, `SELECT j.created_at, j.started_at, j.updated_at FROM media m JOIN jobs j ON j.id = m.job_id
+	err := s.ReadDB.QueryRowContext(ctx, `SELECT j.created_at, j.started_at, j.updated_at FROM media m JOIN jobs j ON j.id = m.job_id
 		WHERE m.account_id = ?1 AND m.id = ?2 AND j.status = 'done'
 		UNION ALL SELECT source_metadata->>'$.timing.queuedAt', source_metadata->>'$.timing.startedAt', source_metadata->>'$.timing.finishedAt'
 		FROM media WHERE account_id = ?1 AND id = ?2 AND source_metadata->>'$.timing.finishedAt' IS NOT NULL LIMIT 1`, account, id).
@@ -167,11 +168,7 @@ const compared = `(EXISTS (SELECT 1 FROM compared_media WHERE media_id = media.i
 const comparisonID = `(SELECT max(comparison_id) FROM (SELECT comparison_id FROM compared_media WHERE media_id = media.id
 	UNION ALL SELECT comparison_id FROM compared_media WHERE job_id = media.job_id))`
 
-type scanner interface {
-	Scan(...any) error
-}
-
-func scanMedia(row scanner) (Media, error) {
+func scanMedia(row database.Scanner) (Media, error) {
 	var m Media
 	var settings, metadata, tags, loras, characters string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
@@ -235,13 +232,13 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 }
 
 func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
-	return scanMedia(s.read.QueryRowContext(ctx, selectMedia+" WHERE account_id = ? AND id = ? AND deleted_at IS NULL", account, id))
+	return scanMedia(s.ReadDB.QueryRowContext(ctx, selectMedia+" WHERE account_id = ? AND id = ? AND deleted_at IS NULL", account, id))
 }
 
 // MediaFile reads only what serving an item's files needs: its path, kind, MIME type and ThumbHash.
 func (s *Store) MediaFile(ctx context.Context, account, id int64) (Media, error) {
 	m := Media{ID: id, AccountID: account}
-	read, err := s.prepared(ctx, "SELECT path, kind, mime, thumbhash FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL")
+	read, err := s.Prepared(ctx, "SELECT path, kind, mime, thumbhash FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL")
 	if err != nil {
 		return m, err
 	}
@@ -250,19 +247,19 @@ func (s *Store) MediaFile(ctx context.Context, account, id int64) (Media, error)
 
 // SetThumbhash records the ThumbHash of every item sharing a stored file.
 func (s *Store) SetThumbhash(ctx context.Context, path, hash string) error {
-	_, err := s.write.ExecContext(ctx, "UPDATE media SET thumbhash = ? WHERE path = ?", hash, path)
+	_, err := s.WriteDB.ExecContext(ctx, "UPDATE media SET thumbhash = ? WHERE path = ?", hash, path)
 	return err
 }
 
 // FrameRate is the frames a second kept for the video file at path, 0 while none is.
 func (s *Store) FrameRate(ctx context.Context, path string) (float64, error) {
 	var rate float64
-	err := s.read.QueryRowContext(ctx, "SELECT frame_rate FROM media WHERE path = ? LIMIT 1", path).Scan(&rate)
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT frame_rate FROM media WHERE path = ? LIMIT 1", path).Scan(&rate)
 	return rate, err
 }
 
 func (s *Store) SetFrameRate(ctx context.Context, path string, rate float64) error {
-	_, err := s.write.ExecContext(ctx, "UPDATE media SET frame_rate = ? WHERE path = ?", rate, path)
+	_, err := s.WriteDB.ExecContext(ctx, "UPDATE media SET frame_rate = ? WHERE path = ?", rate, path)
 	return err
 }
 
@@ -295,7 +292,7 @@ func visibleIDs(ctx context.Context, tx *sql.Tx, account int64, ids []int64) ([]
 	if err != nil {
 		return nil, err
 	}
-	found, err := Collect(rows, func(rows *sql.Rows) (int64, error) {
+	found, err := database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
 		return id, rows.Scan(&id)
 	})
@@ -351,7 +348,7 @@ func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map
 	if err != nil {
 		return nil, err
 	}
-	found, err := Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	found, err := database.Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
 	if err == nil {
 		err = showing(ctx, tx, found)
 	}
@@ -399,7 +396,7 @@ func (s *Store) DeleteMediaAll(ctx context.Context, account int64, ids []int64) 
 			if err != nil {
 				return err
 			}
-			gone, err := Collect(rows, func(rows *sql.Rows) (m Media, err error) { return m, rows.Scan(&m.ID, &m.Path) })
+			gone, err := database.Collect(rows, func(rows *sql.Rows) (m Media, err error) { return m, rows.Scan(&m.ID, &m.Path) })
 			if err != nil {
 				return err
 			}
@@ -428,7 +425,7 @@ func (s *Store) RetireMedia(ctx context.Context, account, id int64) ([]string, e
 		if err != nil {
 			return err
 		}
-		if paths, err = Collect(rows, func(rows *sql.Rows) (string, error) {
+		if paths, err = database.Collect(rows, func(rows *sql.Rows) (string, error) {
 			var path string
 			return path, rows.Scan(&path)
 		}); err != nil {
@@ -452,7 +449,7 @@ func forgetUpscale(ctx context.Context, tx *sql.Tx, account, id int64) error {
 
 // ShowUpscale shows one of an item's upscaled copies in its place, or the original when upscale is nil.
 func (s *Store) ShowUpscale(ctx context.Context, account, id int64, upscale *int64) (Media, error) {
-	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET upscale_id = ?1
+	return scanMedia(s.WriteDB.QueryRowContext(ctx, `UPDATE media SET upscale_id = ?1
 		WHERE account_id = ?2 AND id = ?3 AND deleted_at IS NULL AND (?1 IS NULL OR EXISTS(SELECT 1 FROM media c
 			WHERE c.id = ?1 AND c.account_id = ?2 AND c.parent_id = ?3 AND c.action = 'upscale' AND c.hidden = 1 AND c.deleted_at IS NULL))
 		RETURNING `+mediaReturning, upscale, account, id))
@@ -479,7 +476,7 @@ func (s *Store) Upscales(ctx context.Context, account, id int64) ([]Upscale, err
 	if _, err := s.Media(ctx, account, id); err != nil {
 		return nil, err
 	}
-	rows, err := s.read.QueryContext(ctx, `SELECT c.id, coalesce(j.model, ''),
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT c.id, coalesce(j.model, ''),
 			coalesce((SELECT nullif(name, '') FROM library_names WHERE kind = 'model' AND alias = j.model), ''),
 			coalesce(j.request ->> '$.target', 0), coalesce(j.request ->> '$.scale', 0), j.request ->> '$.strength', c.width, c.height, c.created_at
 		FROM media c LEFT JOIN jobs j ON j.id = c.job_id
@@ -488,7 +485,7 @@ func (s *Store) Upscales(ctx context.Context, account, id int64) ([]Upscale, err
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (Upscale, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (Upscale, error) {
 		var u Upscale
 		return u, rows.Scan(&u.ID, &u.Model, &u.ModelName, &u.Target, &u.Scale, &u.Strength, &u.Width, &u.Height, &u.CreatedAt)
 	})
@@ -500,7 +497,7 @@ func deleteMedia(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]
 	if err != nil {
 		return nil, err
 	}
-	paths, err := Collect(rows, func(rows *sql.Rows) (string, error) {
+	paths, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 		var path string
 		return path, rows.Scan(&path)
 	})
@@ -521,7 +518,7 @@ func queueGarbage(ctx context.Context, tx *sql.Tx, paths []string) error {
 
 func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
 	var exists bool
-	err := s.read.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM media WHERE path = ? AND deleted_at IS NULL)", path).Scan(&exists)
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM media WHERE path = ? AND deleted_at IS NULL)", path).Scan(&exists)
 	return exists, err
 }
 
@@ -529,11 +526,11 @@ func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
 // as playing as they are. It reads only what making a display copy needs: each one's ID, path, kind
 // and MIME type.
 func (s *Store) MediaBefore(ctx context.Context, before int64, limit int) ([]Media, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT id, path, kind, mime FROM media WHERE id < ? AND deleted_at IS NULL AND plays = 0 ORDER BY id DESC LIMIT ?", before, limit)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT id, path, kind, mime FROM media WHERE id < ? AND deleted_at IS NULL AND plays = 0 ORDER BY id DESC LIMIT ?", before, limit)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (Media, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (Media, error) {
 		var m Media
 		err := rows.Scan(&m.ID, &m.Path, &m.Kind, &m.MIME)
 		return m, err
@@ -542,6 +539,6 @@ func (s *Store) MediaBefore(ctx context.Context, before int64, limit int) ([]Med
 
 // SetPlays keeps that the video file at path plays everywhere as it is.
 func (s *Store) SetPlays(ctx context.Context, path string) error {
-	_, err := s.write.ExecContext(ctx, "UPDATE media SET plays = 1 WHERE path = ?", path)
+	_, err := s.WriteDB.ExecContext(ctx, "UPDATE media SET plays = 1 WHERE path = ?", path)
 	return err
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const (
@@ -304,7 +305,7 @@ func (s *service) order(ctx context.Context, a store.Account, in orderForm) (sto
 		if err != nil {
 			return err
 		}
-		have, err := store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		have, err := database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		if err != nil {
 			return err
 		}
@@ -419,7 +420,7 @@ func shotCast(ctx context.Context, tx *sql.Tx, shot int64) ([]int64, error) {
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	return database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
 func setShotCast(ctx context.Context, tx *sql.Tx, account, shot int64, characters []int64) error {

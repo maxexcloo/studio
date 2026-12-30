@@ -26,7 +26,7 @@ func (s *Store) PasswordAccount(ctx context.Context, identity string) (Account, 
 // PasswordHash is an account's password hash, empty while it has none.
 func (s *Store) PasswordHash(ctx context.Context, account int64) (string, error) {
 	var hash sql.NullString
-	err := s.read.QueryRowContext(ctx, "SELECT password_hash FROM accounts WHERE id=?", account).Scan(&hash)
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT password_hash FROM accounts WHERE id=?", account).Scan(&hash)
 	return hash.String, err
 }
 
@@ -67,7 +67,7 @@ var ErrSetUp = errors.New("Studio already has an administrator")
 // NeedsSetUp reports whether local sign-in still needs its first administrator.
 func (s *Store) NeedsSetUp(ctx context.Context) (bool, error) {
 	var exists bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE role='administrator'
+	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE role='administrator'
 		AND disabled=0 AND deleted=0 AND password_hash IS NOT NULL)`).Scan(&exists)
 	return !exists, err
 }

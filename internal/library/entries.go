@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const modelKind = "models"
@@ -144,7 +145,7 @@ func entriesIn(ctx context.Context, tx *sql.Tx, owner int64, kind, query, after 
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (Entry, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (Entry, error) {
 		e, err := scanSaved(rows)
 		hideVersion(account, &e)
 		return e, err

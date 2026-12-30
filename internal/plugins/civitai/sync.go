@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const (
@@ -209,7 +210,7 @@ func (s *service) syncHourly(ctx context.Context) {
 			if err != nil {
 				return err
 			}
-			accounts, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+			accounts, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 			return err
 		})
 		if err != nil {
@@ -334,7 +335,7 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 		if err != nil {
 			return err
 		}
-		links, err = store.Collect(rows, func(rows *sql.Rows) (l link, err error) {
+		links, err = database.Collect(rows, func(rows *sql.Rows) (l link, err error) {
 			return l, rows.Scan(&l.collection, &l.list, &l.kind, &l.name)
 		})
 		return err
@@ -505,7 +506,7 @@ func (s *service) publish(ctx context.Context, p pass, civitai collections) ([]l
 		if err != nil {
 			return err
 		}
-		missing, err = store.Collect(rows, func(rows *sql.Rows) (l link, err error) { return l, rows.Scan(&l.list, &l.kind, &l.name) })
+		missing, err = database.Collect(rows, func(rows *sql.Rows) (l link, err error) { return l, rows.Scan(&l.list, &l.kind, &l.name) })
 		return err
 	})
 	for _, l := range missing {

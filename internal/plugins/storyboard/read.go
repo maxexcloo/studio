@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const notFound = "Storyboard or shot not found"
@@ -109,7 +110,7 @@ func (s *service) list(ctx context.Context, a store.Account, _ plugin.None) ([]s
 		if err != nil {
 			return err
 		}
-		all, err = store.Collect(rows, func(rows *sql.Rows) (b timed, err error) {
+		all, err = database.Collect(rows, func(rows *sql.Rows) (b timed, err error) {
 			var shots []byte
 			if err := rows.Scan(&b.ID, &b.Title, &b.Brief, &b.UpdatedAt, &b.model, &shots, &b.Cover); err != nil {
 				return b, err
@@ -181,7 +182,7 @@ func read(ctx context.Context, tx *sql.Tx, account, id int64) (storyboard, error
 	if err != nil {
 		return b, err
 	}
-	shots, err := store.Collect(rows, func(rows *sql.Rows) (t shot, err error) {
+	shots, err := database.Collect(rows, func(rows *sql.Rows) (t shot, err error) {
 		var people, still, job, history, clip, clipJob []byte
 		var approved int64
 		if err := rows.Scan(&t.ID, &t.Prompt, &t.Camera, &t.Seconds, &people, &still, &job, &t.Stale, &approved, &history, &clip, &clipJob, &t.ClipStale); err != nil {

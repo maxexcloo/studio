@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Recipe is a saved recipe as it runs now. Gone says, for people, which of its model and LoRAs
@@ -404,7 +405,7 @@ func likedRecipes(ctx context.Context, db *store.Store, account int64) ([]likedR
 		if err != nil {
 			return err
 		}
-		out, err = store.Collect(rows, func(rows *sql.Rows) (likedRecipe, error) {
+		out, err = database.Collect(rows, func(rows *sql.Rows) (likedRecipe, error) {
 			var r likedRecipe
 			var raw []byte
 			if err := rows.Scan(&r.Kind, &r.Model, &raw, &r.Liked, &r.Rated); err != nil {

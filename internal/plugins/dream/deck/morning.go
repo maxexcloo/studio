@@ -18,6 +18,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const (
@@ -132,7 +133,7 @@ func (s *Service) buildMorning(ctx context.Context, account, since int64) (built
 		if err != nil {
 			return err
 		}
-		media, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+		media, err = database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 			var id, card int64
 			err := rows.Scan(&id, &card)
 			cardOf[id] = card
@@ -203,7 +204,7 @@ func (s *Service) lessons(ctx context.Context, tx *sql.Tx, account, since int64)
 	if err != nil {
 		return nil, err
 	}
-	rated, err = store.Collect(rows, func(rows *sql.Rows) (w weighed, err error) {
+	rated, err = database.Collect(rows, func(rows *sql.Rows) (w weighed, err error) {
 		err = rows.Scan(&w.Kind, &w.Name, &w.Liked, &w.Decided, &w.weight)
 		return w, err
 	})
@@ -235,7 +236,7 @@ func unlikedModels(ctx context.Context, tx *sql.Tx, account, since int64) ([]wir
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (m wire.UnlikedModel, err error) {
+	return database.Collect(rows, func(rows *sql.Rows) (m wire.UnlikedModel, err error) {
 		return m, rows.Scan(&m.Model, &m.Results, &m.TookMS)
 	})
 }

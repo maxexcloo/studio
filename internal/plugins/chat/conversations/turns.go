@@ -16,6 +16,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 var ErrBlind = errors.New("This text model cannot read images")
@@ -268,7 +269,7 @@ func (s *Service) CutTurns(ctx context.Context) (cuts []cutTurn, err error) {
 		if err != nil {
 			return err
 		}
-		cuts, err = store.Collect(rows, func(rows *sql.Rows) (cutTurn, error) {
+		cuts, err = database.Collect(rows, func(rows *sql.Rows) (cutTurn, error) {
 			var c cutTurn
 			return c, rows.Scan(&c.Account, &c.ID)
 		})
@@ -338,7 +339,7 @@ func (s *Service) Steered(ctx context.Context, account int64, c wire.Conversatio
 		if err != nil {
 			return err
 		}
-		items, err := store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) })
+		items, err := database.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) })
 		if err != nil || len(items) == 0 {
 			return err
 		}
@@ -369,7 +370,7 @@ func (s *Service) AskedIn(ctx context.Context, account int64, c wire.Conversatio
 		if err != nil {
 			return err
 		}
-		asked, err = store.Collect(rows, func(rows *sql.Rows) (asking, error) {
+		asked, err = database.Collect(rows, func(rows *sql.Rows) (asking, error) {
 			var parent int64
 			var text string
 			err := rows.Scan(&parent, &text)

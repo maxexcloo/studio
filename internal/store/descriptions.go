@@ -24,12 +24,12 @@ func notRetrying(task string) string {
 // written under another version, or sql.ErrNoRows.
 func (s *Store) Undescribed(ctx context.Context, version string) (Media, error) {
 	now := time.Now().UnixMilli()
-	item, err := scanMedia(s.read.QueryRowContext(ctx, selectMedia+" WHERE described = '' AND kind <> 'audio' AND "+visibleMedia+
+	item, err := scanMedia(s.ReadDB.QueryRowContext(ctx, selectMedia+" WHERE described = '' AND kind <> 'audio' AND "+visibleMedia+
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", now))
 	if !errors.Is(err, sql.ErrNoRows) {
 		return item, err
 	}
-	return scanMedia(s.read.QueryRowContext(ctx, selectMedia+" WHERE described <> ? AND kind <> 'audio' AND "+visibleMedia+
+	return scanMedia(s.ReadDB.QueryRowContext(ctx, selectMedia+" WHERE described <> ? AND kind <> 'audio' AND "+visibleMedia+
 		notRetrying("describe")+" ORDER BY id DESC LIMIT 1", version, now))
 }
 
@@ -38,7 +38,7 @@ func (s *Store) LastSampled(ctx context.Context, kinds ...string) (map[string]ti
 	out := map[string]time.Time{}
 	for _, kind := range kinds {
 		var at sql.NullInt64
-		if err := s.read.QueryRowContext(ctx, "SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", kind).Scan(&at); err != nil {
+		if err := s.ReadDB.QueryRowContext(ctx, "SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", kind).Scan(&at); err != nil {
 			return nil, err
 		}
 		if at.Valid {
@@ -59,7 +59,7 @@ func (s *Store) Unembedded(ctx context.Context, limit int) ([]Media, error) {
 // Described is the caption version an item was described under, empty without one, and sql.ErrNoRows once
 // it is deleted.
 func (s *Store) Described(ctx context.Context, id int64) (version string, err error) {
-	err = s.read.QueryRowContext(ctx, "SELECT described FROM media WHERE id = ? AND deleted_at IS NULL", id).Scan(&version)
+	err = s.ReadDB.QueryRowContext(ctx, "SELECT described FROM media WHERE id = ? AND deleted_at IS NULL", id).Scan(&version)
 	return version, err
 }
 
@@ -98,7 +98,7 @@ func (s *Store) Outline(ctx context.Context, id int64, d Description) (Media, er
 	if err != nil {
 		return Media{}, err
 	}
-	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET caption = ?1, tags = ?2,
+	return scanMedia(s.WriteDB.QueryRowContext(ctx, `UPDATE media SET caption = ?1, tags = ?2,
 		title = iif((title = '' OR title_auto) AND ?3 <> '', ?3, title), title_auto = iif((title = '' OR title_auto) AND ?3 <> '', 1, title_auto)
 		WHERE id = ?4 AND described = '' AND caption = '' RETURNING `+mediaReturning,
 		d.Caption, string(tags), titleCase(d.Title), id))
@@ -125,7 +125,7 @@ func (s *Store) SaveVector(ctx context.Context, item Media, model string, vector
 
 // RetryLater backs off an item's task: a minute doubling with each attempt, given up after six.
 func (s *Store) RetryLater(ctx context.Context, id int64, task string) error {
-	_, err := s.write.ExecContext(ctx, `INSERT INTO gallery_retries(media_id, task, attempts, due)
+	_, err := s.WriteDB.ExecContext(ctx, `INSERT INTO gallery_retries(media_id, task, attempts, due)
 		SELECT ?1, ?2, 1, ?3 + 60000 WHERE EXISTS (SELECT 1 FROM media WHERE id = ?1)
 		ON CONFLICT(media_id, task) DO UPDATE SET attempts = attempts + 1,
 		due = CASE WHEN attempts >= 5 THEN ?4 ELSE ?3 + (60000 << attempts) END`,
@@ -136,7 +136,7 @@ func (s *Store) RetryLater(ctx context.Context, id int64, task string) error {
 // NextRetry is when the earliest backed-off task falls due, or zero.
 func (s *Store) NextRetry(ctx context.Context) (time.Time, error) {
 	var due sql.NullInt64
-	err := s.read.QueryRowContext(ctx, "SELECT min(due) FROM gallery_retries WHERE due > ? AND due < ?",
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT min(due) FROM gallery_retries WHERE due > ? AND due < ?",
 		time.Now().UnixMilli(), int64(math.MaxInt64)).Scan(&due)
 	if err != nil || !due.Valid {
 		return time.Time{}, err
@@ -158,7 +158,7 @@ func (s *Store) KeepVectors(ctx context.Context, model string) error {
 
 // Vectors reads an account's vectors, with the items they belong to.
 func (s *Store) Vectors(ctx context.Context, account int64) ([]int64, [][]float32, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT media_id, vector FROM media_vectors WHERE account_id = ? ORDER BY media_id", account)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT media_id, vector FROM media_vectors WHERE account_id = ? ORDER BY media_id", account)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -222,7 +222,7 @@ func Dot(a, b []float32) float64 {
 // QueueIdle reports whether no job is running or waiting to run unheld, so background work leaves the GPU to people.
 func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 	var busy bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status IN ('running', 'cancelling')
+	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status IN ('running', 'cancelling')
 		OR (status = 'queued' AND NOT `+heldJob+`))`).Scan(&busy)
 	return !busy, err
 }
@@ -230,7 +230,7 @@ func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 // Away reports whether nothing but Dream is running or queued, so nobody waits on Studio.
 func (s *Store) Away(ctx context.Context) (bool, error) {
 	var busy bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE origin != 'dream' AND (status IN ('running', 'cancelling')
+	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE origin != 'dream' AND (status IN ('running', 'cancelling')
 		OR (status = 'queued' AND NOT `+heldJob+`)))`).Scan(&busy)
 	return !busy, err
 }
@@ -247,7 +247,7 @@ type DescriptionStatus struct {
 func (s *Store) DescriptionStatus(ctx context.Context, version string) (DescriptionStatus, error) {
 	var out DescriptionStatus
 	// Each count reads one partial index (media_captions, media_unembedded), never the wide media rows.
-	err := s.read.QueryRowContext(ctx, `SELECT
+	err := s.ReadDB.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM media INDEXED BY media_captions WHERE described <> ?2 AND kind <> 'audio' AND `+visibleMedia+`),
 		(SELECT count(*) FROM media INDEXED BY media_unembedded WHERE embedded = 0 AND kind <> 'audio' AND `+visibleMedia+`),
 		(SELECT count(*) FROM gallery_retries r JOIN media m ON m.id = r.media_id WHERE r.due = ?1 AND m.kind <> 'audio' AND m.hidden = 0 AND m.deleted_at IS NULL)`,
@@ -258,7 +258,7 @@ func (s *Store) DescriptionStatus(ctx context.Context, version string) (Descript
 
 // RetryDescriptions starts a pass over what is left, retrying what failed.
 func (s *Store) RetryDescriptions(ctx context.Context) error {
-	_, err := s.write.ExecContext(ctx, "DELETE FROM gallery_retries")
+	_, err := s.WriteDB.ExecContext(ctx, "DELETE FROM gallery_retries")
 	return err
 }
 
@@ -268,13 +268,13 @@ func (s *Store) RatedEnough(ctx context.Context, account int64, n int) (bool, er
 	const of = `(SELECT count(*) FROM (SELECT 1 FROM media WHERE account_id = ?1 AND embedded = 1 AND hidden = 0
 		AND (deleted_at IS NOT NULL) = 0 AND verdict %s LIMIT ?2)) = ?2`
 	var enough bool
-	err := s.read.QueryRowContext(ctx, "SELECT "+fmt.Sprintf(of, "= 'star'")+" AND "+fmt.Sprintf(of, "NOT IN ('star', 'neutral')"), account, n).Scan(&enough)
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT "+fmt.Sprintf(of, "= 'star'")+" AND "+fmt.Sprintf(of, "NOT IN ('star', 'neutral')"), account, n).Scan(&enough)
 	return enough, err
 }
 
 // Rated lists an account's liked and disliked items that have a vector.
 func (s *Store) Rated(ctx context.Context, account int64) (liked, disliked []int64, err error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT id, verdict = 'star' FROM media
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT id, verdict = 'star' FROM media
 		WHERE account_id = ? AND verdict <> 'neutral' AND embedded = 1 AND hidden = 0 AND (deleted_at IS NOT NULL) = 0`, account)
 	if err != nil {
 		return nil, nil, err
@@ -297,7 +297,7 @@ func (s *Store) Rated(ctx context.Context, account int64) (liked, disliked []int
 
 // VisibleIDs is the set of an account's items that are not hidden.
 func (s *Store) VisibleIDs(ctx context.Context, account int64) (map[int64]bool, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT id FROM media WHERE account_id = ? AND "+visibleMedia, account)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT id FROM media WHERE account_id = ? AND "+visibleMedia, account)
 	if err != nil {
 		return nil, err
 	}

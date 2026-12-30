@@ -92,7 +92,7 @@ func TestStacksBecomeRecipes(t *testing.T) {
 		t.Error(err)
 	}
 	var value string
-	if err := db.read.QueryRowContext(ctx, "SELECT value FROM account_preferences WHERE account_id=1").Scan(&value); err != nil || value != `{"chatDraft":"kept"}` {
+	if err := db.ReadDB.QueryRowContext(ctx, "SELECT value FROM account_preferences WHERE account_id=1").Scan(&value); err != nil || value != `{"chatDraft":"kept"}` {
 		t.Errorf("preferences are %s: %v", value, err)
 	}
 	for _, bad := range []Recipe{{Name: "Empty"}, {Name: "No Model", Kind: "image"}, {Name: "No Kind", Model: "flux"}} {

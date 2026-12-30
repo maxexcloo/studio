@@ -19,7 +19,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DeckUndo } from "../gallery/review/deck-undo";
 import { plainModelName } from "../items/facts/facts";
-import { ReviewDetails } from "../viewer/review-details";
+import { ReviewDetails } from "../viewer/details/review-details";
 import { Header } from "./header";
 import { nameOf } from "./menu";
 import { useApproveStills, useMakeStills } from "./queries";

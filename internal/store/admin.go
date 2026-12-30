@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type AdminAccount struct {
@@ -36,7 +38,7 @@ func (s *Store) Admin(ctx context.Context, actor int64) (AdminState, error) {
 		if err != nil {
 			return err
 		}
-		state.Accounts, err = Collect(rows, func(rows *sql.Rows) (AdminAccount, error) {
+		state.Accounts, err = database.Collect(rows, func(rows *sql.Rows) (AdminAccount, error) {
 			var a AdminAccount
 			err := rows.Scan(&a.ID, &a.Name, &a.Subject, &a.Role, &a.GroupID, &a.Disabled, &a.Password)
 			return a, err
@@ -226,12 +228,12 @@ func saveAccount(ctx context.Context, tx *sql.Tx, actor int64, a *AdminAccount) 
 }
 
 func (s *Store) AccessRecipients(ctx context.Context, account int64, group string) ([]int64, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT id FROM accounts WHERE deleted=0 AND
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT id FROM accounts WHERE deleted=0 AND
 		(id=? OR (disabled=0 AND (role='administrator' OR group_id=? OR ?='*')))`, account, group, group)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (int64, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
 		err := rows.Scan(&id)
 		return id, err
@@ -240,11 +242,11 @@ func (s *Store) AccessRecipients(ctx context.Context, account int64, group strin
 
 // Administrators are the enabled administrators' accounts.
 func (s *Store) Administrators(ctx context.Context) ([]int64, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT id FROM accounts WHERE deleted=0 AND disabled=0 AND role='administrator'")
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT id FROM accounts WHERE deleted=0 AND disabled=0 AND role='administrator'")
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	return database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
 // Withheld names a Library collection's records choosers and Studio's own choices leave out, unless
@@ -273,7 +275,7 @@ func (s *Store) Unreviewed(ctx context.Context, kind string) (map[string]bool, e
 }
 
 func (s *Store) libraryIDs(ctx context.Context, query, kind string) (map[string]bool, error) {
-	rows, err := s.read.QueryContext(ctx, query, kind)
+	rows, err := s.ReadDB.QueryContext(ctx, query, kind)
 	if err != nil {
 		return nil, err
 	}

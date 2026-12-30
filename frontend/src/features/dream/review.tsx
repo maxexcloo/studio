@@ -9,7 +9,7 @@ import { useLoraTitles } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
 import { setReviewDrop, setReviewTop, setReviewUndo } from "../gallery/review/deck-undo";
 import { mediaLoraNames, plainModelName } from "../items/facts/facts";
-import { ReviewDetails } from "../viewer/review-details";
+import { ReviewDetails } from "../viewer/details/review-details";
 import { mediaCaption, titleOf } from "./caption";
 import { Deck, type DeckCard } from "./deck";
 import { useDeckMenus } from "./menus";

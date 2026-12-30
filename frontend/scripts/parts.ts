@@ -115,6 +115,111 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["gallery"],
     },
   },
+  viewer: {
+    stage: {
+      job: "What media shows on, in the viewer and Browse's alike: the slides, their zoom, an audio clip's panel, and the bars and Details panel around them.",
+      open: ["audio", "layout", "shell", "slides", "zoom"],
+    },
+    paging: {
+      job: "What an open viewer pages through, its place in that list, and the open item as Studio holds it now.",
+      open: [],
+    },
+    details: {
+      job: "Details: an item's facts, prompt and its history, LoRAs, where it came from and what it was made from.",
+      open: [
+        "detail-parts",
+        "details",
+        "lora-section",
+        "origin",
+        "prompt-history",
+        "review-details",
+      ],
+    },
+    bars: {
+      job: "What the bars hold for an item: its heading, actions, thumbnail strip and Upscales.",
+      open: ["strip"],
+    },
+    compare: {
+      job: "A comparison's sides: what each is called, and showing them side by side or split.",
+      open: ["compare-sides", "compare-split"],
+    },
+    dialogs: {
+      job: "What an item's menus open over any page: Report, and an upscale against its original.",
+      open: ["report"],
+    },
+    ".": {
+      job: "The viewer itself: its route, keys and paging, and its bars around the item shown.",
+      open: ["viewer"],
+    },
+  },
+  library: {
+    list: {
+      job: "What every Library list shares: ticking rows and the bar that acts on them, what waits for review, and boxes by type and family.",
+      open: [],
+    },
+    record: {
+      job: "One record of any kind: its editor, with a form for each kind, its menu, and reading it back from a file.",
+      open: ["editor"],
+    },
+    files: {
+      job: "Administration › Files, New File and its search of Civitai and Hugging Face, and Radiance's own file of the models it serves.",
+      open: ["files", "radiance-config"],
+    },
+    loras: {
+      job: "Administration › LoRAs, and what it does to them: filling in details, checking each not reviewed, testing strengths and bulk actions.",
+      open: ["loras"],
+    },
+    models: {
+      job: "Administration › Models, Radiance's and the cloud's: their list, filters, duplicates and bulk actions.",
+      open: ["models"],
+    },
+    templates: {
+      job: "Administration › Templates.",
+      open: ["templates"],
+    },
+  },
+  settings: {
+    config: {
+      job: "Studio's own settings as rows on whichever page shows them: each one's label, page, choices and editor.",
+      open: ["config-choices", "placed"],
+    },
+    monitoring: {
+      job: "Administration's Monitoring pages: Performance and its benchmarks, Radiance, Usage and Workers, and the figures they share.",
+      open: [],
+    },
+    models: {
+      job: "What new work starts with: an account's own models, counts and lengths, Studio's for everyone, and its model for each role.",
+      open: [],
+    },
+    chat: {
+      job: "Chat's presets, an account's and everyone's, what its chats start with, and the outside MCP servers they may call.",
+      open: [],
+    },
+    dream: {
+      job: "Dream's settings, an account's and Studio's, what its hours come to, and the suggestions it and Taste have waiting.",
+      open: [],
+    },
+    people: {
+      job: "Users and Groups: who has an account, what each may use, and what an administrator sets for one of them.",
+      open: [],
+    },
+    account: {
+      job: "The rest of an account's own Settings, a page each: its sign-in, look, notices, connections, MCP tokens and stats.",
+      open: [],
+    },
+    studio: {
+      job: "Studio itself: its plugins, the services it reaches, its upkeep, its release and the notice that it needs a restart.",
+      open: ["restart-banner"],
+    },
+    shortcuts: {
+      job: "Every surface's keyboard shortcuts, as Settings and the ? sheet list them.",
+      open: ["shortcut-list"],
+    },
+    ".": {
+      job: "Settings, Administration and Dream's pages as layers: the frame they share, each one's sections and where old addresses lead.",
+      open: ["administration", "dream-screen", "settings"],
+    },
+  },
 };
 
 /** What is wrong with a file importing another, by the folders PARTS divides their features into; undefined when nothing is. */

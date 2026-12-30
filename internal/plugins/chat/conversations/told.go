@@ -9,7 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // upTo lists, as SQL for a message's ID in ?1, it and the messages before it on its branch, for
@@ -109,7 +109,7 @@ func Named(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]doma
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, scanNamed)
+	return database.Collect(rows, scanNamed)
 }
 
 // Recent reads the account's latest conversations, leaving out any without a message the person sent.
@@ -120,7 +120,7 @@ func Recent(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, scanNamed)
+	return database.Collect(rows, scanNamed)
 }
 
 func scanNamed(rows *sql.Rows) (c domains.Conversation, err error) {
@@ -132,5 +132,5 @@ func messages(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]wir
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) })
+	return database.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) })
 }

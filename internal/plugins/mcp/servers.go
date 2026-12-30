@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -69,7 +70,7 @@ func (s *service) outsideServers(ctx context.Context, account int64) ([]outsideS
 		if err != nil {
 			return err
 		}
-		list, err = store.Collect(rows, func(rows *sql.Rows) (outsideServer, error) {
+		list, err = database.Collect(rows, func(rows *sql.Rows) (outsideServer, error) {
 			var o outsideServer
 			var tools string
 			if err := rows.Scan(&o.ID, &o.Name, &o.Address, &o.sealed, &tools, &o.Default, &o.Shared, &o.Mine); err != nil {

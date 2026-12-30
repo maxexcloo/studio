@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // UsageDays is how many days of usage Administration › Users counts.
@@ -21,7 +23,7 @@ var ErrStale = errors.New("The setting changed since you read it; read it again"
 func (s *Store) Setting(ctx context.Context, key string, target any) (int64, error) {
 	var raw string
 	var version int64
-	err := s.read.QueryRowContext(ctx, "SELECT value,version FROM studio_settings WHERE key=?", key).Scan(&raw, &version)
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT value,version FROM studio_settings WHERE key=?", key).Scan(&raw, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -59,7 +61,7 @@ func (s *Store) SaveSetting(ctx context.Context, actor int64, key string, value 
 
 // Settings reads every stored runtime setting as JSON by key.
 func (s *Store) Settings(ctx context.Context) (map[string]json.RawMessage, error) {
-	return readSettings(ctx, s.read)
+	return readSettings(ctx, s.ReadDB)
 }
 
 // StoredSettings reads the settings in the database at path as it stands, without migrating it.
@@ -68,7 +70,7 @@ func StoredSettings(ctx context.Context, path string) (map[string]json.RawMessag
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	db, err := openUnmigrated(path)
+	db, err := database.OpenUnmigrated(path)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +78,7 @@ func StoredSettings(ctx context.Context, path string) (map[string]json.RawMessag
 	return readSettings(ctx, db)
 }
 
-func readSettings(ctx context.Context, db querier) (map[string]json.RawMessage, error) {
+func readSettings(ctx context.Context, db database.Querier) (map[string]json.RawMessage, error) {
 	rows, err := db.QueryContext(ctx, "SELECT key,value FROM studio_settings")
 	if err != nil {
 		return nil, err
@@ -157,7 +159,7 @@ func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, erro
 		if err != nil {
 			return err
 		}
-		out, err = Collect(rows, func(rows *sql.Rows) (OwnerStats, error) {
+		out, err = database.Collect(rows, func(rows *sql.Rows) (OwnerStats, error) {
 			var o OwnerStats
 			if err := rows.Scan(&o.AccountID, &o.Name, &o.Images, &o.Videos, &o.Bytes, &o.Removed); err != nil {
 				return o, err
@@ -210,7 +212,7 @@ func purgeGallery(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]
 	if err != nil {
 		return nil, err
 	}
-	out, err := Collect(rows, func(rows *sql.Rows) (PurgedMedia, error) {
+	out, err := database.Collect(rows, func(rows *sql.Rows) (PurgedMedia, error) {
 		var m PurgedMedia
 		return m, rows.Scan(&m.ID, &m.Path)
 	})

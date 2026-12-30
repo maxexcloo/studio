@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // bridge animates from a liked image to a liked edit of it, on a video model whose
@@ -36,7 +37,7 @@ func (b builder) bridge() (wire.Card, error) {
 		prompt, sourcePrompt string
 		projectID            *int64
 	}
-	candidates, err := store.Collect(rows, func(rows *sql.Rows) (p pair, err error) {
+	candidates, err := database.Collect(rows, func(rows *sql.Rows) (p pair, err error) {
 		return p, rows.Scan(&p.edit, &p.source, &p.prompt, &p.sourcePrompt, &p.projectID)
 	})
 	if err != nil {
@@ -192,7 +193,7 @@ func (b builder) extend(target int) (wire.Card, error) {
 	if err != nil {
 		return wire.Card{}, err
 	}
-	clips, err := store.Collect(rows, func(rows *sql.Rows) (learn.Base, error) {
+	clips, err := database.Collect(rows, func(rows *sql.Rows) (learn.Base, error) {
 		var clip learn.Base
 		var settings []byte
 		err := rows.Scan(&clip.ID, &clip.Prompt, &clip.Model, &settings, &clip.ProjectID)

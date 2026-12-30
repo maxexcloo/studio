@@ -8,6 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 var chatRead = events.Of[wire.ConversationRead]("chat.read")
@@ -20,7 +21,7 @@ func (s *Service) Reads(ctx context.Context, a store.Account, _ plugin.None) (ma
 		if err != nil {
 			return err
 		}
-		all, err := store.Collect(rows, func(rows *sql.Rows) (r wire.ConversationRead, err error) {
+		all, err := database.Collect(rows, func(rows *sql.Rows) (r wire.ConversationRead, err error) {
 			return r, rows.Scan(&r.ConversationID, &r.At, &r.Message)
 		})
 		for _, r := range all {

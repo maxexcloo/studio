@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const chatNotFound = "Chat not found"
@@ -41,7 +42,7 @@ func (s *service) chats(ctx context.Context, a store.Account, _ plugin.None) ([]
 		if err != nil {
 			return err
 		}
-		all, err := store.Collect(rows, func(rows *sql.Rows) (link chatLink, err error) {
+		all, err := database.Collect(rows, func(rows *sql.Rows) (link chatLink, err error) {
 			var signed share
 			err = rows.Scan(&link.ChatID, &link.Title, &link.CreatedAt, &signed.ID, &signed.salt, &signed.hash)
 			link.ID, link.URL = signed.ID, s.signed(signed)

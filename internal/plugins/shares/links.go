@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // sharedLink is one of the account's public links that still opens something.
@@ -51,7 +52,7 @@ func (s *service) links(ctx context.Context, a store.Account, _ plugin.None) ([]
 		if err != nil {
 			return err
 		}
-		if items, err = store.Collect(rows, func(rows *sql.Rows) (sharedLink, error) {
+		if items, err = database.Collect(rows, func(rows *sql.Rows) (sharedLink, error) {
 			var signed share
 			var item store.Media
 			err := rows.Scan(&signed.ID, &signed.CreatedAt, &signed.salt, &signed.hash, &item.ID, &item.Kind, &item.Title)
@@ -70,7 +71,7 @@ func (s *service) links(ctx context.Context, a store.Account, _ plugin.None) ([]
 		if err != nil {
 			return err
 		}
-		runs, err = store.Collect(rows, func(rows *sql.Rows) (sharedLink, error) {
+		runs, err = database.Collect(rows, func(rows *sql.Rows) (sharedLink, error) {
 			link := sharedLink{Kind: "run"}
 			var media []byte
 			var first, set string

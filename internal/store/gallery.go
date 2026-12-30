@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type GalleryFilter struct {
@@ -170,7 +172,7 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 		}
 	}
 	raw, _ := json.Marshal(sets)
-	rows, err := s.read.QueryContext(ctx, `SELECT n.set_id, n.kind, count(*) FROM media n INDEXED BY media_set
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT n.set_id, n.kind, count(*) FROM media n INDEXED BY media_set
 		WHERE n.set_id IN (SELECT value FROM json_each(?)) AND `+fmt.Sprintf(runMember, "n")+` GROUP BY 1, 2`, string(raw))
 	if err != nil {
 		return nil, err
@@ -204,7 +206,7 @@ func (s *Store) chatStacks(ctx context.Context, account int64, items []Media) er
 		chats[i] = m.OriginRef
 	}
 	raw, _ := json.Marshal(chats)
-	rows, err := s.read.QueryContext(ctx, `SELECT n.origin_ref, n.kind, count(*) FROM media n INDEXED BY media_origin_ref
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT n.origin_ref, n.kind, count(*) FROM media n INDEXED BY media_origin_ref
 		WHERE n.account_id = ? AND n.origin_ref IN (SELECT value FROM json_each(?)) AND n.origin_ref <> '' AND n.origin = 'chat' AND `+fmt.Sprintf(runMember, "n")+` GROUP BY 1, 2`, account, string(raw))
 	if err != nil {
 		return err
@@ -242,7 +244,7 @@ func (s *Store) comparisonStacks(ctx context.Context, items []Media) error {
 		ids[i], at[m.ID] = m.ID, i
 	}
 	raw, _ := json.Marshal(ids)
-	rows, err := s.read.QueryContext(ctx, `WITH members AS (`+comparisonMembers+`)
+	rows, err := s.ReadDB.QueryContext(ctx, `WITH members AS (`+comparisonMembers+`)
 		SELECT l.id, l.comparison, (SELECT count(*) FROM members n WHERE n.comparison = l.comparison AND n.kind = l.kind)
 		FROM members l WHERE l.id IN (SELECT value FROM json_each(?))`, string(raw))
 	if err != nil {
@@ -395,7 +397,7 @@ func (s *Store) foundIDs(ctx context.Context, account int64, filter GalleryFilte
 	if count <= manyFound {
 		where, args = append(where, "media.id IN (SELECT value FROM json_each(?))"), append(args, found.within(best, worst))
 	}
-	rows, err := s.read.QueryContext(ctx, "SELECT media.id FROM "+from+" WHERE "+strings.Join(where, " AND ")+" ORDER BY "+order, args...)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT media.id FROM "+from+" WHERE "+strings.Join(where, " AND ")+" ORDER BY "+order, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -414,11 +416,11 @@ func (s *Store) foundIDs(ctx context.Context, account int64, filter GalleryFilte
 }
 
 func (s *Store) mediaIDs(ctx context.Context, query string, args ...any) ([]int64, error) {
-	rows, err := s.read.QueryContext(ctx, query, args...)
+	rows, err := s.ReadDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (int64, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
 		err := rows.Scan(&id)
 		return id, err
@@ -709,7 +711,7 @@ func (s *Store) CountGallery(ctx context.Context, account int64, filter GalleryF
 		return 0, err
 	}
 	var n int
-	err = s.read.QueryRowContext(ctx, "SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...).Scan(&n)
+	err = s.ReadDB.QueryRowContext(ctx, "SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...).Scan(&n)
 	return n, err
 }
 
@@ -742,19 +744,19 @@ func (s *Store) Derived(ctx context.Context, account, item int64) ([]Media, erro
 
 // galleryRows reads the items a query of mediaPaged's columns lists.
 func (s *Store) galleryRows(ctx context.Context, query string, args ...any) ([]Media, error) {
-	rows, err := s.read.QueryContext(ctx, query, args...)
+	rows, err := s.ReadDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	items, err := Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
+	items, err := database.Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
 	if err != nil {
 		return items, err
 	}
-	return items, showing(ctx, s.read, items)
+	return items, showing(ctx, s.ReadDB, items)
 }
 
 func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *string) (Media, error) {
-	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET title = coalesce(?1,title), title_auto = title_auto AND ?1 IS NULL, notes = coalesce(?2,notes)
+	return scanMedia(s.WriteDB.QueryRowContext(ctx, `UPDATE media SET title = coalesce(?1,title), title_auto = title_auto AND ?1 IS NULL, notes = coalesce(?2,notes)
 		WHERE account_id = ?3 AND id = ?4 AND deleted_at IS NULL RETURNING `+mediaReturning, title, notes, account, id))
 }
 
@@ -933,7 +935,7 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 		}
 	}
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
-	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.notes, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name, coalesce(f.prompt, ''),
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT sets.id, sets.title, sets.notes, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name, coalesce(f.prompt, ''),
 		(SELECT count(*) FROM media n INDEXED BY media_set WHERE n.set_id = sets.id AND (? = '' OR n.kind = ?) AND `+fmt.Sprintf(runMember, "n")+`) AS shown,
 		EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
@@ -942,7 +944,7 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
 		var set GallerySet
 		err := rows.Scan(&set.ID, &set.Title, &set.Notes, &set.Run, &set.Name, &set.Prompt, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model, &set.Pinned)
 		return set, err
@@ -951,7 +953,7 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 
 // UpdateSet names, notes or pins one of the account's sets, leaving nil fields as they are; an empty title or notes clears it.
 func (s *Store) UpdateSet(ctx context.Context, account, set int64, title, notes *string, pinned *bool) error {
-	result, err := s.write.ExecContext(ctx, "UPDATE sets SET title = coalesce(?, title), notes = coalesce(?, notes), pinned = coalesce(?, pinned) WHERE account_id = ? AND id = ?",
+	result, err := s.WriteDB.ExecContext(ctx, "UPDATE sets SET title = coalesce(?, title), notes = coalesce(?, notes), pinned = coalesce(?, pinned) WHERE account_id = ? AND id = ?",
 		title, notes, pinned, account, set)
 	if err != nil {
 		return err
@@ -969,13 +971,13 @@ func (s *Store) NameRun(ctx context.Context, account int64, jobs []int64, was, t
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.write.QueryContext(ctx, `UPDATE sets SET title = iif(title = ?1, ?2, title), notes = iif(notes = '', ?3, notes)
+	rows, err := s.WriteDB.QueryContext(ctx, `UPDATE sets SET title = iif(title = ?1, ?2, title), notes = iif(notes = '', ?3, notes)
 		WHERE account_id = ?4 AND id IN (SELECT set_id FROM jobs WHERE account_id = ?4 AND id IN (SELECT value FROM json_each(?5)))
 		RETURNING id, title, notes`, was, title, notes, account, string(ids))
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
 		var set GallerySet
 		err := rows.Scan(&set.ID, &set.Title, &set.Notes)
 		return set, err
@@ -992,7 +994,7 @@ func NewSet(ctx context.Context, tx *sql.Tx, account int64, origin string, stage
 
 // NamedSet finds or makes the account's set an origin names, such as a Reddit post.
 func (s *Store) NamedSet(ctx context.Context, account int64, origin, ref string) (int64, error) {
-	return namedSet(ctx, s.write, account, origin, ref, time.Now().UnixMilli())
+	return namedSet(ctx, s.WriteDB, account, origin, ref, time.Now().UnixMilli())
 }
 
 func namedSet(ctx context.Context, db interface {
@@ -1008,7 +1010,7 @@ func namedSet(ctx context.Context, db interface {
 // MaskedImage reports whether an image was made by an edit within a painted mask.
 func (s *Store) MaskedImage(ctx context.Context, account, id int64) (bool, error) {
 	var masked bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
+	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
 		WHERE m.id = ? AND m.account_id = ? AND json_extract(j.request, '$.mask') IS NOT NULL)`, id, account).Scan(&masked)
 	return masked, err
 }

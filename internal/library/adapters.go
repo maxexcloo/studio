@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type loraQuery struct {
@@ -93,7 +94,7 @@ func recordedLoras(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (id string, err error) { return id, rows.Scan(&id) })
+	return database.Collect(rows, func(rows *sql.Rows) (id string, err error) { return id, rows.Scan(&id) })
 }
 
 // withInstalled marks which LoRA records have their file in Radiance's lora-dir and adds the
@@ -161,7 +162,7 @@ func CivitaiLoras(ctx context.Context, db *store.Store) ([]CivitaiLora, error) {
 		if err != nil {
 			return err
 		}
-		loras, err = store.Collect(rows, func(rows *sql.Rows) (CivitaiLora, error) {
+		loras, err = database.Collect(rows, func(rows *sql.Rows) (CivitaiLora, error) {
 			var lora CivitaiLora
 			err := rows.Scan(&lora.ID, &lora.ModelID, &lora.VersionID)
 			return lora, err

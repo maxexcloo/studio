@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Base is an image a comparison, revisit, series or clip starts from, or a clip a comparison does.
@@ -208,7 +209,7 @@ func BasesIn(ctx context.Context, tx *sql.Tx, account int64, kind, source string
 		return nil, err
 	}
 	var tiers [4][]Base
-	if _, err := store.Collect(rows, func(rows *sql.Rows) (Base, error) {
+	if _, err := database.Collect(rows, func(rows *sql.Rows) (Base, error) {
 		var b Base
 		var tier int
 		var outside bool

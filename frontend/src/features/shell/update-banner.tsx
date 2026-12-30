@@ -5,7 +5,7 @@ import { onUpdateReady, update } from "../../pwa/register";
 import { isAdmin, useMe } from "../../queries/settings";
 
 const BinaryUpdateBanner = lazy(() => import("./binary-update-banner"));
-const RestartBanner = lazy(() => import("../settings/restart-banner"));
+const RestartBanner = lazy(() => import("../settings/studio/restart-banner"));
 
 const [updateReady, setUpdateReady] = createSignal(
   new URLSearchParams(location.search).has("update"),

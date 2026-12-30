@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type Device struct {
@@ -77,7 +78,7 @@ func (r records) list(ctx context.Context, account int64) (subs []Subscription, 
 		if err != nil {
 			return err
 		}
-		subs, err = store.Collect(rows, func(rows *sql.Rows) (Subscription, error) {
+		subs, err = database.Collect(rows, func(rows *sql.Rows) (Subscription, error) {
 			var sub Subscription
 			err := rows.Scan(&sub.ID, &sub.Label, &sub.Endpoint, &sub.Auth, &sub.P256DH, &sub.SubscribedAt)
 			return sub, err

@@ -23,6 +23,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const (
@@ -178,7 +179,7 @@ func (s *Service) AddTo(ctx context.Context, account int64, m *wire.Message, doc
 		if err != nil {
 			return err
 		}
-		_, err = store.Collect(rows, func(rows *sql.Rows) (f storedFile, err error) {
+		_, err = database.Collect(rows, func(rows *sql.Rows) (f storedFile, err error) {
 			err = f.scan(rows)
 			found[f.ID] = f
 			return f, err

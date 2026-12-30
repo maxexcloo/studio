@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // AcceptDiscard keeps a passed result after all, taking back what its pass taught and any dislike it
@@ -50,7 +51,7 @@ func (s *Service) AcceptDiscard(ctx context.Context, a store.Account, in wire.Na
 		if err != nil {
 			return err
 		}
-		disliked, err := store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		disliked, err := database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		if err != nil {
 			return err
 		}

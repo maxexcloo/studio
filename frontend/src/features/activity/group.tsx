@@ -18,7 +18,7 @@ import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
 import { group, menuSection } from "../../ui/menu-items";
 import { createReorder, Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
 import { LinkIcon } from "../../ui/text-link";
-import { useOriginThread } from "../viewer/origin";
+import { useOriginThread } from "../viewer/details/origin";
 import { pauseRun } from "./about";
 import { isDreamHeld, placedBlock, runModels, runTitle, type Entry } from "./model";
 import { CONTROL, JobRow, type RowContext, waitReason } from "./rows";

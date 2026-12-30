@@ -16,6 +16,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // comparison is a gallery image or liked clip made two or three ways with one seed, varying one
@@ -328,7 +329,7 @@ func (b builder) remake(due bool, clipID int64) (wire.Card, string, error) {
 		recent        bool
 		resting       bool
 	}
-	clips, err := store.Collect(rows, func(rows *sql.Rows) (clip, error) {
+	clips, err := database.Collect(rows, func(rows *sql.Rows) (clip, error) {
 		var c clip
 		var refs, roles, muted []byte
 		err := rows.Scan(&c.id, &c.prompt, &c.model, &c.width, &c.height, &refs, &roles, &muted, &c.projectID, &c.recent, &c.resting)

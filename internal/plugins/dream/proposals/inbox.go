@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 var proposalChanged = events.Of[wire.ProposalChange]("dream.proposal")
@@ -59,7 +60,7 @@ func (s *Service) Inbox(ctx context.Context, a store.Account, in InboxQuery) (wi
 		if err != nil {
 			return err
 		}
-		list, err = store.Collect(rows, func(rows *sql.Rows) (wire.Proposal, error) {
+		list, err = database.Collect(rows, func(rows *sql.Rows) (wire.Proposal, error) {
 			p, err := scanProposal(rows)
 			if p.Status == "pending" {
 				p.GoesAt = p.CreatedAt + projects.StaleAfter.Milliseconds()
@@ -173,7 +174,7 @@ func (s *Service) ClearInbox(ctx context.Context, a store.Account, in wire.Inbox
 		if err != nil {
 			return err
 		}
-		ids, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		ids, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		return err
 	})
 	if err == nil {

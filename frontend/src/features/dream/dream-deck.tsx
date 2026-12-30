@@ -20,7 +20,7 @@ import { useProjects } from "../../queries/projects";
 import { DEPTH } from "../../ui/deck-stack";
 import { LoadingState } from "../../ui/empty";
 import { mediaLoraNames } from "../items/facts/facts";
-import { ReviewDetails } from "../viewer/review-details";
+import { ReviewDetails } from "../viewer/details/review-details";
 import { mediaCaption, titleOf } from "./caption";
 import { axisOf, captionOf, hasSides, headingOf, lorasOf, sideDetail, sideLabels } from "./card";
 import { loadAhead } from "./clip-ahead";

@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Quality: the vision model marks each image Dream made for defects and for how fully it shows
@@ -127,7 +128,7 @@ func (s *Service) Startup(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		ids, err := store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		ids, err := database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		for _, id := range ids {
 			s.Quality.Signal(id)
 		}
@@ -336,7 +337,7 @@ func readChecked(ctx context.Context, tx *sql.Tx, account int64) ([]checked, err
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (c checked, err error) {
+	return database.Collect(rows, func(rows *sql.Rows) (c checked, err error) {
 		var prompt string
 		err = rows.Scan(&c.model, &c.Artefacts, &c.Anatomy, &c.Placement, &c.fault, &c.Lettering, &c.Sharpness, &c.Composition, &c.Adherence, &c.loras, &c.pixels, &prompt)
 		c.words = len(strings.Fields(prompt))

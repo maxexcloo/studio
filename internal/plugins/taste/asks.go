@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // An Ask is something the person keeps asking for ("want") or keeps asking Studio to leave out
@@ -75,7 +76,7 @@ func Asks(ctx context.Context, tx *sql.Tx, account int64) ([]Ask, error) {
 	if err != nil {
 		return nil, err
 	}
-	all, err := store.Collect(rows, func(rows *sql.Rows) (a Ask, err error) {
+	all, err := database.Collect(rows, func(rows *sql.Rows) (a Ask, err error) {
 		return a, rows.Scan(&a.ID, &a.Kind, &a.key, &a.Phrase, &a.Count, &a.Suggested)
 	})
 	counts := map[string]int{}
@@ -190,7 +191,7 @@ func shownTags(ctx context.Context, tx *sql.Tx, account int64, media []int64) ([
 		if err != nil {
 			return nil, err
 		}
-		list, err := store.Collect(rows, func(rows *sql.Rows) (tag string, err error) { return tag, rows.Scan(&tag) })
+		list, err := database.Collect(rows, func(rows *sql.Rows) (tag string, err error) { return tag, rows.Scan(&tag) })
 		if err != nil {
 			return nil, err
 		}
@@ -240,7 +241,7 @@ func Browsed(ctx context.Context, tx *sql.Tx, account int64, sites []string, lim
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (b taste.Browsed, err error) {
+	return database.Collect(rows, func(rows *sql.Rows) (b taste.Browsed, err error) {
 		var source, phrases string
 		if err := rows.Scan(&source, &phrases, &b.At); err != nil {
 			return b, err
@@ -302,7 +303,7 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 		if err != nil {
 			return err
 		}
-		jobs, err = store.Collect(rows, func(rows *sql.Rows) (r request, err error) {
+		jobs, err = database.Collect(rows, func(rows *sql.Rows) (r request, err error) {
 			return r, rows.Scan(&r.id, &r.account, &r.at, &r.origin, &r.action, &r.prompt, &r.negative, &r.preset, &r.written)
 		})
 		return err
