@@ -1,4 +1,4 @@
-package library
+package preparing
 
 import (
 	"cmp"
@@ -22,22 +22,22 @@ import (
 // negatives adds the negative prompts of the model's guide, unless the job doesn't follow guides,
 // and of each LoRA the job names, in stack order, to the job's own, for a Radiance model that
 // applies one. Each comma-separated entry is added once, skipping any the negative already says.
-func (l library) negatives(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
+func (s *Service) negatives(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	if route := job.Route(); route != "image" && route != "video" {
 		return nil
 	}
-	models, err := l.Radiance.Catalogue(ctx, l.Store.Models, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return err
 	}
-	capabilities, err := modelrecords.Capabilities(ctx, l.Store, models)
+	capabilities, err := modelrecords.Capabilities(ctx, s.Store, models)
 	if err != nil || !capabilities[job.Model].Negative {
 		return err
 	}
 	var guided string
 	var added []string
 	if job.FollowsGuides() {
-		g, name, err := guides.For(ctx, l.Store, a, radiance.Kin(models, job.Model))
+		g, name, err := guides.For(ctx, s.Store, a, radiance.Kin(models, job.Model))
 		if err != nil {
 			return err
 		}
@@ -46,7 +46,7 @@ func (l library) negatives(ctx context.Context, a accounts.Account, job *jobs.Jo
 	guides := len(added)
 	var names []string
 	for _, lora := range provenance.LoRAsOf(params) {
-		e, err := records.Get(ctx, l.Store, 0, "loras", lora.Name)
+		e, err := records.Get(ctx, s.Store, 0, "loras", lora.Name)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}

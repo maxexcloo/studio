@@ -1,4 +1,7 @@
-package library
+// Package details fills in a LoRA's record from what its file and its source say, and asks writer's text model for
+// what they leave out. It says which fields it filled, and with what, so one a person has changed stays theirs.
+// It saves nothing.
+package details
 
 import (
 	"context"
@@ -13,16 +16,22 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
+
+// Service fills in LoRAs' records.
+type Service struct{ *core.Service }
+
+func New(c *core.Service) *Service { return &Service{c} }
 
 // Filled is a LoRA record with its empty fields filled in, and which fields were filled: Found
 // from the source's metadata or the file's own header, Suggested where Studio or its text model
@@ -35,6 +44,25 @@ type Filled struct {
 	Suggested []string      `json:"suggested"`
 }
 
+// everyModel reads the whole catalogue, for picking a Radiance chat model to write with.
+var everyModel = accounts.Account{Access: accounts.Access{AllModels: true, Features: map[string]bool{"uncensoredModels": true}}}
+
+// asker is the text model details are asked of.
+func (s *Service) asker() *writer.Service {
+	return &writer.Service{Assistant: s.Assistant, Radiance: s.Radiance, Catalogue: func(ctx context.Context) ([]radiance.Model, error) {
+		return s.Radiance.Catalogue(ctx, s.Store.Models, everyModel)
+	}}
+}
+
+// roles are the roles a LoRA record may state, as the text model names them.
+func roles() []string {
+	out := make([]string, len(loras.Roles))
+	for i, r := range loras.Roles {
+		out[i] = string(r)
+	}
+	return out
+}
+
 // headerNames are the trainers' names for a base model that say too little to match a card's.
 var headerNames = map[string]string{
 	"flux.1":                   "Flux.1 D",
@@ -45,11 +73,11 @@ var headerNames = map[string]string{
 	"stable-diffusion-v1/lora": "SD 1.5",
 }
 
-// fillLora fills in a LoRA record's empty fields from its file's metadata (what Civitai said of
+// FillRecord fills in a LoRA record's empty fields from its file's metadata (what Civitai said of
 // it) and the file's own safetensors header, then the base model and family the cards take. The
-// record isn't saved.
-func (l library) fillLora(ctx context.Context, e records.Entry) (Filled, error) {
-	listing, err := l.Agent.List(ctx)
+// record isn't saved. waiting says a person waits on it.
+func (s *Service) FillRecord(ctx context.Context, e records.Entry, waiting bool) (Filled, error) {
+	listing, err := s.Agent.List(ctx)
 	if err != nil {
 		return Filled{}, err
 	}
@@ -60,11 +88,11 @@ func (l library) fillLora(ctx context.Context, e records.Entry) (Filled, error) 
 			source = records.SourceOf(f.Metadata)
 		}
 	}
-	header, err := l.Agent.Header(ctx, "loras", name)
+	header, err := s.Agent.Header(ctx, "loras", name)
 	if err != nil {
 		return Filled{}, err
 	}
-	bases, err := l.loraBases(ctx)
+	bases, err := s.loraBases(ctx)
 	if err != nil {
 		return Filled{}, err
 	}
@@ -145,7 +173,7 @@ func (l library) fillLora(ctx context.Context, e records.Entry) (Filled, error) 
 		e.Uncensored = true
 	}
 	if empty("tags") && len(source.Tags) > 0 {
-		set("tags", tidyWords(source.Tags, 6), true)
+		set("tags", writer.TidyWords(source.Tags, 6), true)
 	}
 	if empty("base") {
 		if source.BaseModel != "" {
@@ -167,11 +195,12 @@ func (l library) fillLora(ctx context.Context, e records.Entry) (Filled, error) 
 	// that read like the reviewed records'; a failure leaves what was found.
 	if untidy || wordy || empty("role") || empty("triggers") || empty("tags") {
 		family, _ := data["family"].(string)
-		examples, err := l.reviewedLoras(ctx, e.ID, family)
+		examples, err := s.reviewedLoras(ctx, e.ID, family)
 		if err != nil {
 			return Filled{}, err
 		}
-		suggested, err := l.suggestLora(ctx, e, data, source, header, examples)
+		suggested, err := s.asker().Suggest(ctx, writer.LoRA{ID: e.ID, Name: e.Name, Description: e.Description, Base: data["base"], Triggers: data["triggers"],
+			Source: source.URL, Header: header, Roles: roles(), Reviewed: examples}, waiting)
 		if err != nil {
 			slog.Warn("The text model could not suggest a LoRA's details", "lora", e.ID, "error", err)
 		}
@@ -247,9 +276,9 @@ func usualStrength(low, high float64) float64 {
 
 // reviewedLoras are up to 12 reviewed LoRA records, those of a family first, as "name: description",
 // for a new one's to read like.
-func (l library) reviewedLoras(ctx context.Context, except, family string) ([]string, error) {
+func (s *Service) reviewedLoras(ctx context.Context, except, family string) ([]string, error) {
 	var out []string
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT name||': '||description FROM library_items
 			WHERE owner_id=0 AND kind='loras' AND reviewed_at IS NOT NULL AND description<>'' AND id<>?
 			ORDER BY coalesce(data->>'$.family','')=? DESC, id LIMIT 12`, except, family)
@@ -275,8 +304,8 @@ func truncateBytes(s string, limit int) string {
 
 // loraBases maps each base model a card takes LoRAs of to that card's family, passing over a base
 // for videos on a card that makes only images, and the reverse.
-func (l library) loraBases(ctx context.Context) (map[string]string, error) {
-	raw, err := l.Radiance.Models(ctx)
+func (s *Service) loraBases(ctx context.Context) (map[string]string, error) {
+	raw, err := s.Radiance.Models(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -357,112 +386,30 @@ func splitWords(phrase string) []string {
 	return words
 }
 
-type loraID struct {
+// LoRAID names the LoRA to fill in.
+type LoRAID struct {
 	ID string `json:"-" path:"id"`
 }
 
-// fill answers a LoRA record with its empty fields filled in, without saving it.
-func (l library) fill(ctx context.Context, a accounts.Account, in loraID) (Filled, error) {
-	if err := l.MayManageFiles(a); err != nil {
+// Fill answers a LoRA record with its empty fields filled in, without saving it.
+func (s *Service) Fill(ctx context.Context, a accounts.Account, in LoRAID) (Filled, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return Filled{}, err
 	}
-	e, err := records.Get(ctx, l.Store, 0, "loras", in.ID)
+	e, err := records.Get(ctx, s.Store, 0, "loras", in.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		e, err = records.Entry{Kind: "loras", ID: in.ID, Name: radiance.ModelName(in.ID), Data: json.RawMessage("{}")}, nil
 	}
 	if err != nil {
 		return Filled{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the LoRA")
 	}
-	filled, err := l.fillLora(context.WithValue(ctx, waitingKey{}, true), e)
+	filled, err := s.FillRecord(ctx, e, true)
 	return filled, plugin.DownloadError(err)
 }
 
-// recordNewLora saves a record for a LoRA file that arrived without one, so a run can name it at
-// once, then fills it in from its metadata and header, which can wait a long time for the text model.
-func (l library) recordNewLora(ctx context.Context, file string) {
-	listing, err := l.Agent.List(ctx)
-	if err != nil {
-		slog.Warn("Studio could not read a new LoRA's metadata", "file", file, "error", err)
-	}
-	if saved, ok := l.recordLora(ctx, listing, file); ok {
-		l.completeLora(ctx, saved)
-	}
-}
-
-// recordLoras gives each LoRA file put beside Radiance by hand the record one brought in through
-// Studio gets: Not Reviewed, and uncensored where its source says so. All are recorded before any
-// is filled in, as that can wait for the text model. Files looks after its own downloads, and one
-// that has had a record before stays without.
-func (l library) recordLoras(ctx context.Context) error {
-	listing, err := l.Agent.List(ctx)
-	if err != nil {
-		return err
-	}
-	var recorded []records.Entry
-	for _, f := range listing.Files {
-		if f.Directory != "loras" || !strings.HasSuffix(f.Name, ".safetensors") || l.everRecorded(ctx, agent.Download{Directory: f.Directory, Name: f.Name}) ||
-			slices.ContainsFunc(listing.Downloads, func(d agent.Download) bool { return d.Directory == f.Directory && d.Name == f.Name }) {
-			continue
-		}
-		if saved, ok := l.recordLora(ctx, listing, f.Name); ok {
-			recorded = append(recorded, saved)
-		}
-	}
-	for _, saved := range recorded {
-		l.completeLora(ctx, saved)
-	}
-	return nil
-}
-
-// followLoras records the LoRA files put beside Radiance by hand, when Studio starts and hourly.
-func (l library) followLoras(ctx context.Context) {
-	for {
-		wait := time.Hour
-		if err := l.recordLoras(ctx); err != nil {
-			slog.Warn("Studio could not list the installed LoRAs to record new ones", "error", err)
-			wait = time.Minute
-		}
-		if !l.Pause(wait) {
-			return
-		}
-	}
-}
-
-// recordLora saves a bare record for a LoRA file, unless it has one.
-func (l library) recordLora(ctx context.Context, listing agent.Listing, file string) (records.Entry, bool) {
-	id := strings.TrimSuffix(file, ".safetensors")
-	if _, err := records.Get(ctx, l.Store, 0, "loras", id); !errors.Is(err, sql.ErrNoRows) {
-		return records.Entry{}, false
-	}
-	saved, err := l.keepLora(ctx, bareLora(listing, id))
-	if err != nil {
-		slog.Warn("Studio could not record a new LoRA", "file", file, "error", err)
-	}
-	return saved, err == nil
-}
-
-// completeLora fills in a new LoRA's bare record.
-func (l library) completeLora(ctx context.Context, saved records.Entry) {
-	file := saved.ID
-	filled, err := l.fillLora(radiance.WithBackground(ctx), saved)
-	if err == nil {
-		// What was found is kept where Studio stopped the text model.
-		saved, err = l.keepLora(context.WithoutCancel(ctx), filled.Entry)
-	}
-	// Someone's own change to the record meanwhile stays as they made it.
-	if errors.Is(err, records.ErrConflict) {
-		return
-	}
-	if err != nil {
-		slog.Warn("Studio could not fill in a new LoRA's record", "file", file, "error", err)
-		return
-	}
-	l.applyBase(ctx, saved)
-}
-
-// bareLora is a new LoRA's record with only what its source said of it: its name, which version it
+// Bare is a new LoRA's record with only what its source said of it: its name, which version it
 // is and whether it is uncensored.
-func bareLora(listing agent.Listing, id string) records.Entry {
+func Bare(listing agent.Listing, id string) records.Entry {
 	e := records.Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}
 	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == "loras" && f.Name == id+".safetensors" })
 	if i < 0 {
@@ -486,31 +433,4 @@ func bareLora(listing agent.Listing, id string) records.Entry {
 	e.Uncensored = source.Uncensored
 	e.Data, _ = json.Marshal(data)
 	return e
-}
-
-// keepLora saves a LoRA's record as Studio's own and tells everyone who sees it.
-func (l library) keepLora(ctx context.Context, e records.Entry) (records.Entry, error) {
-	var saved records.Entry
-	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
-		var err error
-		saved, err = records.Save(ctx, tx, e, 0)
-		return err
-	})
-	if err == nil {
-		l.Changed(ctx, core.ItemSaved, saved)
-	}
-	return saved, err
-}
-
-// applyBase writes an installed LoRA record's base model into its file's metadata, where Radiance
-// reads which models take it.
-func (l library) applyBase(ctx context.Context, e records.Entry) {
-	var data struct{ Base string }
-	if e.Kind != "loras" || e.Owner != 0 || l.Agent == nil || json.Unmarshal(e.Data, &data) != nil || data.Base == "" {
-		return
-	}
-	_, err := l.Agent.PatchLoRAMetadata(ctx, e.ID+".safetensors", map[string]any{"base_model": data.Base})
-	if missing, ok := errors.AsType[*agent.Error](err); err != nil && (!ok || missing.Status != http.StatusNotFound) {
-		slog.Warn("Studio could not write a LoRA's base model to its metadata", "lora", e.ID, "error", err)
-	}
 }

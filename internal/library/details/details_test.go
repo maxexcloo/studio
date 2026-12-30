@@ -1,6 +1,16 @@
-package library
+package details
 
-import "testing"
+import (
+	"context"
+	"regexp"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/writer"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+)
 
 func TestHeaderBaseOffersOnlyWhatACardTakes(t *testing.T) {
 	t.Parallel()
@@ -133,6 +143,25 @@ func TestTidyTitleKeepsWhatALoraIsFor(t *testing.T) {
 	} {
 		if got := tidyTitle(title); got != want {
 			t.Errorf("%q: %q, want %q", title, got, want)
+		}
+	}
+}
+
+// Each role a record may have is explained to the text model that suggests one.
+func TestTheTextModelIsToldWhatEachRoleIs(t *testing.T) {
+	t.Parallel()
+	var asked string
+	s := New(core.New(plugin.Services{Assistant: &radiance.Assistant{Model: "cloud/writer",
+		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+			asked = messages[0].Content
+			return `{}`, nil
+		}}}))
+	if _, err := s.asker().Suggest(t.Context(), writer.LoRA{ID: "ink", Roles: roles()}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range loras.Roles {
+		if !regexp.MustCompile(`[ ;]` + string(role) + ` for \w`).MatchString(asked) {
+			t.Errorf("nothing says what %s is: %s", role, asked)
 		}
 	}
 }

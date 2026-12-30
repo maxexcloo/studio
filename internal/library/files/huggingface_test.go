@@ -1,4 +1,4 @@
-package library
+package files
 
 import (
 	"encoding/json"
@@ -36,11 +36,11 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 	}))
 	defer upstream.Close()
 	hub, _ := remote.New(upstream.URL, "", time.Second)
-	l := library{Service: core.New(plugin.Services{Agent: agent.NewClient("http://agent.invalid", ""), Radiance: radiance.New(upstream.URL, "")}), hub: hub}
+	s := New(core.New(plugin.Services{Agent: agent.NewClient("http://agent.invalid", ""), Radiance: radiance.New(upstream.URL, "")}), nil, nil, hub)
 	admin := accounts.Account{Role: accounts.Administrator}
 
 	w := httptest.NewRecorder()
-	plugin.Handle(l.searchHub).Serve(w, httptest.NewRequest("GET", "/?q=ink&kind=lora", nil), admin)
+	plugin.Handle(s.SearchHub).Serve(w, httptest.NewRequest("GET", "/?q=ink&kind=lora", nil), admin)
 	var found hubSearch
 	json.Unmarshal(w.Body.Bytes(), &found)
 	if len(found.Repos) != 1 || found.Repos[0].Repo != "ink/wash" || found.Repos[0].Licence != "apache-2.0" || len(found.Repos[0].Bases) != 1 || found.Repos[0].Gated || found.Repos[0].Picture != "https://huggingface.co/ink/wash/resolve/main/images/a%20b.webp" {
@@ -48,7 +48,7 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	plugin.Handle(l.hubRepoFiles).Serve(w, httptest.NewRequest("GET", "/?repo=ink/wash&kind=model", nil), admin)
+	plugin.Handle(s.HubFiles).Serve(w, httptest.NewRequest("GET", "/?repo=ink/wash&kind=model", nil), admin)
 	var files hubFiles
 	json.Unmarshal(w.Body.Bytes(), &files)
 	// The big file needs 24,000 bytes loaded, more than the two cards' 20,000.
@@ -60,7 +60,7 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 // Chat holds every install until the administrator allows it, whatever its link.
 func TestInstallAsksInChat(t *testing.T) {
 	t.Parallel()
-	tool := library{Service: core.New(plugin.Services{Agent: agent.NewClient("http://agent.invalid", "")})}.tools()["install"]
+	tool := New(core.New(plugin.Services{Agent: agent.NewClient("http://agent.invalid", "")}), nil, nil, nil).Tools()["install"]
 	for _, args := range []string{`{"link":"https://civitai.com/models/1"}`, `{"link":"https://huggingface.co/a/b.safetensors","kind":"model"}`, `{}`} {
 		if tool.Asks == nil || !tool.Asks(json.RawMessage(args)) {
 			t.Errorf("install runs without asking for %s", args)

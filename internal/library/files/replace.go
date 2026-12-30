@@ -1,4 +1,4 @@
-package library
+package files
 
 import (
 	"context"
@@ -17,8 +17,8 @@ import (
 // replaceLora finishes a LoRA's update once its file lands: the record of the version it
 // replaces moves to the new file, keeping the old name as an alias so what was made with it and
 // what names it follow, and the old file goes unless work still to run names it.
-func (l library) replaceLora(ctx context.Context, file string) error {
-	listing, err := l.Agent.List(ctx)
+func (s *Service) replaceLora(ctx context.Context, file string) error {
+	listing, err := s.Agent.List(ctx)
 	if err != nil {
 		return err
 	}
@@ -42,20 +42,20 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 		return nil
 	}
 	queued := false
-	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs, json_each(jobs.loras) j
 			WHERE NOT (`+names.Finished+`) AND (j.value=?1 OR substr(j.value, 1, length(?1)+1)=?1||':'))`, from).Scan(&queued)
 	})
 	if err != nil {
 		return err
 	}
-	if err := l.moveLora(ctx, from, to, landed.Civitai.ID, src); err != nil {
+	if err := s.moveLora(ctx, from, to, landed.Civitai.ID, src); err != nil {
 		return err
 	}
 	if queued {
 		return nil
 	}
-	if err := l.dropFile(ctx, folderFile{Directory: "loras", Name: from + ".safetensors"}); err != nil {
+	if err := s.Drop(ctx, FolderFile{Directory: "loras", Name: from + ".safetensors"}); err != nil {
 		if missing, ok := errors.AsType[*agent.Error](err); !ok || missing.Status != 404 {
 			return err
 		}
@@ -66,10 +66,10 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 // moveLora moves a LoRA's record to the file that took its place, keeping the old name as an alias
 // so what was made with it and what names it follow. version is the new file's Civitai version,
 // 0 for the same file under another name; src refreshes Civitai source metadata when updating.
-func (l library) moveLora(ctx context.Context, from, to string, version int64, src *records.Source) error {
+func (s *Service) moveLora(ctx context.Context, from, to string, version int64, src *records.Source) error {
 	var old, saved records.Entry
 	recorded := true
-	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
 		old, err = records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+" FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?", from))
 		if recorded = !errors.Is(err, sql.ErrNoRows); !recorded {
@@ -131,9 +131,9 @@ func (l library) moveLora(ctx context.Context, from, to string, version int64, s
 		return err
 	})
 	if err == nil && recorded {
-		l.Changed(ctx, core.ItemSaved, saved)
-		l.Changed(ctx, core.ItemDeleted, old)
-		l.applyBase(ctx, saved)
+		s.Changed(ctx, core.ItemSaved, saved)
+		s.Changed(ctx, core.ItemDeleted, old)
+		s.ApplyBase(ctx, saved)
 	}
 	return err
 }

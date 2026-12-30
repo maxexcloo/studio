@@ -1,4 +1,4 @@
-package library
+package collections
 
 import (
 	"context"
@@ -10,14 +10,14 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-// markReviewed marks a model, LoRA, template or guide reviewed by the administrator asking.
-func (l library) markReviewed(ctx context.Context, a accounts.Account, in recordRef) (records.Entry, error) {
-	owner, ok := l.scope(in.Kind, a)
+// MarkReviewed marks a model, LoRA, template or guide reviewed by the administrator asking.
+func (s *Service) MarkReviewed(ctx context.Context, a accounts.Account, in recordRef) (records.Entry, error) {
+	owner, ok := s.scope(in.Kind, a)
 	if !ok || a.Role != accounts.Administrator {
 		return records.Entry{}, accounts.ErrForbidden
 	}
 	var marked records.Entry
-	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		e := records.Entry{Owner: owner, Kind: in.Kind, ID: in.ID}
 		if err := records.MarkReviewed(ctx, tx, e, a.ID); err != nil {
 			return err
@@ -29,6 +29,6 @@ func (l library) markReviewed(ctx context.Context, a accounts.Account, in record
 	if err != nil {
 		return records.Entry{}, plugin.Missing(err, records.NotFound)
 	}
-	l.Changed(ctx, core.ItemSaved, marked)
+	s.Changed(ctx, core.ItemSaved, marked)
 	return marked, nil
 }

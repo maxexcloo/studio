@@ -1,4 +1,4 @@
-package library
+package files
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/fleet"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -60,10 +61,10 @@ type hubQuery struct {
 	Kind  string `json:"-" query:"kind"`
 }
 
-// searchHub finds Hugging Face repositories holding weights, LoRAs by their tag, most downloaded
+// SearchHub finds Hugging Face repositories holding weights, LoRAs by their tag, most downloaded
 // first.
-func (l library) searchHub(ctx context.Context, a accounts.Account, in hubQuery) (hubSearch, error) {
-	if err := l.MayManageFiles(a); err != nil {
+func (s *Service) SearchHub(ctx context.Context, a accounts.Account, in hubQuery) (hubSearch, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return hubSearch{}, err
 	}
 	out := hubSearch{Repos: []hubRepo{}}
@@ -82,7 +83,7 @@ func (l library) searchHub(ctx context.Context, a accounts.Account, in hubQuery)
 		Gated     any          `json:"gated"`
 		Siblings  []hubSibling `json:"siblings"`
 	}
-	if err := l.hub.JSON(ctx, http.MethodGet, "/api/models?"+query.Encode(), nil, &found); err != nil {
+	if err := s.hub.JSON(ctx, http.MethodGet, "/api/models?"+query.Encode(), nil, &found); err != nil {
 		return hubSearch{}, plugin.Refuse(http.StatusBadGateway, "Hugging Face didn't answer the search. Try again shortly")
 	}
 	for _, m := range found {
@@ -117,10 +118,10 @@ type hubRepoQuery struct {
 	Kind string `json:"-" query:"kind"`
 }
 
-// hubRepoFiles lists the files of weights in a repository with their sizes, those Radiance can't
+// HubFiles lists the files of weights in a repository with their sizes, those Radiance can't
 // load saying why.
-func (l library) hubRepoFiles(ctx context.Context, a accounts.Account, in hubRepoQuery) (hubFiles, error) {
-	if err := l.MayManageFiles(a); err != nil {
+func (s *Service) HubFiles(ctx context.Context, a accounts.Account, in hubRepoQuery) (hubFiles, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return hubFiles{}, err
 	}
 	owner, name, ok := strings.Cut(in.Repo, "/")
@@ -133,15 +134,15 @@ func (l library) hubRepoFiles(ctx context.Context, a accounts.Account, in hubRep
 		Path string `json:"path"`
 		Size int64  `json:"size"`
 	}
-	if err := l.hub.JSON(ctx, http.MethodGet, "/api/models/"+url.PathEscape(owner)+"/"+url.PathEscape(name)+"/tree/main?recursive=true", nil, &tree); err != nil {
+	if err := s.hub.JSON(ctx, http.MethodGet, "/api/models/"+url.PathEscape(owner)+"/"+url.PathEscape(name)+"/tree/main?recursive=true", nil, &tree); err != nil {
 		return hubFiles{}, plugin.Refuse(http.StatusBadGateway, "Hugging Face didn't list that repository's files. Try again shortly")
 	}
 	// A model file's cards follow from what each holds, as Add to Radiance works them out.
 	var card int64
 	var cards int
-	if in.Kind == "model" && l.Radiance != nil {
-		if live, err := l.Radiance.FleetLoad(ctx); err == nil {
-			card, cards = cardMemory(live), len(live.Cards)
+	if in.Kind == "model" && s.Radiance != nil {
+		if live, err := s.Radiance.FleetLoad(ctx); err == nil {
+			card, cards = fleet.CardMemory(live), len(live.Cards)
 		}
 	}
 	files := []hubFile{}
@@ -154,9 +155,9 @@ func (l library) hubRepoFiles(ctx context.Context, a accounts.Account, in hubRep
 		if !slices.Contains(loadable, ext) {
 			file.Refused = "Radiance loads .safetensors, .gguf and .rad files, not " + ext
 		} else if card > 0 {
-			file.Cards = int((int64(float64(f.Size)*headroom) + card - 1) / card)
+			file.Cards = int((int64(float64(f.Size)*fleet.Headroom) + card - 1) / card)
 			if file.Cards > cards {
-				file.Refused = "Too big for Radiance's " + plural(cards, "card")
+				file.Refused = "Too big for Radiance's " + fleet.Plural(cards, "card")
 			}
 		}
 		files = append(files, file)

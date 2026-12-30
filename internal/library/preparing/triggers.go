@@ -1,4 +1,4 @@
-package library
+package preparing
 
 import (
 	"context"
@@ -20,13 +20,13 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-// expand adds its guide's and LoRAs' negatives to a job's negative prompt and leads its prompt
+// Expand adds its guide's and LoRAs' negatives to a job's negative prompt and leads its prompt
 // with its LoRAs' trigger words, just before it runs.
-func (l library) expand(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
-	if err := l.negatives(ctx, a, job, params); err != nil {
+func (s *Service) Expand(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
+	if err := s.negatives(ctx, a, job, params); err != nil {
 		return err
 	}
-	used, err := l.triggers(ctx, job.LoRATriggers, params)
+	used, err := s.triggers(ctx, job.LoRATriggers, params)
 	if err != nil {
 		return err
 	}
@@ -34,7 +34,7 @@ func (l library) expand(ctx context.Context, a accounts.Account, job *jobs.Job, 
 	for i := range parts {
 		part := maps.Clone(params)
 		part["prompt"], _ = json.Marshal(parts[i].Prompt)
-		inPart, err := l.triggers(ctx, job.LoRATriggers, part)
+		inPart, err := s.triggers(ctx, job.LoRATriggers, part)
 		if err != nil {
 			return err
 		}
@@ -56,7 +56,7 @@ func (l library) expand(ctx context.Context, a accounts.Account, job *jobs.Job, 
 // once each, skipping any the prompt already says. chosen maps a LoRA to the words chosen for it,
 // none when empty; a LoRA it leaves out adds all of its words. It returns the names of those whose
 // words it added.
-func (l library) triggers(ctx context.Context, chosen map[string][]string, params map[string]json.RawMessage) ([]string, error) {
+func (s *Service) triggers(ctx context.Context, chosen map[string][]string, params map[string]json.RawMessage) ([]string, error) {
 	var prompt string
 	loras := provenance.LoRAsOf(params)
 	if json.Unmarshal(params["prompt"], &prompt) != nil || len(loras) == 0 {
@@ -66,7 +66,7 @@ func (l library) triggers(ctx context.Context, chosen map[string][]string, param
 	var lead, used []string
 	for _, lora := range loras {
 		name, before := lora.Name, len(lead)
-		words, err := l.triggerWords(ctx, name, lora.Strength)
+		words, err := s.triggerWords(ctx, name, lora.Strength)
 		if err != nil {
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (l library) triggers(ctx context.Context, chosen map[string][]string, param
 			}
 		}
 		if len(lead) > before {
-			used = append(used, l.Store.Models.LibraryName(ctx, "lora", name))
+			used = append(used, s.Store.Models.LibraryName(ctx, "lora", name))
 		}
 	}
 	if len(lead) > 0 {
@@ -91,8 +91,8 @@ func (l library) triggers(ctx context.Context, chosen map[string][]string, param
 }
 
 // triggerWords are the words a LoRA's record adds at a strength (triggersOf).
-func (l library) triggerWords(ctx context.Context, name string, strength float64) ([]string, error) {
-	e, err := records.Get(ctx, l.Store, 0, "loras", name)
+func (s *Service) triggerWords(ctx context.Context, name string, strength float64) ([]string, error) {
+	e, err := records.Get(ctx, s.Store, 0, "loras", name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

@@ -1,13 +1,18 @@
 package library
 
 import (
+	"bytes"
 	"database/sql"
+	"encoding/json"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/library/migrations"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -111,14 +116,20 @@ func TestWhatStudioStartsWithIsValid(t *testing.T) {
 	if err := Seed(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
+	l := newLibrary(plugin.Services{Store: db, Radiance: radiance.New("http://radiance.invalid", "")}, nil, nil)
+	admin := accounts.Account{Role: accounts.Administrator, Access: accounts.Access{AllModels: true}}
 	for _, kind := range []string{records.ModelKind, "styles"} {
-		list, err := records.AllVisible(t.Context(), db, 0, kind, accounts.Account{Access: accounts.Access{AllModels: true}})
+		list, err := records.AllVisible(t.Context(), db, 0, kind, admin)
 		if err != nil || len(list) == 0 {
 			t.Fatalf("%d %s: %v", len(list), kind, err)
 		}
 		for _, e := range list {
-			if err := validate(&e); err != nil {
-				t.Errorf("%s: %v", e.ID, err)
+			raw, _ := json.Marshal(e)
+			w, r := httptest.NewRecorder(), httptest.NewRequest("PUT", "/", bytes.NewReader(raw))
+			r.SetPathValue("kind", kind)
+			r.SetPathValue("id", e.ID)
+			if l.collections.Put(w, r, admin); w.Code != 200 {
+				t.Errorf("%s: %s", e.ID, w.Body)
 			}
 		}
 	}

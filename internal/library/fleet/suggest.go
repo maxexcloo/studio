@@ -1,4 +1,4 @@
-package library
+package fleet
 
 import (
 	"context"
@@ -18,10 +18,10 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-// headroom is how much more than its file a model holds on its cards once loaded, when its header
+// Headroom is how much more than its file a model holds on its cards once loaded, when its header
 // does not reveal tensor weights or KV cache geometry.
 const (
-	headroom          = 1.2
+	Headroom          = 1.2
 	defaultKVContext  = 16384
 	ggufWeightMargin  = 1.05
 	safetensorsMargin = 1.15
@@ -36,10 +36,10 @@ type suggestedEntry struct {
 	Why   []string         `json:"why"`
 }
 
-// cardMemory is what one of the fleet's cards holds in all, on average: Radiance's reported
+// CardMemory is what one of the fleet's cards holds in all, on average: Radiance's reported
 // vram_bytes where present, else what is free on each plus what its resident models hold. Zero
 // where Radiance reports no cards.
-func cardMemory(live radiance.Fleet) int64 {
+func CardMemory(live radiance.Fleet) int64 {
 	if len(live.Cards) == 0 {
 		return 0
 	}
@@ -92,7 +92,7 @@ func estimateMemory(fileSize int64, info *agent.ModelSizing) (need int64, basis 
 		return need, fmt.Sprintf("Its %s weights are %s, so it needs about %s loaded",
 			label, gigabytes(info.WeightBytes), gigabytes(need))
 	}
-	need = int64(float64(fileSize) * headroom)
+	need = int64(float64(fileSize) * Headroom)
 	return need, fmt.Sprintf("Its file is %s, so it needs about %s loaded", gigabytes(fileSize), gigabytes(need))
 }
 
@@ -118,9 +118,9 @@ func commonest(values []string) string {
 	return best
 }
 
-// fleetModelID derives a valid Radiance fleet model ID (^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$)
+// ModelID derives a valid Radiance fleet model ID (^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$)
 // from a model file's name, keeping already-valid stems unchanged.
-func fleetModelID(name string) string {
+func ModelID(name string) string {
 	stem := strings.TrimSuffix(path.Base(name), path.Ext(name))
 	var b strings.Builder
 	dash := false
@@ -149,18 +149,18 @@ func fleetModelID(name string) string {
 // suggestFleetEntry works out a fleet entry for a model file: named by its stem, on as many cards
 // as its estimated memory needs, with the LoRA folder and slots most of the fleet's entries share.
 func suggestFleetEntry(file agent.File, info *agent.ModelSizing, entries agent.Fleet, live radiance.Fleet) suggestedEntry {
-	entry := agent.FleetModel{Name: fleetModelID(file.Name), Model: file.Path, TP: 1}
+	entry := agent.FleetModel{Name: ModelID(file.Name), Model: file.Path, TP: 1}
 	var why []string
-	if card := cardMemory(live); card > 0 && (file.Size > 0 || (info != nil && info.WeightBytes > 0)) {
+	if card := CardMemory(live); card > 0 && (file.Size > 0 || (info != nil && info.WeightBytes > 0)) {
 		need, basis := estimateMemory(file.Size, info)
 		needed := max(int((need+card-1)/card), 1)
 		entry.TP = min(needed, len(live.Cards))
 		if needed > len(live.Cards) {
 			why = append(why, fmt.Sprintf("%s; each card holds about %s, so it needs %s (more than the %s Radiance has).",
-				basis, gigabytes(card), plural(needed, "card"), plural(len(live.Cards), "card")))
+				basis, gigabytes(card), Plural(needed, "card"), Plural(len(live.Cards), "card")))
 		} else {
 			why = append(why, fmt.Sprintf("%s; each card holds about %s, so it takes %s.",
-				basis, gigabytes(card), plural(entry.TP, "card")))
+				basis, gigabytes(card), Plural(entry.TP, "card")))
 		}
 	} else {
 		why = append(why, "Radiance didn't report its cards, so it starts on one.")
@@ -199,24 +199,26 @@ func entryYAML(m agent.FleetModel) string {
 
 func gigabytes(n int64) string { return fmt.Sprintf("%.1f GB", float64(n)/1e9) }
 
-func plural(n int, noun string) string {
+// Plural counts a noun.
+func Plural(n int, noun string) string {
 	if n == 1 {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-type filePath struct {
+// FilePath is the path of the file to work out an entry for.
+type FilePath struct {
 	Path string `json:"-" query:"path"`
 }
 
-// suggestFleet answers the fleet entry Studio would give a model file in Radiance's models folder,
+// Suggest answers the fleet entry Studio would give a model file in Radiance's models folder,
 // for Add to Radiance… to start from and an administrator to copy.
-func (l library) suggestFleet(ctx context.Context, a accounts.Account, in filePath) (suggestedEntry, error) {
-	if err := l.MayManageFiles(a); err != nil {
+func (s *Service) Suggest(ctx context.Context, a accounts.Account, in FilePath) (suggestedEntry, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return suggestedEntry{}, err
 	}
-	listing, err := l.Agent.List(ctx)
+	listing, err := s.Agent.List(ctx)
 	if err != nil {
 		return suggestedEntry{}, plugin.DownloadError(err)
 	}
@@ -224,19 +226,19 @@ func (l library) suggestFleet(ctx context.Context, a accounts.Account, in filePa
 	if i < 0 {
 		return suggestedEntry{}, plugin.Refuse(http.StatusNotFound, "Choose a file in the models folder")
 	}
-	entries, err := l.Agent.Fleet(ctx)
+	entries, err := s.Agent.Fleet(ctx)
 	if err != nil {
 		return suggestedEntry{}, plugin.DownloadError(err)
 	}
-	return l.suggestEntry(ctx, listing.Files[i], entries), nil
+	return s.suggestEntry(ctx, listing.Files[i], entries), nil
 }
 
 // suggestEntry works out a model file's fleet entry from what its header and Radiance's cards say,
 // where each can be read.
-func (l library) suggestEntry(ctx context.Context, file agent.File, entries agent.Fleet) suggestedEntry {
-	live, _ := l.Radiance.FleetLoad(ctx)
+func (s *Service) suggestEntry(ctx context.Context, file agent.File, entries agent.Fleet) suggestedEntry {
+	live, _ := s.Radiance.FleetLoad(ctx)
 	var info *agent.ModelSizing
-	if sizing, err := l.Agent.Sizing(ctx, records.ModelKind, file.ModelDir, file.Name); err == nil && sizing.WeightBytes > 0 {
+	if sizing, err := s.Agent.Sizing(ctx, records.ModelKind, file.ModelDir, file.Name); err == nil && sizing.WeightBytes > 0 {
 		info = &sizing
 	}
 	return suggestFleetEntry(file, info, entries, live)

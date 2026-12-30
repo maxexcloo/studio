@@ -1,4 +1,4 @@
-package library
+package collections
 
 import (
 	"database/sql"
@@ -34,8 +34,8 @@ func TestALoraRecordedWhileTheListIsReadStaysInIt(t *testing.T) {
 	}))
 	defer upstream.Close()
 	c := core.New(plugin.Services{Agent: agent.NewClient(upstream.URL, ""), Enabled: func(string) bool { return false }, Radiance: radiance.New(upstream.URL, ""), Store: db})
-	l := library{Service: c, loras: loras.New(c, nil)}
-	page, err := l.list(ctx, accounts.Account{ID: 1, Access: accounts.Access{Features: map[string]bool{"loras": true}}}, listQuery{recordQuery: recordQuery{Collection: core.Collection{Kind: "loras"}}})
+	s := New(c, nil, loras.New(c, nil), nil, nil)
+	page, err := s.List(ctx, accounts.Account{ID: 1, Access: accounts.Access{Features: map[string]bool{"loras": true}}}, listQuery{recordQuery: recordQuery{Collection: core.Collection{Kind: "loras"}}})
 	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "ink" || page.Items[0].Source == nil {
 		t.Fatalf("got %+v %v, want ink with its source", page.Items, err)
 	}

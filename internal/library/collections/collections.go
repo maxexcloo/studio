@@ -1,4 +1,7 @@
-package library
+// Package collections is Library's records as people and models use them, a collection of each kind: listing,
+// reading, saving, merging, reverting, reviewing, exporting and deleting them, with who may and what each
+// change leads to beyond the record.
+package collections
 
 import (
 	"context"
@@ -9,12 +12,27 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/details"
+	"github.com/maxexcloo/studio/internal/library/files"
 	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
+
+// Service lists and changes the collections.
+type Service struct {
+	*core.Service
+	templates *templates.Service
+	loras     *loras.Service
+	details   *details.Service
+	files     *files.Service
+}
+
+func New(c *core.Service, t *templates.Service, l *loras.Service, d *details.Service, f *files.Service) *Service {
+	return &Service{Service: c, templates: t, loras: l, details: d, files: f}
+}
 
 type listQuery struct {
 	recordQuery
@@ -26,8 +44,9 @@ type recordPage struct {
 	NextCursor string          `json:"nextCursor"`
 }
 
-func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (recordPage, error) {
-	owner, ok := l.scope(in.Kind, a)
+// List is a page of a collection's records, a LoRA's with what is installed and what is newer.
+func (s *Service) List(ctx context.Context, a accounts.Account, in listQuery) (recordPage, error) {
+	owner, ok := s.scope(in.Kind, a)
 	if !ok {
 		return recordPage{}, plugin.Refuse(http.StatusForbidden, "Library collection unavailable")
 	}
@@ -41,7 +60,7 @@ func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (re
 	}
 	var items []records.Entry
 	var recorded []string
-	err := l.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		if items, err = records.EntriesIn(ctx, tx, owner, in.Kind, in.Query, in.After, a, limit+1); err == nil && in.Kind == "loras" {
 			recorded, err = loras.Recorded(ctx, tx)
 		}
@@ -51,15 +70,15 @@ func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (re
 		return recordPage{}, err
 	}
 	if in.Kind == "loras" {
-		if items, err = l.loras.WithInstalled(ctx, a, items, recorded, in.Query, in.After); err != nil {
+		if items, err = s.loras.WithInstalled(ctx, a, items, recorded, in.Query, in.After); err != nil {
 			return recordPage{}, err
 		}
-		if l.Enabled("civitai") {
-			if err := l.loras.WithLatest(ctx, items); err != nil {
+		if s.Enabled("civitai") {
+			if err := s.loras.WithLatest(ctx, items); err != nil {
 				return recordPage{}, err
 			}
 		}
-		unloadable := l.Radiance.UnloadableLoRAs(ctx)
+		unloadable := s.Radiance.UnloadableLoRAs(ctx)
 		for n := range items {
 			items[n].Unloadable = unloadable[items[n].ID]
 		}
@@ -82,23 +101,24 @@ type recordRef struct {
 }
 
 // owner is who holds a record the account may read, or change where change is set.
-func (l library) owner(ctx context.Context, a accounts.Account, ref recordRef, change bool) (int64, error) {
-	owner, ok := l.scope(ref.Kind, a)
+func (s *Service) owner(ctx context.Context, a accounts.Account, ref recordRef, change bool) (int64, error) {
+	owner, ok := s.scope(ref.Kind, a)
 	if !ok || change && owner == 0 && a.Role != accounts.Administrator {
 		return 0, accounts.ErrForbidden
 	}
 	if ref.Kind == records.ModelKind {
-		return owner, plugin.Missing(l.Store.Accounts.CheckModel(ctx, a, ref.ID), records.NotFound)
+		return owner, plugin.Missing(s.Store.Accounts.CheckModel(ctx, a, ref.ID), records.NotFound)
 	}
 	return owner, nil
 }
 
-func (l library) item(ctx context.Context, a accounts.Account, ref recordRef) (records.Entry, error) {
-	owner, err := l.owner(ctx, a, ref, false)
+// Item is one record.
+func (s *Service) Item(ctx context.Context, a accounts.Account, ref recordRef) (records.Entry, error) {
+	owner, err := s.owner(ctx, a, ref, false)
 	if err != nil {
 		return records.Entry{}, err
 	}
-	e, err := records.Get(ctx, l.Store, owner, ref.Kind, ref.ID)
+	e, err := records.Get(ctx, s.Store, owner, ref.Kind, ref.ID)
 	if err == nil && e.Uncensored && !a.Access.Features["uncensoredModels"] {
 		err = sql.ErrNoRows
 	}
@@ -109,18 +129,19 @@ func (l library) item(ctx context.Context, a accounts.Account, ref recordRef) (r
 	return e, nil
 }
 
-type recordForm struct {
+// RecordForm is a record as Put is sent it.
+type RecordForm struct {
 	recordRef
 	records.Entry
 }
 
-// putItem answers 201 for a new record and 200 for a changed one, so it can't be a plugin.Handle.
-func (l library) putItem(w http.ResponseWriter, r *http.Request, a accounts.Account) {
+// Put answers 201 for a new record and 200 for a changed one, so it can't be a plugin.Handle.
+func (s *Service) Put(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	var form records.Entry
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	saved, err := l.saveItem(r.Context(), a, recordRef{core.Collection{Kind: r.PathValue("kind")}, r.PathValue("id")}, form)
+	saved, err := s.saveItem(r.Context(), a, recordRef{core.Collection{Kind: r.PathValue("kind")}, r.PathValue("id")}, form)
 	if plugin.Respond(w, err, records.NotFound) {
 		status := 200
 		if form.Version == 0 {
@@ -130,8 +151,8 @@ func (l library) putItem(w http.ResponseWriter, r *http.Request, a accounts.Acco
 	}
 }
 
-func (l library) saveItem(ctx context.Context, a accounts.Account, ref recordRef, form records.Entry) (records.Entry, error) {
-	owner, err := l.owner(ctx, a, ref, true)
+func (s *Service) saveItem(ctx context.Context, a accounts.Account, ref recordRef, form records.Entry) (records.Entry, error) {
+	owner, err := s.owner(ctx, a, ref, true)
 	if err != nil {
 		return records.Entry{}, err
 	}
@@ -139,11 +160,11 @@ func (l library) saveItem(ctx context.Context, a accounts.Account, ref recordRef
 	if form.Uncensored && !a.Access.Features["uncensoredModels"] {
 		return records.Entry{}, accounts.FeatureError("uncensoredModels")
 	}
-	if err := validate(&form); err != nil {
+	if err := valid(&form); err != nil {
 		return records.Entry{}, err
 	}
 	var saved records.Entry
-	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		err := records.KeepVersion(ctx, tx, a, &form)
 		if err == nil {
 			saved, err = records.Save(ctx, tx, form, a.ID)
@@ -153,8 +174,8 @@ func (l library) saveItem(ctx context.Context, a accounts.Account, ref recordRef
 	if err != nil {
 		return records.Entry{}, plugin.Missing(err, records.NotFound)
 	}
-	l.Changed(ctx, core.ItemSaved, saved)
-	l.applyBase(ctx, saved)
+	s.Changed(ctx, core.ItemSaved, saved)
+	s.files.ApplyBase(ctx, saved)
 	records.HideVersion(a, &saved)
 	return saved, nil
 }
@@ -164,9 +185,10 @@ type deletion struct {
 	Version string `json:"-" query:"version"`
 }
 
-func (l library) deleteItem(ctx context.Context, a accounts.Account, in deletion) (plugin.None, error) {
+// Delete deletes a record at the version read, and a LoRA's file with it.
+func (s *Service) Delete(ctx context.Context, a accounts.Account, in deletion) (plugin.None, error) {
 	kind, id := in.Kind, in.ID
-	owner, err := l.owner(ctx, a, in.recordRef, true)
+	owner, err := s.owner(ctx, a, in.recordRef, true)
 	if err != nil {
 		return plugin.None{}, err
 	}
@@ -174,7 +196,7 @@ func (l library) deleteItem(ctx context.Context, a accounts.Account, in deletion
 	if err != nil || version <= 0 {
 		return plugin.None{}, plugin.ToolError{Message: "Provide the record version"}
 	}
-	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=? AND kind=? AND id=?
 			AND version=? AND (uncensored=0 OR ?) RETURNING id`, owner, kind, id, version, a.Access.Features["uncensoredModels"]).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -189,12 +211,12 @@ func (l library) deleteItem(ctx context.Context, a accounts.Account, in deletion
 		return plugin.None{}, err
 	}
 	// A LoRA's file goes with its record, or it would be listed again as an unsaved row.
-	if kind == "loras" && owner == 0 && l.Agent != nil {
-		err = l.dropFile(ctx, folderFile{Directory: "loras", Name: id + ".safetensors"})
+	if kind == "loras" && owner == 0 && s.Agent != nil {
+		err = s.files.Drop(ctx, files.FolderFile{Directory: "loras", Name: id + ".safetensors"})
 		if missing, ok := errors.AsType[*agent.Error](err); ok && missing.Status == 404 {
 			err = nil
 		}
 	}
-	l.Changed(ctx, core.ItemDeleted, records.Entry{Owner: owner, Kind: kind, ID: id, Version: version})
+	s.Changed(ctx, core.ItemDeleted, records.Entry{Owner: owner, Kind: kind, ID: id, Version: version})
 	return plugin.None{}, plugin.DownloadError(err)
 }

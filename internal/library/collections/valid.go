@@ -1,4 +1,4 @@
-package library
+package collections
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-func (l library) scope(kind string, account accounts.Account) (int64, bool) {
+func (s *Service) scope(kind string, account accounts.Account) (int64, bool) {
 	switch kind {
 	case records.ModelKind, "styles", "guides":
 		return 0, true
@@ -22,7 +22,7 @@ func (l library) scope(kind string, account accounts.Account) (int64, bool) {
 	}
 }
 
-func validate(e *records.Entry) error {
+func valid(e *records.Entry) error {
 	e.Name = strings.TrimSpace(e.Name)
 	var object map[string]json.RawMessage
 	if e.ID == "" || len(e.ID) > records.MaxEntryID || e.Version < 0 || e.Name == "" || len(e.Name) > records.MaxEntryName ||

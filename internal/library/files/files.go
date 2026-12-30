@@ -1,4 +1,7 @@
-package library
+// Package files is the model and LoRA files beside Radiance, which studio-agent manages: listing, finding,
+// downloading, moving, renaming and removing them. It follows each download to its end and puts what landed to
+// use: a LoRA gets a record, filled in, and a model joins the fleet.
+package files
 
 import (
 	"cmp"
@@ -11,15 +14,39 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/details"
+	"github.com/maxexcloo/studio/internal/library/fleet"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
+
+// Service manages the files.
+type Service struct {
+	*core.Service
+	fleet   *fleet.Service
+	details *details.Service
+	// hub is Hugging Face's API, which New's search reads.
+	hub *remote.Client
+	// titles are the names of what the downloads Studio started bring, by download ID, from their
+	// source's metadata, until a Library record names them.
+	titles sync.Map
+	// following holds the IDs of the downloads being followed, so none is followed twice.
+	following sync.Map
+}
+
+func New(c *core.Service, f *fleet.Service, d *details.Service, hub *remote.Client) *Service {
+	return &Service{Service: c, fleet: f, details: d, hub: hub}
+}
 
 // listedFile is a file beside Radiance; Item is the ID of the Library model or LoRA it holds, where there is one, and Orphaned marks a model file no fleet entry loads, known
 // only while the fleet file can be read.
@@ -51,13 +78,13 @@ type titledDownload struct {
 func (d titledDownload) Last() bool { return !d.Active() }
 
 // titled names downloads by their Library records, else by what their sources called them.
-func (l library) titled(ctx context.Context, downloads []agent.Download) []titledDownload {
+func (s *Service) titled(ctx context.Context, downloads []agent.Download) []titledDownload {
 	out := make([]titledDownload, len(downloads))
 	if len(downloads) == 0 {
 		return out
 	}
 	names := map[[2]string]string{}
-	_ = l.Store.Read(ctx, func(tx *sql.Tx) error {
+	_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT kind, id, name FROM library_items WHERE owner_id=0 AND kind IN ('loras', 'models')`)
 		if err != nil {
 			return err
@@ -79,45 +106,43 @@ func (l library) titled(ctx context.Context, downloads []agent.Download) []title
 		}
 		if name, ok := names[[2]string{kind, strings.TrimSuffix(d.Name, path.Ext(d.Name))}]; ok {
 			out[i].Title = name
-		} else if l.titles == nil {
-			continue
-		} else if title, ok := l.titles.Load(d.ID); ok {
+		} else if title, ok := s.titles.Load(d.ID); ok {
 			out[i].Title = title.(string)
 		}
 	}
 	return out
 }
 
-// downloads lists only the downloads in flight, for Activity, without matching each file to the
+// Downloads lists only the downloads in flight, for Activity, without matching each file to the
 // fleet and Library as files does.
-func (l library) downloads(ctx context.Context, a accounts.Account, _ plugin.None) (downloadListing, error) {
-	if err := l.MayManageFiles(a); err != nil {
+func (s *Service) Downloads(ctx context.Context, a accounts.Account, _ plugin.None) (downloadListing, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return downloadListing{}, err
 	}
-	listing, err := l.Agent.List(ctx)
+	listing, err := s.Agent.List(ctx)
 	if err != nil {
 		return downloadListing{}, plugin.DownloadError(err)
 	}
-	return downloadListing{Downloads: l.titled(ctx, listing.Downloads)}, nil
+	return downloadListing{Downloads: s.titled(ctx, listing.Downloads)}, nil
 }
 
-// files lists the model and LoRA files beside Radiance and the downloads in flight. A LoRA file
+// List lists the model and LoRA files beside Radiance and the downloads in flight. A LoRA file
 // has type "lora" and its record's family, matched by the file's stem. A model file is matched to
 // the fleet model that names it, or by its stem while the fleet can't be read, and takes the type
 // its Library record names, else the kind of the card Studio last saw, and its card's family.
-func (l library) files(ctx context.Context, a accounts.Account, _ plugin.None) (fileListing, error) {
-	if err := l.MayManageFiles(a); err != nil {
+func (s *Service) List(ctx context.Context, a accounts.Account, _ plugin.None) (fileListing, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return fileListing{}, err
 	}
-	listing, err := l.Agent.List(ctx)
+	listing, err := s.Agent.List(ctx)
 	if err != nil {
 		return fileListing{}, plugin.DownloadError(err)
 	}
-	fleet, err := l.Radiance.FleetLoad(ctx)
+	live, err := s.Radiance.FleetLoad(ctx)
 	if err != nil {
 		slog.Warn("Studio could not read Radiance's fleet to match model files", "error", err)
 	}
-	models, err := l.Radiance.Catalogue(ctx, l.Store.Models, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		slog.Warn("Studio could not read Radiance's cards to name model files' families", "error", err)
 	}
@@ -129,24 +154,24 @@ func (l library) files(ctx context.Context, a accounts.Account, _ plugin.None) (
 		}
 	}
 	byFile := map[string]string{}
-	for _, m := range fleet.Models {
+	for _, m := range live.Models {
 		if !m.Adapter && m.File != "" {
 			byFile[m.File] = m.ID
 		}
 	}
-	entries, err := l.Agent.Fleet(ctx)
-	loaded := referenced(entries)
+	entries, err := s.Agent.Fleet(ctx)
+	loaded := fleet.Referenced(entries)
 	if err != nil {
 		slog.Warn("Studio could not read Radiance's fleet file to find orphaned model files", "error", err)
 		loaded = nil
 	}
-	known, err := l.Store.Models.ModelCapabilities(ctx)
+	known, err := s.Store.Models.ModelCapabilities(ctx)
 	if err != nil {
 		return fileListing{}, err
 	}
 	type record struct{ kind, family string }
 	saved := map[string]record{}
-	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT kind,id,coalesce(data->>'kind',''),coalesce(family,'')
 			FROM library_items WHERE owner_id=0 AND kind IN ('loras',?)`, records.ModelKind)
 		if err != nil {
@@ -213,10 +238,10 @@ type downloadForm struct {
 	SHA256   string `json:"sha256,omitempty"`
 }
 
-// addFile downloads an HTTPS link, such as a Hugging Face or Civitai one. Radiance finds a LoRA in its lora-dir on
+// Add downloads an HTTPS link, such as a Hugging Face or Civitai one. Radiance finds a LoRA in its lora-dir on
 // the next request that names it, so a finished download is usable without a restart.
-func (l library) addFile(ctx context.Context, a accounts.Account, in downloadForm) (agent.Download, error) {
-	if err := l.MayManageFiles(a); err != nil {
+func (s *Service) Add(ctx context.Context, a accounts.Account, in downloadForm) (agent.Download, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return agent.Download{}, err
 	}
 	link, err := url.Parse(in.URL)
@@ -231,31 +256,32 @@ func (l library) addFile(ctx context.Context, a accounts.Account, in downloadFor
 	if in.Name == "" && path.Ext(link.Path) != "" {
 		in.Name = path.Base(link.Path)
 	}
-	d, err := l.download(ctx, agent.Request{URL: link.String(), Directory: in.Directory, ModelDir: in.ModelDir, Name: in.Name, SHA256: in.SHA256})
+	d, err := s.Download(ctx, agent.Request{URL: link.String(), Directory: in.Directory, ModelDir: in.ModelDir, Name: in.Name, SHA256: in.SHA256})
 	return d, plugin.DownloadError(err)
 }
 
-type fileUpload struct {
+// FileUpload is a file as Upload is sent it.
+type FileUpload struct {
 	namedFile
 	plugin.File
 }
 
-// uploadFile streams a file from the browser onto Radiance's disks, which may take far longer
+// Upload streams a file from the browser onto Radiance's disks, which may take far longer
 // than the server's usual read deadline.
-func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a accounts.Account) {
-	if !plugin.Respond(w, l.MayManageFiles(a), "") {
+func (s *Service) Upload(w http.ResponseWriter, r *http.Request, a accounts.Account) {
+	if !plugin.Respond(w, s.MayManageFiles(a), "") {
 		return
 	}
 	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
-	file, err := l.Agent.Upload(r.Context(), r.PathValue("directory"), r.URL.Query().Get("modelDir"), r.PathValue("name"), r.Body)
+	file, err := s.Agent.Upload(r.Context(), r.PathValue("directory"), r.URL.Query().Get("modelDir"), r.PathValue("name"), r.Body)
 	if !plugin.Respond(w, plugin.DownloadError(err), "") {
 		return
 	}
 	switch file.Directory {
 	case "loras":
-		l.GoTask(func() { l.recordNewLora(l.Context, file.Name) })
+		s.GoTask(func() { s.recordNewLora(s.Context, file.Name) })
 	case records.ModelKind:
-		l.GoTask(func() { l.joinRadiance(l.Context, file.Name, file.Path) })
+		s.GoTask(func() { s.fleet.Join(s.Context, file.Name, file.Path) })
 	}
 	plugin.JSON(w, 201, file)
 }
@@ -268,33 +294,34 @@ type namedFile struct {
 	ModelDir string `json:"-" query:"modelDir"`
 }
 
-// folderFile is a file by its folder and name.
-type folderFile struct {
+// FolderFile is a file by its folder and name.
+type FolderFile struct {
 	Directory string `json:"directory"`
 	ModelDir  string `json:"modelDir,omitempty"`
 	Name      string `json:"name"`
 }
 
-func (l library) removeFile(ctx context.Context, a accounts.Account, in namedFile) (folderFile, error) {
-	if err := l.MayManageFiles(a); err != nil {
-		return folderFile{}, err
+// Remove removes a file for the administrator who asks.
+func (s *Service) Remove(ctx context.Context, a accounts.Account, in namedFile) (FolderFile, error) {
+	if err := s.MayManageFiles(a); err != nil {
+		return FolderFile{}, err
 	}
-	file := folderFile{in.Directory, in.ModelDir, in.File}
-	return file, plugin.DownloadError(l.dropFile(ctx, file))
+	file := FolderFile{in.Directory, in.ModelDir, in.File}
+	return file, plugin.DownloadError(s.Drop(ctx, file))
 }
 
-// dropFile removes a file beside Radiance and tells every administrator it went.
-func (l library) dropFile(ctx context.Context, file folderFile) error {
-	if err := l.Agent.Remove(ctx, file.Directory, file.ModelDir, file.Name); err != nil {
+// Drop removes a file beside Radiance and tells every administrator it went.
+func (s *Service) Drop(ctx context.Context, file FolderFile) error {
+	if err := s.Agent.Remove(ctx, file.Directory, file.ModelDir, file.Name); err != nil {
 		return err
 	}
-	l.fileRemoved(ctx, file)
+	s.fileRemoved(ctx, file)
 	return nil
 }
 
-func (l library) fileRemoved(ctx context.Context, file folderFile) {
-	for _, id := range l.Administrators(ctx) {
-		fileGone.Publish(l.Publish, id, file)
+func (s *Service) fileRemoved(ctx context.Context, file FolderFile) {
+	for _, id := range s.Administrators(ctx) {
+		fileGone.Publish(s.Publish, id, file)
 	}
 }
 
@@ -302,30 +329,30 @@ type downloadID struct {
 	ID string `json:"-" path:"id"`
 }
 
-// cancelDownload stops a download in flight, or clears a finished one from the list.
-func (l library) cancelDownload(ctx context.Context, a accounts.Account, in downloadID) (agent.Download, error) {
-	if err := l.MayManageFiles(a); err != nil {
+// Cancel stops a download in flight, or clears a finished one from the list.
+func (s *Service) Cancel(ctx context.Context, a accounts.Account, in downloadID) (agent.Download, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return agent.Download{}, err
 	}
-	d, err := l.Agent.Cancel(ctx, in.ID)
+	d, err := s.Agent.Cancel(ctx, in.ID)
 	if err != nil {
 		return agent.Download{}, plugin.DownloadError(err)
 	}
-	l.announce(ctx, d)
+	s.announce(ctx, d)
 	return d, nil
 }
 
-// download starts a download and follows it, telling administrators how it goes.
-func (l library) download(ctx context.Context, request agent.Request) (agent.Download, error) {
-	d, err := l.Agent.Start(ctx, request)
+// Download starts a download and follows it, telling administrators how it goes.
+func (s *Service) Download(ctx context.Context, request agent.Request) (agent.Download, error) {
+	d, err := s.Agent.Start(ctx, request)
 	if err == nil {
 		var source struct {
 			Name string `json:"model_name"`
 		}
-		if json.Unmarshal(request.Metadata, &source) == nil && source.Name != "" && l.titles != nil {
-			l.titles.Store(d.ID, source.Name)
+		if json.Unmarshal(request.Metadata, &source) == nil && source.Name != "" {
+			s.titles.Store(d.ID, source.Name)
 		}
-		l.GoTask(func() { l.follow(d.ID) })
+		s.GoTask(func() { s.follow(d.ID) })
 	}
 	return d, err
 }
@@ -339,18 +366,18 @@ const (
 
 // follow puts a download to use as it finishes, asking again whenever the connection drops until
 // the download ends, studio-agent no longer knows it or Studio stops.
-func (l library) follow(id string) {
-	if _, already := l.following.LoadOrStore(id, true); already {
+func (s *Service) follow(id string) {
+	if _, already := s.following.LoadOrStore(id, true); already {
 		return
 	}
-	defer l.following.Delete(id)
+	defer s.following.Delete(id)
 	for wait := followWait; ; {
 		heard := false
-		err := l.Agent.Follow(l.Context, id, func(d agent.Download) {
+		err := s.Agent.Follow(s.Context, id, func(d agent.Download) {
 			heard = true
-			l.advance(d)
+			s.advance(d)
 		})
-		if err == nil || l.Context.Err() != nil {
+		if err == nil || s.Context.Err() != nil {
 			return
 		}
 		if refusal, ok := errors.AsType[*agent.Error](err); ok && refusal.Status == http.StatusNotFound {
@@ -361,7 +388,7 @@ func (l library) follow(id string) {
 			wait = followWait
 		}
 		slog.Warn("Studio lost sight of a download and will look again", "id", id, "wait", wait, "error", err)
-		if !l.Pause(wait) {
+		if !s.Pause(wait) {
 			return
 		}
 		wait = min(2*wait, followMost)
@@ -370,67 +397,50 @@ func (l library) follow(id string) {
 
 // advance acts on where a download has got to. A dropped stream can repeat a state, so each step
 // does nothing where it is already done.
-func (l library) advance(d agent.Download) {
+func (s *Service) advance(d agent.Download) {
 	if !d.Active() {
-		l.Agent.FilesChanged()
+		s.Agent.FilesChanged()
 	}
 	if d.State == agent.Done && d.Directory == "loras" {
-		if err := l.replaceLora(l.Context, d.Name); err != nil {
+		if err := s.replaceLora(s.Context, d.Name); err != nil {
 			slog.Warn("Studio could not replace a LoRA with its update", "file", d.Name, "error", err)
 		}
-		l.recordNewLora(l.Context, d.Name)
+		s.recordNewLora(s.Context, d.Name)
 	}
 	if d.State == agent.Copied {
-		l.settleMove(d)
+		s.settleMove(d)
 	}
-	l.announce(l.Context, d)
+	s.announce(s.Context, d)
 	// Radiance may be busy for minutes, long after the file landed.
 	if d.State == agent.Done && d.Directory == records.ModelKind && d.From == "" {
-		l.joinRadiance(l.Context, d.Name, d.Path)
+		s.fleet.Join(s.Context, d.Name, d.Path)
 	}
 }
 
-// followRunning picks up, when Studio starts, the downloads still running and those that finished
+// FollowRunning picks up, when Studio starts, the downloads still running and those that finished
 // without Studio putting them to use.
-func (l library) followRunning(ctx context.Context) {
-	listing, err := l.Agent.List(ctx)
+func (s *Service) FollowRunning(ctx context.Context) {
+	listing, err := s.Agent.List(ctx)
 	for wait := followWait; err != nil; wait = min(2*wait, followMost) {
 		if ctx.Err() == nil {
 			slog.Warn("Studio could not list studio-agent's downloads and will ask again", "wait", wait, "error", err)
 		}
-		if !l.Pause(wait) {
+		if !s.Pause(wait) {
 			return
 		}
-		listing, err = l.Agent.List(ctx)
+		listing, err = s.Agent.List(ctx)
 	}
 	for _, d := range listing.Downloads {
-		if d.Active() || d.State == agent.Done && d.From == "" && !l.everRecorded(ctx, d) {
-			l.GoTask(func() { l.follow(d.ID) })
+		if d.Active() || d.State == agent.Done && d.From == "" && !s.everRecorded(ctx, d) {
+			s.GoTask(func() { s.follow(d.ID) })
 		}
 	}
 }
 
-// everRecorded reports whether what a download brought has had a Library record, even one since
-// deleted: a model or LoRA a person removed doesn't come back when Studio starts.
-func (l library) everRecorded(ctx context.Context, d agent.Download) bool {
-	id := strings.TrimSuffix(d.Name, ".safetensors")
-	if d.Directory == records.ModelKind {
-		id = fleetModelID(d.Name)
-	}
-	var recorded bool
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM library_item_versions WHERE owner_id=0 AND kind=? AND id=?)", d.Directory, id).Scan(&recorded)
-	})
-	if err != nil {
-		slog.Warn("Studio could not look for a finished download's Library record", "file", d.Name, "error", err)
-	}
-	return recorded || err != nil
-}
-
-func (l library) announce(ctx context.Context, d agent.Download) {
-	titled := l.titled(ctx, []agent.Download{d})[0]
-	for _, id := range l.Administrators(ctx) {
-		downloadMoved.Publish(l.Publish, id, titled)
+func (s *Service) announce(ctx context.Context, d agent.Download) {
+	titled := s.titled(ctx, []agent.Download{d})[0]
+	for _, id := range s.Administrators(ctx) {
+		downloadMoved.Publish(s.Publish, id, titled)
 	}
 }
 
@@ -439,29 +449,29 @@ type renameForm struct {
 	Name string `json:"name"`
 }
 
-// renameFile moves a model or LoRA file to another name in its folder; a LoRA's metadata and
+// Rename moves a model or LoRA file to another name in its folder; a LoRA's metadata and
 // record and a model's fleet entries move with it.
-func (l library) renameFile(ctx context.Context, a accounts.Account, in renameForm) (agent.File, error) {
-	if err := l.MayManageFiles(a); err != nil {
+func (s *Service) Rename(ctx context.Context, a accounts.Account, in renameForm) (agent.File, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return agent.File{}, err
 	}
-	file, err := l.Agent.Rename(ctx, in.Directory, in.ModelDir, in.File, in.Name)
+	file, err := s.Agent.Rename(ctx, in.Directory, in.ModelDir, in.File, in.Name)
 	if err != nil {
 		return agent.File{}, plugin.DownloadError(err)
 	}
 	if in.Directory == "loras" {
-		if err := l.moveLora(ctx, strings.TrimSuffix(in.File, ".safetensors"), strings.TrimSuffix(file.Name, ".safetensors"), 0, nil); err != nil {
+		if err := s.moveLora(ctx, strings.TrimSuffix(in.File, ".safetensors"), strings.TrimSuffix(file.Name, ".safetensors"), 0, nil); err != nil {
 			slog.Error("move a renamed LoRA's record", "error", err)
 		}
 	}
-	l.fileRemoved(ctx, folderFile{in.Directory, in.ModelDir, in.File})
+	s.fileRemoved(ctx, FolderFile{in.Directory, in.ModelDir, in.File})
 	// The agent repointed the model's fleet entries, which Radiance reads again; where it can't yet,
 	// the fleet reads as stale until it has.
 	if in.Directory == "models" {
-		if err := l.reload(context.WithoutCancel(ctx)); err != nil {
+		if err := s.fleet.Reload(context.WithoutCancel(ctx)); err != nil {
 			slog.Error("Radiance did not reload its fleet file after a model file moved", "error", err)
 		}
-		l.fleetChanged(ctx)
+		s.fleet.FleetChanged(ctx)
 	}
 	return file, nil
 }
@@ -471,10 +481,15 @@ type checksum struct {
 }
 
 // checksum reads a file through for its SHA-256, to compare with the one its source publishes.
-func (l library) checksum(ctx context.Context, a accounts.Account, in folderFile) (checksum, error) {
-	if err := l.MayManageFiles(a); err != nil {
+func (s *Service) Checksum(ctx context.Context, a accounts.Account, in FolderFile) (checksum, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return checksum{}, err
 	}
-	sum, err := l.Agent.Checksum(ctx, in.Directory, in.ModelDir, in.Name)
+	sum, err := s.Agent.Checksum(ctx, in.Directory, in.ModelDir, in.Name)
 	return checksum{sum}, plugin.DownloadError(err)
 }
+
+var (
+	downloadMoved = events.Of[titledDownload]("library.download")
+	fileGone      = events.Of[FolderFile]("library.file.removed")
+)
