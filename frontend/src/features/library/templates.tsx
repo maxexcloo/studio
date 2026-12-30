@@ -292,10 +292,8 @@ export function Templates() {
                       onChange={(on) => toggle(e(), on)}
                     />
                   }
-                  menu={menu(
-                    e(),
-                    [],
-                    e().customised
+                  menu={menu(e(), {
+                    own: e().customised
                       ? [
                           {
                             label: "Restore Built-In Wording",
@@ -304,7 +302,7 @@ export function Templates() {
                           },
                         ]
                       : [],
-                  )}
+                  })}
                   {...selectable(selection, e().id, () => openEditor({ entry: e() }))}
                 />
               )}

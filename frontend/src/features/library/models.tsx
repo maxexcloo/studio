@@ -43,7 +43,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { byLabel, SPEEDS } from "../../ui/menu-items";
+import { byLabel, group, SPEEDS } from "../../ui/menu-items";
 import { SortMenu } from "../../ui/sort-menu";
 import { type Stat, Stats } from "../../ui/stat-table";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
@@ -141,17 +141,8 @@ export function Models(props: { roles: JSX.Element }) {
   // The toolbar mounts with the page, and the lists after it, together once all they show is in.
   const framed = useFirstFrame();
   const ready = () => framed() && !pending() && !awaiting(cloud);
-  // The model's own items, A–Z, and its Radiance group's.
-  const extras = (m: Card): MenuItem[] => [
-    ...(output(m)
-      ? [
-          {
-            label: "Show in Gallery",
-            icon: <Icon of={Images} />,
-            onSelect: () => showFacet(navigate, output(m)!, "model", m.id),
-          },
-        ]
-      : []),
+  // What a model does, where it leads, and its Radiance group's.
+  const actionsOf = (m: Card): MenuItem[] => [
     {
       label: turnedOn(savedOf(m.id)) ? "Disable" : "Enable",
       description: turnedOn(savedOf(m.id))
@@ -167,18 +158,29 @@ export function Models(props: { roles: JSX.Element }) {
       onSelect: () => openGuide(guides.data, keyOf(m.id), named(m.id)?.familyName ?? nameOf(m.id)),
     },
     {
+      label: "Radiance Card…",
+      description: "What Radiance says it can do.",
+      icon: <Icon of={FileCode} />,
+      onSelect: () => setCard(m),
+    },
+  ];
+  const placesOf = (m: Card): MenuItem[] => [
+    ...(output(m)
+      ? [
+          {
+            label: "Show in Gallery",
+            icon: <Icon of={Images} />,
+            onSelect: () => showFacet(navigate, output(m)!, "model", m.id),
+          },
+        ]
+      : []),
+    {
       label: "Open Source Page",
       icon: <Icon of={ExternalLink} />,
       disabled: !named(m.id)?.civitai,
       onSelect:
         pageHere(named(m.id)?.civitai) ??
         (() => open(named(m.id)?.civitai, "_blank", "noreferrer")),
-    },
-    {
-      label: "Radiance Card…",
-      description: "What Radiance says it can do.",
-      icon: <Icon of={FileCode} />,
-      onSelect: () => setCard(m),
     },
   ];
   const radiance = (m: Card): MenuItem[] => [
@@ -302,7 +304,13 @@ export function Models(props: { roles: JSX.Element }) {
         }
       : undefined;
     const saved = savedOf(m.id);
-    if (saved) return recordMenu(saved, extras(m), radiance(m), [], use);
+    if (saved)
+      return recordMenu(saved, {
+        actions: actionsOf(m),
+        places: placesOf(m),
+        own: radiance(m),
+        use,
+      });
     return [
       { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => editModel(m) },
       ...(use
@@ -315,9 +323,9 @@ export function Models(props: { roles: JSX.Element }) {
             },
           ]
         : []),
-      ...[byLabel(extras(m)), radiance(m)].flatMap((items) =>
-        items.map((item, i) => (i ? item : { ...item, divider: true })),
-      ),
+      ...byLabel(actionsOf(m)),
+      ...group(byLabel(placesOf(m))),
+      ...group(radiance(m)),
     ];
   };
   const metaFor = (m: Card) => {

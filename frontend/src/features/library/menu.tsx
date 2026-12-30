@@ -8,14 +8,15 @@ import {
   FileUp,
   History,
   Pencil,
+  TextQuote,
   Trash2,
   WandSparkles,
 } from "lucide";
 
 import type { LibraryEntry } from "../../api/types.gen";
+import { dataOf } from "../../app/library-data";
 import { openEditor } from "../../app/record-editor";
 import { copy } from "../../lib/clipboard";
-import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import {
   loadedIds,
@@ -23,10 +24,12 @@ import {
   useDeleteItem,
   useMarkReviewed,
   useSaveItem,
+  wordsOf,
 } from "../../queries/library";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { byLabel, copyMenu, group } from "../../ui/menu-items";
 import { usable, useLoraInComposer } from "../composer/library-record";
 import { ABOUT } from "../gallery/about";
 import { save as saveFile } from "../gallery/share";
@@ -84,9 +87,23 @@ export function useImportRecord(kind: string): MenuItem {
   };
 }
 
+/** A kind's own rows for its records' menu, each put in its section's place. */
+type KindRows = {
+  /** Its settings, which lead. */
+  settings?: MenuItem[];
+  /** What it does, after Edit and Use in Composer. */
+  actions?: MenuItem[];
+  /** Where it leads, beside Versions…. */
+  places?: MenuItem[];
+  /** A section of its own above Delete, which its red rows join. */
+  own?: MenuItem[];
+  /** Use in Composer, for a model. */
+  use?: () => void;
+};
+
 /**
- * Every record's menu, each group A–Z: any settings; Edit and Use in Composer (`use` for a model);
- * the rest with the kind's own; the kind's own group; then Delete.
+ * Every record's menu, each section A–Z: any settings; Edit, Use in Composer and what else it does;
+ * where it leads; copying and exporting; the kind's own; then Delete.
  */
 export function useRecordMenu() {
   const navigate = useNavigate();
@@ -96,16 +113,31 @@ export function useRecordMenu() {
   const inComposer = useLoraInComposer();
   return (
     e: LibraryEntry,
-    extra: MenuItem[] = [],
-    group: MenuItem[] = [],
-    settings: MenuItem[] = [],
-    use?: () => void,
+    { settings = [], actions = [], places = [], own = [], use }: KindRows = {},
   ): MenuItem[] => {
-    const own: MenuItem[] = [...extra];
-    own.push({ label: "Copy ID", icon: <Icon of={Copy} />, onSelect: () => void copy(e.id) });
-    own.push({ label: "Download", icon: <Icon of={Download} />, onSelect: () => exportEntry(e) });
+    const words = e.kind === "loras" ? wordsOf(dataOf(e)) : [];
+    const does = [...actions];
+    const leads = [...places];
+    const exports: MenuItem[] = [
+      copyMenu(
+        [
+          { label: "ID", icon: <Icon of={Copy} />, onSelect: () => void copy(e.id) },
+          ...(words.length
+            ? [
+                {
+                  label: "Trigger Words",
+                  icon: <Icon of={TextQuote} />,
+                  onSelect: () => void copy(words.join(", ")),
+                },
+              ]
+            : []),
+        ],
+        <Icon of={Copy} />,
+      ),
+      { label: "Download", icon: <Icon of={Download} />, onSelect: () => exportEntry(e) },
+    ];
     if (!["loras", "models"].includes(e.kind))
-      own.push({
+      exports.push({
         label: "Duplicate…",
         icon: <Icon of={CopyPlus} />,
         onSelect: () => {
@@ -117,13 +149,13 @@ export function useRecordMenu() {
         },
       });
     if (e.version && waiting(e))
-      own.push({
+      does.push({
         label: "Mark Reviewed",
         icon: <Icon of={BadgeCheck} />,
         onSelect: () => void mark.mutate(e).catch(() => {}),
       });
     if (e.version > 1)
-      own.push({
+      leads.push({
         label: "Versions…",
         icon: <Icon of={History} />,
         onSelect: () => openEditor({ entry: e, versions: true }),
@@ -154,15 +186,13 @@ export function useRecordMenu() {
             },
           ]
         : []),
-      ...own
-        .sort((a, b) => collate(a.label, b.label))
-        .map((item, i) => (i ? item : { ...item, divider: true })),
-      ...group
-        .filter((item) => !item.danger)
-        .map((item, i) => (i ? item : { ...item, divider: true })),
+      ...byLabel(does),
+      ...group(byLabel(leads)),
+      ...group(byLabel(exports)),
+      ...group(own.filter((item) => !item.danger)),
       // The kind's destructive actions join Delete in one last group.
-      ...[
-        ...group.filter((item) => item.danger),
+      ...group([
+        ...own.filter((item) => item.danger).map((item) => ({ ...item, divider: false })),
         {
           label: "Delete",
           icon: <Icon of={Trash2} />,
@@ -183,7 +213,7 @@ export function useRecordMenu() {
             );
           },
         },
-      ].map((item, i) => ({ ...item, divider: i === 0 })),
+      ]),
     ];
   };
 }

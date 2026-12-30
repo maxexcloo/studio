@@ -3,6 +3,7 @@ import {
   Clapperboard,
   Copy,
   Download,
+  Film,
   Flag,
   ImagePlay,
   Maximize2,
@@ -61,7 +62,7 @@ export const createAction = (id: keyof typeof CREATE, item?: number, video = fal
 /**
  * The groups of an item's menu in their one order, on every screen: selecting and opening it, the
  * create menus, the screen's own ways to make from it (Iterate's Continue From Here), rating,
- * finding and organising, sharing, its record, and Delete.
+ * finding and organising, sharing, its record, then what is red: Revoke Links and Delete.
  */
 export const ITEM_GROUPS = [
   "open",
@@ -126,6 +127,7 @@ export function useItemActions(options: Options = {}) {
       id: "character",
       group: "discover" as const,
     };
+    const gif = makingGif() === m.id;
     const recreateDefault = menus.recreate.defaultRun(m);
     return divide([
       {
@@ -250,31 +252,29 @@ export function useItemActions(options: Options = {}) {
           ]
         : []),
       { ...copyMenu(copies, icon(Copy)), id: "copy", group: "share" },
-      ...(m.kind === "video"
-        ? [
-            {
-              id: "gif",
-              group: "share" as const,
-              // Making a GIF takes seconds, so its row says so with a spinner meanwhile.
-              label: makingGif() === m.id ? "Making GIF…" : "Download GIF",
-              icon: makingGif() === m.id ? <Spinner /> : icon(ImagePlay),
-              disabled: !!makingGif(),
-              onSelect: () => void downloadGif(m),
-            },
-          ]
-        : []),
       {
         id: "download",
         group: "share",
-        label: m.kind === "video" ? "Download Video" : "Download",
-        icon: icon(Download),
-        onSelect: () => void download(m),
+        label: "Download",
+        // Making a GIF takes seconds, so its row says so with a spinner meanwhile, as does this one.
+        icon: gif ? <Spinner /> : icon(Download),
+        ...(m.kind === "video"
+          ? {
+              items: [
+                { label: "Video", icon: icon(Film), onSelect: () => void download(m) },
+                {
+                  label: gif ? "Making GIF…" : "GIF",
+                  icon: gif ? <Spinner /> : icon(ImagePlay),
+                  disabled: !!makingGif(),
+                  onSelect: () => void downloadGif(m),
+                },
+              ],
+            }
+          : { onSelect: () => void download(m) }),
       },
       ...(accept
         ? []
         : shareItem([m]).map((row) => ({ ...row, id: "share", group: "share" as const }))),
-      // Revoke Links undoes Copy › Link, so it stays in its section.
-      ...(!accept && !waiting && revoke ? [{ ...revoke, group: "share" as const }] : []),
       {
         id: "report",
         group: "record",
@@ -293,6 +293,7 @@ export function useItemActions(options: Options = {}) {
             },
           ]
         : []),
+      ...(!accept && !waiting && revoke ? [{ ...revoke, group: "delete" as const }] : []),
       {
         id: "delete",
         group: "delete",

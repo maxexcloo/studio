@@ -1,14 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import {
-  Copy,
-  Download,
-  ExternalLink,
-  FileSearch,
-  FlaskConical,
-  Images,
-  Plus,
-  RefreshCw,
-} from "lucide";
+import { Download, ExternalLink, FileSearch, FlaskConical, Images, Plus, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
@@ -17,7 +8,6 @@ import { showFacet } from "../../app/gallery-state";
 import { ROLES } from "../../app/library-data";
 import { dataOf, loraLine, savedFacts } from "../../app/library-data";
 import { editing, openEditor } from "../../app/record-editor";
-import { copy } from "../../lib/clipboard";
 import { kept } from "../../lib/entry";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
@@ -168,9 +158,9 @@ export function Loras() {
   const filling = (l: LibraryEntry) => fill.isPending && fill.variables === l.id;
   const navigate = useNavigate();
   const menuFor = (l: LibraryEntry) =>
-    menu(
-      l,
-      [
+    menu(l, {
+      settings: l.installed ? ratingItems(l.id) : [],
+      actions: [
         ...(installs() && l.installed
           ? [
               {
@@ -183,15 +173,6 @@ export function Loras() {
                     .mutate(l.id)
                     .then((f) => openEditor({ entry: f.entry, filled: f }))
                     .catch(() => {}),
-              },
-            ]
-          : []),
-        ...(wordsOf(dataOf(l)).length
-          ? [
-              {
-                label: "Copy Trigger Words",
-                icon: <Icon of={Copy} />,
-                onSelect: () => void copy(wordsOf(dataOf(l)).join(", ")),
               },
             ]
           : []),
@@ -224,6 +205,8 @@ export function Loras() {
               },
             ]
           : []),
+      ],
+      places: [
         {
           label: "Show in Gallery",
           icon: <Icon of={Images} />,
@@ -241,9 +224,7 @@ export function Loras() {
             ]
           : []),
       ],
-      [],
-      l.installed ? ratingItems(l.id) : [],
-    );
+    });
   const checked = () => Math.max(0, ...(loras.data ?? []).map((l) => l.latest?.checkedAt ?? 0));
   const meta = (l: LibraryEntry) => {
     const d = dataOf(l);

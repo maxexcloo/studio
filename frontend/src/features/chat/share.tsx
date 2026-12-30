@@ -86,50 +86,57 @@ export function copyLinks(c: ChatConversation): MenuItem {
 }
 
 /**
- * A chat's public link in its menu: Share… until it has one, then Update Link and Revoke Link. Its
- * page stays as the chat was, so what is said later is public only by choice.
+ * A chat's public link in its menu: Share… until it has one, then Update Link, with Revoke Link
+ * apart for the red rows. Its page stays as the chat was, so what is said later is public only by choice.
  */
-export function shareRows(c: ChatConversation): MenuItem[] {
-  if (!hasPlugin(useMe(), "shares")) return [];
+export function shareRows(c: ChatConversation): { share: MenuItem[]; revoke: MenuItem[] } {
+  if (!hasPlugin(useMe(), "shares")) return { share: [], revoke: [] };
   const links = ready(useChatLinks());
   const link = links?.find((l) => l.chatId === c.id);
   const noCommitted = c.status === "running" && !c.preview;
   if (!link)
-    return [
+    return {
+      revoke: [],
+      share: [
+        {
+          label: "Share…",
+          description: "Makes a page anyone can read.",
+          icon: <Icon of={Share} />,
+          disabled: noCommitted || !links,
+          onSelect: () =>
+            confirmAction({
+              title: "Share Chat",
+              action: "Share",
+              body: "Anyone with the link can read this chat without signing in: its title, the messages so far, and the pictures and videos attached to them or made in them. Your name, file names, the model's thinking, tool details and other versions aren't shown. Later messages, pictures and videos join only when you choose Update Link, and Revoke Link takes the page down.",
+              run: () => share(c.id),
+            }),
+        },
+      ],
+    };
+  return {
+    share: [
       {
-        label: "Share…",
-        description: "Makes a page anyone can read.",
-        icon: <Icon of={Share} />,
-        disabled: noCommitted || !links,
+        label: "Update Link",
+        description: "Adds what came since.",
+        icon: <Icon of={RefreshCw} />,
+        disabled: noCommitted,
         onSelect: () =>
-          confirmAction({
-            title: "Share Chat",
-            action: "Share",
-            body: "Anyone with the link can read this chat without signing in: its title, the messages so far, and the pictures and videos attached to them or made in them. Your name, file names, the model's thinking, tool details and other versions aren't shown. Later messages, pictures and videos join only when you choose Update Link, and Revoke Link takes the page down.",
-            run: () => share(c.id),
-          }),
+          void save(c.id).then(() => toast.success("Public link updated."), reportError),
       },
-    ];
-  return [
-    {
-      label: "Update Link",
-      description: "Adds what came since.",
-      icon: <Icon of={RefreshCw} />,
-      disabled: noCommitted,
-      onSelect: () =>
-        void save(c.id).then(() => toast.success("Public link updated."), reportError),
-    },
-    {
-      label: "Revoke Link",
-      icon: <Icon of={Link2Off} />,
-      danger: true,
-      onSelect: () =>
-        void api
-          .request("DELETE /api/plugins/shares/chats/{chat}", { params: { chat: c.id } })
-          .then(() => {
-            void queryClient.invalidateQueries({ queryKey: shareKeys.chats });
-            toast.success("Public link revoked.");
-          }, reportError),
-    },
-  ];
+    ],
+    revoke: [
+      {
+        label: "Revoke Link",
+        icon: <Icon of={Link2Off} />,
+        danger: true,
+        onSelect: () =>
+          void api
+            .request("DELETE /api/plugins/shares/chats/{chat}", { params: { chat: c.id } })
+            .then(() => {
+              void queryClient.invalidateQueries({ queryKey: shareKeys.chats });
+              toast.success("Public link revoked.");
+            }, reportError),
+      },
+    ],
+  };
 }
