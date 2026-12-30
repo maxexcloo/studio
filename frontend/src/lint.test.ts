@@ -99,7 +99,8 @@ for (const [rule, { valid, invalid }] of Object.entries(globs)) {
 }
 
 test("what sits beneath the features imports one way", () => {
-  const of = (from: string, to: string) => !upward(`/repo/src/${from}`, `/repo/src/${to}`);
+  const of = (from: string, to: string, root = "/repo") =>
+    !upward(`${root}/frontend/src/${from}`, `${root}/frontend/src/${to}`);
   expect(of("ui/fold.tsx", "lib/motion")).toBe(true);
   expect(of("ui/fold.tsx", "queries/client")).toBe(false);
   expect(of("ui/fold.tsx", "api/media")).toBe(false);
@@ -111,4 +112,10 @@ test("what sits beneath the features imports one way", () => {
   expect(of("app/pages.ts", "features/dream/dream")).toBe(false);
   expect(of("features/dream/dream.tsx", "lib/link")).toBe(true);
   expect(of("unlisted/part.ts", "lib/link")).toBe(false);
+  expect(of("main.tsx", "features/shell/app")).toBe(true);
+  expect(of("app/pages.ts", "main")).toBe(false);
+  // A checkout under a folder named `src` reads the same.
+  expect(of("ui/fold.tsx", "lib/motion", "/home/src/studio")).toBe(true);
+  expect(of("ui/fold.tsx", "queries/client", "/home/src/studio")).toBe(false);
+  expect(of("main.tsx", "queries/client", "/home/src/studio")).toBe(true);
 });

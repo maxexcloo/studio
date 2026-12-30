@@ -51,9 +51,11 @@ export const LAYERS = [
 ];
 /**
  * What sits beneath the features, each with those it may import besides itself: a feature may import
- * them all.
+ * them all. Two files are let off: `ui/menu-items.ts`, which names the API's type for the items a
+ * selection's rows run on, and `data/plugins/catalogue.ts` (`.oxlintrc.json`), which names each
+ * plugin's events file.
  * - `api`: Studio's API, its types and the addresses of its files.
- * - `lib`: what a browser does, knowing nothing of Studio.
+ * - `lib`: what a browser does.
  * - `theme`: the look an account chose.
  * - `ui`: components, one per job, knowing nothing of features, data or routes.
  * - `pwa`: the service worker, updates and push.
@@ -73,8 +75,11 @@ export const BENEATH = {
 };
 /** What is wrong with a file importing another, by the folders under `src/` they sit in; undefined when nothing is. */
 export const upward = (from, to) => {
-  const of = (path) => /\/src\/(?:features\/([^/]+)|([^/]+))\//.exec(path);
+  // From `frontend/`, as a checkout may itself be under a folder named `src`.
+  const of = (path) => /\/frontend\/src\/(?:features\/([^/]+)|([^/]+))\//.exec(path);
   const [source, target] = [of(from), of(to)];
+  if (source && /\/frontend\/src\/main(\.tsx)?$/.test(to))
+    return "main.tsx starts Studio, so nothing imports it.";
   if (!source || !target) return undefined;
   const [, feature, layer] = target,
     own = source[2];
