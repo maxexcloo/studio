@@ -11,24 +11,18 @@ import type {
   StoreMedia,
   StoreUpscale,
 } from "../api/types.gen";
+import { cachedMedia as cached, cachedVersions } from "../data/cache/media";
 import {
   applyBulk,
   deleteMutation,
-  renameMutation,
-  showUpscaleMutation,
-} from "../data/cache/mutations";
-import {
-  cachedMedia as cached,
-  cachedVersions,
-  keys,
   likeMedia,
   marksMutation,
-  queries,
-  queueStatuses,
+  renameMutation,
   reportMutation,
+  showUpscaleMutation,
   verdictMutation,
-  type MediaFilter,
-} from "../data/core";
+} from "../data/cache/mutations";
+import { keys, queries, queueStatuses, type MediaFilter } from "../data/cache/queries";
 // Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
 import { onAccountReset } from "../lib/saved/account-reset";

@@ -8,7 +8,7 @@ import { setAwayNotice } from "../../app/away-notice";
 import { browsing, SOURCES } from "../../app/browsing";
 import { choices, GALLERIES, kindAt, transient, type Kind } from "../../app/gallery-state";
 import { layerTitle, page, TABS } from "../../app/pages";
-import type { Away } from "../../data/core";
+import type { Away } from "../../data/events/away";
 import { desktop } from "../../lib/screen/viewport";
 import { count } from "../../lib/values/format";
 import { away } from "../../queries/events";

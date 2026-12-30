@@ -3,7 +3,8 @@ import { createMemo } from "solid-js";
 
 import { api } from "../api/client";
 import type { StoreJob } from "../api/types.gen";
-import { cachedJob, keys, upsertJob } from "../data/core";
+import { cachedJob, upsertJob } from "../data/cache/jobs";
+import { keys } from "../data/cache/queries";
 import { batched } from "./batch";
 import { queryClient, shared } from "./client";
 import { useQueueJobs } from "./jobs";

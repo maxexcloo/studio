@@ -7,7 +7,7 @@ vi.mock("../../../queries/events", () => ({ onEvent: () => {} }));
 test("only an edit of a card's result holds its verdict", async () => {
   Object.assign(globalThis, { window: globalThis });
   const { createRoot, flush } = await import("solid-js");
-  const { queries } = await import("../../../data/core");
+  const { queries } = await import("../../../data/cache/queries");
   const { queryClient } = await import("../../../queries/client");
   const { useMaking } = await import("./making");
   const key = queries.queueJobs().queryKey;

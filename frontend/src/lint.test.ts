@@ -109,7 +109,7 @@ test("what sits beneath the features imports one way", () => {
   expect(of("ui/rows/fold.tsx", "api/media")).toBe(false);
   expect(of("lib/history/link.ts", "ui/notices/toast")).toBe(false);
   expect(of("data/sync.ts", "queries/client")).toBe(false);
-  expect(of("queries/client.ts", "data/core")).toBe(true);
+  expect(of("queries/client.ts", "data/sync")).toBe(true);
   expect(of("queries/client.ts", "app/pages")).toBe(false);
   expect(of("app/pages.ts", "queries/client")).toBe(true);
   expect(of("app/pages.ts", "features/dream/dream")).toBe(false);

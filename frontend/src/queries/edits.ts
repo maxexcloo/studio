@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 // Edits an item can have made to it: upscale engines, video edits and saved frames.
 import { api } from "../api/client";
-import { queries } from "../data/core";
+import { queries } from "../data/cache/queries";
 
 export const useUpscalers = () =>
   useQuery(() => ({ ...queries.upscale(), select: (r) => r.engines ?? [] }));

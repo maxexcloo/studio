@@ -1,7 +1,7 @@
 import { createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { keys } from "../../../data/core";
+import { keys } from "../../../data/cache/queries";
 import { queryClient } from "../../../queries/client";
 import { cachedMedia, useItem } from "../../../queries/media";
 

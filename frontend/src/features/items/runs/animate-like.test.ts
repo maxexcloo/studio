@@ -51,7 +51,7 @@ const to = (path: string) => sent.filter((r) => r.path.endsWith(path));
 
 const load = async (...items: StoreMedia[]) => {
   Object.assign(globalThis, { window: globalThis });
-  const { keys } = await import("../../../data/core");
+  const { keys } = await import("../../../data/cache/queries");
   const { queryClient } = await import("../../../queries/client");
   const { likeSources } = await import("../../../queries/media");
   const { useItemJobs } = await import("./item-jobs");

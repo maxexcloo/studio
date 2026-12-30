@@ -24,7 +24,7 @@ import {
   type Scope,
   type Transient,
 } from "../../../app/gallery-state";
-import type { MediaFilter } from "../../../data/core";
+import type { MediaFilter } from "../../../data/cache/queries";
 import { chatOf, comparisonOf, ofChats } from "../../items/facts/stands-for";
 
 export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: number }> = {

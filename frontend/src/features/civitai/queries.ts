@@ -12,11 +12,12 @@ import type {
   CivitaiModel,
   CivitaiModelVersion,
   CivitaiSavedPlace,
+  LibraryFileListing,
   StudioRequest,
   StudioResponse,
   StudioRoutes,
 } from "../../api/types.gen";
-import { type LibraryFileListing, libraryKeys, withDownload } from "../../data/cache/library";
+import { libraryKeys, withDownload } from "../../data/cache/library-keys";
 import { infiniteQueryOptions, queryOptions } from "../../data/cache/options";
 import { queryClient, useRollback } from "../../queries/client";
 import { onEvent } from "../../queries/events";

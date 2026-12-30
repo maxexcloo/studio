@@ -14,7 +14,7 @@ import {
 
 import { Guard } from "../../app/guard";
 import { front, page, TABS, usePages, type Page } from "../../app/pages";
-import { refetchVisible, setQueryVisibility } from "../../data/core";
+import { refetchVisible, setQueryVisibility } from "../../data/cache/lists";
 import { returning } from "../../lib/history/back";
 import { InPage } from "../../lib/keys/shortcuts";
 import { afterPaint } from "../../lib/screen/after-paint";

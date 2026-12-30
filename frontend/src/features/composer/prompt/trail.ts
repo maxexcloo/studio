@@ -9,8 +9,10 @@ import type {
 } from "../../../api/types.gen";
 import { barPage } from "../../../app/pages";
 import { fresh, show, trail, trailSteps } from "../../../app/trails";
+import { assistantQueries } from "../../../data/cache/assistant";
+import { cachedJob, finished } from "../../../data/cache/jobs";
 import type { Pages } from "../../../data/cache/lists";
-import { assistantQueries, cachedJob, finished, keys } from "../../../data/core";
+import { keys } from "../../../data/cache/queries";
 // Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { desktop } from "../../../lib/screen/viewport";

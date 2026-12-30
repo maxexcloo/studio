@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { keys } from "../../data/core";
+import { keys } from "../../data/cache/queries";
 import { dreamKeys } from "../../queries/dream";
 import { readBy } from "./shown-queries";
 

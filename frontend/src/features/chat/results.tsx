@@ -15,7 +15,7 @@ import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { choices, type Kind } from "../../app/gallery-state";
 import { listing, opening, useOpenViewer, viewerPath } from "../../app/viewer-link";
-import { cachedJob } from "../../data/core";
+import { cachedJob } from "../../data/cache/jobs";
 import { follow, ownControls } from "../../lib/history/link";
 import { eachFrame } from "../../lib/screen/each-frame";
 import { desktop, sideways } from "../../lib/screen/viewport";

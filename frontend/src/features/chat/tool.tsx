@@ -2,7 +2,7 @@ import { ChevronDown, CircleAlert, Ellipsis, Pencil, Repeat2, Shuffle } from "lu
 import { createMemo, createSignal, Errored, flush, For, Loading, Show } from "solid-js";
 
 import type { RadianceChatCall, StoreJob } from "../../api/types.gen";
-import { queries } from "../../data/core";
+import { queries } from "../../data/cache/queries";
 import { useAppNavigate } from "../../lib/history/navigate";
 import { desktop } from "../../lib/screen/viewport";
 import { count } from "../../lib/values/format";

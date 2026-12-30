@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 
-import { settingsQueries } from "../../../data/core";
+import { settingsQueries } from "../../../data/cache/settings";
 import { unanswered, useModels } from "../../../queries/models";
 import { isAdmin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";

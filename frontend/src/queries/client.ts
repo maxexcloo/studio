@@ -1,7 +1,8 @@
 import { type MutationObserverOptions, Query, useMutation } from "@tanstack/solid-query";
 import { createRoot, flush, runWithOwner } from "solid-js";
 
-import { createQueryClient, underWay } from "../data/core";
+import { underWay } from "../data/cache/lists";
+import { createQueryClient } from "../data/sync";
 import { toast } from "../ui/notices/toast";
 
 /**

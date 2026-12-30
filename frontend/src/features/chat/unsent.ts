@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import { api, StudioError } from "../../api/client";
 import type { StorePreferences } from "../../api/types.gen";
 import { savedChatPrefs, saveChatPrefs } from "../../app/chat-prefs";
-import { keys } from "../../data/core";
+import { keys } from "../../data/cache/queries";
 import { accountKey } from "../../lib/saved/account";
 import { onAccountReset } from "../../lib/saved/account-reset";
 import { queryClient } from "../../queries/client";

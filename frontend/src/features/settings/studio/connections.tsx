@@ -3,7 +3,7 @@ import { Circle, CircleCheck, CircleX, ExternalLink } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { HttpapiConnectionHealth } from "../../../api/types.gen";
-import { settingsQueries } from "../../../data/core";
+import { settingsQueries } from "../../../data/cache/settings";
 import { testConnections } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Toolbar } from "../../../ui/bars/toolbar";

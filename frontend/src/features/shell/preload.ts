@@ -3,7 +3,7 @@ import { lazy } from "solid-js";
 import { choices, transient, unfilteredReview, type Kind } from "../../app/gallery-state";
 import type { Page } from "../../app/pages";
 import { trail, trails, trailSteps } from "../../app/trails";
-import { queries } from "../../data/core";
+import { queries } from "../../data/cache/queries";
 import { queryClient } from "../../queries/client";
 import { timelineQuery } from "../../queries/media";
 import { filterOf } from "../gallery/filters/filters";

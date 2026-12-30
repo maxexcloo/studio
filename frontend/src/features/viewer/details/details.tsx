@@ -6,7 +6,7 @@ import type { StoreMedia } from "../../../api/types.gen";
 import { usePageHere } from "../../../app/browse-entries";
 import { isLora, matchInstalledLora } from "../../../app/browse-prompt";
 import { GALLERIES, showFacet, showFiltered, type Kind } from "../../../app/gallery-state";
-import { named } from "../../../data/core";
+import { named } from "../../../data/models";
 import { collate } from "../../../lib/lists/sort";
 import { useCharacters } from "../../../queries/characters";
 import { ready } from "../../../queries/client";

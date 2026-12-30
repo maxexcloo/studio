@@ -9,8 +9,9 @@ import type {
   LibraryEntry,
   StoreRecipeInput,
 } from "../api/types.gen";
-import { libraryKeys, libraryQueries } from "../data/cache/library";
-import { settingsQueries } from "../data/core";
+import { libraryQueries } from "../data/cache/library";
+import { libraryKeys } from "../data/cache/library-keys";
+import { settingsQueries } from "../data/cache/settings";
 import { likeRateMinimum, loraStrength } from "../data/models";
 import { queryClient, ready, shared } from "./client";
 import { dreamQueries } from "./dream";

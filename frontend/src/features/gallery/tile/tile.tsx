@@ -17,7 +17,7 @@ import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../../api/media";
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
 import { viewerPath } from "../../../app/viewer-link";
-import { named } from "../../../data/core";
+import { named } from "../../../data/models";
 import { ownControls } from "../../../lib/history/link";
 import { desktop } from "../../../lib/screen/viewport";
 import { dayLabel, duration, elapsed, timeLabel } from "../../../lib/values/format";

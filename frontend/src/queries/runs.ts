@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { StoreGallerySet, StoreMedia } from "../api/types.gen";
-import { keys, queries, type SetFilter } from "../data/core";
+import { keys, queries, type SetFilter } from "../data/cache/queries";
 import { queryClient } from "./client";
 import { gated } from "./gate";
 

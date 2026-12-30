@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { keys } from "../../../data/core";
+import { keys } from "../../../data/cache/queries";
 import { job, media, pages } from "../../../data/fixtures";
 
 vi.mock("../../../queries/events", () => ({ onEvent: () => {} }));

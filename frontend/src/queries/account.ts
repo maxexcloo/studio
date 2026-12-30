@@ -7,7 +7,9 @@ import type {
   StudioRequest,
   StudioResponse,
 } from "../api/types.gen";
-import { keys, queries, queryOptions, settingsQueries } from "../data/core";
+import { queryOptions } from "../data/cache/options";
+import { keys, queries } from "../data/cache/queries";
+import { settingsQueries } from "../data/cache/settings";
 import { disablePush, enablePush, pushStatus } from "../pwa/push";
 import { optimistic, queryClient } from "./client";
 import { patchCached } from "./settings";

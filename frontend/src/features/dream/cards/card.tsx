@@ -1,5 +1,5 @@
 import type { DreamCard, StoreMedia } from "../../../api/types.gen";
-import { named } from "../../../data/core";
+import { named } from "../../../data/models";
 import { dateTime, duration, strengthFirst } from "../../../lib/values/format";
 import { mediaOf } from "../../../queries/dream";
 import { mediaLoraNames } from "../../items/facts/facts";

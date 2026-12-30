@@ -12,8 +12,13 @@ import type {
   StorePromptStep,
   StudioRequest,
 } from "../api/types.gen";
+import {
+  composerKeys,
+  composerQueries,
+  type PromptField,
+  type PromptKind,
+} from "../data/cache/composer";
 import { libraryQueries } from "../data/cache/library";
-import { composerKeys, composerQueries, type PromptField, type PromptKind } from "../data/core";
 import { toast } from "../ui/notices/toast";
 import { undoable } from "../ui/notices/undo";
 import { useTextModel } from "./assistant";

@@ -7,7 +7,7 @@ import { createEffect, createRoot, untrack } from "solid-js";
 
 import type { AssistantRecreation, StoreMedia } from "../../../api/types.gen";
 import { useOpenComposer } from "../../../app/over";
-import { assistantQueries, type Recreation } from "../../../data/core";
+import { assistantQueries, type Recreation } from "../../../data/cache/assistant";
 import { modelWait } from "../../../data/model-wait";
 import { firstReady } from "../../../data/models";
 import { queryClient } from "../../../queries/client";

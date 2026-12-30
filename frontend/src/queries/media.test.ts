@@ -8,7 +8,7 @@ vi.mock("./models", () => ({ useVisionModel: () => () => undefined }));
 test("useMediaList sees cache writes that land in the same millisecond", async () => {
   Object.assign(globalThis, { window: globalThis });
   const { createEffect, createRoot, flush } = await import("solid-js");
-  const { queries } = await import("../data/core");
+  const { queries } = await import("../data/cache/queries");
   const { queryClient } = await import("./client");
   const { useMediaList } = await import("./media");
   const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
@@ -45,7 +45,7 @@ test("useMediaList sees cache writes that land in the same millisecond", async (
 const load = async () => {
   Object.assign(globalThis, { window: globalThis });
   const solid = await import("solid-js");
-  const { keys, queries } = await import("../data/core");
+  const { keys, queries } = await import("../data/cache/queries");
   const { queryClient } = await import("./client");
   return { ...solid, ...(await import("./media")), keys, queries, queryClient };
 };

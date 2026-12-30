@@ -4,7 +4,11 @@ import { createSignal } from "solid-js";
 
 import { ProxySignedOut } from "../api/client";
 import type { StudioEvent, StudioEventMap, StudioResponse } from "../api/types.gen";
-import { type Away, catalogue, keys, loadRegistry, startSync } from "../data/core";
+import { keys } from "../data/cache/queries";
+import type { Away } from "../data/events/away";
+import { catalogue } from "../data/plugins/catalogue";
+import { loadRegistry } from "../data/plugins/registry";
+import { startSync } from "../data/sync";
 import { toast } from "../ui/notices/toast";
 import { queryClient } from "./client";
 import { isSignedOut, meQuery, toSignIn } from "./settings";
