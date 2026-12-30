@@ -178,9 +178,9 @@ func (r *Reporter) Submitted() {
 }
 
 // Yield sends a run Radiance hasn't started back to wait, reporting true: Dream's while someone's
-// own work on Radiance runs or waits, and a video Radiance hasn't taken while an image it starts
-// after waits. Neither asks Radiance to load its model again then; the run returns and goes back in
-// the queue.
+// own work on Radiance runs or waits, and a video Radiance hasn't taken, however overdue, while an
+// image it starts after waits. Neither asks Radiance to load its model again then; the run returns and
+// goes back in the queue.
 func (r *Reporter) Yield() bool {
 	q := r.queue
 	r.run.mu.Lock()

@@ -168,10 +168,11 @@ func (q *Queue) ownWorkWaitsDB() bool {
 	return waits || err != nil
 }
 
-// modelWaitsDB reports whether model's work waits unheld, its own only when ownOnly; a failed read
-// counts as waiting, so the turn holds.
+// modelWaitsDB reports whether model's work waits unheld, people's own only when ownOnly, but for
+// videos that start after a waiting image, as that image would otherwise wait for them in turn. A
+// failed read counts as waiting, so the turn holds. Callers must not hold q.mu.
 func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
-	waits, err := q.db.ModelWaits(q.ctx, model, ownOnly)
+	waits, err := q.db.ModelWaits(q.ctx, model, ownOnly, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read the turn's waiting work; the job waits", "model", model, "error", err)
 	}
@@ -179,17 +180,10 @@ func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
 }
 
 // imagesWaitDB reports whether an image waits unheld in the database that a video starts after,
-// Dream's counting only for Dream's video and none its account placed after it. None does for a
-// video whose load is due or whose model holds its turn, as the images wait for that model; models
-// is what waitingModels read. Callers
-// must not hold q.mu. When the queue can't be read, the video waits for a later release.
-func (q *Queue) imagesWaitDB(video store.Job, models []store.WaitingModel) bool {
-	q.mu.Lock()
-	first := q.due(video.ID, models) || q.hasTurn(video.Model)
-	q.mu.Unlock()
-	if first {
-		return false
-	}
+// Dream's counting only for Dream's video and none its account placed after it. An overdue load or
+// its model's turn never takes a video ahead of them. Callers must not hold q.mu. When the queue
+// can't be read, the video waits for a later release.
+func (q *Queue) imagesWaitDB(video store.Job) bool {
 	waits, err := q.db.ImagesWait(q.ctx, video, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read waiting images; the video waits", "error", err)

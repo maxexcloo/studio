@@ -15,6 +15,8 @@ import (
 // affinityLimit is how long a job that needs its model loaded waits while Radiance runs another
 // of Studio's models before it is overdue: other accounts' models then start nothing new until it
 // has gone, so no account's work starves and Radiance never juggles two of Studio's models at once.
+// A video's load still waits for the images it starts after, however overdue, and holds nothing back
+// until none waits, so neither waits for the other (freeVideos).
 // An account's own loaded model finishes the work queued for it first (due).
 var affinityLimit = 5 * time.Minute
 
@@ -37,7 +39,8 @@ type fleetView struct {
 }
 
 // turn is the model whose overdue load last ran and when: it keeps its turn for affinityLimit, so
-// the rest of its waiting work runs before the next overdue load evicts it.
+// the rest of its waiting work runs before the next overdue load evicts it, except videos that start
+// after a waiting image, which hold no turn.
 type turn struct {
 	model string
 	since time.Time
@@ -241,6 +244,29 @@ func (q *Queue) waitingModels() []store.WaitingModel {
 	return models
 }
 
+// freeVideos are the waiting videos with an overdue load that start after no waiting image: only
+// theirs hold other models back. One that turns overdue after this read holds nothing until the next
+// pass, nor does any when the queue can't be read. Callers must not hold q.mu.
+func (q *Queue) freeVideos() []int64 {
+	q.mu.Lock()
+	var overdue []int64
+	for id, d := range q.deferred {
+		if d.video && q.active[id] == nil && q.overdue(id) {
+			overdue = append(overdue, id)
+		}
+	}
+	q.mu.Unlock()
+	if overdue == nil {
+		return nil
+	}
+	free, err := q.db.VideosFree(q.ctx, overdue, q.pausedModels())
+	if err != nil && q.ctx.Err() == nil {
+		slog.Error("read the images overdue videos wait for; the videos hold nothing back", "error", err)
+	}
+	// Never nil, which company would read again.
+	return append([]int64{}, free...)
+}
+
 // due reports whether a job's overdue load goes before other models. It doesn't while its own
 // account has work waiting for another model that is loaded: affinityLimit keeps one account from
 // starving another, never a model from finishing the work its account queued for it. q.mu is held.
@@ -258,14 +284,18 @@ func (q *Queue) due(id int64, waiting []store.WaitingModel) bool {
 }
 
 // waitsForLoad is the model job waits on, to load or to finish, nil for none; waiting is as
-// waitingModels read it. q.mu is held.
-func (q *Queue) waitsForLoad(job store.Job, waiting []store.WaitingModel) *hold {
+// waitingModels read it, and free as freeVideos did. q.mu is held.
+func (q *Queue) waitsForLoad(job store.Job, waiting []store.WaitingModel, free []int64) *hold {
 	var next *deferral
 	var running bool
 	for id, d := range q.deferred {
 		// An overdue load holds the other models until Radiance has run it.
 		r := q.active[id]
 		if r != nil && (!r.paced || r.resting) {
+			continue
+		}
+		// A waiting video that itself waits for an image holds nothing back, or neither would start.
+		if d.video && r == nil && !slices.Contains(free, id) {
 			continue
 		}
 		// The account whose model least recently took a turn goes first, so one person's many
@@ -280,6 +310,10 @@ func (q *Queue) waitsForLoad(job store.Job, waiting []store.WaitingModel) *hold 
 	mine := next != nil && !running && next.slot == slotOf(job)
 	ahead := next != nil && !running && job.Moved && next.account == job.AccountID
 	if next != nil && !mine && !ahead && next.model != job.Model && !q.hasTurn(job.Model) {
+		if running {
+			// As below, should the load's run end during this pass.
+			q.passed[next.model] = true
+		}
 		return &hold{model: next.model, loads: true}
 	}
 	known, warm := q.warm(cmp.Or(job.Member, job.Model))

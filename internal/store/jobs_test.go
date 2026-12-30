@@ -329,6 +329,21 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 	if waits, err := db.ImagesWait(ctx, videoJob, "[]"); err != nil || waits {
 		t.Fatalf("the moved video waits for an image behind it: %v %v", waits, err)
 	}
+	// Dream's video waits for those images, so only the moved one is free to go and to hold a turn.
+	if free, err := db.VideosFree(ctx, []int64{video, dream}, "[]"); err != nil || !slices.Equal(free, []int64{video}) {
+		t.Fatalf("videos free to go: %v %v, want %d", free, err, video)
+	}
+	if _, err := db.write.ExecContext(ctx, "UPDATE jobs SET model='d' WHERE id=?", dream); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		model, paused string
+		want          bool
+	}{{"m", "[]", true}, {"d", "[]", false}, {"d", `["m"]`, true}} {
+		if waits, err := db.ModelWaits(ctx, c.model, false, c.paused); err != nil || waits != c.want {
+			t.Fatalf("model %s waits with %s paused: %v %v, want %v", c.model, c.paused, waits, err, c.want)
+		}
+	}
 	moved, err := db.MoveWaiting(ctx, a.ID, []int64{image, chat}, 1)
 	if err != nil {
 		t.Fatal(err)

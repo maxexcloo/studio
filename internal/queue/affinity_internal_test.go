@@ -320,6 +320,27 @@ func TestALoadHeldForAnEndedRunKeepsItsPlace(t *testing.T) {
 	}
 }
 
+// So does one that ends after loaded work was held for its overdue load.
+func TestWorkHeldForAnEndedOverdueLoadKeepsItsPlace(t *testing.T) {
+	f := newAffinityFixture(t)
+	f.q.mu.Lock()
+	defer f.q.mu.Unlock()
+	job := func(id int64, model string) store.Job {
+		return store.Job{ID: id, AccountID: f.account.ID, Kind: "image", Model: model, Status: "queued"}
+	}
+	f.q.passed = map[string]bool{}
+	f.q.active[-1] = &run{paced: true, own: true, model: "cold"}
+	f.q.deferred[-1] = deferral{time.Now().Add(-affinityLimit), true, slot{account: f.account.ID}, "cold"}
+	if h := f.q.waitsFor(job(1, "warm"), company{}, nil); h == nil || h.model != "cold" || !h.loads {
+		t.Fatalf("the loaded model's job waits for %+v, want the overdue load", h)
+	}
+	delete(f.q.active, -1)
+	delete(f.q.deferred, -1)
+	if h := f.q.waitsFor(job(2, "cool"), company{}, nil); h == nil || !h.soon {
+		t.Fatalf("a later model's hold is %+v, want it left to the next pass", h)
+	}
+}
+
 // An account's loaded model gives way to another account's overdue load, never to its own, and
 // takes up its work again after.
 func TestOnlyAnotherAccountsOverdueLoadInterruptsABatch(t *testing.T) {
@@ -493,46 +514,201 @@ func TestAccountsTakeTurnsAtOverdueLoads(t *testing.T) {
 	}
 }
 
-// A video whose load is overdue goes ahead of a waiting image, as the image waits for that load,
-// and so do its model's other videos while the model holds its turn.
-func TestOverdueVideoGoesAheadOfWaitingImages(t *testing.T) {
-	f := newAffinityFixture(t)
-	warm := f.admitKind("video", "warm", "")
+// age makes a waiting job's deferred load overdue.
+func (f affinityFixture) age(job store.Job) {
+	f.t.Helper()
+	f.q.mu.Lock()
+	defer f.q.mu.Unlock()
+	d, ok := f.q.deferred[job.ID]
+	if !ok {
+		f.t.Fatalf("job %d's load was not deferred", job.ID)
+	}
+	d.since = time.Now().Add(-affinityLimit)
+	f.q.deferred[job.ID] = d
+}
+
+// as is the fixture on another account.
+func (f affinityFixture) as(name string) affinityFixture {
+	f.t.Helper()
+	var err error
+	if f.account, err = f.q.db.Account(f.t.Context(), name, name); err != nil {
+		f.t.Fatal(err)
+	}
+	return f
+}
+
+// runs finishes a run in flight before each of want and checks that they start in that order. One
+// whose model is still resident may start beside the one before it.
+func (f affinityFixture) runs(want ...store.Job) {
+	f.t.Helper()
+	for i, job := range want {
+		f.provider.finish <- struct{}{}
+		if got := f.next(); got != job.ID {
+			f.t.Fatalf("job %d started, want %s %s, job %d, at %d", got, job.Model, job.Kind, job.ID, i)
+		}
+	}
+}
+
+// Waiting images run ahead of a video however overdue its load, one already sent but not taken
+// included, and the video runs once none waits.
+func TestWaitingImagesGoAheadOfAnOverdueVideo(t *testing.T) {
+	f := newLoadingFixture(t, &loads{})
+	f.admitKind("video", "warm", "")
 	f.next()
 	cold := f.admitKind("video", "cold", "")
-	f.q.mu.Lock()
-	d, ok := f.q.deferred[cold.ID]
-	d.since = time.Now().Add(-affinityLimit)
-	f.q.deferred[cold.ID] = d
-	f.q.mu.Unlock()
-	if !ok {
-		t.Fatal("the cold video's load was not deferred")
+	f.age(cold)
+	first, second := f.admit("cool", ""), f.as("other").admit("chill", "chat")
+	f.idle()
+	f.runs(first, second, cold)
+	yields := func() bool {
+		return (&Reporter{queue: f.q, run: f.q.activeRun(cold.ID)}).Yield()
+	}
+	if yields() {
+		t.Error("a video gave way with no image waiting")
 	}
 	image := f.admit("cool", "")
+	if !yields() {
+		t.Error("an overdue video Radiance hasn't taken should give way to a waiting image")
+	}
+	f.runs(image, cold)
+}
+
+// A video model that holds its turn keeps it from other videos, not from a waiting image.
+func TestAVideoModelsTurnHoldsNoImageBack(t *testing.T) {
+	f := newLoadingFixture(t, &loads{})
+	f.admitKind("video", "warm", "")
+	f.next()
+	first := f.admitKind("video", "cold", "")
+	f.age(first)
+	f.runs(first)
+	f.q.mu.Lock()
+	held := f.q.hasTurn("cold")
+	f.q.mu.Unlock()
+	if !held {
+		t.Fatal("the overdue video's model holds no turn")
+	}
+	other, second, image := f.admitKind("video", "chill", ""), f.admitKind("video", "cold", ""), f.admit("cool", "")
 	f.idle()
-	yields := func(r *run) bool {
-		return (&Reporter{queue: f.q, run: r}).Yield()
+	f.runs(image, second, other)
+}
+
+// Of two video models with no image waiting, another account's overdue one takes its turn.
+func TestOverdueVideosTakeTurnsWithoutImages(t *testing.T) {
+	f := newLoadingFixture(t, &loads{})
+	f.admitKind("video", "warm", "")
+	f.next()
+	cold := f.as("other").admitKind("video", "cold", "chat")
+	warm := f.admitKind("video", "warm", "")
+	f.age(cold)
+	f.runs(cold, warm)
+}
+
+// People's own overdue video still goes before Dream's image, and Dream's image before Dream's
+// overdue video.
+func TestOverdueVideosAndDreamsImages(t *testing.T) {
+	f := newLoadingFixture(t, &loads{})
+	f.admitKind("video", "warm", "")
+	f.next()
+	own := f.admitKind("video", "cold", "")
+	f.age(own)
+	image := f.admit("cool", "dream")
+	f.runs(own, image)
+
+	f = newLoadingFixture(t, &loads{})
+	f.admitKind("video", "warm", "dream")
+	f.next()
+	video := f.admitKind("video", "cold", "dream")
+	f.age(video)
+	image = f.admit("cool", "dream")
+	f.runs(image, video)
+}
+
+// A video a person moved ahead of their image still runs first, overdue or not, after any image
+// another account waits for.
+func TestAMovedVideoGoesAheadOfItsAccountsImage(t *testing.T) {
+	for name, c := range map[string]struct{ overdue, others bool }{
+		"moved": {}, "overdue": {overdue: true}, "another account's image": {others: true}, "overdue with another account's image": {true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLoadingFixture(t, &loads{})
+			f.admitKind("video", "warm", "")
+			f.next()
+			video := f.admitKind("video", "cold", "")
+			image := f.admit("cool", "")
+			if _, err := f.q.Move(t.Context(), f.account.ID, []int64{video.ID}, 0); err != nil {
+				t.Fatal(err)
+			}
+			if c.overdue {
+				f.age(video)
+			}
+			want := []store.Job{video, image}
+			if c.others {
+				want = []store.Job{f.as("other").admit("chill", ""), video, image}
+			}
+			f.idle()
+			f.runs(want...)
+		})
 	}
-	if !yields(&run{model: warm.Model, job: warm}) {
-		t.Error("a video Radiance hasn't taken should give way to a waiting image")
+}
+
+// Two accounts that each moved an overdue video ahead of their own image have each video wait for
+// the other's image, so neither video holds an image back and all run.
+func TestMovedVideosOfTwoAccountsDoNotDeadlock(t *testing.T) {
+	f := newLoadingFixture(t, &loads{})
+	f.admitKind("video", "warm", "")
+	f.next()
+	other := f.as("other")
+	// The videos arrive first, as one that waits for an image isn't deferred for its load.
+	cold, chill := f.admitKind("video", "cold", ""), other.admitKind("video", "chill", "")
+	f.age(cold)
+	f.age(chill)
+	f.admit("cool", "")
+	other.admit("cool", "")
+	for account, video := range map[int64]int64{f.account.ID: cold.ID, other.account.ID: chill.ID} {
+		if _, err := f.q.Move(t.Context(), account, []int64{video}, 0); err != nil {
+			t.Fatal(err)
+		}
 	}
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != cold.ID {
-		t.Fatalf("job %d started, want the overdue video %d", got, cold.ID)
+	var images, videos int
+	for range 4 {
+		f.provider.finish <- struct{}{}
+		select {
+		case job := <-f.provider.started:
+			if job.Kind == "image" {
+				images++
+			} else {
+				videos++
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the queue stopped after %d images and %d videos", images, videos)
+		}
 	}
-	if yields(f.q.activeRun(cold.ID)) {
-		t.Error("an overdue video gave way to an image that waits for its load")
+	if images != 2 || videos != 2 {
+		t.Fatalf("%d images and %d videos ran", images, videos)
 	}
-	second := f.admitKind("video", "cold", "")
-	f.idle()
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != second.ID {
-		t.Fatalf("job %d started, want the video %d whose model holds its turn", got, second.ID)
+}
+
+// A moved video that waits for another account's image on its own model doesn't hold that image's
+// place in a pass.
+func TestAVideoWaitsForAnImageOnItsOwnModel(t *testing.T) {
+	f := newLoadingFixture(t, &loads{})
+	f.admitKind("video", "warm", "")
+	f.next()
+	video := f.admitKind("video", "cold", "")
+	f.admit("cool", "")
+	if _, err := f.q.Move(t.Context(), f.account.ID, []int64{video.ID}, 0); err != nil {
+		t.Fatal(err)
 	}
-	f.provider.finish <- struct{}{}
-	if got := f.next(); got != image.ID {
-		t.Fatalf("job %d started, want the image %d once the turn's videos ran", got, image.ID)
+	other := f.as("other").admit("cold", "chat")
+	// Only the video and the other account's image are left to wait.
+	jobs, err := f.q.db.Waiting(t.Context(), f.account.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if _, err := f.q.CancelEach(t.Context(), f.account.ID, []int64{jobs[1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	f.runs(other, video)
 }
 
 // Every waiting job says what it waits for now, those a release passes by or a pause holds too, so
