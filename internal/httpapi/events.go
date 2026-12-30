@@ -16,6 +16,8 @@ type streamStart struct {
 	Last  string `json:"-" header:"Last-Event-ID"`
 	Since string `json:"-" query:"since"`
 	Age   string `json:"-" query:"age"`
+	// Account is the page's, which meantForAnother reads.
+	Account string `json:"-" query:"studio-account"`
 }
 
 func (a API) stream(w http.ResponseWriter, r *http.Request, account accounts.Account) {

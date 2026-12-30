@@ -2,7 +2,7 @@
 import { Image, Info, Link, Link2Off, Share, TextQuote } from "lucide";
 import { createSignal } from "solid-js";
 
-import { api } from "../../../api/client";
+import { api, studioFetch } from "../../../api/client";
 import { cleanFileUrl, fileUrl, shown } from "../../../api/media";
 import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../../api/types.gen";
 import { collate } from "../../../lib/lists/sort";
@@ -108,7 +108,7 @@ onAccountReset(() => files.clear());
 function prepare(m: StoreMedia) {
   let file = files.get(m.id);
   if (!file) {
-    file = Promise.all([fetch(cleanOf(m)).then((r) => r.blob()), nameOf(m)]).then(
+    file = Promise.all([studioFetch(cleanOf(m)).then((r) => r.blob()), nameOf(m)]).then(
       ([blob, name]) => new File([blob], name, { type: blob.type || m.mime }),
     );
     file.catch(() => files.delete(m.id));
@@ -162,7 +162,7 @@ export async function downloadGif(m: StoreMedia) {
   if (makingGif()) return;
   setMakingGif(m.id);
   try {
-    const answer = await fetch(
+    const answer = await studioFetch(
       api.url("GET /api/media/{id}/gif", { params: { id: String(m.id) } }),
     );
     if (!answer.ok) throw new Error("Couldn't make the GIF.");
@@ -178,7 +178,7 @@ export async function downloadGif(m: StoreMedia) {
 
 /** The picture as a PNG, which every browser's clipboard takes. */
 async function png(m: StoreMedia) {
-  const blob = await (await fetch(cleanOf(m))).blob();
+  const blob = await (await studioFetch(cleanOf(m))).blob();
   if (blob.type === "image/png") return blob;
   const bitmap = await createImageBitmap(blob);
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
