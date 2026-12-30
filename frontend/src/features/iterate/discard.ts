@@ -4,7 +4,7 @@ import { api, StudioError } from "../../api/client";
 import type { StoreJob } from "../../api/types.gen";
 import { listing, newTrailPath, trail } from "../../app/trails";
 import { keys, queries } from "../../data/core";
-import { count } from "../../lib/format";
+import { count } from "../../lib/values/format";
 import { noop, queryClient, reportError } from "../../queries/client";
 import { useCancel } from "../../queries/jobs";
 import { useBulk, useDelete } from "../../queries/media";

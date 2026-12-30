@@ -4,8 +4,8 @@ import { For, Show, snapshot } from "solid-js";
 
 import { showFacet, type Kind } from "../../../app/gallery-state";
 import { openEditor } from "../../../app/record-editor";
-import { matches } from "../../../lib/search";
-import { byName } from "../../../lib/sort";
+import { matches } from "../../../lib/lists/search";
+import { byName } from "../../../lib/lists/sort";
 import { useLibraryItems } from "../../../queries/library";
 import { KINDS, useCloudModels, useFamilyName } from "../../../queries/models";
 import { Icon } from "../../../ui/marks/icon";

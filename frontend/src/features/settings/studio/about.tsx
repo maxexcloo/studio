@@ -3,8 +3,7 @@ import { ExternalLink } from "lucide";
 import { Show } from "solid-js";
 
 import { settingsQueries } from "../../../data/core";
-import { release, releaseNotes, REPOSITORY } from "../../../lib/release";
-import { standalone } from "../../../lib/viewport";
+import { standalone } from "../../../lib/screen/viewport";
 import { update } from "../../../pwa/register";
 import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";
@@ -13,6 +12,7 @@ import { CopyButton } from "../../../ui/notices/copy-button";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
 import { keyTitle } from "../config/key-title";
+import { release, releaseNotes, REPOSITORY } from "./release";
 
 const Link = (props: { href: string; children: string }) => (
   <a

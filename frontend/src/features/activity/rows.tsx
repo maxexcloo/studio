@@ -16,8 +16,8 @@ import { createMemo, For, Show } from "solid-js";
 
 import type { HttpapiModelEntry, StoreHeldModel, StoreJob } from "../../api/types.gen";
 import { originDetailOf } from "../../app/origins";
-import { duration, elapsed } from "../../lib/format";
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
+import { duration, elapsed } from "../../lib/values/format";
 import {
   useCancel,
   usePauseGroup,

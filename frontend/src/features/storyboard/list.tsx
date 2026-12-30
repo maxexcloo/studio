@@ -4,9 +4,9 @@ import { createMemo, For, Show } from "solid-js";
 
 import { coverUrl } from "../../api/media";
 import { drafting, setDrafting } from "../../app/storyboard-draft";
-import { kept } from "../../lib/entry";
-import { ago } from "../../lib/format";
-import { matches } from "../../lib/search";
+import { kept } from "../../lib/history/entry";
+import { matches } from "../../lib/lists/search";
+import { ago } from "../../lib/values/format";
 import { Toolbar } from "../../ui/bars/toolbar";
 import { Button } from "../../ui/buttons/button";
 import { Empty } from "../../ui/marks/empty";

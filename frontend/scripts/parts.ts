@@ -1,4 +1,4 @@
-// The features, and `src/ui` beneath them, divided into folders, each with the one job it does. An
+// The features, and `src/lib` and `src/ui` beneath them, divided into folders, each with the one job it does. An
 // area's folders go from lowest to highest: each imports only from those before it, and `.`, the
 // files beside them, puts them together. `open` is a folder's front door, the modules the rest of
 // Studio may import, and `events` the plugin catalogue (`src/data/plugins/catalogue.ts`); all else
@@ -8,6 +8,52 @@
 export type Part = { job: string; open: string[] };
 
 export const PARTS: Record<string, Record<string, Part>> = {
+  lib: {
+    values: {
+      job: "What a value reads as: dates, sizes, counts and lengths of time; and whether parsed JSON is a record.",
+      open: ["format", "is-record"],
+    },
+    lists: {
+      job: "A list in order, searched, picked from and ticked.",
+      open: ["pick", "search", "sort", "ticked"],
+    },
+    screen: {
+      job: "The screen: its width and columns, what waits for a paint, refs that clean up, and animation.",
+      open: ["after-paint", "columns", "each-frame", "motion", "ref", "reveal", "viewport"],
+    },
+    history: {
+      job: "Studio's place in the browser's history: going back, links, and what an entry or a reload finds again.",
+      open: ["back", "entry", "left", "link", "navigate"],
+    },
+    saved: {
+      job: "What this device holds for the account signed in: whose it is, saved settings, and forgetting them for another.",
+      open: ["account", "account-reset", "persisted"],
+    },
+    gestures: {
+      job: "Fingers and pointers: drags, taps, pinches, swiping pages and dragging into order.",
+      open: ["drag", "page-pan", "pinch", "reorder", "strip", "taps"],
+    },
+    scroll: {
+      job: "Scrolling: the page as its own scroller, one read a frame, rows drawn only in view, and the status-bar tap.",
+      open: [
+        "above",
+        "document-scroll",
+        "scroll-frame",
+        "scrolling",
+        "status-tap",
+        "status-tap-ios",
+        "virtual",
+      ],
+    },
+    playback: {
+      job: "Playing videos: whether one can be seen, starting and stopping it, and its sound.",
+      open: ["play", "seen", "sound"],
+    },
+    keys: {
+      job: "Keyboard shortcuts: each surface's keys and labels, and which one a press goes to.",
+      open: ["shortcut-keys", "shortcuts"],
+    },
+  },
   ui: {
     marks: {
       job: "What is only looked at: icons, spinners, progress, ticks, empty and failed states, a stored name and text cut to fit.",
@@ -133,7 +179,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     settings: {
       job: "The chips for what else a run takes: its model, recipe, size, count, length, voice, seed, sampling and upscale.",
-      open: ["recipes", "size-chip"],
+      open: ["recipes", "size-chip", "speeds"],
     },
     loras: {
       job: "The LoRAs chip: the LoRAs to choose from, their ratings and the stack of those chosen.",

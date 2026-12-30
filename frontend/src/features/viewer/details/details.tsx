@@ -7,7 +7,7 @@ import { usePageHere } from "../../../app/browse-entries";
 import { isLora, matchInstalledLora } from "../../../app/browse-prompt";
 import { GALLERIES, showFacet, showFiltered, type Kind } from "../../../app/gallery-state";
 import { named } from "../../../data/core";
-import { collate } from "../../../lib/sort";
+import { collate } from "../../../lib/lists/sort";
 import { useCharacters } from "../../../queries/characters";
 import { ready } from "../../../queries/client";
 import { useLibraryItems } from "../../../queries/library";

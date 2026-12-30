@@ -1,6 +1,5 @@
-import { pan } from "../../lib/drag";
-import { motionScale, reducedMotion } from "../../lib/motion";
-import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/page-pan";
+import { pan } from "../../lib/gestures/drag";
+import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/gestures/page-pan";
 import {
   band,
   bandSpeed,
@@ -11,7 +10,8 @@ import {
   springAt,
   TURN,
   type Spring,
-} from "../../lib/strip";
+} from "../../lib/gestures/strip";
+import { motionScale, reducedMotion } from "../../lib/screen/motion";
 
 /** Subtle directional settle (px) for the newly shown tab after a committed swipe. */
 const SETTLE_IN = 28;

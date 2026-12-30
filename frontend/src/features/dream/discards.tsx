@@ -20,8 +20,8 @@ import {
   setSelectionMenu,
 } from "../../app/selected";
 import { useOpenViewer } from "../../app/viewer-link";
-import { documentScroller } from "../../lib/document-scroll";
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
+import { documentScroller } from "../../lib/scroll/document-scroll";
 import { useAcceptDiscard, useDeleteDiscards } from "../../queries/dream-projects";
 import { useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";

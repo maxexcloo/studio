@@ -1,8 +1,8 @@
 import { Import, Plus } from "lucide";
 import { createSignal } from "solid-js";
 
-import { compact } from "../../lib/format";
-import { collate } from "../../lib/sort";
+import { collate } from "../../lib/lists/sort";
+import { compact } from "../../lib/values/format";
 import { Icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";
 import { group } from "../../ui/menus/menu-items";

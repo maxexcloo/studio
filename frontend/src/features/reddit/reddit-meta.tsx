@@ -2,7 +2,7 @@
 import { ArrowBigUp, MessageSquare } from "lucide";
 import { Show } from "solid-js";
 
-import { compact } from "../../lib/format";
+import { compact } from "../../lib/values/format";
 import { Button } from "../../ui/buttons/button";
 import { Chip } from "../../ui/buttons/chips";
 import { Icon } from "../../ui/marks/icon";

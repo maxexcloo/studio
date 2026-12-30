@@ -1,7 +1,7 @@
 import { Show, createEffect, createSignal, untrack } from "solid-js";
 
 import type { TasteRef, TasteSide } from "../../api/types.gen";
-import { sortedBy } from "../../lib/sort";
+import { sortedBy } from "../../lib/lists/sort";
 import { Chip } from "../../ui/buttons/chips";
 import { TextArea } from "../../ui/fields/text-field";
 import { Group } from "../../ui/rows/group";

@@ -1,4 +1,4 @@
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { ActiveFilters, FilterChip } from "../../ui/filters/active-filters";
 import { FilterFacets } from "../../ui/filters/filter-facets";
 import { FilterPopup } from "../../ui/filters/filter-popup";

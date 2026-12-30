@@ -10,7 +10,7 @@ import {
   type Scope,
 } from "../../../app/gallery-state";
 import { Guard } from "../../../app/guard";
-import { sortedBy } from "../../../lib/sort";
+import { sortedBy } from "../../../lib/lists/sort";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { FacetChoices, type FilterFacet } from "../../../ui/filters/filter-facets";
 import { RATING_OPTIONS } from "../../../ui/filters/filter-popup";

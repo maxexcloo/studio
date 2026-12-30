@@ -1,4 +1,4 @@
-import { drag, flung, PRESS_SLOP } from "../../lib/drag";
+import { drag, flung, PRESS_SLOP } from "../../lib/gestures/drag";
 
 /** How far (px) two fingers spread before the picture opens to zoom. */
 const PINCH = 40;

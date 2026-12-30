@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
 
-import { count } from "../../lib/format";
+import { count } from "../../lib/values/format";
 import { Button } from "../../ui/buttons/button";
 import { Stepper } from "../../ui/fields/stepper";
 import { DialogFooter, Modal } from "../../ui/layers/modal";

@@ -2,9 +2,9 @@ import { useLocation } from "@solidjs/router";
 import { createSignal } from "solid-js";
 
 import type { StoreMedia } from "../api/types.gen";
-import { onAccountReset } from "../lib/account-reset";
-import { leave } from "../lib/back";
-import { useAppNavigate } from "../lib/navigate";
+import { leave } from "../lib/history/back";
+import { useAppNavigate } from "../lib/history/navigate";
+import { onAccountReset } from "../lib/saved/account-reset";
 import { GALLERIES, type Kind } from "./gallery-state";
 
 type Item = Pick<StoreMedia, "id" | "kind">;

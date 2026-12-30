@@ -1,8 +1,8 @@
 import { Copy, FolderInput, Trash2 } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
-import { byName, collate } from "../../lib/sort";
-import { desktop } from "../../lib/viewport";
+import { byName, collate } from "../../lib/lists/sort";
+import { desktop } from "../../lib/screen/viewport";
 import { queryClient } from "../../queries/client";
 import { ActionButton } from "../../ui/bars/action-bar";
 import { SelectionBar, Tick } from "../../ui/bars/selection-bar";

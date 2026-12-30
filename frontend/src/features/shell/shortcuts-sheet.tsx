@@ -1,5 +1,5 @@
 import { setShortcutsOpen, shortcutsOpen } from "../../app/sheets";
-import { activeShortcuts, registeredShortcuts } from "../../lib/shortcuts";
+import { activeShortcuts, registeredShortcuts } from "../../lib/keys/shortcuts";
 import { Sheet } from "../../ui/layers/sheet";
 import { ShortcutGroups } from "../settings/shortcuts/shortcut-list";
 

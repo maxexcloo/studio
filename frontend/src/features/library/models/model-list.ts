@@ -2,9 +2,9 @@ import { type Accessor, createMemo } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
-import { whole } from "../../../lib/format";
-import { matches } from "../../../lib/search";
-import { byName, collate } from "../../../lib/sort";
+import { matches } from "../../../lib/lists/search";
+import { byName, collate } from "../../../lib/lists/sort";
+import { whole } from "../../../lib/values/format";
 import { useUsage } from "../../../queries/admin";
 import { awaiting, noop } from "../../../queries/client";
 import { useLibraryItems, useLibraryModels, useSaveItem } from "../../../queries/library";

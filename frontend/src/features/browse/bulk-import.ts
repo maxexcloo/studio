@@ -1,5 +1,5 @@
 import type { StoreMedia } from "../../api/types.gen";
-import { count } from "../../lib/format";
+import { count } from "../../lib/values/format";
 import { toast } from "../../ui/notices/toast";
 
 /**

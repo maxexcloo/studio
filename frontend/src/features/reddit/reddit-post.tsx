@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { ArrowBigUp, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
-import { compact, dateTime, duration } from "../../lib/format";
+import { compact, dateTime, duration } from "../../lib/values/format";
 import { Button } from "../../ui/buttons/button";
 import { Chip } from "../../ui/buttons/chips";
 import { TextLink } from "../../ui/buttons/text-link";

@@ -1,4 +1,4 @@
-import { TAP_SLOP } from "../../lib/taps";
+import { TAP_SLOP } from "../../lib/gestures/taps";
 import { swallowClick } from "../layers/backdrop";
 
 /**

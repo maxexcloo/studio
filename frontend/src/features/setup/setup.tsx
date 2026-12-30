@@ -5,8 +5,8 @@ import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { Guard } from "../../app/guard";
 import { beneath } from "../../app/pages";
-import { leave, pushEntry } from "../../lib/back";
-import { useShortcuts } from "../../lib/shortcuts";
+import { leave, pushEntry } from "../../lib/history/back";
+import { useShortcuts } from "../../lib/keys/shortcuts";
 import { reportError } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { finishSetup } from "../../queries/setup";

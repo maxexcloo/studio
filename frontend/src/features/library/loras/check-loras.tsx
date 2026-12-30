@@ -3,7 +3,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import type { LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
 import { editing, opened, openEditor } from "../../../app/record-editor";
-import { count } from "../../../lib/format";
+import { count } from "../../../lib/values/format";
 import { fillLora } from "../../../queries/library";
 import { Button } from "../../../ui/buttons/button";
 import { useInstalls } from "../../civitai/civitai-actions";

@@ -12,8 +12,8 @@ import {
   toggleSelected,
 } from "../../../app/selected";
 import { viewerPath } from "../../../app/viewer-link";
-import { pick } from "../../../lib/pick";
-import { pinch } from "../../../lib/pinch";
+import { pinch } from "../../../lib/gestures/pinch";
+import { pick } from "../../../lib/lists/pick";
 import { stacked } from "../../items/facts/stands-for";
 import { togglePile } from "../tile/stack";
 

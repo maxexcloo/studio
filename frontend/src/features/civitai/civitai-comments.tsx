@@ -1,7 +1,7 @@
 import { ThumbsUp } from "lucide";
 import { For, Show } from "solid-js";
 
-import { compact } from "../../lib/format";
+import { compact } from "../../lib/values/format";
 import { Button } from "../../ui/buttons/button";
 import { Icon } from "../../ui/marks/icon";
 import { DetailSection } from "../../ui/rows/detail-section";

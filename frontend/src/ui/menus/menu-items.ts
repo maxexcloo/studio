@@ -4,7 +4,7 @@ import { createMemo, onSettled } from "solid-js";
 // The one thing `src/ui` names of the API: a selection's rows hand whole items to what runs on them.
 // oxlint-disable-next-line studio/feature-layers
 import type { StoreMedia } from "../../api/types.gen";
-import { collate } from "../../lib/sort";
+import { collate } from "../../lib/lists/sort";
 import type { MenuItem } from "./menu";
 
 /** The selected items a menu's rows run on together, and what hears which of them failed once they have. */

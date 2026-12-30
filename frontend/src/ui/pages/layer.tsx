@@ -3,16 +3,16 @@ import { Dynamic, type JSX } from "@solidjs/web";
 import { type IconNode, X } from "lucide";
 import { createEffect, Loading, onSettled, Show } from "solid-js";
 
-import { returning } from "../../lib/back";
-import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
-import { recall, remember } from "../../lib/entry";
-import { leftAt, onLeave } from "../../lib/left";
-import { follow } from "../../lib/link";
-import { fadeOut } from "../../lib/motion";
-import { onScrollFrame } from "../../lib/scroll-frame";
-import { scrollsOnStatusTap } from "../../lib/status-tap";
-import { tapToTop } from "../../lib/taps";
-import { desktop, inApp } from "../../lib/viewport";
+import { tapToTop } from "../../lib/gestures/taps";
+import { returning } from "../../lib/history/back";
+import { recall, remember } from "../../lib/history/entry";
+import { leftAt, onLeave } from "../../lib/history/left";
+import { follow } from "../../lib/history/link";
+import { fadeOut } from "../../lib/screen/motion";
+import { desktop, inApp } from "../../lib/screen/viewport";
+import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
+import { onScrollFrame } from "../../lib/scroll/scroll-frame";
+import { scrollsOnStatusTap } from "../../lib/scroll/status-tap";
 import { Button } from "../buttons/button";
 import { backdropped, closeFocus, openFocus, topOnly, useOverlay } from "../layers/overlay";
 import { Icon } from "../marks/icon";
@@ -81,7 +81,7 @@ export function Layer(props: LayerProps) {
     (key) => (key ? scrollWithWindow("layer", key) : undefined),
   );
   const scroller = () => (desktop() ? props.scroller?.() : documentScroller());
-  // Each place's scroll rides the history entry (`lib/entry.ts`), so one left for another page is
+  // Each place's scroll rides the history entry (`lib/history/entry.ts`), so one left for another page is
   // found where it was: restored as its scroller and content arrive, until a touch or the wheel
   // takes over.
   createEffect(

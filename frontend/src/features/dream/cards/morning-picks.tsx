@@ -3,8 +3,8 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { DreamCard, DreamMorning, StoreMedia } from "../../../api/types.gen";
-import { duration, long } from "../../../lib/format";
-import { persisted } from "../../../lib/persisted";
+import { persisted } from "../../../lib/saved/persisted";
+import { duration, long } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import { mediaOf, sendMore, sendVerdict, useMorning, type DreamKind } from "../../../queries/dream";
 import { useModelName } from "../../../queries/models";

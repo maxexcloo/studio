@@ -2,8 +2,8 @@
 import { api } from "../../../api/client";
 import type { LibraryEntry } from "../../../api/types.gen";
 import { libraryKeys } from "../../../data/cache/library";
-import { count } from "../../../lib/format";
-import { isRecord } from "../../../lib/is-record";
+import { count } from "../../../lib/values/format";
+import { isRecord } from "../../../lib/values/is-record";
 import { queryClient } from "../../../queries/client";
 import { saveItem } from "../../../queries/library";
 import { confirmAction } from "../../../ui/dialogs/dialogs";

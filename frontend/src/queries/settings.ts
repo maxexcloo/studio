@@ -16,8 +16,8 @@ import {
   settingsKeys,
   settingsQueries,
 } from "../data/core";
-import { adopt, wasSignedIn } from "../lib/account";
-import { appPath } from "../lib/link";
+import { appPath } from "../lib/history/link";
+import { adopt, wasSignedIn } from "../lib/saved/account";
 import { noop, optimistic, queryClient, reportError, shared } from "./client";
 
 type Me = StudioResponse<"GET /api/me">;

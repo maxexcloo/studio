@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { pan } from "../../lib/drag";
+import { pan } from "../../lib/gestures/drag";
 import { holdClick } from "../layers/backdrop";
 import { pullDetails } from "./deck-gestures";
 

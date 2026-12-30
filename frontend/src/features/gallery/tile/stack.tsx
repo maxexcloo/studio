@@ -6,7 +6,7 @@ import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { pile, setPile, type Kind } from "../../../app/gallery-state";
 import { queries } from "../../../data/core";
-import { count } from "../../../lib/format";
+import { count } from "../../../lib/values/format";
 import { queryClient } from "../../../queries/client";
 import { Icon } from "../../../ui/marks/icon";
 import { PILL } from "../../../ui/media/tile-corners";

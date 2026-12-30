@@ -1,7 +1,7 @@
 import type { HttpapiBulkResult } from "../../../api/types.gen";
 import { type Kind } from "../../../app/gallery-state";
 import { chosen, selection, setSelecting, setSelection } from "../../../app/selected";
-import { count } from "../../../lib/format";
+import { count } from "../../../lib/values/format";
 import { noop } from "../../../queries/client";
 import { useBulk } from "../../../queries/media";
 import { toast } from "../../../ui/notices/toast";

@@ -1,6 +1,6 @@
 import { ArrowDownUp } from "lucide";
 
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { Button } from "../../ui/buttons/button";
 import { Icon } from "../../ui/marks/icon";
 import { Menu, type MenuItem } from "../../ui/menus/menu";

@@ -1,6 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { Button } from "../buttons/button";
 import { Spinner } from "../marks/empty";
 

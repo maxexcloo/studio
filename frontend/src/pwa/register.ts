@@ -2,7 +2,7 @@
 // control so the person chooses when to reload, reloading onto the newest build (at most once a
 // minute by itself, for route chunks a newer deploy removed) and clearing notices once the app is seen.
 import { api } from "../api/client.ts";
-import { reload } from "../lib/account.ts";
+import { reload } from "../lib/saved/account.ts";
 
 const RELOAD_SPACING_MS = 60_000;
 const RELOADED_AT = "studio-chunk-reload";

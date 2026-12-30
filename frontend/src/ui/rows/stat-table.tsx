@@ -2,8 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { ArrowDown, ArrowUp } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
-import { collate } from "../../lib/sort";
-import { desktop } from "../../lib/viewport";
+import { collate } from "../../lib/lists/sort";
+import { desktop } from "../../lib/screen/viewport";
 import { Icon } from "../marks/icon";
 
 /**

@@ -1,4 +1,4 @@
-import { matches } from "../../../lib/search";
+import { matches } from "../../../lib/lists/search";
 import type { Choice } from "../../../ui/fields/select";
 import { familyOrder } from "../../../ui/menus/menu-items";
 import { GroupedPicker } from "../../../ui/pickers/grouped-picker";

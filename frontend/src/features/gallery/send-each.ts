@@ -1,5 +1,5 @@
 import { restarting, type StudioError, uploadStopped } from "../../api/client";
-import { count } from "../../lib/format";
+import { count } from "../../lib/values/format";
 
 /**
  * Sends files one at a time, carrying on past one that fails, and says which failed and why. It ends

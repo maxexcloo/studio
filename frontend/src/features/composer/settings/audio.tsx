@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 
 import { queries } from "../../../data/core";
-import { collate } from "../../../lib/sort";
+import { collate } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client";
 import { gated } from "../../../queries/gate";
 import { TextArea, TextField } from "../../../ui/fields/text-field";

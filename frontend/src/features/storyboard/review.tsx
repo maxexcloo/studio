@@ -6,8 +6,8 @@ import type { StoreMedia, StoryboardShot, StoryboardStoryboard } from "../../api
 import { openReport } from "../../app/report";
 import { useOpenViewer } from "../../app/viewer-link";
 import { warmImages } from "../../app/warm-images";
-import { onAccountReset } from "../../lib/account-reset";
-import { duration } from "../../lib/format";
+import { onAccountReset } from "../../lib/saved/account-reset";
+import { duration } from "../../lib/values/format";
 import { useRating, useShownItems } from "../../queries/media";
 import { isAdmin, useMe } from "../../queries/settings";
 import { NamedAction } from "../../ui/bars/action-bar";

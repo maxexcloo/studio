@@ -2,8 +2,8 @@ import { Button as KButton } from "@kobalte/core/button";
 import { ChevronDown, X } from "lucide";
 import { omit, Show, type ComponentProps } from "solid-js";
 
-import { badge } from "../../lib/format";
-import { withKeys } from "../../lib/shortcuts";
+import { withKeys } from "../../lib/keys/shortcuts";
+import { badge } from "../../lib/values/format";
 import { Spinner } from "../marks/empty";
 import { Icon } from "../marks/icon";
 

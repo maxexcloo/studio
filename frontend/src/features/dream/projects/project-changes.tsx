@@ -2,7 +2,7 @@ import { Undo2 } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamProject, DreamProjectChange } from "../../../api/types.gen";
-import { ago } from "../../../lib/format";
+import { ago } from "../../../lib/values/format";
 import { useProjectChanges, useUndoProjectChange } from "../../../queries/dream-projects";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";

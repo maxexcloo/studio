@@ -1,6 +1,6 @@
 import { type Component, createSignal, For, Show } from "solid-js";
 
-import { count } from "../../lib/format";
+import { count } from "../../lib/values/format";
 import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/buttons/button";
 import { Switch } from "../../ui/fields/switch";

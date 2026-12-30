@@ -1,4 +1,4 @@
-import { motionScale, reducedMotion } from "./motion";
+import { motionScale, reducedMotion } from "../screen/motion";
 
 /** A spring of unit mass, underdamped so it passes its target a little before it rests. */
 export type Spring = { stiffness: number; damping: number };

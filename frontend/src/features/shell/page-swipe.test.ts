@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 // What the motion settings read as the module loads.
 vi.stubGlobal("matchMedia", () => ({ matches: false }));
 vi.stubGlobal("document", { documentElement: { dataset: {} } });
-const { speedometer } = await import("../../lib/drag");
+const { speedometer } = await import("../../lib/gestures/drag");
 const { band, bandSpeed, landing, rested, RETURN, springAt, strip, TURN, paced, unband } =
-  await import("../../lib/strip");
+  await import("../../lib/gestures/strip");
 
 const WIDTH = 390;
 

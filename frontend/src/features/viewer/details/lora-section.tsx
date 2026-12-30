@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
 import { dataOf } from "../../../app/library-data";
-import { follow } from "../../../lib/link";
+import { follow } from "../../../lib/history/link";
 import { ready } from "../../../queries/client";
 import { useLibraryItems, wordsOf } from "../../../queries/library";
 import { useFamilyName } from "../../../queries/models";

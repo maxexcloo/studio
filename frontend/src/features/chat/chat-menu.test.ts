@@ -18,10 +18,10 @@ vi.mock("../../api/media", () => ({}));
 vi.mock("../../data/cache/queries", () => ({ shareKeys: {} }));
 vi.mock("../../ui/notices/clipboard", () => ({}));
 vi.mock("../../app/handover", () => ({}));
-vi.mock("../../lib/link", () => ({}));
-vi.mock("../../lib/shortcut-keys", () => ({}));
-vi.mock("../../lib/ticked", () => ({ ticked: () => ({}) }));
-vi.mock("../../lib/viewport", () => ({}));
+vi.mock("../../lib/history/link", () => ({}));
+vi.mock("../../lib/keys/shortcut-keys", () => ({}));
+vi.mock("../../lib/lists/ticked", () => ({ ticked: () => ({}) }));
+vi.mock("../../lib/screen/viewport", () => ({}));
 vi.mock("../../queries/client", () => ({ ready: () => links, shared: (use: unknown) => use }));
 vi.mock("../../queries/settings", () => ({
   hasPlugin: (_: unknown, id: string) => plugins.includes(id),

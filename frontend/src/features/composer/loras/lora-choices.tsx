@@ -3,8 +3,8 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { loraLine } from "../../../app/library-data";
 import { CheckInLibrary } from "../../../app/unreviewed";
-import { persisted } from "../../../lib/persisted";
-import { byName, collate } from "../../../lib/sort";
+import { byName, collate } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
 import { useLoraTitle, type Lora as LibraryLora } from "../../../queries/library";
 import { useFamilyNameAmong } from "../../../queries/models";
 import { Controls } from "../../../ui/bars/toolbar";

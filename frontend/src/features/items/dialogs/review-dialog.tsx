@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/solid-query";
 import { Plus, X } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
-import { desktop } from "../../../lib/viewport";
+import { desktop } from "../../../lib/screen/viewport";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";
 import { TextArea } from "../../../ui/fields/text-field";

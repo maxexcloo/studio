@@ -5,7 +5,7 @@ import { Show } from "solid-js";
 import type { StoreMedia } from "../../../api/types.gen";
 import { GALLERIES, narrow, openNarrowed, type Kind } from "../../../app/gallery-state";
 import { originDetailOf, originOf } from "../../../app/origins";
-import { follow } from "../../../lib/link";
+import { follow } from "../../../lib/history/link";
 import { runTitle } from "../../../queries/runs";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";

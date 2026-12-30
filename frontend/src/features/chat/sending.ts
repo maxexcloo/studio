@@ -1,7 +1,7 @@
 import type { ChatConversation, ChatMessage } from "../../api/types.gen.ts";
 // What a thread shows before Studio answers: the messages being sent, and what a delete, an edit or
 // a version takes away. All of it is plain changes to a thread's messages, made in queries.ts.
-import { onAccountReset } from "../../lib/account-reset";
+import { onAccountReset } from "../../lib/saved/account-reset";
 
 type HasId = Pick<ChatMessage, "id">;
 

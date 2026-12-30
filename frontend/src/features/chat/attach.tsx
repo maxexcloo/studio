@@ -3,7 +3,7 @@ import { createSignal, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { createSearch } from "../../lib/search";
+import { createSearch } from "../../lib/lists/search";
 import { LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";
 import { PickerChip } from "../../ui/pickers/picker-chip";

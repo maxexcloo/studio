@@ -1,5 +1,5 @@
 // How an account arranges Activity: what it folded and the order it gave sections and headings.
-import { persisted } from "../../lib/persisted";
+import { persisted } from "../../lib/saved/persisted";
 import { SECTIONS, type Bucket, type Section } from "./model";
 
 export const [view, saveView] = persisted("activity", {

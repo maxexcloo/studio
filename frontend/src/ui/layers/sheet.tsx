@@ -3,8 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
-import { reducedMotion } from "../../lib/motion";
-import { desktop, keyboard } from "../../lib/viewport";
+import { reducedMotion } from "../../lib/screen/motion";
+import { desktop, keyboard } from "../../lib/screen/viewport";
 import { Button } from "../buttons/button";
 import { Icon } from "../marks/icon";
 import { NoticeSlot } from "../notices/notice-slot";

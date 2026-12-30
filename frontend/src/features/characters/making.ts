@@ -4,7 +4,7 @@ import type { StoreCharacter } from "../../api/types.gen";
 import { type From, ROLES, type Role } from "../../app/characters";
 // The character being made or edited. It outlives its sheet, so its pictures keep coming while
 // the sheet is closed; Cancel and saving end it.
-import { onAccountReset } from "../../lib/account-reset";
+import { onAccountReset } from "../../lib/saved/account-reset";
 
 export type Step = "start" | "details" | "pictures";
 

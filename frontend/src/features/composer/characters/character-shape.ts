@@ -1,5 +1,5 @@
 import type { StoreCharacter } from "../../../api/types.gen";
-import { byName } from "../../../lib/sort";
+import { byName } from "../../../lib/lists/sort";
 import type { MenuItem } from "../../../ui/menus/menu";
 
 /**

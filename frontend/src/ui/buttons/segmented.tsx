@@ -2,7 +2,7 @@ import { SegmentedControl } from "@kobalte/core/segmented-control";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
-import { follow } from "../../lib/link";
+import { follow } from "../../lib/history/link";
 import { TabIndicator } from "./tab-indicator";
 
 type Option<T> = { value: T; label: JSX.Element; title?: string };

@@ -3,10 +3,10 @@ import { ArrowUp, AudioLines, Film, Image } from "lucide";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { GALLERIES } from "../../app/gallery-state";
-import { glide, reducedMotion } from "../../lib/motion";
-import { useFirstFrame } from "../../lib/reveal";
-import { keyName } from "../../lib/shortcuts";
-import { desktop, touchOnly } from "../../lib/viewport";
+import { keyName } from "../../lib/keys/shortcuts";
+import { glide, reducedMotion } from "../../lib/screen/motion";
+import { useFirstFrame } from "../../lib/screen/reveal";
+import { desktop, touchOnly } from "../../lib/screen/viewport";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/buttons/button";

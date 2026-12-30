@@ -1,8 +1,8 @@
 import type { LocationChange } from "@solidjs/router";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
-import { afterPaint } from "./after-paint";
-import { desktop, ios } from "./viewport";
+import { afterPaint } from "../screen/after-paint";
+import { desktop, ios } from "../screen/viewport";
 
 /**
  * History's one rule: an entry Studio opened closes by going back to where it was opened from; one
@@ -324,7 +324,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
         ...(ios && {
           trail: to.replace ? trail : [...trail, { at: here, bag, reopen: toReopen() }].slice(-20),
         }),
-        // What the entry keeps (`lib/entry.ts`) stays with it.
+        // What the entry keeps (`lib/history/entry.ts`) stays with it.
         ...(to.replace && { bag }),
         ...(to.state as object),
         pushed: !ios && (!to.replace || !!pushed),

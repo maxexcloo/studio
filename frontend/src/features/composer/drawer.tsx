@@ -2,7 +2,7 @@ import { Dynamic, type JSX } from "@solidjs/web";
 import { type Component, createEffect, createSignal, Loading, Show } from "solid-js";
 
 import { Guard } from "../../app/guard";
-import { desktop, keyboard } from "../../lib/viewport";
+import { desktop, keyboard } from "../../lib/screen/viewport";
 import { unanswered, useModels } from "../../queries/models";
 import { Button } from "../../ui/buttons/button";
 import { TextArea } from "../../ui/fields/text-field";

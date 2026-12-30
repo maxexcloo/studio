@@ -2,8 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 
 import { NotReviewed } from "../../app/unreviewed";
-import { elapsed } from "../../lib/format";
-import { collate } from "../../lib/sort";
+import { collate } from "../../lib/lists/sort";
+import { elapsed } from "../../lib/values/format";
 import { ready } from "../../queries/client";
 import { type MediaModel, offered, useModelName, useModelTimes } from "../../queries/models";
 import { familyOrder, headingOf } from "../../ui/menus/menu-items";

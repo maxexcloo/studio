@@ -1,7 +1,7 @@
 import { Ellipsis } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { ActionButton, BarDivider } from "../../ui/bars/action-bar";
 import { DISLIKE, Icon, LIKE } from "../../ui/marks/icon";
 import { ContextMenu } from "../../ui/menus/context-menu";

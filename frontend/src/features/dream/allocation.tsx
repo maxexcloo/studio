@@ -1,7 +1,7 @@
 import { Pause, Play, RotateCcw, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { count, dateTime, timeLabel } from "../../lib/format";
+import { count, dateTime, timeLabel } from "../../lib/values/format";
 import {
   type DreamKind,
   type DreamState,

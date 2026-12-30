@@ -1,8 +1,8 @@
 import { Clock, Globe, Link as LinkIcon, Rss, Search, User, type IconNode } from "lucide";
 import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
 
-import { compact } from "../../lib/format";
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
+import { compact } from "../../lib/values/format";
 import { SearchField as Field } from "../../ui/fields/text-field";
 import { Icon } from "../../ui/marks/icon";
 import { LIST_ITEM } from "../../ui/menus/menu";

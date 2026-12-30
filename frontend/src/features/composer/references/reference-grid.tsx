@@ -3,8 +3,8 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "so
 
 import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { duration } from "../../../lib/format";
-import { useFirstFrame } from "../../../lib/reveal";
+import { useFirstFrame } from "../../../lib/screen/reveal";
+import { duration } from "../../../lib/values/format";
 import { useMediaList } from "../../../queries/media";
 import { Ring, Tick } from "../../../ui/bars/selection-bar";
 import { Empty } from "../../../ui/marks/empty";

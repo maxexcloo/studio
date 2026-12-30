@@ -9,12 +9,12 @@ import { useOpenComposer } from "../../app/over";
 import { page } from "../../app/pages";
 import { openShortcuts } from "../../app/sheets";
 import { newTrailPath } from "../../app/trails";
-import { leave } from "../../lib/back";
-import { count } from "../../lib/format";
-import { persisted } from "../../lib/persisted";
-import { SHORTCUTS } from "../../lib/shortcut-keys";
-import { useShortcuts } from "../../lib/shortcuts";
-import { desktop } from "../../lib/viewport";
+import { leave } from "../../lib/history/back";
+import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
+import { useShortcuts } from "../../lib/keys/shortcuts";
+import { persisted } from "../../lib/saved/persisted";
+import { desktop } from "../../lib/screen/viewport";
+import { count } from "../../lib/values/format";
 import { noop } from "../../queries/client";
 import {
   useComparison,

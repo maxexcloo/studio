@@ -3,7 +3,7 @@ import { createEffect, lazy, Loading, Show } from "solid-js";
 
 import { libraryKeys } from "../../data/cache/library-keys";
 import { keys } from "../../data/core";
-import { desktop, inApp } from "../../lib/viewport";
+import { desktop, inApp } from "../../lib/screen/viewport";
 import { queryClient } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Editor } from "../library/record/editor";

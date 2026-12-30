@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 
 import type { StoreLoRA, StoreMedia } from "../../../api/types.gen";
 import { type Menu, useItemChoices } from "../../../app/item-choices";
-import { collate } from "../../../lib/sort";
+import { collate } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client";
 import { useLoras, useLoraTitle } from "../../../queries/library";
 import { Icon } from "../../../ui/marks/icon";

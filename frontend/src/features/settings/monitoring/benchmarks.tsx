@@ -7,8 +7,8 @@ import type {
   StoreBenchmark,
   StoreSuite,
 } from "../../../api/types.gen";
-import { dateTime } from "../../../lib/format";
-import { sortedBy } from "../../../lib/sort";
+import { sortedBy } from "../../../lib/lists/sort";
+import { dateTime } from "../../../lib/values/format";
 import {
   useBenchmarkDetails,
   useBenchmarks,

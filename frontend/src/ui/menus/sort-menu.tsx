@@ -1,6 +1,6 @@
 import { ArrowDownUp } from "lucide";
 
-import { collate } from "../../lib/sort";
+import { collate } from "../../lib/lists/sort";
 import { Button } from "../buttons/button";
 import { Icon } from "../marks/icon";
 import { Menu, type MenuItem } from "./menu";

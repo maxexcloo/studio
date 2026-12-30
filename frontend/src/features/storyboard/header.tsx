@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 
-import { count, duration } from "../../lib/format";
+import { count, duration } from "../../lib/values/format";
 import { Button } from "../../ui/buttons/button";
 import { Icon } from "../../ui/marks/icon";
 import { NoticeSlot } from "../../ui/notices/notice-slot";

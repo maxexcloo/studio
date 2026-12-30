@@ -1,7 +1,7 @@
 import { Download } from "lucide";
 import { Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { BarDivider } from "../../ui/bars/action-bar";
 import type { MenuItem } from "../../ui/menus/menu";
 import { menuSection } from "../../ui/menus/menu-items";

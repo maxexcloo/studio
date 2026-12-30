@@ -5,12 +5,12 @@ import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } 
 import { StudioError } from "../../api/client";
 import { browsing } from "../../app/browsing";
 import { Bar } from "../../app/slots";
-import { useBack } from "../../lib/back";
-import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
-import { pinch } from "../../lib/pinch";
-import { scrollsOnStatusTap } from "../../lib/status-tap";
-import { tapToTop } from "../../lib/taps";
-import { desktop } from "../../lib/viewport";
+import { pinch } from "../../lib/gestures/pinch";
+import { tapToTop } from "../../lib/gestures/taps";
+import { useBack } from "../../lib/history/back";
+import { desktop } from "../../lib/screen/viewport";
+import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/scroll/document-scroll";
+import { scrollsOnStatusTap } from "../../lib/scroll/status-tap";
 import { SelectionBar } from "../../ui/bars/selection-bar";
 import { Toolbar } from "../../ui/bars/toolbar";
 import { Zoom } from "../../ui/bars/zoom";

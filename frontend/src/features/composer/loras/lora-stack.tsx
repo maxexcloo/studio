@@ -1,7 +1,7 @@
 import { ExternalLink, GripVertical, X } from "lucide";
 import { For, Show, untrack } from "solid-js";
 
-import { reorder } from "../../../lib/reorder";
+import { reorder } from "../../../lib/gestures/reorder";
 import type { Lora as LibraryLora } from "../../../queries/library";
 import { Button } from "../../../ui/buttons/button";
 import { ToggleChip } from "../../../ui/buttons/chips";

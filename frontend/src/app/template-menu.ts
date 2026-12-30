@@ -1,7 +1,7 @@
 import type { LibraryTemplate, CapabilitySet } from "../api/types.gen";
-import { firstLine, recordLine } from "../lib/record-line";
 import type { MenuItem } from "../ui/menus/menu";
 import { byLabel } from "../ui/menus/menu-items";
+import { firstLine, recordLine } from "./record-line";
 
 const UNCENSORED = "Uncensored";
 

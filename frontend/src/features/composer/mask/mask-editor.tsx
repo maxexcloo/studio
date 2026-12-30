@@ -15,8 +15,8 @@ import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { fileUrl, thumbUrl } from "../../../api/media";
 import type { AssistantArea } from "../../../api/types.gen";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { desktop } from "../../../lib/viewport";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { desktop } from "../../../lib/screen/viewport";
 import { cachedMedia } from "../../../queries/media";
 import { useModels } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";

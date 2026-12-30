@@ -2,7 +2,7 @@ import { ScanSearch } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamModelQuality, DreamQualityFinding } from "../../api/types.gen";
-import { sortedBy } from "../../lib/sort";
+import { sortedBy } from "../../lib/lists/sort";
 import { useQuality } from "../../queries/dream";
 import { Empty } from "../../ui/marks/empty";
 import { Group, RecordRow } from "../../ui/rows/group";

@@ -1,6 +1,6 @@
 import { createEffect, createSignal, untrack } from "solid-js";
 
-import { play, playWhileSeen, stop } from "../../lib/play";
+import { play, playWhileSeen, stop } from "../../lib/playback/play";
 
 /**
  * A video or clip's playing state, time and length as it plays; it plays only while seen. While it

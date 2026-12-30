@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 
-import { dayLabel } from "../../../lib/format";
-import { sortedBy } from "../../../lib/sort";
+import { sortedBy } from "../../../lib/lists/sort";
+import { dayLabel } from "../../../lib/values/format";
 import { useTextCredits } from "../../../queries/admin";
 import { Button } from "../../../ui/buttons/button";
 import { Group } from "../../../ui/rows/group";

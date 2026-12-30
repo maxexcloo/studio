@@ -21,8 +21,8 @@ import { openReport } from "../../../app/report";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
 // greyed rather than hidden.
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { keyHint, RATING_KEYS } from "../../../lib/shortcuts";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
 import { noop } from "../../../queries/client";
 import { useDelete, useRating } from "../../../queries/media";
 import { hasPlugin, useMe } from "../../../queries/settings";

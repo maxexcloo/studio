@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 
-import { useDismiss } from "../../lib/back";
-import { burst } from "../../lib/taps";
+import { burst } from "../../lib/gestures/taps";
+import { useDismiss } from "../../lib/history/back";
 import { NoticeSlot } from "../notices/notice-slot";
 import { pinch, pullDetails } from "./deck-gestures";
 import { DeckKeys, type Keys } from "./deck-keys";

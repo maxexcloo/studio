@@ -89,7 +89,7 @@ export function holdFixed(el: HTMLElement, top: number) {
 function restore() {
   restoring = 0;
   const top = owners.at(-1);
-  // With no owner, back where iOS's status-bar tap parks it (lib/status-tap-ios.ts), else the top.
+  // With no owner, back where iOS's status-bar tap parks it (lib/scroll/status-tap-ios.ts), else the top.
   const parked = "statusTap" in document.documentElement.dataset ? 1 : 0;
   jumping = true;
   scrollTo(0, top ? (places.get(top.key) ?? 0) : parked);

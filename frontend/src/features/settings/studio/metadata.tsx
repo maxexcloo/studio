@@ -1,4 +1,4 @@
-import { whole } from "../../../lib/format";
+import { whole } from "../../../lib/values/format";
 import { useNormalise } from "../../../queries/admin";
 import { Button } from "../../../ui/buttons/button";
 import { Group, Preview } from "../../../ui/rows/group";

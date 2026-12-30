@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { ChevronLeft, ChevronRight } from "lucide";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
-import { reducedMotion } from "../../lib/motion";
+import { reducedMotion } from "../../lib/screen/motion";
 import { Icon } from "../../ui/marks/icon";
 import { PILL } from "../../ui/media/tile-corners";
 import { InlineVideo } from "./inline-video";

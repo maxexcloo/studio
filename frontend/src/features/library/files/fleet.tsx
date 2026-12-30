@@ -1,7 +1,7 @@
 import { createEffect, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import type { LibraryFleetModel } from "../../../api/types.gen";
-import { words } from "../../../lib/format";
+import { words } from "../../../lib/values/format";
 import { useFleetSuggestion, useSaveFleetModel } from "../../../queries/fleet";
 import { Button } from "../../../ui/buttons/button";
 import { Stepper } from "../../../ui/fields/stepper";

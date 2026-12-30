@@ -10,7 +10,7 @@ import type {
 import { choices, type Kind } from "../../../app/gallery-state";
 import { chatAbout, useAskChat } from "../../../app/handover";
 import { selection, setSelection } from "../../../app/selected";
-import { byName } from "../../../lib/sort";
+import { byName } from "../../../lib/lists/sort";
 import { noop, reportError } from "../../../queries/client";
 import { useCompareMedia } from "../../../queries/compare";
 import { hasPlugin, useMe } from "../../../queries/settings";

@@ -5,7 +5,7 @@ import { createEffect, For, Show } from "solid-js";
 
 import type { LibraryTitledDownload } from "../../api/types.gen";
 import { transferring } from "../../data/cache/library-keys";
-import { about, bytes } from "../../lib/format";
+import { about, bytes } from "../../lib/values/format";
 import { useDownload, useDownloads, useMoveFile, useStopDownload } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
 import { Button } from "../../ui/buttons/button";

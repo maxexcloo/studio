@@ -63,7 +63,7 @@ body,
   overflow: hidden;
   overscroll-behavior: none;
 }
-/* iOS's status-bar tap scrolls only the document, so there it scrolls 1 px (lib/status-tap-ios.ts). */
+/* iOS's status-bar tap scrolls only the document, so there it scrolls 1 px (lib/scroll/status-tap-ios.ts). */
 html[data-status-tap] {
   overflow-y: scroll;
   scrollbar-width: none;
@@ -72,7 +72,7 @@ html[data-status-tap] body {
   height: calc(100% + 1px);
 }
 /*
- * A view that scrolls with the window (lib/document-scroll.ts): html and body unlock and panes stop
+ * A view that scrolls with the window (lib/scroll/document-scroll.ts): html and body unlock and panes stop
  * scrolling on their own. A Layer flows in the document with its header held at the top and the
  * app beneath hidden; a header page flows beneath the top bar, with the
  * composer dock fixed over it above the keyboard and the other pages out of the flow.

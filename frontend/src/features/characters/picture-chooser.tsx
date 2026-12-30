@@ -1,7 +1,7 @@
 import { createSignal, Loading, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { createSearch } from "../../lib/search";
+import { createSearch } from "../../lib/lists/search";
 import { useUploadReferences } from "../../queries/composer";
 import { Modal } from "../../ui/layers/modal";
 import { LoadingState } from "../../ui/marks/empty";

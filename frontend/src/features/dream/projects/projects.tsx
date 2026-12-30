@@ -5,10 +5,10 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../../api/media";
 import type { DreamProject } from "../../../api/types.gen";
 import { SuggestionsButton } from "../../../app/suggestions-button";
-import { kept } from "../../../lib/entry";
-import { count } from "../../../lib/format";
-import { persisted } from "../../../lib/persisted";
-import { byName } from "../../../lib/sort";
+import { kept } from "../../../lib/history/entry";
+import { byName } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
+import { count } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import {
   useDeletedProjects,

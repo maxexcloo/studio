@@ -4,8 +4,8 @@ import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
 import { StudioError } from "../../api/client";
 import { handover } from "../../app/handover";
 import { page, pagePlace, scrollers } from "../../app/pages";
-import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
-import { desktop, wide } from "../../lib/viewport";
+import { desktop, wide } from "../../lib/screen/viewport";
+import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
 import { refetchFailed } from "../../queries/client";
 import { Button } from "../../ui/buttons/button";
 import { Confirm } from "../../ui/dialogs/confirm";
@@ -166,7 +166,7 @@ function Dialogs() {
 
 /**
  * A phone's list and open chat, one showing at a time in the page's flow so the window scrolls it
- * (lib/document-scroll.ts), each keeping its own place. The route picks the pane (`/chat` is the
+ * (lib/scroll/document-scroll.ts), each keeping its own place. The route picks the pane (`/chat` is the
  * list), while sideways swipes always move between app pages.
  */
 function PhonePanes() {

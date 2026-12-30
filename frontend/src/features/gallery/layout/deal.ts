@@ -1,5 +1,5 @@
 // How a pile deals out and folds in the grid, loaded once the grid shows a pile (`grid/grid.tsx`).
-import { animate, ENTER, FOLD, reducedMotion } from "../../../lib/motion";
+import { animate, ENTER, FOLD, reducedMotion } from "../../../lib/screen/motion";
 import type { Box, Cell, Layout } from "./layout";
 
 /**

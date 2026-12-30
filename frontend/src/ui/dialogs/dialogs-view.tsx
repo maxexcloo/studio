@@ -2,7 +2,7 @@
 // and kept mounted with what they last showed, so they play their exit.
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
-import { touchOnly } from "../../lib/viewport";
+import { touchOnly } from "../../lib/screen/viewport";
 import { Button } from "../buttons/button";
 import { TextArea, TextField } from "../fields/text-field";
 import { DialogFooter, Modal } from "../layers/modal";

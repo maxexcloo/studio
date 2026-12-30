@@ -1,5 +1,5 @@
-import { drag, flung, pullDown, type Drag } from "../../lib/drag";
-import { animate, reducedMotion, SLIDE_IN, SLIDE_OUT, SNAP } from "../../lib/motion";
+import { drag, flung, pullDown, type Drag } from "../../lib/gestures/drag";
+import { animate, reducedMotion, SLIDE_IN, SLIDE_OUT, SNAP } from "../../lib/screen/motion";
 
 const FRAME_MS = 16;
 

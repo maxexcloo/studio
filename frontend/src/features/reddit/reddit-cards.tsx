@@ -1,7 +1,7 @@
 import { ArrowBigUp, EyeOff, Images, Link as LinkIcon, MessageSquare, Play, Type } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { compact, duration } from "../../lib/format";
+import { compact, duration } from "../../lib/values/format";
 import { Ring, Tick } from "../../ui/bars/selection-bar";
 import { Icon } from "../../ui/marks/icon";
 import { PILL, TileFoot, TileHead, TileMore } from "../../ui/media/tile-corners";

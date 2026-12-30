@@ -10,8 +10,8 @@ import { App } from "./features/shell/app";
 import { PLUGINS } from "./features/shell/plugins";
 import { screens } from "./features/shell/preload";
 import { warmStart } from "./features/shell/warm";
-import { routeChange } from "./lib/back";
-import { ios, trackKeyboard } from "./lib/viewport";
+import { routeChange } from "./lib/history/back";
+import { ios, trackKeyboard } from "./lib/screen/viewport";
 import { registerServiceWorker } from "./pwa/register";
 import { queryClient } from "./queries/client";
 import { meQuery } from "./queries/settings";
@@ -58,7 +58,7 @@ const Router = createRouter({
 
 trackKeyboard();
 if (ios) {
-  void import("./lib/status-tap-ios").then((m) => m.statusTapToTop());
+  void import("./lib/scroll/status-tap-ios").then((m) => m.statusTapToTop());
   // iOS ignores `user-scalable=no`, so cancel page pinch gestures directly.
   for (const type of ["gesturestart", "gesturechange"]) {
     document.addEventListener(type, (e) => e.preventDefault());

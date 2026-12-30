@@ -2,8 +2,8 @@ import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
 import { createEffect } from "solid-js";
 
-import { returning, useBack } from "../../lib/back";
-import { fadeOut } from "../../lib/motion";
+import { returning, useBack } from "../../lib/history/back";
+import { fadeOut } from "../../lib/screen/motion";
 import { closeFocus, openFocus } from "./overlay";
 
 /** Fades out the topmost screen, then runs `done`, which closes it. */

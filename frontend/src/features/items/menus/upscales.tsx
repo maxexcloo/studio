@@ -2,8 +2,8 @@ import { Columns2 } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { StoreMedia, StoreUpscale } from "../../../api/types.gen";
-import { onAccountReset } from "../../../lib/account-reset";
-import { ago, dateTime } from "../../../lib/format";
+import { onAccountReset } from "../../../lib/saved/account-reset";
+import { ago, dateTime } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import { useUpscalers } from "../../../queries/edits";
 import { fetchUpscales, useCachedUpscales, useShowUpscale } from "../../../queries/media";

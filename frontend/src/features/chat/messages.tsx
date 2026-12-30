@@ -10,7 +10,7 @@ import {
 } from "solid-js";
 
 import type { ChatMessage, StoreJob } from "../../api/types.gen";
-import { goingTop } from "../../lib/taps";
+import { goingTop } from "../../lib/gestures/taps";
 import { queryClient, ready } from "../../queries/client";
 import { cachedMedia } from "../../queries/media";
 import { useThreadRuns } from "../../queries/runs";

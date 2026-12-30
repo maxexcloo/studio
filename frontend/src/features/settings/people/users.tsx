@@ -15,10 +15,10 @@ import {
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
-import { bytes, count, long } from "../../../lib/format";
-import { persisted } from "../../../lib/persisted";
-import { matches } from "../../../lib/search";
-import { collate, sortedBy } from "../../../lib/sort";
+import { matches } from "../../../lib/lists/search";
+import { collate, sortedBy } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
+import { bytes, count, long } from "../../../lib/values/format";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Toolbar } from "../../../ui/bars/toolbar";

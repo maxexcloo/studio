@@ -1,10 +1,10 @@
 import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
-import { duration } from "../../lib/format";
-import { play, stop } from "../../lib/play";
-import { withKeys } from "../../lib/shortcuts";
-import { doubleTapper, TAP_SLOP } from "../../lib/taps";
+import { doubleTapper, TAP_SLOP } from "../../lib/gestures/taps";
+import { withKeys } from "../../lib/keys/shortcuts";
+import { play, stop } from "../../lib/playback/play";
+import { duration } from "../../lib/values/format";
 import { Icon } from "../marks/icon";
 import { usePlayback } from "./playback";
 

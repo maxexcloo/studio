@@ -11,8 +11,8 @@ vi.resetModules();
 afterAll(() => void vi.resetModules());
 vi.mock("../../../app/report", () => ({ openReport: () => {} }));
 vi.mock("../../../app/handover", () => ({ useAskChat: () => () => {} }));
-vi.mock("../../../lib/shortcut-keys", () => ({ SHORTCUTS: {} }));
-vi.mock("../../../lib/shortcuts", () => ({ RATING_KEYS: {} }));
+vi.mock("../../../lib/keys/shortcut-keys", () => ({ SHORTCUTS: {} }));
+vi.mock("../../../lib/keys/shortcuts", () => ({ RATING_KEYS: {} }));
 vi.mock("../../../queries/client", () => ({}));
 vi.mock("../../../queries/media", () => ({
   useDelete: () => ({}),

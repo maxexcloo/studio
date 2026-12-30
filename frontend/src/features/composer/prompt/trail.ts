@@ -12,8 +12,8 @@ import { fresh, show, trail, trailSteps } from "../../../app/trails";
 import type { Pages } from "../../../data/cache/lists";
 import { assistantQueries, cachedJob, finished, keys } from "../../../data/core";
 // Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
-import { onAccountReset } from "../../../lib/account-reset";
-import { desktop } from "../../../lib/viewport";
+import { onAccountReset } from "../../../lib/saved/account-reset";
+import { desktop } from "../../../lib/screen/viewport";
 import { queryClient } from "../../../queries/client";
 import { askTrailStep } from "../../../queries/composer";
 import { toast } from "../../../ui/notices/toast";

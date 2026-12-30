@@ -1,8 +1,8 @@
 import { For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
-import { ago, count, timeLabel } from "../../../lib/format";
-import { byName, collate } from "../../../lib/sort";
+import { byName, collate } from "../../../lib/lists/sort";
+import { ago, count, timeLabel } from "../../../lib/values/format";
 import {
   useAdminJobAction,
   useAdminJobs,

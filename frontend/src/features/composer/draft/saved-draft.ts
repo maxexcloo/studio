@@ -2,7 +2,7 @@
 // changed in it, so an idle one never puts its old copy over what another wrote.
 import { flush, snapshot } from "solid-js";
 
-import { accountKey } from "../../../lib/account";
+import { accountKey } from "../../../lib/saved/account";
 import type { Draft, Kind } from "./draft";
 
 type Drafts = { kind: Kind } & Record<Kind, Draft>;

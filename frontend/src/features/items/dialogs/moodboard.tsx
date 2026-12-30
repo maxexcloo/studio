@@ -7,7 +7,7 @@ import { api } from "../../../api/client";
 import type { AssistantMoodboard, StoreMedia } from "../../../api/types.gen";
 import { openNewProject } from "../../../app/new-project";
 import { ThumbStrip } from "../../../app/strip-row";
-import { strengthFirst } from "../../../lib/format";
+import { strengthFirst } from "../../../lib/values/format";
 import { noop } from "../../../queries/client";
 import { useLoraTitle } from "../../../queries/library";
 import { useModelName } from "../../../queries/models";

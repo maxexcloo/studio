@@ -2,7 +2,7 @@ import { EyeOff } from "lucide";
 import { Show } from "solid-js";
 
 import type { PluginHidden } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { SHOW_TRIGGER } from "../../ui/bars/toolbar";
 import { Button } from "../../ui/buttons/button";
 import { Icon } from "../../ui/marks/icon";

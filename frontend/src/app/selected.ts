@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
 import type { HttpapiCollectionMediaFormInput } from "../api/types.gen";
-import { onAccountReset } from "../lib/account-reset";
+import { onAccountReset } from "../lib/saved/account-reset";
 import { onEvent } from "../queries/events";
 import type { MenuItem } from "../ui/menus/menu";
 import { perKind, type Scope } from "./gallery-state";

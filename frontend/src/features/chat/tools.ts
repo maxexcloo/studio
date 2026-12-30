@@ -1,6 +1,6 @@
 import type { StoreMedia } from "../../api/types.gen";
-import { onAccountReset } from "../../lib/account-reset";
-import { isRecord } from "../../lib/is-record";
+import { onAccountReset } from "../../lib/saved/account-reset";
+import { isRecord } from "../../lib/values/is-record";
 
 /**
  * What a tool's reply holds for the person: its error, the media it returned, whether more match

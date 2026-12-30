@@ -31,7 +31,7 @@ import {
 } from "../data/core";
 // Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
-import { onAccountReset } from "../lib/account-reset";
+import { onAccountReset } from "../lib/saved/account-reset";
 import { batched } from "./batch";
 import { noop, optimistic, queryClient, shared, useRollback } from "./client";
 import { onEvent } from "./events";

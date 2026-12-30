@@ -1,10 +1,10 @@
 import { History, Pin, X } from "lucide";
 import { createEffect, For, Loading, Show, untrack } from "solid-js";
 
-import { ago } from "../../../lib/format";
-import { createSearch } from "../../../lib/search";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { withKeys } from "../../../lib/shortcuts";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { withKeys } from "../../../lib/keys/shortcuts";
+import { createSearch } from "../../../lib/lists/search";
+import { ago } from "../../../lib/values/format";
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../../queries/composer";
 import { useModelName } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";

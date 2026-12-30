@@ -3,8 +3,8 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
 import { civitaiPage, civitaiVersion } from "../../app/civitai-link";
-import { bytes, compact, count, dayLabel } from "../../lib/format";
-import { collate } from "../../lib/sort";
+import { collate } from "../../lib/lists/sort";
+import { bytes, compact, count, dayLabel } from "../../lib/values/format";
 import { ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/buttons/button";

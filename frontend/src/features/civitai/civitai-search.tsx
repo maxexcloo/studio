@@ -1,7 +1,7 @@
 import { createEffect, createSignal, untrack } from "solid-js";
 
 import { civitaiLink, type CivitaiLink } from "../../app/civitai-link";
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { SearchField as Field } from "../../ui/fields/text-field";
 import { setView, TABS, view } from "./civitai-options";
 

@@ -1,5 +1,5 @@
-import { drag, flung, type Drag } from "../../lib/drag";
-import { motionScale, reducedMotion } from "../../lib/motion";
+import { drag, flung, type Drag } from "../../lib/gestures/drag";
+import { motionScale, reducedMotion } from "../../lib/screen/motion";
 
 /** Where a judged card leaves: right Accept (or Skip), left Dislike, down Like. */
 export type Fling = "right" | "left" | "down";

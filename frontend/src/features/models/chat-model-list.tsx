@@ -2,7 +2,7 @@ import { untrack } from "solid-js";
 
 import { chatPrefs } from "../../app/chat-prefs";
 import { presetSubtitle } from "../../app/chat-presets";
-import { byName } from "../../lib/sort";
+import { byName } from "../../lib/lists/sort";
 import {
   type ChatModel,
   unavailableModels,

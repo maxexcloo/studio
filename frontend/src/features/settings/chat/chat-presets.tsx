@@ -4,7 +4,7 @@ import { createSignal, Show } from "solid-js";
 import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.gen";
 import { useChatModelLists } from "../../../app/chat-model-lists";
 import { mergePresets, type Preset, thinkingOf, withPreset } from "../../../app/chat-presets";
-import { sortedBy } from "../../../lib/sort";
+import { sortedBy } from "../../../lib/lists/sort";
 import { useChatModels } from "../../../queries/assistant";
 import { ready } from "../../../queries/client";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";

@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 
-import { play, playOn, releaseVideo } from "../../lib/play";
-import { attached } from "../../lib/ref";
-import { watchSeen } from "../../lib/seen";
-import { saveSound, sound } from "../../lib/sound";
+import { play, playOn, releaseVideo } from "../../lib/playback/play";
+import { watchSeen } from "../../lib/playback/seen";
+import { saveSound, sound } from "../../lib/playback/sound";
+import { attached } from "../../lib/screen/ref";
 import { LoadingSign, useLoading } from "../marks/loading-sign";
 import { VideoControls } from "../media/video-controls";
 

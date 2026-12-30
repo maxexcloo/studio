@@ -1,6 +1,6 @@
 import { For } from "solid-js";
 
-import { keyName } from "../../../lib/shortcuts";
+import { keyName } from "../../../lib/keys/shortcuts";
 
 /** One key cap per alternative of a registered shortcut's keys. */
 export const Keys = (props: { keys: string }) => (
