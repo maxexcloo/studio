@@ -59,16 +59,25 @@ export async function open(page: Page, path: string) {
 
 /**
  * Waits for the page's fonts and the images in view, which load after the landmarks that show it
- * rendered. Lazy images hidden on pages mounted ahead, or out of view, may never load.
+ * rendered. Lazy images hidden on pages mounted ahead, or out of view, may never load, nor may those
+ * a popup's or dialog's scroller clips.
  */
 export async function settled(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() =>
     [...document.images].every((image) => {
-      const box = image.getBoundingClientRect();
-      const inView =
-        box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
-      return image.complete || !inView || !image.checkVisibility({ visibilityProperty: true });
+      if (image.complete || !image.checkVisibility({ visibilityProperty: true })) return true;
+      let { bottom, left, right, top } = image.getBoundingClientRect();
+      const clip = (box: { bottom: number; left: number; right: number; top: number }) => {
+        bottom = Math.min(bottom, box.bottom);
+        left = Math.max(left, box.left);
+        right = Math.min(right, box.right);
+        top = Math.max(top, box.top);
+      };
+      clip({ bottom: innerHeight, left: 0, right: innerWidth, top: 0 });
+      for (let at = image.parentElement; at && at !== document.body; at = at.parentElement)
+        if (getComputedStyle(at).overflowY !== "visible") clip(at.getBoundingClientRect());
+      return bottom <= top || right <= left;
     }),
   );
 }

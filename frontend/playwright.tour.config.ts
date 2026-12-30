@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
+import { TOUR_SESSION } from "./e2e/tour";
 import base, { phone } from "./playwright.config";
 
 // The screen tour takes screenshots rather than testing, so it runs apart from the functional specs.
@@ -17,14 +18,19 @@ export default defineConfig({
       name: "tour-desktop",
       dependencies: ["tour-seed"],
       testMatch: tour,
-      use: { viewport: { width: 1440, height: 1000 } },
+      use: { storageState: TOUR_SESSION, viewport: { width: 1440, height: 1000 } },
     },
-    { name: "tour-phone", dependencies: ["tour-seed"], testMatch: tour, use: phone },
+    {
+      name: "tour-phone",
+      dependencies: ["tour-seed"],
+      testMatch: tour,
+      use: { ...phone, storageState: TOUR_SESSION },
+    },
     {
       name: "tour-tablet",
       dependencies: ["tour-seed"],
       testMatch: tour,
-      use: { viewport: { width: 820, height: 1180 }, hasTouch: true },
+      use: { storageState: TOUR_SESSION, viewport: { width: 820, height: 1180 }, hasTouch: true },
     },
   ],
 });

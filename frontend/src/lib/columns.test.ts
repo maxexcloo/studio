@@ -35,6 +35,9 @@ test("each device keeps its own columns and range", () => {
 test("unset columns take the device's default", () => {
   on(true);
   expect(columnsOn([2])).toBe(5);
+  // A dialog is narrower than the screen, until zoomed there too.
+  expect(columnsOn([2], true)).toBe(3);
+  expect(columnsOn([2, 6], true)).toBe(6);
   on(true, false, false);
   expect(columnsOn([2])).toBe(3);
   expect(columnsOn([2, 5])).toBe(5);

@@ -2,8 +2,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 
 import type { StoryboardStoryboard } from "../src/api/types.gen";
-import { chatRuns, generate, test as setup, until } from "./fixtures";
-import { TOUR_DIR, type TourSeed } from "./tour";
+import { chatRuns, expect, generate, test as setup, until } from "./fixtures";
+import { TOUR_DIR, TOUR_SESSION, type TourSeed } from "./tour";
 
 setup("Seed the tour", async ({ request, seeded }) => {
   // A picture for each of `samples` but the chat's, named by a word of its prompt.
@@ -71,6 +71,25 @@ setup("Seed the tour", async ({ request, seeded }) => {
   const chat = await chatRuns(request, "Tour Lighthouses", [
     "A headland beacon in silhouette against a violet dusk",
   ]);
+  // The composer's AI Tools asks for these as it opens; asked for here, Performance lists their jobs
+  // whichever screens have been shown.
+  const ideas = await request.post("/api/plugins/taste/prompts", {
+    data: {
+      model: "fixture-chat",
+      generationModel: "fixture-image",
+      referenceIds: [],
+      offered: [],
+    },
+  });
+  expect(ideas.ok(), await ideas.text()).toBe(true);
+  const performance = await until(
+    async () =>
+      (await (await request.get("/api/admin/performance?days=30")).json()) as {
+        models?: { kind: string }[] | null;
+      },
+    ({ models }) =>
+      ["ideas", "ideas-prompt"].every((kind) => models?.some((model) => model.kind === kind)),
+  );
   const latest = (await (await request.get("/api/media?limit=1")).json()) as {
     items?: { id: number }[];
   };
@@ -82,9 +101,11 @@ setup("Seed the tour", async ({ request, seeded }) => {
     comparison: ((await compared.json()) as { id: number }).id,
     image: made["A white lighthouse with a red lantern room at dusk"]!,
     lastMedia: latest.items?.[0]?.id ?? Math.max(...Object.values(made), video!, audio!),
+    performance,
     storyboard: drawn.id,
     video: video!,
   };
   await mkdir(TOUR_DIR, { recursive: true });
   await writeFile(`${TOUR_DIR}/seed.json`, JSON.stringify(tour));
+  await request.storageState({ path: TOUR_SESSION });
 });

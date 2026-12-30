@@ -11,7 +11,7 @@ import {
   type Kind,
   narrowedWithEntry,
   setColumns,
-  SORTS,
+  sortsWhere,
   useTypedSearch,
 } from "../../app/gallery-state";
 import { TABS } from "../../app/pages";
@@ -74,18 +74,20 @@ export function Toolbar(props: {
       zoom={
         // Review shows one card and a feed one column, so there are no tiles to size.
         <Show when={desktop() && c().view !== "review" && c().layout !== "feed"}>
-          <Zoom class="mx-2" columns={columnsOf(c())} onChange={(n) => setColumns(props.kind, n)} />
+          <Zoom
+            class="mx-2"
+            columns={columnsOf(props.kind)}
+            onChange={(n) => setColumns(props.kind, n)}
+          />
         </Show>
       }
       sort={
         <SortMenu
-          groups={SORTS.map((g) =>
-            g.filter((o) =>
-              o.value === "starred"
-                ? c().view !== "review"
-                : o.value !== "best" || (pages.isSuccess && pages.data.best),
-            ),
-          ).filter((g) => g.length)}
+          groups={sortsWhere((sort) =>
+            sort === "starred"
+              ? c().view !== "review"
+              : sort !== "best" || (pages.isSuccess && pages.data.best),
+          )}
           value={c().sort}
           onChange={(sort) => choose(props.kind, { sort })}
           disabled={empty()}

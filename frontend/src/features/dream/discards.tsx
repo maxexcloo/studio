@@ -8,6 +8,7 @@ import {
   clearFilters,
   columnsOf,
   filtersChanged,
+  setColumns,
   useTypedSearch,
 } from "../../app/gallery-state";
 import {
@@ -35,6 +36,7 @@ import { Menu, MoreButton } from "../../ui/menu";
 import { SelectionBar } from "../../ui/selection-bar";
 import { SwitchRow } from "../../ui/switch";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
+import { Zoom } from "../../ui/zoom";
 import { galleryShow } from "../gallery/display-rows";
 import { FilterChips } from "../gallery/filter-chips";
 import { FilterBody } from "../gallery/filter-preload";
@@ -139,6 +141,16 @@ export function Discards() {
             <FilterChips kind="discards" inline />
           </Show>
         }
+        zoom={
+          // A feed has one column, so there are no tiles to size.
+          <Show when={desktop() && c().layout !== "feed"}>
+            <Zoom
+              class="mx-2"
+              columns={columnsOf("discards")}
+              onChange={(n) => setColumns("discards", n)}
+            />
+          </Show>
+        }
         tools={<DisplayMenu kind="discards" />}
         select={
           <Button
@@ -190,7 +202,7 @@ export function Discards() {
                 kind="discards"
                 cells={cells()}
                 days={false}
-                columns={columnsOf(choices("discards"))}
+                columns={columnsOf("discards")}
                 layout={choices("discards").layout}
                 show={galleryShow(prefs.data)}
                 compactDays={false}

@@ -391,6 +391,16 @@ export const SORTS: SortChoice<Sort>[][] = [
   [{ value: "shuffle", label: "Shuffle" }],
 ];
 
+/**
+ * `SORTS` without those that don't apply here. One left without its pair joins the time sorts, as
+ * only Shuffle stands alone.
+ */
+export function sortsWhere(applies: (sort: Sort) => boolean): SortChoice<Sort>[][] {
+  const [time, ...rest] = SORTS.map((g) => g.filter((o) => applies(o.value)));
+  const lone = (g: SortChoice<Sort>[]) => g.length === 1 && g[0]!.value !== "shuffle";
+  return [[...time!, ...rest.filter(lone).flat()], ...rest.filter((g) => g.length && !lone(g))];
+}
+
 /** How alike Similar's items are, closest first. */
 export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as const;
 /** Whether the gallery is in Review at its default filters with no search or narrowing. */
@@ -398,8 +408,11 @@ export const unfilteredReview = (kind: Kind) => {
   const c = choices(kind);
   return c.view === "review" && !filtersChanged(kind) && !c.q.trim() && !narrowedWithEntry(kind);
 };
-/** The grid's columns on this device; a feed has one. */
-export const columnsOf = (c: Choices) => (c.layout === "feed" ? 1 : columnsOn(c.columns));
+/** The grid's columns on this device; a feed has one. Discards shows in a dialog. */
+export const columnsOf = (kind: Scope) => {
+  const c = choices(kind);
+  return c.layout === "feed" ? 1 : columnsOn(c.columns, kind === "discards");
+};
 /** Whether the grid heads each day, as it does sorted by date. */
 export const byDay = (c: Choices) => c.sort === "newest" || c.sort === "oldest";
 /** Sets the grid's columns on this device, within its range. */

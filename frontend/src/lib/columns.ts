@@ -16,12 +16,12 @@ const slot = () => (desktop() ? 1 : sideways() ? 2 : 0);
 export const columnRange = () => RANGE[slot()];
 /**
  * The columns on this device, within its range: until zoomed, 5 on a wide desktop, 3 on a narrow
- * one and 4 on a phone held sideways.
+ * one or in a `dialog`, and 4 on a phone held sideways.
  */
-export const columnsOn = (columns: Columns) =>
+export const columnsOn = (columns: Columns, dialog = false) =>
   Math.min(
     columnRange()[1],
-    Math.max(columnRange()[0], columns[slot()] ?? (desktop() ? (wide() ? 5 : 3) : 4)),
+    Math.max(columnRange()[0], columns[slot()] ?? (desktop() ? (wide() && !dialog ? 5 : 3) : 4)),
   );
 /** `columns` with this device's set to `n`, within its range. */
 export function withColumns(columns: Columns, n: number): Columns {
