@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { QueueUpscaleEngine } from "../api/types.gen";
+import type { JobrequestUpscaleEngine } from "../api/types.gen";
 import {
   imageSizes,
   resultSize,
@@ -11,7 +11,7 @@ import {
   videoFits,
 } from "./upscale-sizes";
 
-const engine = (maxVideoSide: number, videoMultiple: number): QueueUpscaleEngine => ({
+const engine = (maxVideoSide: number, videoMultiple: number): JobrequestUpscaleEngine => ({
   id: "seedvr2",
   name: "SeedVR2",
   scales: [1, 2, 4],

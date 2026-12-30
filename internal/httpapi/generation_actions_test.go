@@ -26,8 +26,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -61,7 +61,7 @@ func generated(t *testing.T, f apitest.Fixture, prompt string) store.Media {
 }
 
 // recreate runs Recreate as account 1, as Chat and MCP do.
-func recreate(t *testing.T, f apitest.Fixture, r queue.Reuse, ids ...int64) ([]store.Job, []int64) {
+func recreate(t *testing.T, f apitest.Fixture, r jobrequest.Reuse, ids ...int64) ([]store.Job, []int64) {
 	t.Helper()
 	a, err := f.DB.EnabledAccount(t.Context(), 1)
 	if err != nil {
@@ -84,7 +84,7 @@ func TestARunWithoutACountMakesTheDefaultCount(t *testing.T) {
 		t.Fatalf("a run without a count should make the Settings › Models count: n=%q", n)
 	}
 	item := generated(t, f, "a wattle")
-	other, _ := recreate(t, f, queue.Reuse{Model: radiancefake.InpaintModel}, item.ID)
+	other, _ := recreate(t, f, jobrequest.Reuse{Model: radiancefake.InpaintModel}, item.ID)
 	if n := string(apitest.RequestOf(t, f, other[0].ID)["n"]); n != "3" {
 		t.Fatalf("a run on another model without a count should make the default count: n=%q", n)
 	}
@@ -95,19 +95,19 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	f := actionStudio(t)
 	item := generated(t, f, "a gum tree")
 
-	again, _ := recreate(t, f, queue.Reuse{SameSeed: true, Count: 3}, item.ID)
+	again, _ := recreate(t, f, jobrequest.Reuse{SameSeed: true, Count: 3}, item.ID)
 	if params := apitest.RequestOf(t, f, again[0].ID); len(again) != 1 || string(params["seed"]) != "7" || string(params["n"]) != "3" {
 		t.Fatalf("Same Seed did not keep the seed and count: %+v %s", again, params)
 	}
 	upload := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Params: "{}", Width: 64, Height: 64, Created: 1000}})[0]
-	if jobs, skipped := recreate(t, f, queue.Reuse{}, item.ID, upload); len(jobs) != 1 || !slices.Equal(skipped, []int64{upload}) {
+	if jobs, skipped := recreate(t, f, jobrequest.Reuse{}, item.ID, upload); len(jobs) != 1 || !slices.Equal(skipped, []int64{upload}) {
 		t.Fatalf("Recreate should skip the upload and run the rest: %+v %v", jobs, skipped)
 	}
-	on, _ := recreate(t, f, queue.Reuse{Kind: "video", Model: radiancefake.VideoModel, Count: 2}, item.ID)
+	on, _ := recreate(t, f, jobrequest.Reuse{Kind: "video", Model: radiancefake.VideoModel, Count: 2}, item.ID)
 	if params := apitest.RequestOf(t, f, on[0].ID); len(on) != 2 || on[0].Kind != "video" || params["seed"] != nil || params["size"] != nil {
 		t.Fatalf("Recreate On carried the image model's settings: %+v %s", on, params)
 	}
-	repeated, _ := recreate(t, f, queue.Reuse{Kind: "video", Model: radiancefake.VideoModel, Prompts: []string{"dawn", " ", "dusk"}, Count: 2}, item.ID)
+	repeated, _ := recreate(t, f, jobrequest.Reuse{Kind: "video", Model: radiancefake.VideoModel, Prompts: []string{"dawn", " ", "dusk"}, Count: 2}, item.ID)
 	ran := []string{}
 	for _, job := range repeated {
 		ran = append(ran, string(apitest.RequestOf(t, f, job.ID)["prompt"]))
@@ -867,7 +867,7 @@ func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 	}
 	source, kept := generated(t, f, "a harbour"), generated(t, f, "a creek")
 	refs := fmt.Sprintf(`[{"id":%d,"role":"reference"}]`, source.ID)
-	edited, _ := recreate(t, f, queue.Reuse{Settings: store.Settings{References: []store.Reference{{ID: source.ID, Role: "reference"}}}}, kept.ID)
+	edited, _ := recreate(t, f, jobrequest.Reuse{Settings: store.Settings{References: []store.Reference{{ID: source.ID, Role: "reference"}}}}, kept.ID)
 	var item int64
 	for deadline := time.Now().Add(20 * time.Second); item == 0; time.Sleep(20 * time.Millisecond) {
 		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", edited[0].ID), "", nil, 200))
@@ -880,7 +880,7 @@ func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 	if _, err := f.DB.DeleteMedia(t.Context(), 1, source.ID); err != nil {
 		t.Fatal(err)
 	}
-	for name, r := range map[string]queue.Reuse{"its own model": {}, "another model": {Model: radiancefake.InpaintModel}, "a recipe": {Recipe: true}} {
+	for name, r := range map[string]jobrequest.Reuse{"its own model": {}, "another model": {Model: radiancefake.InpaintModel}, "a recipe": {Recipe: true}} {
 		if jobs, skipped := recreate(t, f, r, item, kept.ID); len(jobs) != 1 || *jobs[0].ParentID != kept.ID || !slices.Equal(skipped, []int64{item}) {
 			t.Errorf("%s: ran %+v and skipped %v", name, jobs, skipped)
 		}
@@ -889,7 +889,7 @@ func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 		}
 	}
 	// The item itself is still there to edit.
-	if jobs, _ := recreate(t, f, queue.Reuse{Reference: true}, item); len(jobs) != 1 {
+	if jobs, _ := recreate(t, f, jobrequest.Reuse{Reference: true}, item); len(jobs) != 1 {
 		t.Errorf("an edit of it ran %+v", jobs)
 	}
 	for path, body := range map[string]string{

@@ -18,7 +18,7 @@ import (
 
 // actions are the gallery's reads and changes, which the tools share.
 func (a API) actions() gallery.Actions {
-	actions := gallery.Actions{DB: a.DB, Files: a.Media, Queue: a.Queue, Publish: a.Events.Publish, Models: a.Gallery,
+	actions := gallery.Actions{DB: a.DB, Files: a.Media, Publish: a.Events.Publish, Models: a.Gallery,
 		Families: func(ctx context.Context) gallery.Families { return library.LoadModelFamilies(ctx, a.Radiance, a.DB) }}
 	_, actions.Compare = a.Plugins["compare"]
 	if dream := a.Plugins["dream"].Dream; dream != nil {

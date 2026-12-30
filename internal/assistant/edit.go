@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -128,7 +127,7 @@ func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	}
 	shape := store.Settings{Size: draft.Size, Aspect: draft.Aspect}
 	if len(draft.Variations) > 0 {
-		reuse := queue.Reuse{Settings: shape, LoRAs: input.LoRAs, Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff,
+		reuse := jobrequest.Reuse{Settings: shape, LoRAs: input.LoRAs, Prompts: draft.Variations, Model: input.GenerationModel, Count: 1, Enhance: enhanceOff,
 			History: func(prompt string) store.PromptHistory { return steps(store.StepVaried, prompt) }}
 		if input.Mode == "edit" {
 			reuse.Reference = true
@@ -142,7 +141,7 @@ func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 	if json.Unmarshal(draft.Patch["prompt"], &prompt) != nil || prompt == "" {
 		return editResult{}, plugin.ToolError{Message: "That change doesn't alter what the " + item.Kind + " shows"}
 	}
-	reuse := queue.Reuse{Settings: shape, LoRAs: input.LoRAs, Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff,
+	reuse := jobrequest.Reuse{Settings: shape, LoRAs: input.LoRAs, Prompt: &prompt, Model: input.GenerationModel, Count: input.Count, Enhance: enhanceOff,
 		History: func(prompt string) store.PromptHistory { return steps(store.StepChanged, prompt) }}
 	if input.Mode == "edit" {
 		reuse.Reference = true

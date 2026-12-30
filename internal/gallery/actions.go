@@ -8,7 +8,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -20,7 +19,6 @@ import (
 type Actions struct {
 	DB      *store.Store
 	Files   *media.Files
-	Queue   *queue.Queue
 	Publish func(account int64, event string, payload any) error
 	// Models finds items that look alike; nil without gallery models.
 	Models *Service
@@ -221,7 +219,25 @@ func (a Actions) Rate(ctx context.Context, account store.Account, id int64, verd
 	if verdict != nil && !slices.Contains([]string{"star", "hide", "neutral"}, *verdict) {
 		return store.Media{}, "", ErrVerdict
 	}
-	return a.Queue.Rate(ctx, account, id, verdict)
+	item, was, err := a.DB.Rate(ctx, account.ID, id, verdict)
+	if err == nil {
+		store.MediaVerdict.Publish(a.Publish, account.ID, item)
+	}
+	return item, was, err
+}
+
+// rateAll is Rate for several items in one write.
+func (a Actions) rateAll(ctx context.Context, account store.Account, ids []int64, verdict string) ([]store.Rated, error) {
+	results, err := a.DB.RateAll(ctx, account.ID, ids, verdict)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range results {
+		if r.Err == nil {
+			store.MediaVerdict.Publish(a.Publish, account.ID, r.Item)
+		}
+	}
+	return results, nil
 }
 
 // Report records what is wrong with an item, which Taste and Dream read as a signal.
@@ -355,7 +371,7 @@ func (a Actions) bulk(ctx context.Context, account store.Account, ids []int64, a
 			}
 		}
 	case "star", "hide", "neutral":
-		rated, err := a.Queue.RateAll(ctx, account, ids, action)
+		rated, err := a.rateAll(ctx, account, ids, action)
 		for i, id := range ids {
 			if err != nil {
 				_, was, err := a.Rate(ctx, account, id, &action)
