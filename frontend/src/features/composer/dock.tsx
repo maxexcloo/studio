@@ -330,10 +330,10 @@ function Docked() {
     if (!kind || (kind === "audio" && !models.list("audio").length)) return false;
     return !selecting(kind) && choices(kind).view !== "review";
   };
-  // As tall as the desktop panel's rows, so what loads gives way without a jump: two for an image or
-  // a video, whose chips have their own, and one for Audio and Iterate.
+  // As tall as the desktop panel's rows with the space above and between them, so what loads gives way
+  // without a jump: two for an image or a video, whose chips have their own, and one for Audio and Iterate.
   const controls = () =>
-    desktop() ? `${iterating() || composer.kind === "audio" ? "h-10" : "h-20"} py-0` : undefined;
+    desktop() ? `${iterating() || composer.kind === "audio" ? "h-10" : "h-21"} py-0` : undefined;
   // Built before a swipe first needs it, and kept.
   const built = createMemo<boolean>((was) => !!was || wanted() || !!ahead()[0]);
 

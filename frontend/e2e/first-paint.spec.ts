@@ -102,5 +102,11 @@ for (const [name, { path, last }] of Object.entries(pages))
         ),
     );
     expect(seen.shift, `layout shift on ${address} by ${seen.moved.join(" ")}`).toBeLessThan(0.001);
+    // Its placeholder is as tall as what loads. Too small a move for the limit alone, one passes until
+    // something else moves in the same frame, which multiplies the two.
+    expect(
+      seen.moved.filter((tag) => tag.includes("composer-dock")),
+      `the composer moving on ${address}`,
+    ).toEqual([]);
     expect(seen.empty, `an empty gallery before ${address}'s`).toBe(false);
   });
