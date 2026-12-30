@@ -12,7 +12,7 @@ import { CopyButton } from "../../../ui/copy-button";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
-import { keyTitle } from "../form";
+import { keyTitle } from "../config/key-title";
 
 const Link = (props: { href: string; children: string }) => (
   <a

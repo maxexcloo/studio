@@ -1,12 +1,12 @@
 import { For } from "solid-js";
 
-import { pluginList } from "../../app/plugins";
-import { SHORTCUTS } from "../../lib/shortcut-keys";
-import { type Key, listedKeys } from "../../lib/shortcuts";
-import { hasPlugin, useMe } from "../../queries/settings";
-import { Group } from "../../ui/group";
-import { Row } from "../../ui/row";
-import { generateKeys, useEnterSends } from "../composer/assistant/prompt-tools";
+import { pluginList } from "../../../app/plugins";
+import { SHORTCUTS } from "../../../lib/shortcut-keys";
+import { type Key, listedKeys } from "../../../lib/shortcuts";
+import { hasPlugin, useMe } from "../../../queries/settings";
+import { Group } from "../../../ui/group";
+import { Row } from "../../../ui/row";
+import { generateKeys, useEnterSends } from "../../composer/assistant/prompt-tools";
 import { Keys } from "./shortcut-keys";
 
 type Scope = { name: string; list: Key[] };

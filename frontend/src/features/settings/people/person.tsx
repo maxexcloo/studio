@@ -7,7 +7,7 @@ import { Group } from "../../../ui/group";
 import { Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TastePreferences } from "../../taste/preferences";
-import { DefaultsGroup } from "./default-rows";
+import { DefaultsGroup } from "../models/default-rows";
 
 /** What an administrator sets for one person, with the components of their own Settings; each change saves at once. */
 export function PersonSettings(props: {

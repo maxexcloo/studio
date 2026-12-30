@@ -19,8 +19,8 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Row } from "../../../ui/row";
 import { TextLink } from "../../../ui/text-link";
+import { Placed } from "../config/placed";
 import Metadata from "./metadata";
-import { Placed } from "./plugins";
 
 /** What Catch Up has to run. */
 const left = (u: GalleryStatus) =>

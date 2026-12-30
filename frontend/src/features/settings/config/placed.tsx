@@ -15,15 +15,14 @@ import { EnvCallout, extractEnvVar } from "../../../ui/env-callout";
 import { Group } from "../../../ui/group";
 import { Locked, Row, RowValue } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
-import { type Stat, Stats } from "../../../ui/stat-table";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { TextLink } from "../../../ui/text-link";
 import { ModelSelect } from "../../models/model-select";
-import { keyTitle as title } from "../form";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
 import { HoursSelect } from "./hours-select";
+import { keyTitle as title } from "./key-title";
 import { ZoneSelect } from "./zone-select";
 
 /** Labels that say more than a setting's key. */
@@ -126,11 +125,6 @@ function usePlace() {
     if (connections.data?.some((c) => c.settings?.includes(s.key))) return "connections";
     return HOMES[block === "plugins" ? plugin : block] ?? "plugins";
   };
-}
-
-/** Plugins: which run, each linking to its page, and what an off one can't start without. A value in studio.yaml wins and shows locked. */
-export default function Plugins() {
-  return <Placed section="plugins" />;
 }
 
 /** Values shown in place of what is saved, and changed there, until whoever holds them saves them. */
@@ -531,27 +525,5 @@ function Setting(props: {
         )}
       </Show>
     </Locked>
-  );
-}
-
-/** Whether anyone is here, and the model Studio's background work uses now. */
-export function AssistantNow() {
-  const status = useQuery(() => ({ ...settingsQueries.assistant(), refetchInterval: 60_000 }));
-  const modelName = useModelNameOrId();
-  const facts = (): Stat[] => {
-    const now = status.data;
-    if (!now?.model) return [];
-    return [
-      ["Now", now.away ? "Away" : "Here"],
-      ["Model", now.name || modelName(now.model)],
-      ["Tasks Done Today", now.away ? String(now.done) : undefined],
-    ];
-  };
-  return (
-    <Show when={facts().length}>
-      <div class="px-4 py-2">
-        <Stats stats={facts()} />
-      </div>
-    </Show>
   );
 }

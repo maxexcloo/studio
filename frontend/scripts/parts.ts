@@ -141,6 +141,48 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["templates"],
     },
   },
+  settings: {
+    config: {
+      job: "Studio's own settings as rows on whichever page shows them: each one's label, page, choices and editor.",
+      open: ["config-choices", "placed"],
+    },
+    monitoring: {
+      job: "Administration's Monitoring pages: Performance and its benchmarks, Radiance, Usage and Workers, and the figures they share.",
+      open: [],
+    },
+    models: {
+      job: "What new work starts with: an account's own models, counts and lengths, Studio's for everyone, and its model for each role.",
+      open: [],
+    },
+    chat: {
+      job: "Chat's presets, an account's and everyone's, what its chats start with, and the outside MCP servers they may call.",
+      open: [],
+    },
+    dream: {
+      job: "Dream's settings, an account's and Studio's, what its hours come to, and the suggestions it and Taste have waiting.",
+      open: [],
+    },
+    people: {
+      job: "Users and Groups: who has an account, what each may use, and what an administrator sets for one of them.",
+      open: [],
+    },
+    account: {
+      job: "The rest of an account's own Settings, a page each: its sign-in, look, notices, connections, MCP tokens and stats.",
+      open: [],
+    },
+    studio: {
+      job: "Studio itself: its plugins, the services it reaches, its upkeep, its release and the notice that it needs a restart.",
+      open: ["restart-banner"],
+    },
+    shortcuts: {
+      job: "Every surface's keyboard shortcuts, as Settings and the ? sheet list them.",
+      open: ["shortcut-list"],
+    },
+    ".": {
+      job: "Settings, Administration and Dream's pages as layers: the frame they share, each one's sections and where old addresses lead.",
+      open: ["administration", "dream-screen", "settings"],
+    },
+  },
 };
 
 /** What is wrong with a file importing another, by the folders PARTS divides their features into; undefined when nothing is. */
