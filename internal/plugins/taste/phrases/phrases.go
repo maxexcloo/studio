@@ -197,7 +197,7 @@ func Described(prompt string) (avoid, want []string) {
 }
 
 // BrowsedPhrases reads what a saved or hidden item outside Studio describes: multi-word phrases as
-// described reads them, plus standalone single-word tags or titles (outside prose sentences), since
+// Described reads them, plus standalone single-word tags or titles (outside prose sentences), since
 // outside items have no gallery rows for Taste's word counter to score.
 func BrowsedPhrases(prompt string) []string {
 	list := tokens(radiance.Truncate(prompt, 4000))

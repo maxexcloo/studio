@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
-// An account keeps its latest maxNotes notes, each up to maxNote characters.
+// An account keeps its latest MaxNotes notes, each up to maxNote characters.
 const (
 	MaxNotes = 50
 	maxNote  = 500
