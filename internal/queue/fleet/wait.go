@@ -52,7 +52,7 @@ const (
 // LoadFailLimit is how many times in one hold Studio may find the model's load failed before the
 // run fails with it: Radiance tries a failed load again every 15 seconds while a request waits,
 // unloading the other models each time, so the request is withdrawn rather than left to wait. One
-// withdrawn for memory is sent again later (the queue's Reporter.rest), then withdrawn at the first failed load.
+// withdrawn for memory is sent again later (the queue's Reporter.Rest), then withdrawn at the first failed load.
 const LoadFailLimit = 4
 
 // HeldError is a run Studio stopped once Radiance had held it HoldLimit for why, or, with Failed,

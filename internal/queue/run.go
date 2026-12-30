@@ -24,7 +24,7 @@ type run struct {
 	// while Studio still saves its results.
 	paced bool
 	// resting, guarded by q.mu, says the run waits to be sent again once its model may find memory
-	// (Reporter.rest), so other models' work needn't wait for it.
+	// (Reporter.Rest), so other models' work needn't wait for it.
 	resting    bool
 	dream      bool
 	own        bool
@@ -44,7 +44,7 @@ type run struct {
 	finishing bool
 	// requeue stops a request and puts it back to wait: Dream's, which a person's work needs the
 	// GPUs for, a video Radiance hasn't started while an image waits, one whose pool member can't
-	// load (sidestep), or one not sent when Studio's storage failed.
+	// load (Sidestep), or one not sent when Studio's storage failed.
 	requeue  bool
 	previews map[int]Preview
 	// stepped is when the run's progress was last sent between saves, and shown when each tile's
@@ -78,7 +78,7 @@ var deadlines = map[string]time.Duration{
 
 // startsOnEvent marks a provider whose request waits in Radiance's own queue until its stream's
 // first event, so its job stays queued until then (Reporter.started).
-type startsOnEvent interface{ startsOnEvent() }
+type startsOnEvent interface{ StartsOnEvent() }
 
 func (q *Queue) start(active *run) (store.Job, error) {
 	active.mu.Lock()
@@ -348,6 +348,19 @@ func (q *Queue) dropRemote(job int64, drop func(context.Context) error) {
 	})
 }
 
+// dropParts removes what a run kept of its parts once its job has settled.
+func (q *Queue) dropParts(active *run) {
+	active.mu.Lock()
+	job := active.job
+	active.mu.Unlock()
+	if job.Route() != "video" || job.Status != "done" && job.Status != "failed" && job.Status != "cancelled" {
+		return
+	}
+	if err := q.files.DropParts(job.ID); err != nil {
+		slog.Warn("remove a settled job's parts", "job", job.ID, "error", err)
+	}
+}
+
 // silent has update save a job without telling the account's screens.
 var silent events.Kind[store.Job]
 
@@ -382,7 +395,8 @@ func (q *Queue) settled(job store.Job) {
 	}
 }
 
-func wait(ctx context.Context, delay time.Duration) error {
+// Sleep waits delay, or returns why ctx ended first.
+func Sleep(ctx context.Context, delay time.Duration) error {
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {

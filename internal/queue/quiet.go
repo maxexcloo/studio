@@ -89,7 +89,7 @@ func (q *Queue) quietHolds(job store.Job) bool {
 	q.quietCancel = cancel
 	q.wg.Go(func() {
 		defer cancel()
-		if wait(tctx, delay) == nil {
+		if Sleep(tctx, delay) == nil {
 			q.releaseNext()
 		}
 	})

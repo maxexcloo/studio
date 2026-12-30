@@ -24,14 +24,14 @@ type Reporter struct {
 	run   *run
 	batch *media.Batch
 	// heldSince is when Radiance first held the run for a reason, guarded by run.mu; checked is
-	// when checkHold last asked why.
+	// when CheckHold last asked why.
 	heldSince time.Time
 	checked   time.Time
 	// failedLoads counts the times this hold found the model's last load failed, guarded by run.mu.
 	failedLoads int
 	// crowdedLoad is whether the last of them found other models holding the memory, guarded by run.mu.
 	crowdedLoad bool
-	// look has watchHold ask why Radiance holds the run now; nil for a run nothing watches.
+	// look has WatchHold ask why Radiance holds the run now; nil for a run nothing watches.
 	look chan struct{}
 	// part is which of a long clip's parts is being made, from 0; parts is 0 for a clip made in one go.
 	part, parts int
@@ -201,10 +201,10 @@ func (r *Reporter) Yield() bool {
 	return yields
 }
 
-// sidestep puts a run whose pool member can't load back to wait, reporting true, when a working
+// Sidestep puts a run whose pool member can't load back to wait, reporting true, when a working
 // member of its pool can make it instead: once Studio has withdrawn the request for its load failing,
 // or, with spent, for any failed load it won't ask for again. The failure counts against the member.
-func (r *Reporter) sidestep(err error, spent bool) bool {
+func (r *Reporter) Sidestep(err error, spent bool) bool {
 	held, _ := errors.AsType[fleet.HeldError](err)
 	if !held.Failed && !(spent && failures.Unloaded(err)) {
 		return false
@@ -303,14 +303,23 @@ func (r *Reporter) Save(ctx context.Context, input media.Input) error {
 // SaveFrom stores the result open reads, opening it again for each try while Studio's storage
 // fails (Queue.keep). An error from open or from reading what it opened is the caller's to retry.
 func (r *Reporter) SaveFrom(ctx context.Context, record store.Media, open func() (io.ReadCloser, error)) error {
-	return r.queue.keep(ctx, r.run, func() error {
+	return r.Keep(ctx, func() error {
 		body, err := open()
 		if err != nil {
 			return err
 		}
-		return r.stage(ctx, media.Input{Record: record, Body: body})
+		return r.Stage(ctx, media.Input{Record: record, Body: body})
 	})
 }
+
+// Keep runs save, again while Studio's storage fails (Queue.keep).
+func (r *Reporter) Keep(ctx context.Context, save func() error) error {
+	return r.queue.keep(ctx, r.run, save)
+}
+
+// Part has the run make part i of a long clip's n, whose progress is its share of the clip's and whose
+// result is kept beside the others; n is 0 once every part is made.
+func (r *Reporter) Part(i, n int) { r.part, r.parts = i, n }
 
 // Kept has drop delete the generator's copy of the result once Studio has kept its own, which for a
 // long clip's part it has already.
@@ -324,9 +333,9 @@ func (r *Reporter) Kept(drop func(context.Context) error) {
 	r.run.kept = drop
 }
 
-// stage adds a result to the run's batch, a PNG with its prompt and settings written into it as
+// Stage adds a result to the run's batch, a PNG with its prompt and settings written into it as
 // other tools read them.
-func (r *Reporter) stage(ctx context.Context, input media.Input) error {
+func (r *Reporter) Stage(ctx context.Context, input media.Input) error {
 	r.run.mu.Lock()
 	job := r.run.job
 	r.run.mu.Unlock()
@@ -365,9 +374,9 @@ func (r *Reporter) stage(ctx context.Context, input media.Input) error {
 	return nil
 }
 
-// sending records the prompt job's request is about to go with, where its provider changed it since
+// Sending records the prompt job's request is about to go with, where its provider changed it since
 // the step noting what is sent was made.
-func (r *Reporter) sending(ctx context.Context, job store.Job, prompt string) error {
+func (r *Reporter) Sending(ctx context.Context, job store.Job, prompt string) error {
 	last := len(job.History) - 1
 	prompt = strings.TrimSpace(prompt)
 	if last < 0 || job.History[last].Step != store.StepSent || job.History[last].Prompt == prompt {
@@ -378,10 +387,10 @@ func (r *Reporter) sending(ctx context.Context, job store.Job, prompt string) er
 	return r.queue.db.SavePromptHistory(ctx, job.ID, history)
 }
 
-// hold shows on the job why Radiance holds it before starting it, or clears that when why is
+// Hold shows on the job why Radiance holds it before starting it, or clears that when why is
 // empty, and returns fleet.HeldError once the run has been held fleet.HoldLimit without a break. Waiting for
 // memory while another of Studio's requests runs doesn't count, as that request frees it.
-func (r *Reporter) hold(why string) error {
+func (r *Reporter) Hold(why string) error {
 	counts := why != "" && (why != fleet.WaitingForCard && why != fleet.WaitingForMemory || !r.queue.otherModelBusy(store.Job{Model: r.run.model}))
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
@@ -406,14 +415,14 @@ func (r *Reporter) hold(why string) error {
 	return nil
 }
 
-// loads shows why, that the model is loading, on a job showing nothing, and has watchHold ask how
+// Loads shows why, that the model is loading, on a job showing nothing, and has WatchHold ask how
 // far that is.
-func (r *Reporter) loads(why string) {
+func (r *Reporter) Loads(why string) {
 	r.run.mu.Lock()
 	shown := r.run.job.Waiting != ""
 	r.run.mu.Unlock()
 	if !shown {
-		_ = r.hold(why)
+		_ = r.Hold(why)
 	}
 	select {
 	case r.look <- struct{}{}:
@@ -421,11 +430,11 @@ func (r *Reporter) loads(why string) {
 	}
 }
 
-// holdFor holds the run for why, as hold does, and counts a load found failed, returning
+// holdFor holds the run for why, as Hold does, and counts a load found failed, returning
 // fleet.HeldError with failure once that has happened fleet.LoadFailLimit times since the hold began, counted
 // afresh once a load that found others holding the memory fails with it free.
 func (r *Reporter) holdFor(why, failure string) error {
-	if err := r.hold(why); err != nil {
+	if err := r.Hold(why); err != nil {
 		return err
 	}
 	r.run.mu.Lock()
@@ -447,15 +456,15 @@ func (r *Reporter) holdFor(why, failure string) error {
 	return nil
 }
 
-// rest waits delay before a request whose model found no memory (cause) is sent again, showing so
+// Rest waits delay before a request whose model found no memory (cause) is sent again, showing so
 // on its job. Other models' waiting work may start meanwhile, but no more of this model's, which
 // would only fail the same load.
-func (r *Reporter) rest(ctx context.Context, cause error, delay time.Duration) error {
+func (r *Reporter) Rest(ctx context.Context, cause error, delay time.Duration) error {
 	why := fleet.WaitingForCard
 	if fleet.HostMemory(cause) {
 		why = fleet.WaitingForMemory
 	}
-	_ = r.hold(why)
+	_ = r.Hold(why)
 	q := r.queue
 	resting := func(on bool) {
 		q.mu.Lock()
@@ -465,11 +474,11 @@ func (r *Reporter) rest(ctx context.Context, cause error, delay time.Duration) e
 	resting(true)
 	defer resting(false)
 	q.wg.Go(q.releaseNext)
-	return wait(ctx, delay)
+	return Sleep(ctx, delay)
 }
 
-// checkHold asks reason why Radiance holds the run at most every fleet.HoldPoll, then holds it for that.
-func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) (string, string)) error {
+// CheckHold asks reason why Radiance holds the run at most every fleet.HoldPoll, then holds it for that.
+func (r *Reporter) CheckHold(ctx context.Context, reason func(context.Context) (string, string)) error {
 	if r.checked.IsZero() {
 		r.checked = time.Now()
 	}
@@ -480,12 +489,12 @@ func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) (
 	return r.holdFor(reason(ctx))
 }
 
-// watchHold holds a request for what reason says while Radiance hasn't started it, first after
+// WatchHold holds a request for what reason says while Radiance hasn't started it, first after
 // fleet.LoadPoll, then every fleet.HoldPoll, or fleet.LoadPoll while there is a reason, stopping the request with
 // fleet.HeldError past fleet.HoldLimit or once its model's load keeps failing, counted once a fleet.HoldPoll; the
 // returned func ends the watch. The watch of a run with previews (queued) ends once its job starts.
 // One without starts as Radiance accepts it, which is before its model loads, so its watch goes on.
-func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, reason func(context.Context) (string, string), queued bool) func() {
+func (r *Reporter) WatchHold(ctx context.Context, stop context.CancelCauseFunc, reason func(context.Context) (string, string), queued bool) func() {
 	watchCtx, cancel := context.WithCancel(ctx)
 	stopped := make(chan struct{})
 	go func() {

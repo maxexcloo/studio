@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -14,9 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -55,7 +51,7 @@ func (f oneFails) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 
 func (oneFails) Cancel(context.Context, store.Job) error { return nil }
 
-func (f oneFails) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+func (f oneFails) Fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
 	card := func(id, name, family string) radiance.Model {
 		m := radiance.Model{ID: id}
 		m.Metadata.Name, m.Metadata.FamilyName, m.Capabilities.Image = name, family, true
@@ -203,34 +199,6 @@ func TestRetryingAJobWhoseModelRadianceNoLongerListsSwitches(t *testing.T) {
 	// Its family went with its card, so the first working model of its kind takes it.
 	if said := f.ran("first", "another"); said != "Switched from First after a failure" {
 		t.Fatalf("the retried job says %q, want that it switched from First", said)
-	}
-}
-
-// Radiance lists a cold model without capabilities after it restarts, so every read of its cards
-// takes those it last listed: the model stays a candidate to switch to, and one guided by default
-// keeps its own negative prompt.
-func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
-	t.Parallel()
-	f := newSwitchFixture(t, 0)
-	if err := f.q.db.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"cold": json.RawMessage(`{"image_generation":true,"image_negative_prompt":true}`)}); err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"data":[{"id":"cold"},{"id":"new"}]}`))
-	}))
-	defer server.Close()
-	client := radiance.New(server.URL, "")
-	client.Fits = f.q.db
-	cards, err := fleet.Cards(t.Context(), client)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if capability.ModelCapabilities(cards["cold"]).Kind != "image" || capability.ModelCapabilities(cards["new"]).Kind != "unknown" {
-		t.Fatalf("cold reads %q and new %q", capability.ModelCapabilities(cards["cold"]).Kind, capability.ModelCapabilities(cards["new"]).Kind)
-	}
-	request := map[string]json.RawMessage{"guidance_scale": json.RawMessage("3")}
-	if nameNegative(request, cards["cold"]); request["negative_prompt"] != nil {
-		t.Fatalf("a cold model guided by default was sent negative_prompt %s", request["negative_prompt"])
 	}
 }
 

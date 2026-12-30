@@ -153,7 +153,7 @@ func (q *Queue) count(id string, limit int) bool {
 	q.paused[id] = until
 	slog.Warn("pause a model after repeated failures", "model", id, "failures", q.streaks[id], "until", until)
 	q.wg.Go(func() {
-		if wait(q.ctx, pause) != nil {
+		if Sleep(q.ctx, pause) != nil {
 			return
 		}
 		q.mu.Lock()

@@ -1,4 +1,4 @@
-package queue
+package queue_test
 
 import (
 	"context"
@@ -22,7 +22,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	t.Parallel()
 	fleet := &videoFleet{}
 	q, a := newVideoQueue(t, fleet)
-	if err := q.db.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"first": json.RawMessage(
+	if err := q.Store().SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"first": json.RawMessage(
 		`{"video_generation":true,"video_min_frames":1,"video_max_frames":8,"video_max_long_frames":40,"video_frame_step":1,"video_fps_num":8,"video_fps_den":1}`)}); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		if done.Status != "done" || len(done.Results) != 1 {
 			t.Fatalf("the clip is %s (%q) with %d results", done.Status, done.Error, len(done.Results))
 		}
-		made, err := q.db.Media(t.Context(), a.ID, done.Results[0].ID)
+		made, err := q.Store().Media(t.Context(), a.ID, done.Results[0].ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,7 +66,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 				t.Errorf("request %d is %s", i, text(request["prompt"]))
 			}
 		}
-		if kept, _ := os.ReadDir(filepath.Dir(q.files.PartsDir(job.ID))); len(kept) != 0 {
+		if kept, _ := os.ReadDir(filepath.Dir(q.Files().PartsDir(job.ID))); len(kept) != 0 {
 			t.Errorf("%d jobs kept their parts", len(kept))
 		}
 		for deadline := time.Now().Add(5 * time.Second); fleet.deletes < len(sent) && time.Now().Before(deadline); {
@@ -87,7 +87,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 
 	// The next job finds the plan and first part an earlier run left.
 	next := admitted.ID + 1
-	if err := q.files.SavePartsPlan(next, []byte(`[{"prompt":"leaves","seconds":1},{"prompt":"crosses","seconds":1},{"prompt":"lands","seconds":0.75}]`)); err != nil {
+	if err := q.Files().SavePartsPlan(next, []byte(`[{"prompt":"leaves","seconds":1},{"prompt":"crosses","seconds":1},{"prompt":"lands","seconds":0.75}]`)); err != nil {
 		t.Fatal(err)
 	}
 	clip, err := os.Open("../radiancefake/testdata/video.mp4")
@@ -95,7 +95,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer clip.Close()
-	if err := q.files.SavePart(next, 0, "video-first", clip); err != nil {
+	if err := q.Files().SavePart(next, 0, "video-first", clip); err != nil {
 		t.Fatal(err)
 	}
 	if admitted, err = q.Admit(t.Context(), a, job); err != nil || admitted.ID != next {

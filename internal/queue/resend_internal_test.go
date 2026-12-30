@@ -33,7 +33,7 @@ func TestRefusalsRadianceSaysMayPassAreSentAgain(t *testing.T) {
 		{&radiance.HTTPError{Status: 400, Message: "size: must be one of 1024x1024"}, 0, false, 0},
 		{&radiance.HTTPError{Status: 501, Message: "mask: not supported by this model"}, 0, false, 0},
 	} {
-		delay, again := resend(c.err, c.refusals)
+		delay, again := Resend(c.err, c.refusals)
 		if again != c.want || again && delay != c.delay {
 			t.Errorf("%v after %d refusals: again %v in %v, want %v in %v", c.err, c.refusals, again, delay, c.want, c.delay)
 		}

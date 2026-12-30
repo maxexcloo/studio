@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -66,8 +67,8 @@ func Studio(t *testing.T, dir, upstream string) Fixture {
 		t.Fatal(err)
 	}
 	rad := radiance.New(upstream, "fixture-key")
-	providers := queue.RadianceProviders(rad, 20*time.Millisecond)
-	providers["upscale"] = queue.NewUpscale(db, files, rad, 20*time.Millisecond)
+	providers := provider.Radiance(db, files, rad, 20*time.Millisecond)
+	providers["upscale"] = provider.NewUpscale(db, files, rad, 20*time.Millisecond)
 	jobs := queue.New(ctx, db, files, hub, providers)
 	if err := jobs.Resume(); err != nil {
 		t.Fatal(err)

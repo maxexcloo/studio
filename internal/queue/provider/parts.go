@@ -1,16 +1,16 @@
-package queue
+package provider
 
 import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -22,17 +22,15 @@ import (
 // runParts makes a long clip part by part under one job, going on from the parts an earlier run
 // made, then joins them.
 func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart,
-	reporter *Reporter, reason func(context.Context) (string, string)) error {
-	files := reporter.queue.files
+	reporter *queue.Reporter, reason func(context.Context) (string, string)) error {
 	plan, err := json.Marshal(parts)
 	if err != nil {
 		return err
 	}
-	keep := func(save func() error) error { return reporter.queue.keep(ctx, reporter.run, save) }
-	if err := keep(func() error { return files.SavePartsPlan(job.ID, plan) }); err != nil {
+	if err := reporter.Keep(ctx, func() error { return p.files.SavePartsPlan(job.ID, plan) }); err != nil {
 		return err
 	}
-	made, err := files.Parts(job.ID)
+	made, err := p.files.Parts(job.ID)
 	if err != nil {
 		return err
 	}
@@ -44,13 +42,13 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 	for i := len(made); i < len(parts); i++ {
 		var part store.Job
 		var sent map[string]json.RawMessage
-		if err := keep(func() (err error) {
-			part, sent, err = p.part(ctx, reporter.queue, job, request, parts, made)
+		if err := reporter.Keep(ctx, func() (err error) {
+			part, sent, err = p.part(ctx, job, request, parts, made)
 			return err
 		}); err != nil {
 			return err
 		}
-		reporter.part, reporter.parts = i, len(parts)
+		reporter.Part(i, len(parts))
 		submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 			return p.start(ctx, part, sent, func(map[string]json.RawMessage) error {
 				if noted {
@@ -58,7 +56,7 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 				}
 				prompt, err := p.partsPrompt(ctx, job, request, parts)
 				if err == nil {
-					err = reporter.sending(ctx, job, prompt)
+					err = reporter.Sending(ctx, job, prompt)
 				}
 				noted = err == nil
 				return err
@@ -75,24 +73,24 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 			return err
 		}
 		id = ""
-		if made, err = files.Parts(job.ID); err != nil {
+		if made, err = p.files.Parts(job.ID); err != nil {
 			return err
 		}
 	}
-	reporter.parts = 0
+	reporter.Part(0, 0)
 	record, err := result(job, request, "video", "video/mp4", "", 0, nil, "")
 	if err != nil {
 		return err
 	}
 	// The parts stay on disk, so a join that Studio's storage fails is made again from them.
-	return keep(func() error {
-		input, err := files.JoinParts(ctx, made, media.Input{Record: record})
+	return reporter.Keep(ctx, func() error {
+		input, err := p.files.JoinParts(ctx, made, media.Input{Record: record})
 		if errors.Is(err, media.ErrParts) {
 			return failures.Permanent{Err: err}
 		} else if err != nil {
 			return err
 		}
-		return reporter.stage(ctx, input)
+		return reporter.Stage(ctx, input)
 	})
 }
 
@@ -133,7 +131,7 @@ func partReferences(refs []store.Reference, i, n int) []store.Reference {
 
 // part is the job and request of the part after those made: the first starts as the clip does, and
 // each later one only from the last frame before it. The last ends as the clip does.
-func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart, made []media.Part) (store.Job, map[string]json.RawMessage, error) {
+func (p videoProvider) part(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart, made []media.Part) (store.Job, map[string]json.RawMessage, error) {
 	i := len(made)
 	sent := maps.Clone(request)
 	sent["prompt"], _ = json.Marshal(parts[i].Prompt)
@@ -149,11 +147,11 @@ func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, reques
 		maps.DeleteFunc(sent, func(key string, _ json.RawMessage) bool {
 			return key == "first_frame" || key == "input_reference" || key == "task" || strings.HasPrefix(key, "ref_")
 		})
-		picture, err := q.files.EndPicture(ctx, made[i-1])
+		picture, err := p.files.EndPicture(ctx, made[i-1])
 		if err != nil {
 			return job, nil, err
 		}
-		card, _, err := jobrequest.KnownCard(ctx, q.db, job.Model)
+		card, _, err := jobrequest.KnownCard(ctx, p.db, job.Model)
 		if err != nil {
 			return job, nil, err
 		}
@@ -166,17 +164,4 @@ func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, reques
 	}
 	job.References = partReferences(job.References, i, len(parts))
 	return job, sent, nil
-}
-
-// dropParts removes what a run kept of its parts once its job has settled.
-func (q *Queue) dropParts(active *run) {
-	active.mu.Lock()
-	job := active.job
-	active.mu.Unlock()
-	if job.Route() != "video" || job.Status != "done" && job.Status != "failed" && job.Status != "cancelled" {
-		return
-	}
-	if err := q.files.DropParts(job.ID); err != nil {
-		slog.Warn("remove a settled job's parts", "job", job.ID, "error", err)
-	}
 }

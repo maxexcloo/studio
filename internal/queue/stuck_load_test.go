@@ -1,4 +1,4 @@
-package queue
+package queue_test
 
 import (
 	"context"
@@ -17,7 +17,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -72,7 +74,7 @@ func failingLoad(w http.ResponseWriter, r *http.Request) {
 
 // pipedQueue is a queue whose Radiance is handler, reached in memory. Its test can't be parallel,
 // as it swaps the default transport the client copies.
-func pipedQueue(t *testing.T, handler http.Handler) (*Queue, *store.Store, store.Account) {
+func pipedQueue(t *testing.T, handler http.Handler) (*queue.Queue, *store.Store, store.Account) {
 	t.Helper()
 	wire := pipes{make(chan net.Conn), make(chan struct{})}
 	server := &http.Server{Handler: handler}
@@ -93,7 +95,7 @@ func pipedQueue(t *testing.T, handler http.Handler) (*Queue, *store.Store, store
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := New(ctx, db, files, hub, RadianceProviders(client, time.Second))
+	q := queue.New(ctx, db, files, hub, provider.Radiance(db, files, client, time.Second))
 	t.Cleanup(func() {
 		cancel()
 		q.Wait()
@@ -182,18 +184,18 @@ func TestARunWaitsForAGraphicsCardToFree(t *testing.T) {
 					t.Fatalf("after five minutes the run is %s, %q: %v", got.Status, got.Waiting, err)
 				}
 				mu.Lock()
-				if free = true; !took["other"] || sent > refusalTries {
+				if free = true; !took["other"] || sent > queue.RefusalTries {
 					t.Errorf("the other model's run went: %v; this one was sent %d times", took["other"], sent)
 				}
 				mu.Unlock()
-				time.Sleep(refusalDelay << (refusalTries - 1))
+				time.Sleep(*queue.RefusalDelay << (queue.RefusalTries - 1))
 				synctest.Wait()
 				mu.Lock()
 				defer mu.Unlock()
 				if got, err = db.Job(t.Context(), account.ID, job.ID); err != nil || got.Status == "failed" || !took["m"] {
 					t.Errorf("once the card is free the run is %s, sent on: %v: %v", got.Status, took["m"], err)
 				}
-				if failures := q.streaks["m"]; failures != 0 {
+				if failures := q.Streak("m"); failures != 0 {
 					t.Errorf("the model counts %d failures", failures)
 				}
 			})
@@ -271,9 +273,9 @@ func TestAJobLeavesAPoolMemberThatCannotLoad(t *testing.T) {
 			asked = append(asked, model)
 			mu.Unlock()
 		}))
-		q.SetBreaker(Breaker{After: 5, For: time.Hour})
+		q.SetBreaker(queue.Breaker{After: 5, For: time.Hour})
 		// The member was found failed long enough ago to be tried again.
-		q.failedAt["krea-fast"] = time.Now().Add(-memberRest)
+		q.RestMember("krea-fast")
 		admit := func() store.Job {
 			job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
@@ -296,8 +298,8 @@ func TestAJobLeavesAPoolMemberThatCannotLoad(t *testing.T) {
 		if paused := q.Paused(); len(paused) != 1 || paused[0].Model != "krea-fast" {
 			t.Fatalf("paused %+v, want only the broken member", paused)
 		}
-		if placed, _ := q.place(admit()); placed.Member != "krea-1card" {
-			t.Fatalf("the next job names %q", placed.Member)
+		if member := q.Member(admit()); member != "krea-1card" {
+			t.Fatalf("the next job names %q", member)
 		}
 		if err := q.ResumeModel(t.Context(), "krea"); err != nil || len(q.Paused()) != 0 {
 			t.Fatalf("after resuming the pool, paused %+v: %v", q.Paused(), err)

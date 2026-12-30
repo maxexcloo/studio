@@ -20,8 +20,10 @@
 // under it, each part importing only those before it (boundaries_test.go): fleet, what Radiance has
 // loaded and why it holds a request; failures, why a job is refused or a run fails; capability, what a
 // model's card lets a request set; jobrequest, what a job asks for, fitted to that card; and
-// prompthistory, the steps its words took. Rewriting prompts (rewrites.go) and giving text models their
-// turns (text.go) stay here for now, apart from scheduling and running.
+// prompthistory, the steps its words took. Only provider, which makes the jobs Radiance runs, builds on
+// the queue: it answers to the Reporter, and the queue knows it by the methods it has. Rewriting prompts
+// (rewrites.go) and giving text models their turns (text.go) stay here for now, apart from scheduling
+// and running.
 package queue
 
 import (

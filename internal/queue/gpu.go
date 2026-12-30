@@ -448,17 +448,17 @@ func (q *Queue) SetGroupSpeed(ctx context.Context, account, group int64, speed s
 const preloadCooldown = 15 * time.Second
 
 type fleetPreloader interface {
-	preload(context.Context, string) error
-	invalidateFleet()
+	Preload(context.Context, string) error
+	InvalidateFleet()
 }
 
 // holdReason is fleet.HoldReason for model on the queue's own Radiance, nil without one.
 func (q *Queue) holdReason(model string) func(context.Context) (why, failure string) {
 	for _, provider := range q.providers {
 		if p, ok := provider.(interface {
-			holdReason(*store.Store, string) func(context.Context) (string, string)
+			HoldReason(string) func(context.Context) (string, string)
 		}); ok {
-			return p.holdReason(q.db, model)
+			return p.HoldReason(model)
 		}
 	}
 	return nil
@@ -467,7 +467,7 @@ func (q *Queue) holdReason(model string) func(context.Context) (why, failure str
 func (q *Queue) invalidateFleet() {
 	for _, provider := range q.providers {
 		if fp, ok := provider.(fleetPreloader); ok {
-			fp.invalidateFleet()
+			fp.InvalidateFleet()
 			return
 		}
 	}
@@ -547,7 +547,7 @@ func (q *Queue) Preload(ctx context.Context, model string) {
 	q.wg.Go(func() {
 		pctx, cancel := context.WithTimeout(q.ctx, 15*time.Second)
 		defer cancel()
-		if err := preloader.preload(pctx, target); err != nil && q.ctx.Err() == nil {
+		if err := preloader.Preload(pctx, target); err != nil && q.ctx.Err() == nil {
 			slog.Debug("Preload model skipped", "model", target, "error", err)
 		}
 	})

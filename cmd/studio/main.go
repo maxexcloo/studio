@@ -38,6 +38,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
@@ -210,8 +211,8 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 			poll = d
 		}
 	}
-	providers := queue.RadianceProviders(client, poll)
-	providers["upscale"] = queue.NewUpscale(db, files, client, poll)
+	providers := provider.Radiance(db, files, client, poll)
+	providers["upscale"] = provider.NewUpscale(db, files, client, poll)
 	jobCtx, stopJobs := context.WithCancel(context.Background())
 	jobs := queue.New(jobCtx, db, files, hub, providers)
 	jobs.AutoRetry(time.Duration(cfg.Generation.RetryDelay)*time.Second, cfg.Generation.RetryAttempts)

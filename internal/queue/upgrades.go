@@ -56,7 +56,7 @@ func (q *Queue) SetUpgradeHold(hold func(context.Context, store.Account) bool) {
 // RunUpgrades upgrades liked drafts until ctx ends, looking every minute. Idle is how long nobody
 // must have been here where Dream doesn't say.
 func (q *Queue) RunUpgrades(ctx context.Context, idle time.Duration) {
-	for wait(ctx, time.Minute) == nil {
+	for Sleep(ctx, time.Minute) == nil {
 		if err := q.UpgradeLiked(ctx, cmp.Or(q.quiet, idle)); err != nil && ctx.Err() == nil {
 			slog.Error("upgrade liked drafts", "error", err)
 		}

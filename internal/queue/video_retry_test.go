@@ -1,4 +1,4 @@
-package queue
+package queue_test
 
 import (
 	"context"
@@ -18,7 +18,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -111,7 +113,7 @@ func (v *videoFleet) models() []string {
 	return out
 }
 
-func newVideoQueue(t *testing.T, fleet *videoFleet) (*Queue, store.Account) {
+func newVideoQueue(t *testing.T, fleet *videoFleet) (*queue.Queue, store.Account) {
 	t.Helper()
 	server := httptest.NewServer(fleet)
 	t.Cleanup(server.Close)
@@ -126,7 +128,7 @@ func newVideoQueue(t *testing.T, fleet *videoFleet) (*Queue, store.Account) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := New(ctx, db, files, hub, RadianceProviders(radiance.New(server.URL, ""), time.Millisecond))
+	q := queue.New(ctx, db, files, hub, provider.Radiance(db, files, radiance.New(server.URL, ""), time.Millisecond))
 	t.Cleanup(func() {
 		cancel()
 		q.Wait()
@@ -151,13 +153,13 @@ func newVideoQueue(t *testing.T, fleet *videoFleet) (*Queue, store.Account) {
 
 // last waits for the account's jobs to settle after admitted, with no retry due, and returns the
 // newest and how many results they made between them.
-func last(t *testing.T, q *Queue, a store.Account, admitted store.Job) (store.Job, int) {
+func last(t *testing.T, q *queue.Queue, a store.Account, admitted store.Job) (store.Job, int) {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		var newest store.Job
 		results, settled := 0, true
 		for id := admitted.ID; ; id++ {
-			job, err := q.db.Job(t.Context(), a.ID, id)
+			job, err := q.Store().Job(t.Context(), a.ID, id)
 			if err != nil {
 				break
 			}
@@ -167,8 +169,8 @@ func last(t *testing.T, q *Queue, a store.Account, admitted store.Job) (store.Jo
 		if settled {
 			// A failure is saved before its retry is scheduled.
 			time.Sleep(time.Second)
-			if again, err := q.db.Job(t.Context(), a.ID, newest.ID); err == nil && again.RetryAt == 0 {
-				if _, err := q.db.Job(t.Context(), a.ID, newest.ID+1); err != nil {
+			if again, err := q.Store().Job(t.Context(), a.ID, newest.ID); err == nil && again.RetryAt == 0 {
+				if _, err := q.Store().Job(t.Context(), a.ID, newest.ID+1); err != nil {
 					return newest, results
 				}
 			}
@@ -289,7 +291,7 @@ func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T)
 			fleet := &videoFleet{download: test.download(t)}
 			q, a := newVideoQueue(t, fleet)
 			q.AutoRetry(time.Millisecond, 1)
-			q.saveDelays = []time.Duration{time.Millisecond, time.Millisecond}
+			q.SetSaveDelays(time.Millisecond, time.Millisecond)
 			job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
@@ -302,10 +304,8 @@ func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T)
 				t.Fatalf("%d renders, %d downloads, %d results and error %q, want 1, %d, %d and %q",
 					renders, downloads, results, end.Error, test.downloads, test.results, test.error)
 			}
-			q.mu.Lock()
-			defer q.mu.Unlock()
-			if q.streaks["first"] != 0 {
-				t.Errorf("the model counts %d failures, none its own", q.streaks["first"])
+			if failures := q.Streak("first"); failures != 0 {
+				t.Errorf("the model counts %d failures, none its own", failures)
 			}
 		})
 	}
@@ -314,9 +314,9 @@ func TestAFinishedVideoIsDownloadedAgainOnlyWhenTheConnectionDrops(t *testing.T)
 // A model without the memory to load keeps its retries where no other model can take the job.
 // Not parallel, as it shortens refusalDelay.
 func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
-	delay := refusalDelay
-	refusalDelay = time.Millisecond
-	t.Cleanup(func() { refusalDelay = delay })
+	delay := *queue.RefusalDelay
+	*queue.RefusalDelay = time.Millisecond
+	t.Cleanup(func() { *queue.RefusalDelay = delay })
 	fleet := &videoFleet{refuse: func(string) (int, string) {
 		return 503, `{"error":{"message":"no room","code":"insufficient_memory"}}`
 	}}
@@ -332,14 +332,14 @@ func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := slices.Repeat([]string{"first"}, 2*(refusalTries+1))
+	want := slices.Repeat([]string{"first"}, 2*(queue.RefusalTries+1))
 	if end, _ := last(t, q, a, job); !slices.Equal(fleet.models(), want) || end.Status != "failed" {
 		t.Fatalf("ran on %v and ended %s", fleet.models(), end.Status)
 	}
 }
 
 // localVideo stands for a cloud provider that offers a job's request to a local model.
-type localVideo struct{ videoProvider }
+type localVideo struct{ queue.Provider }
 
 func (localVideo) Fallback(_ context.Context, _ store.Account, job store.Job, _ string) (store.Job, bool) {
 	job.Provider, job.Model = store.ProviderRadiance, "sibling"
@@ -349,9 +349,9 @@ func (localVideo) Fallback(_ context.Context, _ store.Account, job store.Job, _ 
 func TestACloudVideoMovingToALocalModelKeepsItsSize(t *testing.T) {
 	t.Parallel()
 	q, a := newVideoQueue(t, &videoFleet{})
-	q.ensureFleet(t.Context())
+	q.EnsureFleet(t.Context())
 	job := store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "cloud", Request: []byte(`{"prompt":"a gum tree","size":"1360x768","negative_prompt":"blur"}`)}
-	q.providers[job.Route()] = localVideo{}
+	q.SetProvider(job.Route(), localVideo{})
 	moved, ok := q.Closest(t.Context(), a, job, nil)
 	if !ok || moved.Model != "sibling" || string(moved.Request) != `{"prompt":"a gum tree","size":"1360x768"}` {
 		t.Fatalf("moved %v to %s as %s", ok, moved.Model, moved.Request)
