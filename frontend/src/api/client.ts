@@ -280,11 +280,15 @@ export const studioFetch: typeof fetch = async (input, init) => {
   );
   return response;
 };
+const STREAM_ACCOUNT = `&${ACCOUNT.toLowerCase()}=`;
 /** An event stream, which can set no headers, so its address, resent as it reconnects, names the account. */
 export function studioEvents(url: string) {
   const account = pageAccount();
-  return new EventSource(account ? `${url}&${ACCOUNT.toLowerCase()}=${account}` : url);
+  return new EventSource(account ? url + STREAM_ACCOUNT + account : url);
 }
+/** Whether a stream opened before the page's account was known, so its address names none. */
+export const openedUnnamed = (stream: EventSource) =>
+  !!pageAccount() && !stream.url.includes(STREAM_ACCOUNT);
 
 // Studio serves the app, so requests go to the page's origin with its session cookie.
 export const api = createClient(studioFetch);

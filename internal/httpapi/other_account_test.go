@@ -25,7 +25,7 @@ type otherAccount struct {
 }
 
 // A page open for one account while another is signed in is refused on every route that needs an
-// account, before it does anything. The routes come from the contract, so a new one is covered.
+// account, before its handler runs. The routes come from the contract, so a new one is covered.
 func TestAPageOfAnotherAccountsIsRefusedEverywhere(t *testing.T) {
 	f := apitest.PluginStudio(t, "http://127.0.0.1:1",
 		map[string]plugin.Plugin{"chat": chat.Plugin{}, "shares": shares.Plugin{}},

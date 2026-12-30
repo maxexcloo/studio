@@ -5,6 +5,7 @@ import { createEffect, createSignal, For, Loading, onCleanup, Show, untrack } fr
 import { StudioError } from "../../api/client";
 import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
 import { handover, setHandover } from "../../app/openers/handover";
+import { onAccountReset } from "../../lib/saved/account-reset";
 import { desktop, touchOnly } from "../../lib/screen/viewport";
 import { connection } from "../../queries/account/events";
 import { useMcpServers } from "../../queries/account/mcp";
@@ -311,27 +312,32 @@ export function Composer(props: {
     if (fresh()) return start(content, message, items, using);
     // The chat the message belongs to, which may no longer be the open one once the request ends.
     const id = props.id;
+    /** Puts the message back as its chat's unsent text, before any typed since. */
+    const restore = () => {
+      flushPending();
+      const back = joined(content, unsentText(id));
+      saveUnsentNow(id, back);
+      return back;
+    };
+    const answered = onAccountReset(restore);
     try {
       await sendMessage(id, { ...message, model: using, steer: steer || undefined });
       // After any save still under way, whose text this message has just sent.
       void saveUnsent(id);
     } catch (e) {
-      const reason = (e as Error).message;
+      const reason = (e as Error).message,
+        back = restore();
       // Another chat open by now stays as it is; the text waits in its own.
       if (gone || props.id !== id) {
-        saveUnsentNow(id, joined(content, unsentText(id)));
         setPutBack({ chat: id });
         toast.error(`Your message wasn't sent and waits in its chat. ${reason}`);
         return;
       }
-      // A failed send puts the text and attachments back, before any typed since.
-      clearTimeout(timer);
-      pending = undefined;
-      const back = joined(content, unsentText(id));
-      saveUnsentNow(id, back);
       setText(back);
       setAttachments((l) => [...putBack(items, e), ...l]);
       props.onFailure({ chat: id, message: reason, retry: () => void send(steer) });
+    } finally {
+      answered();
     }
   };
   /** Starts a chat with its first message; it opens at once, and one Studio refuses goes back to New Chat. */
@@ -377,6 +383,13 @@ export function Composer(props: {
         state: history.state?.fromChats ? { fromChats: true } : undefined,
       });
     go(id);
+    /** Puts the message back in New Chat, with what was typed in either chat since. */
+    const restore = () => {
+      flushPending();
+      saveUnsentNow("new", joined(content, unsentText(id), unsentText("new")));
+      forgetUnsent(id);
+    };
+    const answered = onAccountReset(restore);
     try {
       await made;
       setMaking((now) => (now === id ? undefined : now));
@@ -385,11 +398,8 @@ export function Composer(props: {
       setMaking((now) => (now === id ? undefined : now));
       const reason = (e as Error).message;
       const open = gone ? location.pathname === `/chat/${id}` : props.id === id;
-      flushPending();
+      restore();
       setFresh(was, characters);
-      // With what was typed in either chat since.
-      saveUnsentNow("new", joined(content, unsentText(id), unsentText("new")));
-      forgetUnsent(id);
       if (!open || gone) {
         if (open) go("new");
         setPutBack({ chat: "new" });
@@ -400,6 +410,8 @@ export function Composer(props: {
       const failure = { chat: "new", message: reason, retry: () => void send() };
       refused = { id, items: putBack(items, e), failure };
       go("new");
+    } finally {
+      answered();
     }
   };
   // A handover that asks to send goes as soon as a chat model is chosen.

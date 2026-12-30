@@ -184,7 +184,7 @@ test("every request goes through the API client, which names the page's account"
     .flatMap(([path, text]) =>
       [
         ...text.matchAll(
-          /(?<![\w.])fetch\(|\b(XMLHttpRequest|EventSource|WebSocket)\(|sendBeacon/g,
+          /(?<!(?<!\b(?:window|globalThis|self))\.|\w)fetch\(|\b(XMLHttpRequest|EventSource|WebSocket)\(|sendBeacon/g,
         ),
       ].map((m) => `${path}: ${m[0]}`),
     );

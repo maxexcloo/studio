@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { servePage } from "../../api/client.ts";
 import type { StudioEvent } from "../../api/types.gen.ts";
 import { openStream, retryDelay, type Lifecycle } from "./stream.ts";
 
@@ -197,4 +198,38 @@ test("a proxy's sign-in stops the stream, and an outage doesn't", async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(opened()).toHaveLength(2);
   stream.close();
+});
+
+test("a stream opened before the page's account was known is opened again, naming it, once it drops", async () => {
+  const stream = openStream({
+    fetch: session(200),
+    lifecycle: lifecycle().value,
+    receive: () => {},
+    session: "/api/me",
+    url: "/api/events",
+  });
+  try {
+    opened()[0]!.open();
+    opened()[0]!.send("heartbeat", {}, "4");
+    servePage(
+      () => "7",
+      () => {},
+    );
+    opened()[0]!.error(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(opened().map((s) => s.url)).toEqual([
+      expect.not.stringContaining("studio-account"),
+      "/api/events?since=4&studio-account=7",
+    ]);
+    // Named, it goes on reconnecting by itself.
+    opened()[1]!.error(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(opened()).toHaveLength(2);
+  } finally {
+    servePage(
+      () => "",
+      () => {},
+    );
+    stream.close();
+  }
 });

@@ -56,12 +56,28 @@ async function signInAda(api: APIRequestContext) {
 const draft = async (api: APIRequestContext) =>
   ((await (await api.get("/api/preferences")).json()) as { chatDraft?: string }).chatDraft ?? "";
 const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
-/** Signs Ben in on another tab, and waits for the page to be his: its event stream opened as him. */
-async function becomesBens(page: Page, leave = async () => {}) {
-  const his = page.waitForResponse((r) => r.url().includes("studio-account=2") && r.ok());
+/** Opens a page of Ada's that has settled, its timers then held so nothing it saves is sent yet. */
+async function hold(page: Page, path: string) {
+  await page.clock.install();
+  // A browser's first page learns whose it is as it loads; later ones know from the start.
+  await page.goto("/images");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("studio:account"))).toBe("1");
+  const live = page.waitForResponse((r) => r.url().includes("studio-account=1") && r.ok());
+  await page.goto(path);
+  await live;
+  await page.clock.runFor(5000);
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+}
+/** Signs Ben in on another tab, then has the held page `act`, and waits for it to become his. */
+async function becomesBens(page: Page, act: () => Promise<unknown>) {
   await ok(page.context().request.post("/api/sign-in", { data: BEN }));
-  await leave();
+  const his = page.waitForResponse((r) => r.url().includes("studio-account=2") && r.ok());
+  await act();
+  // What reached his account did so by now, whether or not the page has become his.
+  expect(await draft(page.context().request)).toBe("");
+  await page.clock.resume();
   await his;
+  expect(await draft(page.context().request)).toBe("");
 }
 /** Signs Ada in again, on a tab of her own. */
 async function adaReturns(page: Page) {
@@ -73,22 +89,27 @@ const saved = (page: Page) =>
     (r) => r.url().endsWith("/api/preferences") && r.request().method() === "PATCH" && r.ok(),
   );
 
-test("New Chat text whose save comes after another signs in reloads the page once, and waits for who typed it @shared", async ({
+/** The page asks for something, which has been answered or cut off by a reload once this settles. */
+const asks = async (page: Page, method: string, path: RegExp, act: () => Promise<unknown>) => {
+  const asked = page.waitForRequest((r) => r.method() === method && path.test(r.url()));
+  await act();
+  await (await asked).response().catch(noop);
+};
+
+test("New Chat text saved after another signs in reloads the page once, and waits for who typed it @shared", async ({
   page,
 }) => {
   const api = page.context().request;
   await signInAda(api);
-  await page.goto("/chat/new");
-  const settled = saved(page);
-  await message(page).fill("Ada's first words");
-  await settled;
+  await hold(page, "/chat/new");
   let loads = 0;
   page.on("domcontentloaded", () => loads++);
   await message(page).fill("Ada's private words");
-  await becomesBens(page);
+  await becomesBens(page, () =>
+    asks(page, "PATCH", /\/api\/preferences$/, () => page.clock.runFor(1000)),
+  );
   await expect(message(page)).toHaveValue("");
   expect(loads).toBe(1);
-  expect(await draft(api)).toBe("");
 
   const again = await adaReturns(page);
   await again.goto("/chat/new");
@@ -96,33 +117,76 @@ test("New Chat text whose save comes after another signs in reloads the page onc
   await expect.poll(() => draft(api)).toBe("Ada's private words");
 });
 
-test("Text saved as the page is left waits for who typed it, in New Chat and in a chat @shared", async ({
+for (const how of ["saved as the page is left", "sent"])
+  test(`A message ${how} after another signs in waits for who wrote it, in New Chat and in a chat @shared`, async ({
+    page,
+  }) => {
+    const api = page.context().request;
+    await signInAda(api);
+    const { id } = await (
+      await api.post("/api/plugins/chat/conversations", { data: { title: "Ada's Chat" } })
+    ).json();
+    const chat = async () =>
+      (await (await api.get(`/api/plugins/chat/conversations/${id}`)).json()) as {
+        conversation: { unsent?: string };
+        messages: unknown[] | null;
+      };
+    for (const [path, words] of [
+      ["/chat/new", "Ada's private words"],
+      [`/chat/${id}`, "Ada's reply"],
+    ] as const) {
+      const tab = await page.context().newPage();
+      await hold(tab, path);
+      if (how === "sent") {
+        // Already on her account, which sending must not leave empty.
+        await message(tab).fill(words);
+        await asks(tab, path === "/chat/new" ? "PATCH" : "PUT", /preferences$|draft$/, () =>
+          tab.clock.runFor(1000),
+        );
+        await becomesBens(tab, () =>
+          asks(tab, "POST", /\/conversations(\/[^/]+\/messages)?$/, () =>
+            tab.getByRole("button", { name: "Send", exact: true }).click(),
+          ),
+        );
+      } else {
+        await message(tab).fill(words);
+        // The page may be reloading itself by then.
+        await becomesBens(tab, () => tab.reload().catch(noop));
+      }
+      const again = await adaReturns(tab);
+      await tab.close();
+      await again.goto(path);
+      await expect(message(again)).toHaveValue(words);
+      await again.close();
+    }
+    await expect.poll(() => draft(api)).toBe("Ada's private words");
+    await expect.poll(async () => (await chat()).conversation.unsent).toBe("Ada's reply");
+    expect((await chat()).messages ?? []).toEqual([]);
+  });
+
+test("A change sent in Iterate after another signs in waits for who wrote it @shared", async ({
   page,
 }) => {
   const api = page.context().request;
   await signInAda(api);
-  const { id } = await (
-    await api.post("/api/plugins/chat/conversations", { data: { title: "Ada's Chat" } })
-  ).json();
-  for (const [path, words] of [
-    ["/chat/new", "Ada's private words"],
-    [`/chat/${id}`, "Ada's reply"],
-  ] as const) {
-    const tab = await page.context().newPage();
-    await tab.goto(path);
-    await message(tab).fill(words);
-    // The page may be reloading itself by then.
-    await becomesBens(tab, () => tab.reload().then(noop, noop));
-    expect(await draft(api)).toBe("");
-    const again = await adaReturns(tab);
-    await tab.close();
-    await again.goto(path);
-    await expect(message(again)).toHaveValue(words);
-    await again.close();
-  }
-  await expect.poll(() => draft(api)).toBe("Ada's private words");
-  const chat = await (await api.get(`/api/plugins/chat/conversations/${id}`)).json();
-  expect(chat.conversation.unsent).toBe("Ada's reply");
+  // As typed, so Generate sends at once.
+  await ok(api.patch("/api/preferences", { data: { enhance: "off" } }));
+  const prompt = (on: Page) => on.getByRole("textbox", { name: "Prompt", exact: true });
+  const generate = () => page.getByRole("button", { name: /^Generate/ }).click();
+  const step = page.getByRole("region", { name: "A lighthouse", exact: true });
+  await page.goto("/iterate");
+  await prompt(page).fill("A lighthouse");
+  await generate();
+  await expect(step.locator("[data-id]")).toHaveCount(1, { timeout: 15_000 });
+  await hold(page, "/iterate");
+  await expect(step.locator("[data-id]")).toHaveCount(1);
+  // A change to the last step, which clears the prompt for the next.
+  await prompt(page).fill("Ada's fog");
+  await becomesBens(page, () => asks(page, "POST", /\/api\/assistant\/trail-step$/, generate));
+  await expect(prompt(page)).toHaveValue("");
+  const again = await adaReturns(page);
+  await again.goto("/iterate");
+  await expect(prompt(again)).toHaveValue("Ada's fog");
 });
 
 test("Every request names the page's account @shared", async ({ page }) => {

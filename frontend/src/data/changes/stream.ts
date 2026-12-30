@@ -4,7 +4,7 @@
 // changed since. The stream closes while the app is hidden or offline (Studio then delivers Push
 // instead) and reopens at once when it returns; a refused stream backs off exponentially with
 // jitter, one timer at a time.
-import { fromProxy, studioEvents } from "../../api/client.ts";
+import { fromProxy, openedUnnamed, studioEvents } from "../../api/client.ts";
 import { STUDIO_EVENT_NAMES, type StudioEvent } from "../../api/types.gen.ts";
 
 type StreamState =
@@ -112,9 +112,10 @@ export function openStream({ fetch: ask, lifecycle, receive, session, url }: Str
       set({ status: "open" });
       listen(current);
     };
-    // A dropped connection reopens by itself; a refused one closes and is ours to retry.
+    // A dropped connection reopens by itself; a refused one closes and is ours to retry, as is one
+    // whose address doesn't say whose page this is.
     current.onerror = () => {
-      if (current.readyState === EventSource.CLOSED) void fail(current);
+      if (current.readyState === EventSource.CLOSED || openedUnnamed(current)) void fail(current);
       else if (source === current) set({ retrying: true, status: "connecting" });
     };
     for (const type of STUDIO_EVENT_NAMES)
