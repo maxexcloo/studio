@@ -1,5 +1,6 @@
 // Package jobrequest is what a job asks for: who asked, and its settings, references, mask, parts and
-// size, fitted to its model's card.
+// size, fitted to its model's card. It also builds the requests that run gallery items again (Reuser)
+// and lists the upscalers an account can use (UpscaleOptions).
 package jobrequest
 
 import (

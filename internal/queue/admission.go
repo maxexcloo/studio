@@ -60,6 +60,16 @@ func (q *Queue) AdmitBatch(ctx context.Context, a store.Account, jobs []store.Jo
 	})
 }
 
+// Recreate queues reuse runs of the account's items in one batch (jobrequest.Reuser.Jobs), answering
+// them and the items it skipped.
+func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r jobrequest.Reuse) ([]store.Job, []int64, error) {
+	jobs, skipped, err := q.reuser.Jobs(ctx, a, ids, r)
+	if err != nil {
+		return nil, nil, err
+	}
+	return jobs, skipped, q.AdmitBatch(ctx, a, jobs, nil)
+}
+
 // AdmitRecorded admits jobs as AdmitBatch does, with record noting them in the transaction that
 // saves them. It returns an error only when none was saved.
 func (q *Queue) AdmitRecorded(ctx context.Context, a store.Account, jobs []store.Job, record func(context.Context, *sql.Tx, []store.Job) error) error {
