@@ -319,12 +319,18 @@ export function Composer(props: {
       saveUnsentNow(id, back);
       return back;
     };
-    const answered = onAccountReset(restore);
+    // Once: the reload that follows cuts the request off, which would fail it and put it back again.
+    let left = false;
+    const answered = onAccountReset(() => {
+      left = true;
+      restore();
+    });
     try {
       await sendMessage(id, { ...message, model: using, steer: steer || undefined });
       // After any save still under way, whose text this message has just sent.
       void saveUnsent(id);
     } catch (e) {
+      if (left) return;
       const reason = (e as Error).message,
         back = restore();
       // Another chat open by now stays as it is; the text waits in its own.
@@ -389,12 +395,18 @@ export function Composer(props: {
       saveUnsentNow("new", joined(content, unsentText(id), unsentText("new")));
       forgetUnsent(id);
     };
-    const answered = onAccountReset(restore);
+    // Once, as in `send`.
+    let left = false;
+    const answered = onAccountReset(() => {
+      left = true;
+      restore();
+    });
     try {
       await made;
       setMaking((now) => (now === id ? undefined : now));
       void saveUnsent(id);
     } catch (e) {
+      if (left) return;
       setMaking((now) => (now === id ? undefined : now));
       const reason = (e as Error).message;
       const open = gone ? location.pathname === `/chat/${id}` : props.id === id;

@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import type { APIRequestContext, APIResponse, Page } from "@playwright/test";
 
-import { expect, solidPng, test } from "./fixtures";
+import { expect, holdFirst, solidPng, test } from "./fixtures";
 import { freePort, started } from "./global-setup";
 
 let dir: string, studio: ChildProcess;
@@ -96,6 +96,10 @@ const asks = async (page: Page, method: string, path: RegExp, act: () => Promise
   await (await asked).response().catch(noop);
 };
 
+/** Where a chat's message goes, a new chat's first included. */
+const SENDS = /\/conversations(\/[^/]+\/messages)?$/;
+const send = (page: Page) => page.getByRole("button", { name: "Send", exact: true }).click();
+
 test("New Chat text saved after another signs in reloads the page once, and waits for who typed it @shared", async ({
   page,
 }) => {
@@ -117,8 +121,8 @@ test("New Chat text saved after another signs in reloads the page once, and wait
   await expect.poll(() => draft(api)).toBe("Ada's private words");
 });
 
-for (const how of ["saved as the page is left", "sent"])
-  test(`A message ${how} after another signs in waits for who wrote it, in New Chat and in a chat @shared`, async ({
+for (const how of ["saved as the page is left", "sent", "still being sent"])
+  test(`A message ${how} as another signs in waits for who wrote it, in New Chat and in a chat @shared`, async ({
     page,
   }) => {
     const api = page.context().request;
@@ -143,10 +147,18 @@ for (const how of ["saved as the page is left", "sent"])
         await asks(tab, path === "/chat/new" ? "PATCH" : "PUT", /preferences$|draft$/, () =>
           tab.clock.runFor(1000),
         );
+        await becomesBens(tab, () => asks(tab, "POST", SENDS, () => send(tab)));
+      } else if (how === "still being sent") {
+        await message(tab).fill(words);
+        const sending = await holdFirst(tab, (url) => SENDS.test(url.href));
+        await send(tab);
+        await sending.asked;
+        // Another request is refused, whose reload then cuts the message off.
         await becomesBens(tab, () =>
-          asks(tab, "POST", /\/conversations(\/[^/]+\/messages)?$/, () =>
-            tab.getByRole("button", { name: "Send", exact: true }).click(),
-          ),
+          asks(tab, "GET", /\/api\/models$/, async () => {
+            await tab.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+            await tab.clock.runFor(1000);
+          }),
         );
       } else {
         await message(tab).fill(words);
