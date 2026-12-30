@@ -12,11 +12,15 @@ const listen = (name: string, on: Listener) =>
   void opening.set(name, [...(opening.get(name) ?? []), on]);
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
-vi.stubGlobal("document", {
+const page = {
   documentElement: { toggleAttribute() {} },
   addEventListener: listen,
   visibilityState: "visible",
-});
+  hidden: false,
+  hasFocus: () => true,
+  activeElement: null as object | null,
+};
+vi.stubGlobal("document", page);
 vi.stubGlobal("addEventListener", listen);
 vi.stubGlobal("window", {
   addEventListener: listen,
@@ -37,6 +41,8 @@ const storage = {
   removeItem: (key: string) => void stored.delete(key),
 };
 vi.stubGlobal("localStorage", storage);
+let now = 1000;
+const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
 let saving: Map<string, Listener[]> | undefined;
 
 /** A tab: its own copy of the composer over the shared storage. */
@@ -58,6 +64,18 @@ async function openTab() {
       solid.flush();
       return own.composer[kind].prompt;
     },
+    /** Saves as the pause after typing does, leaving the tab open. */
+    save() {
+      saving = listeners;
+      page.hidden = true;
+      listeners.get("visibilitychange")?.forEach((on) => on({}));
+      page.hidden = false;
+      saving = undefined;
+    },
+    leaveBox() {
+      page.activeElement = null;
+      listeners.get("focusout")?.forEach((on) => on({}));
+    },
     close() {
       saving = listeners;
       listeners.get("pagehide")?.forEach((on) => on({}));
@@ -70,8 +88,12 @@ async function openTab() {
 beforeEach(() => {
   stored.clear();
   tabs = [];
+  page.activeElement = null;
+  page.hasFocus = () => true;
+  now = 1000;
 });
 afterAll(() => {
+  clock.mockRestore();
   vi.resetModules();
   flush();
 });
@@ -101,4 +123,99 @@ test("tabs writing for different outputs keep both, and an idle one follows", as
   b.close();
   expect(idle.prompt("image")).toBe("a harbour");
   expect(idle.prompt("video")).toBe("a slow pan");
+});
+
+/** A text box in use, with the text from `from` to `to` selected. */
+const box = (value: string, from = 0, to = value.length) => ({
+  value,
+  selectionStart: from,
+  selectionEnd: to,
+});
+
+for (const [state, at] of [
+  ["empty", box("")],
+  ["wholly selected", box("a jetty")],
+] as const)
+  test(`another tab's prompt waits while the box in use is ${state}`, async () => {
+    const older = await openTab(),
+      newer = await openTab();
+    page.activeElement = at;
+    older.write("image", "a harbour");
+    older.close();
+    expect(newer.prompt("image")).toBe("");
+    newer.leaveBox();
+    await Promise.resolve();
+    expect(newer.prompt("image")).toBe("a harbour");
+  });
+
+test("a prompt typed while another tab's waits is kept once the box is left", async () => {
+  const older = await openTab(),
+    newer = await openTab();
+  page.activeElement = box("");
+  older.write("image", "a harbour");
+  older.close();
+  newer.write("image", "a jetty");
+  newer.leaveBox();
+  await Promise.resolve();
+  expect(newer.prompt("image")).toBe("a jetty");
+  newer.close();
+  expect((await openTab()).prompt("image")).toBe("a jetty");
+});
+
+test("another tab's prompt shows at once with the caret in text, or in a window not in use", async () => {
+  const older = await openTab(),
+    newer = await openTab();
+  page.activeElement = box("a jetty", 7);
+  older.write("image", "a harbour");
+  older.close();
+  expect(newer.prompt("image")).toBe("a harbour");
+  const third = await openTab();
+  page.activeElement = box("");
+  page.hasFocus = () => false;
+  third.write("image", "a lighthouse");
+  third.close();
+  expect(newer.prompt("image")).toBe("a lighthouse");
+});
+
+test("the prompt written last stands, whichever tab saves last", async () => {
+  const older = await openTab(),
+    newer = await openTab();
+  older.write("image", "a harbour");
+  now += 300;
+  newer.write("image", "a jetty");
+  newer.close();
+  // Its own save, still to come, was for text written earlier.
+  expect(older.prompt("image")).toBe("a jetty");
+  older.save();
+  expect((await openTab()).prompt("image")).toBe("a jetty");
+  now += 300;
+  older.write("image", "a lighthouse");
+  older.close();
+  expect((await openTab()).prompt("image")).toBe("a lighthouse");
+});
+
+test("a late save leaves a later prompt it hasn't heard of", async () => {
+  const older = await openTab(),
+    newer = await openTab();
+  older.write("image", "a harbour");
+  now += 300;
+  newer.write("image", "a jetty");
+  // The older tab closes before word of the save reaches it.
+  const open = tabs;
+  tabs = [];
+  newer.save();
+  tabs = open;
+  older.close();
+  expect((await openTab()).prompt("image")).toBe("a jetty");
+});
+
+test("a prompt written after the clock is put back is saved", async () => {
+  const older = await openTab(),
+    newer = await openTab();
+  older.write("image", "a harbour");
+  older.close();
+  now -= 500;
+  newer.write("image", "a jetty");
+  newer.close();
+  expect((await openTab()).prompt("image")).toBe("a jetty");
 });

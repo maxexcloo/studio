@@ -145,7 +145,7 @@ export const [composer, setComposer] = createStore<{ kind: Kind } & Record<Kind,
   video: filled("video", saved.video),
   audio: filled("audio", saved.audio),
 });
-const save = shareDrafts(composer, filled, (theirs) => {
+const { save, edited } = shareDrafts(composer, filled, (theirs) => {
   setComposer((c) => {
     Object.assign(c, theirs);
   });
@@ -161,8 +161,9 @@ const saveSoon = () => {
 /** Bumps on every draft change, so Clear's Undo can tell when the draft moved on. */
 const [revision, setRevision] = createSignal(0);
 export { revision };
-const touch = () => {
+const touch = (kind = composer.kind) => {
   setRevision((r) => r + 1);
+  edited(kind);
   saveSoon();
 };
 
@@ -190,7 +191,7 @@ export const updateDraft = (patch: Partial<Draft>, kind?: Kind) => {
       transcripts && { transcripts },
     );
   });
-  touch();
+  touch(kind);
 };
 /** Updates the draft and returns its Undo, which puts back every field of `patch` and leaves the rest. */
 export function changeDraft(patch: Partial<Draft>) {
@@ -229,7 +230,7 @@ const step = (from: "undo" | "redo", to: "undo" | "redo") => {
     c.kind = last.kind;
     c[last.kind] = last.draft;
   });
-  touch();
+  touch(last.kind);
 };
 export const undoDraft = () => step("undo", "redo");
 export const redoDraft = () => step("redo", "undo");
@@ -239,7 +240,7 @@ const restore = (kind: Kind, before: Draft) => () => {
   setComposer((c) => {
     c[kind] = before;
   });
-  touch();
+  touch(kind);
 };
 
 /** True while the draft holds nothing Clear would take away. */
@@ -292,7 +293,7 @@ function replaceDraft(kind: Kind, next: Draft, undo = true) {
     c.kind = kind;
     c[kind] = next;
   });
-  touch();
+  touch(kind);
 }
 
 /** Swaps the current output's draft with one from its shelf, which takes the current one's place. */
@@ -305,7 +306,7 @@ export function swapDraft(d: Draft) {
   setComposer((c) => {
     c[kind] = next;
   });
-  touch();
+  touch(kind);
 }
 
 /**
