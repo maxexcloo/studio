@@ -1,4 +1,4 @@
-package store
+package database_test
 
 import (
 	"net/url"
@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func TestSQLiteFileURI(t *testing.T) {
@@ -59,7 +62,7 @@ func TestSQLiteFileURI(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := sqliteFileURI(tc.path, query); got != tc.want {
+			if got := database.FileURI(tc.path, query); got != tc.want {
 				t.Errorf("sqliteFileURI(%q) = %q, want %q", tc.path, got, tc.want)
 			}
 		})
@@ -78,7 +81,7 @@ func TestOpenHandlesSpacesAndSpecialCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, name)
-	s, err := Open(t.Context(), path)
+	s, err := store.Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("Open(%q): %v", path, err)
 	}

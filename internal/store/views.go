@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type View struct {
@@ -16,11 +18,11 @@ type View struct {
 }
 
 func (s *Store) Views(ctx context.Context, account int64, resolve ...func(*GalleryFilter)) ([]View, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT id,name,filters FROM gallery_views WHERE account_id=? ORDER BY name,id", account)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT id,name,filters FROM gallery_views WHERE account_id=? ORDER BY name,id", account)
 	if err != nil {
 		return nil, err
 	}
-	views, err := Collect(rows, func(rows *sql.Rows) (View, error) {
+	views, err := database.Collect(rows, func(rows *sql.Rows) (View, error) {
 		var v View
 		var raw string
 		if err := rows.Scan(&v.ID, &v.Name, &raw); err != nil {
@@ -56,18 +58,18 @@ func (s *Store) Views(ctx context.Context, account int64, resolve ...func(*Galle
 	for i := range views {
 		dest[i] = &views[i].Count
 	}
-	if err := s.read.QueryRowContext(ctx, "SELECT "+strings.Join(counts, ","), args...).Scan(dest...); err != nil {
+	if err := s.ReadDB.QueryRowContext(ctx, "SELECT "+strings.Join(counts, ","), args...).Scan(dest...); err != nil {
 		return nil, err
 	}
 	return views, nil
 }
 
 func (s *Store) PutView(ctx context.Context, account int64, v View) error {
-	_, err := s.write.ExecContext(ctx, `INSERT INTO gallery_views VALUES (?,?,?,?)
+	_, err := s.WriteDB.ExecContext(ctx, `INSERT INTO gallery_views VALUES (?,?,?,?)
 			ON CONFLICT(account_id,id) DO UPDATE SET name=excluded.name,filters=excluded.filters`, account, v.ID, v.Name, string(v.Filters))
 	return err
 }
 
 func (s *Store) DeleteView(ctx context.Context, account int64, id string) error {
-	return s.write.QueryRowContext(ctx, "DELETE FROM gallery_views WHERE account_id=? AND id=? RETURNING id", account, id).Scan(&id)
+	return s.WriteDB.QueryRowContext(ctx, "DELETE FROM gallery_views WHERE account_id=? AND id=? RETURNING id", account, id).Scan(&id)
 }

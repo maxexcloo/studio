@@ -5,6 +5,8 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func TestCompletedJobRecordsItsResults(t *testing.T) {
@@ -20,7 +22,7 @@ func TestCompletedJobRecordsItsResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	var job int64
-	if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,started_at)
+	if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,started_at)
 		VALUES (?,'image','fixture','{}','running',1000,1000,2000) RETURNING id`, a.ID).Scan(&job); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +63,7 @@ func TestUpscaleOfRetiredParentDropsOrphanCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	var job int64
-	if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,created_at,updated_at,started_at)
+	if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,created_at,updated_at,started_at)
 		VALUES (?,'upscale','up','{}',?,'running',1000,1000,2000) RETURNING id`, a.ID, parent.ID).Scan(&job); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +102,7 @@ func TestEarlierBulkDraftsAreMarked(t *testing.T) {
 			account = 2
 		}
 		var got bool
-		if err := db.read.QueryRowContext(ctx, "SELECT draft FROM media WHERE account_id=? AND id=?", account, id).Scan(&got); err != nil || got != want {
+		if err := db.ReadDB.QueryRowContext(ctx, "SELECT draft FROM media WHERE account_id=? AND id=?", account, id).Scan(&got); err != nil || got != want {
 			t.Errorf("image %d: draft %v, %v; want %v", id, got, err, want)
 		}
 	}
@@ -140,28 +142,15 @@ func databaseBefore(t *testing.T, before string, statements ...string) string {
 	t.Helper()
 	ctx := t.Context()
 	file := filepath.Join(t.TempDir(), "studio.sqlite")
-	raw, err := sql.Open("sqlite", file)
+	db, err := database.Open(ctx, file, "sqlite", migrationsBefore(t, Schema, before))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
-	tx, err := raw.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.ExecContext(ctx, "CREATE TABLE schema_migrations (scope TEXT NOT NULL, name TEXT NOT NULL, applied_at INTEGER NOT NULL, PRIMARY KEY (scope, name))"); err != nil {
-		t.Fatal(err)
-	}
-	if err := applyMigrations(ctx, tx, "", migrationsBefore(t, migrations, before)); err != nil {
-		t.Fatal(err)
-	}
+	defer db.Close()
 	for _, statement := range statements {
-		if _, err := tx.ExecContext(ctx, statement); err != nil {
+		if _, err := db.WriteDB.ExecContext(ctx, statement); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
 	}
 	return file
 }

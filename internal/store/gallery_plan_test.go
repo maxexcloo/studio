@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // A gallery that is mostly listed items, as a person's own is, is where the planner once chose
@@ -65,11 +67,11 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 		"chats":     {GalleryFilter{Kind: "image", Chats: true}, "COVERING INDEX media_origin_ref", "COVERING INDEX media_origin_ref (account_id=? AND origin_ref=? AND created_at>?)"},
 	} {
 		where, args := filterWhere(account.ID, c.filter)
-		rows, err := s.read.Query("EXPLAIN QUERY PLAN SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...)
+		rows, err := s.ReadDB.Query("EXPLAIN QUERY PLAN SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		steps, err := Collect(rows, func(rows *sql.Rows) (string, error) {
+		steps, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 			var id, parent, unused int
 			var step string
 			err := rows.Scan(&id, &parent, &unused, &step)

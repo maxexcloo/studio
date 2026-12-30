@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // loraUse is how many of the account's results ran with a LoRA, and the newest of them.
@@ -31,7 +32,7 @@ func (l library) loraUsage(ctx context.Context, a store.Account, _ plugin.None) 
 		if err != nil {
 			return err
 		}
-		list, err = store.Collect(rows, func(rows *sql.Rows) (loraUse, error) {
+		list, err = database.Collect(rows, func(rows *sql.Rows) (loraUse, error) {
 			var use loraUse
 			err := rows.Scan(&use.Name, &use.Uses, &use.Latest)
 			return use, err

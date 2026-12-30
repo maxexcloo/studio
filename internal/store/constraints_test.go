@@ -6,13 +6,15 @@ import (
 	"os"
 	"testing"
 	"testing/fstest"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // migrationsBefore is a set's steps, history included, only up to the one whose name starts with
 // before, or all of them when before is empty.
 func migrationsBefore(t *testing.T, source fs.FS, before string) fstest.MapFS {
 	t.Helper()
-	steps, err := Migrations(source)
+	steps, err := database.Migrations(source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +65,7 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		"INSERT INTO dream_members(card_id,media_id) VALUES (7,1)",
 		`INSERT INTO dream_proposals(account_id,body,status,kind,created_at) VALUES (1,'{}','pending','brief',0)`,
 	} {
-		if _, err := db.write.ExecContext(ctx, statement); err != nil {
+		if _, err := db.WriteDB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
@@ -71,7 +73,7 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		pluginsBefore(t, db, p.name, p.dir, "")
 	}
 	count := func(query string) (n int) {
-		if err := db.read.QueryRowContext(ctx, query).Scan(&n); err != nil {
+		if err := db.ReadDB.QueryRowContext(ctx, query).Scan(&n); err != nil {
 			t.Fatalf("%s: %v", query, err)
 		}
 		return n
@@ -96,7 +98,7 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 		"INSERT INTO library_items VALUES (0,'bogus','a','A','',json('{}'),0,1)",
 		"INSERT INTO dream_proposals(account_id,body,status) VALUES (1,'{}','weird')",
 	} {
-		if _, err := db.write.ExecContext(ctx, statement); err == nil {
+		if _, err := db.WriteDB.ExecContext(ctx, statement); err == nil {
 			t.Errorf("accepted %s", statement)
 		}
 	}

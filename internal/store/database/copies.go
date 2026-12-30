@@ -1,4 +1,4 @@
-package store
+package database
 
 import (
 	"context"
@@ -18,8 +18,8 @@ import (
 // keptCopies is how many copies from before a migration stay beside the database.
 const keptCopies = 2
 
-// openUnmigrated opens a database to read as it stands.
-func openUnmigrated(path string) (*sql.DB, error) {
+// OpenUnmigrated opens a database to read as it stands.
+func OpenUnmigrated(path string) (*sql.DB, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -30,14 +30,14 @@ func openUnmigrated(path string) (*sql.DB, error) {
 // copyBefore copies the database, once a start, when a migration set it already uses has steps to
 // apply. A set it has never used only comes with a new database or a plugin just turned on, which an
 // older Studio ignores.
-func (s *Store) copyBefore(ctx context.Context, sets []PluginMigrations) error {
+func (s *DB) copyBefore(ctx context.Context, sets []PluginMigrations) error {
 	upgrade := false
 	for _, set := range sets {
 		steps, err := Migrations(set.Source)
 		if err != nil {
 			return err
 		}
-		applied, err := appliedMigrations(ctx, s.write, set.Plugin)
+		applied, err := appliedMigrations(ctx, s.WriteDB, set.Plugin)
 		if err != nil {
 			return err
 		}
@@ -63,9 +63,9 @@ func (s *Store) copyBefore(ctx context.Context, sets []PluginMigrations) error {
 // copyDatabase writes the database beside itself, named for its schema: Studio's own latest
 // migration, then how many it and its plugins have applied. Starting again after a failed migration
 // so replaces that schema's copy rather than pushing out an older one.
-func (s *Store) copyDatabase(ctx context.Context) error {
+func (s *DB) copyDatabase(ctx context.Context) error {
 	var version, applied, size int64
-	if err := s.write.QueryRowContext(ctx, `SELECT (SELECT max(CAST(name AS INTEGER)) FROM schema_migrations WHERE scope=''),
+	if err := s.WriteDB.QueryRowContext(ctx, `SELECT (SELECT max(CAST(name AS INTEGER)) FROM schema_migrations WHERE scope=''),
 		(SELECT count(*) FROM schema_migrations), (page_count - freelist_count) * page_size
 		FROM pragma_page_count, pragma_freelist_count, pragma_page_size`).Scan(&version, &applied, &size); err != nil {
 		return err
@@ -81,7 +81,7 @@ func (s *Store) copyDatabase(ctx context.Context) error {
 		return err
 	}
 	defer os.Remove(unfinished)
-	if _, err := s.write.ExecContext(ctx, "VACUUM INTO ?", unfinished); err != nil {
+	if _, err := s.WriteDB.ExecContext(ctx, "VACUUM INTO ?", unfinished); err != nil {
 		return err
 	}
 	if err := syncFile(unfinished); err != nil {
@@ -112,7 +112,7 @@ func syncFile(path string) error {
 }
 
 // copies lists the copies beside the database, newest first.
-func (s *Store) copies() ([]string, error) {
+func (s *DB) copies() ([]string, error) {
 	paths, err := filepath.Glob(filepath.Join(filepath.Dir(s.path), "studio-schema-*.sqlite"))
 	if err != nil {
 		return nil, err
@@ -130,10 +130,10 @@ func (s *Store) copies() ([]string, error) {
 }
 
 // nameCopy adds to err the newest copy whose migrations of scope this binary knows, if there is one.
-func (s *Store) nameCopy(ctx context.Context, scope string, steps []Migration, err error) error {
+func (s *DB) nameCopy(ctx context.Context, scope string, steps []Migration, err error) error {
 	copies, _ := s.copies()
 	for _, path := range copies {
-		db, openErr := openUnmigrated(path)
+		db, openErr := OpenUnmigrated(path)
 		if openErr != nil {
 			continue
 		}

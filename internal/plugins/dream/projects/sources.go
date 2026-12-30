@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func (s *Service) ProjectSources(ctx context.Context, a store.Account, in wire.ProjectNamed) (wire.SourceList, error) {
@@ -29,7 +30,7 @@ func (s *Service) ProjectSources(ctx context.Context, a store.Account, in wire.P
 		if err != nil {
 			return err
 		}
-		list, err = store.Collect(rows, func(rows *sql.Rows) (wire.Source, error) {
+		list, err = database.Collect(rows, func(rows *sql.Rows) (wire.Source, error) {
 			var src wire.Source
 			var media []byte
 			err := rows.Scan(&src.ID, &src.Kind, &src.Site, &src.Title, &src.Link, &media, &src.Name, &src.Picture, &src.Note, &src.CreatedAt)
@@ -311,7 +312,7 @@ func SourceLines(ctx context.Context, tx *sql.Tx, account, project int64) ([]str
 	if err != nil {
 		return nil, err
 	}
-	lines, err := store.Collect(rows, func(rows *sql.Rows) (string, error) {
+	lines, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 		var line string
 		return line, rows.Scan(&line)
 	})

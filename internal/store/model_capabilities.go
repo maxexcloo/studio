@@ -11,7 +11,7 @@ import (
 // fewest pixels that card's metadata states, 0 for none.
 func (s *Store) ModelCapability(ctx context.Context, model string) (card json.RawMessage, minPixels int, seen bool, err error) {
 	var text sql.NullString
-	err = s.read.QueryRowContext(ctx, "SELECT card,min_pixels FROM model_capabilities WHERE model=?", model).Scan(&text, &minPixels)
+	err = s.ReadDB.QueryRowContext(ctx, "SELECT card,min_pixels FROM model_capabilities WHERE model=?", model).Scan(&text, &minPixels)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, false, nil
 	}
@@ -23,7 +23,7 @@ func (s *Store) ModelCapability(ctx context.Context, model string) (card json.Ra
 
 // ModelMinPixels maps each model whose last card stated its fewest pixels to them.
 func (s *Store) ModelMinPixels(ctx context.Context) (map[string]int, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT model,min_pixels FROM model_capabilities WHERE min_pixels>0")
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT model,min_pixels FROM model_capabilities WHERE min_pixels>0")
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func (s *Store) SaveModelMinPixels(ctx context.Context, pixels map[string]int) e
 // ModelCapabilities maps each model to the capabilities object of its last card Radiance listed,
 // for checks that do not ask Radiance.
 func (s *Store) ModelCapabilities(ctx context.Context) (map[string]json.RawMessage, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT model,card FROM model_capabilities")
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT model,card FROM model_capabilities")
 	if err != nil {
 		return nil, err
 	}

@@ -17,12 +17,12 @@ func TestMigrationSplitsComparisonVariantKindFromProvider(t *testing.T) {
 		`INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request,job_id) VALUES
 			(1,0,'','cloud.image','grok','{}',1),(1,1,'','video','m','{}',NULL)`,
 	} {
-		if _, err := db.write.ExecContext(ctx, statement); err != nil {
+		if _, err := db.WriteDB.ExecContext(ctx, statement); err != nil {
 			t.Fatal(err)
 		}
 	}
 	pluginsBefore(t, db, "compare", "../plugins/compare/migrations", "")
-	rows, err := db.read.QueryContext(ctx, "SELECT kind,provider,job_id FROM comparison_variants ORDER BY position")
+	rows, err := db.ReadDB.QueryContext(ctx, "SELECT kind,provider,job_id FROM comparison_variants ORDER BY position")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestMigrationSplitsComparisonVariantKindFromProvider(t *testing.T) {
 			t.Fatalf("variant %d: %s %s %v %v", i, kind, provider, job, err)
 		}
 	}
-	if _, err := db.write.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request) VALUES (1,2,'','cloud.image','m','{}')"); err == nil {
+	if _, err := db.WriteDB.ExecContext(ctx, "INSERT INTO comparison_variants(comparison_id,position,label,kind,model,request) VALUES (1,2,'','cloud.image','m','{}')"); err == nil {
 		t.Fatal("a variant kind with a provider prefix was accepted")
 	}
 }

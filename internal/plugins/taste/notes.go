@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // An account keeps its latest maxNotes notes, each up to maxNote characters.
@@ -23,7 +24,7 @@ func Notes(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]taste.N
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (taste.Note, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (taste.Note, error) {
 		var n taste.Note
 		err := rows.Scan(&n.ID, &n.Text, &n.CreatedAt)
 		return n, err

@@ -1,4 +1,4 @@
-package store
+package database
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"io/fs"
 )
 
-func (s *Store) MigratePlugin(ctx context.Context, plugin string, source fs.FS) error {
+func (s *DB) MigratePlugin(ctx context.Context, plugin string, source fs.FS) error {
 	return s.MigratePlugins(ctx, []PluginMigrations{{Plugin: plugin, Source: source}})
 }
 
@@ -18,7 +18,7 @@ type PluginMigrations struct {
 
 // MigratePlugins copies the database if a plugin has new migrations, applies them all in one
 // transaction and checks foreign keys once.
-func (s *Store) MigratePlugins(ctx context.Context, sets []PluginMigrations) error {
+func (s *DB) MigratePlugins(ctx context.Context, sets []PluginMigrations) error {
 	if len(sets) == 0 {
 		return nil
 	}

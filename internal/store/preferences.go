@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // PreferencesPatched carries only the settings a change set (Preferences.Only), so a switch or a last
@@ -399,7 +400,7 @@ func choice[T interface {
 func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, error) {
 	var raw string
 	var out Preferences
-	err := s.read.QueryRowContext(ctx, `SELECT value FROM account_preferences WHERE account_id=?`, account).Scan(&raw)
+	err := s.ReadDB.QueryRowContext(ctx, `SELECT value FROM account_preferences WHERE account_id=?`, account).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -555,7 +556,7 @@ func (s *Store) ResetPreferences(ctx context.Context, account int64) (Preference
 	if err != nil {
 		return Preferences{}, err
 	}
-	_, err = s.write.ExecContext(ctx, `UPDATE account_preferences SET value=? WHERE account_id=?`, string(raw), account)
+	_, err = s.WriteDB.ExecContext(ctx, `UPDATE account_preferences SET value=? WHERE account_id=?`, string(raw), account)
 	return kept, err
 }
 
@@ -568,12 +569,12 @@ type SessionDevice struct {
 }
 
 func (s *Store) SessionDevices(ctx context.Context, account int64, current string) ([]SessionDevice, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT public_id,created_at,used_at,user_agent,token_hash=? FROM sessions
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT public_id,created_at,used_at,user_agent,token_hash=? FROM sessions
 		WHERE account_id=? ORDER BY created_at DESC,public_id`, current, account)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (SessionDevice, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (SessionDevice, error) {
 		var d SessionDevice
 		err := rows.Scan(&d.ID, &d.CreatedAt, &d.UsedAt, &d.UserAgent, &d.Current)
 		return d, err
@@ -581,17 +582,17 @@ func (s *Store) SessionDevices(ctx context.Context, account int64, current strin
 }
 
 func (s *Store) RevokeSessionDevice(ctx context.Context, account int64, id string) (string, error) {
-	defer s.writes.Add(1)
+	defer s.Wrote()
 	var hash string
-	err := s.write.QueryRowContext(ctx, `DELETE FROM sessions WHERE account_id=? AND public_id=? RETURNING token_hash`, account, id).Scan(&hash)
+	err := s.WriteDB.QueryRowContext(ctx, `DELETE FROM sessions WHERE account_id=? AND public_id=? RETURNING token_hash`, account, id).Scan(&hash)
 	return hash, err
 }
 
 // RevokeOtherSessions ends every session of the account except the one whose token hashes to
 // current, returning each ended session's public ID and token hash.
 func (s *Store) RevokeOtherSessions(ctx context.Context, account int64, current string) (map[string]string, error) {
-	defer s.writes.Add(1)
-	rows, err := s.write.QueryContext(ctx, `DELETE FROM sessions WHERE account_id=? AND token_hash<>? RETURNING public_id,token_hash`, account, current)
+	defer s.Wrote()
+	rows, err := s.WriteDB.QueryContext(ctx, `DELETE FROM sessions WHERE account_id=? AND token_hash<>? RETURNING public_id,token_hash`, account, current)
 	if err != nil {
 		return nil, err
 	}
@@ -629,37 +630,37 @@ func scanPrompt(row interface{ Scan(...any) error }) (PromptRecord, error) {
 }
 
 func (s *Store) Prompts(ctx context.Context, account int64, field, kind, q string) ([]PromptRecord, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
 		WHERE account_id=? AND field=? AND kind=? AND instr(lower(prompt),lower(?))>0 ORDER BY pinned DESC,updated_at DESC,id DESC LIMIT 100`, account, field, kind, q)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (PromptRecord, error) { return scanPrompt(rows) })
+	return database.Collect(rows, func(rows *sql.Rows) (PromptRecord, error) { return scanPrompt(rows) })
 }
 
 // RecordedPrompt reads the history row a submitted job's prompt left, if the account keeps one.
 func (s *Store) RecordedPrompt(ctx context.Context, account int64, kind, prompt string) (PromptRecord, error) {
-	return scanPrompt(s.read.QueryRowContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
+	return scanPrompt(s.ReadDB.QueryRowContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
 		WHERE account_id=? AND field='prompt' AND kind=? AND lower(trim(prompt))=lower(trim(?))`, account, kind, prompt))
 }
 
 // LikePrompt likes a prompt in a kind's Recent, recording it first if no run of that kind has used it yet.
 func (s *Store) LikePrompt(ctx context.Context, account int64, field, kind, prompt string) (PromptRecord, error) {
-	return scanPrompt(s.write.QueryRowContext(ctx, `INSERT INTO prompt_history(account_id,field,prompt,model,kind,updated_at,pinned)
+	return scanPrompt(s.WriteDB.QueryRowContext(ctx, `INSERT INTO prompt_history(account_id,field,prompt,model,kind,updated_at,pinned)
 		VALUES(?,?,trim(?),'',?,?,1) ON CONFLICT(account_id,field,kind,lower(trim(prompt))) DO UPDATE SET pinned=1
 		RETURNING `+promptColumns, account, field, prompt, kind, time.Now().UnixMilli()))
 }
 
 func (s *Store) PinPrompt(ctx context.Context, account, id int64, pinned bool) (PromptRecord, error) {
-	return scanPrompt(s.write.QueryRowContext(ctx, `UPDATE prompt_history SET pinned=? WHERE account_id=? AND id=?
+	return scanPrompt(s.WriteDB.QueryRowContext(ctx, `UPDATE prompt_history SET pinned=? WHERE account_id=? AND id=?
 		RETURNING `+promptColumns, pinned, account, id))
 }
 
 func (s *Store) ForgetPrompt(ctx context.Context, account, id int64) error {
-	return s.write.QueryRowContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
+	return s.WriteDB.QueryRowContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
 func (s *Store) ClearPrompts(ctx context.Context, account int64, field, kind string) error {
-	_, err := s.write.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND field=? AND kind=? AND pinned=0`, account, field, kind)
+	_, err := s.WriteDB.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND field=? AND kind=? AND pinned=0`, account, field, kind)
 	return err
 }

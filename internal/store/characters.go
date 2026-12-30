@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 var (
@@ -104,7 +105,7 @@ const mediaCharacters = `(SELECT json_group_array(id) FROM (SELECT character_id 
 	UNION SELECT c.id FROM characters c WHERE c.account_id = media.account_id AND media.id IN (c.face, c.body, c.scene, c.angle, c.expressions, c.turnaround)))`
 
 // showing sets who each item shows, as mediaCharacters lists them, in one read of the characters.
-func showing(ctx context.Context, db querier, items []Media) error {
+func showing(ctx context.Context, db database.Querier, items []Media) error {
 	if len(items) == 0 {
 		return nil
 	}
@@ -121,7 +122,7 @@ func showing(ctx context.Context, db querier, items []Media) error {
 	if err != nil {
 		return err
 	}
-	if _, err := Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
+	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var media, character int64
 		if err := rows.Scan(&media, &character); err != nil {
 			return none, err
@@ -137,7 +138,7 @@ func showing(ctx context.Context, db querier, items []Media) error {
 	if err != nil {
 		return err
 	}
-	if _, err := Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
+	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 		var character, account int64
 		var pictures [6]int64
 		if err := rows.Scan(&character, &account, &pictures[0], &pictures[1], &pictures[2], &pictures[3], &pictures[4], &pictures[5]); err != nil {
@@ -172,7 +173,7 @@ func shown(ctx context.Context, tx *sql.Tx, account int64, chosen, items []int64
 	if err != nil {
 		return nil, err
 	}
-	ids, err := Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	ids, err := database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 	return append([]int64{}, ids...), err
 }
 
@@ -228,11 +229,11 @@ func countAgain(ctx context.Context, tx *sql.Tx, account int64) error {
 }
 
 func (s *Store) Characters(ctx context.Context, account int64) ([]Character, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? ORDER BY name,id", account)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? ORDER BY name,id", account)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (Character, error) { return scanCharacter(rows) })
+	return database.Collect(rows, func(rows *sql.Rows) (Character, error) { return scanCharacter(rows) })
 }
 
 // CharactersByID are the account's characters among ids, by name; a deleted one is left out.
@@ -246,12 +247,12 @@ func CharactersByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (Character, error) { return scanCharacter(rows) })
+	return database.Collect(rows, func(rows *sql.Rows) (Character, error) { return scanCharacter(rows) })
 }
 
 // CharacterNamed finds one of the account's characters by its name, in any case.
 func (s *Store) CharacterNamed(ctx context.Context, account int64, name string) (Character, error) {
-	return scanCharacter(s.read.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? AND name=?", account, strings.TrimSpace(name)))
+	return scanCharacter(s.ReadDB.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? AND name=?", account, strings.TrimSpace(name)))
 }
 
 // SaveCharacter adds the character, or changes the account's one of its ID.

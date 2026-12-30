@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // likedList holds the liked posts that are in no collection.
@@ -116,7 +117,7 @@ func (s *service) bookmarks(ctx context.Context, a store.Account, in bookmarkQue
 		if err != nil {
 			return err
 		}
-		items, err = store.Collect(rows, func(rows *sql.Rows) (bookmark, error) {
+		items, err = database.Collect(rows, func(rows *sql.Rows) (bookmark, error) {
 			var b bookmark
 			var saved string
 			err := rows.Scan(&b.List, &b.Kind, &b.ID, &b.SavedAt, &saved)

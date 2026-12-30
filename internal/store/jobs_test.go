@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // An image keeps each upscale as a copy, listed newest first and deleted with it, and one that
@@ -31,7 +32,7 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	var image int64
-	if err := db.write.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+	if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
 		VALUES (?,'image','a.png',64,64,0,'image/png','gum','m',0) RETURNING id`, a.ID).Scan(&image); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +43,7 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 			request = `{"target":256}`
 		}
 		var job int64
-		if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,action,created_at,updated_at)
+		if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,action,created_at,updated_at)
 			VALUES (?,'upscale',?,?,?,'running','upscale',0,0) RETURNING id`, a.ID, model, request, image).Scan(&job); err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +128,7 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 	var refs []Reference
 	for range 2 {
 		var id int64
-		if err := db.write.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+		if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
 			VALUES (?,'image','a.png',1,1,0,'image/png','','m',0) RETURNING id`, a.ID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +139,7 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 	if _, err := db.CreateJobBatch(ctx, []Job{asked}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.write.ExecContext(ctx, "UPDATE jobs SET status='done', group_id=1"); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE jobs SET status='done', group_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	// Group 1 has two done and work left; group 2's done job has nothing left to count towards.
@@ -146,7 +147,7 @@ func TestQueueSummaryAndGroupProgress(t *testing.T) {
 		status string
 		group  int
 	}{{"done", 1}, {"running", 1}, {"queued", 1}, {"done", 2}} {
-		if _, err := db.write.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,group_id,created_at,updated_at)
+		if _, err := db.WriteDB.ExecContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,group_id,created_at,updated_at)
 			VALUES (?,'image','m','{}',?,?,0,0)`, a.ID, job.status, job.group); err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +182,7 @@ func TestJobTitleDropsPromptFormat(t *testing.T) {
 	}
 	prompt := h3.FirstFrame + "\n\nintegrated_multimodal_description: [Shot 1] A harbour at dusk, gulls overhead."
 	var id int64
-	if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,prompt,status,created_at,updated_at)
+	if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,prompt,status,created_at,updated_at)
 		VALUES (?,'video','h3','{}',?,'queued',0,0) RETURNING id`, a.ID, prompt).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +191,7 @@ func TestJobTitleDropsPromptFormat(t *testing.T) {
 		t.Fatalf("title %q, %v", job.Title, err)
 	}
 	// A job given a title keeps it wherever it is read.
-	if _, err := db.write.ExecContext(ctx, "UPDATE jobs SET result_title = 'Harbour at Dusk' WHERE id = ?", id); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE jobs SET result_title = 'Harbour at Dusk' WHERE id = ?", id); err != nil {
 		t.Fatal(err)
 	}
 	if job, err := db.Job(ctx, a.ID, id); err != nil || job.Title != "Harbour at Dusk" {
@@ -295,7 +296,7 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 	add := func(kind, origin string) int64 {
 		t.Helper()
 		var id int64
-		if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,origin,provider,created_at,updated_at)
+		if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,origin,provider,created_at,updated_at)
 			VALUES (?,?,'m','{}','queued',?,'radiance',0,0) RETURNING id`, a.ID, kind, origin).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -333,7 +334,7 @@ func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
 	if free, err := db.VideosFree(ctx, []int64{video, dream}, "[]"); err != nil || !slices.Equal(free, []int64{video}) {
 		t.Fatalf("videos free to go: %v %v, want %d", free, err, video)
 	}
-	if _, err := db.write.ExecContext(ctx, "UPDATE jobs SET model='d' WHERE id=?", dream); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE jobs SET model='d' WHERE id=?", dream); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -430,7 +431,7 @@ func TestNewJobsJoinTheirModelInTheLine(t *testing.T) {
 	add(a, "a3", "image", "a", "", "")
 	shows("as jobs were added", "a1 a2 a3 b1 b2 cloud1 cloud2 chat1 v1 v2 w1 dream1")
 
-	if _, err := db.write.ExecContext(ctx, `UPDATE jobs SET status=CASE id WHEN ?1 THEN 'running' ELSE 'done' END WHERE account_id=?2 AND model='a' AND kind='image' AND origin='composer'`, a1, a.ID); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, `UPDATE jobs SET status=CASE id WHEN ?1 THEN 'running' ELSE 'done' END WHERE account_id=?2 AND model='a' AND kind='image' AND origin='composer'`, a1, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	add(a, "a4", "image", "a", "", "")
@@ -502,11 +503,11 @@ func TestJobHotPathIndexesAndGroupWaiting(t *testing.T) {
 
 	explain := func(query string, args ...any) string {
 		t.Helper()
-		rows, err := db.read.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
+		rows, err := db.ReadDB.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		steps, err := Collect(rows, func(rows *sql.Rows) (string, error) {
+		steps, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 			var id, parent, unused int
 			var detail string
 			return detail, rows.Scan(&id, &parent, &unused, &detail)
@@ -566,14 +567,14 @@ func TestAnOrderedJobIsNotSentAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := Job{AccountID: a.ID, Kind: "video", Provider: ProviderCloud, Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)}
-	if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,provider,created_at,updated_at)
+	if err := db.WriteDB.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,provider,created_at,updated_at)
 		VALUES (?,'video','m','{}','cancelling','cloud',0,0) RETURNING id`, a.ID).Scan(&job.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.MarkOrdered(ctx, job.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("a job being stopped may order: %v", err)
 	}
-	if _, err := db.write.ExecContext(ctx, "UPDATE jobs SET status='running' WHERE id=?", job.ID); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE jobs SET status='running' WHERE id=?", job.ID); err != nil {
 		t.Fatal(err)
 	}
 	for name, clear := range map[string]func() error{

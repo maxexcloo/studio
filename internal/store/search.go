@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/store/database"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -179,11 +180,11 @@ func (s *Store) findWord(ctx context.Context, account int64, filter GalleryFilte
 	if typos == 0 {
 		return nil, nil
 	}
-	rows, err := s.read.QueryContext(ctx, "SELECT term FROM media_search_vocab WHERE length(term) BETWEEN ? AND ? AND typo(?, term)", n-typos, n+typos, word.text)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT term FROM media_search_vocab WHERE length(term) BETWEEN ? AND ? AND typo(?, term)", n-typos, n+typos, word.text)
 	if err != nil {
 		return nil, err
 	}
-	near, err := Collect(rows, func(rows *sql.Rows) (string, error) {
+	near, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 		var term string
 		err := rows.Scan(&term)
 		return phrase(term), err
@@ -212,12 +213,12 @@ type searchName struct {
 
 // searchNames are the names of the models and LoRAs the library knows and of the account's characters.
 func (s *Store) searchNames(ctx context.Context, account int64) ([]searchName, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT kind, alias, coalesce(nullif(name, ''), id) FROM library_names
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT kind, alias, coalesce(nullif(name, ''), id) FROM library_names
 		UNION ALL SELECT 'character', id, name FROM characters WHERE account_id = ?`, account)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (searchName, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (searchName, error) {
 		var n searchName
 		var name string
 		err := rows.Scan(&n.kind, &n.key, &name)

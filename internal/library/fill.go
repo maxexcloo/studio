@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Filled is a LoRA record with its empty fields filled in, and which fields were filled: Found
@@ -253,7 +254,7 @@ func (l library) reviewedLoras(ctx context.Context, except, family string) ([]st
 		if err != nil {
 			return err
 		}
-		out, err = store.Collect(rows, func(rows *sql.Rows) (line string, err error) { return line, rows.Scan(&line) })
+		out, err = database.Collect(rows, func(rows *sql.Rows) (line string, err error) { return line, rows.Scan(&line) })
 		return err
 	})
 	return out, err

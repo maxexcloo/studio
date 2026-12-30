@@ -178,7 +178,7 @@ type ModelPerformance struct {
 
 // Performance averages the last days' samples by model and kind.
 func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT model,provider,kind,succeeded,duration_ms,ttft_ms,first_answer_ms,load_ms,prefill_tps,decode_tps,
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT model,provider,kind,succeeded,duration_ms,ttft_ms,first_answer_ms,load_ms,prefill_tps,decode_tps,
 		coalesce(prompt_tokens,0),coalesce(output_tokens,0),coalesce(cached_tokens,0),reason,retries FROM model_samples WHERE created_at>=?`, time.Now().AddDate(0, 0, -days).UnixMilli())
 	if err != nil {
 		return nil, err
@@ -263,7 +263,7 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 // TypicalTimes is each media model's median time for a finished job over the last 30 days, in
 // milliseconds, for models with at least five.
 func (s *Store) TypicalTimes(ctx context.Context) (map[string]float64, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT model,duration_ms FROM model_samples WHERE succeeded
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT model,duration_ms FROM model_samples WHERE succeeded
 		AND kind IN ('image','video','audio','upscale') AND created_at>=?`, time.Now().AddDate(0, 0, -sampleDays).UnixMilli())
 	if err != nil {
 		return nil, err
@@ -290,7 +290,7 @@ func (s *Store) TypicalTimes(ctx context.Context) (map[string]float64, error) {
 // TypicalTime is one media model's median finished job time over the last 30 days in milliseconds,
 // or 0 when fewer than five samples exist.
 func (s *Store) TypicalTime(ctx context.Context, model string) (float64, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT duration_ms FROM model_samples WHERE model=? AND succeeded
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT duration_ms FROM model_samples WHERE model=? AND succeeded
 		AND kind IN ('image','video','audio','upscale') AND created_at>=?`, model, time.Now().AddDate(0, 0, -sampleDays).UnixMilli())
 	if err != nil {
 		return 0, err
