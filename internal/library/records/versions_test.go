@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library/librarytest"
@@ -65,5 +66,74 @@ func TestReadsShowOnlyWhatAnAccountMaySee(t *testing.T) {
 	}
 	if all, err := AllShared(ctx, db, "loras"); err != nil || len(all) != 1 || all["ink"].Version != 2 {
 		t.Errorf("all shared LoRAs are %+v, %v", all, err)
+	}
+}
+
+// A person's own record of a kind and ID beside the shared one is another record: each read gives the one it
+// is asked for, and never the other's versions or marks.
+func TestReadsTellAnAccountsOwnRecordFromTheSharedOne(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), librarytest.Store(t)
+	usual := accounts.Account{ID: 7}
+	put := func(tx *sql.Tx, owner int64, id string, uncensored bool, names ...string) {
+		t.Helper()
+		for version, name := range names {
+			e := Entry{Owner: owner, Kind: "loras", ID: id, Name: name, Data: json.RawMessage(`{}`), Uncensored: uncensored, Version: int64(version)}
+			if _, err := Save(ctx, tx, e, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		put(tx, 0, "ink", false, "Shared 1", "Shared 2")
+		put(tx, 7, "ink", false, "Own 1", "Own 2", "Own 3")
+		put(tx, 7, "mine", false, "Mine")
+		put(tx, 0, "fog", true, "Marked")
+		put(tx, 7, "fog", false, "Own Fog")
+		put(tx, 0, "sea", false, "Shared Sea")
+		put(tx, 7, "sea", true, "Own Marked Sea")
+
+		if e, err := Shared(ctx, tx, "loras", "ink"); err != nil || e.Name != "Shared 2" {
+			t.Errorf("Shared gives %q, %v", e.Name, err)
+		}
+		if e, err := Shared(ctx, tx, "loras", "mine"); !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("Shared gives someone's own %q, %v", e.Name, err)
+		}
+		if e, err := SharedAt(ctx, tx, usual, "loras", "ink", 2); err != nil || e.Name != "Shared 2" {
+			t.Errorf("SharedAt gives %q, %v", e.Name, err)
+		}
+		if e, err := SharedAt(ctx, tx, usual, "loras", "ink", 3); !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("SharedAt gives someone's own %q, %v", e.Name, err)
+		}
+		for _, c := range []struct {
+			owner int64
+			id    string
+			names []string
+		}{{0, "ink", []string{"Shared 2", "Shared 1"}}, {7, "ink", []string{"Own 3", "Own 2", "Own 1"}}, {0, "mine", []string{}},
+			{0, "fog", []string{}}, {7, "fog", []string{"Own Fog"}}, {0, "sea", []string{"Shared Sea"}}, {7, "sea", []string{}}} {
+			seen, err := Versions(ctx, tx, usual, c.owner, "loras", c.id, 0, 10)
+			names := []string{}
+			for _, v := range seen {
+				names = append(names, v.Name)
+			}
+			if err != nil || !slices.Equal(names, c.names) {
+				t.Errorf("the versions of %d's %s are %q, %v, want %q", c.owner, c.id, names, err, c.names)
+			}
+		}
+		for owner, want := range map[int64]string{0: "Shared 1", 7: "Own 1"} {
+			if e, err := VersionAt(ctx, tx, usual, owner, "loras", "ink", 1); err != nil || e.Name != want {
+				t.Errorf("VersionAt gives %d's as %q, %v, want %q", owner, e.Name, err, want)
+			}
+		}
+		if e, err := VersionAt(ctx, tx, usual, 0, "loras", "ink", 3); !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("VersionAt gives someone's own %q, %v", e.Name, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	all, err := AllShared(ctx, db, "loras")
+	if err != nil || len(all) != 3 || all["ink"].Name != "Shared 2" || all["fog"].Name != "Marked" || all["sea"].Name != "Shared Sea" {
+		t.Errorf("AllShared gives %+v, %v", all, err)
 	}
 }

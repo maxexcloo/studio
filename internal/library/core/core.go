@@ -29,7 +29,7 @@ type Service struct {
 }
 
 func New(services plugin.Services) *Service {
-	return &Service{Services: services, References: references.New(services.Store, services.Radiance)}
+	return &Service{Services: services, References: references.New(services.Store, services.Radiance, services.References)}
 }
 
 // GoTask starts work that outlives the request that asked for it, unless Studio is stopping.

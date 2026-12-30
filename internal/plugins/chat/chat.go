@@ -60,6 +60,13 @@ func (Plugin) Description() string {
 // On runs the plugin unless the configuration turns it off.
 func (Plugin) On() bool { return true }
 
+// References are where Chat's tables name models.
+func (Plugin) References() []plugin.Reference {
+	return []plugin.Reference{
+		{Kind: "model", Table: "chat_conversations", Column: "model"},
+	}
+}
+
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	if len(settings) != 0 {
 		return plugin.Contribution{}, errors.New("Chat has no plugin settings")

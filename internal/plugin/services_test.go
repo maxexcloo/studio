@@ -42,6 +42,10 @@ func (offering) Configure(plugin.Services, map[string]any) (plugin.Contribution,
 	return plugin.Contribution{Offers: domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{On: true}}}}, nil
 }
 
+func (offering) References() []plugin.Reference {
+	return []plugin.Reference{{Kind: "model", Table: "taste_things", Column: "model"}}
+}
+
 type reading struct{ given *plugin.Services }
 
 func (r reading) Configure(s plugin.Services, _ map[string]any) (plugin.Contribution, error) {
@@ -63,6 +67,10 @@ func TestAPluginReachesADomainLoadedAfterIt(t *testing.T) {
 		steering, err := given.Taste().Steering(t.Context(), 1, "chats")
 		if err != nil || steering.On != on || given.On("taste") != on {
 			t.Errorf("with Taste on %t: steering %t, on %t, %v", on, steering.On, given.On("taste"), err)
+		}
+		// What its tables hold is there while it is off, so where it names models is known either way.
+		if len(given.References) != 1 || given.References[0].Table != "taste_things" {
+			t.Errorf("with Taste on %t: references %+v", on, given.References)
 		}
 	}
 }

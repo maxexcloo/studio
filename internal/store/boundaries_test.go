@@ -112,7 +112,7 @@ var unnamed = regexp.MustCompile(strings.Join([]string{
 
 // joined are the functions that write such a table, each with where the table comes from.
 var joined = []string{
-	// It renames a model or LoRA wherever Studio names one, which the file lists.
+	// It renames a model or LoRA wherever Studio names one, which the file and each plugin list.
 	"library/references/normalise.go rewrite",
 	// Each site to browse keeps what an account hid in a table of its own, which it gives.
 	"plugin/hides.go change",

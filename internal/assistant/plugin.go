@@ -20,6 +20,13 @@ type Plugin struct{}
 // Core makes the assistant part of every Studio rather than a plugin.
 func (Plugin) Core() bool { return true }
 
+// References are where recreations name models, in the table that keeps its name from when it was Chat's.
+func (Plugin) References() []plugin.Reference {
+	return []plugin.Reference{
+		{Kind: "model", Table: "chat_recreations", Column: "model", Merged: true},
+	}
+}
+
 func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	s := New(deps)
 	migrations, err := fs.Sub(embedded, "migrations")
