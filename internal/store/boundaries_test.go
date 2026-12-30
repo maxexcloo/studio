@@ -61,13 +61,17 @@ func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 }
 
 // verb begins a statement that adds to, changes or takes from a table.
-const verb = `(?i:\b(?:(?:INSERT\s+(?:OR\s+\w+\s+)?|REPLACE\s+)INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?))`
+const verb = `\b(?:(?:INSERT\s+(?:OR\s+\w+\s+)?|REPLACE\s+)INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?)`
 
 // writes is such a statement with its table, which may be quoted and follow its schema's name.
-var writes = regexp.MustCompile(verb + "\\s+(?:[\"`\\[]?\\w+[\"`\\]]?\\.)?[\"`\\[]?(\\w+)")
+var writes = regexp.MustCompile("(?i:" + verb + ")\\s+(?:[\"`\\[]?\\w+[\"`\\]]?\\.)?[\"`\\[]?(\\w+)")
+
+// created is a migration making a table.
+var created = regexp.MustCompile("(?i)CREATE\\s+(?:VIRTUAL\\s+)?TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?[\"`\\[]?(\\w+)")
 
 // writers are the tables more than one part of Studio writes, with why. Anything may read any table, but
-// one writes each, so what a row may hold is said in one place. "." is the store itself, and a file outside
+// one writes each, so what a row may hold is said in one place. Triggers in the migrations write tables too,
+// and aren't read here. "." is the store itself, and a file outside
 // the store is named when the table is one of the store's.
 var writers = map[string][]string{
 	// Erasing an account spans every part, so the store does it, ending with the account itself and what
@@ -76,7 +80,8 @@ var writers = map[string][]string{
 	"deleted_accounts":      {".", "accounts"},
 	"library_item_versions": {".", "library"},
 	"library_items":         {".", "library"},
-	// Who an item shows is part of it, so changing a character counts as changing the gallery.
+	// Who an item shows is part of it, so changing a character counts as changing the gallery. Erasing an
+	// account clears its count.
 	"media_revisions": {".", "characters"},
 	// Dream's hold is kept as a runtime setting, and the queue both sets it and reads it in its line. The
 	// Library takes its models' old settings into its own records once.
@@ -90,15 +95,17 @@ var writers = map[string][]string{
 	"media_garbage": {".", "items", "jobs"},
 	// Reopening a card takes back the character it saved.
 	"characters": {"characters", "plugins/dream/review/characters.go"},
-	// A comparison takes a job in and a storyboard sets a replaced still's job aside, with their own rows.
+	// A comparison takes a job in, and sets a failed attempt's aside as it tries again; a storyboard sets a
+	// replaced still's aside. Each does so with its own rows.
 	"jobs": {"jobs", "plugins/compare/run.go", "plugins/storyboard/stills.go"},
 }
 
 // unnamed is a write that doesn't say which table it is to, as either that or its verb comes from elsewhere.
+// It is read in capitals alone, as Studio writes its SQL, since anything else may be prose.
 var unnamed = regexp.MustCompile(strings.Join([]string{
 	verb + "\\s*[\"`\\[]?(?:\\w+[\"`\\]]?\\.[\"`\\[]?)?[%\x00]",
-	// A string that ends there leaves its table to another. In capitals, as here, it isn't prose.
-	`\b(?:(?:INSERT\s+(?:OR\s+\w+\s+)?|REPLACE\s+)INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?)\s*$`,
+	// A string that ends there leaves its table to another.
+	verb + `\s*$`,
 	// One that begins with something else and goes on as a write does.
 	`^\s*(?:\x00|%\w)\s*(?:(?:OR\s+\w+\s+)?INTO\s|FROM\s|\S+\s+SET\s)`,
 }, "|"))
@@ -117,16 +124,15 @@ var joined = []string{
 	"store/jobs/queue.go ClearGroupHold",
 }
 
-// written is every table text names as written.
-func written(text string) []string {
-	tables := []string{}
+// written is every one of tables that text names as written. Any other word after a verb is prose.
+func written(text string, tables map[string]bool) []string {
+	found := []string{}
 	for _, m := range writes.FindAllStringSubmatch(text, -1) {
-		// An upsert's DO UPDATE SET names no table, nor do an UPDATE OR and a schema whose table is joined on.
-		if table := strings.ToLower(m[1]); !slices.Contains([]string{"set", "or", "main"}, table) {
-			tables = append(tables, table)
+		if table := strings.ToLower(m[1]); tables[table] {
+			found = append(found, table)
 		}
 	}
-	return tables
+	return found
 }
 
 // statements calls each with every string in n, as it reads once its parts are joined, and the function
@@ -178,7 +184,9 @@ func TestStatementsAreReadHoweverTheyAreWritten(t *testing.T) {
 		`"UPDATE OR IGNORE jobs SET a=" + a`:            "jobs",
 		`f("INSERT INTO jobs " + g("x")) + "y"`:         "jobs",
 		`"UPDATE OR IGNORE " + t`:                       "?",
-		`"delete from " + t`:                            "?",
+		`"delete from " + t`:                            "",
+		`"Studio could not update this link"`:           "",
+		`fmt.Sprintf("Studio could not update %s", t)`:  "",
 		`"DELETE " + "FROM " + t`:                       "?",
 		`("INSERT OR REPLACE " + "INTO ") + t`:          "?",
 		`"SELECT 1; REPLACE INTO " + t + " (a)"`:        "?",
@@ -208,7 +216,7 @@ func TestStatementsAreReadHoweverTheyAreWritten(t *testing.T) {
 			if unnamed.MatchString(text) {
 				got += "?"
 			}
-			got += strings.Join(written(text), " ")
+			got += strings.Join(written(text, map[string]bool{"jobs": true, "media": true}), " ")
 		})
 		if got != want {
 			t.Errorf("%s writes %q, not %q", code, got, want)
@@ -222,7 +230,26 @@ func TestEachTableIsWrittenByOnePart(t *testing.T) {
 	// table is the store's.
 	type write struct{ owner, file string }
 	by, joins, read := map[string][]write{}, []string{}, 0
-	err := fs.WalkDir(os.DirFS("../.."), ".", func(path string, entry fs.DirEntry, err error) error {
+	// Go makes the one that says which migrations have run.
+	tables := map[string]bool{"schema_migrations": true}
+	sql, err := fs.Glob(os.DirFS("../.."), "internal/*/migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugins, err := fs.Glob(os.DirFS("../.."), "internal/plugins/*/migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range append(sql, plugins...) {
+		text, err := os.ReadFile(filepath.Join("../..", path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range created.FindAllStringSubmatch(string(text), -1) {
+			tables[strings.ToLower(m[1])] = true
+		}
+	}
+	err = fs.WalkDir(os.DirFS("../.."), ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -256,7 +283,7 @@ func TestEachTableIsWrittenByOnePart(t *testing.T) {
 			if unnamed.MatchString(text) {
 				joins = append(joins, file+" "+in)
 			}
-			for _, table := range written(text) {
+			for _, table := range written(text, tables) {
 				if !ours && !slices.Contains(by[table], w) || ours && !slices.ContainsFunc(by[table], func(o write) bool { return o.owner == w.owner }) {
 					by[table] = append(by[table], w)
 				}
@@ -271,8 +298,15 @@ func TestEachTableIsWrittenByOnePart(t *testing.T) {
 		t.Fatalf("found writes to only %d tables in %d files", len(by), read)
 	}
 	slices.Sort(joins)
-	if joins = slices.Compact(joins); !slices.Equal(joins, joined) {
-		t.Errorf("a table is written without its statement naming it in %q, not in %q", joins, joined)
+	for _, in := range slices.Compact(joins) {
+		if !slices.Contains(joined, in) {
+			t.Errorf("%s writes a table its statement doesn't name. Name it there; if it can't be, add the function to joined, with where the table comes from", in)
+		}
+	}
+	for _, in := range joined {
+		if !slices.Contains(joins, in) {
+			t.Errorf("%s no longer writes a table its statement doesn't name, so take it out of joined", in)
+		}
 	}
 	for table, writes := range by {
 		kept := slices.ContainsFunc(writes, func(w write) bool { return w.owner != "." && slices.Contains(parts, w.owner) })
@@ -288,10 +322,10 @@ func TestEachTableIsWrittenByOnePart(t *testing.T) {
 		}
 		slices.Sort(names)
 		if len(names) > 1 && !slices.Equal(names, writers[table]) {
-			t.Errorf("%q all write %s, which only %q may", names, table, writers[table])
+			t.Errorf("one part writes each table, but %s is written by %q, where writers lists %q. Call its owner's method, or one that takes your transaction; if the write must stay, add the file to writers, with its reason", table, names, writers[table])
 		}
 		if len(names) == 1 && writers[table] != nil {
-			t.Errorf("%s is written by %q alone, no longer by %q", table, names, writers[table])
+			t.Errorf("%s is written by %q alone, so take it out of writers", table, names)
 		}
 	}
 	for table := range writers {
