@@ -6,13 +6,14 @@ import { createEffect, For, Show } from "solid-js";
 import type { LibraryTitledDownload } from "../../api/types.gen";
 import { transferring } from "../../data/library/library-keys";
 import { about, bytes } from "../../lib/values/format";
-import { useDownload, useDownloads, useMoveFile, useStopDownload } from "../../queries/library";
+import { useDownload, useMoveFile } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
 import { Button } from "../../ui/buttons/button";
 import { Icon } from "../../ui/marks/icon";
 import { Progress } from "../../ui/marks/progress";
 import { toast } from "../../ui/notices/toast";
 import { Group } from "../../ui/rows/group";
+import { useDownloads, useStopDownload } from "./queries";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 

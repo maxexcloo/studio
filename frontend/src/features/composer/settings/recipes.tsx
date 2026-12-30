@@ -9,13 +9,7 @@ import type {
 import { sortedBy } from "../../../lib/lists/sort";
 import { count } from "../../../lib/values/format";
 import { noop, ready } from "../../../queries/client";
-import {
-  useDeleteRecipe,
-  useLoraNames,
-  useLoraTitle,
-  useRecipes,
-  useSaveRecipe,
-} from "../../../queries/library";
+import { useLoraTitle, useRecipes } from "../../../queries/library";
 import { useModelNameOrId } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";
 import { askText, taken } from "../../../ui/dialogs/dialogs";
@@ -26,6 +20,7 @@ import { undoable } from "../../../ui/notices/undo";
 import { useCurrent } from "../draft/current";
 import { applyRecipe, composer, draft } from "../draft/draft";
 import { request } from "../draft/request";
+import { useDeleteRecipe, useLoraNames, useSaveRecipe } from "./queries";
 
 type Combination = Omit<StoreRecipeInput, "name">;
 

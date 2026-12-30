@@ -6,7 +6,6 @@ import { firstReady } from "../../../data/models/models";
 import { ready } from "../../../queries/client";
 import { useCompareRun } from "../../../queries/compare";
 import { useSubmit } from "../../../queries/jobs";
-import { useLoraNames } from "../../../queries/library";
 import { likeSources } from "../../../queries/media";
 import { type MediaModel, rereadModels } from "../../../queries/models";
 import { uploading } from "../../../queries/references";
@@ -41,6 +40,7 @@ import {
   varyingPrompt,
   writingStep,
 } from "../prompt/trail";
+import { useLoraNames } from "../settings/queries";
 import { useUpscaleAfter } from "../settings/upscale-after";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
 import { checkJob } from "./queries";
