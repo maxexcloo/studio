@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -77,7 +78,7 @@ func InChat(chat string, more map[string]any) map[string]any {
 
 // ChatOrigin has Chat say an item made in a chat was followed by a request.
 func ChatOrigin() *domains.Core {
-	return domains.New(domains.Offers{Chats: domainstest.Chats{Traces: func(_, origin store.Media) []string {
+	return domains.New(domains.Offers{Chats: domainstest.Chats{Traces: func(_, origin items.Media) []string {
 		if origin.Origin != "chat" {
 			return nil
 		}

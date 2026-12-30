@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -87,7 +88,7 @@ type Job struct {
 	UpscaleAfter *UpscaleAfter `json:"-"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with just before it runs.
 	Enhance string `json:"-"`
-	// EnhanceAddOns are the Enhance add-ons the job runs with (see AddOnGuides); nil follows the
+	// EnhanceAddOns are the Enhance add-ons the job runs with (see settings.AddOnGuides); nil follows the
 	// model's guide and writes nothing more.
 	EnhanceAddOns []string `json:"-"`
 	// InParts says Chat can write the parts of a clip longer than its model makes in one go; never stored.
@@ -523,7 +524,7 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	}
 	j.Origin = cmp.Or(j.Origin, provenance.OriginComposer)
 	if j.SetID == nil && j.Run != "" {
-		set, err := namedSet(ctx, tx, j.AccountID, j.Origin, j.Run, now)
+		set, err := items.NamedSet(ctx, tx, j.AccountID, j.Origin, j.Run, now)
 		if err != nil {
 			return Job{}, err
 		}
@@ -620,7 +621,7 @@ func jobSet(ctx context.Context, tx *sql.Tx, account, job int64) (int64, bool, e
 	if set != nil {
 		return *set, staged, nil
 	}
-	created, err := NewSet(ctx, tx, account, origin, false)
+	created, err := items.NewSet(ctx, tx, account, origin, false)
 	if err == nil {
 		_, err = tx.ExecContext(ctx, "UPDATE jobs SET set_id = ? WHERE account_id = ? AND coalesce(group_id, id) = ? AND set_id IS NULL", created, account, group)
 	}
@@ -875,7 +876,7 @@ func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
 		l.steps, l.count, l.loras, j.History.Column(), time.Now().UnixMilli(), j.ID, j.AccountID))
 }
 
-func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, error) {
+func (s *Store) CompleteJob(ctx context.Context, j Job, results []items.Media) (Job, error) {
 	var completed Job
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var parent *int64
@@ -932,7 +933,7 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			} else {
 				results[i].SetID, results[i].SetTitle, results[i].Hidden = &set, title, staged
 			}
-			if err := insertMedia(ctx, tx, &results[i]); err != nil {
+			if err := items.Insert(ctx, tx, &results[i]); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, "DELETE FROM media_garbage WHERE path = ?", results[i].Path); err != nil {
@@ -956,7 +957,7 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 				drop = n == 0
 			}
 			if drop {
-				if _, err := deleteMedia(ctx, tx, "id = ?", ids[0]); err != nil {
+				if _, err := items.Delete(ctx, tx, "id = ?", ids[0]); err != nil {
 					return err
 				}
 				ids = nil

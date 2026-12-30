@@ -1,4 +1,4 @@
-package store
+package items_test
 
 import (
 	"database/sql"
@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // A model's uses are the gallery items it made for the account, counted together under every spelling
@@ -14,7 +16,7 @@ import (
 func TestModelUsesCountWhatTheAccountMade(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	s, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	s, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,8 +56,8 @@ func TestModelUsesCountWhatTheAccountMade(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.ModelUses(ctx, person.ID)
-	if want := map[string]ModelUse{"gum": {2, 2}, "old-name": {2, 2}, "wattle": {1, 3}}; err != nil || !maps.Equal(got, want) {
+	got, err := s.Items.ModelUses(ctx, person.ID)
+	if want := map[string]items.ModelUse{"gum": {2, 2}, "old-name": {2, 2}, "wattle": {1, 3}}; err != nil || !maps.Equal(got, want) {
 		t.Fatalf("uses %v, %v; want %v", got, err, want)
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -98,7 +98,7 @@ func TestUploadAndFileNameRejectUnsafeNames(t *testing.T) {
 
 	for _, raw := range []string{"..", ".", " .. ", "a/b.png", `a\b.png`, "../x.png"} {
 		meta, _ := json.Marshal(map[string]string{"fileName": raw})
-		item := store.Media{ID: 42, MIME: "image/png", SourceMetadata: meta}
+		item := items.Media{ID: 42, MIME: "image/png", SourceMetadata: meta}
 		if got := FileName(item); got != "studio-42.png" {
 			t.Fatalf("FileName(%q) = %q, want studio-42.png", raw, got)
 		}
@@ -107,7 +107,7 @@ func TestUploadAndFileNameRejectUnsafeNames(t *testing.T) {
 		}
 	}
 	safeMeta, _ := json.Marshal(map[string]string{"fileName": "photo.png"})
-	if got := FileName(store.Media{ID: 42, MIME: "image/png", SourceMetadata: safeMeta}); got != "photo.png" {
+	if got := FileName(items.Media{ID: 42, MIME: "image/png", SourceMetadata: safeMeta}); got != "photo.png" {
 		t.Fatalf("FileName(photo.png) = %q, want photo.png", got)
 	}
 }

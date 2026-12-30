@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 type depthCard struct {
@@ -237,8 +237,8 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	if len(pending) != 1 || pending[0].Source != "love" || pending[0].SourceID == nil || *pending[0].SourceID != a {
 		t.Fatalf("the liked member should grow a variation card: %+v", pending)
 	}
-	discards := func() []store.Media {
-		return apitest.ReadJSON[struct{ Items []store.Media }](t, apitest.Request(t, f, "GET", "/api/media?kind=image&discards=1", "", nil, 200)).Items
+	discards := func() []items.Media {
+		return apitest.ReadJSON[struct{ Items []items.Media }](t, apitest.Request(t, f, "GET", "/api/media?kind=image&discards=1", "", nil, 200)).Items
 	}
 	if list := discards(); len(list) != 1 || list[0].ID != b || !list[0].Hidden {
 		t.Fatalf("the passed member alone should list as discarded, ready to keep: %+v", list)

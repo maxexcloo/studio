@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 type Embedder interface {
@@ -54,7 +54,7 @@ func (s *Service) PhraseVectors(ctx context.Context, account int64, phrases []st
 			if err := rows.Scan(&k, &raw); err != nil {
 				return err
 			}
-			out[byKey[k]] = store.DecodeVector(raw)
+			out[byKey[k]] = items.DecodeVector(raw)
 		}
 		return rows.Err()
 	})
@@ -94,9 +94,9 @@ func (s *Service) PhraseVectors(ctx context.Context, account int64, phrases []st
 	}
 	return out, "", s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for i, phrase := range missing {
-			unit := store.Unit(vectors[i])
+			unit := items.Unit(vectors[i])
 			out[phrase] = unit
-			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_vectors VALUES (?,?,?)", account, key(phrase), store.EncodeVector(unit)); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_vectors VALUES (?,?,?)", account, key(phrase), items.EncodeVector(unit)); err != nil {
 				return err
 			}
 		}

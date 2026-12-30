@@ -169,11 +169,11 @@ func (s *Service) Saved(ctx context.Context, a accounts.Account, key string) (pl
 // imported. The gallery holds its picture.
 func (s *Service) imported(ctx context.Context, a accounts.Account, id int64) (*SavedMedia, error) {
 	key := browse.IngestKey(a.ID, id)
-	found, err := s.Store.IngestedMedia(ctx, a.ID, []string{key})
+	found, err := s.Store.Items.IngestedMedia(ctx, a.ID, []string{key})
 	if err != nil || found[key] == 0 {
 		return nil, err
 	}
-	item, err := s.Store.Media(ctx, a.ID, found[key])
+	item, err := s.Store.Items.Media(ctx, a.ID, found[key])
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

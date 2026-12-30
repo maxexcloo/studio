@@ -57,7 +57,7 @@ func TestAFaultIsFoundThenRepairedAsAVersion(t *testing.T) {
 	if string(request["mask_feather"]) != "1" {
 		t.Fatalf("the repair's edge: %s", request["mask_feather"])
 	}
-	if kept, err := f.DB.Media(t.Context(), 1, item.ID); err != nil || kept.Hidden || kept.Verdict != item.Verdict {
+	if kept, err := f.DB.Items.Media(t.Context(), 1, item.ID); err != nil || kept.Hidden || kept.Verdict != item.Verdict {
 		t.Fatalf("the picture changed: %+v %v", kept, err)
 	}
 	// One a person starts says it came from Fix This, and what it repaired.

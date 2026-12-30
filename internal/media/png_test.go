@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -39,7 +39,7 @@ func TestATurnedPhotoIsStoredAndReadUpright(t *testing.T) {
 		t.Fatal(err)
 	}
 	// receive uploads the photo with an EXIF segment saying how the camera was turned.
-	receive := func(orientation byte) store.Media {
+	receive := func(orientation byte) items.Media {
 		t.Helper()
 		tiff := append([]byte("MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00"), orientation, 0, 0, 0, 0, 0, 0)
 		exif := append([]byte("Exif\x00\x00"), tiff...)
@@ -65,12 +65,12 @@ func TestATurnedPhotoIsStoredAndReadUpright(t *testing.T) {
 	for id := range sizes {
 		unsized[id] = [2]int{}
 	}
-	if err := db.SetMediaDimensions(ctx, unsized); err != nil {
+	if err := db.Items.SetMediaDimensions(ctx, unsized); err != nil {
 		t.Fatal(err)
 	}
 	files.MeasureDimensions(ctx)
 	for id, want := range sizes {
-		if item, err := db.Media(ctx, a.ID, id); err != nil || [2]int{item.Width, item.Height} != want {
+		if item, err := db.Items.Media(ctx, a.ID, id); err != nil || [2]int{item.Width, item.Height} != want {
 			t.Fatalf("item %d is measured as %dx%d (%v), want %v", id, item.Width, item.Height, err, want)
 		}
 	}

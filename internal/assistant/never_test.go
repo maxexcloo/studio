@@ -8,8 +8,8 @@ import (
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 var noHats = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "hats", Never: true}}}}}})
@@ -88,8 +88,8 @@ func TestIdeasKeepToNever(t *testing.T) {
 	more := func(t *testing.T, s *Service, a accounts.Account, prompt string) (string, error) {
 		a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
 		queueing(t, s)
-		item := store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: prompt, Model: "m"}
-		if _, err := s.Store.IngestMedia(t.Context(), "fixture", &item); err != nil {
+		item := items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: prompt, Model: "m"}
+		if _, err := s.Store.Items.IngestMedia(t.Context(), "fixture", &item); err != nil {
 			return "", err
 		}
 		jobs, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 2, Model: "cloud/talker"})

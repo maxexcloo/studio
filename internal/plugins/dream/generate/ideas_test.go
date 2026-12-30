@@ -20,7 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -165,7 +165,7 @@ func TestASeriesWritesFourMoments(t *testing.T) {
 		if !strings.Contains((*sent)[i], idea.Prompt) || !strings.Contains((*sent)[i], "Portraits of sailors") {
 			t.Errorf("picture %d should be written from its idea within the brief:\n%s", i, (*sent)[i])
 		}
-		steps := c.History(in, i, store.Media{}, nil, "", "")
+		steps := c.History(in, i, items.Media{}, nil, "", "")
 		if len(steps) != 3 || steps[1].Step != provenance.StepIdea || steps[1].Prompt != idea.Prompt || steps[2].Prompt != in.Prompts[i] {
 			t.Errorf("picture %d's history should hold its idea: %+v", i, steps)
 		}

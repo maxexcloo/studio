@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -166,12 +167,12 @@ func (q *Queue) likeAnimated(ctx context.Context, a accounts.Account, jobs []sto
 				continue
 			}
 			seen[id] = true
-			item, err := q.db.Media(ctx, a.ID, id)
+			item, err := q.db.Items.Media(ctx, a.ID, id)
 			if err != nil || item.Kind != "image" || item.Verdict == "star" || item.Hidden && item.Action == "frame" {
 				continue
 			}
-			if item, _, err := q.db.Rate(ctx, a.ID, id, &star); err == nil {
-				store.MediaVerdict.Publish(q.hub.Publish, a.ID, item)
+			if item, _, err := q.db.Items.Rate(ctx, a.ID, id, &star); err == nil {
+				items.MediaVerdict.Publish(q.hub.Publish, a.ID, item)
 			}
 		}
 	}

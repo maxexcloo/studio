@@ -9,9 +9,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 type titleForm struct {
@@ -68,7 +68,7 @@ type pickForm struct {
 // winner and takes the like from the other results, so Taste learns as from any like. Without a
 // result it clears the pick, taking the like from the winner.
 func (s *service) pick(ctx context.Context, a accounts.Account, in pickForm) (plugin.None, error) {
-	var changed []store.Media
+	var changed []items.Media
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var winner sql.NullInt64
 		if err := tx.QueryRowContext(ctx, "SELECT winner_id FROM comparisons WHERE account_id=? AND id=? AND archived_at IS NULL", a.ID, in.ID).Scan(&winner); err != nil {
@@ -80,8 +80,8 @@ func (s *service) pick(ctx context.Context, a accounts.Account, in pickForm) (pl
 		if err != nil {
 			return err
 		}
-		results, err := database.Collect(rows, func(rows *sql.Rows) (store.Media, error) {
-			var m store.Media
+		results, err := database.Collect(rows, func(rows *sql.Rows) (items.Media, error) {
+			var m items.Media
 			return m, rows.Scan(&m.ID, &m.Verdict)
 		})
 		if err != nil {
@@ -89,7 +89,7 @@ func (s *service) pick(ctx context.Context, a accounts.Account, in pickForm) (pl
 		}
 		var picked any
 		if in.MediaID != nil {
-			if !slices.ContainsFunc(results, func(m store.Media) bool { return m.ID == *in.MediaID }) {
+			if !slices.ContainsFunc(results, func(m items.Media) bool { return m.ID == *in.MediaID }) {
 				return sql.ErrNoRows
 			}
 			picked = time.Now().UnixMilli()
@@ -104,7 +104,7 @@ func (s *service) pick(ctx context.Context, a accounts.Account, in pickForm) (pl
 			if m.Verdict == next {
 				continue
 			}
-			m, err := store.SetVerdict(ctx, tx, a.ID, m.ID, &next)
+			m, err := items.SetVerdict(ctx, tx, a.ID, m.ID, &next)
 			if err != nil {
 				return err
 			}
@@ -117,7 +117,7 @@ func (s *service) pick(ctx context.Context, a accounts.Account, in pickForm) (pl
 		return plugin.None{}, plugin.Missing(err, notFound)
 	}
 	for _, m := range changed {
-		store.MediaVerdict.Publish(s.Publish, a.ID, m)
+		items.MediaVerdict.Publish(s.Publish, a.ID, m)
 	}
 	s.changed(a.ID, in.ID, "picked")
 	return plugin.None{}, nil

@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -119,9 +119,9 @@ func TestMakeDisplaysAhead(t *testing.T) {
 		}
 		return files
 	}
-	save := func(files *Files, kind, mime, body string) store.Media {
+	save := func(files *Files, kind, mime, body string) items.Media {
 		item, err := files.Ingest(ctx, body, Input{
-			Record: store.Media{AccountID: a.ID, Kind: kind, MIME: mime},
+			Record: items.Media{AccountID: a.ID, Kind: kind, MIME: mime},
 			Body:   io.NopCloser(strings.NewReader(body)),
 		})
 		if err != nil {
@@ -129,7 +129,7 @@ func TestMakeDisplaysAhead(t *testing.T) {
 		}
 		return item
 	}
-	waitFor := func(files *Files, item store.Media) {
+	waitFor := func(files *Files, item items.Media) {
 		for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(10 * time.Millisecond) {
 			if _, err := os.Stat(files.derivedPath(item.Path, displaySuffix)); err == nil {
 				return
@@ -198,8 +198,8 @@ func TestMakeDisplaysAhead(t *testing.T) {
 		t.Fatalf("a video that plays as it is has a playback copy: %v", err)
 	}
 	// The next start leaves it out rather than probing it again.
-	stored, err := db.MediaBefore(ctx, math.MaxInt64, 10)
-	if err != nil || len(stored) != 4 || slices.ContainsFunc(stored, func(item store.Media) bool { return item.ID == plays.ID }) {
+	stored, err := db.Items.MediaBefore(ctx, math.MaxInt64, 10)
+	if err != nil || len(stored) != 4 || slices.ContainsFunc(stored, func(item items.Media) bool { return item.ID == plays.ID }) {
 		t.Fatalf("stored media to make display copies of: %v %v", stored, err)
 	}
 	mu.Lock()
@@ -232,7 +232,7 @@ func TestDisplayRequestWaitsForCopyBeingMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	item, err := files.Ingest(ctx, "image", Input{
-		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"},
+		Record: items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"},
 		Body:   io.NopCloser(strings.NewReader("image")),
 	})
 	if err != nil {
@@ -303,7 +303,7 @@ func TestDisplayCopyOfUnreadableImageIsTriedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	item, err := files.Ingest(ctx, "image", Input{
-		Record: store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"},
+		Record: items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png"},
 		Body:   io.NopCloser(strings.NewReader("not an image")),
 	})
 	if err != nil {

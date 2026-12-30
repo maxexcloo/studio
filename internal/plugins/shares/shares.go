@@ -27,9 +27,9 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Plugin is Shares, on unless studio.yaml turns it off.
@@ -292,7 +292,7 @@ type sharedMedia struct {
 }
 
 // shared reads the item a link shows, while it and its owner's account are available.
-func (s *service) shared(r *http.Request, token string) (store.Media, error) {
+func (s *service) shared(r *http.Request, token string) (items.Media, error) {
 	var account, id int64
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(r.Context(), `SELECT account_id,id FROM media WHERE deleted_at IS NULL AND hidden=0
@@ -300,13 +300,13 @@ func (s *service) shared(r *http.Request, token string) (store.Media, error) {
 			AND EXISTS (SELECT 1 FROM accounts WHERE id=media.account_id AND disabled=0 AND deleted=0)`, accounts.TokenHash(token)).Scan(&account, &id)
 	})
 	if err != nil {
-		return store.Media{}, err
+		return items.Media{}, err
 	}
-	return s.Store.Media(r.Context(), account, id)
+	return s.Store.Items.Media(r.Context(), account, id)
 }
 
 // title is what a shared item is called, which an untitled one lacks.
-func title(item store.Media) string { return cmp.Or(item.Title, "Shared Media") }
+func title(item items.Media) string { return cmp.Or(item.Title, "Shared Media") }
 
 // unlisted keeps a shared page and its files out of search engines, and its link out of what they open.
 func unlisted(w http.ResponseWriter) {
@@ -330,7 +330,7 @@ func (s *service) public(w http.ResponseWriter, r *http.Request) {
 }
 
 // serve writes a shared item's file, without the metadata it holds, or its thumbnail.
-func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media, thumb bool) {
+func (s *service) serve(w http.ResponseWriter, r *http.Request, item items.Media, thumb bool) {
 	var file io.ReadSeekCloser
 	var err error
 	name, mime := filepath.Base(item.Path)+".webp", "image/webp"

@@ -19,8 +19,8 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // StreamedCall is as much of a generate call's arguments as has come.
@@ -251,7 +251,7 @@ func (b *Batch) nameLate(jobs []int64) {
 	var title, notes string
 	_ = json.Unmarshal(b.late.late["title"], &title)
 	_ = json.Unmarshal(b.late.late["notes"], &notes)
-	if title = strings.TrimSpace(title); title == "" || len(title) > store.MaxTitle {
+	if title = strings.TrimSpace(title); title == "" || len(title) > items.MaxTitle {
 		return
 	}
 	if err := b.s.applyName(context.WithoutCancel(b.parent), b.a, jobs, b.was, title, notes); err != nil {

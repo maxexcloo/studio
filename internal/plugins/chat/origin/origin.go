@@ -16,8 +16,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 const (
@@ -36,7 +36,7 @@ const (
 
 // Origin is what Chat knows of an item whose origin is a chat or an Iterate trail, for
 // domains.Chats.
-func (s *Service) Origin(ctx context.Context, account int64, item, origin store.Media) []string {
+func (s *Service) Origin(ctx context.Context, account int64, item, origin items.Media) []string {
 	var parts []string
 	var err error
 	switch {
@@ -147,7 +147,7 @@ func (s *Service) request(ctx context.Context, account int64, m wire.Message) st
 	words := strings.Join(strings.Fields(m.Content), " ")
 	var attached []string
 	for _, id := range m.Images {
-		if picture, err := s.Store.Media(ctx, account, id); err == nil {
+		if picture, err := s.Store.Items.Media(ctx, account, id); err == nil {
 			shows := radiance.Line(picture.Caption, 300)
 			if shows == "" {
 				shows = radiance.Line(h3.Descriptive(picture.Prompt), 300)

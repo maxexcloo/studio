@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -56,7 +57,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *queue.R
 			return err
 		}
 	}
-	return followVideo(ctx, p.client, p.interval, id, submit, reporter, reason, func(video radiance.Video) (store.Media, error) {
+	return followVideo(ctx, p.client, p.interval, id, submit, reporter, reason, func(video radiance.Video) (items.Media, error) {
 		duration, _ := strconv.ParseFloat(video.Seconds, 64)
 		return result(job, request, "video", "video/mp4", video.Size, duration, video.Seed, "")
 	})
@@ -194,7 +195,7 @@ func submitVideo(ctx context.Context, reporter *queue.Reporter, reason func(cont
 // followVideo polls Radiance's video job id, reporting its progress, until it saves the finished
 // clip as record describes it.
 func followVideo(ctx context.Context, client *radiance.Client, interval time.Duration, id string, submit func() (string, error),
-	reporter *queue.Reporter, reason func(context.Context) (string, string), record func(radiance.Video) (store.Media, error)) error {
+	reporter *queue.Reporter, reason func(context.Context) (string, string), record func(radiance.Video) (items.Media, error)) error {
 	for {
 		video, err := client.Video(ctx, id)
 		// Radiance forgets its video jobs when it restarts, so a lost one is submitted again, once.

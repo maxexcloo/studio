@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -35,7 +36,7 @@ func Radiance(db *store.Store, files *media.Files, client *radiance.Client, vide
 	}
 }
 
-func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64, served string) (store.Media, error) {
+func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64, served string) (items.Media, error) {
 	sent, err := json.Marshal(request)
 	settings := provenance.SettingsOf(sent, job.References, job.LoRATriggers)
 	if seed != nil {
@@ -47,7 +48,7 @@ func result(job store.Job, request map[string]json.RawMessage, kind, mime, size 
 	var prompt string
 	_ = json.Unmarshal(request["prompt"], &prompt)
 	width, height := radiance.Size(size)
-	return store.Media{
+	return items.Media{
 		AccountID: job.AccountID, Kind: kind, MIME: mime, Width: width, Height: height,
 		Duration: duration, Prompt: prompt, Model: job.Model, Settings: settings, Fallback: job.Fallback,
 		ParentID: job.ParentID,

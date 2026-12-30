@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -30,10 +31,10 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	put := func(account int64, kind, body string) store.Media {
+	put := func(account int64, kind, body string) items.Media {
 		t.Helper()
 		item, err := f.Files.Ingest(t.Context(), "admin:"+body, media.Input{
-			Record: store.Media{AccountID: account, Kind: kind, MIME: "image/png", Prompt: body, Model: "fixture"},
+			Record: items.Media{AccountID: account, Kind: kind, MIME: "image/png", Prompt: body, Model: "fixture"},
 			Body:   io.NopCloser(strings.NewReader(body)),
 		})
 		if err != nil {
@@ -98,7 +99,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	if len(owners) != 3 || owners[0].Items != 0 || owners[0].Bytes != 0 || owners[1].Items != 1 {
 		t.Fatalf("Delete Gallery left items or took another account's: %+v", owners)
 	}
-	if _, err := f.DB.Media(t.Context(), other.ID, kept.ID); err != nil {
+	if _, err := f.DB.Items.Media(t.Context(), other.ID, kept.ID); err != nil {
 		t.Fatalf("another account's item went: %v", err)
 	}
 	apitest.Request(t, f, "DELETE", "/api/admin/accounts/999/gallery", "", nil, 404).Body.Close()
@@ -130,7 +131,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 
 	for name, call := range map[string]func() error{
 		"owners":  func() error { _, err := f.DB.OwnerStats(t.Context(), other.ID); return err },
-		"delete":  func() error { _, err := f.DB.PurgeGalleryBatch(t.Context(), other.ID, 1, 10); return err },
+		"delete":  func() error { _, err := f.DB.Items.PurgeGalleryBatch(t.Context(), other.ID, 1, 10); return err },
 		"failed":  func() error { _, err := f.DB.ClearFailed(t.Context(), other.ID, nil); return err },
 		"setting": func() error { return f.DB.Settings.SaveSetting(t.Context(), other.ID, "work", saved, nil) },
 	} {

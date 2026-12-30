@@ -111,7 +111,7 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if item, err := f.DB.Media(t.Context(), 1, done.Results[0].ID); err != nil || item.Title != want {
+		if item, err := f.DB.Items.Media(t.Context(), 1, done.Results[0].ID); err != nil || item.Title != want {
 			t.Fatalf("each prompt's result should take its own title: %q, want %q (%v)", item.Title, want, err)
 		}
 	}

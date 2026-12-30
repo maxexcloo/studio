@@ -37,6 +37,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 type Plugin struct{}
@@ -84,8 +85,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	s := newService(deps, embedder)
 	stale := func(account int64, _ any) { s.learnt.Stale(account) }
 	observe := map[string]func(int64, any){
-		store.MediaCreated.Name(): stale, store.MediaDeleted.Name(): stale, store.MediaUpdated.Name(): stale,
-		store.MediaVerdict.Name(): stale, store.GalleryPurged.Name(): stale,
+		items.MediaCreated.Name(): stale, items.MediaDeleted.Name(): stale, items.MediaUpdated.Name(): stale,
+		items.MediaVerdict.Name(): stale, items.GalleryPurged.Name(): stale,
 		// A first entry or request makes an account due a look for tidy-ups.
 		plugin.TasteChanged.Name(): func(account int64, _ any) {
 			s.learnt.Stale(account)

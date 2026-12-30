@@ -550,3 +550,19 @@ func (s *Store) QueueLoad(ctx context.Context, account int64) (map[string]KindLo
 	}
 	return load, rows.Err()
 }
+
+// QueueIdle reports whether no job is running or waiting to run unheld, so background work leaves the GPU to people.
+func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
+	var busy bool
+	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status IN ('running', 'cancelling')
+		OR (status = 'queued' AND NOT `+heldJob+`))`).Scan(&busy)
+	return !busy, err
+}
+
+// Away reports whether nothing but Dream is running or queued, so nobody waits on Studio.
+func (s *Store) Away(ctx context.Context) (bool, error) {
+	var busy bool
+	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE origin != 'dream' AND (status IN ('running', 'cancelling')
+		OR (status = 'queued' AND NOT `+heldJob+`)))`).Scan(&busy)
+	return !busy, err
+}

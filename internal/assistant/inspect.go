@@ -49,7 +49,7 @@ func (s *Service) Inspect(ctx context.Context, a accounts.Account, id int64, fau
 	if safety.Refused(fault) {
 		return Inspection{}, failures.FieldError{Field: "fault", Err: safety.ErrRefused}
 	}
-	item, err := s.Store.Media(ctx, a.ID, id)
+	item, err := s.Store.Items.Media(ctx, a.ID, id)
 	if err != nil {
 		return Inspection{}, err
 	}

@@ -79,7 +79,7 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &bulk); err != nil || len(bulk.Results) != 10 {
 		t.Fatalf("bulk draft job: %+v %v", bulk, err)
 	}
-	draft, err := f.DB.Media(t.Context(), 1, bulk.Results[0].ID)
+	draft, err := f.DB.Items.Media(t.Context(), 1, bulk.Results[0].ID)
 	if err != nil || draft.Settings.Size != "1024x1024" {
 		t.Fatalf("bulk draft should scale to 1K: %+v %v", draft.Settings.Size, err)
 	}
@@ -90,7 +90,7 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &small); err != nil || len(small.Results) != 2 {
 		t.Fatalf("small run job: %+v %v", small, err)
 	}
-	single, err := f.DB.Media(t.Context(), 1, small.Results[0].ID)
+	single, err := f.DB.Items.Media(t.Context(), 1, small.Results[0].ID)
 	if err != nil || single.Settings.Size != "1536x1536" {
 		t.Fatalf("run below threshold should keep full size: %+v %v", single.Settings.Size, err)
 	}
@@ -117,7 +117,7 @@ func TestDraftBulkImagesUpscale(t *testing.T) {
 	if up.Kind != "upscale" || up.ParentID == nil || *up.ParentID != draft.ID || !up.Background() {
 		t.Fatalf("an idle Studio should upscale a liked draft: %+v", up)
 	}
-	upgraded, err := f.DB.Media(t.Context(), 1, draft.ID)
+	upgraded, err := f.DB.Items.Media(t.Context(), 1, draft.ID)
 	if err != nil || upgraded.UpscaleID == nil {
 		t.Fatalf("liked bulk draft should hold its upscale: %+v %v", upgraded, err)
 	}
@@ -195,7 +195,7 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &bulk); err != nil || len(bulk.Results) != 10 {
 		t.Fatalf("bulk draft job: %+v %v", bulk, err)
 	}
-	draft, err := f.DB.Media(t.Context(), 1, bulk.Results[0].ID)
+	draft, err := f.DB.Items.Media(t.Context(), 1, bulk.Results[0].ID)
 	if err != nil || draft.Settings.Size != "1024x1024" {
 		t.Fatalf("high-res model bulk draft should scale to 1K: %+v %v", draft.Settings.Size, err)
 	}
@@ -211,7 +211,7 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	if remake.Kind != "image" || remake.Action != "recreate" || remake.ParentID == nil || *remake.ParentID != draft.ID {
 		t.Fatalf("a liked draft should be remade: %+v", remake)
 	}
-	remade, err := f.DB.Media(t.Context(), 1, remake.Results[0].ID)
+	remade, err := f.DB.Items.Media(t.Context(), 1, remake.Results[0].ID)
 	if err != nil || remade.Origin != provenance.OriginComposer || remade.OriginRef != "" {
 		t.Fatalf("a remade draft is marked: %+v %v", remade, err)
 	}
@@ -237,7 +237,7 @@ func TestDraftBulkImagesRemakeAndFallback(t *testing.T) {
 	if again.Kind != "image" || len(again.Results) != 1 {
 		t.Fatalf("a liked edit was not remade: %+v", again)
 	}
-	edited, err := f.DB.Media(t.Context(), 1, again.Results[0].ID)
+	edited, err := f.DB.Items.Media(t.Context(), 1, again.Results[0].ID)
 	if err != nil || edited.Settings.Strength == nil || *edited.Settings.Strength != 0.3 || len(edited.Settings.References) != 1 {
 		t.Fatalf("a liked edit was remade with %+v %v", edited.Settings, err)
 	}
@@ -384,7 +384,7 @@ func TestEveryLikeUpgradesABulkDraft(t *testing.T) {
 		drafts = append(drafts, finished("image").Results[0].ID)
 	}
 	for _, id := range drafts {
-		if item, err := f.DB.Media(t.Context(), 1, id); err != nil || item.Settings.Size != "1024x1024" {
+		if item, err := f.DB.Items.Media(t.Context(), 1, id); err != nil || item.Settings.Size != "1024x1024" {
 			t.Fatalf("part of a bulk request made at %q: %v", item.Settings.Size, err)
 		}
 	}

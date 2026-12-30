@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -293,7 +294,7 @@ func TestARepairKeepsTheRestOfItsPlace(t *testing.T) {
 // A soft edge stays within half the least margin of the picture the run reads, and the composer's most.
 func TestARepairsEdgeSuitsThePictureItReads(t *testing.T) {
 	t.Parallel()
-	for want, item := range map[int64]store.Media{
+	for want, item := range map[int64]items.Media{
 		1:        {Width: 64, Height: 48},
 		15:       {Width: 1536, Height: 1024},
 		31:       {Width: 1024, Height: 1024, UpscaleWidth: 2048, UpscaleHeight: 2048},

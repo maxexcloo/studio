@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -61,7 +62,7 @@ func NewReuser(db *store.Store, providerOf func(kind, model string) provenance.P
 // same model; another of its kind takes its negative prompt, shape and length, fitted to that model,
 // and another kind none of them. The seed carries over only for Same Seed. A count sets an image job's result
 // count; without one the item's count carries over.
-func (u Reuser) Job(ctx context.Context, item store.Media, r Reuse) (store.Job, error) {
+func (u Reuser) Job(ctx context.Context, item items.Media, r Reuse) (store.Job, error) {
 	kind, model, prompt := item.Kind, item.Model, item.Prompt
 	if r.Kind != "" {
 		kind = r.Kind
@@ -165,12 +166,12 @@ func (u Reuser) moved(ctx context.Context, was provenance.Settings, model string
 // such as uploads with no prompt or model and those whose source is deleted, unless it skips them all. A video run, or a cloud run,
 // makes one result per job, so a count repeats the job.
 func (u Reuser) Jobs(ctx context.Context, a accounts.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
-	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > settings.MaxImageCount || len(r.Prompts) > settings.MaxImageCount {
+	if !items.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > settings.MaxImageCount || len(r.Prompts) > settings.MaxImageCount {
 		return nil, nil, failures.ErrInvalidJob
 	}
 	jobs, skipped, none := []store.Job{}, []int64{}, failures.ErrInvalidJob
 	for _, id := range ids {
-		item, err := u.db.Media(ctx, a.ID, id)
+		item, err := u.db.Items.Media(ctx, a.ID, id)
 		if err != nil {
 			return nil, nil, err
 		}

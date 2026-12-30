@@ -12,11 +12,11 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
-func (a API) getMedia(ctx context.Context, account accounts.Account, in mediaID) (store.Media, error) {
+func (a API) getMedia(ctx context.Context, account accounts.Account, in mediaID) (items.Media, error) {
 	item, err := a.actions().Item(ctx, account.ID, in.ID)
 	return item, itemError(err)
 }
@@ -102,18 +102,18 @@ func (a API) waveform(w http.ResponseWriter, r *http.Request, account accounts.A
 	plugin.JSON(w, http.StatusOK, wave)
 }
 
-func (a API) ownMedia(w http.ResponseWriter, r *http.Request, account accounts.Account) (store.Media, bool) {
+func (a API) ownMedia(w http.ResponseWriter, r *http.Request, account accounts.Account) (items.Media, bool) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
-		return store.Media{}, false
+		return items.Media{}, false
 	}
-	item, err := a.DB.MediaFile(r.Context(), account.ID, n)
+	item, err := a.DB.Items.MediaFile(r.Context(), account.ID, n)
 	return item, lookup(w, err)
 }
 
 // serveMedia sends an item's original, its "thumb", its "display" copy, or its original "clean" of
 // the prompt and settings its file holds.
-func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media, size string) {
+func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item items.Media, size string) {
 	name, mime, cache := filepath.Base(item.Path), item.MIME, "private, max-age=31536000, immutable"
 	var file *os.File
 	var err error

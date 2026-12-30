@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Valid reports whether a filter names known values, with the plugins they need on.
@@ -49,7 +50,7 @@ func (a Actions) Alike(ctx context.Context, account int64, f *store.GalleryFilte
 		return false, ErrTooManySimilar
 	}
 	for _, id := range to {
-		if _, err := a.DB.Media(ctx, account, id); err != nil {
+		if _, err := a.DB.Items.Media(ctx, account, id); err != nil {
 			return false, err
 		}
 	}
@@ -65,7 +66,7 @@ func (a Actions) Alike(ctx context.Context, account int64, f *store.GalleryFilte
 }
 
 // Page is up to limit of the items a resolved filter keeps, from a cursor, with the next page's.
-func (a Actions) Page(ctx context.Context, account int64, f store.GalleryFilter, cursor string, limit int) (items []store.Media, next string, err error) {
+func (a Actions) Page(ctx context.Context, account int64, f store.GalleryFilter, cursor string, limit int) (items []items.Media, next string, err error) {
 	chronological := f.Chronological()
 	from, ok := store.ParseGalleryCursor(cursor, chronological)
 	if !ok {
@@ -84,7 +85,7 @@ func (a Actions) Page(ctx context.Context, account int64, f store.GalleryFilter,
 
 // Sets is up to limit of the result sets with an item a resolved filter keeps, from a cursor, with
 // the next page's.
-func (a Actions) Sets(ctx context.Context, account int64, f store.GalleryFilter, cursor string, limit int) (sets []store.GallerySet, next string, err error) {
+func (a Actions) Sets(ctx context.Context, account int64, f store.GalleryFilter, cursor string, limit int) (sets []items.GallerySet, next string, err error) {
 	from, ok := store.ParseGalleryCursor(cursor, false)
 	if !ok {
 		return nil, "", ErrCursor

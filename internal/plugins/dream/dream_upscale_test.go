@@ -57,8 +57,8 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 		upscale.ParentID == nil || *upscale.ParentID != made.Results[0].ID || len(upscale.Results) != 1 {
 		t.Fatalf("kept result's upscale: %+v", upscale)
 	}
-	source, err := f.DB.Media(t.Context(), 1, made.Results[0].ID)
-	copy, err2 := f.DB.Media(t.Context(), 1, upscale.Results[0].ID)
+	source, err := f.DB.Items.Media(t.Context(), 1, made.Results[0].ID)
+	copy, err2 := f.DB.Items.Media(t.Context(), 1, upscale.Results[0].ID)
 	if err != nil || err2 != nil || source.UpscaleID == nil || *source.UpscaleID != copy.ID || copy.Width != 4*source.Width {
 		t.Fatalf("source %+v, copy %+v: %v %v", source, copy, err, err2)
 	}

@@ -7,18 +7,19 @@ import (
 
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // eraseBatch is how many rows one write deletes, so erasing a large account never holds the database long.
 const eraseBatch = 500
 
-// EraseGalleryBatch is PurgeGalleryBatch for an account being erased.
-func (s *Store) EraseGalleryBatch(ctx context.Context, account int64, limit int) (out []PurgedMedia, err error) {
+// EraseGalleryBatch is items.PurgeGalleryBatch for an account being erased.
+func (s *Store) EraseGalleryBatch(ctx context.Context, account int64, limit int) (out []items.PurgedMedia, err error) {
 	err = s.Write(ctx, func(tx *sql.Tx) error {
 		if err := accounts.Erasing(ctx, tx, account); err != nil {
 			return err
 		}
-		out, err = purgeGallery(ctx, tx, account, limit)
+		out, err = items.Purge(ctx, tx, account, limit)
 		return err
 	})
 	return out, err

@@ -66,7 +66,7 @@ func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 	quick := add("deleted swamp", "made", "composer", "neutral", now, nil)
 	old := add("old swamp", "made", "composer", "neutral", now-2*day, nil)
 	for _, id := range []int64{quick, old} {
-		if _, err := s.Store.DeleteMedia(ctx, a.ID, id); err != nil {
+		if _, err := s.Store.Items.DeleteMedia(ctx, a.ID, id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -159,7 +159,7 @@ func TestDeletedDreamDiscardsStillTeach(t *testing.T) {
 		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict,hidden)
 			VALUES (?,'image','x',1,1,0,'image/png','passed swamp','m',?,'dream','hide',1) RETURNING id`, a.ID, time.Now().UnixMilli()).Scan(&id)
 	})
-	if _, err := s.Store.RetireMedia(ctx, a.ID, id); err != nil {
+	if _, err := s.Store.Items.RetireMedia(ctx, a.ID, id); err != nil {
 		t.Fatal(err)
 	}
 	samples, _, err := s.samples(ctx, a.ID)

@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -120,7 +121,7 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 // upgrade queues a liked draft's upgrade as the account's preferences choose, reporting whether it
 // could.
 func (q *Queue) upgrade(ctx context.Context, a accounts.Account, prefs settings.Preferences, id int64) (bool, error) {
-	item, err := q.db.Media(ctx, a.ID, id)
+	item, err := q.db.Items.Media(ctx, a.ID, id)
 	if err != nil {
 		return false, err
 	}
@@ -139,12 +140,12 @@ func (q *Queue) upgrade(ctx context.Context, a accounts.Account, prefs settings.
 // remakeLiked queues a native higher-res remake of item (same model, prompt, LoRAs and seed),
 // returning false so the caller can fall back to upscaling when the model has no native
 // resolution above ~1K, or the picture can't be made again: its mask isn't kept, or a reference is gone.
-func (q *Queue) remakeLiked(ctx context.Context, a accounts.Account, item store.Media) (bool, error) {
+func (q *Queue) remakeLiked(ctx context.Context, a accounts.Account, item items.Media) (bool, error) {
 	prompt := cmp.Or(item.Settings.Sent, item.Prompt)
 	if prompt == "" || item.Model == "" {
 		return false, nil
 	}
-	if masked, err := q.db.MaskedImage(ctx, a.ID, item.ID); err != nil || masked {
+	if masked, err := q.db.Items.MaskedImage(ctx, a.ID, item.ID); err != nil || masked {
 		return false, err
 	}
 	if err := jobrequest.SourceKept(ctx, q.db, a.ID, item); errors.Is(err, failures.ErrSourceGone) {
@@ -153,7 +154,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a accounts.Account, item store.
 		return false, err
 	}
 	neg := cmp.Or(item.Settings.SentNegative, item.Settings.Negative)
-	made, err := q.db.MediaPromptHistory(ctx, a.ID, item.ID)
+	made, err := q.db.Items.MediaPromptHistory(ctx, a.ID, item.ID)
 	if err != nil {
 		return false, err
 	}

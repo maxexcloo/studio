@@ -64,7 +64,7 @@ func (f Fitter) validateMask(ctx context.Context, account int64, job store.Job, 
 	if len(job.References) == 0 {
 		return fmt.Errorf("%w: a mask needs the picture it covers as the first reference", failures.ErrInvalidJob)
 	}
-	picture, err := f.db.Media(ctx, account, job.References[0].ID)
+	picture, err := f.db.Items.Media(ctx, account, job.References[0].ID)
 	if err != nil {
 		return failures.ErrReference
 	}

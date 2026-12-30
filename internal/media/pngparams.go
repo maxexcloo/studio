@@ -12,13 +12,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Parameters is a generated picture's prompt and settings as Automatic1111's `parameters` text,
 // which Civitai and other tools read: the prompt that ran with its LoRAs as tags, the negative
 // prompt, then a line of the settings the record holds. name gives a model or LoRA its name.
-func Parameters(m store.Media, name func(kind, id string) string) string {
+func Parameters(m items.Media, name func(kind, id string) string) string {
 	s := m.Settings
 	lines := []string{cmp.Or(s.Sent, m.Prompt)}
 	for _, lora := range s.LoRAs {

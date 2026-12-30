@@ -19,9 +19,9 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 const chatNotFound = "Chat not found"
@@ -172,7 +172,7 @@ type sharedItem struct {
 	Kind   string `json:"kind"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
-	item   store.Media
+	item   items.Media
 }
 
 // snapshot is what a chat's link shares: the chat and the messages it had.
@@ -206,7 +206,7 @@ func (s *service) show(ctx context.Context, tx *sql.Tx, account int64, chat stri
 	for _, m := range said {
 		ids = append(ids, m.Media...)
 	}
-	byID, err := store.MediaByID(ctx, tx, account, ids)
+	byID, err := items.MediaByID(ctx, tx, account, ids)
 	var shown []sharedMessage
 	for _, m := range said {
 		message := sharedMessage{Role: m.Role, Text: m.Text, Media: []sharedItem{}}
@@ -259,7 +259,7 @@ func (s *service) chatTitle(ctx context.Context, token string) (title string, er
 }
 
 // chatItem reads one item a chat's link shows, by the messages that name it alone.
-func (s *service) chatItem(ctx context.Context, token string, id int64) (item store.Media, err error) {
+func (s *service) chatItem(ctx context.Context, token string, id int64) (item items.Media, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		link, err := s.snapshot(ctx, tx, token)
 		if err != nil {

@@ -1,4 +1,4 @@
-package store
+package items
 
 import (
 	"cmp"
@@ -157,10 +157,10 @@ func truncateTitle(title string) string {
 	return title
 }
 
-// titleUntitled gives every item a migration marked untitled the title it would get today: its
+// TitleUntitled gives every item a migration marked untitled the title it would get today: its
 // parent's, else its run's, else a placeholder.
-func (s *Store) titleUntitled(ctx context.Context) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
+func (s *Store) TitleUntitled(ctx context.Context) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT m.id, m.kind, m.prompt, m.origin, m.origin_detail,
 			coalesce(nullif(p.title, ''), nullif(r.title, ''), ''), p.id IS NULL
 			FROM media m LEFT JOIN media p ON p.id = m.parent_id AND p.account_id = m.account_id AND p.title <> ''

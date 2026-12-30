@@ -49,7 +49,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		if done.Status != "done" || len(done.Results) != 1 {
 			t.Fatalf("the clip is %s (%q) with %d results", done.Status, done.Error, len(done.Results))
 		}
-		made, err := q.Store().Media(t.Context(), a.ID, done.Results[0].ID)
+		made, err := q.Store().Items.Media(t.Context(), a.ID, done.Results[0].ID)
 		if err != nil {
 			t.Fatal(err)
 		}

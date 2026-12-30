@@ -101,7 +101,7 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 			if len(prompts) != max(1, len(c.parts)) || !strings.Contains(prompts[len(prompts)-1], "Picture 2 (from Shot 1) aligns with") {
 				t.Fatalf("sent %q", prompts)
 			}
-			history, err := q.Store().MediaPromptHistory(t.Context(), a.ID, done.Results[0].ID)
+			history, err := q.Store().Items.MediaPromptHistory(t.Context(), a.ID, done.Results[0].ID)
 			if err != nil || len(history) == 0 {
 				t.Fatalf("history %+v: %v", history, err)
 			}
@@ -111,7 +111,7 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 			if history[0].Prompt != written {
 				t.Errorf("the first step holds %q, want it as written", history[0].Prompt)
 			}
-			if made, err := q.Store().Media(t.Context(), a.ID, done.Results[0].ID); err != nil || made.Prompt != written || strings.Contains(made.Settings.Sent, "Picture 2") {
+			if made, err := q.Store().Items.Media(t.Context(), a.ID, done.Results[0].ID); err != nil || made.Prompt != written || strings.Contains(made.Settings.Sent, "Picture 2") {
 				t.Errorf("the clip keeps %q, sent %q: %v", made.Prompt, made.Settings.Sent, err)
 			}
 		})

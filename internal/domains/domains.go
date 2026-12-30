@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -77,7 +78,7 @@ type Dream interface {
 	Brief(ctx context.Context, account int64, chat string) (string, error)
 	// Origin is what Dream knows of an item it made, or of the project an item's origin belongs
 	// to, as lines of context for a writer.
-	Origin(ctx context.Context, account int64, item, origin store.Media) []string
+	Origin(ctx context.Context, account int64, item, origin items.Media) []string
 	// Unreviewed counts the images Dream made lately that wait for a review, everyone's.
 	Unreviewed(ctx context.Context) (int, error)
 	// Discarded narrows a gallery filter to what the account's deck discarded, newest first, each with
@@ -99,7 +100,7 @@ type Chats interface {
 	Said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []ThreadMessage) ([]Said, error)
 	// Origin is what Chat knows of an item whose origin is a chat or Iterate trail, as lines of
 	// context for a writer.
-	Origin(ctx context.Context, account int64, item, origin store.Media) []string
+	Origin(ctx context.Context, account int64, item, origin items.Media) []string
 }
 
 // Compare is what Compare offers.

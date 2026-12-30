@@ -69,7 +69,7 @@ func (s *Service) sourceContext(ctx context.Context, account int64, input Input)
 	if id == 0 {
 		return strings.TrimSpace(input.Context)
 	}
-	item, err := s.Store.Media(ctx, account, id)
+	item, err := s.Store.Items.Media(ctx, account, id)
 	if err != nil {
 		return strings.TrimSpace(input.Context)
 	}

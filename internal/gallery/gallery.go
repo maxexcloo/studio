@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -106,19 +107,19 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 	if switches.Captions || embedding != "" {
 		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue, or
 		// Studio's models changing.
-		for _, event := range []string{settings.WorkSaved.Name(), store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
+		for _, event := range []string{settings.WorkSaved.Name(), items.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
 			hub.Observe(event, func(int64, any) { s.signal() })
 		}
 	}
 	if embedding != "" {
 		db.RankBest = s.best
-		store.MediaDeleted.Observe(hub, func(account int64, deleted events.RemovedID) { s.vectors.remove(account, deleted.ID) })
-		store.GalleryPurged.Observe(hub, func(account int64, purged events.IDs) { s.vectors.remove(account, purged.IDs...) })
+		items.MediaDeleted.Observe(hub, func(account int64, deleted events.RemovedID) { s.vectors.remove(account, deleted.ID) })
+		items.GalleryPurged.Observe(hub, func(account int64, purged events.IDs) { s.vectors.remove(account, purged.IDs...) })
 	}
 	if switches.Titles && assistant != nil {
 		store.JobDone.Observe(hub, func(_ int64, job store.Job) { s.queueOutline(job) })
 		// A file brought in with its prompt, as Civitai's are, is outlined as a job's results are.
-		store.MediaCreated.Observe(hub, func(_ int64, item store.Media) {
+		items.MediaCreated.Observe(hub, func(_ int64, item items.Media) {
 			if item.Prompt != "" && item.ParentID == nil && imported[item.Origin] {
 				s.queueOutline(store.Job{AccountID: item.AccountID, ResultIDs: []int64{item.ID}})
 			}
@@ -215,7 +216,7 @@ func (s *Service) Run(ctx context.Context) {
 		passes.Go(func() { s.pass(ctx, "captions", s.wakes[0], s.caption) })
 	}
 	if s.embedding != "" {
-		if err := s.db.KeepVectors(ctx, s.embedding); err != nil && ctx.Err() == nil {
+		if err := s.db.Items.KeepVectors(ctx, s.embedding); err != nil && ctx.Err() == nil {
 			slog.Warn("Gallery vectors", "error", err)
 		}
 		passes.Go(func() { s.pass(ctx, "vectors", s.wakes[1], s.embedNext) })
@@ -248,7 +249,7 @@ func (s *Service) pass(ctx context.Context, name string, wake chan struct{}, ste
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("Gallery description", "error", err)
 			due = time.Now().Add(time.Minute)
-		} else if due, err = s.db.NextRetry(ctx); err != nil {
+		} else if due, err = s.db.Items.NextRetry(ctx); err != nil {
 			due = time.Now().Add(time.Minute)
 		}
 		var fire <-chan time.Time
@@ -320,7 +321,7 @@ func (s *Service) caption(ctx context.Context) (bool, error) {
 	if ok, err := free(ctx); err != nil || !ok {
 		return false, err
 	}
-	item, err := s.db.Undescribed(ctx, s.Version())
+	item, err := s.db.Items.Undescribed(ctx, s.Version())
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -337,7 +338,7 @@ func (s *Service) embedNext(ctx context.Context) (bool, error) {
 		// Gemini Embedding 2 takes at most six images a request.
 		limit = 6
 	}
-	items, err := s.db.Unembedded(ctx, limit)
+	items, err := s.db.Items.Unembedded(ctx, limit)
 	if err != nil || len(items) == 0 {
 		return false, err
 	}
@@ -351,18 +352,18 @@ func (s *Service) Claim(ctx context.Context, id int64) (done func(), ok bool) {
 		return nil, false
 	}
 	done = func() { s.captioning.Delete(id) }
-	if version, err := s.db.Described(ctx, id); err != nil || version == s.Version() {
+	if version, err := s.db.Items.Described(ctx, id); err != nil || version == s.Version() {
 		done()
 		return nil, false
 	}
 	return done, true
 }
 
-func (s *Service) describe(ctx context.Context, item store.Media) error {
+func (s *Service) describe(ctx context.Context, item items.Media) error {
 	ctx = radiance.WithJob(ctx, "caption")
 	image, err := s.files.ThumbnailURL(item, 1<<20)
 	if err != nil {
-		return s.db.RetryLater(ctx, item.ID, "describe")
+		return s.db.Items.RetryLater(ctx, item.ID, "describe")
 	}
 	prompt := instruction
 	if item.Prompt != "" {
@@ -391,14 +392,14 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 	}
 	d, ok := parse(reply)
 	if err != nil || !ok {
-		return s.db.RetryLater(ctx, item.ID, "describe")
+		return s.db.Items.RetryLater(ctx, item.ID, "describe")
 	}
-	saved, err := s.db.Describe(ctx, item.ID, version, d)
+	saved, err := s.db.Items.Describe(ctx, item.ID, version, d)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err == nil {
-		store.MediaUpdated.Publish(s.hub.Publish, saved.AccountID, saved)
+		items.MediaUpdated.Publish(s.hub.Publish, saved.AccountID, saved)
 	}
 	return err
 }
@@ -411,9 +412,9 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 	if !s.titles || s.assistant == nil {
 		return nil
 	}
-	var items []store.Media
+	var listed []items.Media
 	for _, id := range job.ResultIDs {
-		item, err := s.db.Media(ctx, job.AccountID, id)
+		item, err := s.db.Items.Media(ctx, job.AccountID, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -421,11 +422,11 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 			return err
 		}
 		if item.Prompt != "" && !item.Hidden && item.Caption == "" {
-			items = append(items, item)
+			listed = append(listed, item)
 		}
 	}
-	outlines := map[string]store.Description{}
-	for _, item := range items {
+	outlines := map[string]items.Description{}
+	for _, item := range listed {
 		d, ok := outlines[item.Prompt]
 		if !ok {
 			var err error
@@ -434,14 +435,14 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 			}
 			outlines[item.Prompt] = d
 		}
-		saved, err := s.db.Outline(ctx, item.ID, d)
+		saved, err := s.db.Items.Outline(ctx, item.ID, d)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		store.MediaUpdated.Publish(s.hub.Publish, saved.AccountID, saved)
+		items.MediaUpdated.Publish(s.hub.Publish, saved.AccountID, saved)
 	}
 	return nil
 }
@@ -449,7 +450,7 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 // write asks the model Studio's other background writing uses (radiance.Assistant.For) for a title,
 // caption and tags from prompt, or a chat model already open on Radiance while a cloud one is out;
 // ok is false when none was ready, Radiance was busy or the reply was unusable twice.
-func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
+func (s *Service) write(ctx context.Context, account int64, prompt string) (d items.Description, ok bool, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: radiance.Truncate(prompt, 1000)}}
 	ctx = radiance.WithBackground(ctx)
 	ctx = s.prefer(ctx, account)
@@ -524,16 +525,16 @@ type outlineReply struct {
 	Tags    []string
 }
 
-func parse(reply string) (store.Description, bool) {
+func parse(reply string) (items.Description, bool) {
 	var raw outlineReply
 	if radiance.ReplyJSON(reply, &raw) != nil {
-		return store.Description{}, false
+		return items.Description{}, false
 	}
 	return raw.description()
 }
 
-func (raw outlineReply) description() (store.Description, bool) {
-	d := store.Description{Title: radiance.Truncate(strings.TrimSpace(raw.Title), 80), Caption: radiance.Truncate(strings.TrimSpace(raw.Caption), 600), Tags: []string{}}
+func (raw outlineReply) description() (items.Description, bool) {
+	d := items.Description{Title: radiance.Truncate(strings.TrimSpace(raw.Title), 80), Caption: radiance.Truncate(strings.TrimSpace(raw.Caption), 600), Tags: []string{}}
 	seen := map[string]bool{}
 	for _, tag := range raw.Tags {
 		tag = strings.Join(strings.Fields(strings.ToLower(tag)), " ")
@@ -547,16 +548,16 @@ func (raw outlineReply) description() (store.Description, bool) {
 
 // embed embeds items in one request, and one at a time when the model's server rejects the batch, so one
 // bad image holds back only itself.
-func (s *Service) embed(ctx context.Context, items []store.Media) error {
+func (s *Service) embed(ctx context.Context, listed []items.Media) error {
 	var images []string
-	var kept []store.Media
-	for _, item := range items {
+	var kept []items.Media
+	for _, item := range listed {
 		image, err := s.thumbnail(ctx, item)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
-			if err := s.db.RetryLater(ctx, item.ID, "embed"); err != nil {
+			if err := s.db.Items.RetryLater(ctx, item.ID, "embed"); err != nil {
 				return err
 			}
 			continue
@@ -578,18 +579,18 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 		return nil
 	case err != nil && len(kept) > 1:
 		for _, item := range kept {
-			if err := s.embed(ctx, []store.Media{item}); err != nil {
+			if err := s.embed(ctx, []items.Media{item}); err != nil {
 				return err
 			}
 		}
 		return nil
 	case err != nil:
-		return s.db.RetryLater(ctx, kept[0].ID, "embed")
+		return s.db.Items.RetryLater(ctx, kept[0].ID, "embed")
 	}
 	embedded := map[int64][]int64{}
 	for i, item := range kept {
-		vector := store.Unit(vectors[i])
-		err := s.db.SaveVector(ctx, item, s.embedding, vector)
+		vector := items.Unit(vectors[i])
+		err := s.db.Items.SaveVector(ctx, item, s.embedding, vector)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -600,13 +601,13 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 		embedded[item.AccountID] = append(embedded[item.AccountID], item.ID)
 	}
 	for account, ids := range embedded {
-		store.MediaEmbedded.Publish(s.hub.Publish, account, events.IDs{IDs: ids})
+		items.MediaEmbedded.Publish(s.hub.Publish, account, events.IDs{IDs: ids})
 	}
 	return nil
 }
 
 // thumbnail is an item's thumbnail as the embedding model reads it.
-func (s *Service) thumbnail(ctx context.Context, item store.Media) (string, error) {
+func (s *Service) thumbnail(ctx context.Context, item items.Media) (string, error) {
 	if radiance.CloudModel(s.embedding) {
 		return s.files.ThumbnailJPEG(ctx, item)
 	}

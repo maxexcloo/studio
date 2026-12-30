@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Quality: the vision model marks each image Dream made for defects and for how fully it shows
@@ -85,8 +86,8 @@ func qualityCheck(prompt string, projectBrief *wire.Brief, wantCaption bool) str
 	return out
 }
 
-func cleanDescription(title, caption string, tags []string) (store.Description, bool) {
-	d := store.Description{
+func cleanDescription(title, caption string, tags []string) (items.Description, bool) {
+	d := items.Description{
 		Title:   radiance.Truncate(strings.TrimSpace(title), 80),
 		Caption: radiance.Truncate(strings.TrimSpace(caption), 600),
 		Tags:    []string{},
@@ -199,7 +200,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		}
 		return nil
 	}
-	item, err := s.Store.Media(ctx, account, mediaID)
+	item, err := s.Store.Items.Media(ctx, account, mediaID)
 	if err != nil {
 		return err
 	}
@@ -281,8 +282,8 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 		}
 		if err == nil && wantCaption {
 			if desc, ok := cleanDescription(reply.Title, reply.Caption, reply.Tags); ok {
-				if saved, derr := s.Store.Describe(ctx, mediaID, s.Gallery.Version(), desc); derr == nil && !saved.Hidden {
-					store.MediaUpdated.Publish(s.Publish, saved.AccountID, saved)
+				if saved, derr := s.Store.Items.Describe(ctx, mediaID, s.Gallery.Version(), desc); derr == nil && !saved.Hidden {
+					items.MediaUpdated.Publish(s.Publish, saved.AccountID, saved)
 				}
 			}
 		}

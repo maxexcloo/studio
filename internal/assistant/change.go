@@ -137,7 +137,7 @@ Only when the person lists several separate changes to make one picture each of,
 	combined := s.sourceContext(ctx, a.ID, input)
 	var visionImages []string
 	if input.MediaID > 0 {
-		if item, err := s.Store.Media(ctx, a.ID, input.MediaID); err == nil {
+		if item, err := s.Store.Items.Media(ctx, a.ID, input.MediaID); err == nil {
 			if !editing && !open && item.Model != "" && !slices.Equal(radiance.Kin(models, item.Model), radiance.Kin(models, input.GenerationModel)) {
 				form = prompts.Lines(`Return "prompt": the whole prompt.`, prompts.NewForm, prompts.Craft)
 			}
@@ -145,7 +145,7 @@ Only when the person lists several separate changes to make one picture each of,
 				// An edit's prompt says only what changed, so the picture before it says the rest.
 				form += "\nThe current prompt is only the instruction for an edit. Write the complete prompt of the finished picture from it, what the picture shows and what it was made from, rather than an instruction."
 				if item.ParentID != nil {
-					if parent, err := s.Store.Media(ctx, a.ID, *item.ParentID); err == nil && parent.Prompt != "" {
+					if parent, err := s.Store.Items.Media(ctx, a.ID, *item.ParentID); err == nil && parent.Prompt != "" {
 						combined = strings.TrimSpace(combined + "\nPrompt of the picture before the edit: " + parent.Prompt)
 						own = append(own, parent.Prompt)
 					}

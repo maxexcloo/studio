@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -97,7 +98,7 @@ func (a API) createCharacterPicture(ctx context.Context, account accounts.Accoun
 	}
 	character := characters.Character{ID: in.ID, Appearance: in.Appearance, Face: in.Face, Body: in.Body}
 	job, known := jobrequest.CharacterPicture(character, in.Role, in.Source, in.Provider, in.Model, caps)
-	if !ok || !known || caps.Kind != "image" || len(in.Run) > 64 || len(in.Name) > store.MaxTitle ||
+	if !ok || !known || caps.Kind != "image" || len(in.Run) > 64 || len(in.Name) > items.MaxTitle ||
 		!slices.Contains([]provenance.Provider{"", provenance.ProviderRadiance, provenance.ProviderCloud}, in.Provider) {
 		return store.Job{}, plugin.ToolError{Message: "Choose one of a character's pictures and an image model"}
 	}

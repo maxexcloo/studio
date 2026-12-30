@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -47,9 +47,9 @@ func (s *Service) ServeMoodboard(ctx context.Context, a accounts.Account, in moo
 	if len(ids) < minBoard || len(ids) > maxBoard {
 		return moodboard{}, plugin.ToolError{Message: fmt.Sprintf("Choose %d to %d images", minBoard, maxBoard)}
 	}
-	items := make([]store.Media, 0, len(ids))
+	items := make([]items.Media, 0, len(ids))
 	for _, id := range ids {
-		item, err := s.Store.Media(ctx, a.ID, id)
+		item, err := s.Store.Items.Media(ctx, a.ID, id)
 		if err != nil {
 			return moodboard{}, err
 		}
@@ -87,9 +87,9 @@ func (s *Service) ServeMoodboard(ctx context.Context, a accounts.Account, in moo
 
 // boardSetup finds the image model that made most of the items, else the default one, the shape most
 // of them have, and the LoRAs at least half of those made on that model used, at their usual strength.
-func (s *Service) boardSetup(ctx context.Context, a accounts.Account, models []radiance.Model, items []store.Media) (moodboard, error) {
+func (s *Service) boardSetup(ctx context.Context, a accounts.Account, models []radiance.Model, listed []items.Media) (moodboard, error) {
 	var out moodboard
-	for _, id := range commonest(items, func(m store.Media) string { return m.Model }) {
+	for _, id := range commonest(listed, func(m items.Media) string { return m.Model }) {
 		if c, err := s.Generation(ctx, models, id); err == nil && c.Kind == "image" {
 			out.Model = id
 			break
@@ -97,7 +97,7 @@ func (s *Service) boardSetup(ctx context.Context, a accounts.Account, models []r
 			return out, err
 		}
 	}
-	made := slices.DeleteFunc(slices.Clone(items), func(m store.Media) bool { return m.Model != out.Model })
+	made := slices.DeleteFunc(slices.Clone(listed), func(m items.Media) bool { return m.Model != out.Model })
 	if out.Model == "" {
 		image, err := tools.ResolveModel(ctx, s.Services, a, tools.RoleImage, "")
 		if err != nil {
@@ -109,14 +109,14 @@ func (s *Service) boardSetup(ctx context.Context, a accounts.Account, models []r
 	if err != nil {
 		return out, err
 	}
-	shape := func(m store.Media) string {
+	shape := func(m items.Media) string {
 		if m.Width < 1 || m.Height < 1 {
 			return ""
 		}
 		return fmt.Sprintf("%.1f", float64(m.Width)/float64(m.Height))
 	}
-	if shapes := commonest(items, shape); len(shapes) > 0 {
-		m := items[slices.IndexFunc(items, func(m store.Media) bool { return shape(m) == shapes[0] })]
+	if shapes := commonest(listed, shape); len(shapes) > 0 {
+		m := listed[slices.IndexFunc(listed, func(m items.Media) bool { return shape(m) == shapes[0] })]
 		out.Size = recreateSize(m.Width, m.Height, c)
 	}
 	if !c.LoRAs || !a.Access.Features["loras"] {
@@ -159,7 +159,7 @@ func (s *Service) boardSetup(ctx context.Context, a accounts.Account, models []r
 }
 
 // commonest are the values of items, most common first; items with none don't count.
-func commonest(items []store.Media, of func(store.Media) string) []string {
+func commonest(items []items.Media, of func(items.Media) string) []string {
 	counts := map[string]int{}
 	for _, m := range items {
 		if v := of(m); v != "" {
@@ -176,7 +176,7 @@ func commonest(items []store.Media, of func(store.Media) string) []string {
 
 // boardLook has a model that reads images write what the items share and a new prompt in that look, or
 // a text model from their captions and prompts where none can.
-func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []radiance.Model, items []store.Media, out *moodboard) error {
+func (s *Service) boardLook(ctx context.Context, a accounts.Account, models []radiance.Model, items []items.Media, out *moodboard) error {
 	guides, err := s.Guides(ctx, a, models, out.Model)
 	if err != nil {
 		return err

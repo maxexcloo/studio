@@ -84,14 +84,14 @@ func TestUndoKeepsALaterVerdict(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := db.Rate(ctx, a.ID, ids[0], new("hide")); err != nil {
+	if _, _, err := db.Items.Rate(ctx, a.ID, ids[0], new("hide")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Undo(ctx, a, wire.Named{ID: card}); err != nil {
 		t.Fatal(err)
 	}
 	for i, want := range []string{"hide", "neutral"} {
-		if item, err := db.Media(ctx, a.ID, ids[i]); err != nil || item.Verdict != want {
+		if item, err := db.Items.Media(ctx, a.ID, ids[i]); err != nil || item.Verdict != want {
 			t.Errorf("result %d is %q after undo, want %q: %v", i, item.Verdict, want, err)
 		}
 	}

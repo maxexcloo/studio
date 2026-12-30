@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/migrations"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/saves"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -66,7 +66,7 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	if w.Code != 201 {
 		t.Fatalf("import answered %d: %s", w.Code, w.Body)
 	}
-	var saved store.Media
+	var saved items.Media
 	if err := json.Unmarshal(w.Body.Bytes(), &saved); err != nil {
 		t.Fatal(err)
 	}

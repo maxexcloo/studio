@@ -7,6 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -43,16 +44,16 @@ func TestAClipIsFramedByItsPicture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	save := func(item store.Media) int64 {
+	save := func(item items.Media) int64 {
 		item.AccountID = account.ID
-		if _, err := db.IngestMedia(ctx, item.Path, &item); err != nil {
+		if _, err := db.Items.IngestMedia(ctx, item.Path, &item); err != nil {
 			t.Fatal(err)
 		}
 		return item.ID
 	}
-	frame := save(store.Media{Kind: "image", Path: "frame.png", Width: 832, Height: 480, MIME: "image/png"})
-	small := save(store.Media{Kind: "video", Path: "small.mp4", Width: 832, Height: 480, MIME: "video/mp4", Model: "clip", Settings: provenance.Settings{Size: "848x480"}})
-	usual := save(store.Media{Kind: "video", Path: "usual.mp4", Width: 832, Height: 480, MIME: "video/mp4", Model: "clip"})
+	frame := save(items.Media{Kind: "image", Path: "frame.png", Width: 832, Height: 480, MIME: "image/png"})
+	small := save(items.Media{Kind: "video", Path: "small.mp4", Width: 832, Height: 480, MIME: "video/mp4", Model: "clip", Settings: provenance.Settings{Size: "848x480"}})
+	usual := save(items.Media{Kind: "video", Path: "usual.mp4", Width: 832, Height: 480, MIME: "video/mp4", Model: "clip"})
 	for _, c := range []struct {
 		action, model string
 		parent        int64

@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // motionCase is an image to animate with sound, and what its motion prompt must ground in.
@@ -222,7 +222,7 @@ var keeperIdeas = []motionIdea{
 
 func TestMotionIdeasInstructionAsksForScenes(t *testing.T) {
 	t.Parallel()
-	item := store.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
+	item := items.Media{Kind: "image", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	ideas := nextStepsInstruction(item, "", &motionAsk{seconds: 5}, true, "Dream project: stormy coast")
 	for _, want := range []string{"name 18 ideas for a 5 second video clip", `"beats": 2 or 3 in time order`, "Never add a child", "the picture's own register", "as gentle or as brisk as the scene really is", "one continuous take", "What it shows: An older man", "Dream project: stormy coast", "attached finished image"} {
 		if !strings.Contains(ideas, want) {
@@ -321,7 +321,7 @@ func TestMotionIdeasAskOnceMoreWhenTooFewAreLeft(t *testing.T) {
 			return c.replies[asked-1], nil
 		}}
 		key := savedKey{account: a.ID, media: 7, mode: ActionAnimate}
-		draft, err := s.writeNextSteps(t.Context(), a, store.Media{ID: 7, Kind: "image", Prompt: "a keeper"}, key, 0, "", true)
+		draft, err := s.writeNextSteps(t.Context(), a, items.Media{ID: 7, Kind: "image", Prompt: "a keeper"}, key, 0, "", true)
 		if err != nil || len(draft.Motion) != c.want || asked != len(c.replies) {
 			t.Errorf("%s: %d ideas after %d asks, %v; want %d after %d", name, len(draft.Motion), asked, err, c.want, len(c.replies))
 		}

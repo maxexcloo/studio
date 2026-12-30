@@ -124,7 +124,7 @@ func (s *Service) shownMedia(ctx context.Context, a accounts.Account, result med
 	for i, media := range result.Items {
 		keys[i] = IngestKey(a.ID, media.ID)
 	}
-	imported, err := s.Store.IngestedMedia(ctx, a.ID, keys)
+	imported, err := s.Store.Items.IngestedMedia(ctx, a.ID, keys)
 	if err != nil {
 		return mediaPage{}, err
 	}

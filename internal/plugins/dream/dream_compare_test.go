@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestCompareRunVoteAndReuse(t *testing.T) {
@@ -76,7 +77,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	}
 	liked := got.Variants[1].Media[0].ID
 	ref := strconv.FormatInt(started.ID, 10)
-	if made, err := f.DB.Media(t.Context(), 1, liked); err != nil || made.Origin != "compare" || made.OriginRef != ref || apitest.SetName(t, f, made.SetID) != "compare:" {
+	if made, err := f.DB.Items.Media(t.Context(), 1, liked); err != nil || made.Origin != "compare" || made.OriginRef != ref || apitest.SetName(t, f, made.SetID) != "compare:" {
 		t.Fatalf("a comparison's result should name it and share its run: %+v %v", made, err)
 	}
 	apitest.Request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", liked), `{"verdict":"star"}`, nil, 200).Body.Close()
@@ -144,7 +145,7 @@ func TestComparePickWinnerTeachesDream(t *testing.T) {
 	path := fmt.Sprint("/api/plugins/compare/comparisons/", started.ID)
 	type run struct {
 		WinnerID int64
-		Variants []struct{ Media []store.Media }
+		Variants []struct{ Media []items.Media }
 	}
 	got := apitest.ReadJSON[run](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	low, high := got.Variants[0].Media[0].ID, got.Variants[1].Media[0].ID
@@ -287,15 +288,15 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitState(t, f, "quota_reached", "")
-	items := dreamCards(t, f)
-	if len(items) != 1 || !strings.Contains(items[0].Reason, "Reef") || items[0].ProjectID == nil {
-		t.Fatalf("Dream did not schedule project work: %+v", items)
+	found := dreamCards(t, f)
+	if len(found) != 1 || !strings.Contains(found[0].Reason, "Reef") || found[0].ProjectID == nil {
+		t.Fatalf("Dream did not schedule project work: %+v", found)
 	}
-	card := fmt.Sprintf("%s/cards/%d", dreamAPI, items[0].ID)
+	card := fmt.Sprintf("%s/cards/%d", dreamAPI, found[0].ID)
 	result := apitest.ReadJSON[struct {
 		Cards []struct{ ID int64 }
 	}](t, apitest.Request(t, f, "GET", project+"/results", "", nil, 200))
-	if len(result.Cards) != 1 || result.Cards[0].ID != items[0].ID {
+	if len(result.Cards) != 1 || result.Cards[0].ID != found[0].ID {
 		t.Fatalf("project sheet did not include its card: %+v", result)
 	}
 	apitest.Request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
@@ -303,14 +304,14 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	waitState(t, f, "quota_reached", "")
 	apitest.Request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 409).Body.Close()
 	for _, c := range dreamCards(t, f) {
-		if c.ID != items[0].ID && c.ProjectID != nil {
+		if c.ID != found[0].ID && c.ProjectID != nil {
 			t.Fatalf("an enabled project took over the deck: %+v", c)
 		}
 	}
 	apitest.Request(t, f, "PUT", card+"/verdict", `{"action":"dislike"}`, nil, 204).Body.Close()
-	discarded := items[0].Jobs[0]
-	listed := func(query string) []store.Media {
-		return apitest.ReadJSON[struct{ Items []store.Media }](t, apitest.Request(t, f, "GET", "/api/media?discards=1&"+query, "", nil, 200)).Items
+	discarded := found[0].Jobs[0]
+	listed := func(query string) []items.Media {
+		return apitest.ReadJSON[struct{ Items []items.Media }](t, apitest.Request(t, f, "GET", "/api/media?discards=1&"+query, "", nil, 200)).Items
 	}
 	if got := listed("kind=image"); len(got) == 0 || got[0].ID != discarded.Media[0].ID || got[0].Discard != "" {
 		t.Fatalf("Discards did not list the disliked card: %+v", got)

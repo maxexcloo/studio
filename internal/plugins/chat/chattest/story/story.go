@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Long is past what context once kept of each request.
@@ -19,7 +20,7 @@ var Long = "A picture book about a lighthouse keeper's winter. " + strings.Repea
 
 // Fill fills the chat "c" with a long brief, a character and a change of mind, and returns the
 // picture its second request made. The person asks for a harbour after it.
-func Fill(t *testing.T, db *store.Store, a accounts.Account) store.Media {
+func Fill(t *testing.T, db *store.Store, a accounts.Account) items.Media {
 	t.Helper()
 	ctx := t.Context()
 	var made int64
@@ -62,7 +63,7 @@ func Fill(t *testing.T, db *store.Store, a accounts.Account) store.Media {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	item, err := db.Media(ctx, a.ID, made)
+	item, err := db.Items.Media(ctx, a.ID, made)
 	if err != nil {
 		t.Fatal(err)
 	}

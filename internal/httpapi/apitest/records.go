@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -22,11 +22,11 @@ type FixtureItem struct {
 }
 
 // AddItems adds items to account 1's gallery and returns their IDs.
-func AddItems(t *testing.T, f Fixture, items []FixtureItem) []int64 {
+func AddItems(t *testing.T, f Fixture, listed []FixtureItem) []int64 {
 	t.Helper()
 	var ids []int64
-	for i, item := range items {
-		record := store.Media{AccountID: 1, Kind: item.Kind, MIME: item.Kind + "/png", Prompt: item.Prompt, Model: "fixture",
+	for i, item := range listed {
+		record := items.Media{AccountID: 1, Kind: item.Kind, MIME: item.Kind + "/png", Prompt: item.Prompt, Model: "fixture",
 			SetID: NamedSet(t, f, 1, item.Set), Verdict: "neutral", Settings: provenance.SettingsOf([]byte(item.Params), nil, nil), Width: item.Width, Height: item.Height, CreatedAt: item.Created}
 		key := fmt.Sprintf("finding-%d", i)
 		created, err := f.Files.Ingest(t.Context(), key, media.Input{Record: record, Body: io.NopCloser(strings.NewReader("fixture media " + key))})
@@ -45,7 +45,7 @@ func NamedSet(t *testing.T, f Fixture, account int64, name string) *int64 {
 	if name == "" {
 		return nil
 	}
-	id, err := f.DB.NamedSet(t.Context(), account, "composer", name)
+	id, err := f.DB.Items.NamedSet(t.Context(), account, "composer", name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func Exec(t *testing.T, f Fixture, query string, args ...any) {
 // IDs lists the IDs of the items a gallery page at path holds.
 func IDs(t *testing.T, f Fixture, path string) []int64 {
 	t.Helper()
-	page := ReadJSON[Pages[store.Media]](t, Request(t, f, "GET", path, "", nil, 200))
+	page := ReadJSON[Pages[items.Media]](t, Request(t, f, "GET", path, "", nil, 200))
 	out := []int64{}
 	for _, item := range page.Items {
 		out = append(out, item.ID)

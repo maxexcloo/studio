@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -37,7 +38,7 @@ func TestBestFirstOnlyReorders(t *testing.T) {
 				VALUES (?,'image','image/png',?,'','',64,64,0,?,?) RETURNING id`, a.ID, string(rune('a'+created)), verdict, created).Scan(&id); err != nil || vector == nil {
 				return err
 			}
-			_, err := tx.ExecContext(ctx, "INSERT INTO media_vectors(media_id,account_id,model,vector) VALUES (?,?,'embedder',?)", id, a.ID, store.EncodeVector(vector))
+			_, err := tx.ExecContext(ctx, "INSERT INTO media_vectors(media_id,account_id,model,vector) VALUES (?,?,'embedder',?)", id, a.ID, items.EncodeVector(vector))
 			return err
 		}); err != nil {
 			t.Fatal(err)

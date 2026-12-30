@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -53,7 +54,7 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 	}
 	complete := func(j Job, path string, edge int) Job {
 		t.Helper()
-		done, err := db.CompleteJob(ctx, j, []Media{{Kind: "image", Path: path, Width: edge, Height: edge, MIME: "image/png"}})
+		done, err := db.CompleteJob(ctx, j, []items.Media{{Kind: "image", Path: path, Width: edge, Height: edge, MIME: "image/png"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,50 +62,50 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 	}
 	first := complete(upscale("realesrgan"), "b.png", 128)
 	second := complete(upscale("swinir"), "c.png", 256)
-	list, err := db.Upscales(ctx, a.ID, image)
+	list, err := db.Items.Upscales(ctx, a.ID, image)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Upscale{
+	want := []items.Upscale{
 		{ID: second.Results[0].ID, Model: "swinir", Target: 256, Width: 256, Height: 256, CreatedAt: list[0].CreatedAt},
 		{ID: first.Results[0].ID, Model: "realesrgan", Scale: 2, Width: 128, Height: 128, CreatedAt: list[1].CreatedAt},
 	}
 	if !slices.Equal(list, want) {
 		t.Fatalf("upscales = %+v, want %+v", list, want)
 	}
-	if item, _ := db.Media(ctx, a.ID, image); item.UpscaleID == nil || *item.UpscaleID != second.Results[0].ID || item.UpscaleWidth != 256 || item.UpscaleHeight != 256 {
+	if item, _ := db.Items.Media(ctx, a.ID, image); item.UpscaleID == nil || *item.UpscaleID != second.Results[0].ID || item.UpscaleWidth != 256 || item.UpscaleHeight != 256 {
 		t.Fatalf("the latest upscale is %v at %d×%d", item.UpscaleID, item.UpscaleWidth, item.UpscaleHeight)
 	}
-	if _, err := db.Upscales(ctx, other.ID, image); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := db.Items.Upscales(ctx, other.ID, image); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("another account listed the upscales: %v", err)
 	}
 	// An earlier copy or the original can be shown instead, but never another item.
-	if item, err := db.ShowUpscale(ctx, a.ID, image, &first.Results[0].ID); err != nil || item.UpscaleID == nil || *item.UpscaleID != first.Results[0].ID {
+	if item, err := db.Items.ShowUpscale(ctx, a.ID, image, &first.Results[0].ID); err != nil || item.UpscaleID == nil || *item.UpscaleID != first.Results[0].ID {
 		t.Fatalf("showing the first upscale = %v, %v", item.UpscaleID, err)
 	}
-	if item, err := db.ShowUpscale(ctx, a.ID, image, nil); err != nil || item.UpscaleID != nil {
+	if item, err := db.Items.ShowUpscale(ctx, a.ID, image, nil); err != nil || item.UpscaleID != nil {
 		t.Fatalf("showing the original = %v, %v", item.UpscaleID, err)
 	}
-	if _, err := db.ShowUpscale(ctx, a.ID, image, &image); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := db.Items.ShowUpscale(ctx, a.ID, image, &image); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("showed an item that isn't an upscale: %v", err)
 	}
-	if _, err := db.ShowUpscale(ctx, a.ID, image, &second.Results[0].ID); err != nil {
+	if _, err := db.Items.ShowUpscale(ctx, a.ID, image, &second.Results[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	// Deleting the latest copy makes the one before it the latest.
-	if _, err := db.DeleteMedia(ctx, a.ID, second.Results[0].ID); err != nil {
+	if _, err := db.Items.DeleteMedia(ctx, a.ID, second.Results[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if item, _ := db.Media(ctx, a.ID, image); item.UpscaleID == nil || *item.UpscaleID != first.Results[0].ID {
+	if item, _ := db.Items.Media(ctx, a.ID, image); item.UpscaleID == nil || *item.UpscaleID != first.Results[0].ID {
 		t.Fatalf("after deleting the latest upscale, the latest is %v", item.UpscaleID)
 	}
 	third := complete(upscale("swinir"), "d.png", 256)
 	late := upscale("swinir")
-	if _, err := db.DeleteMedia(ctx, a.ID, image); err != nil {
+	if _, err := db.Items.DeleteMedia(ctx, a.ID, image); err != nil {
 		t.Fatal(err)
 	}
 	for _, copy := range []Job{first, third} {
-		if _, err := db.Media(ctx, a.ID, copy.Results[0].ID); !errors.Is(err, sql.ErrNoRows) {
+		if _, err := db.Items.Media(ctx, a.ID, copy.Results[0].ID); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("deleting the image kept a copy: %v", err)
 		}
 	}

@@ -38,7 +38,7 @@ func TestVideoStartingFromAClipExtendsItFromItsHiddenLastFrame(t *testing.T) {
 	if job.Action != "extend" || job.ParentID == nil || *job.ParentID != clip || len(job.References) != 1 || job.References[0].ID == clip {
 		t.Fatalf("the clip was not extended: %+v", job)
 	}
-	frame, err := f.DB.Media(t.Context(), 1, job.References[0].ID)
+	frame, err := f.DB.Items.Media(t.Context(), 1, job.References[0].ID)
 	if err != nil || frame.Kind != "image" || !frame.Hidden || frame.ParentID == nil || *frame.ParentID != clip {
 		t.Fatalf("the last frame should be the clip's hidden image: %+v %v", frame, err)
 	}

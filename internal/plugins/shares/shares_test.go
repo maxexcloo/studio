@@ -13,8 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
@@ -23,7 +23,7 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 		map[string]config.Plugin{"shares": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
 	// A PNG whose text chunk holds its prompt, as generation tools write it.
 	png := "\x89PNG\r\n\x1a\n\x00\x00\x00\x1dtEXtparameters\x00a wattle in flower\x00\x00\x00\x00\x00\x00\x00\x06IDATpixels\x00\x00\x00\x00\x00\x00\x00\x00IEND\x00\x00\x00\x00"
-	item, err := f.Files.Ingest(t.Context(), "shared", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+	item, err := f.Files.Ingest(t.Context(), "shared", media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 		Title: "<Artwork>", Notes: "Bottlebrush by the creek"}, Body: io.NopCloser(strings.NewReader(png))})
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestSharedAudioPlaysOnThePublicPage(t *testing.T) {
 	t.Parallel()
 	f := apitest.PluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"shares": shares.Plugin{}},
 		map[string]config.Plugin{"shares": {Enabled: true}})
-	item, err := f.Files.Ingest(t.Context(), "shared", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
+	item, err := f.Files.Ingest(t.Context(), "shared", media.Input{Record: items.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
 		Width: 640, Height: 360, Title: "Creek"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestSharedVideoIsServedAsACopyInRanges(t *testing.T) {
 	f := apitest.PluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"shares": shares.Plugin{}},
 		map[string]config.Plugin{"shares": {Enabled: true}})
 	for mime, want := range map[string]int{"video/mp4": 206, "video/unknown": 404} {
-		item, err := f.Files.Ingest(t.Context(), mime, media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: mime,
+		item, err := f.Files.Ingest(t.Context(), mime, media.Input{Record: items.Media{AccountID: 1, Kind: "video", MIME: mime,
 			Width: 16, Height: 16, Duration: 1}, Body: io.NopCloser(strings.NewReader("original of " + mime))})
 		if err != nil {
 			t.Fatal(err)

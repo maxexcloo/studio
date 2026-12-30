@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -50,7 +51,7 @@ func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput)
 	if !a.Access.Features["promptAssistant"] {
 		return nil, accounts.FeatureError("promptAssistant")
 	}
-	item, err := s.Store.Media(ctx, a.ID, input.ID)
+	item, err := s.Store.Items.Media(ctx, a.ID, input.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +92,7 @@ func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput)
 	if err != nil {
 		return nil, err
 	}
-	made, err := s.Store.MediaPromptHistory(ctx, a.ID, item.ID)
+	made, err := s.Store.Items.MediaPromptHistory(ctx, a.ID, item.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +126,7 @@ func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput)
 
 // earlierMorePrompts gathers prompts already made from item (its direct children and set siblings)
 // so repeated More Like This runs stay fresh.
-func (s *Service) earlierMorePrompts(ctx context.Context, account int64, item store.Media, scope string) ([]string, error) {
+func (s *Service) earlierMorePrompts(ctx context.Context, account int64, item items.Media, scope string) ([]string, error) {
 	earlier := []string{}
 	add := func(p string) {
 		p = strings.TrimSpace(p)

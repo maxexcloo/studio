@@ -132,19 +132,19 @@ func recall(ctx context.Context, db *store.Store, account int64, job *store.Job)
 	asked := job.History[0]
 	var led provenance.PromptHistory
 	if job.ParentID != nil {
-		parent, err := db.Media(ctx, account, *job.ParentID)
+		parent, err := db.Items.Media(ctx, account, *job.ParentID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if err == nil && strings.TrimSpace(parent.Prompt) == strings.TrimSpace(asked.Prompt) {
-			if led, err = db.MediaPromptHistory(ctx, account, parent.ID); err != nil {
+			if led, err = db.Items.MediaPromptHistory(ctx, account, parent.ID); err != nil {
 				return err
 			}
 		}
 	}
 	if len(led) == 0 && strings.HasPrefix(job.OriginRef, "trail:") {
 		var err error
-		if led, err = db.TrailPromptHistory(ctx, account, job.OriginRef, asked.Prompt); err != nil {
+		if led, err = db.Items.TrailPromptHistory(ctx, account, job.OriginRef, asked.Prompt); err != nil {
 			return err
 		}
 	}
@@ -155,7 +155,7 @@ func recall(ctx context.Context, db *store.Store, account int64, job *store.Job)
 // parentSteps are where a run of an item's own prompt starts: the steps that led to it, or, for that
 // item made again with another prompt, the prompt it had.
 func parentSteps(ctx context.Context, db *store.Store, account int64, job store.Job, prompt, negative string) (provenance.PromptHistory, error) {
-	parent, err := db.Media(ctx, account, *job.ParentID)
+	parent, err := db.Items.Media(ctx, account, *job.ParentID)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && strings.TrimSpace(parent.Prompt) == "" {
 		return nil, nil
 	}
@@ -168,7 +168,7 @@ func parentSteps(ctx context.Context, db *store.Store, account int64, job store.
 		}
 		return provenance.PromptHistory(nil).LedTo(parent.Prompt, parent.Settings.Negative), nil
 	}
-	made, err := db.MediaPromptHistory(ctx, account, parent.ID)
+	made, err := db.Items.MediaPromptHistory(ctx, account, parent.ID)
 	return made.LedTo(parent.Prompt, parent.Settings.Negative).Against(negative), err
 }
 

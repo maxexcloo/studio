@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -237,10 +238,10 @@ func (s *service) joined(ctx context.Context, account int64, board storyboard, c
 	}
 	if board.Title != "" {
 		// It is made either way, so a title it can't take only goes without.
-		if titled, err := s.Store.EditMedia(ctx, account, video.ID, &board.Title, nil); err != nil {
+		if titled, err := s.Store.Items.EditMedia(ctx, account, video.ID, &board.Title, nil); err != nil {
 			slog.Error("title a storyboard's video", "storyboard", board.ID, "error", err)
 		} else {
-			store.MediaUpdated.Publish(s.Publish, account, titled)
+			items.MediaUpdated.Publish(s.Publish, account, titled)
 		}
 	}
 	return video.ID, nil

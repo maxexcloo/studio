@@ -9,7 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -97,10 +97,10 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	add := func(model string) store.Media {
-		m := store.Media{AccountID: account.ID, Kind: "image", Path: model + ".png", Width: 64, Height: 64, MIME: "image/png", Prompt: "a rowboat",
+	add := func(model string) items.Media {
+		m := items.Media{AccountID: account.ID, Kind: "image", Path: model + ".png", Width: 64, Height: 64, MIME: "image/png", Prompt: "a rowboat",
 			Model: model, Settings: provenance.Settings{LoRAs: []provenance.LoRA{{Name: "Film_Grain.safetensors", Strength: 1}}}}
-		if _, err := db.IngestMedia(ctx, m.Path, &m); err != nil {
+		if _, err := db.Items.IngestMedia(ctx, m.Path, &m); err != nil {
 			t.Fatal(err)
 		}
 		return m
@@ -116,30 +116,30 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	if err != nil || len(preview.Mapped) != 2 || len(preview.Orphaned) != 1 || preview.Orphaned[0].From != "harbour-i8" {
 		t.Fatalf("preview: %+v %v", preview, err)
 	}
-	if read, _ := db.Media(ctx, account.ID, moved.ID); read.Model != "lighthouse-i8" {
+	if read, _ := db.Items.Media(ctx, account.ID, moved.ID); read.Model != "lighthouse-i8" {
 		t.Fatalf("a preview changed %q", read.Model)
 	}
 
 	l.normaliseOnStart(ctx)
-	read, err := db.Media(ctx, account.ID, moved.ID)
+	read, err := db.Items.Media(ctx, account.ID, moved.ID)
 	if err != nil || read.Model != "lighthouse-iq8r" || read.Settings.LoRAs[0].Name != "film-grain" || read.LoRANames["film-grain"] != "Film Grain" {
 		t.Fatalf("moved: %+v %v", read, err)
 	}
-	if read, _ := db.Media(ctx, account.ID, kept.ID); read.Model != "harbour-i8" || read.ModelName != radiance.ModelName("harbour-i8") {
+	if read, _ := db.Items.Media(ctx, account.ID, kept.ID); read.Model != "harbour-i8" || read.ModelName != radiance.ModelName("harbour-i8") {
 		t.Fatalf("an ambiguous ID changed or wasn't read as words: %q %q", read.Model, read.ModelName)
 	}
 
 	// The same catalogue doesn't run again: a spelling stored since stays until it changes.
 	late := add("lighthouse-q8")
 	l.normaliseOnStart(ctx)
-	if read, _ := db.Media(ctx, account.ID, late.ID); read.Model != "lighthouse-q8" {
+	if read, _ := db.Items.Media(ctx, account.ID, late.ID); read.Model != "lighthouse-q8" {
 		t.Fatalf("ran again for the same catalogue: %q", read.Model)
 	}
 	cards = `{"data":[{"id":"lighthouse-iq8r"},{"id":"harbour-iq8r"}]}`
 	l.Radiance.InvalidateModels()
 	l.normaliseOnStart(ctx)
 	for id, want := range map[int64]string{late.ID: "lighthouse-iq8r", kept.ID: "harbour-iq8r"} {
-		if read, _ := db.Media(ctx, account.ID, id); read.Model != want {
+		if read, _ := db.Items.Media(ctx, account.ID, id); read.Model != want {
 			t.Fatalf("after the catalogue changed: %q, want %q", read.Model, want)
 		}
 	}
@@ -151,7 +151,7 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	if l.tidy(ctx) {
 		t.Fatal("tidied without the text server's models")
 	}
-	if read, _ := db.Media(ctx, account.ID, missing.ID); read.Model != "harbour-q8" {
+	if read, _ := db.Items.Media(ctx, account.ID, missing.ID); read.Model != "harbour-q8" {
 		t.Fatalf("without the text server's models: %q", read.Model)
 	}
 	var loras int

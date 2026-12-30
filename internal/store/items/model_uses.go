@@ -1,4 +1,4 @@
-package store
+package items
 
 import (
 	"context"
@@ -18,7 +18,7 @@ type ModelUse struct {
 // elsewhere, don't count.
 func (s *Store) ModelUses(ctx context.Context, account int64) (map[string]ModelUse, error) {
 	out := map[string]ModelUse{}
-	err := s.Read(ctx, func(tx *sql.Tx) error {
+	err := s.db.Read(ctx, func(tx *sql.Tx) error {
 		// The terms on hidden and deleted_at are media_listed's own, which covers the count.
 		rows, err := tx.QueryContext(ctx, `WITH made AS (
 				SELECT model, count(*) AS uses, max(created_at) AS latest FROM media

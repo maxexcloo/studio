@@ -68,7 +68,7 @@ func TestMCPToolsDryRunRerunASetAndInheritVariants(t *testing.T) {
 		t.Fatalf("the note should end the request at what was asked: %q", first.Note)
 	}
 	done := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data)
-	made, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
+	made, err := f.DB.Items.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || made.SetID == nil || made.SetTitle != "Gum Trees" || made.SetNotes != "Trying river gums at dawn." {
 		t.Fatalf("the run should carry the title and notes the call gave: %+v %v", made, err)
 	}

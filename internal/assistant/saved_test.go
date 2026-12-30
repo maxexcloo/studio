@@ -15,13 +15,13 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // suggesting is a service whose writer answers with write, a picture to suggest for, and the
 // next-steps events it published.
-func suggesting(t *testing.T, write func(context.Context) (string, error)) (*Service, accounts.Account, store.Media, chan nextStepsWritten) {
+func suggesting(t *testing.T, write func(context.Context) (string, error)) (*Service, accounts.Account, items.Media, chan nextStepsWritten) {
 	t.Helper()
 	s, a, _ := replying(t)
 	a.Access.Features["promptAssistant"] = true
@@ -40,7 +40,7 @@ func suggesting(t *testing.T, write func(context.Context) (string, error)) (*Ser
 }
 
 // opened is what the viewer's menu for an item is answered with.
-func opened(t *testing.T, s *Service, a accounts.Account, item store.Media, mode ChangeAction, want int) Draft {
+func opened(t *testing.T, s *Service, a accounts.Account, item items.Media, mode ChangeAction, want int) Draft {
 	t.Helper()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?mode="+string(mode), nil)
 	r.SetPathValue("id", fmt.Sprint(item.ID))
@@ -53,7 +53,7 @@ func opened(t *testing.T, s *Service, a accounts.Account, item store.Media, mode
 	return draft
 }
 
-func savedRows(t *testing.T, s *Service, item store.Media) (n int) {
+func savedRows(t *testing.T, s *Service, item items.Media) (n int) {
 	t.Helper()
 	if err := s.Store.Read(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM media_suggestions WHERE media_id=?", item.ID).Scan(&n)
@@ -106,7 +106,7 @@ func TestSuggestionsOutliveARestartAndGoWithTheirItem(t *testing.T) {
 
 	// Its chat's direction changing has them written again.
 	changed := New(s.Services)
-	changed.Core = domains.New(domains.Offers{Chats: domainstest.Chats{Traces: func(_, _ store.Media) []string {
+	changed.Core = domains.New(domains.Offers{Chats: domainstest.Chats{Traces: func(_, _ items.Media) []string {
 		return []string{"Chat direction: Summer now."}
 	}}})
 	reply = fogReply

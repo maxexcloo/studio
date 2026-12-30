@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // TestFiltersListEachLibraryRecordOnce checks that saving Library records maps each old spelling to
@@ -59,7 +60,7 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", id), "", nil, 200))
+	item := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", id), "", nil, 200))
 	if !maps.Equal(item.LoRANames, map[string]string{"film-grain": "Film Grain", "film-grain-qwen": "Film Grain"}) {
 		t.Fatalf("an item's LoRAs: %v", item.LoRANames)
 	}

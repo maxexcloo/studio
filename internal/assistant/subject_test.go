@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // queueing gives s a queue whose images never finish.
@@ -102,14 +102,14 @@ func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 				reply, err := s.Cloud.Converse(ctx, model, messages, nil, nil)
 				return reply.Content, err
 			}}
-			_, err := s.writePrompt(t.Context(), a, nil, store.Media{Kind: "image"}, redShed, "flux", image)
+			_, err := s.writePrompt(t.Context(), a, nil, items.Media{Kind: "image"}, redShed, "flux", image)
 			return err
 		}, false},
 		"More Like This": {"", func(t *testing.T, s *Service, a accounts.Account) error {
 			a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
 			queueing(t, s)
-			item := store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: redShed, Model: "m"}
-			if _, err := s.Store.IngestMedia(t.Context(), "fixture", &item); err != nil {
+			item := items.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: redShed, Model: "m"}
+			if _, err := s.Store.Items.IngestMedia(t.Context(), "fixture", &item); err != nil {
 				return err
 			}
 			_, err := s.More(t.Context(), a, MoreInput{ID: item.ID, Count: 1, Model: "cloud/talker"})

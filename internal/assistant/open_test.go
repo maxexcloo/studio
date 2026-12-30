@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -23,7 +23,7 @@ const (
 
 // openStudio is a tasted service with a Library holding a LoRA, a video and image model's guides
 // and, in the gallery, a calm picture beside an earlier picture and clip.
-func openStudio(t *testing.T, replies ...string) (*Service, accounts.Account, store.Media, *[][]radiance.ChatMessage) {
+func openStudio(t *testing.T, replies ...string) (*Service, accounts.Account, items.Media, *[][]radiance.ChatMessage) {
 	t.Helper()
 	s, a, asked := tasted(t, replies...)
 	a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
@@ -34,8 +34,8 @@ func openStudio(t *testing.T, replies ...string) (*Service, accounts.Account, st
 	if err != nil {
 		t.Fatal(err)
 	}
-	var item store.Media
-	for _, m := range []store.Media{
+	var item items.Media
+	for _, m := range []items.Media{
 		{Kind: "image", MIME: "image/png", Prompt: lanternShot},
 		{Kind: "video", MIME: "video/mp4", Prompt: kiteClip},
 		{Kind: "image", MIME: "image/png", Prompt: "A sailor on a pier", Caption: calmCaption, Model: radiancefake.ImageModel,
@@ -43,7 +43,7 @@ func openStudio(t *testing.T, replies ...string) (*Service, accounts.Account, st
 	} {
 		item = m
 		item.AccountID, item.Width, item.Height, item.Path = a.ID, 8, 8, "p"
-		if _, err := s.Store.IngestMedia(t.Context(), m.Prompt, &item); err != nil {
+		if _, err := s.Store.Items.IngestMedia(t.Context(), m.Prompt, &item); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -68,7 +68,7 @@ func openStudio(t *testing.T, replies ...string) (*Service, accounts.Account, st
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if item, err = s.Store.Media(t.Context(), a.ID, item.ID); err != nil {
+	if item, err = s.Store.Items.Media(t.Context(), a.ID, item.ID); err != nil {
 		t.Fatal(err)
 	}
 	return s, a, item, asked

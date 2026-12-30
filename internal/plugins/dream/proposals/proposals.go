@@ -15,8 +15,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Proposal batches run at most every batchGap per account; Dream keeps at most pendingLimit
@@ -46,7 +46,7 @@ const (
 
 // ObserveMark hears gallery marks: a reported result may make a proposal.
 func (s *Service) ObserveMark(account int64, value any) {
-	if m, ok := value.(store.Media); ok && m.Issue != "" {
+	if m, ok := value.(items.Media); ok && m.Issue != "" {
 		s.Proposals.Signal(account)
 	}
 }

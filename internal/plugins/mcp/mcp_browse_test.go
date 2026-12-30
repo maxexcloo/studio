@@ -133,7 +133,7 @@ func TestMCPBrowsesAndSavesFromCivitaiAndReddit(t *testing.T) {
 	}
 	var imported struct{ ID int64 }
 	call("reddit_save", `{"action":"import","id":"1ybrmel","subreddit":"pics","index":1}`, &imported)
-	if item, err := f.DB.Media(t.Context(), 1, imported.ID); err != nil || item.Origin != "reddit" || apitest.SetName(t, f, item.SetID) != "reddit:1ybrmel" {
+	if item, err := f.DB.Items.Media(t.Context(), 1, imported.ID); err != nil || item.Origin != "reddit" || apitest.SetName(t, f, item.SetID) != "reddit:1ybrmel" {
 		t.Fatalf("imported %+v: %v", item, err)
 	}
 }

@@ -9,22 +9,22 @@ import (
 
 	"github.com/maxexcloo/studio/internal/disk"
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // DeleteGallery purges every item of an account with its files, a batch at a time, telling
 // the account which items went with each batch. It returns how many items it took.
 func (f *Files) DeleteGallery(ctx context.Context, actor, account int64) (int64, error) {
-	return f.purge(ctx, account, func() ([]store.PurgedMedia, error) { return f.db.PurgeGalleryBatch(ctx, actor, account, 500) })
+	return f.purge(ctx, account, func() ([]items.PurgedMedia, error) { return f.db.Items.PurgeGalleryBatch(ctx, actor, account, 500) })
 }
 
 // EraseGallery is DeleteGallery for a deleted account being erased.
 func (f *Files) EraseGallery(ctx context.Context, account int64) error {
-	_, err := f.purge(ctx, account, func() ([]store.PurgedMedia, error) { return f.db.EraseGalleryBatch(ctx, account, 500) })
+	_, err := f.purge(ctx, account, func() ([]items.PurgedMedia, error) { return f.db.EraseGalleryBatch(ctx, account, 500) })
 	return err
 }
 
-func (f *Files) purge(ctx context.Context, account int64, next func() ([]store.PurgedMedia, error)) (int64, error) {
+func (f *Files) purge(ctx context.Context, account int64, next func() ([]items.PurgedMedia, error)) (int64, error) {
 	var total int64
 	for {
 		batch, err := next()
@@ -44,12 +44,12 @@ func (f *Files) purge(ctx context.Context, account int64, next func() ([]store.P
 			ids[i] = item.ID
 		}
 		total += int64(len(ids))
-		store.GalleryPurged.Publish(f.hub.Publish, account, events.IDs{IDs: ids})
+		items.GalleryPurged.Publish(f.hub.Publish, account, events.IDs{IDs: ids})
 	}
 }
 
 // OriginalSize is the bytes an original takes, or 0 when it can't be read.
-func (f *Files) OriginalSize(record store.Media) int64 {
+func (f *Files) OriginalSize(record items.Media) int64 {
 	info, err := f.dir.Stat(record.Path)
 	if err != nil {
 		return 0
@@ -60,7 +60,7 @@ func (f *Files) OriginalSize(record store.Media) int64 {
 // Measure records the size of media stored before Studio kept sizes, once, at start.
 func (f *Files) Measure(ctx context.Context) {
 	for ctx.Err() == nil {
-		items, err := f.db.UnmeasuredMedia(ctx, 500)
+		items, err := f.db.Items.UnmeasuredMedia(ctx, 500)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.Error("measure stored media", "error", err)
@@ -78,7 +78,7 @@ func (f *Files) Measure(ctx context.Context) {
 			}
 			sizes[item.ID] = size
 		}
-		if err := f.db.SetMediaSizes(ctx, sizes); err != nil {
+		if err := f.db.Items.SetMediaSizes(ctx, sizes); err != nil {
 			if ctx.Err() == nil {
 				slog.Error("measure stored media", "error", err)
 			}
@@ -91,7 +91,7 @@ func (f *Files) Measure(ctx context.Context) {
 func (f *Files) MeasureDimensions(ctx context.Context) {
 	var after int64
 	for ctx.Err() == nil {
-		items, err := f.db.UnsizedMedia(ctx, after, 200)
+		items, err := f.db.Items.UnsizedMedia(ctx, after, 200)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.Error("measure media dimensions", "error", err)
@@ -118,7 +118,7 @@ func (f *Files) MeasureDimensions(ctx context.Context) {
 			}
 			sizes[item.ID] = [2]int{width, height}
 		}
-		if err := f.db.SetMediaDimensions(ctx, sizes); err != nil {
+		if err := f.db.Items.SetMediaDimensions(ctx, sizes); err != nil {
 			if ctx.Err() == nil {
 				slog.Error("measure media dimensions", "error", err)
 			}

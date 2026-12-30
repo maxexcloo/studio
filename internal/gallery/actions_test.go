@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -40,10 +41,10 @@ func TestActionsTellPagesOnlyOfChanges(t *testing.T) {
 	const image, video, missing = 1, 2, 99
 	var told []string
 	hub := events.New()
-	for _, event := range []events.Kind[store.Media]{store.MediaMarked, store.MediaUpdated, store.MediaVerdict, store.ReferenceSaved} {
-		event.Observe(hub, func(int64, store.Media) { told = append(told, event.Name()) })
+	for _, event := range []events.Kind[items.Media]{items.MediaMarked, items.MediaUpdated, items.MediaVerdict, items.ReferenceSaved} {
+		event.Observe(hub, func(int64, items.Media) { told = append(told, event.Name()) })
 	}
-	for _, event := range []events.Kind[events.IDs]{store.GalleryViewed, store.GalleryUnviewed} {
+	for _, event := range []events.Kind[events.IDs]{items.GalleryViewed, items.GalleryUnviewed} {
 		event.Observe(hub, func(int64, events.IDs) { told = append(told, event.Name()) })
 	}
 	store.CollectionSaved.Observe(hub, func(int64, store.Collection) { told = append(told, store.CollectionSaved.Name()) })
@@ -62,17 +63,17 @@ func TestActionsTellPagesOnlyOfChanges(t *testing.T) {
 		{"rate oddly", func() error { _, _, err := a.Rate(ctx, account, image, text("like")); return err }, ErrVerdict, ""},
 		{"rate nothing", func() error { _, _, err := a.Rate(ctx, account, missing, text("star")); return err }, sql.ErrNoRows, ""},
 		{"edit", func() error { _, err := a.Edit(ctx, account.ID, image, text("Gum"), nil); return err }, nil, "media.updated"},
-		{"edit nothing", func() error { _, err := a.Edit(ctx, account.ID, image, nil, nil); return err }, store.ErrDetails, ""},
+		{"edit nothing", func() error { _, err := a.Edit(ctx, account.ID, image, nil, nil); return err }, items.ErrDetails, ""},
 		{"mark", func() error {
-			_, err := a.Mark(ctx, account.ID, image, store.MediaMarks{Viewed: &yes})
+			_, err := a.Mark(ctx, account.ID, image, items.MediaMarks{Viewed: &yes})
 			return err
 		}, nil, "media.marked"},
 		{"archive by marking", func() error {
-			_, err := a.Mark(ctx, account.ID, image, store.MediaMarks{Review: text("archived")})
+			_, err := a.Mark(ctx, account.ID, image, items.MediaMarks{Review: text("archived")})
 			return err
 		}, ErrReview, ""},
 		{"report", func() error { _, err := a.Report(ctx, account.ID, image, " Hands "); return err }, nil, "media.marked"},
-		{"report nothing", func() error { _, err := a.Report(ctx, account.ID, image, " "); return err }, store.ErrIssue, ""},
+		{"report nothing", func() error { _, err := a.Report(ctx, account.ID, image, " "); return err }, items.ErrIssue, ""},
 		{"reference", func() error { _, err := a.AddReference(ctx, account.ID, image); return err }, nil, "reference.saved"},
 		{"reference a video", func() error { _, err := a.AddReference(ctx, account.ID, video); return err }, ErrNotImage, ""},
 		{"edit an image as video", func() error { _, err := a.EditVideo(ctx, account.ID, image, "loop"); return err }, ErrNotVideo, ""},

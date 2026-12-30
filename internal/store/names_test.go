@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -36,13 +37,13 @@ func TestMediaNamesResolveEveryLegacySpelling(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	add := func(model string, loras ...string) store.Media {
-		m := store.Media{AccountID: account.ID, Kind: "image", Path: fmt.Sprintf("%s-%d.png", model, len(loras)), Width: 64, Height: 64,
+	add := func(model string, loras ...string) items.Media {
+		m := items.Media{AccountID: account.ID, Kind: "image", Path: fmt.Sprintf("%s-%d.png", model, len(loras)), Width: 64, Height: 64,
 			MIME: "image/png", Prompt: "a red bicycle", Model: model}
 		for _, name := range loras {
 			m.Settings.LoRAs = append(m.Settings.LoRAs, provenance.LoRA{Name: name, Strength: 1})
 		}
-		if _, err := db.IngestMedia(ctx, m.Path, &m); err != nil {
+		if _, err := db.Items.IngestMedia(ctx, m.Path, &m); err != nil {
 			t.Fatal(err)
 		}
 		return m
@@ -53,7 +54,7 @@ func TestMediaNamesResolveEveryLegacySpelling(t *testing.T) {
 		}
 	}
 	unknown := add("custom:old-profile", "film-grain", "removed-style")
-	if read, err := db.Media(ctx, account.ID, unknown.ID); err != nil || read.ModelName != "custom:old-profile" ||
+	if read, err := db.Items.Media(ctx, account.ID, unknown.ID); err != nil || read.ModelName != "custom:old-profile" ||
 		!maps.Equal(read.LoRANames, map[string]string{"film-grain": "Film Grain", "removed-style": "removed-style"}) {
 		t.Fatalf("unknown: %+v %v", read, err)
 	}

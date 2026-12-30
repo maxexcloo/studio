@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -116,36 +117,6 @@ func TestOriginRefPrefixKeepsWholeThreads(t *testing.T) {
 	}
 }
 
-func TestRatedEnoughNeedsBoth(t *testing.T) {
-	t.Parallel()
-	s, account := perfStore(t)
-	n := 0
-	add := func(verdict string, hidden bool) {
-		t.Helper()
-		n++
-		if _, err := s.WriteDB.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,embedded,hidden)
-			VALUES (?,'image',?,1,1,0,'image/png','','',1,?,1,?)`, account.ID, fmt.Sprint(n), verdict, hidden); err != nil {
-			t.Fatal(err)
-		}
-	}
-	check := func(want bool) {
-		t.Helper()
-		if got, err := s.RatedEnough(t.Context(), account.ID, 2); err != nil || got != want {
-			t.Fatalf("after %d items got %v %v, want %v", n, got, err, want)
-		}
-	}
-	check(false)
-	add("star", false)
-	add("star", false)
-	add("star", false)
-	add("neutral", false)
-	add("hide", false)
-	add("hide", true)
-	check(false)
-	add("hide", false)
-	check(true)
-}
-
 // A search holds only what it finds, whatever the IDs.
 func TestFoundIsSparse(t *testing.T) {
 	t.Parallel()
@@ -207,16 +178,16 @@ func TestAPageReadsItemsWhole(t *testing.T) {
 		t.Fatalf("page %+v: %v", page, err)
 	}
 	for _, m := range page {
-		one, err := s.Media(ctx, account.ID, m.ID)
+		one, err := s.Items.Media(ctx, account.ID, m.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		title := m.Title
-		written, err := s.EditMedia(ctx, account.ID, m.ID, &title, nil)
+		written, err := s.Items.EditMedia(ctx, account.ID, m.ID, &title, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for how, other := range map[string]Media{"alone": one, "after a write": written} {
+		for how, other := range map[string]items.Media{"alone": one, "after a write": written} {
 			if got, want := mustJSON(t, m), mustJSON(t, other); got != want {
 				t.Errorf("on a page:\n%s\n%s:\n%s", got, how, want)
 			}

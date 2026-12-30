@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestImageWorkflowAndDelete(t *testing.T) {
@@ -106,11 +107,11 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 	if err := json.Unmarshal(secondDone.Data, &complete); err != nil || complete.ID != second.ID {
 		t.Fatalf("unexpected second result: %s", secondDone.Data)
 	}
-	latest := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?limit=1", "", nil, 200))
+	latest := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media?limit=1", "", nil, 200))
 	if len(latest.Items) != 1 || latest.NextCursor == "" || latest.Items[0].ID != complete.Results[0].ID {
 		t.Fatalf("unexpected first page: %+v", latest)
 	}
-	earlier := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?limit=1&cursor="+latest.NextCursor, "", nil, 200))
+	earlier := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media?limit=1&cursor="+latest.NextCursor, "", nil, 200))
 	if len(earlier.Items) != 1 || earlier.NextCursor != "" {
 		t.Fatalf("unexpected final page: %+v", earlier)
 	}
@@ -122,7 +123,7 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 	path := fmt.Sprintf("/api/media/%d", item.ID)
 	want, _ := base64.StdEncoding.DecodeString(apitest.PNG)
 	// The file is Radiance's picture with its prompt and settings written in, so it is larger.
-	if described := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", path, "", nil, 200)); described.FileName != fmt.Sprintf("studio-%d.png", item.ID) || described.FileSize <= int64(len(want)) {
+	if described := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", path, "", nil, 200)); described.FileName != fmt.Sprintf("studio-%d.png", item.ID) || described.FileSize <= int64(len(want)) {
 		t.Fatalf("generated file described as %q, %d bytes", described.FileName, described.FileSize)
 	}
 	clean := apitest.Request(t, f, "GET", path+"/file?size=clean", "", nil, 200)
@@ -186,7 +187,7 @@ func TestVideoResumesAfterRestart(t *testing.T) {
 	if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || starts.Load() != 1 || len(result.Results) != 1 {
 		t.Fatalf("did not resume existing Radiance job: %s, starts=%d", done.Data, starts.Load())
 	}
-	m := apitest.ReadJSON[store.Media](t, apitest.Request(t, resumed, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
+	m := apitest.ReadJSON[items.Media](t, apitest.Request(t, resumed, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
 	if m.Duration != 2.5 || m.Width != 1280 || m.Height != 720 || m.Kind != "video" {
 		t.Fatalf("unexpected video: %+v", m)
 	}

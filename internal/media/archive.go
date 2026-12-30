@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // ArchiveUnrated archives results nobody rated or used once they are days old, hourly, telling
@@ -28,12 +28,12 @@ func (f *Files) ArchiveUnrated(ctx context.Context, days int) {
 
 func (f *Files) archiveUnrated(ctx context.Context, before int64) error {
 	for {
-		batch, err := f.db.ArchiveUnrated(ctx, before, 500)
+		batch, err := f.db.Items.ArchiveUnrated(ctx, before, 500)
 		if err != nil || len(batch) == 0 {
 			return err
 		}
 		for account, ids := range batch {
-			store.GalleryPurged.Publish(f.hub.Publish, account, events.IDs{IDs: ids})
+			items.GalleryPurged.Publish(f.hub.Publish, account, events.IDs{IDs: ids})
 		}
 	}
 }

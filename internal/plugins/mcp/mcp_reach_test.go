@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -67,7 +67,7 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 	if !strings.Contains(string(html), "Ask the chat for a new one") {
 		t.Fatalf("a used upload link opened %s", html)
 	}
-	uploaded := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?origin=upload", "", nil, 200))
+	uploaded := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media?origin=upload", "", nil, 200))
 	if len(uploaded.Items) != 1 || uploaded.Items[0].Title != "gum.png" {
 		t.Fatalf("the upload page's file: %+v", uploaded.Items)
 	}
@@ -109,7 +109,7 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 	ids := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "A pebble", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "A pebble", Params: "{}", Width: 64, Height: 64, Created: 2000}})
 	var found struct {
 		Items []struct {
-			Media store.Media
+			Media items.Media
 			App   string
 		}
 		NextCursor string

@@ -111,7 +111,7 @@ func TestSearchListsBestMatchesFirst(t *testing.T) {
 		}
 	}
 	star := "star"
-	if _, _, err := s.Rate(ctx, account.ID, tagged, &star); err != nil {
+	if _, _, err := s.Items.Rate(ctx, account.ID, tagged, &star); err != nil {
 		t.Fatal(err)
 	}
 	filter.Sort = "starred"

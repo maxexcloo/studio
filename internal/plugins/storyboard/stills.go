@@ -161,7 +161,7 @@ func (s *service) queue(ctx context.Context, a accounts.Account, board storyboar
 	var set *int64
 	if origin != "chat" {
 		ref, run = refOf(board.ID), ""
-		id, err := s.Store.NamedSet(ctx, a.ID, origin, ref)
+		id, err := s.Store.Items.NamedSet(ctx, a.ID, origin, ref)
 		if err != nil {
 			return storyboard{}, err
 		}

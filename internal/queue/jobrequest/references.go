@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -38,7 +39,7 @@ func (f Fitter) fitSpoken(ctx context.Context, account int64, job store.Job, par
 		if spoken[i].Text != "" {
 			continue
 		}
-		item, err := f.db.Media(ctx, account, ref.ID)
+		item, err := f.db.Items.Media(ctx, account, ref.ID)
 		if err != nil {
 			return err
 		}
@@ -140,7 +141,7 @@ func (f Fitter) validateReferences(ctx context.Context, account int64, job store
 // deleted one is that item's source.
 func (f Fitter) lost(ctx context.Context, account int64, job store.Job, ref provenance.Reference) error {
 	if job.ParentID != nil && *job.ParentID != ref.ID {
-		if _, err := f.db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
+		if _, err := f.db.Items.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
 			return failures.ErrSourceGone
 		}
 	}
@@ -149,9 +150,9 @@ func (f Fitter) lost(ctx context.Context, account int64, job store.Job, ref prov
 
 // SourceKept returns failures.ErrSourceGone once any picture or clip an item was made from is deleted, as a
 // run of it needs them all.
-func SourceKept(ctx context.Context, db *store.Store, account int64, item store.Media) error {
+func SourceKept(ctx context.Context, db *store.Store, account int64, item items.Media) error {
 	for _, ref := range item.Settings.References {
-		if _, err := db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
+		if _, err := db.Items.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
 			return failures.ErrSourceGone
 		} else if err != nil {
 			return err
@@ -163,8 +164,8 @@ func SourceKept(ctx context.Context, db *store.Store, account int64, item store.
 // reference reads a reference's media when it is the account's and of the kind its role takes: a
 // video for a clip or sound, audio or a video's soundtrack for a song, audio for an audio job, else a
 // picture.
-func (f Fitter) reference(ctx context.Context, account int64, kind string, ref provenance.Reference) (store.Media, bool) {
-	item, err := f.db.Media(ctx, account, ref.ID)
+func (f Fitter) reference(ctx context.Context, account int64, kind string, ref provenance.Reference) (items.Media, bool) {
+	item, err := f.db.Items.Media(ctx, account, ref.ID)
 	want := "image"
 	switch {
 	case kind == "audio" || ref.Role == "song" && item.Kind == "audio":
@@ -241,7 +242,7 @@ func (f Fitter) WithReferences(ctx context.Context, job store.Job) (store.Job, e
 		}
 		// A picture showing its upscale is read as it is shown.
 		if item.UpscaleID != nil {
-			if shown, err := f.db.Media(ctx, job.AccountID, *item.UpscaleID); err == nil {
+			if shown, err := f.db.Items.Media(ctx, job.AccountID, *item.UpscaleID); err == nil {
 				item = shown
 			}
 		}

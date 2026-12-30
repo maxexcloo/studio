@@ -15,8 +15,8 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -141,13 +141,13 @@ func TestRedditSaveImportSingleIndexAndWholePost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var single store.Media
+	var single items.Media
 	if err := json.Unmarshal(raw, &single); err != nil || single.ID == 0 || single.Origin != "reddit" || single.Verdict != "neutral" {
 		t.Fatalf("single index import returned %s (%v)", raw, err)
 	}
 	// A rating the account gave stays; the rest of a post liked since arrive liked, without teaching Taste again.
 	for _, verdict := range []string{"hide", "neutral"} {
-		if _, _, err := s.Store.Rate(t.Context(), account.ID, single.ID, &verdict); err != nil {
+		if _, _, err := s.Store.Items.Rate(t.Context(), account.ID, single.ID, &verdict); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -160,7 +160,7 @@ func TestRedditSaveImportSingleIndexAndWholePost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items := all.(map[string]any)["items"].([]store.Media)
+	items := all.(map[string]any)["items"].([]items.Media)
 	if len(items) != 2 || items[0].ID == 0 || items[1].ID != single.ID || items[0].SetID == nil || *items[0].SetID != *items[1].SetID {
 		t.Fatalf("whole post import returned %+v", items)
 	}

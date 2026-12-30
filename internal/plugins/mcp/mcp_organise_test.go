@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -110,11 +111,11 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		t.Fatalf("delete_view left %+v %v", views, err)
 	}
 
-	item, err := f.DB.Media(t.Context(), 1, made.ID)
+	item, err := f.DB.Items.Media(t.Context(), 1, made.ID)
 	if err != nil || item.SetID == nil {
 		t.Fatalf("the generated item should have a set: %+v %v", item, err)
 	}
-	var set store.GallerySet
+	var set items.GallerySet
 	call("gallery", fmt.Sprintf(`{"action":"set","set":%d,"title":"Gums","pinned":true}`, *item.SetID), &set)
 	if set.Title != "Gums" {
 		t.Fatalf("set title: %+v", set)
@@ -167,7 +168,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		t.Fatalf("a second save should update Ada, keeping her face: %+v", saved)
 	}
 	var shown struct {
-		Items []struct{ Media store.Media }
+		Items []struct{ Media items.Media }
 	}
 	call("search", `{"characters":["ada"]}`, &shown)
 	if len(shown.Items) != 1 || shown.Items[0].Media.ID != made.ID {
@@ -281,7 +282,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		}
 		clips[i] = clip.ID
 	}
-	var joined struct{ Media store.Media }
+	var joined struct{ Media items.Media }
 	call("gallery", fmt.Sprintf(`{"action":"join","ids":[%d,%d]}`, clips[1], clips[0]), &joined)
 	if refs := joined.Media.Settings.References; joined.Media.Origin != "mcp" || joined.Media.Duration != 2 || len(refs) != 2 || refs[0].ID != clips[1] {
 		t.Fatalf("join should make one video in the order given: %+v", joined.Media)

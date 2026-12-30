@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // runTool runs a call as callTool does. A generate call whose model named no run queues at once
@@ -89,7 +90,7 @@ func (s *Service) nameRun(ctx context.Context, a accounts.Account, c wire.Conver
 
 // applyName titles queued jobs' runs still titled was and notes those without any.
 func (s *Service) applyName(ctx context.Context, a accounts.Account, jobs []int64, was, title, notes string) error {
-	sets, err := s.Store.NameRun(ctx, a.ID, jobs, was, title, notes)
+	sets, err := s.Store.Items.NameRun(ctx, a.ID, jobs, was, title, notes)
 	if err != nil {
 		return err
 	}
@@ -102,7 +103,7 @@ func (s *Service) applyName(ctx context.Context, a accounts.Account, jobs []int6
 		if len(listed) > 0 {
 			set = listed[0]
 		}
-		store.SetUpdated.Publish(s.Publish, a.ID, set)
+		items.SetUpdated.Publish(s.Publish, a.ID, set)
 	}
 	return nil
 }

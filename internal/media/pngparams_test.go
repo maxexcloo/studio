@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -19,7 +19,7 @@ func TestParametersWrittenIntoAPNGReadBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps, guidance, seed := int64(20), 4.5, uint64(42)
-	record := store.Media{Prompt: "a fox", Model: "flux-dev-q8", Width: 1024, Height: 768, Settings: provenance.Settings{
+	record := items.Media{Prompt: "a fox", Model: "flux-dev-q8", Width: 1024, Height: 768, Settings: provenance.Settings{
 		Sent: "a red fox, café at dawn", Negative: "blurry", Steps: &steps, Guidance: &guidance, Seed: &seed, Sampler: "euler", Size: "512x512",
 		LoRAs: []provenance.LoRA{{Name: "film-grain-v2", Strength: 0.8}},
 	}}
@@ -31,7 +31,7 @@ func TestParametersWrittenIntoAPNGReadBack(t *testing.T) {
 		t.Fatalf("parameters = %q, want %q", text, want)
 	}
 	// A cloud picture holds few settings, and a prompt outside Latin-1 takes the other chunk type.
-	cloud := Parameters(store.Media{Prompt: "キツネ", Model: "flux-dev-q8", Settings: provenance.Settings{Size: "1024x1024"}}, name)
+	cloud := Parameters(items.Media{Prompt: "キツネ", Model: "flux-dev-q8", Settings: provenance.Settings{Size: "1024x1024"}}, name)
 	for text, kind := range map[string]string{text: "tEXt", cloud: "iTXt"} {
 		// Written twice, the file holds the later text alone.
 		body := WithParameters(WithParameters(io.NopCloser(bytes.NewReader(picture.Bytes())), "an earlier prompt"), text)

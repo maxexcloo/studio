@@ -61,7 +61,7 @@ func TestARunIsNamedAfterItQueues(t *testing.T) {
 			want := "Harbour Fog"
 			if renamed != "" {
 				want = renamed
-				if err := s.Store.UpdateSet(t.Context(), a.ID, 1, &renamed, nil, nil); err != nil {
+				if err := s.Store.Items.UpdateSet(t.Context(), a.ID, 1, &renamed, nil, nil); err != nil {
 					t.Fatal(err)
 				}
 			}

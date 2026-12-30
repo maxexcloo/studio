@@ -5,62 +5,18 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"golang.org/x/sync/errgroup"
 )
-
-type MediaMarks struct {
-	Viewed *bool   `json:"viewed,omitempty"`
-	Review *string `json:"review,omitempty"`
-}
-
-func (s *Store) MarkMedia(ctx context.Context, account, id int64, marks MediaMarks) (Media, error) {
-	return markMedia(ctx, s.WriteDB, account, id, marks)
-}
-
-func markMedia(ctx context.Context, db interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, account, id int64, marks MediaMarks) (Media, error) {
-	return scanMedia(db.QueryRowContext(ctx, `UPDATE media SET viewed_at=CASE ?1 WHEN true THEN coalesce(viewed_at,?2) WHEN false THEN NULL ELSE viewed_at END,
-		review=coalesce(?3,review)
-		WHERE account_id=?4 AND id=?5 AND deleted_at IS NULL RETURNING `+mediaReturning,
-		marks.Viewed, time.Now().UnixMilli(), marks.Review, account, id))
-}
-
-// MarkViewed marks ids as viewed and moves pending review items to reviewed in one write, or takes
-// both back when viewed is false, returning the updated item IDs.
-func (s *Store) MarkViewed(ctx context.Context, account int64, ids []int64, viewed bool) ([]int64, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	from, to := "pending", "reviewed"
-	if !viewed {
-		from, to = to, from
-	}
-	raw, _ := json.Marshal(ids)
-	rows, err := s.WriteDB.QueryContext(ctx, `UPDATE media
-		SET viewed_at=CASE WHEN ?4 THEN coalesce(viewed_at,?1) END,
-			review=CASE review WHEN ?5 THEN ?6 ELSE review END
-		WHERE account_id=?2 AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?3))
-		RETURNING id`, time.Now().UnixMilli(), account, string(raw), viewed, from, to)
-	if err != nil {
-		return nil, err
-	}
-	return database.Collect(rows, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		return id, rows.Scan(&id)
-	})
-}
 
 type GalleryPeriod struct {
 	// Period is a day (2006-01-02), month (2006-01) or year (2006) in the reader's time zone, or undated.
@@ -607,7 +563,7 @@ func (s *Store) Collections(ctx context.Context, account int64) ([]Collection, e
 }
 
 // askedMedia is the items a list of IDs (?2) stands for among an account's (?1): an upscaled copy
-// stands for the item it belongs to, as in visibleIDs.
+// stands for the item it belongs to, as in items.Visible.
 const askedMedia = `SELECT DISTINCT iif(m.hidden=1 AND m.action='upscale',coalesce(m.parent_id,m.id),j.value) AS id
 	   FROM json_each(?2) j LEFT JOIN media m ON m.id=j.value AND m.account_id=?1`
 
@@ -615,7 +571,7 @@ const askedMedia = `SELECT DISTINCT iif(m.hidden=1 AND m.action='upscale',coales
 func (s *Store) CollectionsHolding(ctx context.Context, account int64, ids []int64) ([]string, error) {
 	rows, err := s.ReadDB.QueryContext(ctx, `WITH asked AS (`+askedMedia+`)
 	   SELECT r.collection_id FROM gallery_collection_media r WHERE r.account_id=?1 AND r.media_id IN (SELECT id FROM asked)
-	   GROUP BY r.collection_id HAVING count(*)=(SELECT count(*) FROM asked) ORDER BY r.collection_id`, account, jsonIDs(ids))
+	   GROUP BY r.collection_id HAVING count(*)=(SELECT count(*) FROM asked) ORDER BY r.collection_id`, account, items.JSONIDs(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -658,7 +614,7 @@ func (s *Store) ChangeCollectionMedia(ctx context.Context, account int64, id str
 				return err
 			}
 		} else if _, err := tx.ExecContext(ctx, `DELETE FROM gallery_collection_media
-		   WHERE account_id=?1 AND collection_id=?3 AND media_id IN (`+askedMedia+`)`, account, jsonIDs(ids), id); err != nil {
+		   WHERE account_id=?1 AND collection_id=?3 AND media_id IN (`+askedMedia+`)`, account, items.JSONIDs(ids), id); err != nil {
 			return err
 		}
 		return countCollection(ctx, tx, account, &c)
@@ -668,12 +624,12 @@ func (s *Store) ChangeCollectionMedia(ctx context.Context, account int64, id str
 
 // collectMedia adds the visible items ids stand for to a collection.
 func collectMedia(ctx context.Context, tx *sql.Tx, account int64, id string, ids []int64) error {
-	ids, err := visibleIDs(ctx, tx, account, ids)
+	ids, err := items.Visible(ctx, tx, account, ids)
 	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO gallery_collection_media SELECT ?1,?2,j.value FROM json_each(?3) j
-	   WHERE true ON CONFLICT DO NOTHING`, account, id, jsonIDs(ids))
+	   WHERE true ON CONFLICT DO NOTHING`, account, id, items.JSONIDs(ids))
 	return err
 }
 
@@ -688,12 +644,6 @@ func countCollection(ctx context.Context, tx *sql.Tx, account int64, c *Collecti
 
 func (s *Store) DeleteCollection(ctx context.Context, account int64, id string) error {
 	return s.WriteDB.QueryRowContext(ctx, `DELETE FROM gallery_collections WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
-}
-
-// ReportMedia records an item's issue, marks it reviewed and takes off any like, together.
-func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string) (Media, error) {
-	return scanMedia(s.WriteDB.QueryRowContext(ctx, `UPDATE media SET issue=?1, review='reviewed', verdict=CASE verdict WHEN 'star' THEN 'neutral' ELSE verdict END
-		WHERE account_id=?2 AND id=?3 AND deleted_at IS NULL RETURNING `+mediaReturning, issue, account, id))
 }
 
 // GalleryCounts is how many items each page of the gallery holds.
@@ -776,49 +726,6 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	}
 	err := group.Wait()
 	out.Runs = soloRuns + setRuns
-	return out, err
-}
-
-// ArchiveUnrated archives up to limit composer and MCP results made before `before` that nobody
-// rated, reviewed, kept or used: no collection, comparison, trail, storyboard, character, job or pinned reference, or version holds
-// them. Archived items leave the gallery but for its Archived view, and a rating brings one back.
-// It returns the archived IDs by account.
-func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (map[int64][]int64, error) {
-	out := map[int64][]int64{}
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `UPDATE media SET review='archived' WHERE id IN (
-			SELECT id FROM media WHERE review='pending' AND verdict='neutral' AND hidden=0 AND deleted_at IS NULL
-				AND origin IN ('composer','mcp') AND created_at > 0 AND created_at < ?1
-				AND origin_ref NOT LIKE 'trail:%' AND origin_ref NOT LIKE 'storyboard:%'
-				AND NOT EXISTS (SELECT 1 FROM gallery_collection_media c WHERE c.media_id=media.id)
-				AND NOT EXISTS (SELECT 1 FROM job_references r WHERE r.media_id=media.id)
-				AND NOT EXISTS (SELECT 1 FROM reference_assets r WHERE r.media_id=media.id)
-				AND NOT EXISTS (SELECT 1 FROM characters ch WHERE ch.face=media.id OR ch.body=media.id OR ch.scene=media.id OR ch.angle=media.id OR ch.expressions=media.id OR ch.turnaround=media.id)
-				AND NOT EXISTS (SELECT 1 FROM media v WHERE v.parent_id=media.id)
-				AND NOT `+compared+`
-			LIMIT ?2) RETURNING account_id, id`, before, limit)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var account, id int64
-			if err := rows.Scan(&account, &id); err != nil {
-				return err
-			}
-			out[account] = append(out[account], id)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			return err
-		}
-		// The gallery's counts leave archived items out, and review alone doesn't move the revision they are kept by.
-		for account := range out {
-			if err := characters.CountAgain(ctx, tx, account); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
 	return out, err
 }
 

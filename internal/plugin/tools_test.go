@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func TestArgumentsSuggestsTheClosestField(t *testing.T) {
@@ -31,7 +31,7 @@ func TestMediaLinksAppPaths(t *testing.T) {
 		"video": "/videos/7",
 		"audio": "/audio/7",
 	} {
-		if got := MediaLinks(store.Media{ID: 7, Kind: kind})["app"]; got != want {
+		if got := MediaLinks(items.Media{ID: 7, Kind: kind})["app"]; got != want {
 			t.Errorf("MediaLinks(%s).app = %v, want %q", kind, got, want)
 		}
 	}

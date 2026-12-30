@@ -33,7 +33,7 @@ func (f Fitter) CheckWords(ctx context.Context, account int64, job store.Job, pa
 	for _, ref := range job.References {
 		sources = append(sources, ref.ID)
 	}
-	items, err := f.db.MediaByID(ctx, account, sources)
+	items, err := f.db.Items.MediaByID(ctx, account, sources)
 	if err != nil {
 		return err
 	}

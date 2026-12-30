@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // exportPage is how many items a whole-gallery export reads at a time.
@@ -60,14 +61,14 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 		if !plugin.Respond(w, err, "") {
 			return
 		}
-		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, func(yield func([]store.Media) error) error {
+		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, func(yield func([]items.Media) error) error {
 			for page := range slices.Chunk(ids, exportPage) {
-				byID, err := a.DB.MediaByID(r.Context(), owner, page)
+				byID, err := a.DB.Items.MediaByID(r.Context(), owner, page)
 				if err != nil {
 					return err
 				}
 				// An item deleted since it was selected is left out.
-				items := make([]store.Media, 0, len(page))
+				items := make([]items.Media, 0, len(page))
 				for _, id := range page {
 					if item, ok := byID[id]; ok {
 						items = append(items, item)
@@ -80,11 +81,11 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 			return nil
 		}))
 	case len(chosen.IDs) > 0:
-		if !store.ValidSelection(chosen.IDs) {
+		if !items.ValidSelection(chosen.IDs) {
 			plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
 			return
 		}
-		items, err := a.DB.VisibleMedia(r.Context(), owner, chosen.IDs)
+		items, err := a.DB.Items.VisibleMedia(r.Context(), owner, chosen.IDs)
 		if !lookup(w, err) {
 			return
 		}
@@ -103,7 +104,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 		if name == "" {
 			name = "Studio Gallery "
 		}
-		a.Media.Export(r.Context(), w, name+time.Now().Format(time.DateOnly), a.shown(r, owner, upscaled, func(yield func([]store.Media) error) error {
+		a.Media.Export(r.Context(), w, name+time.Now().Format(time.DateOnly), a.shown(r, owner, upscaled, func(yield func([]items.Media) error) error {
 			var cursor *store.GalleryPosition
 			for {
 				items, err := a.DB.Gallery(r.Context(), owner, f, cursor, exportPage)
@@ -144,23 +145,23 @@ func (a API) shown(r *http.Request, owner int64, upscaled bool, pages media.Page
 	if !upscaled {
 		return pages
 	}
-	return func(yield func([]store.Media) error) error {
-		return pages(func(items []store.Media) error {
+	return func(yield func([]items.Media) error) error {
+		return pages(func(listed []items.Media) error {
 			var upscaleIDs []int64
-			for _, item := range items {
+			for _, item := range listed {
 				if item.UpscaleID != nil {
 					upscaleIDs = append(upscaleIDs, *item.UpscaleID)
 				}
 			}
-			var byID map[int64]store.Media
+			var byID map[int64]items.Media
 			if len(upscaleIDs) > 0 {
 				var err error
-				if byID, err = a.DB.MediaByID(r.Context(), owner, upscaleIDs); err != nil {
+				if byID, err = a.DB.Items.MediaByID(r.Context(), owner, upscaleIDs); err != nil {
 					return err
 				}
 			}
-			out := make([]store.Media, len(items))
-			for i, item := range items {
+			out := make([]items.Media, len(listed))
+			for i, item := range listed {
 				if item.UpscaleID != nil {
 					copy, ok := byID[*item.UpscaleID]
 					if !ok {

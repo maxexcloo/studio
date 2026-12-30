@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // DisplayEdge is the long edge of the viewer's display copy: a WebP of the whole picture, a
@@ -32,9 +32,9 @@ var ErrNoDisplay = errors.New("Studio could not make a display copy")
 var errPlays = errors.New("video plays as it is")
 
 // HasDisplay reports whether an item gets a display copy; animated GIFs and audio show the original.
-func HasDisplay(item store.Media) bool { return displayName(item) != "" }
+func HasDisplay(item items.Media) bool { return displayName(item) != "" }
 
-func displayName(item store.Media) string {
+func displayName(item items.Media) string {
 	switch {
 	case item.Kind == "video":
 		return playbackSuffix
@@ -47,7 +47,7 @@ func displayName(item store.Media) string {
 // Display opens an item's display copy, kept until its original goes. MakeDisplays usually
 // made it already; otherwise the request makes an image's, or waits for the copy being made.
 // A video's is too heavy to make while a request waits, so only MakeDisplays makes it.
-func (f *Files) Display(ctx context.Context, record store.Media) (*os.File, error) {
+func (f *Files) Display(ctx context.Context, record items.Media) (*os.File, error) {
 	suffix := displayName(record)
 	if suffix == "" {
 		return nil, ErrNoDisplay
@@ -125,7 +125,7 @@ func (s *settled) put(name string, err error) {
 
 // makeDisplay makes an item's display copy, or its clean one, unless it exists or is being made,
 // in which case it waits for that copy.
-func (f *Files) makeDisplay(ctx context.Context, item store.Media, suffix string, request bool) error {
+func (f *Files) makeDisplay(ctx context.Context, item items.Media, suffix string, request bool) error {
 	path, cached := item.Path, f.derivedPath(item.Path, suffix)
 	f.displayMu.Lock()
 	if err, ok := f.settled.get(cached); ok {
@@ -187,7 +187,7 @@ func (f *Files) makeDisplay(ctx context.Context, item store.Media, suffix string
 			return err
 		}
 		if errors.Is(err, errPlays) {
-			err = f.db.SetPlays(ctx, path)
+			err = f.db.Items.SetPlays(ctx, path)
 		} else {
 			err = fmt.Errorf("%w: %w", refusal, err)
 		}
@@ -203,7 +203,7 @@ func (f *Files) makeDisplay(ctx context.Context, item store.Media, suffix string
 func (f *Files) keepDisplay(ctx context.Context, path, staged, cached string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if inUse, err := f.db.MediaPathInUse(ctx, path); err != nil || !inUse {
+	if inUse, err := f.db.Items.MediaPathInUse(ctx, path); err != nil || !inUse {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(cached), 0o700); err != nil {
@@ -213,7 +213,7 @@ func (f *Files) keepDisplay(ctx context.Context, path, staged, cached string) er
 }
 
 // queueDisplays asks MakeDisplays for the display copies of new media.
-func (f *Files) queueDisplays(records ...store.Media) {
+func (f *Files) queueDisplays(records ...items.Media) {
 	f.displayMu.Lock()
 	for _, record := range records {
 		if HasDisplay(record) {
@@ -232,7 +232,7 @@ func (f *Files) queueDisplays(records ...store.Media) {
 // each took, and waits while a request makes one or other heavy work runs.
 func (f *Files) MakeDisplays(ctx context.Context) {
 	before, backfill := int64(math.MaxInt64), true
-	var page []store.Media
+	var page []items.Media
 	made := 0
 	slog.Info("Start making display copies")
 	for ctx.Err() == nil {
@@ -240,7 +240,7 @@ func (f *Files) MakeDisplays(ctx context.Context) {
 		if !ok && backfill {
 			if len(page) == 0 {
 				var err error
-				if page, err = f.db.MediaBefore(ctx, before, 500); err != nil {
+				if page, err = f.db.Items.MediaBefore(ctx, before, 500); err != nil {
 					if ctx.Err() == nil {
 						slog.Error("list media for display copies", "error", err)
 					}
@@ -286,11 +286,11 @@ func (f *Files) MakeDisplays(ctx context.Context) {
 	}
 }
 
-func (f *Files) nextQueued() (store.Media, bool) {
+func (f *Files) nextQueued() (items.Media, bool) {
 	f.displayMu.Lock()
 	defer f.displayMu.Unlock()
 	if len(f.queued) == 0 {
-		return store.Media{}, false
+		return items.Media{}, false
 	}
 	item := f.queued[0]
 	f.queued = f.queued[1:]

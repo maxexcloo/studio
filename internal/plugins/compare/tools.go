@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -110,7 +111,7 @@ func (s *service) compareAction(ctx context.Context, a accounts.Account, raw jso
 			return out, err
 		}
 		if args.Source != nil {
-			item, err := s.Store.Media(ctx, a.ID, *args.Source)
+			item, err := s.Store.Items.Media(ctx, a.ID, *args.Source)
 			if err != nil {
 				return nil, err
 			}
@@ -284,7 +285,7 @@ func (s *service) matrixModels(ctx context.Context, a accounts.Account, kind str
 
 // inherit fills in what a variant leaves out from the item its comparison starts from: the item's
 // kind and model, and on that model its settings under the variant's own, one result each.
-func inherit(variant *variantInput, item store.Media, provider func(kind, model string) provenance.Provider) {
+func inherit(variant *variantInput, item items.Media, provider func(kind, model string) provenance.Provider) {
 	if variant.Model == "" {
 		variant.Kind, variant.Model, variant.Provider = item.Kind, item.Model, provider(item.Kind, item.Model)
 	}

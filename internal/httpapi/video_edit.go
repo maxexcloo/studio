@@ -11,8 +11,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -21,7 +21,7 @@ type videoEditForm struct {
 	Edit string `json:"edit"`
 }
 
-func (a API) videoEdit(ctx context.Context, account accounts.Account, in videoEditForm) (store.Media, error) {
+func (a API) videoEdit(ctx context.Context, account accounts.Account, in videoEditForm) (items.Media, error) {
 	result, err := a.actions().EditVideo(ctx, account.ID, in.ID, in.Edit)
 	return result, editError(err)
 }
@@ -32,7 +32,7 @@ type joinForm struct {
 
 // joinClips joins the account's videos in the order given; it goes on if the page leaves, as it may
 // take minutes.
-func (a API) joinClips(ctx context.Context, account accounts.Account, in joinForm) (store.Media, error) {
+func (a API) joinClips(ctx context.Context, account accounts.Account, in joinForm) (items.Media, error) {
 	joined, err := a.Media.JoinClips(context.WithoutCancel(ctx), account.ID, in.IDs, provenance.Origin{})
 	return joined, editError(err)
 }
@@ -53,7 +53,7 @@ func (a API) gif(w http.ResponseWriter, r *http.Request, account accounts.Accoun
 		return
 	}
 	// The whole record, for the file's name.
-	item, err := a.DB.Media(r.Context(), account.ID, n)
+	item, err := a.DB.Items.Media(r.Context(), account.ID, n)
 	if !lookup(w, err) {
 		return
 	}

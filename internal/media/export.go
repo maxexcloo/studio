@@ -13,16 +13,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Pages yields the items to export a page at a time. Export reads them twice, for the manifest and
 // then the files, so a whole gallery streams without being held in memory.
-type Pages func(yield func([]store.Media) error) error
+type Pages func(yield func([]items.Media) error) error
 
 // Items exports a list already in hand.
-func Items(items []store.Media) Pages {
-	return func(yield func([]store.Media) error) error { return yield(items) }
+func Items(listed []items.Media) Pages {
+	return func(yield func([]items.Media) error) error { return yield(listed) }
 }
 
 // Export streams a ZIP named name: manifest.json listing the items, then each item's file.
@@ -40,7 +40,7 @@ func (f *Files) Export(ctx context.Context, w http.ResponseWriter, name string, 
 	}
 	encoder := json.NewEncoder(entry)
 	written := 0
-	err = pages(func(items []store.Media) error {
+	err = pages(func(items []items.Media) error {
 		for _, item := range items {
 			if written++; written > 1 {
 				if _, err := io.WriteString(entry, ","); err != nil {
@@ -60,7 +60,7 @@ func (f *Files) Export(ctx context.Context, w http.ResponseWriter, name string, 
 		return
 	}
 	names := map[string]bool{}
-	err = pages(func(items []store.Media) error {
+	err = pages(func(items []items.Media) error {
 		for _, item := range items {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -86,7 +86,7 @@ func (f *Files) Export(ctx context.Context, w http.ResponseWriter, name string, 
 }
 
 // entryName is the item's file name, numbered when an earlier entry already took it.
-func entryName(taken map[string]bool, item store.Media) string {
+func entryName(taken map[string]bool, item items.Media) string {
 	name := FileName(item)
 	extension := path.Ext(name)
 	stem := strings.TrimSuffix(name, extension)
@@ -97,7 +97,7 @@ func entryName(taken map[string]bool, item store.Media) string {
 	return name
 }
 
-func (f *Files) exportMedia(z *zip.Writer, item store.Media, name string) error {
+func (f *Files) exportMedia(z *zip.Writer, item items.Media, name string) error {
 	file, err := f.Open(item, false)
 	if err != nil {
 		return err

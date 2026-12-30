@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // ErrOff means the gallery has no model for the request.
@@ -71,7 +72,7 @@ func (c *vectorCache) get(ctx context.Context, db *store.Store, account int64) (
 		gen := c.gen[account]
 		c.mu.Unlock()
 
-		ids, vectors, err := db.Vectors(ctx, account)
+		ids, vectors, err := db.Items.Vectors(ctx, account)
 
 		c.mu.Lock()
 		delete(c.loading, account)
@@ -183,7 +184,7 @@ func (s *Service) Similar(ctx context.Context, account int64, to []int64, strict
 	if base == nil {
 		return nil, true, nil
 	}
-	visible, err := s.db.VisibleIDs(ctx, account)
+	visible, err := s.db.Items.VisibleIDs(ctx, account)
 	if err != nil {
 		return nil, false, err
 	}
@@ -226,7 +227,7 @@ func rank(base []float32, ids []int64, vectors [][]float32, keep map[int64]bool,
 
 // Status is what Upkeep has left and how each of its tasks stands.
 func (s *Service) Status(ctx context.Context) (Status, error) {
-	counts, err := s.db.DescriptionStatus(ctx, s.Version())
+	counts, err := s.db.Items.DescriptionStatus(ctx, s.Version())
 	if err != nil {
 		return Status{}, err
 	}
@@ -241,7 +242,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 }
 
 // tasks is how each part of Upkeep that is on stands.
-func (s *Service) tasks(ctx context.Context, counts store.DescriptionStatus) ([]Task, error) {
+func (s *Service) tasks(ctx context.Context, counts items.DescriptionStatus) ([]Task, error) {
 	ran, err := s.db.LastSampled(ctx, "caption", "embed", "quality", "gallery-title", "dream-proposal")
 	if err != nil {
 		return nil, err
@@ -312,7 +313,7 @@ type Status struct {
 	// Refusal is why the cloud gateway refused the last embeddings, empty once it makes some.
 	Refusal string `json:"refusal,omitempty"`
 	Tasks   []Task `json:"tasks"`
-	store.DescriptionStatus
+	items.DescriptionStatus
 }
 
 // Task is how one part of Upkeep stands, by its setting's name.
@@ -333,7 +334,7 @@ var descriptionsProgress = events.Of[Status]("descriptions.progress")
 // CatchUp starts a pass over what is left now, before Dream's work, retrying what failed, and answers with what it starts on:
 // counted before the pass wakes, which can otherwise finish some of it first.
 func (s *Service) CatchUp(ctx context.Context) (Status, error) {
-	if err := s.db.RetryDescriptions(ctx); err != nil {
+	if err := s.db.Items.RetryDescriptions(ctx); err != nil {
 		return Status{}, err
 	}
 	s.background.CatchUp()

@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -80,7 +81,7 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	// sent runs a job and returns its result, the job and the prompt Radiance received. The fake
 	// writer replies with its system message, so the sent prompt shows the instruction.
-	sent := func(prompt, enhance string) (store.Media, store.Job, string) {
+	sent := func(prompt, enhance string) (items.Media, store.Job, string) {
 		t.Helper()
 		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 			`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":`+strconv.Quote(prompt)+enhance+`}}`, nil, 202))
@@ -89,7 +90,7 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		item, err := f.DB.Media(t.Context(), 1, done.ResultIDs[0])
+		item, err := f.DB.Items.Media(t.Context(), 1, done.ResultIDs[0])
 		if err != nil {
 			t.Fatal(err)
 		}

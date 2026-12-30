@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // TestCharactersKeepTheirPictures checks that a character keeps its own images by role, that a
@@ -66,29 +67,29 @@ func TestItemsKeepWhoTheyShow(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Width: 512, Height: 512}})
+	found := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Width: 512, Height: 512}})
 	save := func(body string) int64 {
 		return apitest.ReadJSON[characters.Character](t, apitest.Request(t, f, "POST", "/api/characters", body, nil, 200)).ID
 	}
-	mara, tom := save(fmt.Sprintf(`{"name":"Mara","appearance":"a tall sailor","face":%d}`, items[0])), save(`{"name":"Tom","appearance":"a baker"}`)
+	mara, tom := save(fmt.Sprintf(`{"name":"Mara","appearance":"a tall sailor","face":%d}`, found[0])), save(`{"name":"Tom","appearance":"a baker"}`)
 	apitest.Exec(t, f, `INSERT INTO accounts(id,subject,name) VALUES (900,'other','Other')`)
 	apitest.Exec(t, f, `INSERT INTO characters(id,account_id,name,appearance) VALUES (900,900,'Theirs','a diver')`)
 	events := apitest.Stream(t, f, "")
 	var last int64
-	job := func(rest string) store.Media {
+	job := func(rest string) items.Media {
 		t.Helper()
 		body := `{"kind":"image","model":"` + radiancefake.ImageModel + `","request":{"prompt":"a harbour","count":1` + rest
 		last = apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202)).ID
-		return apitest.ReadJSONBytes[store.Media](t, apitest.EventOf(t, events, "media.created").Data)
+		return apitest.ReadJSONBytes[items.Media](t, apitest.EventOf(t, events, "media.created").Data)
 	}
 	for _, c := range []struct {
 		name string
-		got  store.Media
+		got  items.Media
 		want []int64
 	}{
 		{"nobody", job(`}}`), nil},
 		{"those chosen", job(fmt.Sprintf(`,"characters":[%d,%d,900,999]}}`, tom, mara)), []int64{mara, tom}},
-		{"a picture of theirs", job(fmt.Sprintf(`,"references":[{"id":%d}]}}`, items[0])), []int64{mara}},
+		{"a picture of theirs", job(fmt.Sprintf(`,"references":[{"id":%d}]}}`, found[0])), []int64{mara}},
 	} {
 		if !slices.Equal(c.got.Characters, c.want) {
 			t.Errorf("%s: shows %v, want %v", c.name, c.got.Characters, c.want)
@@ -108,7 +109,7 @@ func TestItemsKeepWhoTheyShow(t *testing.T) {
 	if got := listed(tom); len(got) != 3 || !slices.Contains(got, first.ID) || !slices.Contains(got, again.ID) {
 		t.Errorf("Tom's gallery lists %v", got)
 	}
-	if got := listed(mara); len(got) != 3 || !slices.Contains(got, items[0]) {
+	if got := listed(mara); len(got) != 3 || !slices.Contains(got, found[0]) {
 		t.Errorf("Mara's gallery lists %v", got)
 	}
 	facets := func() store.GalleryFacets {
@@ -119,7 +120,7 @@ func TestItemsKeepWhoTheyShow(t *testing.T) {
 	}
 	apitest.Request(t, f, "GET", "/api/media?character=x", "", nil, 400).Body.Close()
 	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/characters/", tom), "", nil, 204).Body.Close()
-	if got := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", first.ID), "", nil, 200)); len(got.Characters) != 0 {
+	if got := apitest.ReadJSON[items.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", first.ID), "", nil, 200)); len(got.Characters) != 0 {
 		t.Errorf("an item still shows the deleted %v", got.Characters)
 	}
 	if got := facets().Characters; len(got) != 1 {

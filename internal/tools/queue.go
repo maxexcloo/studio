@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 func (s services) queueActions() []string {
@@ -119,7 +120,7 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 		return nil, invalid("name up to 100 jobs and a positive group")
 	}
 	needIDs := func() error {
-		if !store.ValidSelection(args.IDs) {
+		if !items.ValidSelection(args.IDs) {
 			return invalid("give " + args.Action + " job IDs")
 		}
 		return nil
@@ -219,7 +220,7 @@ func (s services) job(ctx context.Context, a accounts.Account, id int64) (any, e
 	s.Queue.Annotate(ctx, shown)
 	results := []any{}
 	for _, mediaID := range job.ResultIDs {
-		m, err := s.Store.Media(ctx, a.ID, mediaID)
+		m, err := s.Store.Items.Media(ctx, a.ID, mediaID)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}

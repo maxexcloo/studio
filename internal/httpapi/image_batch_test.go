@@ -76,7 +76,7 @@ func TestEachItemOfARunTakesItsOwnWildcards(t *testing.T) {
 	first := submit("image", radiancefake.ImageModel, `{"prompt":"a {red|blue|gold} gum tree","count":3,"seed":7}`)
 	var got []string
 	for range 3 {
-		item, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
+		item, err := f.DB.Items.Media(t.Context(), 1, doneResult(t, events))
 		if err != nil || item.Settings.Seed == nil || item.SetID == nil || first.SetID == nil || *item.SetID != *first.SetID {
 			t.Fatalf("the run's item: %+v %v", item, err)
 		}

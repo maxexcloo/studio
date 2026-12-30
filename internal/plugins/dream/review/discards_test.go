@@ -231,18 +231,18 @@ func TestAcceptingADiscardKeepsALaterVerdict(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if item, err := db.Media(ctx, a.ID, id); err != nil || item.Verdict != "hide" {
+		if item, err := db.Items.Media(ctx, a.ID, id); err != nil || item.Verdict != "hide" {
 			t.Fatalf("%s: passing left the result %q: %v", name, item.Verdict, err)
 		}
 		for _, verdict := range test.since {
-			if _, _, err := db.Rate(ctx, a.ID, id, &verdict); err != nil {
+			if _, _, err := db.Items.Rate(ctx, a.ID, id, &verdict); err != nil {
 				t.Fatal(err)
 			}
 		}
 		if _, err := s.AcceptDiscard(ctx, a, wire.Named{ID: id}); err != nil {
 			t.Fatal(err)
 		}
-		if item, err := db.Media(ctx, a.ID, id); err != nil || item.Verdict != test.want || item.Hidden {
+		if item, err := db.Items.Media(ctx, a.ID, id); err != nil || item.Verdict != test.want || item.Hidden {
 			t.Errorf("%s: the accepted result is %q, hidden %v, want %q: %v", name, item.Verdict, item.Hidden, test.want, err)
 		}
 	}

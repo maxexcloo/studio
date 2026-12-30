@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -28,11 +29,11 @@ func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) 
 	}
 	add := func(account int64, refs []int64, parent *int64) int64 {
 		t.Helper()
-		item := Media{AccountID: account, Kind: "image", Path: "a.png", MIME: "image/png", ParentID: parent}
+		item := items.Media{AccountID: account, Kind: "image", Path: "a.png", MIME: "image/png", ParentID: parent}
 		for _, id := range refs {
 			item.Settings.References = append(item.Settings.References, provenance.Reference{ID: id, Role: "reference"})
 		}
-		if err := db.Write(ctx, func(tx *sql.Tx) error { return insertMedia(ctx, tx, &item) }); err != nil {
+		if err := db.Write(ctx, func(tx *sql.Tx) error { return items.Insert(ctx, tx, &item) }); err != nil {
 			t.Fatal(err)
 		}
 		return item.ID
@@ -55,7 +56,7 @@ func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := db.Derived(ctx, owner.ID, source)
+	got, err := db.Items.Derived(ctx, owner.ID, source)
 	if err != nil || len(got) != 2 || got[0].ID != derived || got[1].ID != made {
 		t.Fatalf("derived results of %d: %+v %v", source, got, err)
 	}
@@ -79,16 +80,16 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
 			var err error
 			if originRef != "" {
-				setID, err = namedSet(ctx, tx, owner.ID, "composer", originRef, 1)
+				setID, err = items.NamedSet(ctx, tx, owner.ID, "composer", originRef, 1)
 			} else {
-				setID, err = NewSet(ctx, tx, owner.ID, "composer", false)
+				setID, err = items.NewSet(ctx, tx, owner.ID, "composer", false)
 			}
 			if err != nil {
 				return err
 			}
 			for range count {
-				item := Media{AccountID: owner.ID, Kind: kind, Path: "a.png", MIME: "image/png", Action: action, Origin: "composer", OriginRef: originRef, SetID: &setID}
-				if err := insertMedia(ctx, tx, &item); err != nil {
+				item := items.Media{AccountID: owner.ID, Kind: kind, Path: "a.png", MIME: "image/png", Action: action, Origin: "composer", OriginRef: originRef, SetID: &setID}
+				if err := items.Insert(ctx, tx, &item); err != nil {
 					return err
 				}
 			}
@@ -129,7 +130,7 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	hide := "hide"
-	if _, _, err := db.Rate(ctx, owner.ID, disliked, &hide); err != nil {
+	if _, _, err := db.Items.Rate(ctx, owner.ID, disliked, &hide); err != nil {
 		t.Fatal(err)
 	}
 	got, err = db.Sets(ctx, owner.ID, GalleryFilter{Kind: "image"}, 0, 20)
@@ -162,16 +163,16 @@ func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {
 			return err
 		}
 		jobID = job.ID
-		item := Media{AccountID: owner.ID, Kind: "image", Path: "discard.png", MIME: "image/png"}
-		if err := insertMedia(ctx, tx, &item); err != nil {
+		item := items.Media{AccountID: owner.ID, Kind: "image", Path: "discard.png", MIME: "image/png"}
+		if err := items.Insert(ctx, tx, &item); err != nil {
 			return err
 		}
 		itemID = item.ID
 		if _, err = tx.ExecContext(ctx, "UPDATE media SET job_id = ?, bytes = 4096 WHERE id = ?", jobID, itemID); err != nil {
 			return err
 		}
-		unmeasured := Media{AccountID: owner.ID, Kind: "image", Path: "discard2.png", MIME: "image/png"}
-		if err := insertMedia(ctx, tx, &unmeasured); err != nil {
+		unmeasured := items.Media{AccountID: owner.ID, Kind: "image", Path: "discard2.png", MIME: "image/png"}
+		if err := items.Insert(ctx, tx, &unmeasured); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, "UPDATE media SET deleted_at = 1 WHERE id = ?", unmeasured.ID)
@@ -179,7 +180,7 @@ func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.RetireMedia(ctx, owner.ID, itemID); err != nil {
+	if _, err := db.Items.RetireMedia(ctx, owner.ID, itemID); err != nil {
 		t.Fatal(err)
 	}
 	stats, err := db.OwnerStats(ctx, owner.ID)
@@ -190,18 +191,18 @@ func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {
 	if err != nil || len(job.Results) != 0 {
 		t.Fatalf("retired media should leave its job's results: %+v %v", job.Results, err)
 	}
-	if unmeasured, err := db.UnmeasuredMedia(ctx, 10); err != nil || len(unmeasured) != 0 {
+	if unmeasured, err := db.Items.UnmeasuredMedia(ctx, 10); err != nil || len(unmeasured) != 0 {
 		t.Fatalf("UnmeasuredMedia returned retired rows: %+v %v", unmeasured, err)
 	}
-	if unsized, err := db.UnsizedMedia(ctx, 0, 10); err != nil || len(unsized) != 0 {
+	if unsized, err := db.Items.UnsizedMedia(ctx, 0, 10); err != nil || len(unsized) != 0 {
 		t.Fatalf("UnsizedMedia returned retired rows: %+v %v", unsized, err)
 	}
 	title := "edited"
-	if _, err := db.EditMedia(ctx, owner.ID, itemID, &title, nil); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := db.Items.EditMedia(ctx, owner.ID, itemID, &title, nil); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("EditMedia on retired row: %v", err)
 	}
 	verdict := "star"
-	if _, _, err := db.Rate(ctx, owner.ID, itemID, &verdict); !errors.Is(err, sql.ErrNoRows) {
+	if _, _, err := db.Items.Rate(ctx, owner.ID, itemID, &verdict); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("Verdict on retired row: %v", err)
 	}
 }
@@ -217,20 +218,20 @@ func TestReingestingRetiredMediaCreatesFreshRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := Media{AccountID: owner.ID, Kind: "image", Path: "a.png", MIME: "image/png"}
-	created, err := db.IngestMedia(ctx, "src:1", &first)
+	first := items.Media{AccountID: owner.ID, Kind: "image", Path: "a.png", MIME: "image/png"}
+	created, err := db.Items.IngestMedia(ctx, "src:1", &first)
 	if err != nil || !created {
 		t.Fatalf("first ingest: created=%v err=%v", created, err)
 	}
-	if _, err := db.RetireMedia(ctx, owner.ID, first.ID); err != nil {
+	if _, err := db.Items.RetireMedia(ctx, owner.ID, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	second := Media{AccountID: owner.ID, Kind: "image", Path: "b.png", MIME: "image/png"}
-	created, err = db.IngestMedia(ctx, "src:1", &second)
+	second := items.Media{AccountID: owner.ID, Kind: "image", Path: "b.png", MIME: "image/png"}
+	created, err = db.Items.IngestMedia(ctx, "src:1", &second)
 	if err != nil || !created || second.ID == first.ID || second.Path != "b.png" {
 		t.Fatalf("re-ingest after retire: created=%v id=%d (first=%d) path=%q err=%v", created, second.ID, first.ID, second.Path, err)
 	}
-	ingested, err := db.IngestedMedia(ctx, owner.ID, []string{"src:1"})
+	ingested, err := db.Items.IngestedMedia(ctx, owner.ID, []string{"src:1"})
 	if err != nil || ingested["src:1"] != second.ID {
 		t.Fatalf("IngestedMedia = %+v %v", ingested, err)
 	}
@@ -243,23 +244,23 @@ func TestRatingManyAnswersWhatUndoGivesBack(t *testing.T) {
 	verdicts := []string{"star", "hide", "neutral"}
 	had := map[int64]string{}
 	for i := range 300 {
-		id := addPicture(t, db, Media{AccountID: owner})
+		id := addPicture(t, db, items.Media{AccountID: owner})
 		had[id] = verdicts[i%3]
-		if _, _, err := db.Rate(ctx, owner, id, &verdicts[i%3]); err != nil {
+		if _, _, err := db.Items.Rate(ctx, owner, id, &verdicts[i%3]); err != nil {
 			t.Fatal(err)
 		}
 	}
 	hide := "hide"
 	undo := map[int64]string{}
 	for id := range had {
-		_, was, err := db.Rate(ctx, owner, id, &hide)
+		_, was, err := db.Items.Rate(ctx, owner, id, &hide)
 		if err != nil {
 			t.Fatal(err)
 		}
 		undo[id] = was
 	}
 	for id, was := range undo {
-		if item, _, err := db.Rate(ctx, owner, id, &was); err != nil || item.Verdict != had[id] {
+		if item, _, err := db.Items.Rate(ctx, owner, id, &was); err != nil || item.Verdict != had[id] {
 			t.Fatalf("undo left %q on an item that had %q: %v", item.Verdict, had[id], err)
 		}
 	}
@@ -269,16 +270,16 @@ func TestAnUpscaledCopyStandsForItsItem(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, owner := selectionStore(t)
-	item := addPicture(t, db, Media{AccountID: owner})
-	copied := addPicture(t, db, Media{AccountID: owner, ParentID: &item, Action: "upscale", Hidden: true})
-	other := addPicture(t, db, Media{AccountID: owner})
-	discard := addPicture(t, db, Media{AccountID: owner, Hidden: true})
+	item := addPicture(t, db, items.Media{AccountID: owner})
+	copied := addPicture(t, db, items.Media{AccountID: owner, ParentID: &item, Action: "upscale", Hidden: true})
+	other := addPicture(t, db, items.Media{AccountID: owner})
+	discard := addPicture(t, db, items.Media{AccountID: owner, Hidden: true})
 
-	got, err := db.VisibleMedia(ctx, owner, []int64{other, copied, item})
+	got, err := db.Items.VisibleMedia(ctx, owner, []int64{other, copied, item})
 	if err != nil || len(got) != 2 || got[0].ID != other || got[1].ID != item {
 		t.Fatalf("selected %+v: %v", got, err)
 	}
-	if _, err := db.VisibleMedia(ctx, owner, []int64{item, discard}); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := db.Items.VisibleMedia(ctx, owner, []int64{item, discard}); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("a hidden item was selected: %v", err)
 	}
 	if c, err := db.SaveCollection(ctx, owner, Collection{ID: "c", Name: "Kept"}, &[]int64{copied}); err != nil || c.Count != 1 {
@@ -309,10 +310,10 @@ func selectionStore(t *testing.T) (*Store, int64) {
 	return db, owner.ID
 }
 
-func addPicture(t *testing.T, db *Store, m Media) int64 {
+func addPicture(t *testing.T, db *Store, m items.Media) int64 {
 	t.Helper()
 	m.Kind, m.Path, m.MIME = "image", "a.png", "image/png"
-	if err := db.Write(t.Context(), func(tx *sql.Tx) error { return insertMedia(t.Context(), tx, &m) }); err != nil {
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error { return items.Insert(t.Context(), tx, &m) }); err != nil {
 		t.Fatal(err)
 	}
 	return m.ID

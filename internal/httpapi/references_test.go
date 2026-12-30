@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -30,10 +31,10 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 	pixel, _ := base64.StdEncoding.DecodeString(apitest.PNG)
 	// picture stores a distinct image, the pixel with a marker after its end.
-	picture := func(marker string) (store.Media, []byte) {
+	picture := func(marker string) (items.Media, []byte) {
 		t.Helper()
 		data := append(append([]byte{}, pixel...), marker...)
-		item, err := f.Files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+		item, err := f.Files.Ingest(t.Context(), marker, media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 			Model: radiancefake.ImageModel, Prompt: marker}, Body: io.NopCloser(bytes.NewReader(data))})
 		if err != nil {
 			t.Fatal(err)
@@ -75,7 +76,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
+	result, err := f.DB.Items.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,9 +142,9 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 	f := apitest.Studio(t, t.TempDir(), url)
 	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 	// The stand-in ffprobe hears sound in a file holding "fixture soundtrack".
-	video := func(data string) store.Media {
+	video := func(data string) items.Media {
 		t.Helper()
-		item, err := f.Files.Ingest(t.Context(), data, media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
+		item, err := f.Files.Ingest(t.Context(), data, media.Input{Record: items.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
 			Width: 32, Height: 18, Duration: 1, Prompt: data}, Body: io.NopCloser(strings.NewReader(data))})
 		if err != nil {
 			t.Fatal(err)
@@ -175,7 +176,7 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
+	result, err := f.DB.Items.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || !slices.Equal(result.Settings.References, []provenance.Reference{{ID: clip.ID, Role: "video"}, {ID: sound.ID, Role: "audio"}}) {
 		t.Fatalf("the result should record its clip and sound in order: %+v %v", result.Settings.References, err)
 	}
@@ -197,7 +198,7 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 	if done, err = f.DB.Job(t.Context(), 1, job.ID); err != nil {
 		t.Fatal(err)
 	}
-	result, err = f.DB.Media(t.Context(), 1, done.Results[0].ID)
+	result, err = f.DB.Items.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || !slices.Equal(result.Settings.References, []provenance.Reference{{ID: clip.ID, Role: "video", Muted: true}}) {
 		t.Fatalf("the result should record its muted clip: %+v %v", result.Settings.References, err)
 	}
@@ -208,7 +209,7 @@ func TestASongReachesRadianceAsTheGuideAudio(t *testing.T) {
 	rec, url := recordingRadiance(t)
 	f := apitest.Studio(t, t.TempDir(), url)
 	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
-	song, err := f.Files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
+	song, err := f.Files.Ingest(t.Context(), "song", media.Input{Record: items.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
 		Duration: 1, Prompt: "song"}, Body: io.NopCloser(strings.NewReader("song fixture soundtrack"))})
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +234,7 @@ func TestASongReachesRadianceAsTheGuideAudio(t *testing.T) {
 		t.Fatalf("a song reached Radiance as file parts %v and fields %v", parts, fields)
 	}
 	// A video's soundtrack is a song too, placed at the frame the request names.
-	clip, err := f.Files.Ingest(t.Context(), "clip", media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
+	clip, err := f.Files.Ingest(t.Context(), "clip", media.Input{Record: items.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
 		Width: 32, Height: 18, Duration: 1, Prompt: "clip"}, Body: io.NopCloser(strings.NewReader("clip fixture soundtrack"))})
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +274,7 @@ func TestPoolReferencesGoToTheMemberRadianceFits(t *testing.T) {
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 	pixel, _ := base64.StdEncoding.DecodeString(apitest.PNG)
-	item, err := f.Files.Ingest(t.Context(), "pool", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+	item, err := f.Files.Ingest(t.Context(), "pool", media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 		Model: radiancefake.PoolModel, Prompt: "pool"}, Body: io.NopCloser(bytes.NewReader(pixel))})
 	if err != nil {
 		t.Fatal(err)
@@ -302,7 +303,7 @@ func TestPoolReferencesGoToTheMemberRadianceFits(t *testing.T) {
 		if err != nil || done.Model != radiancefake.PoolModel || len(done.ResultIDs) == 0 {
 			t.Fatalf("the job should keep the pool as its model and save a result: %v %+v", err, done)
 		}
-		result, err := f.DB.Media(t.Context(), 1, done.ResultIDs[0])
+		result, err := f.DB.Items.Media(t.Context(), 1, done.ResultIDs[0])
 		if err != nil || result.Settings.Served != test.want {
 			t.Fatalf("%d references were served by %q, want %q: %v", test.count, result.Settings.Served, test.want, err)
 		}
@@ -404,10 +405,10 @@ func TestKeyframesWithReferencesReachRadiance(t *testing.T) {
 	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
 
 	pixel, _ := base64.StdEncoding.DecodeString(apitest.PNG)
-	picture := func(marker string) (store.Media, []byte) {
+	picture := func(marker string) (items.Media, []byte) {
 		t.Helper()
 		data := append(append([]byte{}, pixel...), marker...)
-		item, err := f.Files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
+		item, err := f.Files.Ingest(t.Context(), marker, media.Input{Record: items.Media{AccountID: 1, Kind: "image", MIME: "image/png",
 			Model: radiancefake.ImageModel, Prompt: marker}, Body: io.NopCloser(bytes.NewReader(data))})
 		if err != nil {
 			t.Fatal(err)

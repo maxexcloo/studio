@@ -339,3 +339,18 @@ func Percentile(values []float64, p float64) *float64 {
 	}
 	return &value
 }
+
+// LastSampled is when a request of each kind last succeeded, over the samples kept (sampleDays).
+func (s *Store) LastSampled(ctx context.Context, kinds ...string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	for _, kind := range kinds {
+		var at sql.NullInt64
+		if err := s.ReadDB.QueryRowContext(ctx, "SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", kind).Scan(&at); err != nil {
+			return nil, err
+		}
+		if at.Valid {
+			out[kind] = time.UnixMilli(at.Int64)
+		}
+	}
+	return out, nil
+}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -53,7 +54,7 @@ func TestDeleteRemovesItemAndFile(t *testing.T) {
 	defer batch.Close()
 	for _, value := range []string{"deleted fixture", "kept fixture"} {
 		if err := batch.Add(ctx, Input{
-			Record: store.Media{Kind: "image", MIME: "image/png"},
+			Record: items.Media{Kind: "image", MIME: "image/png"},
 			Body:   io.NopCloser(strings.NewReader(value)),
 		}); err != nil {
 			t.Fatal(err)
@@ -63,7 +64,7 @@ func TestDeleteRemovesItemAndFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deleted, err := db.Media(ctx, a.ID, j.Results[0].ID)
+	deleted, err := db.Items.Media(ctx, a.ID, j.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,14 +73,14 @@ func TestDeleteRemovesItemAndFile(t *testing.T) {
 	if err := files.Delete(ctx, a.ID, deleted.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Media(ctx, a.ID, deleted.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := db.Items.Media(ctx, a.ID, deleted.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("deleted item was kept: %v", err)
 	}
 	if f, err := files.Open(deleted, false); !errors.Is(err, os.ErrNotExist) {
 		f.Close()
 		t.Fatalf("deleted blob was kept: %v", err)
 	}
-	if _, err := db.Media(ctx, a.ID, j.Results[1].ID); err != nil {
+	if _, err := db.Items.Media(ctx, a.ID, j.Results[1].ID); err != nil {
 		t.Fatal("the other item was removed")
 	}
 	select {

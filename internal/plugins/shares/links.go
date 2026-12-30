@@ -11,9 +11,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // sharedLink is one of the account's public links that still opens something.
@@ -46,16 +46,16 @@ func (s *service) links(ctx context.Context, a accounts.Account, _ plugin.None) 
 	if err != nil {
 		return nil, err
 	}
-	var items, runs []sharedLink
+	var listed, runs []sharedLink
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT s.id,s.created_at,s.salt,s.token_hash,m.id,m.kind,m.title FROM media_shares s
 			CROSS JOIN media m ON m.id=s.media_id WHERE m.account_id=? AND m.deleted_at IS NULL AND m.hidden=0`, a.ID)
 		if err != nil {
 			return err
 		}
-		if items, err = database.Collect(rows, func(rows *sql.Rows) (sharedLink, error) {
+		if listed, err = database.Collect(rows, func(rows *sql.Rows) (sharedLink, error) {
 			var signed share
-			var item store.Media
+			var item items.Media
 			err := rows.Scan(&signed.ID, &signed.CreatedAt, &signed.salt, &signed.hash, &item.ID, &item.Kind, &item.Title)
 			return sharedLink{ID: signed.ID, Kind: "item", Title: title(item), CreatedAt: signed.CreatedAt, URL: s.signed(signed),
 				Media: []int64{item.ID}, MediaKind: item.Kind}, err
@@ -93,7 +93,7 @@ func (s *service) links(ctx context.Context, a accounts.Account, _ plugin.None) 
 		return nil, err
 	}
 	// A finished run with nothing left has no page.
-	all := slices.DeleteFunc(append(items, runs...), func(l sharedLink) bool { return l.ID == "" })
+	all := slices.DeleteFunc(append(listed, runs...), func(l sharedLink) bool { return l.ID == "" })
 	for _, c := range chats {
 		all = append(all, sharedLink{ID: c.ID, Kind: "chat", Title: c.Title, CreatedAt: c.CreatedAt, URL: c.URL, ChatID: c.ChatID})
 	}

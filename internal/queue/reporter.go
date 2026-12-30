@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -304,7 +305,7 @@ func (r *Reporter) Save(ctx context.Context, input media.Input) error {
 
 // SaveFrom stores the result open reads, opening it again for each try while Studio's storage
 // fails (Queue.keep). An error from open or from reading what it opened is the caller's to retry.
-func (r *Reporter) SaveFrom(ctx context.Context, record store.Media, open func() (io.ReadCloser, error)) error {
+func (r *Reporter) SaveFrom(ctx context.Context, record items.Media, open func() (io.ReadCloser, error)) error {
 	return r.Keep(ctx, func() error {
 		body, err := open()
 		if err != nil {

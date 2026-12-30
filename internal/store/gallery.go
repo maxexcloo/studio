@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -17,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -135,7 +135,7 @@ func ParseGalleryCursor(raw string, chronological bool) (*GalleryPosition, bool)
 }
 
 // NextGalleryCursor continues after a page of limit items read from cursor.
-func NextGalleryCursor(last Media, cursor *GalleryPosition, limit int, chronological bool) string {
+func NextGalleryCursor(last items.Media, cursor *GalleryPosition, limit int, chronological bool) string {
 	if chronological {
 		return strconv.FormatInt(last.CreatedAt, 10) + "." + strconv.FormatInt(last.ID, 10)
 	}
@@ -149,7 +149,7 @@ func NextGalleryCursor(last Media, cursor *GalleryPosition, limit int, chronolog
 // runMember keeps an item of alias's run that the gallery lists by default.
 const runMember = `%[1]s.hidden = 0 AND %[1]s.deleted_at IS NULL AND %[1]s.verdict <> 'hide' AND %[1]s.review <> 'archived'`
 
-func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
+func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]items.Media, error) {
 	if err := s.find(ctx, account, &filter); err != nil {
 		return nil, err
 	}
@@ -202,7 +202,7 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 }
 
 // chatStacks counts, onto each item, the items of its kind its chat made.
-func (s *Store) chatStacks(ctx context.Context, account int64, items []Media) error {
+func (s *Store) chatStacks(ctx context.Context, account int64, items []items.Media) error {
 	chats := make([]string, len(items))
 	for i, m := range items {
 		chats[i] = m.OriginRef
@@ -239,7 +239,7 @@ var comparisonMembers = `SELECT max(c.comparison_id) AS comparison, n.kind AS ki
 
 // comparisonStacks sets, onto each item, the comparison it stands for and how many items of its
 // kind that holds.
-func (s *Store) comparisonStacks(ctx context.Context, items []Media) error {
+func (s *Store) comparisonStacks(ctx context.Context, items []items.Media) error {
 	ids := make([]int64, len(items))
 	at := make(map[int64]int, len(items))
 	for i, m := range items {
@@ -264,7 +264,7 @@ func (s *Store) comparisonStacks(ctx context.Context, items []Media) error {
 	return rows.Err()
 }
 
-func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
+func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]items.Media, error) {
 	where, args, err := s.galleryWhere(ctx, account, &filter)
 	if err != nil {
 		return nil, err
@@ -279,7 +279,7 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 		return s.galleryOrdered(ctx, account, filter, clause, args, offset, limit)
 	case len(filter.IDs) > 0:
 		ids, _ := json.Marshal(filter.IDs)
-		return s.galleryRows(ctx, "SELECT "+mediaPaged+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+mediaJoins+" WHERE "+clause+
+		return s.Items.Rows(ctx, "SELECT "+items.PagedColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+items.Joins+" WHERE "+clause+
 			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
 	case filter.Sort == "starred":
 		return s.galleryPage(ctx, clause, args, "verdict = 'star' DESC, created_at DESC, id DESC", nil, limit, offset)
@@ -292,7 +292,7 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 			return nil, err
 		}
 		page, _ := json.Marshal(ids)
-		return s.galleryRows(ctx, "SELECT "+mediaPaged+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+mediaJoins+" ORDER BY rank.key", string(page))
+		return s.Items.Rows(ctx, "SELECT "+items.PagedColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+items.Joins+" ORDER BY rank.key", string(page))
 	}
 	direction, comparison := " DESC", "<"
 	if filter.Sort == "oldest" {
@@ -302,13 +302,13 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 		clause += " AND (created_at, id) " + comparison + " (?, ?)"
 		args = append(args, cursor.Time, cursor.ID)
 	}
-	return s.galleryRows(ctx, selectPage+" WHERE "+clause+
+	return s.Items.Rows(ctx, items.SelectPage+" WHERE "+clause+
 		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", append(args, limit)...)
 }
 
 // galleryOrdered reads one page of an order that is worked out in Go: Best First's, Shuffle's, or
 // any sort's with a search's best matches first.
-func (s *Store) galleryOrdered(ctx context.Context, account int64, filter GalleryFilter, clause string, args []any, offset, limit int) ([]Media, error) {
+func (s *Store) galleryOrdered(ctx context.Context, account int64, filter GalleryFilter, clause string, args []any, offset, limit int) ([]items.Media, error) {
 	var ranked, order []int64
 	var err error
 	kept := len(filter.IDs) == 0 && (filter.Sort == "best" || filter.Sort == "shuffle")
@@ -338,7 +338,7 @@ func (s *Store) galleryOrdered(ctx context.Context, account int64, filter Galler
 		}
 	}
 	if offset >= len(ranked) {
-		return []Media{}, nil
+		return []items.Media{}, nil
 	}
 	page := filter
 	page.IDs, page.Sort, page.Ranked = ranked[offset:min(len(ranked), offset+limit)], "", false
@@ -417,23 +417,11 @@ func (s *Store) foundIDs(ctx context.Context, account int64, filter GalleryFilte
 	return out, rows.Err()
 }
 
-func (s *Store) mediaIDs(ctx context.Context, query string, args ...any) ([]int64, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	return database.Collect(rows, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		err := rows.Scan(&id)
-		return id, err
-	})
-}
-
 // galleryPage reads one page of a sort that can't page by time. It orders and pages the IDs
 // alone, then reads the page's columns, so the sort never carries every row's columns.
-func (s *Store) galleryPage(ctx context.Context, clause string, args []any, order string, orderArgs []any, limit, offset int) ([]Media, error) {
+func (s *Store) galleryPage(ctx context.Context, clause string, args []any, order string, orderArgs []any, limit, offset int) ([]items.Media, error) {
 	args = append(append(append(args, orderArgs...), limit, offset), orderArgs...)
-	return s.galleryRows(ctx, selectPage+" WHERE id IN (SELECT id FROM media WHERE "+clause+
+	return s.Items.Rows(ctx, items.SelectPage+" WHERE id IN (SELECT id FROM media WHERE "+clause+
 		" ORDER BY "+order+" LIMIT ? OFFSET ?) ORDER BY "+order, args...)
 }
 
@@ -443,7 +431,7 @@ func (s *Store) GalleryIDs(ctx context.Context, account int64, filter GalleryFil
 	if err != nil {
 		return nil, err
 	}
-	return s.mediaIDs(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
+	return s.Items.ListIDs(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
 }
 
 // shuffled permutes IDs by an affine map modulo a prime above 2^32, its multiplier and offset
@@ -466,7 +454,7 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 		return order, nil
 	}
 	a, b := shuffle(filter.Seed)
-	order, err := s.mediaIDs(ctx, `WITH picked AS (
+	order, err := s.Items.ListIDs(ctx, `WITH picked AS (
 			SELECT id, set_id, origin, model, created_at, `+shuffled+` AS shuffle FROM media WHERE `+clause+`
 		), deep AS (
 			SELECT *, row_number() OVER (PARTITION BY coalesce(set_id, -id) ORDER BY shuffle) AS depth FROM picked
@@ -490,7 +478,7 @@ func (s *Store) bestOrder(ctx context.Context, account int64, filter GalleryFilt
 			return order, nil
 		}
 	}
-	order, err := s.mediaIDs(ctx, "SELECT id FROM media WHERE "+clause+" ORDER BY created_at DESC, id DESC", args...)
+	order, err := s.Items.ListIDs(ctx, "SELECT id FROM media WHERE "+clause+" ORDER BY created_at DESC, id DESC", args...)
 	if err == nil && s.RankBest != nil {
 		order, err = s.RankBest(ctx, account, order)
 	}
@@ -641,7 +629,7 @@ func filterWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	if filter.Comparison != "" {
 		// Few items are compared, so they are looked up from the comparisons; the rest are checked by item.
 		if filter.Comparison == "standalone" {
-			add("NOT " + compared)
+			add("NOT " + items.Compared)
 		} else {
 			add("media.id IN (SELECT media_id FROM compared_media UNION ALL SELECT m.id FROM compared_media c JOIN media m ON m.job_id = c.job_id)")
 		}
@@ -717,182 +705,6 @@ func (s *Store) CountGallery(ctx context.Context, account int64, filter GalleryF
 	return n, err
 }
 
-func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, error) {
-	return s.galleryRows(ctx, `
-		WITH RECURSIVE parents(id,parent_id) AS (
-			SELECT id,parent_id FROM media WHERE id = ? AND account_id = ?
-			UNION
-			SELECT m.id,m.parent_id FROM media m JOIN parents p ON p.parent_id = m.id WHERE m.account_id = ?
-		), family(id) AS (
-			SELECT id FROM parents
-			UNION
-			SELECT m.id FROM media m JOIN family p ON p.id = m.parent_id WHERE m.account_id = ?
-		)
-		`+selectPage+` WHERE id IN (SELECT id FROM family) AND hidden = 0 AND deleted_at IS NULL
-		ORDER BY created_at, id`, item, account, account, account)
-}
-
-// Derived lists the account's results that took an item as a reference without being made from
-// it, so they are not among its versions.
-func (s *Store) Derived(ctx context.Context, account, item int64) ([]Media, error) {
-	return s.galleryRows(ctx, `
-		`+selectPage+` WHERE account_id = ? AND parent_id IS NOT ? AND hidden = 0 AND deleted_at IS NULL
-			AND id IN (SELECT m.id FROM job_references r JOIN media m ON m.job_id = r.job_id WHERE r.media_id = ?
-				-- An item no job made, such as an import, keeps its references in its settings.
-				UNION ALL SELECT id FROM media WHERE account_id = ? AND job_id IS NULL AND settings ->> '$.references' IS NOT NULL
-					AND EXISTS (SELECT 1 FROM json_each(media.settings, '$.references') WHERE value ->> 'id' = ?))
-		ORDER BY created_at, id`, account, item, item, account, item)
-}
-
-// galleryRows reads the items a query of mediaPaged's columns lists.
-func (s *Store) galleryRows(ctx context.Context, query string, args ...any) ([]Media, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	items, err := database.Collect(rows, func(rows *sql.Rows) (Media, error) { return scanMedia(rows) })
-	if err != nil {
-		return items, err
-	}
-	return items, showing(ctx, s.ReadDB, items)
-}
-
-func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *string) (Media, error) {
-	return scanMedia(s.WriteDB.QueryRowContext(ctx, `UPDATE media SET title = coalesce(?1,title), title_auto = title_auto AND ?1 IS NULL, notes = coalesce(?2,notes)
-		WHERE account_id = ?3 AND id = ?4 AND deleted_at IS NULL RETURNING `+mediaReturning, title, notes, account, id))
-}
-
-// Rate sets an item's verdict, also answering the one it had, which a bulk Undo gives back. A nil
-// verdict undoes the latest change for this item.
-func (s *Store) Rate(ctx context.Context, account, id int64, verdict *string) (item Media, was string, err error) {
-	err = s.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id).Scan(&was); err != nil {
-			return err
-		}
-		var err error
-		item, err = SetVerdict(ctx, tx, account, id, verdict)
-		return err
-	})
-	return item, was, err
-}
-
-// Rated is what rating one of several items came to.
-type Rated struct {
-	Item Media
-	Was  string
-	// Err is sql.ErrNoRows for an item the account doesn't have.
-	Err error
-}
-
-// RateAll is Rate for several items in one write, in their order.
-func (s *Store) RateAll(ctx context.Context, account int64, ids []int64, verdict string) ([]Rated, error) {
-	results := make([]Rated, len(ids))
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		for i, id := range ids {
-			r := &results[i]
-			err := tx.QueryRowContext(ctx, "SELECT verdict FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id).Scan(&r.Was)
-			if errors.Is(err, sql.ErrNoRows) {
-				r.Err = err
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			if r.Item, err = SetVerdict(ctx, tx, account, id, &verdict); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return results, err
-}
-
-// LikeImported likes an item imported from something its account liked, unless the account rated it
-// already. The outside like taught Taste, so this one doesn't teach it again.
-func (s *Store) LikeImported(ctx context.Context, account, id int64) (Media, bool, error) {
-	liked := false
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(ctx, `INSERT INTO media_verdicts(media_id,previous,created_at,teaches)
-			SELECT id,verdict,?,0 FROM media WHERE id=? AND account_id=? AND verdict='neutral' AND deleted_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM media_verdicts WHERE media_id=media.id)`, time.Now().UnixMilli(), id, account)
-		if err != nil {
-			return err
-		}
-		n, err := result.RowsAffected()
-		if err != nil || n == 0 {
-			return err
-		}
-		liked = true
-		_, err = tx.ExecContext(ctx, "UPDATE media SET verdict='star' WHERE id=?", id)
-		return err
-	})
-	if err != nil {
-		return Media{}, false, err
-	}
-	item, err := s.Media(ctx, account, id)
-	return item, liked, err
-}
-
-// SetVerdict records a media verdict inside a transaction, keeping its undo history.
-func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
-	item, err := scanMedia(tx.QueryRowContext(ctx, selectMedia+" WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id))
-	if err != nil {
-		return item, err
-	}
-	var next string
-	if verdict == nil {
-		err := tx.QueryRowContext(ctx, `DELETE FROM media_verdicts WHERE id =
-			(SELECT id FROM media_verdicts WHERE media_id=? ORDER BY id DESC LIMIT 1) RETURNING previous`, id).Scan(&next)
-		if err == sql.ErrNoRows {
-			return item, nil
-		}
-		if err != nil {
-			return item, err
-		}
-	} else {
-		next = *verdict
-		if next == item.Verdict {
-			return item, nil
-		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO media_verdicts(media_id,previous,created_at) VALUES (?,?,?)", id, item.Verdict, time.Now().UnixMilli()); err != nil {
-			return item, err
-		}
-	}
-	// Rating an archived item brings it back to the gallery.
-	if item.Review == "archived" {
-		item.Review = "reviewed"
-	}
-	item.Verdict = next
-	_, err = tx.ExecContext(ctx, "UPDATE media SET verdict=?, review=? WHERE id=?", next, item.Review, id)
-	return item, err
-}
-
-type GallerySet struct {
-	ID int64 `json:"id"`
-	// Name is the set's title, else its earliest item's title or prompt.
-	Name string `json:"name"`
-	// Prompt is its earliest item's.
-	Prompt string `json:"prompt,omitempty"`
-	// Title is the set's own title, when it has one.
-	Title string `json:"title,omitempty"`
-	// Notes say what the set was for, as whoever made it wrote them.
-	Notes string `json:"notes,omitempty"`
-	// Run is the name its origin finds the set by, such as a chat turn's "conversation:turn".
-	Run string `json:"run,omitempty"`
-	// Members counts the set's items the gallery lists by default, of the filter's kind if it names one.
-	Members  int   `json:"members"`
-	HasVideo bool  `json:"hasVideo"`
-	Latest   int64 `json:"latest"`
-	// Cover is the newest visible item, the first the set's media list shows.
-	Cover int64 `json:"cover,omitempty"`
-	// Origin, OriginRef, OriginDetail and Model are the earliest item's, as on Media.
-	Origin       string `json:"origin"`
-	OriginRef    string `json:"originRef,omitempty"`
-	OriginDetail string `json:"originDetail,omitempty"`
-	Model        string `json:"model"`
-	Pinned       bool   `json:"pinned,omitempty"`
-}
-
 var setOrders = map[string]string{
 	"": "sets.latest DESC", "newest": "sets.latest DESC", "oldest": "sets.latest ASC", "most": "shown DESC, sets.latest DESC",
 	"fewest": "shown ASC, sets.latest DESC", "name": "lower(name) ASC", "nameReverse": "lower(name) DESC",
@@ -924,7 +736,7 @@ func (s *Store) setsFrom(ctx context.Context, account int64, filter *GalleryFilt
 // Sets lists the sets with an item the filter keeps, in filter.Sort's order. Their times and covers
 // are the whole set's visible items, which the sets table keeps; Most and Fewest rank by the count
 // each one shows. A search of several words lists those with its best matches first.
-func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
+func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]items.GallerySet, error) {
 	from, args, err := s.setsFrom(ctx, account, &filter)
 	if err != nil {
 		return nil, err
@@ -946,73 +758,9 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	if err != nil {
 		return nil, err
 	}
-	return database.Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
-		var set GallerySet
+	return database.Collect(rows, func(rows *sql.Rows) (items.GallerySet, error) {
+		var set items.GallerySet
 		err := rows.Scan(&set.ID, &set.Title, &set.Notes, &set.Run, &set.Name, &set.Prompt, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model, &set.Pinned)
 		return set, err
 	})
-}
-
-// UpdateSet names, notes or pins one of the account's sets, leaving nil fields as they are; an empty title or notes clears it.
-func (s *Store) UpdateSet(ctx context.Context, account, set int64, title, notes *string, pinned *bool) error {
-	result, err := s.WriteDB.ExecContext(ctx, "UPDATE sets SET title = coalesce(?, title), notes = coalesce(?, notes), pinned = coalesce(?, pinned) WHERE account_id = ? AND id = ?",
-		title, notes, pinned, account, set)
-	if err != nil {
-		return err
-	}
-	if n, err := result.RowsAffected(); err != nil || n == 0 {
-		return cmp.Or(err, sql.ErrNoRows)
-	}
-	return nil
-}
-
-// NameRun titles the sets of an account's jobs still titled was, and notes those without notes, and
-// returns them; a title or notes a person gave since stay.
-func (s *Store) NameRun(ctx context.Context, account int64, jobs []int64, was, title, notes string) ([]GallerySet, error) {
-	ids, err := json.Marshal(jobs)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.WriteDB.QueryContext(ctx, `UPDATE sets SET title = iif(title = ?1, ?2, title), notes = iif(notes = '', ?3, notes)
-		WHERE account_id = ?4 AND id IN (SELECT set_id FROM jobs WHERE account_id = ?4 AND id IN (SELECT value FROM json_each(?5)))
-		RETURNING id, title, notes`, was, title, notes, account, string(ids))
-	if err != nil {
-		return nil, err
-	}
-	return database.Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
-		var set GallerySet
-		err := rows.Scan(&set.ID, &set.Title, &set.Notes)
-		return set, err
-	})
-}
-
-// NewSet makes an empty set for work that owns it, such as a Dream card (staged) or a comparison.
-func NewSet(ctx context.Context, tx *sql.Tx, account int64, origin string, staged bool) (int64, error) {
-	var id int64
-	err := tx.QueryRowContext(ctx, "INSERT INTO sets (account_id, origin, staged, created_at) VALUES (?, ?, ?, ?) RETURNING id",
-		account, origin, staged, time.Now().UnixMilli()).Scan(&id)
-	return id, err
-}
-
-// NamedSet finds or makes the account's set an origin names, such as a Reddit post.
-func (s *Store) NamedSet(ctx context.Context, account int64, origin, ref string) (int64, error) {
-	return namedSet(ctx, s.WriteDB, account, origin, ref, time.Now().UnixMilli())
-}
-
-func namedSet(ctx context.Context, db interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, account int64, origin, ref string, now int64) (int64, error) {
-	var id int64
-	err := db.QueryRowContext(ctx, `INSERT INTO sets (account_id, origin, origin_ref, created_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT (account_id, origin, origin_ref) WHERE origin_ref <> '' DO UPDATE SET origin_ref = excluded.origin_ref
-		RETURNING id`, account, origin, ref, now).Scan(&id)
-	return id, err
-}
-
-// MaskedImage reports whether an image was made by an edit within a painted mask.
-func (s *Store) MaskedImage(ctx context.Context, account, id int64) (bool, error) {
-	var masked bool
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM media m JOIN jobs j ON j.id = m.job_id
-		WHERE m.id = ? AND m.account_id = ? AND json_extract(j.request, '$.mask') IS NOT NULL)`, id, account).Scan(&masked)
-	return masked, err
 }

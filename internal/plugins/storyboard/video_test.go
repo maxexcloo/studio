@@ -45,7 +45,7 @@ func clips(b board) []int64 {
 
 func plays(t *testing.T, f apitest.Fixture, b board) []int64 {
 	t.Helper()
-	item, err := f.DB.Media(t.Context(), 1, b.Video.ID)
+	item, err := f.DB.Items.Media(t.Context(), 1, b.Video.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

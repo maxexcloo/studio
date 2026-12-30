@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // offered is what Dream offers the rest of Studio (domains.Dream).
@@ -13,7 +14,7 @@ func (o offered) Brief(ctx context.Context, account int64, chat string) (string,
 	return o.s.projects.Brief(ctx, account, chat)
 }
 
-func (o offered) Origin(ctx context.Context, account int64, item, origin store.Media) []string {
+func (o offered) Origin(ctx context.Context, account int64, item, origin items.Media) []string {
 	return o.s.projects.Origin(ctx, account, item, origin)
 }
 

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // Waveform is a clip's loudness across its length, for the viewer to draw and seek on.
@@ -32,7 +32,7 @@ const (
 )
 
 // Waveform reads a clip's waveform, made once and kept beside its original.
-func (f *Files) Waveform(ctx context.Context, record store.Media) (Waveform, error) {
+func (f *Files) Waveform(ctx context.Context, record items.Media) (Waveform, error) {
 	path := f.derivedPath(record.Path, peaksSuffix)
 	var w Waveform
 	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &w) == nil {

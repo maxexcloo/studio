@@ -28,6 +28,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -157,7 +158,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 }
 
 // savedItem is what a saved item's site says of it, and what the gallery does once imported.
-func (s *Service) savedItem(ctx context.Context, a accounts.Account, c *wire.Card, in wire.SavedInput) (plugin.Saved, *store.Media, error) {
+func (s *Service) savedItem(ctx context.Context, a accounts.Account, c *wire.Card, in wire.SavedInput) (plugin.Saved, *items.Media, error) {
 	var item plugin.Saved
 	err := error(sql.ErrNoRows)
 	if read := s.Saves[in.Site]; read != nil {
@@ -167,7 +168,7 @@ func (s *Service) savedItem(ctx context.Context, a accounts.Account, c *wire.Car
 		return item, nil, ctx.Err()
 	}
 	if c.SourceID != nil {
-		kept, failed := s.Store.Media(ctx, a.ID, *c.SourceID)
+		kept, failed := s.Store.Items.Media(ctx, a.ID, *c.SourceID)
 		if failed == nil {
 			item.Prompt = cmp.Or(strings.TrimSpace(item.Prompt), kept.Prompt)
 			item.Caption = cmp.Or(strings.TrimSpace(kept.Caption), item.Caption)
@@ -210,7 +211,7 @@ func (s *Service) Looking(card int64) bool {
 // lookAtSaved has Studio's vision model describe a saved item's still once Background gives it a turn,
 // off Dream's loop, and keeps what it said on the card, which Dream then writes. Only a busy Radiance
 // is asked again; any other failure, or no turn within lookWithin, leaves the card what else is known.
-func (s *Service) lookAtSaved(a accounts.Account, card int64, site string, item plugin.Saved, imported *store.Media) {
+func (s *Service) lookAtSaved(a accounts.Account, card int64, site string, item plugin.Saved, imported *items.Media) {
 	if _, waits := s.looking.LoadOrStore(card, true); waits {
 		return
 	}
@@ -237,7 +238,7 @@ func (s *Service) lookAtSaved(a accounts.Account, card int64, site string, item 
 }
 
 // look is what the vision model says of a saved item's still, or "" when its card was withdrawn meanwhile.
-func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, imported *store.Media) (string, error) {
+func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, imported *items.Media) (string, error) {
 	created, waiting, err := s.savedWaits(s.Context, card)
 	if err != nil || !waiting {
 		return "", err

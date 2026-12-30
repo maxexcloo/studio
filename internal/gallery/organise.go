@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 const (
@@ -45,7 +46,7 @@ func ViewNamed(views []store.View, name string) (found store.View, ok bool) {
 // it holds.
 func (a Actions) SaveCollection(ctx context.Context, account int64, id, name string, ids *[]int64) (store.Collection, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || len(name) > MaxCollectionName || len(id) > maxRecordID || ids != nil && len(*ids) > 0 && !store.ValidSelection(*ids) {
+	if name == "" || len(name) > MaxCollectionName || len(id) > maxRecordID || ids != nil && len(*ids) > 0 && !items.ValidSelection(*ids) {
 		return store.Collection{}, ErrCollection
 	}
 	saved, err := a.DB.SaveCollection(ctx, account, store.Collection{ID: cmp.Or(id, rand.Text()), Name: name}, ids)
@@ -182,22 +183,22 @@ func Opens(f store.GalleryFilter) bool {
 }
 
 // UpdateSet names, notes or pins a result set, leaving a nil field as it is and trimming the others.
-func (a Actions) UpdateSet(ctx context.Context, account, id int64, title, notes *string, pinned *bool) (store.GallerySet, error) {
+func (a Actions) UpdateSet(ctx context.Context, account, id int64, title, notes *string, pinned *bool) (items.GallerySet, error) {
 	title, notes = trimmed(title), trimmed(notes)
-	if title != nil && len(*title) > store.MaxTitle {
-		return store.GallerySet{}, ErrSetTitle
+	if title != nil && len(*title) > items.MaxTitle {
+		return items.GallerySet{}, ErrSetTitle
 	}
-	if notes != nil && len(*notes) > store.MaxNotes {
-		return store.GallerySet{}, ErrSetNotes
+	if notes != nil && len(*notes) > items.MaxNotes {
+		return items.GallerySet{}, ErrSetNotes
 	}
-	if err := a.DB.UpdateSet(ctx, account, id, title, notes, pinned); err != nil {
-		return store.GallerySet{}, err
+	if err := a.DB.Items.UpdateSet(ctx, account, id, title, notes, pinned); err != nil {
+		return items.GallerySet{}, err
 	}
 	sets, err := a.DB.Sets(ctx, account, store.GalleryFilter{Set: id}, 0, 1)
 	if err != nil || len(sets) == 0 {
-		return store.GallerySet{}, cmp.Or(err, sql.ErrNoRows)
+		return items.GallerySet{}, cmp.Or(err, sql.ErrNoRows)
 	}
-	store.SetUpdated.Publish(a.Publish, account, sets[0])
+	items.SetUpdated.Publish(a.Publish, account, sets[0])
 	return sets[0], nil
 }
 

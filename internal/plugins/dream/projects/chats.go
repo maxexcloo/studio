@@ -12,9 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 )
 
 // ListChats lists the account's attached chats, newest chat first; none while Chat is off.
@@ -156,7 +156,7 @@ func ChatLikes(ctx context.Context, tx *sql.Tx, account, project int64) ([]taste
 
 // Origin is what Dream knows of an item it made (why it was shown and its question) and of the
 // project the item's origin belongs to, as lines for a writer.
-func (s *Service) Origin(ctx context.Context, account int64, item, origin store.Media) []string {
+func (s *Service) Origin(ctx context.Context, account int64, item, origin items.Media) []string {
 	var parts []string
 	if item.Origin == "dream" {
 		var reason, question string

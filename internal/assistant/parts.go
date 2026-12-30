@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -183,7 +184,7 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job store.
 		b := brief
 		b.Seconds, b.Opening, b.Scene = parts[i].Seconds, opening, whole
 		if i > 0 {
-			b.Opening = &store.Media{Kind: "video", Prompt: parts[i-1].Prompt}
+			b.Opening = &items.Media{Kind: "video", Prompt: parts[i-1].Prompt}
 		}
 		if i == len(parts)-1 {
 			b.Closing = closing
@@ -218,7 +219,7 @@ func partTheme(whole string, i, n int) string {
 
 // partFrames are what a long clip opens and ends on: the clip it extends or its start picture, and
 // its end picture. One with reference pictures opens on its words, as its prompt numbers those.
-func (s *Service) partFrames(ctx context.Context, account int64, job store.Job) (opening, closing *store.Media, err error) {
+func (s *Service) partFrames(ctx context.Context, account int64, job store.Job) (opening, closing *items.Media, err error) {
 	numbered := false
 	for _, ref := range job.References {
 		id, frame := ref.ID, &opening
@@ -233,7 +234,7 @@ func (s *Service) partFrames(ctx context.Context, account int64, job store.Job) 
 			numbered = true
 			continue
 		}
-		item, err := s.Store.Media(ctx, account, id)
+		item, err := s.Store.Items.Media(ctx, account, id)
 		if err != nil {
 			return nil, nil, err
 		}

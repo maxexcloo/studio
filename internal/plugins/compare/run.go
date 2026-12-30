@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -128,33 +129,33 @@ func (s *service) fromMedia(ctx context.Context, a accounts.Account, input runIn
 		input.Title = "Comparison"
 	}
 	if len(input.Variants) > 0 || input.Vary != nil || input.Matrix != nil || input.SourceID != nil || len(input.MediaIDs) < 2 ||
-		!store.ValidSelection(input.MediaIDs) || utf8.RuneCountInString(input.Title) > 200 {
+		!items.ValidSelection(input.MediaIDs) || utf8.RuneCountInString(input.Title) > 200 {
 		return submission{}, errInput
 	}
-	items, err := s.Store.VisibleMedia(ctx, a.ID, input.MediaIDs)
+	listed, err := s.Store.Items.VisibleMedia(ctx, a.ID, input.MediaIDs)
 	if err != nil {
 		return submission{}, err
 	}
 	// An image and its upscaled copy are one item.
-	if len(items) < 2 {
+	if len(listed) < 2 {
 		return submission{}, plugin.InputError("Choose 2 or more different images")
 	}
 	prompt := strings.TrimSpace(input.Prompt)
 	if prompt == "" {
-		prompt = items[0].Prompt
+		prompt = listed[0].Prompt
 	}
 	if len(prompt) > 16384 {
 		return submission{}, errInput
 	}
-	if slices.ContainsFunc(items, func(item store.Media) bool { return item.Kind != "image" }) {
+	if slices.ContainsFunc(listed, func(item items.Media) bool { return item.Kind != "image" }) {
 		return submission{}, errInput
 	}
 	out := submission{JobIDs: []int64{}}
 	var created bool
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		// The same images compared again open their earlier comparison.
-		ids := make([]string, len(items))
-		for i, item := range items {
+		ids := make([]string, len(listed))
+		for i, item := range listed {
 			ids[i] = strconv.FormatInt(item.ID, 10)
 		}
 		err := tx.QueryRowContext(ctx, `SELECT c.id FROM comparisons c WHERE c.account_id = ? AND c.archived_at IS NULL AND c.parent_id IS NULL
@@ -170,7 +171,7 @@ func (s *service) fromMedia(ctx context.Context, a accounts.Account, input runIn
 		if err != nil {
 			return err
 		}
-		return s.insertMedia(ctx, tx, out.ID, items)
+		return s.insertMedia(ctx, tx, out.ID, listed)
 	})
 	if err == nil && created {
 		s.changed(a.ID, out.ID, "created")
@@ -179,7 +180,7 @@ func (s *service) fromMedia(ctx context.Context, a accounts.Account, input runIn
 }
 
 // insertMedia adds existing items as a new comparison's first variants.
-func (s *service) insertMedia(ctx context.Context, tx *sql.Tx, id int64, items []store.Media) error {
+func (s *service) insertMedia(ctx context.Context, tx *sql.Tx, id int64, items []items.Media) error {
 	for i, item := range items {
 		_, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,media_id)
 			VALUES (?,?,'',?,?,?,?,?)`, id, i, item.Kind, s.Queue.ProviderOf(item.Kind, item.Model), item.Model, mediaRequest(item), item.ID)
@@ -191,7 +192,7 @@ func (s *service) insertMedia(ctx context.Context, tx *sql.Tx, id int64, items [
 }
 
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.
-func mediaRequest(item store.Media) string {
+func mediaRequest(item items.Media) string {
 	in := store.JobInput{Settings: item.Settings, Prompt: item.Prompt}
 	in.Served, in.Sent, in.SentNegative = "", "", ""
 	request, _ := json.Marshal(in)
@@ -235,15 +236,15 @@ func (s *service) create(ctx context.Context, a accounts.Account, input runInput
 	if err != nil {
 		return submission{}, err
 	}
-	var items []store.Media
+	var listed []items.Media
 	if len(input.MediaIDs) > 0 {
-		if !store.ValidSelection(input.MediaIDs) {
+		if !items.ValidSelection(input.MediaIDs) {
 			return submission{}, errInput
 		}
-		if items, err = s.Store.VisibleMedia(ctx, a.ID, input.MediaIDs); err != nil {
+		if listed, err = s.Store.Items.VisibleMedia(ctx, a.ID, input.MediaIDs); err != nil {
 			return submission{}, err
 		}
-		if slices.ContainsFunc(items, func(item store.Media) bool { return item.Kind != input.Variants[0].Kind }) {
+		if slices.ContainsFunc(listed, func(item items.Media) bool { return item.Kind != input.Variants[0].Kind }) {
 			return submission{}, errInput
 		}
 	}
@@ -254,10 +255,10 @@ func (s *service) create(ctx context.Context, a accounts.Account, input runInput
 		if err != nil {
 			return err
 		}
-		if err := s.insertMedia(ctx, tx, out.ID, items); err != nil {
+		if err := s.insertMedia(ctx, tx, out.ID, listed); err != nil {
 			return err
 		}
-		if err := insertVariants(ctx, tx, &out, len(items), asked, jobs, input.Variants); err != nil {
+		if err := insertVariants(ctx, tx, &out, len(listed), asked, jobs, input.Variants); err != nil {
 			return err
 		}
 		return hold(ctx, tx, out.ID, first, asked[first:], input.Variants[first:])
@@ -355,7 +356,7 @@ func claim(ctx context.Context, tx *sql.Tx, comparison, job int64) error {
 		return err
 	}
 	if set == nil {
-		created, err := store.NewSet(ctx, tx, account, "compare", false)
+		created, err := items.NewSet(ctx, tx, account, "compare", false)
 		if err != nil {
 			return err
 		}
