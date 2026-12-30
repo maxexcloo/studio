@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/prompts"
+	"github.com/maxexcloo/studio/internal/store/recentprompts"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -111,7 +111,7 @@ type promptSearch struct {
 	Text string `json:"-" query:"q"`
 }
 
-func (a API) prompts(ctx context.Context, account accounts.Account, in promptSearch) ([]prompts.PromptRecord, error) {
+func (a API) prompts(ctx context.Context, account accounts.Account, in promptSearch) ([]recentprompts.PromptRecord, error) {
 	field, kind, err := in.list()
 	if err != nil {
 		return nil, err
@@ -127,13 +127,13 @@ type promptLike struct {
 	Prompt string `json:"prompt"`
 }
 
-func (a API) likePrompt(ctx context.Context, account accounts.Account, in promptLike) (prompts.PromptRecord, error) {
+func (a API) likePrompt(ctx context.Context, account accounts.Account, in promptLike) (recentprompts.PromptRecord, error) {
 	field, kind, err := in.list()
 	if err != nil {
-		return prompts.PromptRecord{}, err
+		return recentprompts.PromptRecord{}, err
 	}
 	if prompt := strings.TrimSpace(in.Prompt); prompt == "" || len(prompt) > 16384 {
-		return prompts.PromptRecord{}, plugin.ToolError{Message: "Write a prompt to like"}
+		return recentprompts.PromptRecord{}, plugin.ToolError{Message: "Write a prompt to like"}
 	}
 	record, err := a.DB.Prompts.LikePrompt(ctx, account.ID, field, kind, in.Prompt)
 	return a.promptSaved(account, record, err)
@@ -148,16 +148,16 @@ type promptPin struct {
 	Pinned bool `json:"pinned"`
 }
 
-func (a API) pinPrompt(ctx context.Context, account accounts.Account, in promptPin) (prompts.PromptRecord, error) {
+func (a API) pinPrompt(ctx context.Context, account accounts.Account, in promptPin) (recentprompts.PromptRecord, error) {
 	record, err := a.DB.Prompts.PinPrompt(ctx, account.ID, in.ID, in.Pinned)
 	return a.promptSaved(account, record, err)
 }
 
-func (a API) promptSaved(account accounts.Account, record prompts.PromptRecord, err error) (prompts.PromptRecord, error) {
+func (a API) promptSaved(account accounts.Account, record recentprompts.PromptRecord, err error) (recentprompts.PromptRecord, error) {
 	if err != nil {
-		return prompts.PromptRecord{}, itemError(err)
+		return recentprompts.PromptRecord{}, itemError(err)
 	}
-	prompts.PromptChanged.Publish(a.Events.Publish, account.ID, record)
+	recentprompts.PromptChanged.Publish(a.Events.Publish, account.ID, record)
 	return record, nil
 }
 
@@ -165,7 +165,7 @@ func (a API) forgetPrompt(ctx context.Context, account accounts.Account, in prom
 	if err := a.DB.Prompts.ForgetPrompt(ctx, account.ID, in.ID); err != nil {
 		return plugin.None{}, itemError(err)
 	}
-	prompts.PromptsRemoved.Publish(a.Events.Publish, account.ID, prompts.PromptRemoved{ID: strconv.FormatInt(in.ID, 10)})
+	recentprompts.PromptsRemoved.Publish(a.Events.Publish, account.ID, recentprompts.PromptRemoved{ID: strconv.FormatInt(in.ID, 10)})
 	return plugin.None{}, nil
 }
 
@@ -177,7 +177,7 @@ func (a API) clearPrompts(ctx context.Context, account accounts.Account, in rece
 	if err := a.DB.Prompts.ClearPrompts(ctx, account.ID, field, kind); err != nil {
 		return plugin.None{}, err
 	}
-	prompts.PromptsRemoved.Publish(a.Events.Publish, account.ID, prompts.PromptRemoved{})
+	recentprompts.PromptsRemoved.Publish(a.Events.Publish, account.ID, recentprompts.PromptRemoved{})
 	return plugin.None{}, nil
 }
 

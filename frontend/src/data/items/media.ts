@@ -1,5 +1,5 @@
 // Keeps every cached gallery list in step with one media item, mirroring the server's filter
-// and order (internal/store/listing/gallery.go). Filters the client cannot evaluate refetch instead, once
+// and order (internal/store/listing). Filters the client cannot evaluate refetch instead, once
 // per burst of changes.
 import type { QueryClient } from "@tanstack/query-core";
 

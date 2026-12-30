@@ -57,7 +57,7 @@ func (s Services) Compiler(ask ideas.Ask, background bool) ideas.Compiler {
 func (s Services) IdeasBrief(ctx context.Context, a accounts.Account, area, kind string, own ...string) (ideas.Brief, error) {
 	b := ideas.Brief{Account: a.ID, Kind: kind, Explicit: a.Access.Features["uncensoredModels"]}
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		b.Recent, err = jobs.RecentPrompts(ctx, tx, a.ID)
+		b.Recent, err = jobs.LatestPrompts(ctx, tx, a.ID)
 		return err
 	}); err != nil || !s.On("taste") {
 		return b, err

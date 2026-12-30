@@ -991,14 +991,15 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []items.Media) (
 	return completed, err
 }
 
-// recentPrompts is how many of an account's latest jobs a new scene is drawn apart from.
-const recentPrompts = 200
+// latestPrompts is how many of an account's latest jobs a new scene is drawn apart from.
+const latestPrompts = 200
 
-// RecentPrompts are the prompts of an account's latest pictures and clips, wherever they were asked
-// for, newest first.
-func RecentPrompts(ctx context.Context, tx *sql.Tx, account int64) ([]string, error) {
+// LatestPrompts are the prompts of an account's latest pictures and clips, wherever they were asked
+// for, newest first. It reads the jobs themselves, whether or not the account keeps Recent Prompts, so
+// that new ideas stay apart from them.
+func LatestPrompts(ctx context.Context, tx *sql.Tx, account int64) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT prompt FROM jobs WHERE account_id=? AND kind IN ('image','video') AND prompt!=''
-		ORDER BY id DESC LIMIT ?`, account, recentPrompts)
+		ORDER BY id DESC LIMIT ?`, account, latestPrompts)
 	if err != nil {
 		return nil, err
 	}
