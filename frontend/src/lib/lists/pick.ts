@@ -17,3 +17,14 @@ export function pick<T>(
   else if (!next.delete(id)) next.add(id);
   return next;
 }
+
+/**
+ * A selection once an action on `asked` ends: those leave it but for what `failed`, and nothing left
+ * ends it. What was picked or dropped meanwhile stays so.
+ */
+export function unfinished<T>(now: Iterable<T> | undefined, asked: T[], failed: T[]) {
+  const left = new Set(now),
+    kept = new Set(failed);
+  for (const id of asked) if (!kept.has(id)) left.delete(id);
+  return left.size ? left : undefined;
+}

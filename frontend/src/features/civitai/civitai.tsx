@@ -10,7 +10,7 @@ import {
   useOpened,
 } from "../../app/browsing";
 import { civitaiLink, civitaiVersion, type CivitaiLink } from "../../app/civitai-link";
-import { pick } from "../../lib/lists/pick";
+import { pick, unfinished } from "../../lib/lists/pick";
 import { columnsOn, withColumns } from "../../lib/screen/columns";
 import { count } from "../../lib/values/format";
 import { queryClient, ready } from "../../queries/client";
@@ -495,7 +495,8 @@ export default function Civitai() {
           saved={saved}
           hides={hides}
           onAll={() => setSelected(new Set(entries().map((e) => e.key)))}
-          onSelect={(keys) => setSelected(keys)}
+          onDone={() => setSelected(undefined)}
+          onImported={(asked, failed) => setSelected((now) => unfinished(now, asked, failed))}
         />
       }
     >

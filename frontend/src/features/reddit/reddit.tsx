@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 
 import { asked, setAsked, setPlace, useOpened } from "../../app/browsing";
+import { unfinished } from "../../lib/lists/pick";
 import { collate } from "../../lib/lists/sort";
 import { columnsOn, withColumns } from "../../lib/screen/columns";
 import { onScrollFrame } from "../../lib/scroll/scroll-frame";
@@ -236,10 +237,12 @@ export default function Reddit() {
   const pictured = () => chosen().filter((p) => p.media?.length);
   const toProject = useAddToProject();
   const importSelected = async () => {
+    const posts = chosen(),
+      ids = (list: RedditPost[]) => list.map((p) => p.id);
     setImporting(true);
-    const left = await reddit.importPosts(chosen());
+    const failed = await reddit.importPosts(posts);
     setImporting(false);
-    setSelected(left.length ? new Set(left.map((p) => p.id)) : undefined);
+    setSelected((now) => unfinished(now, ids(posts), ids(failed)));
   };
 
   // Each listing keeps its scroll, across places, tabs and while Studio's own pages are open.

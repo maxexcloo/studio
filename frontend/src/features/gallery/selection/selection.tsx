@@ -28,7 +28,7 @@ import { SelectionBar as Bar } from "../../../ui/bars/selection-bar";
 import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
 import { Menu, type MenuItem } from "../../../ui/menus/menu";
 import { group, menuSection } from "../../../ui/menus/menu-items";
-import { confirmDelete, openMoodboard } from "../../items/dialogs/dialogs";
+import { openMoodboard } from "../../items/dialogs/dialogs";
 import { createAction, useItemActions } from "../../items/menus/actions";
 import { keptSeed } from "../../items/menus/recreate-menu";
 import {
@@ -57,7 +57,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const actions = useItemActions();
   const me = useMe();
   const chatAboutThese = useChatAboutThese();
-  const { media, run, remove, busy } = useBulkRun(() => props.kind);
+  const { run, remove, busy } = useBulkRun(() => props.kind);
   // What runs on each item, rather than on Studio, needs them all loaded. Select All may reach
   // past the loaded pages: up to a hundred items beyond them are read here, and more hide those actions.
   const beyond = () => {
@@ -201,7 +201,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         label: "Delete",
         icon: icon(Trash2),
         danger: true,
-        onSelect: () => confirmDelete(media().length, remove),
+        onSelect: remove,
       },
     ],
   });

@@ -32,7 +32,8 @@ import { useDiscard } from "./discard";
 import type { Trail } from "./steps";
 
 /** The trails ticked in the list, by ref. */
-const { selecting, setSelecting, selected, setSelected, exitSelecting, toggleSelected } = ticked();
+const { selecting, setSelecting, selected, setSelected, exitSelecting, finished, toggleSelected } =
+  ticked();
 
 /** How many trails show at first, and how many more each Load More adds. */
 const SCREENFUL = 50;
@@ -307,11 +308,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                   class="shrink-0"
                   tone="danger"
                   disabled={chosen().some((t) => writing(t.ref))}
-                  onClick={() =>
-                    discard.trails(chosen(), (failed) =>
-                      failed.length ? setSelected(new Set(failed)) : exitSelecting(),
-                    )
-                  }
+                  onClick={() => discard.trails(chosen(), finished)}
                 >
                   <Icon of={Trash2} />
                 </Button>

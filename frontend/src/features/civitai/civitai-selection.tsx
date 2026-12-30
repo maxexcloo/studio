@@ -19,7 +19,9 @@ export function SelectedBar(props: {
   saved: Saved;
   hides: Hides;
   onAll: () => void;
-  onSelect: (keys: Set<string> | undefined) => void;
+  onDone: () => void;
+  /** An import of the entries `asked` has ended, but for those that `failed`. */
+  onImported: (asked: string[], failed: string[]) => void;
 }) {
   const [busy, setBusy] = createSignal(false);
   const media = () => props.entries.flatMap((e) => ("item" in e ? [e] : []));
@@ -27,24 +29,27 @@ export function SelectedBar(props: {
   // Those already imported stay as they are, so nothing arrives twice.
   const fresh = () => media().filter((m) => !m.item.mediaId);
   const refs = () => props.entries.map(refOf);
-  const done = () => props.onSelect(undefined);
   const run = async () => {
-    const items = fresh();
+    const items = fresh(),
+      asked = props.entries.map((e) => e.key);
     setBusy(true);
     const { failed } = await importEach(items, "item", ({ item }) => importCivitaiMedia(item.id));
     setBusy(false);
-    if (failed.length) return props.onSelect(new Set(failed.map((m) => m.key)));
+    props.onImported(
+      asked,
+      failed.map((m) => m.key),
+    );
+    if (failed.length) return;
     toast.success(
       `Imported ${items.length} to ${items.every((i) => i.item.kind === "video") ? "Videos" : items.some((i) => i.item.kind === "video") ? "Images & Videos" : "Images"}`,
     );
-    done();
   };
   return (
     <SelectingBar
       count={props.entries.length}
       total={props.total}
       onAll={() => props.onAll()}
-      onDone={done}
+      onDone={props.onDone}
     >
       <SelectedActions
         source="civitai"
@@ -55,7 +60,7 @@ export function SelectedBar(props: {
         collections={() => props.saved.rows(refs())}
         hides={() => props.entries.map((e) => hideOf(props.hides, e))}
         project={media().length ? toProject(mediaToAdd(media().map((m) => m.item))) : []}
-        onDone={done}
+        onDone={props.onDone}
       />
     </SelectingBar>
   );
