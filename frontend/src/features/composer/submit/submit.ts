@@ -64,7 +64,7 @@ export function usePromptText() {
 }
 
 /** Why Generate can't run, and the one action that resolves it where there is one. */
-export type Blocker = {
+type Blocker = {
   why: string;
   /** It only asks for the draft to be written, which an empty one shows by itself. */
   empty?: boolean;

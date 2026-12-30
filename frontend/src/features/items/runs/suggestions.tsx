@@ -24,7 +24,7 @@ const [guidance, saveGuidance] = persisted<{ items: Record<number, string> }>("g
 // The most items whose direction is kept; the oldest items (lowest IDs) go first.
 const MAX_GUIDED = 200;
 export const itemContext = (id: number) => guidance.items[id] ?? "";
-export const setItemContext = (id: number, text: string) => {
+const setItemContext = (id: number, text: string) => {
   const { [id]: _, ...rest } = guidance.items;
   const clean = text.trim();
   const kept = Object.entries(rest).slice(clean ? 1 - MAX_GUIDED : -MAX_GUIDED);

@@ -46,7 +46,7 @@ export const [comparingUpscale, setComparingUpscale] = createSignal<{
   upscale: number;
 }>();
 /** Compare Upscale: the original and one of its upscales under one divider, the latest unless `upscale` picks another. */
-export const openUpscaleCompare = (m: StoreMedia, upscale = m.upscaleId!) =>
+const openUpscaleCompare = (m: StoreMedia, upscale = m.upscaleId!) =>
   setComparingUpscale({ original: m, upscale });
 
 /** The upscale each item last showed this session, which U shows again. */

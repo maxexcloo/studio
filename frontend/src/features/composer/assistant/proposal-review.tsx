@@ -18,7 +18,7 @@ import { applyPatch, busy, previewed, proposal } from "../prompt/proposal";
 import { askChange, draftContext } from "./assistant-parts";
 
 /** Compatible visible LoRA suggestions not already attached to the draft. */
-export function filterSuggestedLoras(
+function filterSuggestedLoras(
   picks: AssistantLoraPick[],
   compatible: LibraryLora[],
   attached: Lora[],
@@ -29,7 +29,7 @@ export function filterSuggestedLoras(
 }
 
 /** Whether the model has at least one visible compatible LoRA not already in the draft. */
-export function hasUnattachedLoras(compatible: LibraryLora[], attached: Lora[]) {
+function hasUnattachedLoras(compatible: LibraryLora[], attached: Lora[]) {
   const existing = new Set(attached.map((l) => l.name));
   return compatible.some((l) => !l.hidden && !l.unreviewed && !existing.has(l.name));
 }

@@ -69,7 +69,7 @@ export const createAction = (id: keyof typeof CREATE, item?: number, video = fal
  * create menus, the screen's own ways to make from it (Iterate's Continue From Here), rating,
  * finding and organising, sharing, its record, then what is red: Revoke Links and Delete.
  */
-export const ITEM_GROUPS = [
+const ITEM_GROUPS = [
   "open",
   "create",
   "make",
