@@ -32,24 +32,28 @@ type hold struct {
 func (h hold) runs(job store.Job) bool { return h.model != "" && h.model != job.Model && !h.loads }
 
 // company is the waiting work the database holds that a job gives way to: people's, a video's
-// images and that of the model holding its turn; quiet is whether people were here too recently, and
-// models what each account's work waits for (waitingModels).
+// images and that of the model holding its turn; quiet is whether people were here too recently,
+// models what each account's work waits for (waitingModels), and videos the overdue videos that wait
+// for no image (freeVideos).
 type company struct {
 	own, images, quiet, turn bool
 	models                   []store.WaitingModel
+	videos                   []int64
 }
 
-// companyOf reads the waiting work that job gives way to even once sent. Callers must not hold q.mu.
+// companyOf reads the waiting work that job gives way to even once sent, a video to images however
+// overdue its load was. Callers must not hold q.mu.
 func (q *Queue) companyOf(job store.Job) company {
-	return company{own: job.Background() && q.ownWorkWaitsDB(), images: job.Untaken() && q.imagesWaitDB(job, q.waitingModels())}
+	return company{own: job.Background() && q.ownWorkWaitsDB(), images: job.Untaken() && q.imagesWaitDB(job)}
 }
 
-// companies is what companyOf and waitingModels read, kept while nothing a job gives way to can have
-// changed: until a job starts or arrives.
+// companies is what company, waitingModels and freeVideos read, kept while nothing a job gives way to
+// can have changed: until a job starts or arrives.
 type companies struct {
 	arrived int64
 	own     *bool
 	models  []store.WaitingModel
+	videos  []int64
 	turns   map[turnWait]bool
 }
 
@@ -68,7 +72,10 @@ func (q *Queue) company(job store.Job, kept *companies) company {
 	if kept.models == nil {
 		kept.models = q.waitingModels()
 	}
-	others := company{models: kept.models, images: job.Untaken() && q.imagesWaitDB(job, kept.models)}
+	if kept.videos == nil {
+		kept.videos = q.freeVideos()
+	}
+	others := company{models: kept.models, videos: kept.videos, images: job.Untaken() && q.imagesWaitDB(job)}
 	if job.Background() {
 		if kept.own == nil {
 			kept.own = new(q.ownWorkWaitsDB())
@@ -76,7 +83,8 @@ func (q *Queue) company(job store.Job, kept *companies) company {
 		others.own = *kept.own
 	}
 	others.quiet = job.Background() && !others.own && q.quietHolds(job)
-	// Another model holding its turn keeps it while its own waiting work remains, even between its jobs.
+	// Another model holding its turn keeps it while its own waiting work remains, even between its jobs,
+	// but for videos that wait for an image.
 	q.mu.Lock()
 	holder := q.turn.model
 	held := holder != job.Model && q.hasTurn(holder)
@@ -170,7 +178,7 @@ func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
 	if others.turn && q.turn.model != job.Model && q.hasTurn(q.turn.model) {
 		return &hold{model: q.turn.model}
 	}
-	return q.waitsForLoad(job, others.models)
+	return q.waitsForLoad(job, others.models, others.videos)
 }
 
 // says is a hold as the account's waiting job shows it, naming a model only to an account that may

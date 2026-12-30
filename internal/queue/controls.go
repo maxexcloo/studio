@@ -39,8 +39,9 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 // each job, never while a provider takes it, and each job reaches its provider before the next
 // starts, so providers receive queue order. A model busy as the pass begins keeps its jobs
 // waiting for the whole pass: freeing it starts another pass, so a later job can't take it first.
-// Likewise a job left waiting keeps its model's later jobs waiting, own and Dream's apart, so they
-// can't overtake it when what held it ends mid-pass and a long line is read only once.
+// Likewise a job left waiting keeps its model's later jobs waiting, so they can't overtake it when
+// what held it ends mid-pass and a long line is read only once: own and Dream's apart, and images and
+// videos, as a video may wait for an image on its own model placed after it.
 func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
 	q.releasing.Lock()
 	defer q.releasing.Unlock()
@@ -80,6 +81,7 @@ func (q *Queue) releaseWaiting(ctx context.Context, account int64, list func(con
 	jobs = q.byAffinity(jobs)
 	type lane struct {
 		model string
+		kind  string
 		dream bool
 		paced bool
 	}
@@ -100,7 +102,7 @@ func (q *Queue) releaseWaiting(ctx context.Context, account int64, list func(con
 			passed[h] = append(passed[h], job)
 			continue
 		}
-		if h, waits := waiting[lane{job.Model, job.Background(), paced(job)}]; waits {
+		if h, waits := waiting[lane{job.Model, job.Kind, job.Background(), paced(job)}]; waits {
 			if h != (hold{}) {
 				passed[h] = append(passed[h], job)
 			}
@@ -114,7 +116,7 @@ func (q *Queue) releaseWaiting(ctx context.Context, account int64, list func(con
 		}
 		q.mu.Unlock()
 		if preparing != nil {
-			its := lane{job.Model, job.Background(), paced(job)}
+			its := lane{job.Model, job.Kind, job.Background(), paced(job)}
 			rewriting[its] = append(rewriting[its], job.ID)
 			passed[*preparing] = append(passed[*preparing], job)
 			continue
@@ -138,7 +140,7 @@ func (q *Queue) releaseWaiting(ctx context.Context, account int64, list func(con
 			q.creating.Unlock()
 			return err
 		case !held && current.Status == "queued" && q.providers[current.Route()] != nil:
-			its := lane{current.Model, current.Background(), paced(current)}
+			its := lane{current.Model, current.Kind, current.Background(), paced(current)}
 			var h hold
 			active, h = q.try(current, &kept, rewriting[its])
 			if active == nil {

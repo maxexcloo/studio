@@ -101,18 +101,47 @@ func (s *Store) OwnWorkChanged(ctx context.Context) (int64, error) {
 // start, so no video waits for it.
 func (s *Store) ImagesWait(ctx context.Context, video Job, paused string) (bool, error) {
 	var waits bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND (?1 OR origin<>'dream')
-		AND provider='radiance' AND kind='image' AND model NOT IN (SELECT value FROM json_each(?2))
-		AND (account_id<>?3 OR (`+jobLine+`) < (SELECT `+laneOf("v")+`,`+placeOf("v")+`,v.id FROM jobs v WHERE v.id=?4))
-		AND NOT `+heldJob+`)`, video.Background(), paused, video.AccountID, video.ID).Scan(&waits)
+	err := s.read.QueryRowContext(ctx, `WITH v AS (SELECT `+lineColumns+` FROM jobs WHERE id=?2)
+		SELECT EXISTS (SELECT 1 FROM v WHERE `+imageFirst+`)`, paused, video.ID).Scan(&waits)
 	return waits, err
 }
 
-// ModelWaits reports whether a Radiance job for model waits unheld: anyone's own only when ownOnly.
-func (s *Store) ModelWaits(ctx context.Context, model string, ownOnly bool) (bool, error) {
+// lineColumns are what imageFirst reads of a waiting video v.
+const lineColumns = `id,account_id,kind,origin,origin_ref,lane,queue_position`
+
+// imageFirst is whether an image waits that the waiting video v starts after (ImagesWait); ?1 is the
+// paused models.
+var imageFirst = `EXISTS (SELECT 1 FROM jobs WHERE jobs.status='queued' AND (v.origin='dream' OR jobs.origin<>'dream')
+	AND jobs.provider='radiance' AND jobs.kind='image' AND jobs.model NOT IN (SELECT value FROM json_each(?1))
+	AND (jobs.account_id<>v.account_id OR (` + jobLine + `) < (` + laneOf("v") + `,` + placeOf("v") + `,v.id))
+	AND NOT ` + heldJob + `)`
+
+// VideosFree lists those of the waiting videos ids that start after no waiting image (ImagesWait).
+func (s *Store) VideosFree(ctx context.Context, ids []int64, paused string) ([]int64, error) {
+	wanted, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.read.QueryContext(ctx, `WITH v AS (SELECT `+lineColumns+` FROM jobs WHERE id IN (SELECT value FROM json_each(?2)))
+		SELECT id FROM v WHERE NOT `+imageFirst, paused, string(wanted))
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		err := rows.Scan(&id)
+		return id, err
+	})
+}
+
+// ModelWaits reports whether a Radiance job for model waits unheld that could start before other
+// models' work, so no video that starts after a waiting image (ImagesWait): anyone's own only when
+// ownOnly.
+func (s *Store) ModelWaits(ctx context.Context, model string, ownOnly bool, paused string) (bool, error) {
 	var waits bool
-	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND model=?1
-		AND (NOT ?2 OR origin<>'dream') AND provider='radiance' AND NOT `+heldJob+`)`, model, ownOnly).Scan(&waits)
+	err := s.read.QueryRowContext(ctx, `WITH v AS (SELECT `+lineColumns+` FROM jobs WHERE status='queued' AND model=?2
+			AND (NOT ?3 OR origin<>'dream') AND provider='radiance' AND NOT `+heldJob+`)
+		SELECT EXISTS (SELECT 1 FROM v WHERE kind<>'video' OR NOT `+imageFirst+`)`, paused, model, ownOnly).Scan(&waits)
 	return waits, err
 }
 
