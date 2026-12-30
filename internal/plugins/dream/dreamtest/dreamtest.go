@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -128,7 +129,7 @@ func Tasted(db *store.Store, client *radiance.Client) *domains.Core {
 func AvoidHats(t *testing.T, db *store.Store, account int64) {
 	t.Helper()
 	for i := range 3 {
-		if _, err := taste.Heard(t.Context(), db, account, fmt.Sprintf("chat:c:%d", i), "no hats"); err != nil {
+		if _, err := preferences.Heard(t.Context(), db, account, fmt.Sprintf("chat:c:%d", i), "no hats"); err != nil {
 			t.Fatal(err)
 		}
 	}

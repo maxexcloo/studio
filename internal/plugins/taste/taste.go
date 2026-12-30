@@ -1,27 +1,43 @@
+// Package taste learns what each person likes, from what they rate, make, ask for and tell it, and steers the
+// rest of Studio by it.
+//
+// Its parts are packages of their own, which this one makes and gives their routes, tools and tasks. Each
+// imports only those before it, which TestPartsImportOnlyThoseBefore checks:
+//
+//   - migrations: Taste's schema changes.
+//   - phrases: what a person's words ask for, or ask to leave out.
+//   - writer: all that Taste's text models are told and asked, and how their replies are read.
+//   - preferences: likes, dislikes and the areas they apply in, notes, and what a person keeps asking for.
+//   - learnt: what ratings and creations teach, the themes they share, and the steering that comes of it.
+//   - tidy: suggested tidy-ups of a person's likes, dislikes and learnt patterns.
+//   - promptideas: prompt ideas for a draft, with the model a person chose.
+//   - profile: a person's taste as they, their tools and an administrator read, edit and reset it.
+//
+// writer and phrases know nothing of Taste's storage, routes or jobs. What else a text model reads of Taste is
+// its tools' descriptions here, in profile and in preferences, what those tools answer, and the lines
+// internal/plugin/taste makes of its steering.
+//
+// The worker (work.go) and what Taste offers the rest of Studio (offered.go) reach across parts, so are here.
 package taste
 
 import (
 	"context"
-	"database/sql"
-	"embed"
-	"encoding/json"
 	"errors"
-	"io/fs"
 	"net/http"
-	"slices"
-	"strings"
-	"sync"
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
+	"github.com/maxexcloo/studio/internal/plugins/taste/migrations"
+	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
+	"github.com/maxexcloo/studio/internal/plugins/taste/profile"
+	"github.com/maxexcloo/studio/internal/plugins/taste/promptideas"
+	"github.com/maxexcloo/studio/internal/plugins/taste/tidy"
+	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
-
-//go:embed migrations/*.sql
-var schema embed.FS
 
 type Plugin struct{}
 
@@ -31,40 +47,48 @@ func (Plugin) Description() string {
 	return "Learns what each person likes from their ratings."
 }
 
-type embedder interface {
-	Embed(context.Context, string, []string) ([][]float64, error)
+// service is Taste's parts, and what wakes its worker.
+type service struct {
+	preferences *preferences.Service
+	learnt      *learnt.Service
+	tidy        *tidy.Service
+	promptideas *promptideas.Service
+	profile     *profile.Service
+	deps        plugin.Services
+	wake        chan struct{}
 }
 
-type service struct {
-	plugin.Services
-	// embedder is nil without an embedding model, which leaves tidy-ups to compare phrases by their words.
-	embedder
-	model string
-	wake  chan struct{}
-	// write answers a text model's messages; nil uses the assistant model.
-	write func(context.Context, []radiance.ChatMessage) (string, error)
-
-	mu      sync.Mutex
-	learnt  map[int64]learnt
-	changes int
+// newService makes the parts; embedder is nil without an embedding model.
+func newService(deps plugin.Services, embedder learnt.Embedder) *service {
+	s := &service{deps: deps, wake: make(chan struct{}, 1)}
+	write := &writer.Service{Assistant: deps.Assistant, Radiance: deps.Radiance, WriteFor: deps.WriteFor, OwnWriterOut: deps.OwnWriterOut,
+		Catalogue: func(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
+			return deps.Radiance.Catalogue(ctx, deps.Store, a)
+		}}
+	s.preferences = preferences.New(deps)
+	s.learnt = learnt.New(deps, embedder, write, s.signal)
+	s.tidy = tidy.New(deps, s.learnt, write)
+	s.promptideas = promptideas.New(deps, write)
+	s.profile = profile.New(deps, s.preferences, s.learnt)
+	return s
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	if len(values) != 0 {
 		return plugin.Contribution{}, errors.New("Taste has no plugin settings")
 	}
-	s := &service{Services: deps, model: deps.Models.Embedding, wake: make(chan struct{}, 1), learnt: map[int64]learnt{}}
-	if s.model != "" {
-		s.embedder = deps.Radiance
+	var embedder learnt.Embedder
+	if deps.Models.Embedding != "" {
+		embedder = deps.Radiance
 	}
-	migrations, _ := fs.Sub(schema, "migrations")
-	stale := func(account int64, _ any) { s.stale(account) }
+	s := newService(deps, embedder)
+	stale := func(account int64, _ any) { s.learnt.Stale(account) }
 	observe := map[string]func(int64, any){
 		store.MediaCreated.Name(): stale, store.MediaDeleted.Name(): stale, store.MediaUpdated.Name(): stale,
 		store.MediaVerdict.Name(): stale, store.GalleryPurged.Name(): stale,
 		// A first entry or request makes an account due a look for tidy-ups.
 		plugin.TasteChanged.Name(): func(account int64, _ any) {
-			s.stale(account)
+			s.learnt.Stale(account)
 			s.signal()
 		},
 		store.JobQueued.Name(): func(int64, any) { s.signal() },
@@ -73,212 +97,57 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		observe[plugin.DreamCardChanged.Name()] = s.dreamChanged
 	}
 	chatOn, dreamOn, cloudOn := deps.Enabled("chat"), deps.Enabled("dream"), deps.Enabled("cloud")
-	editSchema := tasteEditSchema(chatOn, dreamOn, cloudOn)
+	editSchema := profile.TasteEditSchema(chatOn, dreamOn, cloudOn)
 	return plugin.Contribution{
 		Observe: observe,
 		Tools: map[string]plugin.Tool{
-			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""), AdminSchema: plugin.Schema(account[1:], ""),
+			"taste": {Title: "Taste", Call: s.profile.TasteTool("explain"), InputSchema: plugin.Schema("", ""), AdminSchema: plugin.Schema(profile.AccountArgument[1:], ""),
 				Description: "Read the user's taste preferences (likes, dislikes, always/never rules, active areas), learnt patterns, recurring asks, and tidy-up suggestions."},
-			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(editSchema, ""), AdminSchema: plugin.Schema(editSchema+account, ""),
+			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.profile.EditTasteTool, InputSchema: plugin.Schema(editSchema, ""), AdminSchema: plugin.Schema(editSchema+profile.AccountArgument, ""),
 				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Only for preferences about generated pictures and video, never general facts or plans."},
-			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
+			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.profile.RateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
 "rating":{"enum":["like","dislike","none"],"description":"none clears it."}`, `"name","rating"`),
 				Description: "Like or dislike a LoRA in the user's taste, or clear it."},
-			"tidy_taste": {Title: "Tidy Taste", Mutates: true, Call: s.tidyTool, InputSchema: plugin.Schema(`
+			"tidy_taste": {Title: "Tidy Taste", Mutates: true, Call: s.tidy.Tool, InputSchema: plugin.Schema(`
 "suggestion":{"type":"integer","description":"One of taste's suggestions."},
 "action":{"enum":["accept","refuse","undo"],"description":"undo takes back an accept or refusal."},
 "phrase":{"type":"string","description":"accept: replaces the word the suggestion adds, edited first."}`, `"suggestion","action"`),
 				Description: "Accept, refuse or undo one of the tidy-ups Taste suggests for its own lists, which the taste tool lists with why and what each changes. Only when the user asks."},
-			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
+			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.profile.TasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
-			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.resetTasteTool, InputSchema: plugin.Schema(`
+			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.profile.ResetTasteTool, InputSchema: plugin.Schema(`
 "ask":{"type":"integer","description":"Forget only this learnt pattern, from taste's asks, for good."},
 "everything":{"type":"boolean","description":"Clear the user's own likes, dislikes, always/never rules and notes too."}`, ""), AdminSchema: plugin.Schema(`
 "ask":{"type":"integer","description":"Forget only this learnt pattern, from taste's asks, for good."},
-"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes, always/never rules and notes too."}`+account, ""),
+"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes, always/never rules and notes too."}`+profile.AccountArgument, ""),
 				Description: "Forget what Studio learnt from the user's ratings, creations and requests, keeping their own taste preferences unless everything; or forget one learnt pattern. Only when the user asks."},
 		},
-		Migrations: migrations,
+		Migrations: migrations.Files,
 		Offers:     domains.Offers{Taste: offered{s}},
 		Tasks:      []func(context.Context){s.worker},
 		Routes: []plugin.Route{
-			{Method: "POST", Path: "/refresh", Handler: plugin.HandleStatus(http.StatusAccepted, s.refresh)},
-			{Method: "POST", Path: "/prompts", Handler: plugin.Handle(s.prompts)},
-			{Method: "GET", Path: "/profile", Handler: plugin.Handle(s.readProfile)},
-			{Method: "PATCH", Path: "/profile", Handler: plugin.Handle(s.editProfile)},
-			{Method: "POST", Path: "/reset", Handler: plugin.Handle(s.resetLearnt)},
-			{Method: "DELETE", Path: "/asks/{id}", Handler: plugin.Handle(s.dismissAsk)},
-			{Method: "PUT", Path: "/suggestions/{id}", Handler: plugin.Handle(s.decideSuggestion)},
-			{Method: "DELETE", Path: "/suggestions/{id}", Handler: plugin.Handle(s.undoSuggestion)},
-			{Method: "POST", Path: "/notes", Handler: plugin.HandleStatus(http.StatusCreated, s.addNote)},
-			{Method: "PATCH", Path: "/notes/{id}", Handler: plugin.Handle(s.editNote)},
-			{Method: "DELETE", Path: "/notes/{id}", Handler: plugin.Handle(s.removeNote)},
-			{Method: "DELETE", Path: "/profile", Handler: plugin.Handle(s.clearProfile)},
-			{Method: "POST", Path: "/accounts/{id}/reset", Handler: plugin.Handle(s.resetOwner)},
-			{Method: "GET", Path: "/accounts/{id}/profile", Handler: plugin.Handle(s.readOwner)},
-			{Method: "PATCH", Path: "/accounts/{id}/profile", Handler: plugin.Handle(s.editOwner)},
+			{Method: "POST", Path: "/refresh", Handler: plugin.HandleStatus(http.StatusAccepted, s.learnt.Refresh)},
+			{Method: "POST", Path: "/prompts", Handler: plugin.Handle(s.promptideas.Write)},
+			{Method: "GET", Path: "/profile", Handler: plugin.Handle(s.profile.ReadProfile)},
+			{Method: "PATCH", Path: "/profile", Handler: plugin.Handle(s.profile.EditProfile)},
+			{Method: "POST", Path: "/reset", Handler: plugin.Handle(s.profile.ResetLearnt)},
+			{Method: "DELETE", Path: "/asks/{id}", Handler: plugin.Handle(s.preferences.DismissAsk)},
+			{Method: "PUT", Path: "/suggestions/{id}", Handler: plugin.Handle(s.tidy.DecideSuggestion)},
+			{Method: "DELETE", Path: "/suggestions/{id}", Handler: plugin.Handle(s.tidy.UndoSuggestion)},
+			{Method: "POST", Path: "/notes", Handler: plugin.HandleStatus(http.StatusCreated, s.preferences.AddNote)},
+			{Method: "PATCH", Path: "/notes/{id}", Handler: plugin.Handle(s.preferences.EditNote)},
+			{Method: "DELETE", Path: "/notes/{id}", Handler: plugin.Handle(s.preferences.RemoveNote)},
+			{Method: "DELETE", Path: "/profile", Handler: plugin.Handle(s.profile.ClearProfile)},
+			{Method: "POST", Path: "/accounts/{id}/reset", Handler: plugin.Handle(s.profile.ResetOwner)},
+			{Method: "GET", Path: "/accounts/{id}/profile", Handler: plugin.Handle(s.profile.ReadOwner)},
+			{Method: "PATCH", Path: "/accounts/{id}/profile", Handler: plugin.Handle(s.profile.EditOwner)},
 		},
 	}, nil
 }
 
-type sample struct {
-	id                         int64
-	prompt, title, model, tags string
-	kind, path, shape, caption string
-	origin                     string
-	resolution                 string
-	tagList, loras             []string
-	weight                     float64
-	// made is an unrated result the person made, rather than one they rated.
-	made bool
-}
-
 func (s *service) dreamChanged(account int64, value any) {
 	if value.(plugin.DreamCard).TasteChanged {
-		s.stale(account)
+		s.learnt.Stale(account)
 		s.signal()
 	}
-}
-
-// account is the argument an administrator's taste tools take to work on another account, as
-// Administration › Users does.
-const account = `,"account":{"type":"integer","description":"An administrator's: another account's taste, by its ID from accounts."}`
-
-func (s *service) tasteTool(action string) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
-		var args struct {
-			Account int64 `json:"account"`
-		}
-		if err := plugin.Arguments(raw, &args); err != nil {
-			return nil, err
-		}
-		switch {
-		case action == "refresh":
-			return s.refresh(ctx, a, plugin.None{})
-		case args.Account != 0 && args.Account != a.ID:
-			return s.readOwner(ctx, a, ownerNamed{args.Account})
-		}
-		return s.profile(ctx, a.ID)
-	}
-}
-
-func tasteSide(cloud bool) string {
-	traits := "loras, no-loras, local, uncensored, censored, fast or slow"
-	if cloud {
-		traits = "loras, no-loras, cloud, local, uncensored, censored, fast or slow"
-	}
-	return `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
-"text":{"type":"string","description":"In the user's words."},
-"refs":{"type":"array","description":"Picked refs by kind (roles: character/concept/edit/enhancer/motion/pose/speed/style; shapes: square/landscape/portrait; resolutions: up-to-1k/1k-1.5k/1.5k-2k/over-2k; traits: ` + traits + `).","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
-"kind":{"type":"string",` + plugin.Enum(refKinds...) + `},"id":{"type":"string"},
-"always":{"type":"boolean","description":"Liked words and tags only: every prompt includes it."},
-"never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`
-}
-
-func tasteEditSchema(chat, dream, cloud bool) string {
-	side := tasteSide(cloud)
-	var areas []string
-	if chat {
-		areas = append(areas, "chats")
-	}
-	if dream {
-		areas = append(areas, "dream")
-	}
-	areas = append(areas, "suggestions", "writing")
-	return `"likes":` + side + `,"dislikes":` + side + `,
-"areas":{"type":"array","items":{"type":"string",` + plugin.Enum(areas...) + `},"description":"Where taste applies."},
-` + noteSchema(dream)
-}
-
-func (s *service) editTasteTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
-	var edit struct {
-		preferenceEdit
-		Note    *noteAction `json:"note"`
-		Account int64       `json:"account"`
-	}
-	if err := plugin.Arguments(raw, &edit); err != nil {
-		return nil, err
-	}
-	if edit.Account != 0 && edit.Account != a.ID {
-		if edit.Note != nil {
-			return nil, plugin.ToolError{Message: "Notes are the account's own; edit another account's likes, dislikes or areas"}
-		}
-		return s.editOwner(ctx, a, ownerEdit{ownerNamed{edit.Account}, edit.preferenceEdit})
-	}
-	if edit.Note != nil {
-		if edit.Likes != nil || edit.Dislikes != nil || edit.Areas != nil {
-			return nil, plugin.ToolError{Message: "Edit notes separately from likes, dislikes or areas"}
-		}
-		return s.noteTool(ctx, a, *edit.Note)
-	}
-	return s.editProfile(ctx, a, edit.preferenceEdit)
-}
-
-func (s *service) resetTasteTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		Ask        int64 `json:"ask"`
-		Everything bool  `json:"everything"`
-		Account    int64 `json:"account"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	switch {
-	case args.Account != 0 && args.Account != a.ID:
-		if args.Ask != 0 || args.Everything {
-			return nil, plugin.ToolError{Message: "Another account's reset forgets only what Studio learnt: leave out ask and everything"}
-		}
-		return s.resetOwner(ctx, a, ownerNamed{args.Account})
-	case args.Ask != 0 && args.Everything:
-		return nil, plugin.ToolError{Message: "Give ask or everything, not both"}
-	case args.Ask != 0:
-		return s.dismissAsk(ctx, a, askNamed{args.Ask})
-	case args.Everything:
-		return s.clearProfile(ctx, a, plugin.None{})
-	}
-	return s.resetLearnt(ctx, a, plugin.None{})
-}
-
-func (s *service) rateLoRATool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		Name   string `json:"name"`
-		Rating string `json:"rating"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	args.Name = strings.TrimSpace(args.Name)
-	if args.Name == "" {
-		return nil, plugin.ToolError{Message: "Name the LoRA to rate"}
-	}
-	if args.Rating != "like" && args.Rating != "dislike" && args.Rating != "none" {
-		return nil, plugin.ToolError{Message: "Choose like, dislike or none"}
-	}
-	valid := false
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		p, err := readPreferences(ctx, tx, a.ID)
-		if err != nil {
-			return err
-		}
-		lora := taste.Ref{Kind: "loras", ID: args.Name}
-		for _, side := range []*taste.Side{&p.Likes, &p.Dislikes} {
-			side.Refs = slices.DeleteFunc(side.Refs, lora.Same)
-		}
-		switch args.Rating {
-		case "like":
-			p.Likes.Refs = append(p.Likes.Refs, lora)
-		case "dislike":
-			p.Dislikes.Refs = append(p.Dislikes.Refs, lora)
-		}
-		valid, err = editPreferences(ctx, tx, a.ID, preferenceEdit{Likes: &p.Likes, Dislikes: &p.Dislikes})
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if !valid {
-		return nil, plugin.ToolError{Message: "Keep likes and dislikes within 100 entries each"}
-	}
-	plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "preferences"})
-	return s.profile(ctx, a.ID)
 }

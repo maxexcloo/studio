@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 )
 
 func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
@@ -42,7 +42,7 @@ func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
 	}
 	suggested := func() (out []string) {
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
-			asks, err := taste.Asks(ctx, tx, a.ID)
+			asks, err := preferences.Asks(ctx, tx, a.ID)
 			for _, ask := range asks {
 				if ask.Suggested {
 					out = append(out, ask.Phrase)
@@ -152,7 +152,7 @@ func TestComparisonSideNotMyTasteTeachesAndLocalTasteLikeStarsMedia(t *testing.T
 	}
 	var suggested []string
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
-		asks, err := taste.Asks(ctx, tx, a.ID)
+		asks, err := preferences.Asks(ctx, tx, a.ID)
 		for _, ask := range asks {
 			if ask.Suggested {
 				suggested = append(suggested, ask.Phrase)

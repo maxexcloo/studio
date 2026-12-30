@@ -1,4 +1,4 @@
-package taste
+package preferences
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -27,21 +28,13 @@ type Ask struct {
 	Count  int    `json:"count"`
 	// Suggested is an avoidance only Dream's passes or Browse's hidden items suggest, which
 	// becomes a rule only once the person confirms it as a dislike marked never.
-	Suggested bool `json:"suggested,omitempty"`
-	key       string
-}
-
-// visual reports whether the phrase names something a picture can show, rather than only asking for
-// variety or speaking of the request.
-func (a Ask) visual() bool {
-	list := tokens(a.Phrase)
-	return !slices.ContainsFunc(list, func(w string) bool { return meta[w] && !slices.Contains(variety, w) }) &&
-		slices.ContainsFunc(list, func(w string) bool { return !noise[w] && !slices.Contains(variety, w) })
+	Suggested bool   `json:"suggested,omitempty"`
+	Key       string `json:"-"`
 }
 
 const (
-	want  = "want"
-	avoid = "avoid"
+	Want  = "want"
+	Avoid = "avoid"
 )
 
 const (
@@ -79,7 +72,7 @@ func Asks(ctx context.Context, tx *sql.Tx, account int64) ([]Ask, error) {
 		return nil, err
 	}
 	all, err := database.Collect(rows, func(rows *sql.Rows) (a Ask, err error) {
-		return a, rows.Scan(&a.ID, &a.Kind, &a.key, &a.Phrase, &a.Count, &a.Suggested)
+		return a, rows.Scan(&a.ID, &a.Kind, &a.Key, &a.Phrase, &a.Count, &a.Suggested)
 	})
 	counts := map[string]int{}
 	return slices.DeleteFunc(all, func(a Ask) bool {
@@ -88,7 +81,7 @@ func Asks(ctx context.Context, tx *sql.Tx, account int64) ([]Ask, error) {
 	}), err
 }
 
-func phrasesOf(asks []Ask, kind string) []string {
+func PhrasesOf(asks []Ask, kind string) []string {
 	var out []string
 	for _, a := range asks {
 		if a.Kind == kind {
@@ -98,10 +91,10 @@ func phrasesOf(asks []Ask, kind string) []string {
 	return out
 }
 
-// effective is the account's preferences with each learnt avoidance as a dislike marked never,
+// Effective is the account's preferences with each learnt avoidance as a dislike marked never,
 // unless the person already likes or dislikes it themselves or only Dream suggests it.
-func effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []Ask, error) {
-	p, err := readPreferences(ctx, tx, account)
+func Effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []Ask, error) {
+	p, err := Read(ctx, tx, account)
 	if err != nil {
 		return p, nil, err
 	}
@@ -111,11 +104,11 @@ func effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []A
 	}
 	asks = slices.DeleteFunc(asks, func(a Ask) bool {
 		return slices.ContainsFunc(slices.Concat(p.Likes.Refs, p.Dislikes.Refs), func(r taste.Ref) bool {
-			return (r.Kind == "words" || r.Kind == "tags") && taste.Key(r.ID) == a.key
+			return (r.Kind == "words" || r.Kind == "tags") && taste.Key(r.ID) == a.Key
 		})
 	})
 	for _, a := range asks {
-		if a.Kind == avoid && !a.Suggested && a.visual() {
+		if a.Kind == Avoid && !a.Suggested && phrases.Visual(a.Phrase) {
 			p.Dislikes.Refs = append(p.Dislikes.Refs, taste.Ref{Kind: "words", ID: a.Phrase, Never: true})
 		}
 	}
@@ -158,7 +151,7 @@ func learning(ctx context.Context, tx *sql.Tx, account int64, write func() error
 		return false, err
 	}
 	after, err := Asks(ctx, tx, account)
-	same := func(a, b Ask) bool { return a.Kind == b.Kind && a.key == b.key && a.Count == b.Count }
+	same := func(a, b Ask) bool { return a.Kind == b.Kind && a.Key == b.Key && a.Count == b.Count }
 	return !slices.EqualFunc(before, after, same), err
 }
 
@@ -166,17 +159,17 @@ func learning(ctx context.Context, tx *sql.Tx, account int64, write func() error
 // picture. Source names the request, so reading it again counts nothing. It reports whether what
 // they keep asking for changed.
 func Heard(ctx context.Context, db *store.Store, account int64, source, text string) (changed bool, err error) {
-	avoided, wanted := requested(text)
+	avoided, wanted := phrases.Requested(text)
 	if len(avoided)+len(wanted) == 0 {
 		return false, nil
 	}
 	now := time.Now().UnixMilli()
 	err = db.Write(ctx, func(tx *sql.Tx) (err error) {
 		changed, err = learning(ctx, tx, account, func() error {
-			if err := record(ctx, tx, account, source, now, 1, avoid, avoided); err != nil {
+			if err := record(ctx, tx, account, source, now, 1, Avoid, avoided); err != nil {
 				return err
 			}
-			return record(ctx, tx, account, source, now, 1, want, wanted)
+			return record(ctx, tx, account, source, now, 1, Want, wanted)
 		})
 		return err
 	})
@@ -208,7 +201,7 @@ func RecordPass(ctx context.Context, tx *sql.Tx, account, card int64, media []in
 	if err != nil {
 		return err
 	}
-	return record(ctx, tx, account, passSource(card), time.Now().UnixMilli(), inferredWeight, avoid, tags)
+	return record(ctx, tx, account, passSource(card), time.Now().UnixMilli(), inferredWeight, Avoid, tags)
 }
 
 // RecordJudged learns from an item outside Studio that was saved (liked) or hidden: what its
@@ -217,10 +210,10 @@ func RecordJudged(ctx context.Context, tx *sql.Tx, account int64, source, prompt
 	if err := ForgetJudged(ctx, tx, account, source); err != nil {
 		return err
 	}
-	shown := browsedPhrases(prompt)
-	kind := avoid
+	shown := phrases.BrowsedPhrases(prompt)
+	kind := Avoid
 	if liked {
-		kind = want
+		kind = Want
 	}
 	return record(ctx, tx, account, source, time.Now().UnixMilli(), inferredWeight, kind, shown)
 }
@@ -272,12 +265,12 @@ func ForgetPass(ctx context.Context, tx *sql.Tx, account, card int64, except ...
 	return err
 }
 
-// hear reads the requests in jobs people queued since it last read them: what their own prompts
+// Hear reads the requests in jobs people queued since it last read them: what their own prompts
 // describe and leave out, and what negative prompts add to their model's default. Chat writes its
 // jobs' prompts itself, as it does Iterate's steps (their sets run "step:" or "vary:"), so only
 // their negative prompts count, for half. A day's jobs count once for each
 // phrase, so trying one prompt over and over isn't a lasting preference.
-func (s *service) hear(ctx context.Context) (bool, error) {
+func (s *Service) Hear(ctx context.Context) (bool, error) {
 	type request struct {
 		id, account, at                          int64
 		origin, action, prompt, negative, preset string
@@ -326,20 +319,20 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 			differs, err := learning(ctx, tx, account, func() error {
 				for _, r := range own {
 					source := r.origin + ":" + time.UnixMilli(r.at).UTC().Format(time.DateOnly)
-					avoided, wanted := unwanted(r.negative, r.preset), []string(nil)
+					avoided, wanted := phrases.Unwanted(r.negative, r.preset), []string(nil)
 					weight := inferredWeight
 					if r.origin == provenance.OriginComposer && !r.written {
 						weight = 1
-						left, shown := described(r.prompt)
+						left, shown := phrases.Described(r.prompt)
 						if r.action != "" {
-							left, shown = requested(r.prompt)
+							left, shown = phrases.Requested(r.prompt)
 						}
 						avoided, wanted = append(avoided, left...), shown
 					}
-					if err := record(ctx, tx, account, source, r.at, weight, want, wanted); err != nil {
+					if err := record(ctx, tx, account, source, r.at, weight, Want, wanted); err != nil {
 						return err
 					}
-					if err := record(ctx, tx, account, source, r.at, weight, avoid, avoided); err != nil {
+					if err := record(ctx, tx, account, source, r.at, weight, Avoid, avoided); err != nil {
 						return err
 					}
 				}
@@ -368,12 +361,12 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 	return len(jobs) > 0, nil
 }
 
-type askNamed struct {
+type AskNamed struct {
 	ID int64 `json:"-" path:"id" label:"pattern"`
 }
 
-// dismissAsk removes a learnt pattern for good.
-func (s *service) dismissAsk(ctx context.Context, a accounts.Account, in askNamed) (plugin.None, error) {
+// DismissAsk removes a learnt pattern for good.
+func (s *Service) DismissAsk(ctx context.Context, a accounts.Account, in AskNamed) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var kind, key string
 		if err := tx.QueryRowContext(ctx, `SELECT a.kind,coalesce(al.into_key,a.key) FROM taste_asks a
@@ -391,5 +384,5 @@ func (s *service) dismissAsk(ctx context.Context, a accounts.Account, in askName
 	if err == nil {
 		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "asks"})
 	}
-	return plugin.None{}, plugin.Missing(err, notFound)
+	return plugin.None{}, plugin.Missing(err, NotFound)
 }

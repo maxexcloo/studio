@@ -1,4 +1,6 @@
-package taste
+// Package phrases reads what a person's own words name: what they ask for or to leave out, what a prompt
+// describes, and which words can teach something. It reads text alone.
+package phrases
 
 import (
 	"regexp"
@@ -96,7 +98,7 @@ func phrase(list []string, at int) (string, int) {
 		return "", i
 	}
 	text := strings.Join(words, " ")
-	if len([]rune(text)) < 3 || len([]rune(text)) > maxPhrase || strings.IndexFunc(text, unicode.IsLetter) < 0 {
+	if len([]rune(text)) < 3 || len([]rune(text)) > MaxPhrase || strings.IndexFunc(text, unicode.IsLetter) < 0 {
 		return "", i
 	}
 	return text, i
@@ -167,16 +169,16 @@ func clause(list []string) []string {
 	return list
 }
 
-// requested reads from a person's words what they ask to leave out and what they ask for.
-func requested(text string) (avoid, want []string) {
+// Requested reads from a person's words what they ask to leave out and what they ask for.
+func Requested(text string) (avoid, want []string) {
 	list := tokens(radiance.Truncate(text, 4000))
 	avoid = named(list, avoidCues)
 	return avoid, named(list, wantCues)
 }
 
-// described reads a prompt the person wrote: what it says to leave out, and the short descriptions
+// Described reads a prompt the person wrote: what it says to leave out, and the short descriptions
 // it lists between commas. Learnt words already cover single ones.
-func described(prompt string) (avoid, want []string) {
+func Described(prompt string) (avoid, want []string) {
 	list := tokens(radiance.Truncate(prompt, 4000))
 	avoid = named(list, avoidCues)
 	for at := 0; at < len(list); at++ {
@@ -194,10 +196,10 @@ func described(prompt string) (avoid, want []string) {
 	return avoid, want
 }
 
-// browsedPhrases reads what a saved or hidden item outside Studio describes: multi-word phrases as
-// described reads them, plus standalone single-word tags or titles (outside prose sentences), since
+// BrowsedPhrases reads what a saved or hidden item outside Studio describes: multi-word phrases as
+// Described reads them, plus standalone single-word tags or titles (outside prose sentences), since
 // outside items have no gallery rows for Taste's word counter to score.
-func browsedPhrases(prompt string) []string {
+func BrowsedPhrases(prompt string) []string {
 	list := tokens(radiance.Truncate(prompt, 4000))
 	_ = named(list, avoidCues)
 	var out []string
@@ -220,8 +222,8 @@ func browsedPhrases(prompt string) []string {
 
 var emphasis = regexp.MustCompile(`:\s*-?[\d.]+|[()\[\]{}<>]`)
 
-// unwanted reads a negative prompt's entries, less those usual holds and tags about quality.
-func unwanted(negative, usual string) []string {
+// Unwanted reads a negative prompt's entries, less those usual holds and tags about quality.
+func Unwanted(negative, usual string) []string {
 	entries := func(text string) []string {
 		var out []string
 		for entry := range strings.FieldsFuncSeq(emphasis.ReplaceAllString(strings.ToLower(text), " "), func(r rune) bool { return r == ',' || r == ';' || r == '.' || r == '\n' }) {
@@ -248,3 +250,17 @@ func unwanted(negative, usual string) []string {
 func generic(text string) bool {
 	return slices.ContainsFunc(tokens(text), func(w string) bool { return boilerplate[w] })
 }
+
+// Visual reports whether the phrase names something a picture can show, rather than only asking for
+// variety or speaking of the request.
+func Visual(phrase string) bool {
+	list := tokens(phrase)
+	return !slices.ContainsFunc(list, func(w string) bool { return meta[w] && !slices.Contains(Variety, w) }) &&
+		slices.ContainsFunc(list, func(w string) bool { return !noise[w] && !slices.Contains(Variety, w) })
+}
+
+// MaxPhrase is how many characters a word, tag or phrase of a person's taste may hold.
+const MaxPhrase = 80
+
+// Variety are words asking for something new each time.
+var Variety = []string{"adventurous", "different", "diverse", "eclectic", "experimental", "novel", "surprising", "unexpected", "unique", "varied", "variety"}
