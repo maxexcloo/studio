@@ -1,4 +1,4 @@
-package httpapi
+package serving
 
 import (
 	"compress/gzip"
@@ -32,7 +32,7 @@ func TestCompressionShrinksOnlyLargeJSON(t *testing.T) {
 			r.Header.Set(name, value)
 		}
 		w := httptest.NewRecorder()
-		compressed(handler).ServeHTTP(w, r)
+		Compressed(handler).ServeHTTP(w, r)
 		return w
 	}
 	w := get(answer("application/json", large), nil)
@@ -80,7 +80,7 @@ func TestCompressionShrinksOnlyLargeJSON(t *testing.T) {
 func TestCompressionLeavesStreamsTheirController(t *testing.T) {
 	t.Parallel()
 	held := make(chan struct{})
-	server := httptest.NewServer(compressed(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewServer(Compressed(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		controller := http.NewResponseController(w)
 		if err := controller.SetWriteDeadline(time.Now().Add(time.Minute)); err != nil {
 			t.Errorf("write deadline: %v", err)
@@ -113,7 +113,7 @@ func TestCompressionLeavesStreamsTheirController(t *testing.T) {
 func TestRevalidateAnswersUnchangedReadsWithoutABody(t *testing.T) {
 	t.Parallel()
 	body, status := `{"a":1}`, 200
-	handler := compressed(revalidate(func(w http.ResponseWriter, _ *http.Request) {
+	handler := Compressed(Revalidate(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
@@ -149,7 +149,7 @@ func TestRevalidateAnswersUnchangedReadsWithoutABody(t *testing.T) {
 
 func TestWebRevalidatesByContent(t *testing.T) {
 	t.Parallel()
-	serve := webHandler(fstest.MapFS{
+	serve := Web(fstest.MapFS{
 		"index.html":           {Data: []byte("page")},
 		"index.html.br":        {Data: []byte("br page")},
 		"index.html.gz":        {Data: []byte("gz page")},

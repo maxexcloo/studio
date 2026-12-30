@@ -1,4 +1,4 @@
-package httpapi
+package serving
 
 import (
 	"net/http/httptest"
@@ -17,7 +17,7 @@ func TestWebServesPrecompressedCopies(t *testing.T) {
 		"manifest.webmanifest":        {Data: []byte("{}")},
 		"sw.js":                       {Data: []byte("worker")},
 	}
-	serve := webHandler(files)
+	serve := Web(files)
 	// The page and worker script are revalidated on every load, so a release is never hidden by a
 	// stale copy; only content-hashed files are cached for good.
 	const noCache, immutable = "no-cache", "public, max-age=31536000, immutable"

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -242,7 +243,7 @@ func usageOwner(account accounts.Account, named string) (int64, error) {
 		owner = 0
 	}
 	if named != "" {
-		id, err := positive(named)
+		id, err := core.Positive(named)
 		if err != nil {
 			return 0, plugin.ToolError{Message: "Invalid usage owner"}
 		}

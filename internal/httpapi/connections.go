@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -50,7 +51,7 @@ type connectionsHealth struct {
 
 // connections lists the outside services Studio and its running plugins reach, A–Z by name.
 func (a API) connections(_ context.Context, account accounts.Account, _ plugin.None) (connections, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return connections{}, err
 	}
 	return connections{a.connectionList()}, nil
@@ -62,7 +63,7 @@ type connectionHealthQuery struct {
 
 // connectionsHealth asks every connection (or one named by id), at once, whether it answers.
 func (a API) connectionsHealth(ctx context.Context, account accounts.Account, in connectionHealthQuery) (connectionsHealth, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return connectionsHealth{}, err
 	}
 	list := a.connectionList()

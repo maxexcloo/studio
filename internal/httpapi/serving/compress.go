@@ -1,4 +1,4 @@
-package httpapi
+package serving
 
 import (
 	"compress/gzip"
@@ -19,9 +19,9 @@ var gzipWriters = sync.Pool{New: func() any {
 	return w
 }}
 
-// compressed gzips the JSON and text next answers. Event streams, media, partial content and small
+// Compressed gzips the JSON and text next answers. Event streams, media, partial content and small
 // bodies go out as they are.
-func compressed(next http.Handler) http.Handler {
+func Compressed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodHead || r.Header.Get("Range") != "" || !acceptsEncoding(r.Header.Get("Accept-Encoding"), "gzip") {
 			next.ServeHTTP(w, r)

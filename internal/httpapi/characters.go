@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -25,7 +26,7 @@ type characterID struct {
 
 func (a API) characters(ctx context.Context, account accounts.Account, _ plugin.None) ([]characters.Character, error) {
 	characters, err := a.DB.Characters.All(ctx, account.ID)
-	return characters, itemError(err)
+	return characters, core.ItemError(err)
 }
 
 func (a API) deleteCharacter(ctx context.Context, account accounts.Account, in characterID) (plugin.None, error) {
@@ -33,7 +34,7 @@ func (a API) deleteCharacter(ctx context.Context, account accounts.Account, in c
 	if err == nil {
 		characters.CharacterDeleted.Publish(a.Events.Publish, account.ID, events.RemovedID{ID: in.ID})
 	}
-	return plugin.None{}, itemError(err)
+	return plugin.None{}, core.ItemError(err)
 }
 
 type characterFields struct {
@@ -71,7 +72,7 @@ func (a API) saveCharacter(ctx context.Context, account accounts.Account, in cha
 	case err == nil:
 		characters.CharacterSaved.Publish(a.Events.Publish, account.ID, saved)
 	}
-	return saved, itemError(err)
+	return saved, core.ItemError(err)
 }
 
 // pictureForm asks for one of a character's reference pictures, saved or not: its role, the picture
@@ -94,7 +95,7 @@ func (a API) createCharacterPicture(ctx context.Context, account accounts.Accoun
 	}
 	caps, ok, err := modelrecords.Generation(ctx, a.DB, a.Plugins["cloud"].Cloud, models, in.Model)
 	if err != nil {
-		return jobs.Job{}, itemError(err)
+		return jobs.Job{}, core.ItemError(err)
 	}
 	character := characters.Character{ID: in.ID, Appearance: in.Appearance, Face: in.Face, Body: in.Body}
 	job, known := jobrequest.CharacterPicture(character, in.Role, in.Source, in.Provider, in.Model, caps)
@@ -106,5 +107,5 @@ func (a API) createCharacterPicture(ctx context.Context, account accounts.Accoun
 		job.SetTitle = cmp.Or(strings.TrimSpace(in.Name), "New Character")
 	}
 	job, err = a.Queue.Admit(ctx, account, job)
-	return job, itemError(err)
+	return job, core.ItemError(err)
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -76,7 +77,7 @@ func (a API) describe(ctx context.Context, account accounts.Account, _ plugin.No
 }
 
 func (a API) describing(ctx context.Context, account accounts.Account, read func(context.Context) (gallery.Status, error)) (gallery.Status, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return gallery.Status{}, err
 	}
 	if !a.Gallery.Configured() {
@@ -88,7 +89,7 @@ func (a API) describing(ctx context.Context, account accounts.Account, read func
 
 // assistantStatus is whether anyone is here and the model Studio's background work uses now.
 func (a API) assistantStatus(ctx context.Context, account accounts.Account, _ plugin.None) (radiance.AssistantStatus, error) {
-	if err := administrators(account); err != nil || a.Assistant == nil {
+	if err := core.Administrators(account); err != nil || a.Assistant == nil {
 		return radiance.AssistantStatus{}, err
 	}
 	return a.Assistant.Status(radiance.WithAccount(ctx, account)), nil

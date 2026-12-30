@@ -1,4 +1,4 @@
-package httpapi
+package signin
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -75,7 +76,7 @@ type passwordChange struct {
 
 // changePassword replaces the account's own local password.
 func (a API) changePassword(ctx context.Context, account accounts.Account, in passwordChange) (plugin.None, error) {
-	ended, err := a.Auth.ChangePassword(ctx, account.ID, sessionOf(ctx).Key, in.Current, in.Password)
+	ended, err := a.Auth.ChangePassword(ctx, account.ID, SessionOf(ctx).Key, in.Current, in.Password)
 	if err != nil {
 		return plugin.None{}, signInError(err)
 	}
@@ -93,7 +94,7 @@ func (a API) changeUsername(ctx context.Context, account accounts.Account, in us
 	if err := a.Auth.ChangeUsername(ctx, account.ID, in.Current, in.Username); err != nil {
 		return plugin.None{}, signInError(err)
 	}
-	a.notifyAccess(ctx, accounts.AccountChanged, account.ID, "")
+	core.NotifyAccess(ctx, a.DB, a.Events.Publish, accounts.AccountChanged, account.ID, "")
 	return plugin.None{}, nil
 }
 

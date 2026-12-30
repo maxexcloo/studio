@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/benchmark"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -52,7 +53,7 @@ type GatewayPerformance struct {
 }
 
 func (a API) performance(ctx context.Context, account accounts.Account, in plugin.PeriodQuery) (Performance, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return Performance{}, err
 	}
 	days := 30
@@ -147,7 +148,7 @@ type CardModel struct {
 // empty while Radiance doesn't answer.
 func (a API) cards(ctx context.Context, account accounts.Account, _ plugin.None) (Cards, error) {
 	out := Cards{Cards: []Card{}}
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return out, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -183,7 +184,7 @@ type Benchmarks struct {
 }
 
 func (a API) listBenchmarks(ctx context.Context, account accounts.Account, in plugin.BenchmarkQuery) (Benchmarks, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return Benchmarks{}, err
 	}
 	results, err := a.DB.Statistics.Benchmarks(ctx, statistics.Suite(in.Suite), in.Model)
@@ -195,12 +196,12 @@ func (a API) listBenchmarks(ctx context.Context, account accounts.Account, in pl
 }
 
 func (a API) benchmarkDetails(ctx context.Context, account accounts.Account, in plugin.BenchmarkID) (statistics.BenchmarkDetails, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return statistics.BenchmarkDetails{}, err
 	}
 	result, err := a.DB.Statistics.BenchmarkByID(ctx, in.ID)
 	if err != nil {
-		return statistics.BenchmarkDetails{}, adminError(err)
+		return statistics.BenchmarkDetails{}, core.AdminError(err)
 	}
 	result.ModelName = modelnames.Namer(ctx, a.DB.Models)(result.Model)
 	return result, nil
@@ -229,7 +230,7 @@ type benchmarkFile struct {
 // addBenchmark takes a results file exactly as BetterBench, microBenchmark or QualityBench wrote it, or a result
 // in Studio's own form, as MediaBench's are.
 func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account accounts.Account) {
-	if !plugin.Respond(w, administrators(account), "") {
+	if !plugin.Respond(w, core.Administrators(account), "") {
 		return
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBenchmark))
@@ -279,7 +280,7 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account accoun
 	saved := []statistics.Benchmark{}
 	for _, b := range results {
 		result, err := a.DB.Statistics.AddBenchmark(r.Context(), b)
-		if !plugin.Respond(w, adminError(err), "") {
+		if !plugin.Respond(w, core.AdminError(err), "") {
 			return
 		}
 		saved = append(saved, result)
@@ -304,17 +305,17 @@ func invalidBenchmark(b statistics.Benchmark) string {
 }
 
 func (a API) deleteBenchmark(ctx context.Context, account accounts.Account, in plugin.BenchmarkID) (plugin.None, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return plugin.None{}, err
 	}
-	return plugin.None{}, adminError(a.DB.Statistics.DeleteBenchmark(ctx, in.ID))
+	return plugin.None{}, core.AdminError(a.DB.Statistics.DeleteBenchmark(ctx, in.ID))
 }
 
 // runBenchmark queues a suite against one of Radiance's chat models, or one of Studio's own media
 // tests against one of its image or video models; without a suite, every installed one that runs the
 // model, one after another while it is loaded.
 func (a API) runBenchmark(ctx context.Context, account accounts.Account, form benchmark.Request) (benchmark.Status, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return benchmark.Status{}, err
 	}
 	suites := a.Benchmarks.Status().Installed
@@ -348,7 +349,7 @@ func (a API) runBenchmark(ctx context.Context, account accounts.Account, form be
 }
 
 func (a API) stopBenchmark(_ context.Context, account accounts.Account, _ plugin.None) (plugin.None, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return plugin.None{}, err
 	}
 	a.Benchmarks.Stop()

@@ -1,4 +1,6 @@
-package httpapi
+// Package serving is how Studio's answers leave it: the web app's own files, answers compressed, and those a
+// browser keeps and asks about again. It knows HTTP alone, no route, account or record of Studio's.
+package serving
 
 import (
 	"crypto/sha256"
@@ -71,7 +73,8 @@ func indexWeb(files fs.FS) (map[string]webFile, error) {
 	return index, err
 }
 
-func webHandler(files fs.FS) http.HandlerFunc {
+// Web serves the web app, each page of it by index.html, from the files the build made.
+func Web(files fs.FS) http.HandlerFunc {
 	index, err := indexWeb(files)
 	if err != nil {
 		slog.Error("Reading the web app's files", "error", err)

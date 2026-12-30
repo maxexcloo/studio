@@ -1,4 +1,4 @@
-package httpapi_test
+package signin_test
 
 import (
 	"database/sql"
@@ -46,7 +46,7 @@ func TestAPageOfAnotherAccountsIsRefusedEverywhere(t *testing.T) {
 		return rows
 	}
 
-	contract, err := os.ReadFile("../../frontend/src/api/types.gen.ts")
+	contract, err := os.ReadFile("../../../frontend/src/api/types.gen.ts")
 	if err != nil {
 		t.Fatal(err)
 	}

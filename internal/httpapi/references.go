@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -38,7 +40,7 @@ func (a API) addReference(ctx context.Context, account, id int64) (items.Media, 
 
 func (a API) uploadReference(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	results, err := a.receiveUploads(w, r, account.ID, "upload")
-	if !lookup(w, err) {
+	if !core.Lookup(w, err) {
 		return
 	}
 	// Pictures also join the saved references; a clip or sound is chosen from the gallery as it is.
@@ -47,7 +49,7 @@ func (a API) uploadReference(w http.ResponseWriter, r *http.Request, account acc
 			continue
 		}
 		item, err := a.addReference(r.Context(), account.ID, result.Media.ID)
-		if !lookup(w, err) {
+		if !core.Lookup(w, err) {
 			return
 		}
 		results[i].Media = &item
@@ -70,17 +72,17 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, account accounts.Acco
 		return
 	}
 	item, err := a.actions().FrameSource(r.Context(), account.ID, n, at)
-	if !lookup(w, galleryError(err)) {
+	if !core.Lookup(w, galleryError(err)) {
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	w.Header().Set("Vary", "Cookie")
-	if notModified(w, r, fmt.Sprintf(`"%s@%.3f.webp"`, filepath.Base(item.Path), at)) {
+	if serving.NotModified(w, r, fmt.Sprintf(`"%s@%.3f.webp"`, filepath.Base(item.Path), at)) {
 		return
 	}
 	data, err := a.Media.Frame(r.Context(), item, at)
 	if err != nil || len(data) == 0 {
-		uncached(w)
+		serving.Uncached(w)
 		plugin.Problem(w, 422, media.ErrFrame.Error())
 		return
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -43,7 +44,7 @@ type Settings struct {
 
 // appSettings lists the settings Administration edits.
 func (a API) appSettings(ctx context.Context, account accounts.Account, _ plugin.None) ([]plugin.AppSetting, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return nil, err
 	}
 	stored, err := a.DB.Settings.All(ctx)
@@ -68,7 +69,7 @@ func (a API) editable() []config.Setting {
 // it. When studio.yaml is writable, edits write directly to studio.yaml; when no config file is used
 // or a key is not in a read-only file, edits save to SQLite.
 func (a API) setAppSetting(ctx context.Context, account accounts.Account, in plugin.SettingChange) ([]plugin.AppSetting, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return nil, err
 	}
 	stored, err := a.DB.Settings.All(ctx)
@@ -144,7 +145,7 @@ func (a API) setAppSetting(ctx context.Context, account accounts.Account, in plu
 		}
 		if value == nil {
 			if err := a.DB.Settings.ClearSetting(ctx, account.ID, key); err != nil {
-				return nil, adminError(err)
+				return nil, core.AdminError(err)
 			}
 		}
 	} else {
@@ -154,7 +155,7 @@ func (a API) setAppSetting(ctx context.Context, account accounts.Account, in plu
 			err = a.DB.Settings.SaveSetting(ctx, account.ID, key, value, nil)
 		}
 		if err != nil {
-			return nil, adminError(err)
+			return nil, core.AdminError(err)
 		}
 	}
 	if app[i].Live && s.Apply != nil {
@@ -288,7 +289,7 @@ type radianceTestResult struct {
 // testRadiance checks whether a candidate Radiance URL (and optional API key environment variable)
 // answers before saving it, returning live model count and latency or a plain-English error.
 func (a API) testRadiance(ctx context.Context, account accounts.Account, in radianceTestRequest) (radianceTestResult, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return radianceTestResult{}, err
 	}
 	target := strings.TrimSpace(in.URL)
@@ -328,7 +329,7 @@ func (a API) testRadiance(ctx context.Context, account accounts.Account, in radi
 // exportSettings downloads Studio's effective non-default configuration as studio.yaml,
 // omitting secret values and referencing secrets only by environment variable name.
 func (a API) exportSettings(w http.ResponseWriter, r *http.Request, account accounts.Account) {
-	if !plugin.Respond(w, administrators(account), "") {
+	if !plugin.Respond(w, core.Administrators(account), "") {
 		return
 	}
 	stored, err := a.DB.Settings.All(r.Context())
@@ -349,7 +350,7 @@ func (a API) exportSettings(w http.ResponseWriter, r *http.Request, account acco
 
 // restart restarts Studio for an administrator, applying changed settings.
 func (a API) restart(ctx context.Context, account accounts.Account, _ plugin.None) (plugin.None, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return plugin.None{}, err
 	}
 	if err := a.starts(ctx); err != nil {

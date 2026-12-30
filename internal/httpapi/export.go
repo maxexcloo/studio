@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -86,7 +87,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 			return
 		}
 		items, err := a.DB.Items.VisibleMedia(r.Context(), owner, chosen.IDs)
-		if !lookup(w, err) {
+		if !core.Lookup(w, err) {
 			return
 		}
 		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, media.Items(items)))

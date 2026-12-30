@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -102,7 +103,7 @@ func saveTo(path string, body io.Reader) error {
 
 func (a API) uploadMedia(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	results, err := a.receiveUploads(w, r, account.ID, "upload")
-	if lookup(w, err) {
+	if core.Lookup(w, err) {
 		plugin.JSON(w, 201, results)
 	}
 }
@@ -116,7 +117,7 @@ func (a API) importURL(ctx context.Context, account accounts.Account, in importF
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
 		err = plugin.Refuse(refused.Status, refused.Message)
 	}
-	return item, itemError(err)
+	return item, core.ItemError(err)
 }
 
 // shareTarget takes files shared into the installed app and opens the composer with the first,

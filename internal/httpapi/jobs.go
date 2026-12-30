@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/generation"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -79,7 +80,7 @@ func generationError(err error) error {
 	if errors.Is(err, media.ErrFrame) {
 		return plugin.Refuse(http.StatusUnprocessableEntity, err.Error())
 	}
-	return itemError(err)
+	return core.ItemError(err)
 }
 
 func (a API) models(ctx context.Context, account accounts.Account, _ plugin.None) (catalogue, error) {
@@ -174,10 +175,10 @@ func jobInput(w http.ResponseWriter, r *http.Request) (jobs.Job, int, bool) {
 		return jobs.Job{}, 0, false
 	}
 	if !errors.Is(err, io.EOF) {
-		return jobs.Job{}, 0, lookup(w, generationError(generation.ErrSubmission))
+		return jobs.Job{}, 0, core.Lookup(w, generationError(generation.ErrSubmission))
 	}
 	job, repeat, err := generation.Submission(input).Job()
-	return job, repeat, lookup(w, generationError(err))
+	return job, repeat, core.Lookup(w, generationError(err))
 }
 
 func (a API) createJob(w http.ResponseWriter, r *http.Request, account accounts.Account) {
@@ -187,27 +188,27 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, account accounts.
 	}
 	// The jobs submitted together are one run; the first answers and the rest arrive as events.
 	jobs, err := a.generation().Submit(r.Context(), account, job, repeat)
-	if lookup(w, generationError(err)) {
+	if core.Lookup(w, generationError(err)) {
 		plugin.JSON(w, http.StatusAccepted, jobs[0])
 	}
 }
 
 type jobQuery struct {
-	pageQuery
+	core.PageQuery
 	Group  string   `json:"-" query:"group"`
 	IDs    []string `json:"-" query:"id"`
 	Status string   `json:"-" query:"status"`
 }
 
-func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery) (listPage[jobs.Job], error) {
-	var none listPage[jobs.Job]
+func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery) (core.Page[jobs.Job], error) {
+	var none core.Page[jobs.Job]
 	if len(in.IDs) > 0 {
 		if len(in.IDs) > 200 {
 			return none, plugin.ToolError{Message: "Too many job IDs"}
 		}
 		ids := make([]int64, 0, len(in.IDs))
 		for _, raw := range in.IDs {
-			id, err := positive(raw)
+			id, err := core.Positive(raw)
 			if err != nil {
 				return none, plugin.ToolError{Message: "Invalid job ID"}
 			}
@@ -215,9 +216,9 @@ func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery
 		}
 		listed, err := a.DB.Jobs.JobsByID(ctx, account.ID, ids)
 		a.Queue.Annotate(ctx, listed)
-		return listPage[jobs.Job]{Items: listed}, itemError(err)
+		return core.Page[jobs.Job]{Items: listed}, core.ItemError(err)
 	}
-	before, limit, err := in.before()
+	before, limit, err := in.Before()
 	if err != nil {
 		return none, err
 	}
@@ -232,16 +233,16 @@ func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery
 	}
 	var group int64
 	if in.Group != "" {
-		if group, err = positive(in.Group); err != nil {
+		if group, err = core.Positive(in.Group); err != nil {
 			return none, plugin.ToolError{Message: "Invalid job group"}
 		}
 	}
 	listed, err := a.DB.Jobs.ListJobs(ctx, account.ID, group, before, limit+1, statuses...)
 	if err != nil {
-		return none, itemError(err)
+		return none, core.ItemError(err)
 	}
 	a.Queue.Annotate(ctx, listed)
-	return pageOf(listed, limit, func(job jobs.Job) int64 { return job.ID }), nil
+	return core.PageOf(listed, limit, func(job jobs.Job) int64 { return job.ID }), nil
 }
 
 type jobID struct {
@@ -255,7 +256,7 @@ func (a API) job(ctx context.Context, account accounts.Account, in jobID) (jobs.
 		job, err = a.DB.Jobs.AnyJob(ctx, account.ID, in.ID)
 	}
 	if err != nil {
-		return jobs.Job{}, itemError(err)
+		return jobs.Job{}, core.ItemError(err)
 	}
 	annotated := []jobs.Job{job}
 	a.Queue.Annotate(ctx, annotated)
@@ -274,7 +275,7 @@ func (a API) jobHistory(ctx context.Context, account accounts.Account, in jobID)
 	if out.Steps == nil {
 		out.Steps = provenance.PromptHistory{}
 	}
-	return out, itemError(err)
+	return out, core.ItemError(err)
 }
 
 type jobSettings struct {
@@ -289,7 +290,7 @@ type jobSettings struct {
 func (a API) jobSettings(ctx context.Context, account accounts.Account, in jobID) (jobSettings, error) {
 	job, err := a.DB.Jobs.JobRequest(ctx, account.ID, in.ID)
 	if err != nil {
-		return jobSettings{}, itemError(err)
+		return jobSettings{}, core.ItemError(err)
 	}
 	var request struct {
 		Mask string `json:"mask"`
@@ -303,7 +304,7 @@ func (a API) cancelJob(ctx context.Context, account accounts.Account, in jobID) 
 	if errors.Is(err, failures.ErrFinishing) {
 		err = plugin.ConflictError("Job results are being saved")
 	}
-	return job, itemError(err)
+	return job, core.ItemError(err)
 }
 
 func (a API) preview(w http.ResponseWriter, r *http.Request, account accounts.Account) {
@@ -330,7 +331,7 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, account accounts.Ac
 
 func (a API) upscaleOptions(ctx context.Context, account accounts.Account, _ plugin.None) (jobrequest.UpscaleOptions, error) {
 	options, err := a.Queue.UpscaleOptions(ctx, account)
-	return options, itemError(err)
+	return options, core.ItemError(err)
 }
 
 type modelQuery struct {
@@ -344,7 +345,7 @@ type voices struct {
 // voices lists the library voices Radiance offers an audio model.
 func (a API) voices(ctx context.Context, account accounts.Account, in modelQuery) (voices, error) {
 	if err := a.DB.Accounts.CheckModel(ctx, account, in.Model); err != nil {
-		return voices{}, itemError(err)
+		return voices{}, core.ItemError(err)
 	}
 	names, err := a.Radiance.Voices(ctx, in.Model)
 	return voices{names}, plugin.UpstreamError(err)

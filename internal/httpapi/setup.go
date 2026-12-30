@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -23,5 +24,5 @@ func (a API) needsSetup(ctx context.Context, account accounts.Account) (bool, er
 
 // finishSetup keeps the setup steps from opening by themselves again.
 func (a API) finishSetup(ctx context.Context, account accounts.Account, _ plugin.None) (plugin.None, error) {
-	return plugin.None{}, adminError(a.DB.Settings.SaveSetting(ctx, account.ID, setupKey, true, nil))
+	return plugin.None{}, core.AdminError(a.DB.Settings.SaveSetting(ctx, account.ID, setupKey, true, nil))
 }

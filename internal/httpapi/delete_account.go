@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -15,13 +16,13 @@ const stopWithin = 30 * time.Second
 
 // deleteAccount signs a user out for good, then erases everything that was theirs.
 func (a API) deleteAccount(ctx context.Context, account accounts.Account, in plugin.AccountID) (plugin.None, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return plugin.None{}, err
 	}
 	if err := a.DB.Accounts.DeleteAccount(ctx, account.ID, in.ID); err != nil {
-		return plugin.None{}, adminError(err)
+		return plugin.None{}, core.AdminError(err)
 	}
-	a.notifyAccess(ctx, accounts.AccountChanged, in.ID, "")
+	core.NotifyAccess(ctx, a.DB, a.Events.Publish, accounts.AccountChanged, in.ID, "")
 	a.Events.DeleteAccount(in.ID)
 	// Closing the page doesn't stop it.
 	if err := a.eraseAccount(context.WithoutCancel(ctx), in.ID); err != nil {

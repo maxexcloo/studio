@@ -1,4 +1,4 @@
-package httpapi_test
+package signin_test
 
 import (
 	"database/sql"
@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -40,18 +39,8 @@ func signInStudio(t *testing.T, db *store.Store, cfg config.Auth) (browser func(
 	}
 }
 
-func openStore(t *testing.T) *store.Store {
-	t.Helper()
-	db, err := apitest.OpenDB(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	return db
-}
-
 func TestSingleUserSignsInOnSight(t *testing.T) {
-	f := signInStudio(t, openStore(t), config.Auth{Mode: "single-user"})()
+	f := signInStudio(t, apitest.OpenStore(t), config.Auth{Mode: "single-user"})()
 	if got := apitest.ReadJSON[signInState](t, apitest.Request(t, f, "GET", "/api/sign-in", "", nil, 200)); got.Mode != "single-user" {
 		t.Errorf("sign-in %+v", got)
 	}
@@ -61,7 +50,7 @@ func TestSingleUserSignsInOnSight(t *testing.T) {
 
 func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	t.Parallel()
-	db := openStore(t)
+	db := apitest.OpenStore(t)
 	browser := signInStudio(t, db, config.Auth{Mode: "local"})
 	admin := browser()
 	apitest.Request(t, admin, "GET", "/api/me", "", nil, 401).Body.Close()
@@ -135,7 +124,7 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 // use, and that signing out ends it.
 func TestRepeatedWrongPasswordsHoldTheUsername(t *testing.T) {
 	t.Parallel()
-	browser := signInStudio(t, openStore(t), config.Auth{Mode: "local"})
+	browser := signInStudio(t, apitest.OpenStore(t), config.Auth{Mode: "local"})
 	apitest.Request(t, browser(), "POST", "/api/sign-in/set-up", `{"username":"ada","password":"correct horse"}`, nil, 204).Body.Close()
 	guesser := browser()
 	for range 5 {
@@ -147,7 +136,7 @@ func TestRepeatedWrongPasswordsHoldTheUsername(t *testing.T) {
 
 func TestSessionsLastUntilSignOut(t *testing.T) {
 	t.Parallel()
-	db := openStore(t)
+	db := apitest.OpenStore(t)
 	f := signInStudio(t, db, config.Auth{Mode: "local"})()
 	apitest.Request(t, f, "POST", "/api/sign-in/set-up", `{"username":"Ada","password":"correct horse"}`, nil, 204).Body.Close()
 	var idle int64
@@ -180,7 +169,7 @@ func TestStudioStartsWhileSingleSignOnIsDownAndSignsInOnceItAnswers(t *testing.T
 			"token_endpoint": identity.URL + "/token", "jwks_uri": identity.URL + "/keys"})
 	}))
 	t.Cleanup(identity.Close)
-	f := signInStudio(t, openStore(t), config.Auth{Mode: "oidc", Issuer: identity.URL, ClientID: "studio"})()
+	f := signInStudio(t, apitest.OpenStore(t), config.Auth{Mode: "oidc", Issuer: identity.URL, ClientID: "studio"})()
 	client := *f.Client
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	login := func() string {
@@ -202,7 +191,7 @@ func TestStudioStartsWhileSingleSignOnIsDownAndSignsInOnceItAnswers(t *testing.T
 
 // A browser back from a proxy's own login goes to the page it left, and never to another site.
 func TestReturnGoesOnlyToThisStudio(t *testing.T) {
-	f := signInStudio(t, openStore(t), config.Auth{Mode: "local"})()
+	f := signInStudio(t, apitest.OpenStore(t), config.Auth{Mode: "local"})()
 	f.Client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	for to, want := range map[string]string{
 		"/chat/abc?sort=new":    "/chat/abc?sort=new",

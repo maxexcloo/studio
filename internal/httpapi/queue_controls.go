@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -13,7 +14,7 @@ import (
 
 func (a API) queueState(ctx context.Context, account accounts.Account, _ plugin.None) (jobs.QueueState, error) {
 	state, err := a.DB.Jobs.QueueState(ctx, account.ID)
-	return state, itemError(err)
+	return state, core.ItemError(err)
 }
 
 type pauseForm struct {
@@ -22,7 +23,7 @@ type pauseForm struct {
 
 func (a API) pauseQueue(ctx context.Context, account accounts.Account, in pauseForm) (jobs.QueueState, error) {
 	state, err := a.Queue.Pause(ctx, account.ID, in.Paused)
-	return state, itemError(err)
+	return state, core.ItemError(err)
 }
 
 // groupID names a group of jobs, or with 0 every one.
@@ -37,7 +38,7 @@ func (a API) clearFailed(ctx context.Context, account accounts.Account, _ plugin
 func (a API) clearFailedGroup(ctx context.Context, account accounts.Account, in groupID) (jobs.Cleared, error) {
 	n, err := a.DB.Jobs.ArchiveFailed(ctx, account.ID, in.Group)
 	if err != nil {
-		return jobs.Cleared{}, itemError(err)
+		return jobs.Cleared{}, core.ItemError(err)
 	}
 	cleared := jobs.Cleared{Cleared: n}
 	jobs.QueueCleared.Publish(a.Events.Publish, account.ID, cleared)
@@ -46,22 +47,22 @@ func (a API) clearFailedGroup(ctx context.Context, account accounts.Account, in 
 
 func (a API) pauseGroup(ctx context.Context, account accounts.Account, in groupID) (jobs.QueueState, error) {
 	state, err := a.Queue.PauseGroup(ctx, account.ID, in.Group, true)
-	return state, itemError(err)
+	return state, core.ItemError(err)
 }
 
 func (a API) resumeGroup(ctx context.Context, account accounts.Account, in groupID) (jobs.QueueState, error) {
 	state, err := a.Queue.PauseGroup(ctx, account.ID, in.Group, false)
-	return state, itemError(err)
+	return state, core.ItemError(err)
 }
 
 func (a API) cancelGroup(ctx context.Context, account accounts.Account, in groupID) ([]jobs.Job, error) {
 	jobs, err := a.Queue.CancelGroup(ctx, account.ID, in.Group, false)
-	return jobs, itemError(err)
+	return jobs, core.ItemError(err)
 }
 
 func (a API) cancelWaitingGroup(ctx context.Context, account accounts.Account, in groupID) ([]jobs.Job, error) {
 	jobs, err := a.Queue.CancelGroup(ctx, account.ID, in.Group, true)
-	return jobs, itemError(err)
+	return jobs, core.ItemError(err)
 }
 
 func (a API) retryFailed(ctx context.Context, account accounts.Account, _ plugin.None) ([]queue.RetryOutcome, error) {
@@ -70,7 +71,7 @@ func (a API) retryFailed(ctx context.Context, account accounts.Account, _ plugin
 
 func (a API) retryFailedGroup(ctx context.Context, account accounts.Account, in groupID) ([]queue.RetryOutcome, error) {
 	outcomes, err := a.Queue.RetryFailed(ctx, account, in.Group)
-	return outcomes, itemError(err)
+	return outcomes, core.ItemError(err)
 }
 
 type heldForm struct {
@@ -81,41 +82,41 @@ type heldForm struct {
 // retryHeld runs a run's held models again, on the closest working model when asked to switch.
 func (a API) retryHeld(ctx context.Context, account accounts.Account, in heldForm) ([]queue.RetryOutcome, error) {
 	outcomes, err := a.Queue.RetryHeld(ctx, account, in.Group, in.Switch)
-	return outcomes, itemError(err)
+	return outcomes, core.ItemError(err)
 }
 
 func (a API) stopAll(ctx context.Context, account accounts.Account, _ plugin.None) ([]jobs.Job, error) {
 	jobs, err := a.Queue.StopAll(ctx, account)
-	return jobs, itemError(err)
+	return jobs, core.ItemError(err)
 }
 
 func (a API) holdQueue(ctx context.Context, account accounts.Account, in pauseForm) (jobs.QueueState, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return jobs.QueueState{}, err
 	}
 	if err := a.Queue.Hold(ctx, in.Paused); err != nil {
-		return jobs.QueueState{}, itemError(err)
+		return jobs.QueueState{}, core.ItemError(err)
 	}
 	return a.queueState(ctx, account, plugin.None{})
 }
 
 // holdDream pauses or resumes Dream for every account, for an administrator.
 func (a API) holdDream(ctx context.Context, account accounts.Account, in pauseForm) (jobs.QueueState, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return jobs.QueueState{}, err
 	}
 	if _, on := a.Plugins["dream"]; !on {
 		return jobs.QueueState{}, plugin.Refuse(http.StatusNotFound, "Dream is off")
 	}
 	if err := a.Queue.HoldDream(ctx, in.Paused); err != nil {
-		return jobs.QueueState{}, itemError(err)
+		return jobs.QueueState{}, core.ItemError(err)
 	}
 	return a.queueState(ctx, account, plugin.None{})
 }
 
 // pausedModels lists the models paused after repeated failures for an administrator.
 func (a API) pausedModels(_ context.Context, account accounts.Account, _ plugin.None) ([]queue.PausedModel, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return nil, err
 	}
 	return a.Queue.Paused(), nil
@@ -127,11 +128,11 @@ type modelForm struct {
 
 // resumeModel resumes a paused model and lists what is left.
 func (a API) resumeModel(ctx context.Context, account accounts.Account, in modelForm) ([]queue.PausedModel, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return nil, err
 	}
 	if err := a.Queue.ResumeModel(ctx, in.Model); err != nil {
-		return nil, itemError(err)
+		return nil, core.ItemError(err)
 	}
 	return a.Queue.Paused(), nil
 }
@@ -145,7 +146,7 @@ type serviceName struct {
 
 // serviceKind is the kind of job the named Radiance service runs, for an administrator.
 func serviceKind(account accounts.Account, in serviceName) (string, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return "", err
 	}
 	kind, ok := serviceKinds[in.Service]
@@ -168,7 +169,7 @@ func (a API) holdService(ctx context.Context, account accounts.Account, in servi
 	if err != nil {
 		return plugin.None{}, err
 	}
-	return plugin.None{}, itemError(a.Queue.PauseService(ctx, kind, paused))
+	return plugin.None{}, core.ItemError(a.Queue.PauseService(ctx, kind, paused))
 }
 
 // stopService stops the work running on a Radiance service and returns what it stopped.
@@ -178,13 +179,13 @@ func (a API) stopService(ctx context.Context, account accounts.Account, in servi
 		return nil, err
 	}
 	jobs, err := a.Queue.StopService(ctx, kind)
-	return jobs, itemError(err)
+	return jobs, core.ItemError(err)
 }
 
 // openJobs lists every account's open jobs for an administrator.
 func (a API) openJobs(ctx context.Context, account accounts.Account, _ plugin.None) ([]jobs.AccountJob, error) {
 	jobs, err := a.DB.Jobs.OpenJobs(ctx, account.ID)
-	return jobs, adminError(err)
+	return jobs, core.AdminError(err)
 }
 
 type maintainForm struct {
@@ -198,23 +199,23 @@ func (a API) maintainJobs(ctx context.Context, account accounts.Account, in main
 	if errors.Is(err, queue.ErrMaintainAction) {
 		err = plugin.ToolError{Message: err.Error()}
 	}
-	return jobs, adminError(err)
+	return jobs, core.AdminError(err)
 }
 
 func (a API) retryJob(ctx context.Context, account accounts.Account, in jobID) (jobs.Job, error) {
 	job, err := a.Queue.Retry(ctx, account, in.ID)
-	return job, itemError(err)
+	return job, core.ItemError(err)
 }
 
 // runLocally makes a failed cloud video again on a local video model, which the queue picks.
 func (a API) runLocally(ctx context.Context, account accounts.Account, in jobID) (jobs.Job, error) {
 	job, err := a.Queue.RunLocally(ctx, account, in.ID)
-	return job, itemError(err)
+	return job, core.ItemError(err)
 }
 
 func (a API) retrySmaller(ctx context.Context, account accounts.Account, in jobID) (jobs.Job, error) {
 	job, err := a.Queue.RetrySmaller(ctx, account, in.ID)
-	return job, itemError(err)
+	return job, core.ItemError(err)
 }
 
 type moveForm struct {
@@ -227,7 +228,7 @@ func (a API) moveJobs(ctx context.Context, account accounts.Account, in moveForm
 		return nil, plugin.ToolError{Message: "Choose waiting jobs to move"}
 	}
 	waiting, err := a.Queue.Move(ctx, account.ID, in.IDs, in.Position)
-	return waiting, itemError(err)
+	return waiting, core.ItemError(err)
 }
 
 type speedForm struct {
@@ -242,5 +243,5 @@ func (a API) setGroupSpeed(ctx context.Context, account accounts.Account, in spe
 		return nil, plugin.ToolError{Message: "Choose automatic, full-speed or side-by-side"}
 	}
 	jobs, err := a.Queue.SetGroupSpeed(ctx, account.ID, in.Group, speed)
-	return jobs, itemError(err)
+	return jobs, core.ItemError(err)
 }

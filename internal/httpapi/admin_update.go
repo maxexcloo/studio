@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/updater"
@@ -29,7 +30,7 @@ func (a API) PublishUpdate(ctx context.Context, status updater.Status) {
 
 // standalone refuses an account that isn't an administrator, and an update where Studio can't make one.
 func (a API) standalone(account accounts.Account) error {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return err
 	}
 	if a.Updater == nil {

@@ -1,4 +1,4 @@
-package httpapi
+package serving
 
 import (
 	"bytes"
@@ -8,16 +8,8 @@ import (
 	"strings"
 )
 
-// revalidated are the reads that seldom change, which a browser keeps and asks about again.
-var revalidated = map[string]bool{
-	"GET /api/gallery/filters":      true,
-	"GET /api/library/items/{kind}": true,
-	"GET /api/models":               true,
-	"GET /api/preferences":          true,
-}
-
-// revalidate names what next answers by its content, and answers 304 to a browser that already has it.
-func revalidate(next http.HandlerFunc) http.HandlerFunc {
+// Revalidate names what next answers by its content, and answers 304 to a browser that already has it.
+func Revalidate(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		held := &heldResponse{ResponseWriter: w, status: http.StatusOK}
 		next(held, r)
@@ -26,7 +18,7 @@ func revalidate(next http.HandlerFunc) http.HandlerFunc {
 			header := w.Header()
 			header.Set("Cache-Control", "private, no-cache")
 			header.Add("Vary", "Cookie")
-			if notModified(w, r, `W/"`+base64.RawURLEncoding.EncodeToString(sum[:16])+`"`) {
+			if NotModified(w, r, `W/"`+base64.RawURLEncoding.EncodeToString(sum[:16])+`"`) {
 				return
 			}
 		}
@@ -48,9 +40,9 @@ func (h *heldResponse) WriteHeader(status int) { h.status = status }
 
 func (h *heldResponse) Write(data []byte) (int, error) { return h.body.Write(data) }
 
-// notModified sets the answer's ETag and reports whether the browser already has that copy, having
+// NotModified sets the answer's ETag and reports whether the browser already has that copy, having
 // answered 304. It comes before any work the answer needs.
-func notModified(w http.ResponseWriter, r *http.Request, etag string) bool {
+func NotModified(w http.ResponseWriter, r *http.Request, etag string) bool {
 	w.Header().Set("ETag", etag)
 	if !matchesETag(r.Header.Get("If-None-Match"), etag) {
 		return false
@@ -61,8 +53,8 @@ func notModified(w http.ResponseWriter, r *http.Request, etag string) bool {
 	return true
 }
 
-// uncached takes back what notModified and the caching headers promised, for work that then failed.
-func uncached(w http.ResponseWriter) {
+// Uncached takes back what NotModified and the caching headers promised, for work that then failed.
+func Uncached(w http.ResponseWriter) {
 	w.Header().Del("Content-Disposition")
 	w.Header().Del("ETag")
 	w.Header().Set("Cache-Control", "no-store")

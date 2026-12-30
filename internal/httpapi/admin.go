@@ -3,52 +3,17 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
-	"errors"
-	"log/slog"
-	"net/http"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
-	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-// adminError words the errors Administration's actions share.
-func adminError(err error) error {
-	switch {
-	case errors.Is(err, accounts.ErrForbidden):
-		return plugin.Refuse(http.StatusForbidden, "Administrator access required")
-	case errors.Is(err, accounts.ErrAccountConflict):
-		return plugin.Refuse(http.StatusConflict, "The account or group is in use, conflicts with another identity, or is your own account")
-	case errors.Is(err, accounts.ErrInvalidAccount):
-		return plugin.ToolError{Message: "Provide a name of up to 128 characters and a valid role"}
-	}
-	return itemError(err)
-}
-
-// administrators refuses an account that isn't an administrator.
-func administrators(account accounts.Account) error {
-	if account.Role != accounts.Administrator {
-		return adminError(accounts.ErrForbidden)
-	}
-	return nil
-}
-
-func (a API) notifyAccess(ctx context.Context, kind events.Kind[accounts.AccessChange], account int64, group string) {
-	ids, err := a.DB.Accounts.AccessRecipients(ctx, account, group)
-	if err != nil {
-		slog.Error("find access event recipients", "error", err)
-		return
-	}
-	for _, recipient := range ids {
-		kind.Publish(a.Events.Publish, recipient, accounts.AccessChange{AccountID: account, GroupID: group})
-	}
-}
-
 func (a API) admin(ctx context.Context, account accounts.Account, _ plugin.None) (accounts.AdminState, error) {
 	state, err := a.DB.Accounts.Admin(ctx, account.ID)
-	return state, adminError(err)
+	return state, core.AdminError(err)
 }
 
 type accountForm struct {
@@ -69,7 +34,7 @@ type accountEdit struct {
 var errSubject = plugin.ToolError{Message: "Provide a username or single sign-on subject for new accounts"}
 
 func (a API) addAccount(ctx context.Context, account accounts.Account, in accountForm) (accounts.AdminAccount, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return accounts.AdminAccount{}, err
 	}
 	// hash is a local account's new password hash.
@@ -91,17 +56,17 @@ func (a API) addAccount(ctx context.Context, account accounts.Account, in accoun
 		return accounts.AdminAccount{}, errSubject
 	}
 	if target.Name == "" || len(target.Name) > accounts.MaxAccountName || (target.Role != accounts.Administrator && target.Role != accounts.User) {
-		return accounts.AdminAccount{}, adminError(accounts.ErrInvalidAccount)
+		return accounts.AdminAccount{}, core.AdminError(accounts.ErrInvalidAccount)
 	}
 	saved, err := a.DB.Accounts.SaveAdminAccount(ctx, account.ID, target)
 	if err != nil {
-		return accounts.AdminAccount{}, adminError(err)
+		return accounts.AdminAccount{}, core.AdminError(err)
 	}
 	return a.accountSaved(ctx, account, saved, hash)
 }
 
 func (a API) editAccount(ctx context.Context, account accounts.Account, in accountEdit) (accounts.AdminAccount, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return accounts.AdminAccount{}, err
 	}
 	local := a.Auth.Mode() == "local"
@@ -111,7 +76,7 @@ func (a API) editAccount(ctx context.Context, account accounts.Account, in accou
 	var err error
 	if !local && (in.Name != nil || in.Password != nil) {
 		if passwords, err = a.Auth.HasPassword(ctx, in.ID); err != nil {
-			return accounts.AdminAccount{}, adminError(err)
+			return accounts.AdminAccount{}, core.AdminError(err)
 		}
 	}
 	// A password account's name is the username it signs in with, so a rename moves both.
@@ -147,7 +112,7 @@ func (a API) editAccount(ctx context.Context, account accounts.Account, in accou
 	}
 	saved, err := a.DB.Accounts.EditAdminAccount(ctx, account.ID, in.ID, patch)
 	if err != nil {
-		return accounts.AdminAccount{}, adminError(err)
+		return accounts.AdminAccount{}, core.AdminError(err)
 	}
 	return a.accountSaved(ctx, account, saved, hash)
 }
@@ -156,11 +121,11 @@ func (a API) editAccount(ctx context.Context, account accounts.Account, in accou
 func (a API) accountSaved(ctx context.Context, account accounts.Account, saved accounts.AdminAccount, hash string) (accounts.AdminAccount, error) {
 	if hash != "" {
 		if err := a.DB.Accounts.SetPassword(ctx, account.ID, saved.ID, hash); err != nil {
-			return accounts.AdminAccount{}, adminError(err)
+			return accounts.AdminAccount{}, core.AdminError(err)
 		}
 		saved.Password = true
 	}
-	a.notifyAccess(ctx, accounts.AccountChanged, saved.ID, "")
+	core.NotifyAccess(ctx, a.DB, a.Events.Publish, accounts.AccountChanged, saved.ID, "")
 	a.Events.DisconnectAccount(saved.ID)
 	return saved, nil
 }
@@ -179,7 +144,7 @@ func (a API) addGroup(ctx context.Context, account accounts.Account, in accounts
 }
 
 func (a API) saveGroup(ctx context.Context, account accounts.Account, in groupEdit) (accounts.Group, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return accounts.Group{}, err
 	}
 	group := in.Group
@@ -188,20 +153,20 @@ func (a API) saveGroup(ctx context.Context, account accounts.Account, in groupEd
 		return accounts.Group{}, plugin.ToolError{Message: "Provide a group name, valid model grants and only known features"}
 	}
 	if err := a.DB.Accounts.SaveGroup(ctx, account.ID, group); err != nil {
-		return accounts.Group{}, adminError(err)
+		return accounts.Group{}, core.AdminError(err)
 	}
-	a.notifyAccess(ctx, accounts.GroupChanged, 0, group.ID)
+	core.NotifyAccess(ctx, a.DB, a.Events.Publish, accounts.GroupChanged, 0, group.ID)
 	return group, nil
 }
 
 func (a API) deleteGroup(ctx context.Context, account accounts.Account, in groupKey) (plugin.None, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return plugin.None{}, err
 	}
 	if err := a.DB.Accounts.DeleteGroup(ctx, account.ID, in.Key); err != nil {
-		return plugin.None{}, adminError(err)
+		return plugin.None{}, core.AdminError(err)
 	}
-	a.notifyAccess(ctx, accounts.GroupChanged, 0, in.Key)
+	core.NotifyAccess(ctx, a.DB, a.Events.Publish, accounts.GroupChanged, 0, in.Key)
 	return plugin.None{}, nil
 }
 
@@ -211,9 +176,9 @@ type defaultGroup struct {
 
 func (a API) setDefaultGroup(ctx context.Context, account accounts.Account, in defaultGroup) (plugin.None, error) {
 	if err := a.DB.Accounts.SetDefaultGroup(ctx, account.ID, in.GroupID); err != nil {
-		return plugin.None{}, adminError(err)
+		return plugin.None{}, core.AdminError(err)
 	}
-	a.notifyAccess(ctx, accounts.GroupDefault, 0, in.GroupID)
+	core.NotifyAccess(ctx, a.DB, a.Events.Publish, accounts.GroupDefault, 0, in.GroupID)
 	return plugin.None{}, nil
 }
 
@@ -226,7 +191,7 @@ type personalFeatures struct {
 func (a API) setPersonalFeatures(ctx context.Context, account accounts.Account, in personalFeatures) (accounts.Account, error) {
 	account, err := a.DB.Accounts.SetPersonalFeatures(ctx, account.ID, map[string]bool{"uncensoredModels": !in.UncensoredModels})
 	if err != nil {
-		return accounts.Account{}, itemError(err)
+		return accounts.Account{}, core.ItemError(err)
 	}
 	accounts.AccountChanged.Publish(a.Events.Publish, account.ID, accounts.AccessChange{AccountID: account.ID})
 	return account, nil

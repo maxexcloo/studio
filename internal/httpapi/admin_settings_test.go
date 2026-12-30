@@ -295,7 +295,7 @@ func TestStudioRestartsOnlyWithSettingsItStartsWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db := openStore(t)
+	db := apitest.OpenStore(t)
 	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "single-user"}, "http://localhost")
 	if err != nil {
 		t.Fatal(err)

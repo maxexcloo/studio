@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -18,11 +20,11 @@ import (
 
 func (a API) getMedia(ctx context.Context, account accounts.Account, in mediaID) (items.Media, error) {
 	item, err := a.actions().Item(ctx, account.ID, in.ID)
-	return item, itemError(err)
+	return item, core.ItemError(err)
 }
 
 func (a API) deleteMedia(ctx context.Context, account accounts.Account, in mediaID) (plugin.None, error) {
-	return plugin.None{}, itemError(a.Media.Delete(ctx, account.ID, in.ID))
+	return plugin.None{}, core.ItemError(a.Media.Delete(ctx, account.ID, in.ID))
 }
 
 // ranged is a file's request, which http.ServeContent answers a part of when asked.
@@ -108,7 +110,7 @@ func (a API) ownMedia(w http.ResponseWriter, r *http.Request, account accounts.A
 		return items.Media{}, false
 	}
 	item, err := a.DB.Items.MediaFile(r.Context(), account.ID, n)
-	return item, lookup(w, err)
+	return item, core.Lookup(w, err)
 }
 
 // serveMedia sends an item's original, its "thumb", its "display" copy, or its original "clean" of
@@ -153,7 +155,7 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item items.Media
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", cache)
 	w.Header().Set("Vary", "Cookie")
-	if notModified(w, r, `"`+name+`"`) {
+	if serving.NotModified(w, r, `"`+name+`"`) {
 		return
 	}
 	var content io.ReadSeeker = file

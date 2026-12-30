@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -43,7 +44,7 @@ func galleryError(err error) error {
 	case errors.Is(err, media.ErrFrame), errors.Is(err, media.ErrNoVideo):
 		return plugin.Refuse(http.StatusUnprocessableEntity, err.Error())
 	}
-	return itemError(err)
+	return core.ItemError(err)
 }
 
 // filterQuery is a gallery filter as an address's query gives it.
@@ -143,7 +144,7 @@ func (q filterQuery) parse() (gallery.Query, error) {
 		return b != nil && *b
 	}
 	id := func(value string) (n int64) {
-		if given := read(value, positive, &err); given != nil {
+		if given := read(value, core.Positive, &err); given != nil {
 			n = *given
 		}
 		return n
@@ -182,7 +183,7 @@ func (q mediaQuery) parse() (gallery.Query, error) {
 		to   *[]int64
 	}{{q.IDs, &out.IDs}, {q.Similar, &out.Similar}} {
 		for _, raw := range list.from {
-			id, err := positive(raw)
+			id, err := core.Positive(raw)
 			if err != nil {
 				return out, plugin.ToolError{Message: "Invalid item ID"}
 			}
@@ -205,7 +206,7 @@ func listingError(err error) error {
 
 type mediaListing struct {
 	mediaQuery
-	pageQuery
+	core.PageQuery
 	// All answers every match's ID instead of a page of items.
 	All string `json:"-" query:"ids"`
 }
@@ -233,7 +234,7 @@ func (a API) listMedia(ctx context.Context, account accounts.Account, in mediaLi
 		return mediaPage{}, listingError(err)
 	}
 	f := listing.Filter
-	limit, err := in.limit()
+	limit, err := in.Size()
 	if err != nil {
 		return mediaPage{}, err
 	}
@@ -325,11 +326,11 @@ func (a API) report(ctx context.Context, account accounts.Account, in reportForm
 
 type setListing struct {
 	filterQuery
-	pageQuery
+	core.PageQuery
 }
 
-func (a API) listSets(ctx context.Context, account accounts.Account, in setListing) (listPage[items.GallerySet], error) {
-	var none listPage[items.GallerySet]
+func (a API) listSets(ctx context.Context, account accounts.Account, in setListing) (core.Page[items.GallerySet], error) {
+	var none core.Page[items.GallerySet]
 	sort := in.Sort
 	in.Sort = ""
 	f, err := a.parseGallery(ctx, account.ID, in.filterQuery)
@@ -337,7 +338,7 @@ func (a API) listSets(ctx context.Context, account accounts.Account, in setListi
 		return none, plugin.ToolError{Message: "Invalid set filter"}
 	}
 	f.Sort = sort
-	limit, err := in.limit()
+	limit, err := in.Size()
 	if err != nil {
 		return none, err
 	}
@@ -345,7 +346,7 @@ func (a API) listSets(ctx context.Context, account accounts.Account, in setListi
 	if err != nil {
 		return none, galleryError(err)
 	}
-	return listPage[items.GallerySet]{Items: sets, NextCursor: next}, nil
+	return core.Page[items.GallerySet]{Items: sets, NextCursor: next}, nil
 }
 
 type setForm struct {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -19,7 +20,7 @@ func withJob[Out any](call plugin.Call[jobs.Job, Out]) plugin.Handler {
 		if !ok {
 			return
 		}
-		if out, err := call(r.Context(), account, job); plugin.Respond(w, itemError(err), "") {
+		if out, err := call(r.Context(), account, job); plugin.Respond(w, core.ItemError(err), "") {
 			plugin.JSON(w, http.StatusOK, out)
 		}
 	})

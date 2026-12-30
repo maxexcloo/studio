@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -54,7 +56,7 @@ func (a API) gif(w http.ResponseWriter, r *http.Request, account accounts.Accoun
 	}
 	// The whole record, for the file's name.
 	item, err := a.DB.Items.Media(r.Context(), account.ID, n)
-	if !lookup(w, err) {
+	if !core.Lookup(w, err) {
 		return
 	}
 	if item.Kind != "video" {
@@ -66,12 +68,12 @@ func (a API) gif(w http.ResponseWriter, r *http.Request, account accounts.Accoun
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("Vary", "Cookie")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": strings.TrimSuffix(name, filepath.Ext(name)) + ".gif"}))
-	if notModified(w, r, `"`+filepath.Base(item.Path)+`.gif"`) {
+	if serving.NotModified(w, r, `"`+filepath.Base(item.Path)+`.gif"`) {
 		return
 	}
 	file, err := a.Media.GIF(r.Context(), item)
 	if err != nil {
-		uncached(w)
+		serving.Uncached(w)
 		plugin.Internal(w, err)
 		return
 	}

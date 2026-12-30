@@ -244,6 +244,17 @@ func OpenDB(ctx context.Context, path string) (*store.Store, error) {
 	return testsqlite.OpenLayered(ctx, path, libraryLayer)
 }
 
+// OpenStore is OpenDB in a folder of its own, closed as t ends.
+func OpenStore(t *testing.T) *store.Store {
+	t.Helper()
+	db, err := OpenDB(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	return db
+}
+
 // libraryLayer is under every fixture's database: Library's records cost more to write than any plugin's tables.
 var libraryLayer = testsqlite.Layer{Key: "library", Migrate: library.Migrate}
 

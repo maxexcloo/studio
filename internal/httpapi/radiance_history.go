@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/modelnames"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -98,7 +99,7 @@ type historyWindow struct {
 
 // radianceHistory returns fleet telemetry and recent time-series from Radiance's /history endpoint.
 func (a API) radianceHistory(ctx context.Context, account accounts.Account, in historyWindow) (RadianceHistory, error) {
-	if err := administrators(account); err != nil {
+	if err := core.Administrators(account); err != nil {
 		return RadianceHistory{}, err
 	}
 	window := defaultHistoryWindow

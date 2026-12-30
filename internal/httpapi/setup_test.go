@@ -18,7 +18,7 @@ import (
 )
 
 func TestSetupOpensForTheFirstAdministratorUntilFinished(t *testing.T) {
-	db := openStore(t)
+	db := apitest.OpenStore(t)
 	accounts, err := auth.New(t.Context(), db, config.Auth{Mode: "local"}, "http://localhost")
 	if err != nil {
 		t.Fatal(err)

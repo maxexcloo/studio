@@ -1,15 +1,25 @@
+// Package httpapi is Studio's HTTP API: every route of its own with those each plugin adds, the web app, the
+// event stream and Radiance's dashboard. This package joins the parts and decides who comes in; what the routes
+// of a subject do is that part's, a package of its own. Each imports only those before it, and none a plugin,
+// which TestPartsImportOnlyThoseBefore checks:
+//
+//   - core: what every part asks and answers alike.
+//   - serving: how answers leave: the web app, compression and revalidation.
+//   - signin: the check before every route that needs an account, sessions, and signing in and out.
+//
+// A new route goes in the Routes of its part, and needs nothing more to be safe: Handler puts signin's check
+// before every route but those in open, so its handler runs only for someone signed in, on a page that is their
+// own. A handler for administrators says so itself, with core.Administrators. To serve a route to anyone at all
+// is to add it to open, which nothing else can do. A plugin's Mounts are apart, as each signs its callers in by
+// its own token. Every route is listed by who may ask it in who_may_ask_test.go, which fails until a new one is.
 package httpapi
 
 import (
 	"context"
-	"database/sql"
-	"errors"
-	"math"
 	"net"
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/frontend"
@@ -19,10 +29,12 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/httpapi/serving"
+	"github.com/maxexcloo/studio/internal/httpapi/signin"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -89,19 +101,38 @@ type Route struct {
 	open bool
 }
 
-// Routes are Studio's own routes, then each plugin's.
-func (a API) Routes() []Route {
-	routes := []Route{
-		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping), open: true},
-		{Pattern: "GET /api/auth/login", Handler: plugin.Public[plugin.None, plugin.None]("redirect", a.Auth.Login), open: true},
-		{Pattern: "GET /api/auth/callback", Handler: plugin.Public[signInAnswer, plugin.None]("redirect", a.Auth.Callback), open: true},
-		{Pattern: "GET /api/auth/return", Handler: plugin.Public[returnTo, plugin.None]("redirect", a.returnTo), open: true},
-		{Pattern: "GET /api/sign-in", Handler: plugin.Handle(a.signIn), open: true},
-		{Pattern: "POST /api/sign-in", Handler: plugin.Public[credentials, plugin.None]("json", a.password), open: true},
-		{Pattern: "POST /api/sign-in/set-up", Handler: plugin.Public[credentials, plugin.None]("json", a.setUp), open: true},
-		{Pattern: "PUT /api/me/password", Handler: plugin.Handle(a.changePassword)},
-		{Pattern: "PUT /api/me/username", Handler: plugin.Handle(a.changeUsername)},
-		{Pattern: "POST /api/auth/logout", Handler: plugin.Public[plugin.None, plugin.None]("json", a.logout), open: true},
+// open are Studio's own routes that need no account, or sign their caller in themselves: the only ones the
+// check doesn't come before.
+var open = map[string]bool{
+	"GET /api/auth/callback":   true,
+	"GET /api/auth/login":      true,
+	"GET /api/auth/return":     true,
+	"GET /api/ping":            true,
+	"GET /api/ready":           true,
+	"GET /api/sign-in":         true,
+	"POST /api/auth/logout":    true,
+	"POST /api/sign-in":        true,
+	"POST /api/sign-in/set-up": true,
+	"POST /share":              true,
+}
+
+// revalidated are the reads that seldom change, which a browser keeps and asks about again.
+var revalidated = map[string]bool{
+	"GET /api/gallery/filters":      true,
+	"GET /api/library/items/{kind}": true,
+	"GET /api/models":               true,
+	"GET /api/preferences":          true,
+}
+
+// signin is the check before every route that needs an account, and the routes for signing in and out.
+func (a API) signin() signin.API {
+	return signin.API{Auth: a.Auth, DB: a.DB, Events: a.Events, Background: a.Background, Radiance: a.Radiance}
+}
+
+// ownRoutes are the routes no part serves.
+func (a API) ownRoutes() []core.Route {
+	routes := []core.Route{
+		{Pattern: "GET /api/ping", Handler: plugin.Handle(ping)},
 		{Pattern: "GET /api/me", Handler: plugin.Handle(a.me)},
 		{Pattern: "PATCH /api/me", Handler: plugin.Handle(a.updateMe)},
 		{Pattern: "GET /api/models", Handler: plugin.Handle(a.models)},
@@ -155,7 +186,7 @@ func (a API) Routes() []Route {
 		{Pattern: "POST /api/admin/update", Handler: plugin.HandleStatus(http.StatusAccepted, a.applyUpdate)},
 		{Pattern: "PUT /api/me/features", Handler: plugin.Handle(a.setPersonalFeatures)},
 		{Pattern: "GET /api/events", Handler: plugin.Raw[streamStart, plugin.EventStream]("event-stream", a.stream)},
-		{Pattern: "GET /api/ready", Handler: plugin.Handle(a.ready), open: true},
+		{Pattern: "GET /api/ready", Handler: plugin.Handle(a.ready)},
 		{Pattern: "GET /api/diagnostics", Handler: plugin.Handle(a.diagnostics)},
 		{Pattern: "GET /api/services/status", Handler: plugin.Handle(a.servicesStatus)},
 		{Pattern: "GET /api/usage-statistics", Handler: plugin.Handle(a.usage)},
@@ -195,7 +226,7 @@ func (a API) Routes() []Route {
 		{Pattern: "POST /api/jobs/{id}/local", Handler: plugin.HandleStatus(http.StatusAccepted, a.runLocally)},
 		{Pattern: "POST /api/jobs/{id}/smaller", Handler: plugin.HandleStatus(http.StatusAccepted, a.retrySmaller)},
 		{Pattern: "PATCH /api/queue/position", Handler: plugin.Handle(a.moveJobs)},
-		{Pattern: "POST /share", Handler: plugin.Public[plugin.Form, plugin.None]("redirect", a.shareTarget), open: true},
+		{Pattern: "POST /share", Handler: plugin.Public[plugin.Form, plugin.None]("redirect", a.shareTarget)},
 		{Pattern: "GET /api/gallery/export", Handler: plugin.Raw[exportQuery, plugin.File]("binary", a.export)},
 		{Pattern: "POST /api/media/import", Handler: plugin.Raw[plugin.Form, []uploadResult]("json", a.uploadMedia)},
 		{Pattern: "POST /api/media/import/url", Handler: plugin.HandleStatus(http.StatusCreated, a.importURL)},
@@ -233,9 +264,6 @@ func (a API) Routes() []Route {
 		{Pattern: "GET /api/preferences", Handler: plugin.Handle(a.preferences)},
 		{Pattern: "PATCH /api/preferences", Handler: plugin.Handle(a.editPreferences)},
 		{Pattern: "DELETE /api/preferences", Handler: plugin.Handle(a.resetPreferences)},
-		{Pattern: "GET /api/sessions", Handler: plugin.Handle(a.sessions)},
-		{Pattern: "DELETE /api/sessions", Handler: plugin.Handle(a.signOutOthers)},
-		{Pattern: "DELETE /api/sessions/{id}", Handler: plugin.Handle(a.signOutSession)},
 		{Pattern: "GET /api/prompts", Handler: plugin.Handle(a.prompts)},
 		{Pattern: "POST /api/prompts", Handler: plugin.Handle(a.likePrompt)},
 		{Pattern: "PATCH /api/prompts/{id}", Handler: plugin.Handle(a.pinPrompt)},
@@ -246,13 +274,24 @@ func (a API) Routes() []Route {
 		{Pattern: "PUT /api/admin/work", Handler: plugin.Handle(a.saveWorkDefaults)},
 	}
 	if a.Settings != nil {
-		routes = append(routes, []Route{
+		routes = append(routes, []core.Route{
 			{Pattern: "GET /api/admin/settings", Handler: plugin.Handle(a.appSettings)},
 			{Pattern: "PUT /api/admin/settings/{key}", Handler: plugin.Handle(a.setAppSetting)},
 			{Pattern: "GET /api/settings/export", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.exportSettings)},
 			{Pattern: "POST /api/admin/restart", Handler: plugin.HandleStatus(http.StatusAccepted, a.restart)},
 			{Pattern: "POST /api/admin/setup", Handler: plugin.Handle(a.finishSetup)},
 		}...)
+	}
+	return routes
+}
+
+// Routes are Studio's own routes, then each plugin's.
+func (a API) Routes() []Route {
+	var routes []Route
+	for _, part := range [][]core.Route{a.signin().Routes(), a.ownRoutes()} {
+		for _, route := range part {
+			routes = append(routes, Route{Pattern: route.Pattern, Handler: route.Handler, open: open[route.Pattern]})
+		}
 	}
 	for id, part := range a.Plugins {
 		for _, mount := range part.Mounts {
@@ -276,26 +315,27 @@ func (a API) Handler() http.Handler {
 		}
 	}
 	slices.Sort(a.pluginNames)
+	signedIn := a.signin().Required
 	mux := http.NewServeMux()
 	for _, route := range a.Routes() {
 		serve := func(w http.ResponseWriter, r *http.Request) {
-			route.Handler.Serve(w, r, sessionOf(r.Context()).Account)
+			route.Handler.Serve(w, r, signin.SessionOf(r.Context()).Account)
 		}
 		if !route.open {
-			serve = a.authenticated(serve)
+			serve = signedIn(serve)
 		}
 		if revalidated[route.Pattern] {
-			serve = revalidate(serve)
+			serve = serving.Revalidate(serve)
 		}
 		mux.HandleFunc(route.Pattern, serve)
 	}
-	mux.HandleFunc(radianceProxyPrefix, a.authenticated(a.radianceRedirect))
-	mux.HandleFunc(radianceProxyPrefix+"/", a.authenticated(a.radianceProxy(a.Radiance.Proxy(radianceProxyPrefix))))
+	mux.HandleFunc(radianceProxyPrefix, signedIn(a.radianceRedirect))
+	mux.HandleFunc(radianceProxyPrefix+"/", signedIn(a.radianceProxy(a.Radiance.Proxy(radianceProxyPrefix))))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		plugin.Problem(w, http.StatusNotFound, "API route not found")
 	})
-	mux.HandleFunc("/", webHandler(frontend.Files))
-	shrunk := compressed(mux)
+	mux.HandleFunc("/", serving.Web(frontend.Files))
+	shrunk := serving.Compressed(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == radianceProxyPrefix || strings.HasPrefix(r.URL.Path, radianceProxyPrefix+"/") {
@@ -371,112 +411,6 @@ type pong struct {
 
 func ping(context.Context, accounts.Account, plugin.None) (pong, error) { return pong{"ok"}, nil }
 
-type sessionKey struct{}
-
-// sessionOf is the session a signed-in request came with, for a call that needs more than its account.
-func sessionOf(ctx context.Context) auth.Session {
-	session, _ := ctx.Value(sessionKey{}).(auth.Session)
-	return session
-}
-
-// meantForAnother reports whether a request came from a page of Studio's that loaded for an account
-// other than the one now signed in. A browser's tabs share one session, so a tab left open while
-// another signs in as someone else would save its text, and all else, as them. The web app sends the
-// number of its page's account with every request, in a header or, as an event stream can't set any,
-// in its address. It is for the web app's sake and no permission check: it never chooses the
-// account, and a request without it, such as an image's or a script's, is served as its session's.
-func meantForAnother(r *http.Request, account int64) bool {
-	meant := r.Header.Get("Studio-Account")
-	if meant == "" {
-		meant = r.URL.Query().Get("studio-account")
-	}
-	return meant != "" && meant != strconv.FormatInt(account, 10)
-}
-
-func (a API) authenticated(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		session, err := a.Auth.Authenticate(w, r)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			plugin.Problem(w, http.StatusUnauthorized, "Sign in to Studio")
-		case err != nil:
-			plugin.Internal(w, err)
-		case meantForAnother(r, session.Account.ID):
-			plugin.JSON(w, http.StatusConflict, map[string]any{"error": "Studio is signed in as someone else", "code": "other-account", "account": session.Account.ID})
-		default:
-			a.Background.Touch()
-			ctx := plugin.WithSession(context.WithValue(r.Context(), sessionKey{}, session), session.Key)
-			next(w, r.WithContext(fleet.ShowLoads(radiance.WithTrace(ctx), a.Events.Publish, a.Radiance, a.DB, session.Account)))
-		}
-	}
-}
-
-func (a API) logout(w http.ResponseWriter, r *http.Request) {
-	key := a.Auth.SessionKey(r)
-	if err := a.Auth.Logout(w, r); err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	a.Events.Disconnect(key)
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// lookup answers a failed request as every feature does, naming a missing record as an item.
-func lookup(w http.ResponseWriter, err error) bool { return plugin.Respond(w, err, "Item not found") }
-
-func positive(value string) (int64, error) {
-	n, err := strconv.ParseInt(value, 10, 64)
-	if err == nil && n < 1 {
-		err = errors.New("expected positive integer")
-	}
-	return n, err
-}
-
-// itemError names a missing record as an item.
-func itemError(err error) error { return plugin.Missing(err, "Item not found") }
-
-// pageQuery is the place and size of a listing's page.
-type pageQuery struct {
-	Cursor string `json:"-" query:"cursor"`
-	Limit  string `json:"-" query:"limit"`
-}
-
-// before is the ID the page's items come before, with its size.
-func (q pageQuery) before() (id int64, limit int, err error) {
-	id = math.MaxInt64
-	if q.Cursor != "" {
-		if id, err = positive(q.Cursor); err != nil {
-			return 0, 0, plugin.ToolError{Message: "Invalid cursor"}
-		}
-	}
-	limit, err = q.limit()
-	return id, limit, err
-}
-
-func (q pageQuery) limit() (int, error) {
-	if q.Limit == "" {
-		return 50, nil
-	}
-	n, err := positive(q.Limit)
-	if err != nil || n > 100 {
-		return 0, plugin.ToolError{Message: "Limit must be between 1 and 100"}
-	}
-	return int(n), nil
-}
-
-type listPage[T any] struct {
-	Items      []T    `json:"items"`
-	NextCursor string `json:"nextCursor,omitempty"`
-}
-
-// pageOf is a page of items read one past its limit.
-func pageOf[T any](items []T, limit int, key func(T) int64) listPage[T] {
-	if len(items) <= limit {
-		return listPage[T]{Items: items}
-	}
-	return listPage[T]{Items: items[:limit], NextCursor: strconv.FormatInt(key(items[limit-1]), 10)}
-}
-
 // me is the signed-in account and what the web app starts from.
 type me struct {
 	accounts.Account
@@ -509,14 +443,14 @@ func (a API) updateMe(ctx context.Context, account accounts.Account, in displayN
 	}
 	// Someone who signs in with a password is shown by the name they sign in with.
 	if password, err := a.Auth.HasPassword(ctx, account.ID); err != nil {
-		return accounts.Account{}, itemError(err)
+		return accounts.Account{}, core.ItemError(err)
 	} else if password {
 		return accounts.Account{}, plugin.Refuse(http.StatusConflict, "Change your username in Settings instead")
 	}
 	account, err := a.DB.Accounts.RenameAccount(ctx, account.ID, name)
 	if err != nil {
-		return accounts.Account{}, itemError(err)
+		return accounts.Account{}, core.ItemError(err)
 	}
-	a.notifyAccess(ctx, accounts.AccountChanged, account.ID, "")
+	core.NotifyAccess(ctx, a.DB, a.Events.Publish, accounts.AccountChanged, account.ID, "")
 	return account, nil
 }

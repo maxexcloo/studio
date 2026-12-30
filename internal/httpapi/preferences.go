@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/httpapi/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/recentprompts"
@@ -50,41 +50,6 @@ func (a API) resetPreferences(ctx context.Context, account accounts.Account, _ p
 	}
 	settings.PreferencesChanged.Publish(a.Events.Publish, account.ID, prefs)
 	return prefs, nil
-}
-
-func (a API) sessions(ctx context.Context, account accounts.Account, _ plugin.None) ([]accounts.SessionDevice, error) {
-	return a.DB.Accounts.SessionDevices(ctx, account.ID, sessionOf(ctx).Key)
-}
-
-type sessionID struct {
-	ID string `json:"-" path:"id"`
-}
-
-func (a API) signOutSession(ctx context.Context, account accounts.Account, in sessionID) (plugin.None, error) {
-	hash, err := a.DB.Accounts.RevokeSessionDevice(ctx, account.ID, in.ID)
-	if err != nil {
-		return plugin.None{}, itemError(err)
-	}
-	a.sessionsEnded(account.ID, map[string]string{in.ID: hash})
-	return plugin.None{}, nil
-}
-
-// signOutOthers ends every session of the account but this one, answering with what is left.
-func (a API) signOutOthers(ctx context.Context, account accounts.Account, _ plugin.None) ([]accounts.SessionDevice, error) {
-	ended, err := a.DB.Accounts.RevokeOtherSessions(ctx, account.ID, sessionOf(ctx).Key)
-	if err != nil {
-		return nil, err
-	}
-	a.sessionsEnded(account.ID, ended)
-	return a.sessions(ctx, account, plugin.None{})
-}
-
-// sessionsEnded closes the streams of revoked sessions, given each one's public ID and token hash.
-func (a API) sessionsEnded(account int64, ended map[string]string) {
-	for id, hash := range ended {
-		a.Events.Disconnect(hash)
-		accounts.SessionRevoked.Publish(a.Events.Publish, account, events.Removed{ID: id})
-	}
 }
 
 // recent names one of an account's lists of recent prompts.
@@ -155,7 +120,7 @@ func (a API) pinPrompt(ctx context.Context, account accounts.Account, in promptP
 
 func (a API) promptSaved(account accounts.Account, record recentprompts.PromptRecord, err error) (recentprompts.PromptRecord, error) {
 	if err != nil {
-		return recentprompts.PromptRecord{}, itemError(err)
+		return recentprompts.PromptRecord{}, core.ItemError(err)
 	}
 	recentprompts.PromptChanged.Publish(a.Events.Publish, account.ID, record)
 	return record, nil
@@ -163,7 +128,7 @@ func (a API) promptSaved(account accounts.Account, record recentprompts.PromptRe
 
 func (a API) forgetPrompt(ctx context.Context, account accounts.Account, in promptID) (plugin.None, error) {
 	if err := a.DB.Prompts.ForgetPrompt(ctx, account.ID, in.ID); err != nil {
-		return plugin.None{}, itemError(err)
+		return plugin.None{}, core.ItemError(err)
 	}
 	recentprompts.PromptsRemoved.Publish(a.Events.Publish, account.ID, recentprompts.PromptRemoved{ID: strconv.FormatInt(in.ID, 10)})
 	return plugin.None{}, nil
