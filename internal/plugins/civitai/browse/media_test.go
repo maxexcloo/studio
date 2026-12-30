@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/civitaitest"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -39,12 +39,12 @@ func TestMetadataReadsTheFileElseCivitaisListing(t *testing.T) {
 	from := site.New(plugin.Services{}, client, "")
 	from.Download = &http.Client{Transport: civitaitest.Pictures{PNG: png.Bytes()}}
 	s := New(plugin.Services{}, from)
-	read := func(id string) provenance.Generation {
+	read := func(id string) madewith.Generation {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", "/media/"+id+"/metadata", nil)
 		r.SetPathValue("id", id)
 		s.MetadataRoute(w, r, store.Account{Access: store.Access{Features: map[string]bool{}}})
-		var answer struct{ Metadata provenance.Generation }
+		var answer struct{ Metadata madewith.Generation }
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &answer) != nil {
 			t.Fatalf("metadata %s answered %d: %s", id, w.Code, w.Body)
 		}

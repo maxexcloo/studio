@@ -10,12 +10,14 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // ModelSample is how one finished request ran. A zero measurement is unknown.
 type ModelSample struct {
 	Model    string
-	Provider Provider
+	Provider provenance.Provider
 	// Kind is a job's kind; for a request outside the queue, the text job it does (title, enhance…),
 	// else chat, embed or mask.
 	Kind string
@@ -153,10 +155,10 @@ func (s *Store) pruneSamples(ctx context.Context) {
 type ModelPerformance struct {
 	Model string `json:"model"`
 	// ModelName is the model as people read it, which the API fills in.
-	ModelName string   `json:"modelName"`
-	Provider  Provider `json:"provider"`
-	Kind      string   `json:"kind"`
-	Samples   int      `json:"samples"`
+	ModelName string              `json:"modelName"`
+	Provider  provenance.Provider `json:"provider"`
+	Kind      string              `json:"kind"`
+	Samples   int                 `json:"samples"`
 	// ErrorRate is the share of samples that failed, from 0 to 1.
 	ErrorRate float64 `json:"errorRate"`
 	// RetryRate is the share of text calls starting with this model that took another request, of
@@ -195,7 +197,7 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 	groups := map[key]*group{}
 	for rows.Next() {
 		var k key
-		var provider Provider
+		var provider provenance.Provider
 		var succeeded bool
 		var duration float64
 		var ttft, firstAnswer, load, prefill, decode sql.NullFloat64

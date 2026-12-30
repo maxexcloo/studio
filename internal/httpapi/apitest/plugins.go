@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -106,7 +107,7 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	for _, option := range options {
 		option(&services)
 	}
-	db.SetModels(store.Models(services.Models))
+	db.Models.SetRoles(models.Roles(services.Models))
 	enabled, err := plugin.Load(ctx, registered, flags, services, hub, tools.Studio)
 	if err != nil {
 		t.Fatal(err)

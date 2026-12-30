@@ -32,7 +32,7 @@ func ReadFacts(ctx context.Context, deps plugin.Services) (taste.Facts, error) {
 	if err != nil {
 		return f, err
 	}
-	uncensored, err := deps.Store.RestrictedModels(ctx)
+	uncensored, err := deps.Store.Models.RestrictedModels(ctx)
 	if err != nil {
 		return f, err
 	}

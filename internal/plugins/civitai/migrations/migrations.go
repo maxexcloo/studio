@@ -4,7 +4,7 @@ package migrations
 
 import "embed"
 
-// Files are the migrations, for store.MigratePlugin.
+// Files are the migrations, for database.MigratePlugin.
 //
 //go:embed *.sql
 var Files embed.FS

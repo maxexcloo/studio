@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 const houseGuide = "House guide: name the lens first."
@@ -95,7 +96,7 @@ func TestStoryboardClipsTakeTheirModelsFormat(t *testing.T) {
 		t.Fatalf("a model that takes prose got %q by %q after %d asks", got, writer, len(*asked))
 	}
 	got, writer := clip("h3", prompt)
-	if !strings.HasPrefix(got, h3.FirstFrame) || !motion.Adapted(got, store.Prompting{Format: h3.Sections}) || writer == "" || len(*asked) != 1 {
+	if !strings.HasPrefix(got, h3.FirstFrame) || !motion.Adapted(got, models.Prompting{Format: h3.Sections}) || writer == "" || len(*asked) != 1 {
 		t.Fatalf("the clip runs %q by %q after %d asks", got, writer, len(*asked))
 	}
 	told(t, "clip", (*asked)[0][0].Content, []string{prompt, houseGuide, "one continuous take", "as calm or as wild as it is"}, []string{"Shape this clip as", "Lean toward this energy"})

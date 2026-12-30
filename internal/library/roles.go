@@ -318,7 +318,7 @@ func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model)
 	if err != nil {
 		return nil, err
 	}
-	promptings, err := db.Promptings(ctx)
+	promptings, err := db.Models.Promptings(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +345,7 @@ func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, model
 	}
 	if cloud != nil && cloud.Generation != nil {
 		if c, ok := cloud.Generation(id); ok {
-			prompting, err := db.Prompting(ctx, radiance.Kin(models, id))
+			prompting, err := db.Models.Prompting(ctx, radiance.Kin(models, id))
 			c.Cuts = prompting.Cuts
 			return c, true, err
 		}

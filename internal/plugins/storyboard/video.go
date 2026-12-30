@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -32,9 +33,9 @@ func plays(video int64, references []byte, clips []int64) bool {
 	if len(clips) == 1 {
 		return video == clips[0]
 	}
-	var joined []store.Reference
+	var joined []provenance.Reference
 	return json.Unmarshal(references, &joined) == nil &&
-		slices.EqualFunc(joined, clips, func(r store.Reference, id int64) bool { return r.ID == id })
+		slices.EqualFunc(joined, clips, func(r provenance.Reference, id int64) bool { return r.ID == id })
 }
 
 type videoForm struct {
@@ -229,7 +230,7 @@ func (s *service) joined(ctx context.Context, account int64, board storyboard, c
 	}); err != nil || found != 0 {
 		return found, err
 	}
-	video, err := s.Media.JoinClips(ctx, account, clips, store.Origin{Kind: store.OriginComposer, Ref: refOf(board.ID)})
+	video, err := s.Media.JoinClips(ctx, account, clips, provenance.Origin{Kind: provenance.OriginComposer, Ref: refOf(board.ID)})
 	if err != nil {
 		return 0, err
 	}

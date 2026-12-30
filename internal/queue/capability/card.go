@@ -27,7 +27,7 @@ type Set struct {
 	Schedulers   []string `json:"schedulers,omitempty"`
 	Audio        bool     `json:"audio,omitempty"`
 	// Cuts is a video model that holds its people and place across a cut within a clip, as its
-	// Library guide says (store.Prompting).
+	// Library guide says (models.Prompting).
 	Cuts bool `json:"cuts,omitempty"`
 	// Edit is an image model that edits pictures, and Inpaint one whose edits take a mask, as its
 	// card says.

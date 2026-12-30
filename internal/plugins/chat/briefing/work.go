@@ -11,6 +11,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // madeWindow bounds how many of a chat's newest jobs its work note reads.
@@ -20,7 +21,7 @@ const madeWindow = 200
 // so a reply can follow "the second one" or "all of these" and notice what finished or failed
 // since it queued it. A chat that queued nothing has none.
 func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) (string, error) {
-	jobs, err := s.Store.JobsFrom(ctx, account, store.Origin{Kind: "chat", Ref: c.ID}, madeWindow)
+	jobs, err := s.Store.JobsFrom(ctx, account, provenance.Origin{Kind: "chat", Ref: c.ID}, madeWindow)
 	if err != nil || len(jobs) == 0 {
 		return "", err
 	}

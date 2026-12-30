@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
@@ -36,7 +37,7 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		t.Fatalf("held job started or has no group: %+v", failing)
 	}
 	// Edit in Composer reads the settings the job's lists leave out.
-	asked := apitest.ReadJSON[struct{ Settings store.Settings }](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/jobs/", failing.ID, "/settings"), "", nil, 200))
+	asked := apitest.ReadJSON[struct{ Settings provenance.Settings }](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/jobs/", failing.ID, "/settings"), "", nil, 200))
 	if asked.Settings.Guidance == nil || *asked.Settings.Guidance != 3.5 {
 		t.Fatalf("job settings lost the guidance: %+v", asked.Settings)
 	}

@@ -10,17 +10,17 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // An Idea is a finished one: its prompt, a menu's words for it and the steps from
 // idea to prompt, for Prompt History.
 type Idea struct {
-	Title  string              `json:"title"`
-	Brief  string              `json:"brief,omitempty"`
-	Idea   string              `json:"idea"`
-	Prompt string              `json:"prompt"`
-	Steps  store.PromptHistory `json:"steps,omitempty"`
+	Title  string                   `json:"title"`
+	Brief  string                   `json:"brief,omitempty"`
+	Idea   string                   `json:"idea"`
+	Prompt string                   `json:"prompt"`
+	Steps  provenance.PromptHistory `json:"steps,omitempty"`
 }
 
 // realised is a reply of Realise.
@@ -147,11 +147,11 @@ func (c Compiler) realise(ctx context.Context, b Brief, plan Plan, i int, guide 
 	if reply.short != "" {
 		guide = strings.TrimPrefix(guide+" · Used although its check asked for another try", " · ")
 	}
-	written := store.StepWritten
+	written := provenance.StepWritten
 	if b.Source != "" {
-		written = store.StepVaried
+		written = provenance.StepVaried
 	}
-	steps := store.PromptHistory{plan.Step(i)}.With(store.PromptStep{Step: written, Model: wrote.Last(), Detail: guide, Prompt: reply.Prompt})
+	steps := provenance.PromptHistory{plan.Step(i)}.With(provenance.PromptStep{Step: written, Model: wrote.Last(), Detail: guide, Prompt: reply.Prompt})
 	return Idea{Title: radiance.Line(reply.Label, 40), Brief: radiance.Line(reply.Brief, 60), Idea: idea, Prompt: reply.Prompt, Steps: steps}, nil
 }
 

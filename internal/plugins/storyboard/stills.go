@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -154,7 +155,7 @@ func (s *service) withCast(ctx context.Context, a store.Account, id int64) (boar
 func (s *service) queue(ctx context.Context, a store.Account, board storyboard, jobs []store.Job, link func(tx *sql.Tx, i int, job int64) (*shotJob, error)) (storyboard, error) {
 	// A chat's results join its reply's; any others gather in one set and lead back to the storyboard.
 	from, run := jobrequest.From(ctx), jobrequest.Run(ctx)
-	origin, ref := cmp.Or(from.Kind, store.OriginComposer), from.Ref
+	origin, ref := cmp.Or(from.Kind, provenance.OriginComposer), from.Ref
 	var set *int64
 	if origin != "chat" {
 		ref, run = refOf(board.ID), ""

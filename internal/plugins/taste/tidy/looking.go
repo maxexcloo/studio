@@ -91,7 +91,7 @@ func (s *Service) tidy(ctx context.Context, account int64) error {
 	if t.loras, err = library.LoadLoRAs(ctx, s.Store); err != nil {
 		return err
 	}
-	t.names = map[string]map[string]string{"models": s.Store.LibraryNames(ctx, "model"), "loras": s.Store.LibraryNames(ctx, "lora")}
+	t.names = map[string]map[string]string{"models": s.Store.Models.LibraryNames(ctx, "model"), "loras": s.Store.Models.LibraryNames(ctx, "lora")}
 	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		if _, t.asks, err = preferences.Effective(ctx, tx, account); err != nil {
 			return err

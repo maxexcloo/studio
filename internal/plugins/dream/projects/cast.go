@@ -11,6 +11,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 var ErrCharacter = plugin.ToolError{Message: "Choose the project's characters from your own"}
@@ -59,16 +60,16 @@ func Describe(characters []store.Character) []string {
 
 // CastReferences are the characters' pictures a model takes as references: everyone's first, then
 // their second, up to the model's limit, and none on a model that takes none.
-func CastReferences(kind string, characters []store.Character, card capability.Set) []store.Reference {
+func CastReferences(kind string, characters []store.Character, card capability.Set) []provenance.Reference {
 	limit := card.References
 	if kind == "video" {
 		limit = card.VideoReferences
 	}
-	var out []store.Reference
+	var out []provenance.Reference
 	for i := range 2 {
 		for _, c := range characters {
 			if pictures := c.References(); i < len(pictures) && len(out) < limit {
-				out = append(out, store.Reference{ID: pictures[i], Role: "reference"})
+				out = append(out, provenance.Reference{ID: pictures[i], Role: "reference"})
 			}
 		}
 	}

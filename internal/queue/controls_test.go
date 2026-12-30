@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -434,7 +435,7 @@ func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
 			t.Fatal("an idle account wasn't told Dream is paused")
 		}
 	}
-	for _, job := range []store.Job{{Model: "dream", Origin: "dream"}, {Model: "own"}, {Model: "upgrade", Origin: store.UpgradeOrigin.Kind, OriginRef: store.UpgradeOrigin.Ref}} {
+	for _, job := range []store.Job{{Model: "dream", Origin: "dream"}, {Model: "own"}, {Model: "upgrade", Origin: provenance.UpgradeOrigin.Kind, OriginRef: provenance.UpgradeOrigin.Ref}} {
 		job.Kind, job.Request = "image", []byte(`{"prompt":"a gum tree"}`)
 		if _, err := q.Admit(ctx, account, job); err != nil {
 			t.Fatal(err)

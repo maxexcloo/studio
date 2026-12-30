@@ -17,6 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type Reporter struct {
@@ -61,7 +63,7 @@ func (r *Reporter) Loading(model string) {
 	r.run.mu.Lock()
 	account := r.run.job.AccountID
 	r.run.mu.Unlock()
-	store.ModelLoads.Publish(r.queue.hub.Publish, account, store.ModelLoading{Model: model})
+	models.ModelLoads.Publish(r.queue.hub.Publish, account, models.ModelLoading{Model: model})
 }
 
 func (r *Reporter) Progress(progress int) error {
@@ -363,7 +365,7 @@ func (r *Reporter) Stage(ctx context.Context, input media.Input) error {
 			if kind == "model" && r.queue.cloudMakes(id) != "" {
 				return radiance.CloudModelName(id)
 			}
-			return r.queue.db.LibraryName(ctx, kind, id)
+			return r.queue.db.Models.LibraryName(ctx, kind, id)
 		}))
 	}
 	// A download that keeps dropping isn't word from the generator, so the deadline still ends it.
@@ -379,7 +381,7 @@ func (r *Reporter) Stage(ctx context.Context, input media.Input) error {
 func (r *Reporter) Sending(ctx context.Context, job store.Job, prompt string) error {
 	last := len(job.History) - 1
 	prompt = strings.TrimSpace(prompt)
-	if last < 0 || job.History[last].Step != store.StepSent || job.History[last].Prompt == prompt {
+	if last < 0 || job.History[last].Step != provenance.StepSent || job.History[last].Prompt == prompt {
 		return nil
 	}
 	history := slices.Clone(job.History)

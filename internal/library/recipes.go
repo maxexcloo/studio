@@ -16,6 +16,8 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Recipe is a saved recipe as it runs now. Gone says, for people, which of its model and LoRAs
@@ -30,11 +32,11 @@ type Recipe struct {
 // likedRecipe is a model and LoRAs the account likes clearly more often than it likes anything, at
 // the settings of the newest result it liked.
 type likedRecipe struct {
-	Kind     string         `json:"kind"`
-	Model    string         `json:"model"`
-	Settings store.Settings `json:"settings"`
-	Liked    int            `json:"liked"`
-	Rated    int            `json:"rated"`
+	Kind     string              `json:"kind"`
+	Model    string              `json:"model"`
+	Settings provenance.Settings `json:"settings"`
+	Liked    int                 `json:"liked"`
+	Rated    int                 `json:"rated"`
 }
 
 type recipeList struct {
@@ -56,26 +58,26 @@ type offered struct {
 	plugin.Services
 	account    store.Account
 	restricted map[string]bool // LoRAs
-	models     *store.Restricted
+	models     *models.Restricted
 	cards      map[string]capability.Set
-	unread     map[store.Provider]bool
+	unread     map[provenance.Provider]bool
 	loras      map[string][]string
 }
 
 func newOffered(ctx context.Context, s plugin.Services, a store.Account) (*offered, error) {
-	o := &offered{Services: s, account: a, cards: map[string]capability.Set{}, unread: map[store.Provider]bool{}, loras: map[string][]string{}}
+	o := &offered{Services: s, account: a, cards: map[string]capability.Set{}, unread: map[provenance.Provider]bool{}, loras: map[string][]string{}}
 	var err error
 	if o.restricted, err = RestrictedLoRAs(ctx, s.Store, a); err != nil {
 		return nil, err
 	}
 	if !a.Access.Features["uncensoredModels"] {
-		if o.models, err = s.Store.RestrictedModels(ctx); err != nil {
+		if o.models, err = s.Store.Models.RestrictedModels(ctx); err != nil {
 			return nil, err
 		}
 	}
 	if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err != nil {
 		slog.Warn("Studio could not check recipes against Radiance", "error", err)
-		o.unread[store.ProviderRadiance] = true
+		o.unread[provenance.ProviderRadiance] = true
 	} else if o.cards, err = Capabilities(ctx, s.Store, models); err != nil {
 		return nil, err
 	}
@@ -83,7 +85,7 @@ func newOffered(ctx context.Context, s plugin.Services, a store.Account) (*offer
 		ids, err := s.Cloud.GenerationModels(ctx)
 		if err != nil {
 			slog.Warn("Studio could not check recipes against the cloud", "error", err)
-			o.unread[store.ProviderCloud] = true
+			o.unread[provenance.ProviderCloud] = true
 		}
 		for _, id := range ids {
 			if card, ok := s.Cloud.Generation(id); ok && !o.models.Has(id) {
@@ -100,10 +102,10 @@ func (o *offered) cloud() bool {
 
 // allows reports whether the account may see a combination at all: one that needs a feature or
 // plugin it doesn't have is left out rather than called gone.
-func (o *offered) allows(kind, model string, loras []store.LoRA) bool {
-	return !o.models.Has(model) && (model == "" || o.Queue.ProviderOf(kind, model) != store.ProviderCloud || o.cloud()) &&
+func (o *offered) allows(kind, model string, loras []provenance.LoRA) bool {
+	return !o.models.Has(model) && (model == "" || o.Queue.ProviderOf(kind, model) != provenance.ProviderCloud || o.cloud()) &&
 		(len(loras) == 0 || o.account.Access.Features["loras"]) &&
-		!slices.ContainsFunc(loras, func(l store.LoRA) bool { return o.restricted[l.Name] })
+		!slices.ContainsFunc(loras, func(l provenance.LoRA) bool { return o.restricted[l.Name] })
 }
 
 // lists reports whether a model is there to run; one whose provider couldn't be read counts as there.
@@ -113,12 +115,12 @@ func (o *offered) lists(kind, model string) bool {
 }
 
 // missing are the LoRAs Radiance doesn't list for a model, none while it can't say.
-func (o *offered) missing(ctx context.Context, kind, model string, loras []store.LoRA) []string {
-	if len(loras) == 0 || o.unread[store.ProviderRadiance] {
+func (o *offered) missing(ctx context.Context, kind, model string, loras []provenance.LoRA) []string {
+	if len(loras) == 0 || o.unread[provenance.ProviderRadiance] {
 		return nil
 	}
 	names, read := o.loras[model]
-	if !read && o.Queue.ProviderOf(kind, model) != store.ProviderCloud {
+	if !read && o.Queue.ProviderOf(kind, model) != provenance.ProviderCloud {
 		var err error
 		if names, err = o.Radiance.LoRANames(ctx, model); err != nil {
 			return nil
@@ -190,7 +192,7 @@ func (o *offered) now(ctx context.Context, r store.Recipe) (Recipe, error) {
 			used[name] = true
 			uses = append(uses, known.Name(name))
 			low, high := known.Of(name).Range()
-			l = store.LoRA{Name: name, Strength: min(max(l.Strength, low), high)}
+			l = provenance.LoRA{Name: name, Strength: min(max(l.Strength, low), high)}
 		}
 		closest.Settings.LoRAs = append(closest.Settings.LoRAs, l)
 	}
@@ -213,7 +215,7 @@ func (o *offered) nearest(ctx context.Context, r store.Recipe) string {
 	ids := o.Queue.Nearest(ctx, r.Kind, r.Model)
 	var clouds []string
 	for id, card := range o.cards {
-		if card.Kind == r.Kind && o.Queue.ProviderOf(r.Kind, id) == store.ProviderCloud {
+		if card.Kind == r.Kind && o.Queue.ProviderOf(r.Kind, id) == provenance.ProviderCloud {
 			clouds = append(clouds, id)
 		}
 	}
@@ -240,13 +242,13 @@ func (o *offered) nearest(ctx context.Context, r store.Recipe) string {
 
 // onModel is a recipe's settings on another model: its shape and length within the model's card,
 // without what was tuned for the old one.
-func (o *offered) onModel(r store.Recipe, card capability.Set, model string) store.Settings {
+func (o *offered) onModel(r store.Recipe, card capability.Set, model string) provenance.Settings {
 	old := r.Settings
-	s := store.Settings{Seconds: old.Seconds, Sound: old.Sound, LoRAs: old.LoRAs}
+	s := provenance.Settings{Seconds: old.Seconds, Sound: old.Sound, LoRAs: old.LoRAs}
 	if card.Transparent {
 		s.Background = old.Background
 	}
-	if o.Queue.ProviderOf(r.Kind, model) == store.ProviderCloud {
+	if o.Queue.ProviderOf(r.Kind, model) == provenance.ProviderCloud {
 		s.Aspect, s.Resolution = old.Aspect, old.Resolution
 	} else if width, height := radiance.Size(old.Size); width > 0 && height > 0 {
 		s.Size = card.Fit(float64(width)/float64(height), width*height)
@@ -427,7 +429,7 @@ func likedRecipes(ctx context.Context, db *store.Store, account int64) ([]likedR
 }
 
 // combination is a recipe's kind, model and LoRAs, by which a suggestion counts as saved.
-func combination(kind, model string, loras []store.LoRA) string {
+func combination(kind, model string, loras []provenance.LoRA) string {
 	names := make([]string, len(loras))
 	for i, l := range loras {
 		names[i] = l.Name

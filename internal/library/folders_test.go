@@ -16,6 +16,8 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -195,7 +197,7 @@ func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 		t.Fatal(err)
 	}
 	brief := func(modifiers ...Template) string {
-		b := motion.Brief{Model: "MiniMax H3", Prompting: store.Prompting{Format: h3.Sections, Cuts: true}, Audio: true, Seconds: 8, Theme: theme.Instruction, Opening: &store.Media{Kind: "image", Caption: "a cook at a stove"}}
+		b := motion.Brief{Model: "MiniMax H3", Prompting: models.Prompting{Format: h3.Sections, Cuts: true}, Audio: true, Seconds: 8, Theme: theme.Instruction, Opening: &store.Media{Kind: "image", Caption: "a cook at a stove"}}
 		b.Settle(theme.Decides())
 		for _, m := range modifiers {
 			b.Modifiers = append(b.Modifiers, m.Instruction)
@@ -231,13 +233,13 @@ func TestShapeIsForScreensOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	caps := capability.Set{Kind: "image"}
-	if s, _ := selfie.Shape(caps, store.ProviderCloud); s.Aspect != "9:16" || s.Size != "" {
+	if s, _ := selfie.Shape(caps, provenance.ProviderCloud); s.Aspect != "9:16" || s.Size != "" {
 		t.Fatalf("a cloud model takes the aspect: %+v", s)
 	}
-	if s, words := (Template{}).Shape(caps, store.ProviderCloud); s.Aspect != "" || s.Size != "" || words != "" {
+	if s, words := (Template{}).Shape(caps, provenance.ProviderCloud); s.Aspect != "" || s.Size != "" || words != "" {
 		t.Fatalf("any other template keeps the picture's shape: %+v %q", s, words)
 	}
-	if s, words := selfie.Shape(capability.Set{Kind: "video"}, store.ProviderRadiance); s.Size != "" || words != "" {
+	if s, words := selfie.Shape(capability.Set{Kind: "video"}, provenance.ProviderRadiance); s.Size != "" || words != "" {
 		t.Fatalf("a clip keeps its shape: %+v %q", s, words)
 	}
 	ways := map[string]string{"9:16": "a vertical 9:16 picture", "16:9": "a horizontal 16:9 picture"}
@@ -245,7 +247,7 @@ func TestShapeIsForScreensOnly(t *testing.T) {
 		if s.Aspect == "" {
 			continue
 		}
-		for _, provider := range []store.Provider{store.ProviderCloud, store.ProviderRadiance} {
+		for _, provider := range []provenance.Provider{provenance.ProviderCloud, provenance.ProviderRadiance} {
 			if _, words := s.Shape(caps, provider); ways[s.Aspect] == "" || !strings.Contains(words, ways[s.Aspect]) {
 				t.Errorf("%s doesn't tell its writer the shape it sets: %q", s.ID, words)
 			}

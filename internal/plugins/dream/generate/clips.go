@@ -11,8 +11,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // bridge animates from a liked image to a liked edit of it, on a video model whose
@@ -207,7 +207,7 @@ func (b builder) extend(target int) (wire.Card, error) {
 		if core.Excluded(clip.Prompt, b.steering.Phrases()) || !slices.Contains(b.models, clip.Model) {
 			continue
 		}
-		if b.provider == store.ProviderRadiance && !b.cards[clip.Model].StartFrame {
+		if b.provider == provenance.ProviderRadiance && !b.cards[clip.Model].StartFrame {
 			continue
 		}
 		if drafts {

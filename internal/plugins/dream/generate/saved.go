@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // ErrGone says a saved item has nothing left to make a card from.
@@ -126,7 +127,7 @@ func (s *Service) WriteSaved(ctx context.Context, a store.Account, c *wire.Card,
 	}
 	idea := ""
 	if in.Saved.Recreate {
-		in.Ideas = []store.PromptStep{{Step: store.StepIdea, Detail: site, Prompt: core.TrimPrompt(shows)}}
+		in.Ideas = []provenance.PromptStep{{Step: provenance.StepIdea, Detail: site, Prompt: core.TrimPrompt(shows)}}
 	} else {
 		step, err := s.writer.SavedIdea(ctx, a, w)
 		if err != nil {
@@ -136,7 +137,7 @@ func (s *Service) WriteSaved(ctx context.Context, a store.Account, c *wire.Card,
 			site += " · " + step.Detail
 		}
 		step.Detail = site
-		in.Ideas, idea = []store.PromptStep{step}, step.Prompt
+		in.Ideas, idea = []provenance.PromptStep{step}, step.Prompt
 	}
 	written := wire.WithInputs(*c, in)
 	if c.Kind == "image" {
@@ -342,7 +343,7 @@ func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a store.Account, k
 // takes the model's.
 func savedShape(c *wire.Card, in wire.SavedInput, shape float64, card capability.Set) map[string]any {
 	params := map[string]any{}
-	if !in.Recreate || shape < .25 || shape > 4 || c.Provider != store.ProviderRadiance {
+	if !in.Recreate || shape < .25 || shape > 4 || c.Provider != provenance.ProviderRadiance {
 		return params
 	}
 	if c.Kind == "video" {

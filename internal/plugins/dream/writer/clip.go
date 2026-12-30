@@ -78,7 +78,7 @@ func (s *Service) WriteClip(ctx context.Context, a store.Account, c *wire.Card, 
 		resetLong()
 		return err
 	}
-	if brief.Prompting, err = s.Store.Prompting(ctx, radiance.Kin(models, in.Model)); err != nil {
+	if brief.Prompting, err = s.Store.Models.Prompting(ctx, radiance.Kin(models, in.Model)); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's prompt format; the clip keeps its prompt", "model", in.Model, "error", err)
 		resetLong()
 		return err
@@ -227,7 +227,7 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a store.Account, c *w
 		return err
 	}
 	targetFamily, sourceFamily := radiance.FamilyOf(models, in.Model), radiance.FamilyOf(models, sourceModel)
-	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, in.Model))
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, in.Model))
 	if err != nil {
 		return err
 	}

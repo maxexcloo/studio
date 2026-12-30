@@ -7,6 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // CheckWords refuses sexual work that plainly names someone under 18, reading the job's prompt, a
@@ -18,7 +19,7 @@ func (f Fitter) CheckWords(ctx context.Context, account int64, job store.Job, pa
 	_ = json.Unmarshal(params["instructions"], &instructions)
 	asked, _ := ctx.Value(askedKey{}).([]string)
 	texts := append([]string{prompt, instructions}, asked...)
-	for _, spoken := range store.SpokenOf(params) {
+	for _, spoken := range provenance.SpokenOf(params) {
 		texts = append(texts, spoken.Text)
 	}
 	for _, part := range ClipParts(params) {

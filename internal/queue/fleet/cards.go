@@ -59,7 +59,7 @@ func recallCapabilities(ctx context.Context, db *store.Store, cards map[string]r
 		}
 		if known == nil {
 			var err error
-			if known, err = db.ModelCapabilities(ctx); err != nil {
+			if known, err = db.Models.ModelCapabilities(ctx); err != nil {
 				return
 			}
 		}

@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -29,12 +29,12 @@ type Item struct {
 	NSFWLevel string `json:"nsfwLevel"`
 	Username  string `json:"username"`
 	// Generation is how it was made, nil when its post doesn't say.
-	Generation *provenance.Generation `json:"generation,omitempty"`
-	CreatedAt  string                 `json:"createdAt,omitempty"`
-	Source     string                 `json:"source"`
-	Tags       []mediaTag             `json:"tags,omitempty"`
-	BaseModel  string                 `json:"baseModel,omitempty"`
-	Stats      *mediaStats            `json:"stats,omitempty"`
+	Generation *madewith.Generation `json:"generation,omitempty"`
+	CreatedAt  string               `json:"createdAt,omitempty"`
+	Source     string               `json:"source"`
+	Tags       []mediaTag           `json:"tags,omitempty"`
+	BaseModel  string               `json:"baseModel,omitempty"`
+	Stats      *mediaStats          `json:"stats,omitempty"`
 	// Duration is a video's length in seconds, where its post says how it was made.
 	Duration float64 `json:"duration,omitempty"`
 	// MediaID is the account's own copy, once imported.
@@ -165,7 +165,7 @@ func (s *Service) FindMedia(ctx context.Context, a store.Account, id int64) (Ite
 }
 
 type MediaMetadata struct {
-	Metadata *provenance.Generation `json:"metadata"`
+	Metadata *madewith.Generation `json:"metadata"`
 }
 
 // Metadata says how an image or video was made.
@@ -181,8 +181,8 @@ func (s *Service) Metadata(ctx context.Context, a store.Account, in MediaRef) (M
 // MadeWith is how an item was made: what its post says, what an image's own file (Automatic1111's or
 // ComfyUI's) adds, and the names Civitai gives its models and LoRAs. It is nil when neither says, and
 // false when one couldn't be read just now.
-func (s *Service) MadeWith(ctx context.Context, a store.Account, record Item) (*provenance.Generation, bool) {
-	var g provenance.Generation
+func (s *Service) MadeWith(ctx context.Context, a store.Account, record Item) (*madewith.Generation, bool) {
+	var g madewith.Generation
 	if record.Generation != nil {
 		g = *record.Generation
 	}
@@ -263,7 +263,7 @@ func (s *Service) readMedia(ctx context.Context, query url.Values, levels int) (
 		return mediaPage{Items: []Item{}}, err
 	}
 	// A model's images page by a number, the rest by text.
-	cursor := provenance.Loose(list.Metadata.NextCursor)
+	cursor := madewith.Loose(list.Metadata.NextCursor)
 	return mediaPage{Items: s.readItems(list.Items, query.Get("type"), levels),
 		HasNext: list.Metadata.NextPage != "" || cursor != "", Next: cursor}, nil
 }
@@ -341,9 +341,9 @@ func (s *Service) readItems(records []json.RawMessage, only string, levels int) 
 			}
 		}
 		items = append(items, Item{ID: raw.ID, URL: link.String(), Thumbnail: site.Thumbnail(link.String()), Kind: kind, Width: raw.Width,
-			Height: raw.Height, NSFWLevel: level, Username: raw.Username, Generation: provenance.Read(raw.Meta, raw.Versions), CreatedAt: raw.CreatedAt,
+			Height: raw.Height, NSFWLevel: level, Username: raw.Username, Generation: madewith.Read(raw.Meta, raw.Versions), CreatedAt: raw.CreatedAt,
 			Source: fmt.Sprintf("https://civitai.com/images/%d", raw.ID), Tags: tags,
-			BaseModel: raw.BaseModel, Stats: raw.Stats, Duration: provenance.Seconds(kind, raw.Meta), PostID: raw.PostID})
+			BaseModel: raw.BaseModel, Stats: raw.Stats, Duration: madewith.Seconds(kind, raw.Meta), PostID: raw.PostID})
 	}
 	return items
 }

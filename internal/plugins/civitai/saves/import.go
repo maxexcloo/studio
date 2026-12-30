@@ -10,8 +10,9 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // ImportMedia saves a Civitai image or video's original to the account's Uploads with what made
@@ -29,7 +30,7 @@ func (s *Service) ImportMedia(ctx context.Context, a store.Account, in browse.Me
 	if err != nil {
 		return store.Media{}, plugin.Refuse(502, "Could not fetch the media")
 	}
-	input, err := media.Upload(body, a.ID, "", store.Origin{Kind: "civitai", Ref: record.Source, Detail: record.Username})
+	input, err := media.Upload(body, a.ID, "", provenance.Origin{Kind: "civitai", Ref: record.Source, Detail: record.Username})
 	if err == nil && input.Record.Kind != record.Kind {
 		input.Body.Close()
 		err = media.ErrMediaType
@@ -37,7 +38,7 @@ func (s *Service) ImportMedia(ctx context.Context, a store.Account, in browse.Me
 	if err != nil {
 		return store.Media{}, plugin.Refuse(502, "Civitai did not return supported media")
 	}
-	var made provenance.Generation
+	var made madewith.Generation
 	from, _ := s.browse.MadeWith(ctx, a, record)
 	if from != nil {
 		made = *from
@@ -50,7 +51,7 @@ func (s *Service) ImportMedia(ctx context.Context, a store.Account, in browse.Me
 		source["generation"] = made
 	}
 	metadata, _ := json.Marshal(source)
-	settings := store.Settings{Negative: made.Negative}
+	settings := provenance.Settings{Negative: made.Negative}
 	if seed, err := strconv.ParseUint(made.Seed, 10, 64); err == nil {
 		settings.Seed = &seed
 	}

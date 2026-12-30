@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // theme finds a project's Animate theme, stored by its ID or its writer instruction; an unknown
@@ -61,7 +62,7 @@ type builder struct {
 	account  store.Account
 	settings wire.Personal
 	kind     string
-	provider store.Provider
+	provider provenance.Provider
 	models   []string
 	// cloud are the cloud models a Radiance kind's new ideas may take a turn on.
 	cloud []string
@@ -299,7 +300,7 @@ var ideaAspects = []float64{1, 4. / 5, 2. / 3, 3. / 4, 9. / 16, 3. / 2, 4. / 3, 
 // offers, the model's own while that leans no less. The model's own shape and pixels set nothing.
 func (b builder) aspect(model string, params map[string]any) {
 	own := b.shapes[model]
-	if b.provider != store.ProviderRadiance || own.Width <= 0 || own.Height <= 0 {
+	if b.provider != provenance.ProviderRadiance || own.Width <= 0 || own.Height <= 0 {
 		return
 	}
 	name := func(ratio float64) string { return strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64) }

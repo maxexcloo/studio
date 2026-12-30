@@ -85,10 +85,15 @@ export const useReads = shared(() =>
     () => queryClient,
   ),
 );
-/** Saves how far a chat was read, which every list shows at once. */
-export const useSaveRead = () => {
-  const save = useMutation(() => ({
-    mutationFn: async ({ id, read }: { id: string; read: ChatRead }) => {
+/**
+ * Saves how far a chat was read, which every list shows at once. A plain change to the cache rather
+ * than `useMutation`: it is saved from an effect as a chat is left, where the transaction Solid Query
+ * opens would hold everything that leaving wrote, text just typed included, until Studio answers.
+ */
+export const saveRead = (id: string, read: ChatRead) => {
+  const { rollBack } = patchCached<Reads>(chatKeys.reads, (reads) => ({ ...reads, [id]: read }));
+  const save = queryClient.getMutationCache().build(queryClient, {
+    mutationFn: async () => {
       // A chat just started has somewhere to keep it once Studio has made it.
       await sent(id);
       try {
@@ -101,14 +106,9 @@ export const useSaveRead = () => {
         if (!(error instanceof StudioError && error.status === 404)) throw error;
       }
     },
-  }));
-  return {
-    mutate: optimistic(
-      save,
-      ({ id, read }) =>
-        patchCached<Reads>(chatKeys.reads, (reads) => ({ ...reads, [id]: read })).rollBack,
-    ),
-  };
+  });
+  // The shared notice reports a failure.
+  void save.execute(undefined).catch(rollBack);
 };
 /** The presets administrators offer to everyone, of those the account may use. */
 export const useSharedPresets = () =>

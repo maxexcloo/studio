@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const galleryIDs = `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
@@ -484,14 +485,14 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 
 // promptStep is a step of a prompt's history as tools give it: its words only where it changed them.
 type promptStep struct {
-	Step     store.PromptStepKind `json:"step"`
-	Model    string               `json:"model,omitempty"`
-	Detail   string               `json:"detail,omitempty"`
-	Prompt   string               `json:"prompt,omitempty"`
-	Negative string               `json:"negative,omitempty"`
+	Step     provenance.PromptStepKind `json:"step"`
+	Model    string                    `json:"model,omitempty"`
+	Detail   string                    `json:"detail,omitempty"`
+	Prompt   string                    `json:"prompt,omitempty"`
+	Negative string                    `json:"negative,omitempty"`
 }
 
-func (s services) promptHistory(ctx context.Context, h store.PromptHistory) []promptStep {
+func (s services) promptHistory(ctx context.Context, h provenance.PromptHistory) []promptStep {
 	var out []promptStep
 	prompt, negative := "", ""
 	for _, step := range radiance.ShownHistory(ctx, s.Store, h) {

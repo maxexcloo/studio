@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // ImportError is a URL import refused for a reason the person can act on, with its HTTP status.
@@ -77,7 +78,7 @@ func (f *Files) ImportURL(ctx context.Context, account int64, raw string) (store
 	if err != nil {
 		return store.Media{}, err
 	}
-	item, err := f.Receive(ctx, body, account, filename, store.Origin{Kind: "import", Ref: u.String(), Detail: u.Hostname()})
+	item, err := f.Receive(ctx, body, account, filename, provenance.Origin{Kind: "import", Ref: u.String(), Detail: u.Hostname()})
 	if refused, ok := errors.AsType[ImportError](err); ok {
 		return store.Media{}, refused
 	}

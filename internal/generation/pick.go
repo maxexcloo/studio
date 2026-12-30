@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // pickClass is the model Studio chooses for a class of a kind while it can run, else
@@ -24,7 +25,7 @@ func (s Service) pickClass(ctx context.Context, a store.Account, kind, speed str
 	chosen := defaults.ofSpeed(kind, speed)
 	switched := false
 	if chosen != "" {
-		if s.Queue.ProviderOf(output, chosen) == store.ProviderCloud {
+		if s.Queue.ProviderOf(output, chosen) == provenance.ProviderCloud {
 			if s.cloudAllowed(ctx, a, output, chosen) && (kind != "edit" || s.cardOf(entries, chosen).Edit) {
 				return chosen, false, nil
 			}
@@ -84,7 +85,7 @@ func (s Service) cloudAllowed(ctx context.Context, a store.Account, kind, model 
 	allowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
 		(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
 	if allowed && !a.Access.Features["uncensoredModels"] {
-		if restricted, err := s.Store.RestrictedModel(ctx, model); err != nil || restricted {
+		if restricted, err := s.Store.Models.RestrictedModel(ctx, model); err != nil || restricted {
 			return false
 		}
 	}
@@ -124,7 +125,7 @@ func (s Service) pickFrom(ctx context.Context, a store.Account, kind, chosen str
 		chosen = ""
 	}
 	switchedCloud := false
-	if chosen != "" && (radiance.CloudModel(chosen) || s.Queue.ProviderOf(kind, chosen) == store.ProviderCloud) {
+	if chosen != "" && (radiance.CloudModel(chosen) || s.Queue.ProviderOf(kind, chosen) == provenance.ProviderCloud) {
 		if s.cloudAllowed(ctx, a, kind, chosen) {
 			return chosen, false, nil
 		}
@@ -164,7 +165,7 @@ func (s Service) pickFrom(ctx context.Context, a store.Account, kind, chosen str
 			s.Cloud != nil && s.Cloud.Converse != nil {
 			blocked := false
 			if !a.Access.Features["uncensoredModels"] {
-				if restricted, err := s.Store.RestrictedModel(ctx, usual); err != nil || restricted {
+				if restricted, err := s.Store.Models.RestrictedModel(ctx, usual); err != nil || restricted {
 					blocked = true
 				}
 			}

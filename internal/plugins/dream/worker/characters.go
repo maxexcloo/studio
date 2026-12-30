@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const (
@@ -79,7 +80,7 @@ func openCharacters(ctx context.Context, tx *sql.Tx, account int64) (cards []wir
 // and none waits to be judged. It reports whether it did anything, after which the step is over.
 func (s *Service) characterStep(ctx context.Context, a store.Account, v snapshot, now time.Time) (bool, error) {
 	id, p := a.ID, v.state.Effective
-	if s.Radiance == nil || s.Queue == nil || !s.Runs(ctx, "image", store.ProviderRadiance) {
+	if s.Radiance == nil || s.Queue == nil || !s.Runs(ctx, "image", provenance.ProviderRadiance) {
 		return false, nil
 	}
 	var cards []wire.Card
@@ -189,7 +190,7 @@ type pictureMaker struct {
 // or one already open first.
 func (s *Service) characterMaker(ctx context.Context, a store.Account, v snapshot, model string, now time.Time) (pictureMaker, error) {
 	m := pictureMaker{RadianceModels: &core.RadianceModels{Account: a, OthersBusy: v.othersBusy}}
-	models, err := m.Selectable(ctx, s.Service, "image", store.ProviderRadiance)
+	models, err := m.Selectable(ctx, s.Service, "image", provenance.ProviderRadiance)
 	if err != nil || len(models) == 0 {
 		// The rest of the step says why Dream waits.
 		return m, nil
@@ -284,7 +285,7 @@ func (s *Service) makePictures(ctx context.Context, a store.Account, version int
 	}
 	jobs := make([]store.Job, len(roles))
 	for i, role := range roles {
-		job, _ := jobrequest.CharacterPicture(*c.Character, role, 0, store.ProviderRadiance, m.model, m.Cards[m.model])
+		job, _ := jobrequest.CharacterPicture(*c.Character, role, 0, provenance.ProviderRadiance, m.model, m.Cards[m.model])
 		job.SetID, job.SetTitle, job.ResultTitle, job.Origin = &set, c.Character.Name, c.Character.Name, "dream"
 		jobs[i] = job
 	}
@@ -297,7 +298,7 @@ func (s *Service) makePictures(ctx context.Context, a store.Account, version int
 		if state.Stopped() || state.Version != version {
 			return core.ErrConflict
 		}
-		if err := yields(ctx, tx, store.ProviderRadiance, jobs, resident); err != nil {
+		if err := yields(ctx, tx, provenance.ProviderRadiance, jobs, resident); err != nil {
 			return err
 		}
 		allowed, err := s.Allowance(ctx, tx, id, state.Effective, "image", now)

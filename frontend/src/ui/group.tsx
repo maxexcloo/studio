@@ -2,7 +2,6 @@ import { Dynamic, type JSX } from "@solidjs/web";
 import { ChevronDown } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import { thumbUrl } from "../api/media";
 import { follow } from "../lib/link";
 import { desktop } from "../lib/viewport";
 import { fluid } from "../theme/motion";
@@ -147,8 +146,8 @@ export function RecordRow(props: {
   mark?: JSX.Element;
   /** Left out while the row is being selected. */
   menu?: MenuItem[] | (() => MenuItem[]);
-  /** A media ID shown as the row's thumbnail. */
-  cover?: number;
+  /** The address of the picture shown as the row's thumbnail. */
+  cover?: string;
   /** Shown in place of a thumbnail, such as an avatar. */
   lead?: JSX.Element;
   /** Set when opening the row shows more beneath it. */
@@ -204,9 +203,9 @@ export function RecordRow(props: {
       >
         {props.lead}
         <Show when={props.cover}>
-          {(id) => (
+          {(src) => (
             <img
-              src={thumbUrl({ id: id() })}
+              src={src()}
               alt=""
               loading="lazy"
               class="size-10 shrink-0 rounded-sm object-cover"

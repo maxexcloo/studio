@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A cloud video Studio's restart cuts off is ordered again only where its order never left: one the
@@ -87,7 +88,7 @@ func TestARestartNeverOrdersACloudVideoTwice(t *testing.T) {
 				dir := t.TempDir()
 				q, first, account, stop := cloudVideos(t, dir, address, time.Minute)
 				db.Store(first)
-				job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+				job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -166,7 +167,7 @@ func TestARestartNeverOrdersACloudImageTwice(t *testing.T) {
 			dir := t.TempDir()
 			q, first, account, stop := cloudVideos(t, dir, gateway.URL, time.Minute)
 			db.Store(first)
-			job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Provider: store.ProviderCloud, Model: "grok-imagine-image-2.0", Request: []byte(`{"prompt":"a gum tree"}`)})
+			job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}

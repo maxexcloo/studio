@@ -7,6 +7,8 @@ import type { StoreMedia } from "./types.gen";
 const params = (m: Pick<StoreMedia, "id">) => ({ params: { id: String(m.id) } });
 export const thumbUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/thumb", params(m));
+/** The thumbnail of the item a record is pictured by, where it has one. */
+export const coverUrl = (id: number | undefined) => (id ? thumbUrl({ id }) : undefined);
 /** What shows in an item's place, and its size: the upscale chosen for it, else the item itself. */
 export const shown = (m: StoreMedia) =>
   m.upscaleId && m.upscaleWidth && m.upscaleHeight

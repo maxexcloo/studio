@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type modelEntry struct {
@@ -91,11 +92,11 @@ func (a API) models(ctx context.Context, account store.Account, _ plugin.None) (
 	if err != nil {
 		return catalogue{}, unread
 	}
-	unreviewed, err := a.DB.Unreviewed(ctx, "models")
+	unreviewed, err := a.DB.Models.Unreviewed(ctx, "models")
 	if err != nil {
 		return catalogue{}, unread
 	}
-	disabled, err := a.DB.Disabled(ctx, "models")
+	disabled, err := a.DB.Models.Disabled(ctx, "models")
 	if err != nil {
 		return catalogue{}, unread
 	}
@@ -137,11 +138,11 @@ func (a API) modelTimes(ctx context.Context, account store.Account, _ plugin.Non
 // Studio's names, an optional parent, an optional Iterate trail and an optional run it shares with
 // its title. A cloud model makes one image a request, so its count is how many times the job repeats.
 type jobForm struct {
-	Kind     string         `json:"kind"`
-	Provider store.Provider `json:"provider,omitempty"`
-	Model    string         `json:"model"`
-	Request  store.JobInput `json:"request"`
-	ParentID *int64         `json:"parentId"`
+	Kind     string              `json:"kind"`
+	Provider provenance.Provider `json:"provider,omitempty"`
+	Model    string              `json:"model"`
+	Request  store.JobInput      `json:"request"`
+	ParentID *int64              `json:"parentId"`
 	// Action is what the job does to its parent, such as edit or animate.
 	Action string `json:"action,omitempty"`
 	// Trail is the Iterate trail the job adds a step to, kept as its origin reference.
@@ -260,7 +261,7 @@ func (a API) job(ctx context.Context, account store.Account, in jobID) (store.Jo
 }
 
 type jobHistory struct {
-	Steps store.PromptHistory `json:"steps"`
+	Steps provenance.PromptHistory `json:"steps"`
 }
 
 // jobHistory is the steps a job's prompt has taken, for one whose results don't show them: a failed
@@ -269,14 +270,14 @@ func (a API) jobHistory(ctx context.Context, account store.Account, in jobID) (j
 	steps, err := a.DB.JobPromptHistory(ctx, account.ID, in.ID)
 	out := jobHistory{Steps: radiance.ShownHistory(ctx, a.DB, steps)}
 	if out.Steps == nil {
-		out.Steps = store.PromptHistory{}
+		out.Steps = provenance.PromptHistory{}
 	}
 	return out, itemError(err)
 }
 
 type jobSettings struct {
-	Settings store.Settings `json:"settings"`
-	Mask     string         `json:"mask,omitempty"`
+	Settings provenance.Settings `json:"settings"`
+	Mask     string              `json:"mask,omitempty"`
 	// Characters are the saved characters the job shows.
 	Characters []int64 `json:"characters"`
 }
@@ -292,7 +293,7 @@ func (a API) jobSettings(ctx context.Context, account store.Account, in jobID) (
 		Mask string `json:"mask"`
 	}
 	_ = json.Unmarshal(job.Request, &request)
-	return jobSettings{store.SettingsOf(job.Request, job.References, job.LoRATriggers), request.Mask, job.Characters}, nil
+	return jobSettings{provenance.SettingsOf(job.Request, job.References, job.LoRATriggers), request.Mask, job.Characters}, nil
 }
 
 func (a API) cancelJob(ctx context.Context, account store.Account, in jobID) (store.Job, error) {

@@ -47,7 +47,8 @@ export const assistantQueries = {
       queryKey: assistantKeys.models,
       retry: untilRadianceAnswers,
       // One without Radiance's models is always stale, so a reader that mounts takes up the asking
-      // again, which stops once nothing reads the query.
+      // again if it had stopped, as it does with nothing reading the query. The app's shared reader
+      // never ends, so once a page has made it the asking goes on until Radiance answers.
       staleTime: (query) => (query.state.data?.unavailable ? 0 : Infinity),
     }),
   /**

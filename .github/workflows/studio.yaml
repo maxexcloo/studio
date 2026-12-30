@@ -87,7 +87,7 @@ jobs:
             s#^frontend/e2e/([a-z0-9-]+)\.spec\.ts$#\1.spec#p; t
             s#^frontend/e2e/([^/]+\.ts|container\.sh)$#e2e#p
           ' <<< "$files" | sort -u)
-          if [[ -n "$specs" ]] && grep -qE '^(frontend/(package(-lock)?\.json$|playwright\.config\.ts$|src/(ui|data|lib|queries|theme|pwa|api)/|src/main\.tsx$)|internal/(httpapi|queue|radiance|store|media|agent)/|cmd/(studio|fake-radiance)/|go\.(mod|sum)$|\.github/workflows/studio\.yaml$)' <<< "$files"; then
+          if [[ -n "$specs" ]] && grep -qE '^(frontend/(package(-lock)?\.json$|playwright\.config\.ts$|src/(api|app|data|lib|pwa|queries|theme|ui)/|src/main\.tsx$)|internal/(httpapi|queue|radiance|store|media|agent)/|cmd/(studio|fake-radiance)/|go\.(mod|sum)$|\.github/workflows/studio\.yaml$)' <<< "$files"; then
             specs=
           fi
           # No browsers means Browser's full, sharded set.

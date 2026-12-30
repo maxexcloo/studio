@@ -6,6 +6,8 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) {
@@ -28,7 +30,7 @@ func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) 
 		t.Helper()
 		item := Media{AccountID: account, Kind: "image", Path: "a.png", MIME: "image/png", ParentID: parent}
 		for _, id := range refs {
-			item.Settings.References = append(item.Settings.References, Reference{ID: id, Role: "reference"})
+			item.Settings.References = append(item.Settings.References, provenance.Reference{ID: id, Role: "reference"})
 		}
 		if err := db.Write(ctx, func(tx *sql.Tx) error { return insertMedia(ctx, tx, &item) }); err != nil {
 			t.Fatal(err)
@@ -45,7 +47,7 @@ func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) 
 	made := add(owner.ID, nil, nil)
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		job, err := insertJob(ctx, tx, Job{AccountID: owner.ID, Kind: "image", Model: "m", Request: json.RawMessage("{}"),
-			References: []Reference{{ID: source, Role: "reference"}}}, false)
+			References: []provenance.Reference{{ID: source, Role: "reference"}}}, false)
 		if err == nil {
 			_, err = tx.ExecContext(ctx, "UPDATE media SET job_id = ? WHERE id = ?", job.ID, made)
 		}

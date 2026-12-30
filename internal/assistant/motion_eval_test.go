@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // evalCases are gallery images to animate, varied in subject, people, length, theme and model
@@ -108,7 +109,7 @@ func TestMotionEval(t *testing.T) {
 			theme = style.Instruction
 		}
 		item := store.Media{Kind: "image", Caption: c.Caption, Prompt: c.Prompt}
-		brief := motion.Brief{Model: c.Name, Prompting: store.Prompting{Format: c.Format, Cuts: c.Format == h3.Sections}, Audio: true, Seconds: c.Seconds, Theme: theme, Opening: &item}
+		brief := motion.Brief{Model: c.Name, Prompting: models.Prompting{Format: c.Format, Cuts: c.Format == h3.Sections}, Audio: true, Seconds: c.Seconds, Theme: theme, Opening: &item}
 		prompt := brief.Finish(chat(brief.Instruction(), brief.Source()))
 		failed := checkMotion(c, prompt)
 		if len(failed) == 0 {

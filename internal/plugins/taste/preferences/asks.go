@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // An Ask is something the person keeps asking for ("want") or keeps asking Studio to leave out
@@ -319,7 +320,7 @@ func (s *Service) Hear(ctx context.Context) (bool, error) {
 					source := r.origin + ":" + time.UnixMilli(r.at).UTC().Format(time.DateOnly)
 					avoided, wanted := phrases.Unwanted(r.negative, r.preset), []string(nil)
 					weight := inferredWeight
-					if r.origin == store.OriginComposer && !r.written {
+					if r.origin == provenance.OriginComposer && !r.written {
 						weight = 1
 						left, shown := phrases.Described(r.prompt)
 						if r.action != "" {

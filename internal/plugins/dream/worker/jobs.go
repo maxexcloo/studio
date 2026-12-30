@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // JobFinished settles the cards of Dream's own job as it ends, as the account's step may be writing its
@@ -20,7 +21,7 @@ func (s *Service) JobFinished(account int64, value any) {
 			}
 		}
 		// A job Radiance just finished has left its model open.
-		if job.Status == "done" && cmp.Or(job.Provider, store.ProviderRadiance) == store.ProviderRadiance {
+		if job.Status == "done" && cmp.Or(job.Provider, provenance.ProviderRadiance) == provenance.ProviderRadiance {
 			if ctx := s.Context; ctx != nil && ctx.Err() == nil && s.Radiance != nil {
 				s.GoTask(func() { s.judgeLoRAs(ctx, job.Model) })
 			}

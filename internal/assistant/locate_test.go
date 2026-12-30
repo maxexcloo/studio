@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
@@ -224,7 +225,7 @@ func TestEachLookIsRecordedAsItsOwnCall(t *testing.T) {
 		if slow {
 			<-ctx.Done()
 		}
-		radiance.Record(ctx, db, store.ModelSample{Model: model, Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: !slow})
+		radiance.Record(ctx, db, store.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: !slow})
 		return seenAt(200, 300, 400, 500, "a"), ctx.Err()
 	}
 	if got, err := s.sight(t.Context(), store.Account{}, "find it", ""); err != nil || got.Box == nil {

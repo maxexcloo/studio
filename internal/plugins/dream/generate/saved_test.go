@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type savedWorld struct {
@@ -56,7 +57,7 @@ func savedWorldOf(t *testing.T, item plugin.Saved, replies ...string) *savedWorl
 }
 
 func (w *savedWorld) card(kind string, recreate bool, more map[string]any) wire.Card {
-	c := wire.WithInputs(wire.Card{Kind: kind, Members: 1, Source: "saved", Provider: store.ProviderRadiance}, wire.Inputs{Saved: &wire.SavedInput{Site: "civitai", Key: "1", Kind: kind, Recreate: recreate}})
+	c := wire.WithInputs(wire.Card{Kind: kind, Members: 1, Source: "saved", Provider: provenance.ProviderRadiance}, wire.Inputs{Saved: &wire.SavedInput{Site: "civitai", Key: "1", Kind: kind, Recreate: recreate}})
 	row := map[string]any{"prompt": "", "inputs": string(c.Inputs)}
 	for k, v := range more {
 		row[k] = v

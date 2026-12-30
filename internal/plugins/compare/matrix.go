@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // scouts is how many images each model makes before the person chooses which continue.
@@ -31,7 +32,7 @@ type matrix struct {
 }
 
 // variants are the matrix's cells an image each, the scout round first, and how many of them are it.
-func (m matrix) variants(provider func(kind, model string) store.Provider) ([]variantInput, int, error) {
+func (m matrix) variants(provider func(kind, model string) provenance.Provider) ([]variantInput, int, error) {
 	count := max(m.Count, 1)
 	if len(m.Prompts) == 0 || len(m.Models) == 0 || m.Count < 0 || m.Count > store.MaxImageCount || len(m.Prompts)*len(m.Models)*count < 2 {
 		return nil, 0, errInput
@@ -79,7 +80,7 @@ func hold(ctx context.Context, tx *sql.Tx, comparison int64, start int, asked []
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO comparison_variants(comparison_id,position,label,kind,provider,model,request,held)
-			VALUES (?,?,?,?,?,?,?,1)`, comparison, start+i, variant.Label, variant.Kind, cmp.Or(variant.Provider, store.ProviderRadiance),
+			VALUES (?,?,?,?,?,?,?,1)`, comparison, start+i, variant.Label, variant.Kind, cmp.Or(variant.Provider, provenance.ProviderRadiance),
 			strings.TrimSpace(variant.Model), string(request)); err != nil {
 			return err
 		}
@@ -121,7 +122,7 @@ func (s *service) resume(ctx context.Context, a store.Account, in resumeForm) (s
 		all, err := database.Collect(rows, func(rows *sql.Rows) (matrixVariant, error) {
 			var v matrixVariant
 			var kind, model string
-			var provider store.Provider
+			var provider provenance.Provider
 			var request []byte
 			if err := rows.Scan(&v.position, &v.held, &kind, &provider, &model, &request); err != nil {
 				return v, err

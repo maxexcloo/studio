@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A comparison's results load the LoRAs its sides name, and one whose side Radiance would refuse
@@ -33,7 +34,7 @@ func TestComparisonSidesKeepTheLoRAsTheyName(t *testing.T) {
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture")})
 	families := map[string]string{radiancefake.ImageModel: "fixture"}
 	made := func(inputs string) ([]store.Job, error) {
-		c := wire.Card{Kind: "image", Provider: store.ProviderRadiance, Members: 2, Source: "comparison", Prompt: "a gum tree", Inputs: json.RawMessage(inputs)}
+		c := wire.Card{Kind: "image", Provider: provenance.ProviderRadiance, Members: 2, Source: "comparison", Prompt: "a gum tree", Inputs: json.RawMessage(inputs)}
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,inputs)
 				VALUES (?,'pair','image','pending','a gum tree','fixture',0,'comparison',?) RETURNING id`, a.ID, inputs).Scan(&c.ID)

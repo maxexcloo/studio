@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/civitaitest"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/remote"
 )
@@ -55,7 +55,7 @@ func TestLikingTellsOfNewMediaAndKeepsWhatItShowed(t *testing.T) {
 		}
 	}
 	heron := BookmarkEdit{Kind: "media", ID: 5, Prompt: "a heron, bird", Media: &SavedMedia{Kind: "video", URL: site.ImageHost + "a/b.mp4", Width: 300, Height: 200,
-		Prompt: "a heron", Resources: []provenance.Resource{{VersionID: 42, Name: "Ink"}, {VersionID: 43, Name: "Not Installed"}}}}
+		Prompt: "a heron", Resources: []madewith.Resource{{VersionID: 42, Name: "Ink"}, {VersionID: 43, Name: "Not Installed"}}}}
 	change(BookmarkChange{Items: []BookmarkEdit{heron, {Kind: "model", ID: 9}}})
 	// Liked again, as into a list, it is no new like.
 	change(BookmarkChange{Items: []BookmarkEdit{heron}})

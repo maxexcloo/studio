@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 type savedFixture struct {
@@ -28,8 +29,8 @@ func newSavedFixture(t *testing.T, settings string, paused int) *savedFixture {
 	f.Exec("INSERT INTO dream_accounts(account_id,paused,status,error,settings) VALUES (?,?,'learning','',?)", a.ID, paused, settings)
 	f.s = New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Context: t.Context(),
 		Enabled: func(id string) bool { return !f.off[id] }, ImageLimit: 10, VideoLimit: 10, UnseenLimit: 1000,
-		ReadModels: func(context.Context) ([]store.DreamModel, error) {
-			return []store.DreamModel{{ID: "picture", Kind: "image"}, {ID: "clip", Kind: "video"}}, nil
+		ReadModels: func(context.Context) ([]models.DreamModel, error) {
+			return []models.DreamModel{{ID: "picture", Kind: "image"}, {ID: "clip", Kind: "video"}}, nil
 		}, Scheduler: core.NewScheduler()})
 	return f
 }

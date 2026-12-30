@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // MaxRecipes is how many recipes an account keeps.
@@ -21,27 +22,19 @@ var ErrRecipe = errors.New("Give a recipe a name of up to 60 characters, a kind,
 // Recipe is a model, its LoRAs and settings under a name, without a prompt or seed. One without a
 // kind and model is LoRAs alone, for any model that takes them.
 type Recipe struct {
-	Name     string   `json:"name"`
-	Kind     string   `json:"kind"`
-	Model    string   `json:"model"`
-	Settings Settings `json:"settings"`
-}
-
-// Reusable are the settings a recipe keeps: those that shape any run, without one run's words,
-// seed, count, references or mask, or what it was sent as.
-func (s Settings) Reusable() Settings {
-	s.Negative, s.Instructions, s.Seed, s.Count, s.References = "", "", nil, nil, nil
-	s.Feather, s.GuideFrame, s.Served, s.Sent, s.SentNegative = nil, nil, "", "", ""
-	return s
+	Name     string              `json:"name"`
+	Kind     string              `json:"kind"`
+	Model    string              `json:"model"`
+	Settings provenance.Settings `json:"settings"`
 }
 
 // LoRAsOnly is a recipe without its kind, model and other settings.
 func (r Recipe) LoRAsOnly() Recipe {
-	return Recipe{Name: r.Name, Settings: Settings{LoRAs: r.Settings.LoRAs}}
+	return Recipe{Name: r.Name, Settings: provenance.Settings{LoRAs: r.Settings.LoRAs}}
 }
 
 func (r Recipe) valid() bool {
-	whole := slices.Contains(Kinds, r.Kind) && r.Model != ""
+	whole := slices.Contains(provenance.Kinds, r.Kind) && r.Model != ""
 	return r.Name != "" && utf8.RuneCountInString(r.Name) <= 60 && (whole || r.Kind == "" && r.Model == "" && len(r.Settings.LoRAs) > 0) &&
 		len(r.Model) <= 256 && lorasValid(r.Settings.LoRAs)
 }

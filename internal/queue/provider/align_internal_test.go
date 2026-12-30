@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 func TestH3FramesLeadThePrompt(t *testing.T) {
@@ -37,7 +38,7 @@ func TestH3FramesLeadThePrompt(t *testing.T) {
 	} {
 		request := map[string]json.RawMessage{"prompt": json.RawMessage(`"` + strings.ReplaceAll(c.prompt, "\n", `\n`) + `"`), "seconds": json.RawMessage(`"5"`)}
 		var got string
-		_ = json.Unmarshal(frameLine(card, store.Prompting{Format: h3.Sections}, c.start, c.end, c.refImages, request)["prompt"], &got)
+		_ = json.Unmarshal(frameLine(card, models.Prompting{Format: h3.Sections}, c.start, c.end, c.refImages, request)["prompt"], &got)
 		if !strings.HasSuffix(got, c.want) || strings.Count(got, "\n\n") != 1 {
 			t.Errorf("start %v, end %v, refs %d, %q sent %q, want it to end %q", c.start, c.end, c.refImages, c.prompt, got, c.want)
 		}

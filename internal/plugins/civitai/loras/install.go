@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -31,7 +31,7 @@ func (s *Service) Install(ctx context.Context, a store.Account, in installation)
 	if err != nil {
 		return agent.Download{}, err
 	}
-	if !provenance.IsLora(v.Model.Type) {
+	if !madewith.IsLora(v.Model.Type) {
 		return agent.Download{}, plugin.ToolError{Message: "Studio installs LoRAs from Civitai"}
 	}
 	if browse.Early(v.ModelVersion) {

@@ -1,5 +1,5 @@
 import { type MutationObserverOptions, Query, useMutation } from "@tanstack/solid-query";
-import { createRoot, flush } from "solid-js";
+import { createRoot, flush, runWithOwner } from "solid-js";
 
 import { createQueryClient, underWay } from "../data/core";
 import { toast } from "../ui/toast";
@@ -14,11 +14,13 @@ export const queryClient = createQueryClient((error) => reportError(error));
 /**
  * One reader of a query for every caller. Each of Solid Query's hooks listens to the whole cache and
  * copies the data it reads, so a row that made its own readers of Studio-wide data (the account,
- * the models) cost more the more rows there were. The reader lives as long as the page.
+ * the models) cost more the more rows there were. The reader lives as long as the page: made without
+ * an owner, as a root otherwise ends with the component that first asked, a layout left for another
+ * say, and goes on showing its last answer. So it has no context either, and names its query client.
  */
 export function shared<T>(read: () => T): () => T {
   let made: T | undefined;
-  return () => (made ??= createRoot(() => read()));
+  return () => (made ??= runWithOwner(null, () => createRoot(() => read())));
 }
 /** Reads a query's data only once it has some, so a view never suspends on it. */
 export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>

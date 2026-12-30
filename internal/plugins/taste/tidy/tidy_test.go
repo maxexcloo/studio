@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 func setPreferences(t *testing.T, s *Service, account int64, e preferences.PreferenceEdit) {
@@ -212,7 +213,7 @@ func TestGoneModelsAndLoRAsGoByTheirLibraryNames(t *testing.T) {
 			VALUES (0,'loras','kept','Kept','','{}',0,1)`)
 		return err
 	})
-	if err := s.Store.ReplaceLibraryNames(t.Context(), []store.LibraryName{{Kind: "lora", Alias: "dtl_v2", ID: "dtl_v2", Name: "Detail Tweaker"}}); err != nil {
+	if err := s.Store.Models.ReplaceLibraryNames(t.Context(), []models.LibraryName{{Kind: "lora", Alias: "dtl_v2", ID: "dtl_v2", Name: "Detail Tweaker"}}); err != nil {
 		t.Fatal(err)
 	}
 	setPreferences(t, s, a.ID, preferences.PreferenceEdit{Likes: &taste.Side{Refs: []taste.Ref{{Kind: "loras", ID: "dtl_v2"}, {Kind: "loras", ID: "old-grain"}}}})

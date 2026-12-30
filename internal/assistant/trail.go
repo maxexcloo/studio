@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // trailStepBudget bounds writing an Iterate step, which may wait for a chat model to load.
@@ -47,10 +48,10 @@ type TrailStepInput struct {
 }
 
 type trailJob struct {
-	Kind     string         `json:"kind"`
-	Provider store.Provider `json:"provider,omitempty"`
-	Model    string         `json:"model"`
-	Request  store.JobInput `json:"request"`
+	Kind     string              `json:"kind"`
+	Provider provenance.Provider `json:"provider,omitempty"`
+	Model    string              `json:"model"`
+	Request  store.JobInput      `json:"request"`
 }
 
 // trailStepWritten is a step's prompt and the jobs making it, or why Studio could not write it.
@@ -160,24 +161,24 @@ func (s *Service) trailJob(ctx context.Context, a store.Account, input TrailStep
 
 // steps are those that led to a step's written prompt, from the one it changed or varied. made are
 // those a variation took from its idea.
-func (in TrailStepInput) steps(prompt, writer string, made store.PromptHistory) store.PromptHistory {
+func (in TrailStepInput) steps(prompt, writer string, made provenance.PromptHistory) provenance.PromptHistory {
 	negative := in.Job.Request.Negative
-	var led store.PromptHistory
+	var led provenance.PromptHistory
 	if in.Job.Request.History.Valid() {
 		led = in.Job.Request.History
 	}
-	kind := store.StepIterate
+	kind := provenance.StepIterate
 	if in.Vary || len(made) > 0 {
-		kind = store.StepVaried
+		kind = provenance.StepVaried
 	}
-	return variedFrom(led.LedTo(in.BasePrompt, negative), made, store.PromptStep{Step: kind, Model: writer, Detail: radiance.Truncate(in.Change, maxChange), Prompt: prompt, Negative: negative})
+	return variedFrom(led.LedTo(in.BasePrompt, negative), made, provenance.PromptStep{Step: kind, Model: writer, Detail: radiance.Truncate(in.Change, maxChange), Prompt: prompt, Negative: negative})
 }
 
 // variedFrom adds last to the steps that led to it, after the idea it was written from where made says
 // one, with who wrote it and the guide it followed.
-func variedFrom(led, made store.PromptHistory, last store.PromptStep) store.PromptHistory {
+func variedFrom(led, made provenance.PromptHistory, last provenance.PromptStep) provenance.PromptHistory {
 	for _, step := range made {
-		if step.Step == store.StepIdea {
+		if step.Step == provenance.StepIdea {
 			led = led.With(step)
 			continue
 		}
@@ -275,7 +276,7 @@ func (s *Service) writeTrailStep(ctx context.Context, a store.Account, input Tra
 	// One prompt refused leaves the others.
 	var refused error
 	for i, prompt := range prompts {
-		var made store.PromptHistory
+		var made provenance.PromptHistory
 		if i < len(draft.VariationSteps) {
 			made = draft.VariationSteps[i]
 		}

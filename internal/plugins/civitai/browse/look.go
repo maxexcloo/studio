@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/civitai/provenance"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -160,9 +160,9 @@ func (s *Service) lookTool(ctx context.Context, a store.Account, raw json.RawMes
 			if len(each.Generation.Resources) > 0 {
 				used, _ := s.named(ctx, a, each.Generation.Resources)
 				for _, r := range used {
-					if provenance.IsLora(r.Type) {
+					if madewith.IsLora(r.Type) {
 						shown.LoRAs = append(shown.LoRAs, lookResource{VersionID: r.VersionID, Name: r.Name, BaseModel: r.BaseModel, Weight: r.Weight})
-					} else if shown.Model == "" && provenance.IsCheckpoint(r.Type) && r.Name != "" {
+					} else if shown.Model == "" && madewith.IsCheckpoint(r.Type) && r.Name != "" {
 						shown.Model = r.Name
 						shown.BaseModel = cmp.Or(shown.BaseModel, r.BaseModel)
 					}

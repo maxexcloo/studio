@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -130,7 +131,7 @@ func (s *Service) callTool(ctx context.Context, a store.Account, c wire.Conversa
 		ctx, _ = writer.WithWritings(ctx, c.Model)
 	}
 	ctx = jobrequest.WithAsked(ctx, asked)
-	result, err := tool.Call(jobrequest.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
+	result, err := tool.Call(jobrequest.WithOrigin(ctx, provenance.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
 	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 	switch {
 	case err == nil:

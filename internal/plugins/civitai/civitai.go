@@ -6,7 +6,7 @@
 //
 //   - migrations: Civitai's schema changes.
 //   - site: asking Civitai, within its limits, with Studio's key or a person's, and fetching its pictures.
-//   - provenance: how an image or video was made, read from what its post and file say.
+//   - madewith: how an image or video was made, read from what its post and file say.
 //   - browse: models, images and videos, comments, creators and saved places, as an account may see them.
 //   - saves: what a person likes, their lists, and what they import into the gallery.
 //   - account: a person's own Civitai account, and all Studio writes to it.
