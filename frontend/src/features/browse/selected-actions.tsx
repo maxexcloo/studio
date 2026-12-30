@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 import { desktop } from "../../lib/viewport";
 import { BarDivider } from "../../ui/action-bar";
 import type { MenuItem } from "../../ui/menu";
+import { menuSection } from "../../ui/menu-items";
 import { BarAction } from "./bar-action";
 import type { ExternalAction } from "./external-viewer";
 import type { Source } from "./hides";
@@ -49,11 +50,12 @@ export function SelectedActions(props: {
         },
       })),
     }));
-  const more = () => [
-    ...(!desktop() && imports() ? [actionRow(imports()!)] : []),
-    collectionRow(props.collections()),
-    ...project(),
-  ];
+  const more = () =>
+    menuSection([
+      collectionRow(props.collections()),
+      ...project(),
+      ...(!desktop() && imports() ? [actionRow(imports()!)] : []),
+    ]);
   const disliked = () => props.hides().every((h) => h.hidden);
   return (
     <>

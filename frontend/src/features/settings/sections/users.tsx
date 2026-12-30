@@ -284,13 +284,6 @@ export default function Users() {
                             },
                           ]
                         : []),
-                      {
-                        label: "Delete",
-                        icon: <Icon of={Trash2} />,
-                        danger: true,
-                        divider: true,
-                        onSelect: () => setDialog({ kind: "delete", account: a }),
-                      },
                       ...(items(a.id)
                         ? [
                             {
@@ -298,10 +291,18 @@ export default function Users() {
                               description: "Deletes their work only.",
                               icon: <Icon of={ImageOff} />,
                               danger: true,
+                              divider: true,
                               onSelect: () => setDialog({ kind: "gallery", account: a }),
                             },
                           ]
                         : []),
+                      {
+                        label: "Delete",
+                        icon: <Icon of={Trash2} />,
+                        danger: true,
+                        divider: !items(a.id),
+                        onSelect: () => setDialog({ kind: "delete", account: a }),
+                      },
                     ]
               }
             />

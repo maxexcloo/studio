@@ -127,9 +127,9 @@ export function DreamStatus() {
 }
 
 /**
- * The menu's rows for what Dream's status calls for: Reset Limit for a kind at its daily limit,
- * unless the administrator's ceiling is reached, and Withdraw Failed while cards have failed, with
- * the dialog that confirms it.
+ * The menu's rows for what Dream's status calls for: `resets`, Reset Limit for a kind at its daily
+ * limit, unless the administrator's ceiling is reached, and `withdrawal`, a red Withdraw Failed at
+ * the menu's foot while cards have failed, with the dialog that confirms it.
  */
 export function useStatusActions() {
   const state = useDreamState();
@@ -137,26 +137,28 @@ export function useStatusActions() {
   const withdraw = useWithdrawFailed();
   const [confirming, setConfirming] = createSignal(false);
   const failed = () => state.data.counts.image.failed + state.data.counts.video.failed;
-  const rows = (): MenuItem[] => [
-    ...kinds(state.data)
+  const resets = (): MenuItem[] =>
+    kinds(state.data)
       .filter((k) => k.q.used >= k.q.limit && k.q.admitted < k.q.ceiling)
       .map((k) => ({
         label: `Reset ${k.kind === "image" ? "Image" : "Video"} Limit`,
         description: "Lifts today's limit.",
         icon: <Icon of={RotateCcw} />,
         onSelect: () => reset.mutate(k.kind as DreamKind),
-      })),
-    ...(failed()
+      }));
+  const withdrawal = (): MenuItem[] =>
+    failed()
       ? [
           {
             label: "Withdraw Failed…",
             hint: String(failed()),
             icon: <Icon of={Trash2} />,
+            danger: true,
+            divider: true,
             onSelect: () => setConfirming(true),
           },
         ]
-      : []),
-  ];
+      : [];
   const confirm = () => (
     <Confirm
       open={confirming()}
@@ -171,5 +173,5 @@ export function useStatusActions() {
       </p>
     </Confirm>
   );
-  return { rows, confirm };
+  return { resets, withdrawal, confirm };
 }

@@ -85,13 +85,13 @@ test("a result still to be accepted has no Revoke Links", () => {
   expect(sectionsOf(context(item("image"))).at(-1)).toEqual(["Delete"]);
 });
 
-test("Download opens Video and GIF on a video and is one row on the rest", () => {
+test("Download opens GIF and Video on a video and is one row on the rest", () => {
   const clip = item("video");
   const row = rowOf(clip, "download");
-  expect([row.label, row.items!.map((m) => m.label)]).toEqual(["Download", ["Video", "GIF"]]);
-  row.items![0]!.onSelect!();
-  expect(download).toHaveBeenCalledWith(clip);
+  expect([row.label, row.items!.map((m) => m.label)]).toEqual(["Download", ["GIF", "Video"]]);
   row.items![1]!.onSelect!();
+  expect(download).toHaveBeenCalledWith(clip);
+  row.items![0]!.onSelect!();
   expect(downloadGif).toHaveBeenCalledWith(clip);
   for (const kind of ["image", "audio"]) {
     const lone = rowOf(item(kind), "download");
@@ -105,11 +105,24 @@ test("a GIF being made says so on its video, and another video's waits", () => {
   making = 1;
   const [own, other] = [rowOf(item("video"), "download"), rowOf(item("video", 2), "download")];
   const gif = (row: typeof own) => {
-    const { label, icon, disabled } = row.items![1]!;
+    const { label, icon, disabled } = row.items![0]!;
     return { label, icon, disabled };
   };
   expect(own.icon).toBe("spinner");
   expect(gif(own)).toEqual({ label: "Making GIF…", icon: "spinner", disabled: true });
   expect(other.icon).toBe("icon");
   expect(gif(other)).toEqual({ label: "GIF", icon: "icon", disabled: true });
+});
+
+test("a screen's own rows join their groups A–Z, under Select", () => {
+  const sections = sectionsOf(
+    useItemActions().context(item("image"), {
+      select: () => {},
+      open: [{ label: "Open Comparison" }, { label: "Details" }],
+      record: [{ label: "Run Title & Notes…" }],
+    }),
+  );
+  expect(sections[0]).toEqual(["Select", "Details", "Open Comparison"]);
+  expect(sections.at(-2)).toEqual(["Report…", "Run Title & Notes…", "Title & Notes…"]);
+  expect(sections[2]).toEqual(["Like", "Dislike"]);
 });

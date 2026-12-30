@@ -8,7 +8,7 @@ import { desktop, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
 import { Button, type ButtonProps } from "./button";
 import { Icon } from "./icon";
-import { type Batch, redLast, useSubmenu } from "./menu-items";
+import { type Batch, normaliseMenu, useSubmenu } from "./menu-items";
 import { atChosen, scrollList } from "./menu-scroll";
 import { closeFocus, focus, useOverlay } from "./overlay";
 import { CheckBox } from "./selection-marks";
@@ -145,8 +145,9 @@ export function Items(props: { items: MenuItem[]; side?: Side; wide?: boolean })
   const [held, setHeld] = createSignal<string>();
   const rows = createMemo<MenuItem[]>((was) => {
     const open = held();
-    if (!open || !was) return redLast(props.items);
-    const now = props.items.find((m) => key(m) === open);
+    const all = normaliseMenu(props.items);
+    if (!open || !was) return all;
+    const now = all.find((m) => key(m) === open);
     return was.map((m) => (now && key(m) === open ? now : m));
   });
   return (

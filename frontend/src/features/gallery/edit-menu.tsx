@@ -26,7 +26,7 @@ import { offered, useMediaModels, useModelName } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byHeading, byLabel, choice, each, group, onEach } from "../../ui/menu-items";
+import { byHeading, byLabel, choice, each, group, menuSection, onEach } from "../../ui/menu-items";
 import { composer } from "../composer/draft";
 import { useTakesReferences } from "../composer/submit";
 import { ABOUT } from "./about";
@@ -74,14 +74,14 @@ export function useEditSettings() {
 }
 
 /**
- * An item's Edit menu. An image: Model, LoRAs and Check Prompt; the change templates A–Z and Custom…; the assistant's
+ * An item's Edit menu. An image: LoRAs, Model and Check Prompt; the change templates A–Z and Custom…; the assistant's
  * suggestions and Refresh; then the composer and the changes to one part of it. A video: the same settings, the change templates and
  * Custom… where a video model takes a clip, then new versions of it, then its frame.
  */
 export function useEditMenu(ctx: {
   options: Options;
   suggestions: ReturnType<typeof useSuggestions>;
-  /** The LoRAs setting, under Model. */
+  /** The LoRAs setting, above Model. */
   loras: (m: StoreMedia) => MenuItem[];
   templates: () => LibraryTemplate[];
   writing: () => boolean;
@@ -132,7 +132,8 @@ export function useEditMenu(ctx: {
           }),
       },
     );
-  const reviewing = () => (ctx.writing() ? [reviewRow(review)] : []);
+  const settingRows = (m: StoreMedia) =>
+    menuSection([...settings(m), ...ctx.loras(m), ...(ctx.writing() ? [reviewRow(review)] : [])]);
   const reference = (m: StoreMedia): MenuItem => ({
     label: "Reference in Composer",
     icon: icon(ImagePlus),
@@ -152,12 +153,7 @@ export function useEditMenu(ctx: {
   });
   const video = (m: StoreMedia, added: MenuItem[]): MenuItem[] => [
     ...(choices.clipModel(m)
-      ? [
-          ...settings(m),
-          ...ctx.loras(m),
-          ...reviewing(),
-          ...changes(m, { options: [], refresh: [] }),
-        ]
+      ? [...settingRows(m), ...changes(m, { options: [], refresh: [] })]
       : []),
     ...byLabel([
       ...VIDEO_EDITS.map(([label, id, of, description]) => ({
@@ -195,9 +191,7 @@ export function useEditMenu(ctx: {
     const masker = inpainters.find((x) => x.id === choices.editModel(m)) ?? firstReady(inpainters);
     const ideas = ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
     return [
-      ...settings(m),
-      ...ctx.loras(m),
-      ...reviewing(),
+      ...settingRows(m),
       ...changes(m, ideas),
       ...group(
         byLabel([

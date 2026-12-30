@@ -15,6 +15,7 @@ import { Button } from "../../ui/button";
 import { Reveal } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
+import { group, menuSection } from "../../ui/menu-items";
 import { createReorder, Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
 import { LinkIcon } from "../../ui/text-link";
 import { useOriginThread } from "../viewer/origin";
@@ -151,16 +152,19 @@ export function RunGroup(props: {
   const menuItems = (): MenuItem[] => {
     const moveRows = moveItems(props.move);
     if (props.entry.dream) return moveRows;
-    return [
-      ...moveRows,
+    const holding = menuSection([
+      ...speed(props.entry.jobs),
       {
         label: held() ? "Resume Run" : "Pause Run",
+        slot: "Pause Run",
         description: pauseRun(held()),
-        divider: moveRows.length > 0,
         icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
         onSelect: () => pause.mutate({ group: id(), paused: !held() }),
       },
-      ...speed(props.entry.jobs),
+    ]);
+    return [
+      ...moveRows,
+      ...(moveRows.length ? group(holding) : holding),
       {
         label: "Clear Failed",
         icon: <Icon of={X} />,
@@ -175,19 +179,19 @@ export function RunGroup(props: {
         onSelect: () => retry.mutate(id()),
       },
       {
+        label: "Stop Run",
+        icon: <Icon of={Square} class="fill-current" />,
+        danger: true,
+        divider: true,
+        onSelect: () => stop.mutate(id()),
+      },
+      {
         label: "Stop Waiting",
         description: "Stops what hasn't started.",
         icon: <Icon of={Square} class="fill-current" />,
         danger: true,
-        divider: true,
         disabled: !has("queued"),
         onSelect: () => cancelWaiting.mutate(id()),
-      },
-      {
-        label: "Stop Run",
-        icon: <Icon of={Square} class="fill-current" />,
-        danger: true,
-        onSelect: () => stop.mutate(id()),
       },
     ];
   };

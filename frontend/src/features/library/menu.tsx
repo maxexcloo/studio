@@ -29,7 +29,7 @@ import {
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byLabel, copyMenu, group } from "../../ui/menu-items";
+import { byLabel, copyMenu, group, menuSection } from "../../ui/menu-items";
 import { usable, useLoraInComposer } from "../composer/library-record";
 import { ABOUT } from "../gallery/about";
 import { save as saveFile } from "../gallery/share";
@@ -91,7 +91,7 @@ export function useImportRecord(kind: string): MenuItem {
 type KindRows = {
   /** Its settings, which lead. */
   settings?: MenuItem[];
-  /** What it does, after Edit and Use in Composer. */
+  /** What it does, beside Edit and Use in Composer. */
   actions?: MenuItem[];
   /** Where it leads, beside Versions…. */
   places?: MenuItem[];
@@ -102,7 +102,7 @@ type KindRows = {
 };
 
 /**
- * Every record's menu, each section A–Z: any settings; Edit, Use in Composer and what else it does;
+ * Every record's menu, each section A–Z: any settings; what it does, Edit and Use in Composer among it;
  * where it leads; copying and exporting; the kind's own; then Delete.
  */
 export function useRecordMenu() {
@@ -166,27 +166,24 @@ export function useRecordMenu() {
           navigate("/create");
         }
       : use;
+    does.push({
+      label: "Edit",
+      icon: <Icon of={Pencil} />,
+      onSelect: () => openEditor({ entry: e }),
+    });
+    if (compose)
+      does.push({
+        // An administrator tries a record no one has reviewed before choosers offer it; they
+        // offer LoRAs regardless.
+        label: unreviewed(e) && e.kind !== "loras" ? "Try" : "Use in Composer",
+        slot: "Use in Composer",
+        description: ABOUT.inComposer,
+        icon: <Icon of={WandSparkles} />,
+        onSelect: compose,
+      });
     return [
       ...settings,
-      {
-        label: "Edit",
-        icon: <Icon of={Pencil} />,
-        divider: !!settings.length,
-        onSelect: () => openEditor({ entry: e }),
-      },
-      ...(compose
-        ? [
-            {
-              // An administrator tries a record no one has reviewed before choosers offer it; they
-              // offer LoRAs regardless.
-              label: unreviewed(e) && e.kind !== "loras" ? "Try" : "Use in Composer",
-              description: ABOUT.inComposer,
-              icon: <Icon of={WandSparkles} />,
-              onSelect: compose,
-            },
-          ]
-        : []),
-      ...byLabel(does),
+      ...(settings.length ? group(menuSection(does)) : menuSection(does)),
       ...group(byLabel(leads)),
       ...group(byLabel(exports)),
       ...group(own.filter((item) => !item.danger)),

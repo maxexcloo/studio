@@ -229,8 +229,8 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     character,
     "Continue in Iterate",
     imported,
-    "Hide painter",
     "Follow painter",
+    "Hide painter",
     "More from painter",
     "Open on Civitai",
   ]);
@@ -256,8 +256,8 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     character,
     "Continue in Iterate",
     "Use Prompt",
-    "Hide painter",
     "Follow painter",
+    "Hide painter",
     "More from painter",
     "Open on Civitai",
   ]);
@@ -312,10 +312,10 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     "Dislike",
     "Add to Collection",
     "Add to Dream Project",
-    "Save Model",
     "Import",
-    "Hide painter",
+    "Save Model",
     "Follow painter",
+    "Hide painter",
     "More from painter",
     "Open on Civitai",
   ]);

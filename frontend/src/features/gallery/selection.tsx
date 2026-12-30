@@ -25,7 +25,7 @@ import { useMe } from "../../queries/settings";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { byLabel, group } from "../../ui/menu-items";
+import { group, menuSection } from "../../ui/menu-items";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
 import { createAction, useItemActions } from "./actions";
 import { galleryToAdd, useAddToProject } from "./add-to-project";
@@ -186,7 +186,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       },
       ...(loaded() ? shareItem(picked(), keep) : []),
     ],
-    record: byLabel([
+    record: menuSection([
       ...(loaded() && compareSelected(sel())
         ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
         : []),

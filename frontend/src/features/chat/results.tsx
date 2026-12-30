@@ -291,12 +291,12 @@ export function Results(props: {
               )
             : jobFor()
               ? [
-                  { ...stop, onSelect: () => cancel.mutate(jobFor()!) },
                   {
                     label: "Show in Activity",
                     icon: <Icon of={ListOrdered} />,
                     onSelect: () => openActivity(jobFor()!),
                   },
+                  { ...stop, divider: true, onSelect: () => cancel.mutate(jobFor()!) },
                 ]
               : []
         }

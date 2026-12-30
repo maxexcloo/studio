@@ -5,7 +5,7 @@ import { noop } from "../../queries/client";
 import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
+import { group, menuSection } from "../../ui/menu-items";
 import { type MoveActions, moveItems } from "../../ui/reorder";
 import {
   useApproveStills,
@@ -52,7 +52,7 @@ export function useDropShot() {
     });
 }
 
-/** A shot's menu: its still and its clip, its moves where the row has no room for their arrows, then Delete. */
+/** A shot's menu: its still and its clip, A–Z, its moves where the row has no room for their arrows, then Delete. */
 export function useShotItems() {
   const approve = useApproveStills(),
     make = useMakeStills(),
@@ -62,35 +62,40 @@ export function useShotItems() {
     const judge = (withdraw: boolean) =>
       void approve.mutate({ id: b.id, stills: [s.still!.id], withdraw }).catch(noop);
     return [
-      s.approved
-        ? {
-            label: "Withdraw Approval",
-            icon: <Icon of={Undo2} />,
-            onSelect: () => judge(true),
-          }
-        : {
-            label: "Approve Still",
-            icon: <Icon of={Check} />,
-            disabled: !s.still || making(s),
-            onSelect: () => judge(false),
-          },
-      {
-        label: s.still ? "Redo Still" : "Make Still",
-        icon: <Icon of={RefreshCw} />,
-        disabled: making(s) || filming(s),
-        onSelect: () => void make.mutate({ id: b.id, shots: [s.id] }).catch(noop),
-      },
-      // Studio makes no clip until every still is approved.
-      ...(filmed(s)
-        ? [
-            {
-              label: s.clip ? "Redo Clip" : "Make Clip",
-              icon: <Icon of={Clapperboard} />,
-              disabled: filming(s) || !b.shots?.every((each) => each.approved),
-              onSelect: () => void film.mutate({ id: b.id, shots: [s.id] }).catch(noop),
+      ...menuSection([
+        s.approved
+          ? {
+              label: "Withdraw Approval",
+              slot: "Approve Still",
+              icon: <Icon of={Undo2} />,
+              onSelect: () => judge(true),
+            }
+          : {
+              label: "Approve Still",
+              icon: <Icon of={Check} />,
+              disabled: !s.still || making(s),
+              onSelect: () => judge(false),
             },
-          ]
-        : []),
+        {
+          label: s.still ? "Redo Still" : "Make Still",
+          slot: "Make Still",
+          icon: <Icon of={RefreshCw} />,
+          disabled: making(s) || filming(s),
+          onSelect: () => void make.mutate({ id: b.id, shots: [s.id] }).catch(noop),
+        },
+        // Studio makes no clip until every still is approved.
+        ...(filmed(s)
+          ? [
+              {
+                label: s.clip ? "Redo Clip" : "Make Clip",
+                slot: "Make Clip",
+                icon: <Icon of={Clapperboard} />,
+                disabled: filming(s) || !b.shots?.every((each) => each.approved),
+                onSelect: () => void film.mutate({ id: b.id, shots: [s.id] }).catch(noop),
+              },
+            ]
+          : []),
+      ]),
       ...group(moveItems(move)),
       {
         label: "Delete",

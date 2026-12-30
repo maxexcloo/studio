@@ -21,6 +21,9 @@ test("Character never offers New Character… before the saved people are read",
 });
 
 test("with nobody saved it is New Character… itself", () => {
-  expect(characterShape([], () => {})).toMatchObject({ label: "New Character…" });
+  expect(characterShape([], () => {})).toMatchObject({
+    label: "New Character…",
+    slot: "Character",
+  });
   expect(characterShape([], () => {}).items).toBeUndefined();
 });

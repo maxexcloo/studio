@@ -159,18 +159,19 @@ export function useRecreateMenu(ctx: {
       .then(({ id }) => navigate(`/compare/${id}`), noop);
   const lorasOf = (m: StoreMedia) => m.settings.loras ?? [];
   const has = (m: StoreMedia, l: StoreLoRA) => lorasOf(m).some((x) => x.name === l.name);
+  /** Use LoRAs in Composer, which Try LoRA holds, or the composer's section where an item has no Try LoRA. */
+  const useInComposer = (m: StoreMedia): MenuItem[] =>
+    lorasOf(m).length && me.data?.access.features?.loras !== false
+      ? [
+          {
+            label: "Use LoRAs in Composer",
+            icon: icon(Layers),
+            onSelect: () => ctx.lorasInComposer(m),
+          },
+        ]
+      : [];
   /** Try LoRA, one press running the item with it or, where it is on, without it. */
   const tryLora = (m: StoreMedia): MenuItem[] => {
-    const useInComposer: MenuItem[] =
-      lorasOf(m).length && me.data?.access.features?.loras !== false
-        ? [
-            {
-              label: "Use LoRAs in Composer",
-              icon: icon(Layers),
-              onSelect: () => ctx.lorasInComposer(m),
-            },
-          ]
-        : [];
     const model =
       m.kind === "audio" ? undefined : media.loaded(m.kind as Kind).find((x) => x.id === m.model);
     if (
@@ -179,7 +180,7 @@ export function useRecreateMenu(ctx: {
       !canRun(model) ||
       me.data?.access.features?.loras === false
     )
-      return useInComposer;
+      return [];
     const changed = (x: StoreMedia, l: StoreLoRA): StoreJobInputInput => ({
       seed: x.settings.seed,
       loras: toggledLora(lorasOf(x), l),
@@ -219,6 +220,7 @@ export function useRecreateMenu(ctx: {
         onOpen: () => ctx.loras.open(m.model),
         items: [
           ...rows,
+          ...group(useInComposer(m)),
           ...(fresh.length > 1
             ? [
                 {
@@ -243,7 +245,6 @@ export function useRecreateMenu(ctx: {
                 },
               ]
             : []),
-          ...group(useInComposer),
         ],
       },
     ];
@@ -381,9 +382,10 @@ export function useRecreateMenu(ctx: {
         ],
       }),
     };
+    const loras = tryLora(m);
     const runs: MenuItem[] = [
       againRow,
-      ...tryLora(m),
+      ...loras,
       ...tryModel(m),
       ...tryRecipe(m),
       ...(m.kind !== "audio" && ctx.moreLikeThis ? [ctx.moreLikeThis(m)] : []),
@@ -452,6 +454,7 @@ export function useRecreateMenu(ctx: {
         disabled: m.kind === "audio" && !m.prompt,
         onSelect: () => ctx.recreateInComposer(m),
       },
+      ...(loras.length ? [] : useInComposer(m)),
     ];
     // A clip is one a request, spoken or sung as written, so it has no count and no written change.
     if (m.kind === "audio") return [...group(runs), ...group(composer)];

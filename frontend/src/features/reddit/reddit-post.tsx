@@ -10,7 +10,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { Sheet } from "../../ui/sheet";
-import { SortMenu } from "../../ui/sort-menu";
+import { type SortChoice, SortMenu } from "../../ui/sort-menu";
 import { TextLink } from "../../ui/text-link";
 import { Posted } from "../browse/feed-actions";
 import { lengthOf } from "../browse/inline-video";
@@ -177,13 +177,18 @@ function Comment(props: { comment: RedditComment; reddit: Reddit; onLeave: () =>
   );
 }
 
-const COMMENT_SORTS: { value: CommentSort | "best"; label: string }[] = [
-  { value: "best", label: "Best" },
-  { value: "top", label: "Top" },
-  { value: "new", label: "New" },
-  { value: "controversial", label: "Controversial" },
-  { value: "old", label: "Old" },
-  { value: "qa", label: "Q&A" },
+/** The orders a post's comments go in, each with its opposite or the one most like it. */
+const COMMENT_SORTS: SortChoice<CommentSort | "best">[][] = [
+  [
+    { value: "best", label: "Best" },
+    { value: "top", label: "Top" },
+  ],
+  [{ value: "controversial", label: "Controversial" }],
+  [
+    { value: "new", label: "New" },
+    { value: "old", label: "Old" },
+  ],
+  [{ value: "qa", label: "Q&A" }],
 ];
 
 /**
@@ -329,7 +334,7 @@ export function PostDetails(props: {
         <DetailSection
           title="Comments"
           action={
-            <SortMenu groups={[COMMENT_SORTS]} value={sort()} fallback="best" onChange={setSort} />
+            <SortMenu groups={COMMENT_SORTS} value={sort()} fallback="best" onChange={setSort} />
           }
         >
           <Show

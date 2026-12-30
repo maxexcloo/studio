@@ -19,7 +19,7 @@ import { MODES, PRESETS, theme } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { choice } from "../../ui/menu-items";
+import { byLabel, choice, group } from "../../ui/menu-items";
 import { preloadSettings } from "./preload";
 
 /** The avatar's menu: colour scheme and theme, then Dream and Settings, install where it helps, an administrator's Administration alone, then Sign Out alone; each group A–Z. */
@@ -52,22 +52,24 @@ export function AccountMenu(props: { class: string }) {
       (preset) => saveTheme({ preset }),
     ),
     // Dream's records and Taste, or Taste alone with Dream off.
-    ...(hasPlugin(me, "dream") || hasPlugin(me, "taste")
-      ? [
-          {
-            label: hasPlugin(me, "dream") ? "Dream" : "Taste",
-            icon: <Icon of={hasPlugin(me, "dream") ? WandSparkles : Sparkles} />,
-            divider: true,
-            onSelect: () => navigate("/dream-settings"),
-          },
-        ]
-      : []),
-    {
-      label: "Settings",
-      icon: <Icon of={Settings} />,
-      divider: !hasPlugin(me, "dream") && !hasPlugin(me, "taste"),
-      onSelect: () => navigate("/settings"),
-    },
+    ...group(
+      byLabel([
+        ...(hasPlugin(me, "dream") || hasPlugin(me, "taste")
+          ? [
+              {
+                label: hasPlugin(me, "dream") ? "Dream" : "Taste",
+                icon: <Icon of={hasPlugin(me, "dream") ? WandSparkles : Sparkles} />,
+                onSelect: () => navigate("/dream-settings"),
+              },
+            ]
+          : []),
+        {
+          label: "Settings",
+          icon: <Icon of={Settings} />,
+          onSelect: () => navigate("/settings"),
+        },
+      ]),
+    ),
     ...(standalone || (desktop() && !touchOnly)
       ? []
       : [

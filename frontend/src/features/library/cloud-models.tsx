@@ -10,6 +10,7 @@ import { useLibraryItems } from "../../queries/library";
 import { KINDS, useCloudModels, useFamilyName } from "../../queries/models";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { menuSection } from "../../ui/menu-items";
 import { useModelInComposer } from "../composer/library-record";
 import { ABOUT } from "../gallery/about";
 import { openGuide } from "./editor";
@@ -96,44 +97,48 @@ export function CloudModels(props: { q: string; type: string; filtered: boolean 
                       .join(" · ")}
                     onOpen={() => edit(m())}
                     menu={() => [
-                      {
-                        label: "Edit",
-                        icon: <Icon of={Pencil} />,
-                        onSelect: () => edit(m()),
-                      },
-                      ...(kind
-                        ? [
-                            {
-                              label: "Use in Composer",
-                              description: ABOUT.inComposer,
-                              icon: <Icon of={WandSparkles} />,
-                              onSelect: () => {
-                                useModelInComposer(kind, m().id);
-                                navigate("/create");
+                      ...menuSection([
+                        {
+                          label: turnedOn(savedOf(m().id)) ? "Disable" : "Enable",
+                          slot: "Disable",
+                          description: turnedOn(savedOf(m().id))
+                            ? "Leaves it out of model pickers."
+                            : "Offers it in model pickers.",
+                          icon: <Icon of={turnedOn(savedOf(m().id)) ? EyeOff : Eye} />,
+                          onSelect: () => turn([recordOf(m())], !turnedOn(savedOf(m().id))),
+                        },
+                        {
+                          label: "Edit",
+                          icon: <Icon of={Pencil} />,
+                          onSelect: () => edit(m()),
+                        },
+                        {
+                          label: "Guide…",
+                          description: ABOUT.guide,
+                          icon: <Icon of={BookOpen} />,
+                          onSelect: () => guide(m()),
+                        },
+                        ...(kind
+                          ? [
+                              {
+                                label: "Use in Composer",
+                                description: ABOUT.inComposer,
+                                icon: <Icon of={WandSparkles} />,
+                                onSelect: () => {
+                                  useModelInComposer(kind, m().id);
+                                  navigate("/create");
+                                },
                               },
-                            },
-                          ]
-                        : []),
-                      {
-                        divider: true,
-                        label: turnedOn(savedOf(m().id)) ? "Disable" : "Enable",
-                        description: turnedOn(savedOf(m().id))
-                          ? "Leaves it out of model pickers."
-                          : "Offers it in model pickers.",
-                        icon: <Icon of={turnedOn(savedOf(m().id)) ? EyeOff : Eye} />,
-                        onSelect: () => turn([recordOf(m())], !turnedOn(savedOf(m().id))),
-                      },
-                      {
-                        label: "Guide…",
-                        description: ABOUT.guide,
-                        icon: <Icon of={BookOpen} />,
-                        onSelect: () => guide(m()),
-                      },
+                            ]
+                          : []),
+                      ]),
+                      // Where it leads, as a local model's.
                       ...(kind
                         ? [
                             {
                               label: "Show in Gallery",
                               icon: <Icon of={Images} />,
+                              divider: true,
                               onSelect: () => showFacet(navigate, kind, "model", m().id),
                             },
                           ]

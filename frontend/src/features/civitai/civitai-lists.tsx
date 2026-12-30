@@ -7,6 +7,7 @@ import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
+import { byLabel } from "../../ui/menu-items";
 import { TextArea, TextField } from "../../ui/text-field";
 import { collectionRows, removedFrom } from "../browse/offer";
 import {
@@ -28,7 +29,7 @@ export function useSaved() {
   const all = () => ready(bookmarks);
   const of = (r: Pick<Ref, "kind" | "id">) =>
     (r.kind === "model" ? all()?.models : all()?.media)?.find((b) => b.id === r.id);
-  const lists = () => all()?.lists ?? [];
+  const lists = () => byLabel(all()?.lists ?? []);
   const liked = (refs: Ref[]) => refs.every((r) => of(r));
   const list = (refs: Ref[], options: Pick<CivitaiBookmarkChange, "add" | "from">) =>
     void change.mutate({ items: refs.map(edit), ...options }).catch(() => {});

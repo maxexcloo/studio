@@ -17,22 +17,23 @@ export type SortChoice<T extends string> = {
   order?: [string, string];
 };
 
-/** A Sort menu's groups: the usual sort's first, then the rest A–Z by their first row. */
+/** A Sort menu's groups: the usual sort's first, then the rest A–Z by their first row, and Shuffle, which has no opposite, last. */
 export const sortGroups = <C extends { value: string; label: string; order?: [string, string] }>(
   groups: C[][],
   usual?: string,
 ) => {
   const head = (g: C[]) => g[0]!.order?.[0] ?? g[0]!.label;
+  const shuffles = (g: C[]) => +(g.length === 1 && g[0]!.label === "Shuffle");
   const leads = (g: C[]) => +g.some((c) => c.value === usual);
   return groups
     .filter((g) => g.length)
-    .sort((a, b) => leads(b) - leads(a) || collate(head(a), head(b)));
+    .sort((a, b) => shuffles(a) - shuffles(b) || leads(b) - leads(a) || collate(head(a), head(b)));
 };
 
 /**
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
- * `fallback`, its group comes first, the rest A–Z; the button stays plain whatever is chosen, and a sort has no
+ * `fallback`, its group comes first, the rest A–Z and Shuffle last; the button stays plain whatever is chosen, and a sort has no
  * Use Default. Browse's sorts, which rank over a time, are its own (`features/browse/sort.tsx`).
  */
 export function SortMenu<T extends string>(props: {

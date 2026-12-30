@@ -468,6 +468,12 @@ function Generation(props: {
     navigate("/create");
   };
   const menu = (i: CallInputs): MenuItem[] => [
+    {
+      label: "Edit & Run…",
+      icon: <Icon of={Pencil} />,
+      disabled: props.busy,
+      onSelect: () => setEditing(true),
+    },
     ...(!desktop()
       ? [
           {
@@ -478,12 +484,6 @@ function Generation(props: {
           },
         ]
       : []),
-    {
-      label: "Edit & Run…",
-      icon: <Icon of={Pencil} />,
-      disabled: props.busy,
-      onSelect: () => setEditing(true),
-    },
     {
       label: "Recreate in Composer",
       description: ABOUT.toComposer,

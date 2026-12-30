@@ -27,7 +27,13 @@ export function ClearUndoButton(props: { clear: () => void }) {
           disabled: !history().redo.length,
           onSelect: redoDraft,
         },
-        { label: "Clear", icon: <Icon of={X} />, disabled: draftIsFresh(), onSelect: props.clear },
+        {
+          label: "Clear",
+          icon: <Icon of={X} />,
+          divider: true,
+          disabled: draftIsFresh(),
+          onSelect: props.clear,
+        },
       ]}
     >
       <Button

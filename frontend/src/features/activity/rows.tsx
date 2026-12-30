@@ -32,7 +32,7 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
+import { group, menuSection } from "../../ui/menu-items";
 import { Progress } from "../../ui/progress";
 import { Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
 import { toast } from "../../ui/toast";
@@ -294,16 +294,20 @@ export function JobRow(props: {
       ? [
           ...editItem(),
           ...(editItem().length ? group(moveItems(props.move)) : moveItems(props.move)),
-          {
-            // A job of its own is no run.
-            label: `${held() ? "Resume" : "Pause"}${props.run ? " Run" : ""}`,
-            divider: editItem().length > 0 || moveItems(props.move).length > 0,
-            description: pauseRun(held()),
-            icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
-            onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
-          },
-          // A run's Speed is in its heading's menu.
-          ...(props.run ? [] : speed([job()])),
+          ...group(
+            menuSection([
+              // A run's Speed is in its heading's menu.
+              ...(props.run ? [] : speed([job()])),
+              {
+                // A job of its own is no run.
+                label: `${held() ? "Resume" : "Pause"}${props.run ? " Run" : ""}`,
+                slot: `Pause${props.run ? " Run" : ""}`,
+                description: pauseRun(held()),
+                icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
+                onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
+              },
+            ]),
+          ),
           {
             label: "Stop",
             icon: <Icon of={Square} class="fill-current" />,
