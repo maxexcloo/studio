@@ -13,7 +13,7 @@ import {
 import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
 import { byName } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client";
-import { useUpscalers } from "../../../queries/edits";
+import { useUpscalers } from "../../../queries/models";
 import { chooseModels } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";

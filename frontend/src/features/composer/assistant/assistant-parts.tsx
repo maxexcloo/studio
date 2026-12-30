@@ -3,14 +3,9 @@ import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
 import type { AssistantInputInput, LibraryTemplate, CapabilitySet } from "../../../api/types.gen";
 import { allows, looseTemplates, templateFolders, templateLine } from "../../../app/template-menu";
+import { askAssistant } from "../../../queries/assistant";
 import { reportError } from "../../../queries/client";
-import {
-  askAssistant,
-  askIdeas,
-  type PromptChoice,
-  useChoices,
-  useTemplates,
-} from "../../../queries/composer";
+import { useTemplates } from "../../../queries/library";
 import type { MediaModel } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Spinner } from "../../../ui/marks/empty";
@@ -22,6 +17,7 @@ import { sentPictures } from "../../models/profile";
 import { useCurrent } from "../draft/current";
 import { composer, draft } from "../draft/draft";
 import { setBusy, stoppable } from "../prompt/proposal";
+import { askIdeas, type PromptChoice, useChoices } from "./queries";
 
 /** What else shapes the draft's generation, for a writer: its enabled LoRAs, the pictures its model takes and the item it came from. */
 export const draftContext = (caps: CapabilitySet | undefined) => ({

@@ -20,7 +20,6 @@ import {
   setSelectionMenu,
 } from "../../../app/selected";
 import { desktop } from "../../../lib/screen/viewport";
-import { BOARD } from "../../../queries/composer";
 import { useShownItems } from "../../../queries/media";
 import { useMe } from "../../../queries/settings";
 import { ActionButton, BarDivider, NamedAction } from "../../../ui/bars/action-bar";
@@ -42,7 +41,7 @@ import {
   useCollectionItems,
   useCompareSelected,
 } from "../../items/menus/selection-menus";
-import { galleryToAdd, useAddToProject } from "../../items/send/add-to-project";
+import { BOARD, galleryToAdd, useAddToProject } from "../../items/send/add-to-project";
 import { downloadAll, shareItem } from "../../items/send/share";
 import { useBulkRun } from "./bulk-run";
 import { selectAll } from "./keys";

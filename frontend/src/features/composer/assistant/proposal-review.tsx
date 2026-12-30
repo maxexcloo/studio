@@ -2,8 +2,8 @@ import { Check, Layers, Sparkles, X } from "lucide";
 import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
 import type { AssistantLoraPick, AssistantNextStep } from "../../../api/types.gen";
+import { askAssistant, useAssistantModel } from "../../../queries/assistant";
 import { ready } from "../../../queries/client";
-import { askAssistant, useAssistantModel } from "../../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../../queries/library";
 import { useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";

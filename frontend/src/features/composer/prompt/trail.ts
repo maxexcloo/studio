@@ -17,12 +17,12 @@ import { assistantQueries } from "../../../data/prompts/assistant";
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { desktop } from "../../../lib/screen/viewport";
 import { queryClient } from "../../../queries/client";
-import { askTrailStep } from "../../../queries/composer";
 import { toast } from "../../../ui/notices/toast";
 import { undoable } from "../../../ui/notices/undo";
 import { draft, updateDraft } from "../draft/draft";
 import { askedFor } from "../draft/prompt-steps";
 import { settleProposal } from "./proposal";
+import { askTrailStep } from "./queries";
 
 type Body = StudioRequest<"POST /api/jobs">;
 

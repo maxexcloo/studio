@@ -102,7 +102,7 @@ test("An item deleted elsewhere leaves every selection", async () => {
 
 test("150 hand-picked items are collected a hundred a request", async () => {
   const { createRoot } = await load();
-  const { useAddToCollection } = await import("../../../queries/views");
+  const { useAddToCollection } = await import("../../../queries/collections");
   const { add, dispose } = createRoot((dispose) => ({ add: useAddToCollection(), dispose }));
   await add.mutate({ collection: "c", media: { ids: range(1, 150) } });
   dispose();

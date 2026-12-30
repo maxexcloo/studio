@@ -22,7 +22,7 @@ import { matches } from "../../lib/lists/search";
 import { byName } from "../../lib/lists/sort";
 import { persisted } from "../../lib/saved/persisted";
 import { count } from "../../lib/values/format";
-import { useCharacters, useDeleteCharacter } from "../../queries/characters";
+import { useCharacters } from "../../queries/characters";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Toolbar } from "../../ui/bars/toolbar";
 import { Button } from "../../ui/buttons/button";
@@ -36,6 +36,7 @@ import { composeWith } from "../composer/characters/reference-characters";
 import { picturesOf } from "../composer/draft/character-prompt";
 import { ABOUT } from "../items/menus/about";
 import { showCharacter } from "../items/send/show-results";
+import { useDeleteCharacter } from "./queries";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [

@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 
 import type { StudioRequest } from "../../../api/types.gen";
-import { useEstimate } from "../../../queries/composer";
 import { variantCount } from "../compare/compare";
 import { draft } from "../draft/draft";
+import { useEstimate } from "./queries";
 
 /** "≈ 25 s" before spending, handed to what shows it. */
 export function Estimate(props: {

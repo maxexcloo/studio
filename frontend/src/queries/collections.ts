@@ -1,17 +1,12 @@
+// Collections: the gallery's items kept together under a name.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type {
-  HttpapiCollectionMediaFormInput,
-  StoreCollection,
-  StoreGalleryFilterInput,
-} from "../api/types.gen";
-// Saved views and collections: the gallery's named ways of narrowing the list.
+import type { HttpapiCollectionMediaFormInput, StoreCollection } from "../api/types.gen";
 import { keys, queries } from "../data/cache/queries";
 import { optimistic, queryClient } from "./client";
 import { requestsOf } from "./media";
 
-export const useViews = () => useQuery(() => queries.views());
 export const useCollections = () => useQuery(() => queries.collections());
 
 /** The IDs of the collections holding every one of `ids`, asked only while there are some. */
@@ -24,29 +19,6 @@ export const markHolding = (ids: number[], collection: string, on: boolean) =>
     (list) => list && (on ? [...list, collection] : list.filter((id) => id !== collection)),
   );
 
-export const useSaveView = () =>
-  useMutation(() => ({
-    mutationFn: ({
-      id,
-      name,
-      filters,
-    }: {
-      id?: string;
-      name: string;
-      filters: StoreGalleryFilterInput;
-    }) =>
-      id
-        ? api.request("PUT /api/gallery/views/{view}", {
-            params: { view: id },
-            body: { name, filters },
-          })
-        : api.request("POST /api/gallery/views", { body: { name, filters } }),
-  }));
-export const useDeleteView = () =>
-  useMutation(() => ({
-    mutationFn: (id: string) =>
-      api.request("DELETE /api/gallery/views/{view}", { params: { view: id } }),
-  }));
 export const useAddToCollection = () =>
   useMutation(() => ({
     // A new collection is made, then filled, as a selection may be a query.

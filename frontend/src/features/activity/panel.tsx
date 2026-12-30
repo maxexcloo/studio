@@ -23,7 +23,6 @@ import {
   useRetryFailed,
   useStopAll,
 } from "../../queries/jobs";
-import { useDownloads } from "../../queries/library";
 import { useModelTimes } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
@@ -53,6 +52,7 @@ import {
   type Entry,
   type Section,
 } from "./model";
+import { useDownloads } from "./queries";
 import { JobRow, type RowContext } from "./rows";
 import { SectionBox } from "./section";
 import { ClearButton, Transfers } from "./transfers";

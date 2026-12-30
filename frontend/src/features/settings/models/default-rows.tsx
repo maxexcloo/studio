@@ -5,8 +5,12 @@ import { MAX_IMAGE_COUNT, type StoreWorkDefaults } from "../../../api/types.gen"
 import { useChatModelLists } from "../../../app/chat-model-lists";
 import { useAutomaticTextModel } from "../../../queries/assistant";
 import { ready } from "../../../queries/client";
-import { useUpscalers } from "../../../queries/edits";
-import { type MediaModel, useMediaModels, useModelName } from "../../../queries/models";
+import {
+  type MediaModel,
+  useMediaModels,
+  useModelName,
+  useUpscalers,
+} from "../../../queries/models";
 import { useStudioDefaults } from "../../../queries/settings";
 import { useModelClasses, type WorkOverrides } from "../../../queries/work";
 import { Select } from "../../../ui/fields/select";

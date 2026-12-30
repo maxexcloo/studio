@@ -2,13 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo } from "solid-js";
 
 import { api } from "../api/client";
-import type {
-  AgentMoveInput,
-  JSONValue,
-  LibraryDownloadFormInput,
-  LibraryEntry,
-  StoreRecipeInput,
-} from "../api/types.gen";
+import type { AgentMoveInput, LibraryDownloadFormInput, LibraryEntry } from "../api/types.gen";
 import { settingsQueries } from "../data/cache/settings";
 import { libraryQueries } from "../data/library/library";
 import { libraryKeys } from "../data/library/library-keys";
@@ -109,15 +103,6 @@ export const useLoraStrength = shared(() => {
 });
 /** The account's saved recipes by name, and the combinations it often likes. */
 export const useRecipes = () => useQuery(() => libraryQueries.recipes());
-/** Saves a recipe, over the one of its name; the change reaches every list as an event. */
-export const useSaveRecipe = () =>
-  useMutation(() => ({
-    mutationFn: (body: StoreRecipeInput) => api.request("PUT /api/library/recipes", { body }),
-  }));
-export const useDeleteRecipe = () =>
-  useMutation(() => ({
-    mutationFn: (name: string) => api.request("DELETE /api/library/recipes", { query: { name } }),
-  }));
 /** The LoRAs Radiance offers for a model, or every installed one. */
 export const useLoras = (
   model: () => string | undefined = () => undefined,
@@ -181,27 +166,12 @@ export const useLoras = (
     };
   });
 };
-/** The names of the LoRAs Radiance offers for a model, gated until one is wanted. */
-export const useLoraNames = (model: () => string | undefined) =>
-  useQuery(() => ({
-    ...gated(libraryQueries.loras(model() ?? ""), !!model(), { data: [] }),
-    select: (listing: { data?: unknown[] | null }) =>
-      (listing.data ?? []).map((r) => String((r as { id?: unknown } | null)?.id)),
-  }));
 /** Model and LoRA files beside Radiance, with downloads in flight; their events patch it. Administrators with studio-agent only; it answers empty otherwise. */
 export const useFiles = () => {
   const me = useMe();
   const deployment = useDeployment();
   return useQuery(() =>
     gated(libraryQueries.files(), isAdmin(me) && !!ready(deployment)?.agent, null),
-  );
-};
-/** Only the downloads in flight, which Activity shows, without the files listing's matching. Administrators with studio-agent only. */
-export const useDownloads = () => {
-  const me = useMe();
-  const deployment = useDeployment();
-  return useQuery(() =>
-    gated(libraryQueries.downloads(), isAdmin(me) && !!ready(deployment)?.agent, null),
   );
 };
 /** What Models, the section Library opens on, reads first, fetched ahead of a first visit. */
@@ -227,29 +197,11 @@ export const saveItem = (item: LibraryEntry) =>
     params: { kind: item.kind, id: item.id },
     body: { ...item, review: item.review ?? keptReviewed(item) },
   });
-/** Saves a LoRA's default strength on its record as it stands now, leaving the rest of it. */
-export const useSaveStrength = () =>
-  useMutation(() => ({
-    mutationFn: async ({ name, strength }: { name: string; strength: number }) => {
-      const item = await api.request("GET /api/library/items/{kind}/{id...}", {
-        params: { kind: "loras", id: name },
-      });
-      return saveItem({ ...item, data: { ...(item.data as object), strength } as JSONValue });
-    },
-    onSuccess: refresh,
-  }));
 /** Starts a download, or retries or resumes one with the same name. */
 export const useDownload = () =>
   useMutation(() => ({
     mutationFn: (body: LibraryDownloadFormInput) =>
       api.request("POST /api/library/files", { body }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
-  }));
-/** Stops a running download, keeping its partial file; on a stopped, failed or finished one, discards or clears it. */
-export const useStopDownload = () =>
-  useMutation(() => ({
-    mutationFn: (id: string) =>
-      api.request("DELETE /api/library/downloads/{id}", { params: { id } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 /** Moves a model file to another disk, its fleet entry with it; Activity follows it. */
@@ -258,3 +210,19 @@ export const useMoveFile = () =>
     mutationFn: (body: AgentMoveInput) => api.request("POST /api/library/moves", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
+
+/**
+ * Library templates of one kind: the assistant's Improve Prompt, Animate (with modifiers) or change
+ * templates. One no administrator has reviewed is left out unless `keep` names it, as already chosen.
+ */
+export const useTemplates = (
+  kind: "animate" | "change" | "improve",
+  keep: () => string[] = () => [],
+) =>
+  useQuery(() => {
+    const kept = keep();
+    return {
+      ...libraryQueries.templates(kind),
+      select: (r) => (r.items ?? []).filter((t) => !t.unreviewed || kept.includes(t.id)),
+    };
+  });

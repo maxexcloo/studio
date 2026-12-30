@@ -15,7 +15,7 @@ import type {
 import type { Written } from "../../../app/new-project";
 import { looseTemplates, templateFolders } from "../../../app/template-menu";
 import { reportError } from "../../../queries/client";
-import { useTemplates } from "../../../queries/composer";
+import { useTemplates } from "../../../queries/library";
 import { useWrites } from "../../../queries/projects";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";

@@ -3,13 +3,13 @@ import { lazy, Loading, Show } from "solid-js";
 import { modelWait } from "../../../data/models/model-wait";
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { touchOnly } from "../../../lib/screen/viewport";
-import { likePrompt } from "../../../queries/composer";
 import { usePreferences } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Spinner } from "../../../ui/marks/empty";
 import { CopyButton } from "../../../ui/notices/copy-button";
 import { composer, draft, updateDraft } from "../draft/draft";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "../prompt/proposal";
+import { likePrompt } from "../prompt/queries";
 import { cancelEdit, cancelVary, editingPrompt, iterating, varyingPrompt } from "../prompt/trail";
 
 const ProposalReview = lazy(() =>

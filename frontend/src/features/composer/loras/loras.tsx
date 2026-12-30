@@ -2,8 +2,8 @@ import { Layers, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 
 import { loraStrength } from "../../../data/models/models";
+import { askAssistant, useAssistantModel } from "../../../queries/assistant";
 import { reportError } from "../../../queries/client";
-import { askAssistant, useAssistantModel } from "../../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../../queries/library";
 import { useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";

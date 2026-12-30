@@ -1,15 +1,14 @@
-// Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
 import { useNavigate } from "@solidjs/router";
 import { createSignal, flush, snapshot, untrack } from "solid-js";
 
 import { useReviewFirst } from "../../../app/review-first";
 import { firstReady } from "../../../data/models/models";
 import { ready } from "../../../queries/client";
-import { checkJob, uploading, useCompareRun } from "../../../queries/composer";
+import { useCompareRun } from "../../../queries/compare";
 import { useSubmit } from "../../../queries/jobs";
-import { useLoraNames } from "../../../queries/library";
 import { likeSources } from "../../../queries/media";
 import { type MediaModel, rereadModels } from "../../../queries/models";
+import { uploading } from "../../../queries/references";
 import { toast } from "../../../ui/notices/toast";
 import {
   clipReferences,
@@ -41,7 +40,10 @@ import {
   varyingPrompt,
   writingStep,
 } from "../prompt/trail";
+import { useLoraNames } from "../settings/queries";
 import { useUpscaleAfter } from "../settings/upscale-after";
+// Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
+import { checkJob } from "./queries";
 
 /** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */
 function useLength(current: () => MediaModel | undefined) {

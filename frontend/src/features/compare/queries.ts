@@ -1,8 +1,10 @@
-// What only Compare's own screens ask of a comparison, which `queries/compare.ts` reads.
+// What only Compare's own screens ask of a comparison, which `queries/compare.ts` reads, and keeping
+// the LoRA strength one settles on.
 import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
-import type { CompareComparison, CompareVariantInputInput } from "../../api/types.gen";
+import type { CompareComparison, CompareVariantInputInput, JSONValue } from "../../api/types.gen";
+import { refresh, saveItem } from "../../queries/library";
 
 export type Comparison = CompareComparison;
 
@@ -74,3 +76,15 @@ export const useAddVariants = () =>
 
 export const comparisonTemplate = (id: number) =>
   api.request("GET /api/plugins/compare/comparisons/{id}/recreate", { params: param(id) });
+
+/** Saves a LoRA's default strength on its record as it stands now, leaving the rest of it. */
+export const useSaveStrength = () =>
+  useMutation(() => ({
+    mutationFn: async ({ name, strength }: { name: string; strength: number }) => {
+      const item = await api.request("GET /api/library/items/{kind}/{id...}", {
+        params: { kind: "loras", id: name },
+      });
+      return saveItem({ ...item, data: { ...(item.data as object), strength } as JSONValue });
+    },
+    onSuccess: refresh,
+  }));

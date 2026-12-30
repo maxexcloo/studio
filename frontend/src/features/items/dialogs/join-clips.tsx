@@ -1,10 +1,11 @@
+import { useMutation } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
+import { api } from "../../../api/client";
 import { mediaLabel, shown, thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { duration } from "../../../lib/values/format";
 import { noop } from "../../../queries/client";
-import { useJoinClips } from "../../../queries/edits";
 import { Button } from "../../../ui/buttons/button";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { ErrorMessage } from "../../../ui/marks/error-message";
@@ -87,3 +88,10 @@ export function JoinClips(props: { clips: StoreMedia[]; done: () => void }) {
     </Modal>
   );
 }
+
+/** Joins clips, in order, into one new video. */
+const useJoinClips = () =>
+  useMutation(() => ({
+    mutationFn: (ids: number[]) => api.request("POST /api/media/join", { body: { ids } }),
+    meta: { inlineError: true },
+  }));
