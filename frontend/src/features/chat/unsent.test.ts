@@ -47,12 +47,19 @@ test("text kept as a mutation opens is saved, and stays as another chat's is kep
   expect(stored().unsaved).toEqual({});
 });
 
-test("another tab's save doesn't replace what is typed here", async () => {
-  noteUnsent("b", "Here");
-  const newValue = JSON.stringify({ drafts: { b: "There" }, unsaved: {} });
+/** Another tab of this browser saves its copy, as this one hears of it. */
+const otherTab = (drafts: Record<string, string>, unsaved: Record<string, true> = {}) => {
+  const newValue = JSON.stringify({ drafts, unsaved });
+  storage.set(accountKey("chat"), newValue);
   for (const hear of listeners)
     hear({ key: accountKey("chat"), storageArea: localStorage, newValue });
+};
+
+test("another tab's save doesn't replace what is being typed here", async () => {
+  noteUnsent("b", "Here");
+  otherTab({ b: "There" });
   expect(unsentText("b")).toBe("Here");
+  keepUnsent("b", "Here");
   await saveUnsent("b");
   expect(sentTexts()).toEqual(["Here"]);
   expect(isUnsaved("b")).toBe(false);
@@ -67,4 +74,32 @@ test("more typed while a save is under way keeps its mark", async () => {
   });
   await saveUnsent("c");
   expect([isUnsaved("c"), unsentText("c")]).toEqual([true, "One and two"]);
+});
+
+test("text another tab sent isn't saved again", async () => {
+  request.mockRejectedValueOnce(new Error("Studio is out of reach"));
+  keepUnsent("d", "Sent by the other tab");
+  await saveUnsent("d");
+  expect(isUnsaved("d")).toBe(true);
+  otherTab({ d: "" }, { d: true });
+  expect(unsentText("d")).toBe("");
+  otherTab({ d: "" });
+  expect(isUnsaved("d")).toBe(false);
+  request.mockClear();
+  await saveUnsent("d");
+  expect(request).not.toHaveBeenCalled();
+});
+
+test("a save leaves the text another tab stored meanwhile, and its mark", async () => {
+  keepUnsent("e", "Older");
+  request.mockImplementationOnce(async () => {
+    otherTab({ e: "Newer, from the other tab" }, { e: true });
+    return {};
+  });
+  await saveUnsent("e");
+  expect(stored()).toMatchObject({
+    drafts: { e: "Newer, from the other tab" },
+    unsaved: { e: true },
+  });
+  expect(unsentText("e")).toBe("Newer, from the other tab");
 });

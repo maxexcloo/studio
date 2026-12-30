@@ -196,9 +196,15 @@ test("Text typed over the same draft isn't replaced by one saved elsewhere @shar
   await saveElsewhere(request, chat, "Pasted again");
   await openChat(page, chat);
   await expect(messageBox(page)).toHaveValue("Pasted again");
+  // This browser's text goes to the account after the other's.
+  const elsewhere = Promise.withResolvers<void>();
+  await page.route(`**/conversations/${chat.id}/draft`, async (route) => {
+    await elsewhere.promise;
+    await route.continue();
+  });
   await messageBox(page).fill("Pasted again");
   await saveElsewhere(request, chat, "From elsewhere");
-  // This browser's text goes to the account in turn.
+  elsewhere.resolve();
   await expect.poll(saved(request, chat)).toBe("Pasted again");
   await expect(messageBox(page)).toHaveValue("Pasted again");
 });
@@ -207,20 +213,26 @@ test("Text saved again after a reload isn't replaced by an earlier read @shared"
   page,
   request,
 }) => {
-  const chat = await createChat(request, "Read Late");
+  const chat = await chatWithReply(request, "Read Late", "One");
+  const next = await createChat(request, "Saved Next");
   await saveElsewhere(request, chat, "Older");
-  await openChat(page, chat);
-  await expect(messageBox(page)).toHaveValue("Older");
   // Studio takes the text only once the chat has been read, and what was read lands after.
   let taking: Promise<void> | undefined;
-  await page.route(`**/conversations/${chat.id}/draft`, async (route) => {
+  await page.route(/\/conversations\/[^/]+\/draft$/, async (route) => {
     if (!taking) return route.fulfill({ status: 400, json: {} });
     await taking;
     await route.continue();
   });
-  const refused = page.waitForResponse((r) => r.url().endsWith(`/conversations/${chat.id}/draft`));
-  await messageBox(page).fill("Older and newer");
-  await refused;
+  const saving = (of: { id: string }) =>
+    page.waitForRequest((r) => r.url().endsWith(`/conversations/${of.id}/draft`));
+  const type = async (of: { id: string; title: string }, text: string) => {
+    await openChat(page, of);
+    const refused = page.waitForResponse((r) => r.url().endsWith(`/conversations/${of.id}/draft`));
+    await messageBox(page).fill(text);
+    await refused;
+  };
+  await type(chat, "Older and newer");
+  await type(next, "Saved after it");
   const read = Promise.withResolvers<void>();
   const land = Promise.withResolvers<void>();
   await page.route(new RegExp(`/conversations/${chat.id}(\\?|$)`), async (route) => {
@@ -232,19 +244,64 @@ test("Text saved again after a reload isn't replaced by an earlier read @shared"
     await land.promise;
     await route.fulfill({ response });
   });
-  const taken = page.waitForResponse((r) => r.url().endsWith(`/conversations/${chat.id}/draft`));
-  await page.reload();
-  await (await taken).finished();
-  // A moment each time, for the page to hear of the save first, then to show what was read.
-  const shown = () => page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
-  await shown();
-  const landed = page.waitForResponse((r) => r.url().includes(`/conversations/${chat.id}?`));
+  // Saves go one at a time, so the next chat's says the page has heard of this one's.
+  const heard = saving(next);
+  await page.goto(`/chat/${chat.id}`);
+  await heard;
   land.resolve();
-  await (await landed).finished();
-  await expect(page.getByRole("heading", { name: chat.title, exact: true })).toBeVisible();
-  await shown();
+  // The message comes with the read, and the draft it brought.
+  await expect(log(page).getByText("One", { exact: true })).toBeVisible();
   await expect(messageBox(page)).toHaveValue("Older and newer");
   expect(await saved(request, chat)()).toBe("Older and newer");
+});
+
+test("A message that fails keeps what was typed just before it did @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await createChat(request, "Typed On");
+  const fail = Promise.withResolvers<void>();
+  await page.route(`**/conversations/${chat.id}/messages`, async (route) => {
+    await fail.promise;
+    await route.fulfill({ status: 400, json: { error: "Refused for now" } });
+  });
+  // Typing rests only once the test says so.
+  await page.clock.install();
+  await openChat(page, chat);
+  const sending = page.waitForRequest(`**/conversations/${chat.id}/messages`);
+  await say(page, "Refused");
+  await sending;
+  await messageBox(page).fill("Typed since");
+  fail.resolve();
+  await expect(messageBox(page)).toHaveValue("Refused\n\nTyped since");
+  await page.clock.runFor(1000);
+  await expect.poll(saved(request, chat)).toBe("Refused\n\nTyped since");
+  await page.clock.runFor(1000);
+  await openChat(page, chat);
+  await expect(messageBox(page)).toHaveValue("Refused\n\nTyped since");
+});
+
+test("A message that fails after a change of width is put back in the box @shared", async ({
+  page,
+  request,
+}) => {
+  const chat = await createChat(request, "Turned Sending");
+  const fail = Promise.withResolvers<void>();
+  await page.route(`**/conversations/${chat.id}/messages`, async (route) => {
+    await fail.promise;
+    await route.fulfill({ status: 400, json: { error: "Refused for now" } });
+  });
+  await openChat(page, chat);
+  const sending = page.waitForRequest(`**/conversations/${chat.id}/messages`);
+  await say(page, "Refused");
+  await sending;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
+  await messageBox(page).fill("Typed since");
+  fail.resolve();
+  await expect(page.getByText(/Refused for now/).first()).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("Refused\n\nTyped since");
+  await expect.poll(saved(request, chat)).toBe("Refused\n\nTyped since");
 });
 
 test("Text typed in one tab shows in another, and what each then types stays @shared", async ({
@@ -273,6 +330,10 @@ test("Text typed in one tab shows in another, and what each then types stays @sh
     (r) => r.request().method() === "PATCH" && r.url().endsWith("/api/preferences"),
   );
   await request.patch("/api/preferences", { data: { chatDraft: "From elsewhere" } });
+  // Events come in order, so a chat made since shows once each tab has heard of that draft.
+  const later = await chatWithReply(request, "Heard After", "One");
+  for (const tab of [page, other])
+    await expect(tab.getByRole("link", { name: new RegExp(`^${later.title} `) })).toBeVisible();
   await expect(messageBox(page)).toHaveValue("In the first");
   await expect(messageBox(other)).toHaveValue("In the second");
 });

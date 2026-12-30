@@ -55,8 +55,10 @@ import {
   isUnsaved,
   keepUnsent,
   noteUnsent,
+  putBack as textPutBack,
   saveAllUnsent,
   saveUnsent,
+  setPutBack,
   unsentText,
 } from "./unsent";
 
@@ -131,6 +133,16 @@ export function Composer(props: {
     saveUnsentNow(saved.id, saved.text);
   };
   onCleanup(flushPending);
+  // This box may be gone, its width's layout with it, by the time a send it started fails.
+  let gone = false;
+  onCleanup(() => (gone = true));
+  createEffect(textPutBack, (back) => {
+    if (back?.chat !== props.id || (fresh() && handover()?.text)) return;
+    // What was typed since is part of it.
+    clearTimeout(timer);
+    pending = undefined;
+    setText(unsentText(props.id));
+  });
   window.addEventListener("pagehide", flushPending);
   onCleanup(() => window.removeEventListener("pagehide", flushPending));
   const replying = () => props.conversation?.status === "running";
@@ -301,13 +313,16 @@ export function Composer(props: {
     } catch (e) {
       const reason = (e as Error).message;
       // Another chat open by now stays as it is; the text waits in its own.
-      if (props.id !== id) {
+      if (gone || props.id !== id) {
         saveUnsentNow(id, joined(content, unsentText(id)));
+        setPutBack({ chat: id });
         toast.error(`Your message wasn't sent and waits in its chat. ${reason}`);
         return;
       }
       // A failed send puts the text and attachments back, before any typed since.
-      const back = joined(content, text());
+      clearTimeout(timer);
+      pending = undefined;
+      const back = joined(content, unsentText(id));
       saveUnsentNow(id, back);
       setText(back);
       setAttachments((l) => [...putBack(items, e), ...l]);
@@ -364,14 +379,16 @@ export function Composer(props: {
     } catch (e) {
       setMaking((now) => (now === id ? undefined : now));
       const reason = (e as Error).message;
-      const open = props.id === id;
+      const open = gone ? location.pathname === `/chat/${id}` : props.id === id;
       flushPending();
       setFresh(was, characters);
       // With what was typed in either chat since.
       saveUnsentNow("new", joined(content, unsentText(id), unsentText("new")));
       forgetUnsent(id);
-      if (!open) {
-        forgetChat(id);
+      if (!open || gone) {
+        if (open) go("new");
+        setPutBack({ chat: "new" });
+        setTimeout(() => forgetChat(id));
         toast.error(`Your message wasn't sent and waits in New Chat. ${reason}`);
         return;
       }
