@@ -10,21 +10,21 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // within holds a LoRA's strength to the range it takes.
-func within(k library.LoRAs, name string, w float64) float64 {
+func within(k loras.LoRAs, name string, w float64) float64 {
 	low, high := k.Of(name).Range()
 	return min(max(w, low), high)
 }
 
 // ladder is the strengths Dream compares a LoRA at: strengthLadder, else five steps across its
 // record's range.
-func ladder(k library.LoRAs, name string) []float64 {
+func ladder(k loras.LoRAs, name string) []float64 {
 	r := k.Of(name).StrengthRange
 	if r == nil {
 		return strengthLadder
@@ -64,7 +64,7 @@ func (s *Service) LoRACatalogue(ctx context.Context, a accounts.Account, version
 	if !a.Access.Features["loras"] {
 		return out, nil
 	}
-	restricted, err := library.Unoffered(ctx, s.Store, a)
+	restricted, err := loras.Unoffered(ctx, s.Store, a)
 	// Without the list of uncensored and unreviewed LoRAs, none can be offered safely.
 	if err != nil {
 		slog.Warn("Dream could not read which LoRAs it may offer", "error", err)
@@ -109,11 +109,11 @@ func (s *Service) running(ctx context.Context, account, version int64) bool {
 
 // Suited keeps of each model's LoRAs those Dream may choose for it: never an acceleration LoRA,
 // which only suits its own step schedule, or an edit LoRA, since Dream's images aren't edits.
-func Suited(catalogue map[string][]string, k library.LoRAs) map[string][]string {
+func Suited(catalogue map[string][]string, k loras.LoRAs) map[string][]string {
 	out := map[string][]string{}
 	for model, names := range catalogue {
 		out[model] = slices.DeleteFunc(slices.Clone(names), func(name string) bool {
-			return k.Of(name).Role == library.RoleSpeed || k.Of(name).Role == library.RoleEdit
+			return k.Of(name).Role == loras.RoleSpeed || k.Of(name).Role == loras.RoleEdit
 		})
 	}
 	return out
@@ -122,7 +122,7 @@ func Suited(catalogue map[string][]string, k library.LoRAs) map[string][]string 
 // FitLoRAs leaves out of a request's LoRAs those that make no sense together for its prompt or
 // that Radiance hasn't confirmed the model applies (fits), keeping each entry as it was written; a
 // model without a family, which Dream gives only one that takes LoRAs, takes none.
-func FitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fits func([]string) bool) {
+func FitLoRAs(params map[string]any, k loras.LoRAs, prompt, family string, fits func([]string) bool) {
 	if family == "" {
 		delete(params, "loras")
 		return

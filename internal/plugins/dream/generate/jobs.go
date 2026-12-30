@@ -14,7 +14,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
@@ -39,7 +40,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 	var p *wire.Project
 	var cast []characters.Character
 	var scores map[string]float64
-	var loras library.LoRAs
+	var loras libraryloras.LoRAs
 	var m learn.Mix
 	// A card names its jobs and their results until each is described: as its source is titled, else as
 	// its writer titled it, else as the liked result it was drawn from.
@@ -58,7 +59,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 				return err
 			}
 		}
-		if loras, err = library.ReadLoRAs(ctx, tx); err != nil {
+		if loras, err = libraryloras.Read(ctx, tx); err != nil {
 			return err
 		}
 		if cast, err = characters.CharactersByID(ctx, tx, a.ID, in.Characters); err != nil {
@@ -67,7 +68,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 		if m, err = learn.ReadMix(ctx, tx, a.ID, c.Kind); err != nil {
 			return err
 		}
-		if m.Added, err = library.ModelsAdded(ctx, tx); err != nil {
+		if m.Added, err = modelrecords.Added(ctx, tx); err != nil {
 			return err
 		}
 		if err = s.learn.KeepRun(ctx, tx, a.ID, c.Kind, &m); err != nil {

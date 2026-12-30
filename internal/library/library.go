@@ -1,15 +1,21 @@
 // Package library is the models, LoRAs, templates and guides Studio keeps records of, and the files and fleet
 // behind them. It is part of every Studio, not a plugin, and imports none.
 //
-// Some of its parts are packages of their own, which this one makes and gives their routes, tools and tasks.
+// Most of its parts are packages of their own, which this one makes and gives their routes, tools and tasks.
 // Each imports only those before it, which TestPartsImportOnlyThoseBefore checks:
 //
 //   - migrations: Library's schema changes.
+//   - writer: what Library tells the text models that write prompts.
 //   - records: a record as it is stored, its versions and its review.
 //   - names: keeping what stored data calls a model or LoRA in line with what it is called now.
 //   - core: what several parts work with and none owns.
+//   - guides: prompting guides, by model.
+//   - templates: templates, and the built-in ones a Studio starts with.
+//   - modelrecords: what records say of models over Radiance's cards.
+//   - loras: what each LoRA is for, who may use it and whether it is installed.
+//   - recipes: saved combinations of a model, LoRAs and settings.
 //
-// The rest of Studio uses this package and records; the others are Library's own.
+// The rest of Studio uses this package, records and those from guides on; the others are Library's own.
 package library
 
 import (
@@ -28,11 +34,14 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/migrations"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/library/recipes"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -45,11 +54,12 @@ import (
 //go:embed seeds.json
 var contents embed.FS
 
+// Migrate brings Library's tables up to date, and its built-in templates.
 func Migrate(ctx context.Context, db *store.Store) error {
 	if err := db.MigratePlugin(ctx, "library", migrations.Files); err != nil {
 		return err
 	}
-	return seedTemplates(ctx, db)
+	return templates.Seed(ctx, db)
 }
 
 // Plugin is Library, which every Studio runs, with the LoRA files Radiance doesn't list.
@@ -60,7 +70,10 @@ func (Plugin) Core() bool { return true }
 
 type library struct {
 	*core.Service
-	adapterPaths map[string]string
+	templates *templates.Service
+	models    *modelrecords.Service
+	loras     *loras.Service
+	recipes   *recipes.Service
 	// titles are the names of what the downloads Studio started bring, by download ID, from their
 	// source's metadata, until a Library record names them.
 	titles *sync.Map
@@ -70,8 +83,6 @@ type library struct {
 	hub *remote.Client
 	// loaded is the version of the fleet file Radiance runs with, as far as Studio knows.
 	loaded *atomic.Value
-	// installed is studio-agent's listing, kept briefly for the LoRA list.
-	installed *keptListing
 }
 
 // offering is what Library offers the rest of Studio (domains.Library).
@@ -95,7 +106,8 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	l := library{Service: core.New(services), adapterPaths: p.AdapterPaths, titles: &sync.Map{}, following: &sync.Map{}, hub: hub, loaded: &atomic.Value{}, installed: &keptListing{}}
+	c := core.New(services)
+	l := library{Service: c, templates: templates.New(c), models: modelrecords.New(c), loras: loras.New(c, p.AdapterPaths), recipes: recipes.New(c), titles: &sync.Map{}, following: &sync.Map{}, hub: hub, loaded: &atomic.Value{}}
 	tasks := []func(context.Context){l.Names.TidyOnStart, l.Shutdown}
 	if l.Agent != nil {
 		tasks = append(tasks, l.followRunning, l.followLoras, l.syncModels)
@@ -104,15 +116,15 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 		Migrations: migrations.Files, Init: l.seed, Prepare: l.prepare, Expand: l.expand,
 		Offers: domains.Offers{Library: offering{l}}, Tools: l.tools(), Tasks: tasks,
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/models", Handler: plugin.Handle(l.models)},
-			{Method: "GET", Path: "/loras", Handler: plugin.Handle(l.loras)},
-			{Method: "GET", Path: "/loras/info", Handler: plugin.Handle(l.adapterInfo)},
-			{Method: "GET", Path: "/loras/usage", Handler: plugin.Handle(l.loraUsage)},
-			{Method: "GET", Path: "/recipes", Handler: plugin.Handle(l.recipes)},
-			{Method: "PUT", Path: "/recipes", Handler: plugin.Handle(l.saveRecipe)},
-			{Method: "DELETE", Path: "/recipes", Handler: plugin.Handle(l.deleteRecipe)},
-			{Method: "POST", Path: "/loras/activation", Handler: plugin.Handle(l.loadAdapter)},
-			{Method: "DELETE", Path: "/loras/activation", Handler: plugin.Handle(l.unloadAdapter)},
+			{Method: "GET", Path: "/models", Handler: plugin.Handle(l.models.List)},
+			{Method: "GET", Path: "/loras", Handler: plugin.Handle(l.loras.List)},
+			{Method: "GET", Path: "/loras/info", Handler: plugin.Handle(l.loras.Info)},
+			{Method: "GET", Path: "/loras/usage", Handler: plugin.Handle(l.loras.Usage)},
+			{Method: "GET", Path: "/recipes", Handler: plugin.Handle(l.recipes.List)},
+			{Method: "PUT", Path: "/recipes", Handler: plugin.Handle(l.recipes.Save)},
+			{Method: "DELETE", Path: "/recipes", Handler: plugin.Handle(l.recipes.Delete)},
+			{Method: "POST", Path: "/loras/activation", Handler: plugin.Handle(l.loras.LoadAdapter)},
+			{Method: "DELETE", Path: "/loras/activation", Handler: plugin.Handle(l.loras.UnloadAdapter)},
 			{Method: "GET", Path: "/files", Handler: plugin.Handle(l.files)},
 			{Method: "GET", Path: "/downloads", Handler: plugin.Handle(l.downloads)},
 			{Method: "POST", Path: "/files", Handler: plugin.HandleStatus(http.StatusAccepted, l.addFile)},
@@ -135,14 +147,14 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "POST", Path: "/radiance/reload", Handler: plugin.Handle(l.reloadRadiance)},
 			{Method: "POST", Path: "/radiance/models/{name}/{action}", Handler: plugin.Handle(l.modelAction)},
 			{Method: "DELETE", Path: "/downloads/{id}", Handler: plugin.Handle(l.cancelDownload)},
-			{Method: "GET", Path: "/templates/{kind}", Handler: plugin.Handle(l.templates)},
-			{Method: "POST", Path: "/templates/restore/{id}", Handler: plugin.Handle(l.restoreTemplate)},
+			{Method: "GET", Path: "/templates/{kind}", Handler: plugin.Handle(l.templates.List)},
+			{Method: "POST", Path: "/templates/restore/{id}", Handler: plugin.Handle(l.templates.Restore)},
 			{Method: "GET", Path: "/items/{kind}", Handler: plugin.Handle(l.list)},
 			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.item)},
 			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: plugin.Raw[recordForm, records.Entry]("json", l.putItem)},
 			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.deleteItem)},
 			{Method: "GET", Path: "/versions/{kind}/{id...}", Handler: plugin.Handle(l.versions)},
-			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Raw[collection, exported]("json", l.export)},
+			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Raw[core.Collection, exported]("json", l.export)},
 			{Method: "GET", Path: "/duplicates/{kind}", Handler: plugin.Handle(l.duplicates)},
 			{Method: "POST", Path: "/merge/{kind}", Handler: plugin.Handle(l.merge)},
 			{Method: "GET", Path: "/normalise", Handler: plugin.Handle(l.Names.Preview)},
@@ -157,7 +169,7 @@ func (l library) seed(ctx context.Context) error {
 
 // Seed populates built-in templates and initial model records once on a migrated store.
 func Seed(ctx context.Context, db *store.Store) error {
-	if err := seedTemplates(ctx, db); err != nil {
+	if err := templates.Seed(ctx, db); err != nil {
 		return err
 	}
 	return db.Write(ctx, func(tx *sql.Tx) error {
@@ -193,32 +205,6 @@ func Seed(ctx context.Context, db *store.Store) error {
 	})
 }
 
-type modelData struct {
-	Kind     string                     `json:"kind"`
-	Defaults map[string]json.RawMessage `json:"defaults"`
-	// Fallback is the local model a cloud model's work moves to; empty leaves the choice to Studio.
-	Fallback string `json:"fallback"`
-	// Speed is the class people choose the model by, fast or quality, over its card's.
-	Speed string `json:"speed"`
-	// Enabled is false for a model turned off: choosers and Studio's own choices leave it out.
-	Enabled *bool `json:"enabled"`
-	// UncensoredVersion is the model that stands in for it where an account prefers uncensored ones.
-	UncensoredVersion string `json:"uncensoredVersion"`
-	// Dream is Use in Dream; unset, a local model joins in and a cloud one doesn't.
-	Dream *bool `json:"dream"`
-}
-
-// ModelFallback is the local model a cloud model's Library record names for its work that can't
-// run in the cloud, or "" where it names none.
-func ModelFallback(ctx context.Context, db *store.Store, model string) string {
-	e, err := records.Get(ctx, db, 0, records.ModelKind, model)
-	var settings modelData
-	if err != nil || json.Unmarshal(e.Data, &settings) != nil {
-		return ""
-	}
-	return settings.Fallback
-}
-
 // prepare fills in the model's defaults beneath the supplied settings.
 func (l library) prepare(ctx context.Context, account accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	e, err := records.Get(ctx, l.Store, 0, records.ModelKind, job.Model)
@@ -229,7 +215,7 @@ func (l library) prepare(ctx context.Context, account accounts.Account, job *job
 		if e.Uncensored && !account.Access.Features["uncensoredModels"] {
 			return accounts.ErrModelAccess
 		}
-		var settings modelData
+		var settings modelrecords.Data
 		if err := json.Unmarshal(e.Data, &settings); err != nil {
 			return err
 		}
@@ -243,7 +229,7 @@ func (l library) prepare(ctx context.Context, account accounts.Account, job *job
 		}
 	}
 	if named := provenance.LoRAsOf(params); len(named) > 0 {
-		restricted, err := RestrictedLoRAs(ctx, l.Store, account)
+		restricted, err := loras.Restricted(ctx, l.Store, account)
 		if err != nil {
 			return err
 		}
@@ -287,8 +273,7 @@ func (l library) holdSteps(ctx context.Context, account accounts.Account, model,
 }
 
 var (
-	adapterChanged = events.Of[radiance.AdapterAction]("library.adapter.changed")
-	downloadMoved  = events.Of[titledDownload]("library.download")
-	fileGone       = events.Of[folderFile]("library.file.removed")
-	fleetReloaded  = events.Of[struct{}]("library.fleet.changed")
+	downloadMoved = events.Of[titledDownload]("library.download")
+	fileGone      = events.Of[folderFile]("library.file.removed")
+	fleetReloaded = events.Of[struct{}]("library.fleet.changed")
 )

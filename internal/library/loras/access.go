@@ -1,4 +1,4 @@
-package library
+package loras
 
 import (
 	"context"
@@ -10,7 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-func ImportedReferences(ctx context.Context, db *store.Store, ids []string, uncensored bool) (map[string]bool, error) {
+// Imported are those of ids that have a LoRA record.
+func Imported(ctx context.Context, db *store.Store, ids []string, uncensored bool) (map[string]bool, error) {
 	result := map[string]bool{}
 	if len(ids) == 0 {
 		return result, nil
@@ -76,7 +77,7 @@ func ImportedVersions(ctx context.Context, db *store.Store, versions []int64, un
 // Unoffered are the LoRAs Studio's own choices pass by: those the account may not use and those no
 // administrator has reviewed.
 func Unoffered(ctx context.Context, db *store.Store, a accounts.Account) (map[string]bool, error) {
-	restricted, err := RestrictedLoRAs(ctx, db, a)
+	restricted, err := Restricted(ctx, db, a)
 	if err != nil {
 		return nil, err
 	}
@@ -85,9 +86,9 @@ func Unoffered(ctx context.Context, db *store.Store, a accounts.Account) (map[st
 	return restricted, err
 }
 
-// RestrictedLoRAs are the LoRAs marked uncensored, which an account without Uncensored Models may
+// Restricted are the LoRAs marked uncensored, which an account without Uncensored Models may
 // not see or use; none for an account with it.
-func RestrictedLoRAs(ctx context.Context, db *store.Store, a accounts.Account) (map[string]bool, error) {
+func Restricted(ctx context.Context, db *store.Store, a accounts.Account) (map[string]bool, error) {
 	restricted := map[string]bool{}
 	if a.Access.Features["uncensoredModels"] {
 		return restricted, nil

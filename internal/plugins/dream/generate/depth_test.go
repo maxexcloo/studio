@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
@@ -70,7 +71,7 @@ func TestProjectThemesGiveTheWriterAndTheVideoModelTheirLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), ctx: ctx}
-	themes, err := library.Templates(ctx, db, b.account, "animate")
+	themes, err := templates.List(ctx, db, b.account, "animate")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,8 @@ package learnt
 import (
 	"context"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -16,7 +17,7 @@ var everyModel = accounts.Account{Access: accounts.Access{AllModels: true, Featu
 // ReadFacts reads the facts of every model Radiance lists and every LoRA.
 func ReadFacts(ctx context.Context, deps plugin.Services) (taste.Facts, error) {
 	f := taste.Facts{Families: map[string]string{}, ModelTraits: map[string][]string{}}
-	loras, err := library.LoadLoRAs(ctx, deps.Store)
+	loras, err := loras.Load(ctx, deps.Store)
 	if err != nil {
 		return f, err
 	}
@@ -29,7 +30,7 @@ func ReadFacts(ctx context.Context, deps plugin.Services) (taste.Facts, error) {
 	if err != nil {
 		return f, nil
 	}
-	cards, err := library.Capabilities(ctx, deps.Store, models)
+	cards, err := modelrecords.Capabilities(ctx, deps.Store, models)
 	if err != nil {
 		return f, err
 	}

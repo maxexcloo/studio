@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/h3"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -258,9 +258,9 @@ func (s *Service) cardsView(ctx context.Context, a accounts.Account, view string
 		}
 		cursor = number
 	}
-	var modelFamilies library.ModelFamilies
+	var modelFamilies modelrecords.Families
 	if view == "active" || f.family != "" {
-		modelFamilies = library.LoadModelFamilies(ctx, s.Radiance, s.Store)
+		modelFamilies = modelrecords.LoadFamilies(ctx, s.Radiance, s.Store)
 		if f.family != "" {
 			f.familyModels, f.familyPrefixes = modelFamilies.Resolve([]string{f.family})
 		}
@@ -330,7 +330,7 @@ func (s *Service) cardsView(ctx context.Context, a accounts.Account, view string
 }
 
 // nameCards names the models of the cards' jobs, results and parents.
-func nameCards(cards []wire.Card, families library.ModelFamilies, nameOf func(string) string) {
+func nameCards(cards []wire.Card, families modelrecords.Families, nameOf func(string) string) {
 	for i := range cards {
 		for j := range cards[i].Jobs {
 			job := &cards[i].Jobs[j]
@@ -351,7 +351,7 @@ func nameCards(cards []wire.Card, families library.ModelFamilies, nameOf func(st
 }
 
 // readFacets reads what the deck's cards of a kind differ by.
-func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, family string, families library.ModelFamilies, nameOf func(string) string) (*wire.DeckFacets, error) {
+func readFacets(ctx context.Context, tx *sql.Tx, account int64, kind, family string, families modelrecords.Families, nameOf func(string) string) (*wire.DeckFacets, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.source,c.format,coalesce(c.project_id,0),coalesce(j.model,''),
 		coalesce(m.width,0),coalesce(m.height,0),coalesce(m.duration,0),coalesce(m.kind,'')
 		FROM dream_cards c

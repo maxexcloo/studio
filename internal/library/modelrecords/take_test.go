@@ -1,28 +1,20 @@
-package library
+package modelrecords
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/store"
-	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func modelRecords(t *testing.T) (*store.Store, func(id string) (string, bool)) {
 	t.Helper()
-	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if err := Migrate(t.Context(), db); err != nil {
-		t.Fatal(err)
-	}
+	db := librarytest.Store(t)
 	if err := records.Import(t.Context(), db, []records.Entry{
 		{Kind: "models", ID: "listed", Name: "Listed", Data: []byte(`{"kind":"image"}`)},
 		{Kind: "models", ID: "left", Name: "Left", Data: []byte(`{"kind":"image"}`)},
@@ -68,7 +60,7 @@ func TestTakeModelsMovesTheOldSettingsOnce(t *testing.T) {
 		versionsSetting, `[{"Kind":"image","Model":"listed","Version":"open"}]`)
 	take := func(ctx context.Context) {
 		t.Helper()
-		if err := TakeModels(ctx, db, key, nil, false); err != nil {
+		if err := Take(ctx, db, key, nil, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -104,7 +96,7 @@ func TestTakeModelsMovesTheOldSettingsOnce(t *testing.T) {
 func TestTakeModelsWithoutAListKeepsEveryModel(t *testing.T) {
 	t.Parallel()
 	db, record := modelRecords(t)
-	if err := TakeModels(t.Context(), db, "plugins.dream.models", nil, false); err != nil {
+	if err := Take(t.Context(), db, "plugins.dream.models", nil, false); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]any{"listed": nil, "left": nil, "MiniMax_H3_Image": false} {

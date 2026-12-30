@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -176,7 +176,7 @@ func WithoutUnwanted(params map[string]any, lean learn.Leaning) {
 }
 
 // Refit drops from a finished request the LoRAs its model can't take.
-func Refit(request json.RawMessage, loras library.LoRAs, prompt, family string, fits func([]string) bool) (json.RawMessage, error) {
+func Refit(request json.RawMessage, loras loras.LoRAs, prompt, family string, fits func([]string) bool) (json.RawMessage, error) {
 	var params map[string]any
 	if err := json.Unmarshal(request, &params); err != nil {
 		return nil, err

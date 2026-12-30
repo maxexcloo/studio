@@ -35,6 +35,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins"
@@ -489,7 +490,7 @@ func takeModels(ctx context.Context, db *store.Store, settings *httpapi.Settings
 			slog.Warn("Studio read a setting Administration › Models or Library replaced; take it out", "setting", key)
 		}
 	}
-	return library.TakeModels(ctx, db, config.DreamModels, dreams, listed)
+	return modelrecords.Take(ctx, db, config.DreamModels, dreams, listed)
 }
 
 // publishWork tells everyone new work starts on other models.

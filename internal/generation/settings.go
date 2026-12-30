@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -60,7 +60,7 @@ func (s Service) requestSettings(ctx context.Context, args Request, model string
 		settings.LoRAs = nil
 	}
 	if len(settings.LoRAs) > 0 || len(args.LoRAs) > 0 {
-		known, err := library.LoadLoRAs(ctx, s.Store)
+		known, err := libraryloras.Load(ctx, s.Store)
 		if err != nil {
 			return settings, nil, err
 		}

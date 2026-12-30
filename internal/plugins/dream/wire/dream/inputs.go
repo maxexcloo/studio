@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -117,7 +117,7 @@ type ClipWriting struct {
 	Excluded []string
 	Avoided  []string
 	Offered  []LoRA
-	Known    library.LoRAs
+	Known    loras.LoRAs
 	// Approach is how to treat a model whose results have been liked less.
 	Approach string
 }

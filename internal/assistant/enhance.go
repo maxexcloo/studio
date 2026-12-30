@@ -10,7 +10,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -150,7 +152,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *j
 	}
 	if style != "" && style != settings.EnhanceGuides {
 		if _, err := s.style(ctx, a, "improve", style); err != nil {
-			if chosen || !errors.Is(err, library.ErrTemplate) {
+			if chosen || !errors.Is(err, templates.ErrUnknown) {
 				return failures.FieldError{Field: "request.enhance", Err: err}
 			}
 			style = ""
@@ -163,7 +165,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *j
 	for _, id := range addOns {
 		if id != settings.AddOnGuides && id != settings.AddOnNegative {
 			if _, err := s.style(ctx, a, "improve", id); err != nil {
-				if chosenAddOns || !errors.Is(err, library.ErrTemplate) {
+				if chosenAddOns || !errors.Is(err, templates.ErrUnknown) {
 					return failures.FieldError{Field: "request.enhanceAddOns", Err: err}
 				}
 				continue
@@ -331,12 +333,12 @@ func (s *Service) loraGuides(ctx context.Context, a accounts.Account, names []st
 	if len(names) == 0 {
 		return nil, nil, nil
 	}
-	known, err := library.LoadLoRAs(ctx, s.Store)
+	known, err := loras.Load(ctx, s.Store)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, name := range names[:min(8, len(names))] {
-		found, err := library.GuideTexts(ctx, s.Store, a, []string{name})
+		found, err := guides.Texts(ctx, s.Store, a, []string{name})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -356,7 +358,7 @@ func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []st
 	if len(names) == 0 {
 		return nil, nil
 	}
-	known, err := library.LoadLoRAs(ctx, s.Store)
+	known, err := loras.Load(ctx, s.Store)
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +374,7 @@ func (s *Service) aboutLoRAs(ctx context.Context, a accounts.Account, names []st
 		if triggers := l.Triggers(); len(triggers) > 0 {
 			about = append(about, "trigger words: "+strings.Join(triggers[:min(8, len(triggers))], ", "))
 		}
-		guides, err := library.GuideTexts(ctx, s.Store, a, []string{name})
+		guides, err := guides.Texts(ctx, s.Store, a, []string{name})
 		if err != nil {
 			return nil, err
 		}

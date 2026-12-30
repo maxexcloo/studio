@@ -1,4 +1,8 @@
-package library
+// Package templates is Library's templates: what one says of how a prompt is written, the built-in ones a
+// Studio starts with, and choosing among them. A built-in is a record like any other, which people may edit,
+// restore or delete; its words here are what it starts from. What a template's writer is told is put into
+// words by writer.
+package templates
 
 import (
 	"cmp"
@@ -10,7 +14,9 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -18,6 +24,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
+
+// Service lists templates and restores the built-in ones for the people who ask.
+type Service struct{ *core.Service }
+
+func New(c *core.Service) *Service { return &Service{c} }
 
 // Template is a Library template that shapes a prompt writer: an Improve Prompt template (kind improve), an
 // Animate template or modifier, or an Edit & Recreate change template.
@@ -167,38 +178,19 @@ func (t Template) Shape(c capability.Set, provider provenance.Provider) (s prove
 	default:
 		s.Size = c.Fit(ratio, c.Area())
 	}
-	way := "square"
-	switch {
-	case ratio < 1:
-		way = "vertical"
-	case ratio > 1:
-		way = "horizontal"
-	}
-	return s, "The result is a " + way + " " + t.Aspect + " picture, whatever shape the current picture or prompt has. Compose for that shape and never call it another."
+	return s, writer.Shape(t.Aspect, ratio)
 }
-
-// adapted turns a dynamic template's instruction into a direction the writer finds its own way to
-// carry out.
-const adapted = " This is a direction, not a script. Look at the picture and think of three different ways to do it with the people, objects and place you see, and write only the one that suits it best. Keep the others out of the reply."
-
-// keptSubject leads a change template's direction. Most speak of a face, a hand or an outfit, which
-// writers add a person for unless told first that the picture's own subject stays; said after the
-// direction, or in the system message, it loses to the template's own words. Fixed templates speak of
-// them too. Some ask for passers-by, so those may come in.
-const keptSubject = "First see who or what the picture shows: that stays its subject, and nobody else comes in except people the direction puts around it. With no person or animal in it, the main thing or place is the subject, so skip what is said of faces, hands and poses. The direction: "
 
 // pickedFrom is how many approaches Pick for Me's writer chooses among: few enough that it doesn't
 // settle on one favourite for every picture, enough that one suits.
 const pickedFrom = 4
 
-// Direction is what a template tells its writer: a fixed one its instruction as written, a dynamic
-// one a direction to adapt (an open one says itself how to), and Pick for Me a few approaches, drawn by rng in random order, of those
-// in its folder that action (edit, recreate, or neither) may use. A change template's is led by
-// keptSubject.
+// Direction is what a template tells its writer (writer.Direction). Pick for Me's approaches are drawn by rng
+// in random order, of those in its folder that action (edit, recreate, or neither) may use.
 func (t Template) Direction(ctx context.Context, db *store.Store, a accounts.Account, action string, rng *rand.Rand) (string, error) {
-	text := t.Instruction
+	says := writer.Template{Instruction: t.Instruction, Pick: t.Pick, Change: t.Kind == "change", Adapt: t.Dynamic && !t.Open}
 	if t.Pick {
-		list, err := Templates(ctx, db, a, t.Kind)
+		list, err := List(ctx, db, a, t.Kind)
 		if err != nil {
 			return "", err
 		}
@@ -206,20 +198,14 @@ func (t Template) Direction(ctx context.Context, db *store.Store, a accounts.Acc
 			return other.Group != t.Group || !other.Dynamic || other.Pick || other.Modifier || other.Uncensored || other.Unreviewed || action != "" && !other.Allows(action)
 		})
 		for _, i := range rng.Perm(len(list))[:min(pickedFrom, len(list))] {
-			text += "\n- " + list[i].Name + ": " + list[i].Instruction
+			says.Approaches = append(says.Approaches, writer.Approach{Name: list[i].Name, Instruction: list[i].Instruction})
 		}
-		text += "\nStart the summary with the chosen approach's name and a colon.\n"
 	}
-	if t.Kind == "change" {
-		text = keptSubject + text
-	}
-	if t.Dynamic && !t.Open {
-		text += adapted
-	}
-	return text, nil
+	return writer.Direction(says), nil
 }
 
-var ErrTemplate = errors.New("Choose a known Library style")
+// ErrUnknown says no template of that kind and ID is there for the account.
+var ErrUnknown = errors.New("Choose a known Library style")
 
 func templateOf(e records.Entry) (Template, bool) {
 	var data struct {
@@ -247,9 +233,9 @@ func templateOf(e records.Entry) (Template, bool) {
 		Pick: data.Pick, Open: data.Open, Fresh: data.Fresh, Needs: data.Needs, Opposes: data.Opposes, Aspect: data.Aspect, Speech: data.Speech}, true
 }
 
-// Templates lists the enabled Library templates of one kind (improve, animate or change) the account
+// List lists the enabled Library templates of one kind (improve, animate or change) the account
 // may use; the built-ins are Library records too.
-func Templates(ctx context.Context, db *store.Store, a accounts.Account, kind string) ([]Template, error) {
+func List(ctx context.Context, db *store.Store, a accounts.Account, kind string) ([]Template, error) {
 	styles := []Template{}
 	after := ""
 	for {
@@ -278,20 +264,20 @@ func Templates(ctx context.Context, db *store.Store, a accounts.Account, kind st
 	return styles, nil
 }
 
-// FindTemplate reads one enabled Library template of a kind; an uncensored template needs Uncensored
+// Find reads one enabled Library template of a kind; an uncensored template needs Uncensored
 // Models. Without a store (Library disabled) the built-in templates stand in.
-func FindTemplate(ctx context.Context, db *store.Store, a accounts.Account, kind, id string) (Template, error) {
+func Find(ctx context.Context, db *store.Store, a accounts.Account, kind, id string) (Template, error) {
 	if db == nil {
 		for _, style := range systemTemplates {
 			if style.ID == id && style.Kind == kind {
 				return style, nil
 			}
 		}
-		return Template{}, ErrTemplate
+		return Template{}, ErrUnknown
 	}
 	entry, err := records.Get(ctx, db, 0, "styles", id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Template{}, ErrTemplate
+		return Template{}, ErrUnknown
 	}
 	if err != nil {
 		return Template{}, err
@@ -301,7 +287,7 @@ func FindTemplate(ctx context.Context, db *store.Store, a accounts.Account, kind
 	}
 	style, ok := templateOf(entry)
 	if !ok || style.Kind != kind {
-		return Template{}, ErrTemplate
+		return Template{}, ErrUnknown
 	}
 	return style, nil
 }
@@ -315,12 +301,12 @@ type templateList struct {
 	Items []Template `json:"items"`
 }
 
-// templates lists Improve Prompt templates (kind improve), Animate templates and modifiers (kind
+// List lists Improve Prompt templates (kind improve), Animate templates and modifiers (kind
 // animate) or change templates (kind change).
-func (l library) templates(ctx context.Context, a accounts.Account, in collection) (templateList, error) {
+func (s *Service) List(ctx context.Context, a accounts.Account, in core.Collection) (templateList, error) {
 	if in.Kind != "improve" && in.Kind != "animate" && in.Kind != "change" {
 		return templateList{}, plugin.Refuse(http.StatusNotFound, "Choose improve, animate or change styles")
 	}
-	list, err := Templates(ctx, l.Store, a, in.Kind)
+	list, err := List(ctx, s.Store, a, in.Kind)
 	return templateList{list}, err
 }

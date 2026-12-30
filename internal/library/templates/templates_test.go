@@ -1,6 +1,7 @@
-package library
+package templates
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"maps"
@@ -15,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library/migrations"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
@@ -25,6 +27,14 @@ import (
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
+// migrate readies a store's templates as Studio does whenever it starts.
+func migrate(ctx context.Context, db *store.Store) error {
+	if err := db.MigratePlugin(ctx, "library", migrations.Files); err != nil {
+		return err
+	}
+	return Seed(ctx, db)
+}
+
 func templateStore(t *testing.T) *store.Store {
 	t.Helper()
 	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
@@ -32,7 +42,7 @@ func templateStore(t *testing.T) *store.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if err := Migrate(t.Context(), db); err != nil {
+	if err := migrate(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -112,8 +122,9 @@ func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 func TestOnlyChangeTemplatesLeadWithTheSubject(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
+	lead := writer.Direction(writer.Template{Change: true})
 	for _, kind := range []string{"animate", "change"} {
-		list, err := Templates(t.Context(), db, accounts.Account{}, kind)
+		list, err := List(t.Context(), db, accounts.Account{}, kind)
 		if err != nil || len(list) == 0 {
 			t.Fatalf("%d %s templates: %v", len(list), kind, err)
 		}
@@ -126,7 +137,7 @@ func TestOnlyChangeTemplatesLeadWithTheSubject(t *testing.T) {
 			if kind == "change" {
 				want = 1
 			}
-			if strings.Count(text, keptSubject) != want || want == 1 && !strings.HasPrefix(text, keptSubject+template.Instruction) {
+			if strings.Count(text, lead) != want || want == 1 && !strings.HasPrefix(text, lead+template.Instruction) {
 				t.Errorf("%s has the wrong lead:\n%s", template.ID, text)
 			}
 			// Dream shows its writer 2,000 characters, after a shape of up to 170.
@@ -143,7 +154,7 @@ func TestPickForMeDrawsAFewApproaches(t *testing.T) {
 	db := templateStore(t)
 	var templates []Template
 	for _, kind := range []string{"animate", "change"} {
-		list, err := Templates(t.Context(), db, accounts.Account{}, kind)
+		list, err := List(t.Context(), db, accounts.Account{}, kind)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -196,7 +207,7 @@ func TestPickForMeDrawsAFewApproaches(t *testing.T) {
 
 func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 	t.Parallel()
-	theme, err := FindTemplate(t.Context(), nil, accounts.Account{}, "animate", "animate:mishap")
+	theme, err := Find(t.Context(), nil, accounts.Account{}, "animate", "animate:mishap")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +228,7 @@ func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 			}
 		}
 	}
-	cuts, err := FindTemplate(t.Context(), nil, accounts.Account{}, "animate", "animate:quick-cuts")
+	cuts, err := Find(t.Context(), nil, accounts.Account{}, "animate", "animate:quick-cuts")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +243,7 @@ func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 func TestShapeIsForScreensOnly(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
-	selfie, err := FindTemplate(t.Context(), db, accounts.Account{}, "change", "change:mirror-selfie")
+	selfie, err := Find(t.Context(), db, accounts.Account{}, "change", "change:mirror-selfie")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +324,7 @@ func TestFolderMigrationKeepsUneditedBuiltInsUnedited(t *testing.T) {
 		}
 	}
 	// Unedited built-ins still follow their seeds, so the retired one goes and the rest aren't edited.
-	if err := seedTemplates(ctx, db); err != nil {
+	if err := Seed(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := records.Get(ctx, db, 0, "styles", "change:retired"); err == nil {
@@ -349,16 +360,16 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := seedTemplates(t.Context(), db); err != nil {
+		if err := Seed(t.Context(), db); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if own, err := FindTemplate(t.Context(), db, accounts.Account{}, "animate", ids[0]); err != nil || own.Name != "Mine" || own.Instruction != "My own words." {
+	if own, err := Find(t.Context(), db, accounts.Account{}, "animate", ids[0]); err != nil || own.Name != "Mine" || own.Instruction != "My own words." {
 		t.Fatalf("seeding replaced someone's own record: %+v %v", own, err)
 	}
 	for _, id := range ids[1:] {
 		kind, name, _ := strings.Cut(id, ":")
-		got, err := FindTemplate(t.Context(), db, accounts.Account{}, kind, id)
+		got, err := Find(t.Context(), db, accounts.Account{}, kind, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -380,13 +391,13 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 		t.Fatal(err)
 	}
 	record.ID = "animate:mine"
-	if err := validate(&record); err != nil {
+	if err := Valid(&record); err != nil {
 		t.Errorf("a person's own open template needs no folder: %v", err)
 	}
 	if err := records.SetData(&record, "open", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := validate(&record); err != errFolder {
+	if err := Valid(&record); err != errFolder {
 		t.Errorf("a template that isn't open should ask for a folder, not give %v", err)
 	}
 }
@@ -400,7 +411,7 @@ func TestTemplatesSayWhatTheyAreMadeFor(t *testing.T) {
 		if got, ok := templateOf(e); !ok || !reflect.DeepEqual(got, s) {
 			t.Errorf("%s reads from its record as %+v", s.ID, got)
 		}
-		if err := validate(&e); err != nil {
+		if err := Valid(&e); err != nil {
 			t.Errorf("%s: %v", s.ID, err)
 		}
 		if s.Kind == "animate" && (s.Modifier || s.Group == GroupPeople) && s.Speech == "" {
@@ -417,7 +428,7 @@ func TestTemplatesSayWhatTheyAreMadeFor(t *testing.T) {
 		`"group":"Camera","aspect":"tall"`:                                   false,
 	} {
 		e := records.Entry{Kind: "styles", ID: "own", Name: "Own", Data: json.RawMessage(`{"kind":"animate","instruction":"Sway.",` + data + `}`)}
-		if err := validate(&e); (err == nil) != ok {
+		if err := Valid(&e); (err == nil) != ok {
 			t.Errorf("%s: %v", data, err)
 		}
 	}

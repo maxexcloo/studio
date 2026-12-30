@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -103,7 +103,7 @@ func checkLoRAs(c writerCase, reply string) []string {
 	if radiance.ReplyJSON(reply, &parsed) != nil {
 		return []string{"unreadable"}
 	}
-	picks := loraPicks(c.Candidates, parsed.LoRAs, func(name string) library.LoRA { return library.LoRA{Strength: c.Strengths[name]} })
+	picks := loraPicks(c.Candidates, parsed.LoRAs, func(name string) loras.LoRA { return loras.LoRA{Strength: c.Strengths[name]} })
 	var failed []string
 	fail := func(check string, bad bool) {
 		if bad {
@@ -149,8 +149,8 @@ func TestWriterChecksScoreExamples(t *testing.T) {
 
 func TestASuggestedLoRARunsAtFullStrengthUnlessGivenOne(t *testing.T) {
 	t.Parallel()
-	known := func(name string) library.LoRA {
-		return map[string]library.LoRA{"saved": {Strength: 0.6}, "narrow": {StrengthRange: []float64{0, 0.5}}}[name]
+	known := func(name string) loras.LoRA {
+		return map[string]loras.LoRA{"saved": {Strength: 0.6}, "narrow": {StrengthRange: []float64{0, 0.5}}}[name]
 	}
 	for _, c := range []struct {
 		name        string

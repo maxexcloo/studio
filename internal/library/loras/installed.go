@@ -1,97 +1,22 @@
-package library
+package loras
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"log/slog"
-	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
-type loraQuery struct {
-	ID    string `json:"-" query:"id"`
-	Model string `json:"-" query:"model"`
-}
-
-// loraInfo is a LoRA's Library record, where it has one, and whether a model can use it now.
-type loraInfo struct {
-	ID        string         `json:"id"`
-	Catalogue *records.Entry `json:"catalogue"`
-	Available bool           `json:"available"`
-	Managed   bool           `json:"managed"`
-}
-
-func (l library) adapterInfo(ctx context.Context, a accounts.Account, in loraQuery) (loraInfo, error) {
-	if in.ID == "" || len(in.ID) > 256 {
-		return loraInfo{}, plugin.ToolError{Message: "Choose an adapter"}
-	}
-	if err := l.canUseLoras(ctx, a, in.Model); err != nil {
-		return loraInfo{}, err
-	}
-	out := loraInfo{ID: in.ID}
-	record, err := records.Get(ctx, l.Store, 0, "loras", in.ID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return loraInfo{}, err
-	}
-	if err == nil {
-		if record.Uncensored && !a.Access.Features["uncensoredModels"] {
-			return loraInfo{}, plugin.Missing(sql.ErrNoRows, records.NotFound)
-		}
-		out.Catalogue = &record
-	}
-	names, err := l.Radiance.LoRANames(ctx, in.Model)
-	if err != nil {
-		return loraInfo{}, loraUpstream(err)
-	}
-	out.Available = slices.Contains(names, in.ID)
-	_, out.Managed = l.adapterPaths[in.ID]
-	return out, nil
-}
-
-type adapterForm struct {
-	ID string `json:"id"`
-}
-
-func (l library) loadAdapter(ctx context.Context, a accounts.Account, in adapterForm) (radiance.AdapterAction, error) {
-	return l.setAdapter(ctx, a, in.ID, true)
-}
-
-func (l library) unloadAdapter(ctx context.Context, a accounts.Account, in adapterForm) (radiance.AdapterAction, error) {
-	return l.setAdapter(ctx, a, in.ID, false)
-}
-
-func (l library) setAdapter(ctx context.Context, a accounts.Account, id string, load bool) (radiance.AdapterAction, error) {
-	if a.Role != accounts.Administrator || !a.Access.Features["loras"] {
-		return radiance.AdapterAction{}, accounts.ErrForbidden
-	}
-	path, ok := l.adapterPaths[id]
-	if !ok {
-		return radiance.AdapterAction{}, plugin.Refuse(http.StatusNotFound, "This adapter is not managed by Studio")
-	}
-	result, err := l.Radiance.SetAdapter(ctx, id, path, load)
-	if err != nil {
-		return result, plugin.UpstreamError(err)
-	}
-	if accounts, err := l.Store.Accounts.AccessRecipients(ctx, 0, "*"); err == nil {
-		for _, id := range accounts {
-			adapterChanged.Publish(l.Publish, id, result)
-		}
-	}
-	return result, nil
-}
-
-// recordedLoras are the IDs of every LoRA record, whoever may see it.
-func recordedLoras(ctx context.Context, tx *sql.Tx) ([]string, error) {
+// Recorded are the IDs of every LoRA record, whoever may see it.
+func Recorded(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT id FROM library_items WHERE owner_id=0 AND kind='loras'")
 	if err != nil {
 		return nil, err
@@ -99,15 +24,15 @@ func recordedLoras(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	return database.Collect(rows, func(rows *sql.Rows) (id string, err error) { return id, rows.Scan(&id) })
 }
 
-// withInstalled marks which LoRA records have their file in Radiance's lora-dir and adds the
+// WithInstalled marks which LoRA records have their file in Radiance's lora-dir and adds the
 // files without a record yet as unsaved entries (version 0), keeping the page in ID order. recorded
 // are the LoRAs with a record as of the read that found items: one recorded since is in neither, so it
 // lists as its file rather than going missing.
-func (l library) withInstalled(ctx context.Context, a accounts.Account, items []records.Entry, recorded []string, query, after string) ([]records.Entry, error) {
-	if l.Agent == nil {
+func (s *Service) WithInstalled(ctx context.Context, a accounts.Account, items []records.Entry, recorded []string, query, after string) ([]records.Entry, error) {
+	if s.Agent == nil {
 		return items, nil
 	}
-	listing, err := l.installedFiles(ctx)
+	listing, err := s.installedFiles(ctx)
 	if err != nil {
 		slog.Warn("Studio could not list the installed LoRAs", "error", err)
 		return items, nil
@@ -148,8 +73,8 @@ type CivitaiLora struct {
 	ModelID, VersionID int64
 }
 
-// CivitaiLoras lists the LoRA records that name a Civitai model and version.
-func CivitaiLoras(ctx context.Context, db *store.Store) ([]CivitaiLora, error) {
+// FromCivitai lists the LoRA records that name a Civitai model and version.
+func FromCivitai(ctx context.Context, db *store.Store) ([]CivitaiLora, error) {
 	var loras []CivitaiLora
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,model_id,version_id FROM library_items
@@ -177,12 +102,12 @@ func RecordLatest(ctx context.Context, db *store.Store, id string, latest record
 	})
 }
 
-// withLatest adds the last update check's findings to Civitai LoRA records, marking those whose
+// WithLatest adds the last update check's findings to Civitai LoRA records, marking those whose
 // version is older than Civitai's newest.
-func (l library) withLatest(ctx context.Context, items []records.Entry) error {
+func (s *Service) WithLatest(ctx context.Context, items []records.Entry) error {
 	latest := map[string]records.LatestVersion{}
 	outdated := map[string]bool{}
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT u.id,u.version_id,u.name,u.checked_at,u.version_id<>i.version_id
 			FROM library_lora_updates u JOIN library_items i ON i.owner_id=0 AND i.kind='loras' AND i.id=u.id`)
 		if err != nil {

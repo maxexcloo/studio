@@ -13,7 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -109,7 +110,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 	steering := lean.Steering
 	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	var offered []wire.LoRA
-	var known library.LoRAs
+	var known loras.LoRAs
 	var notes []taste.Note
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		in.Model, offered, known, err = s.savedModel(ctx, tx, a, c.Kind, item.LoRAs, m, lean, rng)
@@ -289,8 +290,8 @@ func (s *Service) savedWaits(ctx context.Context, card int64) (created time.Time
 // savedModel draws a saved card's model as any other's, from those that have a LoRA the item was made
 // with while any does, and offers its writer those LoRAs and others of the model's: none where Taste
 // leans away from LoRAs.
-func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a accounts.Account, kind string, used []string, m SavedModels, lean learn.Leaning, rng *rand.Rand) (model string, offered []wire.LoRA, known library.LoRAs, err error) {
-	if known, err = library.ReadLoRAs(ctx, tx); err != nil {
+func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a accounts.Account, kind string, used []string, m SavedModels, lean learn.Leaning, rng *rand.Rand) (model string, offered []wire.LoRA, known loras.LoRAs, err error) {
+	if known, err = loras.Read(ctx, tx); err != nil {
 		return "", nil, nil, err
 	}
 	k := learn.Learnt{LoRAs: known, Families: m.Families}
@@ -304,7 +305,7 @@ func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a accounts.Account
 	if err != nil {
 		return "", nil, nil, err
 	}
-	if mix.Added, err = library.ModelsAdded(ctx, tx); err != nil {
+	if mix.Added, err = modelrecords.Added(ctx, tx); err != nil {
 		return "", nil, nil, err
 	}
 	if err = s.learn.KeepRun(ctx, tx, a.ID, kind, &mix); err != nil {

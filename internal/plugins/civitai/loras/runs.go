@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -159,7 +159,7 @@ func (s *Service) fetchLora(ctx context.Context, a accounts.Account, version int
 	if err != nil {
 		return "", plugin.DownloadError(err)
 	}
-	have, err := library.ImportedVersions(ctx, s.Store, []int64{version}, true)
+	have, err := loras.ImportedVersions(ctx, s.Store, []int64{version}, true)
 	if err != nil {
 		return "", err
 	}

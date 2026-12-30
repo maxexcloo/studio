@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
@@ -89,7 +89,7 @@ func (s *Service) tidy(ctx context.Context, account int64) error {
 			return err
 		}
 	}
-	if t.loras, err = library.LoadLoRAs(ctx, s.Store); err != nil {
+	if t.loras, err = loras.Load(ctx, s.Store); err != nil {
 		return err
 	}
 	t.names = map[string]map[string]string{"models": s.Store.Models.LibraryNames(ctx, "model"), "loras": s.Store.Models.LibraryNames(ctx, "lora")}
@@ -231,7 +231,7 @@ type tidying struct {
 	seen    map[string]int64
 	now     time.Time
 	facts   taste.Facts
-	loras   library.LoRAs
+	loras   loras.LoRAs
 	// names are the Library's names of models and LoRAs, by a reference's kind and ID.
 	names map[string]map[string]string
 	// vectors are the entries' phrases' embeddings by lower-case phrase, none without an embedding model.

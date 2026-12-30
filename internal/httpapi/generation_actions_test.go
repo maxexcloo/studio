@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -161,7 +162,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		t.Fatalf("animating via composer reference should like the image, got verdict %q", animated.Verdict)
 	}
 
-	themes := apitest.ReadJSON[struct{ Items []library.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
+	themes := apitest.ReadJSON[struct{ Items []templates.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
 	if len(themes.Items) == 0 {
 		t.Fatalf("change templates were not seeded: %d", len(themes.Items))
 	}
@@ -375,7 +376,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 		return apitest.ReadJSON[draft](t, apitest.Request(t, f, "POST", assistant, body, nil, status))
 	}
 
-	improve := apitest.ReadJSON[struct{ Items []library.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/improve", "", nil, 200))
+	improve := apitest.ReadJSON[struct{ Items []templates.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/improve", "", nil, 200))
 	// Built-ins list in their seeded order, lightest first.
 	if len(improve.Items) != 4 || improve.Items[0].ID != "improve:tidy" || improve.Items[3].ID != "improve:fix" {
 		t.Fatalf("Improve Prompt styles: %+v", improve.Items)
@@ -395,12 +396,12 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	apitest.Request(t, f, "PUT", "/api/library/items/styles/loose", `{"name":"Loose","data":{"kind":"animate","instruction":"Tilt it.","group":"Style"}}`, nil, 400).Body.Close()
 	apitest.Request(t, f, "PUT", "/api/library/items/styles/brisk", `{"name":"Brisk","data":{"kind":"animate","instruction":"Move briskly.","modifier":true}}`, nil, 201).Body.Close()
 	apitest.Request(t, f, "PUT", "/api/library/items/styles/tilt", `{"name":"Tilt","data":{"kind":"change","instruction":"Tilt it.","group":"Scene"}}`, nil, 201).Body.Close()
-	changes := apitest.ReadJSON[struct{ Items []library.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
-	groups := map[string]library.TemplateGroup{}
+	changes := apitest.ReadJSON[struct{ Items []templates.Template }](t, apitest.Request(t, f, "GET", "/api/library/templates/change", "", nil, 200))
+	groups := map[string]templates.TemplateGroup{}
 	for _, style := range changes.Items {
 		groups[style.ID] = style.Group
 	}
-	if groups["change:reframe"] != library.GroupScene || groups["tilt"] != library.GroupScene {
+	if groups["change:reframe"] != templates.GroupScene || groups["tilt"] != templates.GroupScene {
 		t.Fatalf("change template groups: %+v", groups)
 	}
 

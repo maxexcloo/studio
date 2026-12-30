@@ -339,7 +339,7 @@ type Facts struct {
 	// ModelTraits are each model's own traits of TraitPairs: uncensored or censored, and fast or
 	// slow for one whose card gives a speed.
 	ModelTraits map[string][]string
-	// Role is a LoRA's role (a library.Role), nil while none is known.
+	// Role is a LoRA's role (a loras.Role), nil while none is known.
 	Role func(lora string) string
 	// Listed reports whether the cloud gateway lists a model, nil without one.
 	Listed func(model string) bool

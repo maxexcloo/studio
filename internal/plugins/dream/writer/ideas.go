@@ -10,7 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -35,13 +36,13 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 		slog.Warn("Dream's idea writer could not read Radiance's models", "error", err)
 		return err
 	}
-	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.Model))
+	guides, err := libraryguides.Texts(ctx, s.Store, a, radiance.Kin(models, w.Model))
 	if err != nil {
 		slog.Warn("Dream's idea writer could not read the model's prompting guide", "model", w.Model, "error", err)
 	}
 	w.Known, w.about = s.hydrateLoRAAbout(ctx, a, w.Known, append(learn.Names(w.Offered), w.LoRAs...))
 	w.strengths = s.strengths(ctx, a, w.Model)
-	named, err := library.GuideName(ctx, s.Store, a, radiance.Kin(models, w.Model))
+	named, err := libraryguides.Name(ctx, s.Store, a, radiance.Kin(models, w.Model))
 	if err != nil {
 		return err
 	}
@@ -148,9 +149,9 @@ func (s *Service) ContextOf(ctx context.Context, account, id int64) string {
 	return s.ItemContext(ctx, account, item)
 }
 
-// strengths are what the Library says a model does best (library.Strengths).
+// strengths are what the Library says a model does best (modelrecords.Strengths).
 func (s *Service) strengths(ctx context.Context, a accounts.Account, model string) string {
-	notes, err := library.Strengths(ctx, s.Store, a, model)
+	notes, err := modelrecords.Strengths(ctx, s.Store, a, model)
 	if err != nil {
 		slog.Warn("Dream's writer could not read what the model does best", "model", model, "error", err)
 	}

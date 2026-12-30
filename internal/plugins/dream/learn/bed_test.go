@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 )
 
 // Every comparison labels its sides and says why it was made, naming LoRAs as the Library does.
 func TestComparisonsSayWhatTheyVary(t *testing.T) {
 	t.Parallel()
-	k := library.LoRAs{"soft_glow": {Description: "Soft light"}}
+	k := loras.LoRAs{"soft_glow": {Description: "Soft light"}}
 	source := Base{Prompt: "a pier", Model: "a", Params: map[string]any{"guidance_scale": 3.0}}
 	want := map[string]string{"model": "Comparing models on a clip you liked", "lora": "Seeing what Soft Glow adds to a clip you liked",
 		"strength": "Finding the best strength of Soft Glow on a clip you liked", "cfg": "Comparing guidance on a clip you liked", "wording": "Comparing two wordings of a clip you liked"}

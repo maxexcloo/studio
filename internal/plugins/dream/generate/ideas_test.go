@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -456,7 +457,7 @@ func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	k := library.LoRAs{"motion": {Strength: .6, StrengthRange: []float64{.4, .8}}, "widen": {Role: library.RoleEdit}}
+	k := loras.LoRAs{"motion": {Strength: .6, StrengthRange: []float64{.4, .8}}, "widen": {Role: loras.RoleEdit}}
 	var offered [][]wire.LoRA
 	for i := range 20 {
 		if err := db.Read(ctx, func(tx *sql.Tx) error {

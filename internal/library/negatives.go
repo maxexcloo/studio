@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -28,14 +30,14 @@ func (l library) negatives(ctx context.Context, a accounts.Account, job *jobs.Jo
 	if err != nil {
 		return err
 	}
-	capabilities, err := Capabilities(ctx, l.Store, models)
+	capabilities, err := modelrecords.Capabilities(ctx, l.Store, models)
 	if err != nil || !capabilities[job.Model].Negative {
 		return err
 	}
 	var guided string
 	var added []string
 	if job.FollowsGuides() {
-		g, name, err := guideFor(ctx, l.Store, a, radiance.Kin(models, job.Model))
+		g, name, err := guides.For(ctx, l.Store, a, radiance.Kin(models, job.Model))
 		if err != nil {
 			return err
 		}

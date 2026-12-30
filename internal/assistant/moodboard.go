@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -76,7 +76,7 @@ func (s *Service) ServeMoodboard(ctx context.Context, a accounts.Account, in moo
 		for i, pick := range out.LoRAs {
 			names[i] = pick.Name
 		}
-		kept, err := library.Combination(ctx, s.Store, s.Radiance, names, out.Prompt, out.Model)
+		kept, err := loras.Combination(ctx, s.Store, s.Radiance, names, out.Prompt, out.Model)
 		if err != nil {
 			return moodboard{}, err
 		}
@@ -136,7 +136,7 @@ func (s *Service) boardSetup(ctx context.Context, a accounts.Account, models []r
 	if err != nil {
 		return out, err
 	}
-	restricted, err := library.Unoffered(ctx, s.Store, a)
+	restricted, err := loras.Unoffered(ctx, s.Store, a)
 	if err != nil {
 		return out, err
 	}

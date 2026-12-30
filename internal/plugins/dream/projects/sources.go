@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -189,7 +189,7 @@ func tryAdded(ctx context.Context, tx *sql.Tx, account int64, p wire.Project, f 
 		if f.Name == "" || p.Constraints.NoLoRAs || !slices.Contains(p.Brief.LoRAs, f.Name) {
 			return false, nil
 		}
-		recorded, err := library.ReadLoRAs(ctx, tx)
+		recorded, err := loras.Read(ctx, tx)
 		if err != nil {
 			return false, err
 		}
@@ -257,7 +257,7 @@ func (s *Service) TryLanded(ctx context.Context, account int64) error {
 		if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(waiters) == 0 {
 			return err
 		}
-		recorded, err := library.ReadLoRAs(ctx, tx)
+		recorded, err := loras.Read(ctx, tx)
 		if err != nil {
 			return err
 		}

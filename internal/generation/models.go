@@ -10,7 +10,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -220,11 +221,11 @@ func (s Service) offer(ctx context.Context, a accounts.Account, list func() ([]r
 	if err != nil {
 		return nil, err
 	}
-	names, err := library.ModelNames(ctx, s.Store)
+	names, err := modelrecords.Names(ctx, s.Store)
 	if err != nil {
 		return nil, err
 	}
-	cards, err := library.Capabilities(ctx, s.Store, models)
+	cards, err := modelrecords.Capabilities(ctx, s.Store, models)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +238,7 @@ func (s Service) offer(ctx context.Context, a accounts.Account, list func() ([]r
 		if !a.Access.Features["promptAssistant"] {
 			card = card.WithoutParts()
 		}
-		out = append(out, Offered{m, library.ModelName(m, names[m.ID]), card})
+		out = append(out, Offered{m, modelrecords.Name(m, names[m.ID]), card})
 	}
 	return out, nil
 }
@@ -348,7 +349,7 @@ func (s Service) ListModels(ctx context.Context, a accounts.Account, kind string
 	for i, m := range models {
 		models[i].Used, models[i].LastUsedAt = uses[m.ID].Count, uses[m.ID].LastAt
 		if guided {
-			guides, err := library.GuideTexts(ctx, s.Store, a, m.kin)
+			guides, err := guides.Texts(ctx, s.Store, a, m.kin)
 			if err != nil {
 				return nil, err
 			}

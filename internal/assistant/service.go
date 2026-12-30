@@ -18,7 +18,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -69,7 +69,7 @@ func (s *Service) Shutdown(ctx context.Context) {
 // Answer is an error as a route answers it: the assistant's own with their statuses, others as Studio's.
 func Answer(err error) error {
 	switch {
-	case errors.Is(err, ErrModel), errors.Is(err, ErrGeneration), errors.Is(err, ErrInput), errors.Is(err, library.ErrTemplate):
+	case errors.Is(err, ErrModel), errors.Is(err, ErrGeneration), errors.Is(err, ErrInput), errors.Is(err, templates.ErrUnknown):
 		return plugin.InputError(err.Error())
 	case errors.Is(err, radiance.ErrRefused):
 		return plugin.Refuse(http.StatusBadGateway, radiance.ErrRefused.Error())
@@ -95,7 +95,7 @@ func Because(what, reason string) string {
 
 // Refused turns the assistant's own refusals into messages a tool caller can act on.
 func Refused(value any, err error) (any, error) {
-	for _, known := range []error{ErrInput, ErrModel, ErrGeneration, ErrReply, library.ErrTemplate} {
+	for _, known := range []error{ErrInput, ErrModel, ErrGeneration, ErrReply, templates.ErrUnknown} {
 		if errors.Is(err, known) {
 			return nil, plugin.ToolError{Message: err.Error()}
 		}

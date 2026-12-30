@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -48,7 +48,7 @@ type Writing struct {
 	// Library says of each, and known what it knows of LoRAs, so two doing one job never stack.
 	Offered []wire.LoRA
 	about   map[string]string
-	Known   library.LoRAs
+	Known   loras.LoRAs
 	// Far is an idea asked to go well beyond what they usually make.
 	Far bool
 	// Saved are the saved characters, whom a taste idea's people are unlike.
@@ -96,7 +96,7 @@ func ClipTasteLines(steering taste.Steering, rng *rand.Rand, notes []taste.Note)
 	return lines
 }
 
-// leads are the loaded LoRAs whose purpose decides what the idea shows (library.LoRA.Leads), and any
+// leads are the loaded LoRAs whose purpose decides what the idea shows (loras.LoRA.Leads), and any
 // the Library describes that the idea explores.
 func (w Writing) leads() []string {
 	return slices.DeleteFunc(slices.Clone(w.LoRAs), func(name string) bool {

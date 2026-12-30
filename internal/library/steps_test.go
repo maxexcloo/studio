@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -53,7 +55,7 @@ func TestStepsFollowTheCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cards, err := Capabilities(ctx, db, models)
+	cards, err := modelrecords.Capabilities(ctx, db, models)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,13 +134,14 @@ func TestAudioModelValidationAndLoraConflict(t *testing.T) {
 		w.Write([]byte(`{"error":{"message":"internal conflict detail: parked slot 3"}}`))
 	}))
 	defer upstream.Close()
-	l := library{Service: core.New(plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")})}
+	c := core.New(plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")})
+	l := library{Service: c, loras: loras.New(c, nil)}
 	for _, call := range []struct {
 		url     string
 		handler func(http.ResponseWriter, *http.Request, accounts.Account)
 	}{
-		{"/loras?model=m", plugin.Handle(l.loras).Serve},
-		{"/loras/info?model=m&id=a", plugin.Handle(l.adapterInfo).Serve},
+		{"/loras?model=m", plugin.Handle(l.loras.List).Serve},
+		{"/loras/info?model=m&id=a", plugin.Handle(l.loras.Info).Serve},
 	} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", call.url, nil)

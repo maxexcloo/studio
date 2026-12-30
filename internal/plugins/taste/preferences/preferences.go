@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
@@ -88,7 +88,7 @@ func cleanSide(s taste.Side) (taste.Side, bool) {
 				return out, false
 			}
 		case "roles":
-			if !slices.Contains(library.Roles, library.Role(r.ID)) {
+			if !slices.Contains(loras.Roles, loras.Role(r.ID)) {
 				return out, false
 			}
 		case "traits":

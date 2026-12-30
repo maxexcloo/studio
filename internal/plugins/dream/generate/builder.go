@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -32,16 +32,16 @@ import (
 
 // theme finds a project's Animate theme, stored by its ID or its writer instruction; an unknown
 // one is a writer instruction of its own.
-func (b builder) theme(theme string) (library.Template, error) {
-	themes, err := library.Templates(b.ctx, b.s.Store, b.account, "animate")
+func (b builder) theme(theme string) (templates.Template, error) {
+	themes, err := templates.List(b.ctx, b.s.Store, b.account, "animate")
 	if err != nil {
-		return library.Template{}, err
+		return templates.Template{}, err
 	}
 	for _, style := range themes {
 		if style.ID == theme || style.Instruction == theme && !style.Pick {
 			// A modifier only adjusts a theme, so it gives a project none.
 			if style.Modifier {
-				return library.Template{}, nil
+				return templates.Template{}, nil
 			}
 			style.Instruction, err = style.Direction(b.ctx, b.s.Store, b.account, "", b.rng)
 			return style, err
@@ -49,9 +49,9 @@ func (b builder) theme(theme string) (library.Template, error) {
 	}
 	if strings.HasPrefix(theme, "animate:") {
 		// A retired or disabled built-in template ID shouldn't be sent verbatim as a motion instruction.
-		return library.Template{}, nil
+		return templates.Template{}, nil
 	}
-	return library.Template{Instruction: theme}, nil
+	return templates.Template{Instruction: theme}, nil
 }
 
 // builder drafts one new card for an account inside the proposing read.
@@ -72,7 +72,7 @@ type builder struct {
 	available int
 	prompts   []taste.Liked
 	// modifiers are the Animate modifiers the account ticked.
-	modifiers []library.Template
+	modifiers []templates.Template
 	catalogue map[string][]string
 	// listed is the catalogue with the LoRAs only a recipe may bring, such as speed ones.
 	listed    map[string][]string

@@ -14,7 +14,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/maxexcloo/studio/internal/agent"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
@@ -142,11 +142,11 @@ func (s *Service) annotate(ctx context.Context, account accounts.Account, models
 		}
 	}
 	uncensored := account.Access.Features["uncensoredModels"]
-	imported, err := library.ImportedReferences(ctx, s.Store, keys, uncensored)
+	imported, err := loras.Imported(ctx, s.Store, keys, uncensored)
 	if err != nil {
 		return err
 	}
-	byVersion, err := library.ImportedVersions(ctx, s.Store, versionIDs, uncensored)
+	byVersion, err := loras.ImportedVersions(ctx, s.Store, versionIDs, uncensored)
 	if err != nil {
 		return err
 	}

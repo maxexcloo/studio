@@ -9,7 +9,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/h3"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
@@ -87,14 +88,14 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 	if motion.Structured(brief.Prompting) && w.Opening != 0 && c.Source != "animate" {
 		c.Prompt = core.TrimPrompt(motion.Unwritten(c.Prompt))
 	}
-	capabilities, err := library.Capabilities(ctx, s.Store, models)
+	capabilities, err := modelrecords.Capabilities(ctx, s.Store, models)
 	if err != nil {
 		slog.Warn("Dream's motion writer could not read the model's card; the clip keeps its prompt", "model", in.Model, "error", err)
 		resetLong()
 		return err
 	}
 	brief.Audio = capabilities[in.Model].Audio
-	if brief.Guides, err = library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
+	if brief.Guides, err = guides.Texts(ctx, s.Store, a, radiance.Kin(models, in.Model)); err != nil {
 		slog.Warn("Dream's motion writer could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
 	for id, frame := range map[int64]**items.Media{w.Opening: &brief.Opening, w.Closing: &brief.Closing} {
@@ -124,7 +125,7 @@ func (s *Service) WriteClip(ctx context.Context, a accounts.Account, c *wire.Car
 			}
 		}
 	}
-	guide, err := library.GuideName(ctx, s.Store, a, radiance.Kin(models, in.Model))
+	guide, err := guides.Name(ctx, s.Store, a, radiance.Kin(models, in.Model))
 	if err != nil {
 		resetLong()
 		return err
@@ -235,11 +236,11 @@ func (s *Service) WriteRemasterPrompt(ctx context.Context, a accounts.Account, c
 	if motion.Adapted(c.Prompt, prompting) && (sourceFamily == "" || targetFamily == "" || sourceFamily == targetFamily) {
 		return nil
 	}
-	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, in.Model))
+	guides, err := guides.Texts(ctx, s.Store, a, radiance.Kin(models, in.Model))
 	if err != nil {
 		slog.Warn("Dream's remaster adapter could not read the model's prompting guide", "model", in.Model, "error", err)
 	}
-	capabilities, _ := library.Capabilities(ctx, s.Store, models)
+	capabilities, _ := modelrecords.Capabilities(ctx, s.Store, models)
 	brief := motion.Brief{Model: in.Model, Prompting: prompting, Audio: capabilities[in.Model].Audio, Guides: guides, Never: never, Explicit: a.Access.Features["uncensoredModels"]}
 	if len(in.References) > 0 {
 		brief.Opening = &items.Media{Kind: "image"}

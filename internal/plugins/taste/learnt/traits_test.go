@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/h3"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 )
@@ -65,7 +65,7 @@ func TestFamiliesRolesAndModelTraitsMatch(t *testing.T) {
 	t.Parallel()
 	facts := taste.Facts{Families: map[string]string{"flux-dev": "flux", "qwen-image": "qwen"},
 		ModelTraits: map[string][]string{"flux-dev": {"uncensored", "slow"}, "qwen-image": {"censored", "fast"}},
-		Role:        func(name string) string { return string(library.RoleOf(name)) }}
+		Role:        func(name string) string { return string(loras.RoleOf(name)) }}
 	steered := func(likes []taste.Ref, dislikes ...taste.Ref) []float64 {
 		samples := []sample{{model: "flux-dev", loras: []string{"anime style"}, weight: 1}, {model: "qwen-image", loras: []string{"heron"}, weight: 1},
 			{model: "grok-imagine-image", weight: 1}}

@@ -85,7 +85,7 @@ var writers = map[string][]string{
 	"media_revisions": {".", "characters"},
 	// Dream's hold is kept as a runtime setting, and the queue both sets it and reads it in its line. The
 	// Library takes its models' old settings into its own records once.
-	"studio_settings": {"jobs", "library/models.go", "settings"},
+	"studio_settings": {"jobs", "library/modelrecords/take.go", "settings"},
 	// A job's results, the run they join and their files are recorded with its end, in one transaction.
 	// Dream rates and shows what a card holds in the transaction that decides or reopens the card.
 	"media":          {"items", "jobs", "plugins/dream/review/discards.go", "plugins/dream/review/undo.go", "plugins/dream/review/verdict.go"},

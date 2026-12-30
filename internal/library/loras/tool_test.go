@@ -1,20 +1,19 @@
-package library
+package loras
 
 import (
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // Several models' LoRAs come once for each family, and Radiance is never asked about a model that
@@ -22,14 +21,7 @@ import (
 func TestLoRAsListOncePerFamilyAndSkipModelsWithoutThem(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if err := Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	db := librarytest.Store(t)
 	image := func(id, family, bases string) string {
 		return fmt.Sprintf(`{"id":%q,"state":"resident","capabilities":{"image_generation":true},"metadata":{"family_name":%q,"lora_base_models":%s}}`, id, family, bases)
 	}
@@ -48,7 +40,7 @@ func TestLoRAsListOncePerFamilyAndSkipModelsWithoutThem(t *testing.T) {
 		}
 	}))
 	t.Cleanup(upstream.Close)
-	l := library{Service: core.New(plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")})}
+	s := New(core.New(plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}), nil)
 	a := accounts.Account{Role: accounts.Administrator, Access: accounts.Access{AllModels: true, Features: map[string]bool{"loras": true, "uncensoredModels": true}}}
 	for arguments, want := range map[string]string{
 		`{"action":"list","models":["krea-a","krea-b","krea-a","plain","grok-imagine-image","lone","missing"]}`: `{"families":[` +
@@ -64,7 +56,7 @@ func TestLoRAsListOncePerFamilyAndSkipModelsWithoutThem(t *testing.T) {
 		`{"action":"list","model":"missing"}`:                         `missing is not a model Studio lists; use an id from the models tool`,
 		`{"action":"info","model":"krea-a","name":"ink"}`:             `{"id":"ink","catalogue":null,"available":true,"managed":false}`,
 	} {
-		out, err := l.lorasTool(ctx, a, json.RawMessage(arguments))
+		out, err := s.tool(ctx, a, json.RawMessage(arguments))
 		got := ""
 		if err != nil {
 			got = plugin.ToolRefusal(err)

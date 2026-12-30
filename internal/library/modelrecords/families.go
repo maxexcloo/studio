@@ -1,4 +1,4 @@
-package library
+package modelrecords
 
 import (
 	"bytes"
@@ -15,9 +15,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
-// ModelFamilies maps model IDs to their family key and each family key to its display name,
+// Families maps model IDs to their family key and each family key to its display name,
 // discovered at runtime from Radiance's cards, Library records/names and radiance.HostedFamilies.
-type ModelFamilies struct {
+type Families struct {
 	byModel map[string]string
 	labels  map[string]string
 }
@@ -30,12 +30,12 @@ var families struct {
 	names int64
 	// cards is Radiance's list.
 	cards json.RawMessage
-	built ModelFamilies
+	built Families
 }
 
-// LoadModelFamilies gives the model-to-family map, building it when a model's record, its names or
+// LoadFamilies gives the model-to-family map, building it when a model's record, its names or
 // Radiance's cards have changed since it last was. Nothing may change what it gives.
-func LoadModelFamilies(ctx context.Context, rad *radiance.Client, db *store.Store) ModelFamilies {
+func LoadFamilies(ctx context.Context, rad *radiance.Client, db *store.Store) Families {
 	var names int64
 	if db != nil {
 		names = db.Models.Names()
@@ -66,8 +66,8 @@ func LoadModelFamilies(ctx context.Context, rad *radiance.Client, db *store.Stor
 // buildModelFamilies builds a runtime model-to-family map from Radiance cards, Library records
 // and known model aliases. Without cards it falls back to Library and radiance.HostedFamilies. It also
 // says whether it read all it set out to.
-func buildModelFamilies(ctx context.Context, cards json.RawMessage, db *store.Store) (ModelFamilies, bool) {
-	f := ModelFamilies{byModel: map[string]string{}, labels: map[string]string{}}
+func buildModelFamilies(ctx context.Context, cards json.RawMessage, db *store.Store) (Families, bool) {
+	f := Families{byModel: map[string]string{}, labels: map[string]string{}}
 	whole := true
 	if len(cards) > 0 {
 		var catalogue struct{ Data []radiance.Model }
@@ -146,7 +146,7 @@ func buildModelFamilies(ctx context.Context, cards json.RawMessage, db *store.St
 }
 
 // Family returns the family key for model, or "" when none is known.
-func (f ModelFamilies) Family(model string) string {
+func (f Families) Family(model string) string {
 	if model == "" {
 		return ""
 	}
@@ -157,7 +157,7 @@ func (f ModelFamilies) Family(model string) string {
 }
 
 // Label returns the human-readable display name for a family key.
-func (f ModelFamilies) Label(family string) string {
+func (f Families) Label(family string) string {
 	if family == "" {
 		return ""
 	}
@@ -171,7 +171,7 @@ func (f ModelFamilies) Label(family string) string {
 }
 
 // Distinct keeps one key of each label from families: one of chosen where it holds one, else the first.
-func (f ModelFamilies) Distinct(families, chosen []string) []string {
+func (f Families) Distinct(families, chosen []string) []string {
 	at := map[string]int{}
 	var out []string
 	for _, fam := range families {
@@ -189,7 +189,7 @@ func (f ModelFamilies) Distinct(families, chosen []string) []string {
 
 // Resolve returns the known model IDs and cloud family prefixes matching any of families, or any
 // family that reads the same as one.
-func (f ModelFamilies) Resolve(families []string) (models, prefixes []string) {
+func (f Families) Resolve(families []string) (models, prefixes []string) {
 	want := map[string]bool{}
 	for _, fam := range families {
 		label := f.Label(fam)
@@ -213,7 +213,7 @@ func (f ModelFamilies) Resolve(families []string) (models, prefixes []string) {
 }
 
 // Apply resolves filter.Families into filter.FamilyModels and filter.FamilyPrefixes for querying.
-func (f ModelFamilies) Apply(filter *listing.GalleryFilter) {
+func (f Families) Apply(filter *listing.GalleryFilter) {
 	if len(filter.Families) == 0 {
 		filter.FamilyModels, filter.FamilyPrefixes = nil, nil
 		return

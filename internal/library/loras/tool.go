@@ -1,4 +1,4 @@
-package library
+package loras
 
 import (
 	"cmp"
@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -45,7 +47,18 @@ type loraFamilies struct {
 	Skipped  []skippedModel `json:"skipped,omitempty"`
 }
 
-func (l library) lorasTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
+// Tools are the LoRAs' tools.
+func (s *Service) Tools() map[string]plugin.Tool {
+	return map[string]plugin.Tool{
+		"loras": {Title: "LoRAs", Call: s.tool, InputSchema: plugin.Schema(core.ReadAction(`"list","info"`, "list the LoRAs of one or more models, or read one LoRA in full.")+`,
+"model":{"type":"string","description":"list and info: the generation model."},
+"models":{"type":"array","items":{"type":"string"},"description":"list: several generation models at once, in place of model. Returns families, each with its models and its LoRAs once (a LoRA only some of them take names those in models), and skipped, the models without LoRAs."},
+"name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
+			Description: "List the LoRAs models can use, or read one. For several models, pass them all as models in one list call, never one call each."},
+	}
+}
+
+func (s *Service) tool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action string   `json:"action"`
 		Model  string   `json:"model"`
@@ -61,16 +74,16 @@ func (l library) lorasTool(ctx context.Context, a accounts.Account, raw json.Raw
 	switch args.Action {
 	case "list":
 		if len(args.Models) > 0 {
-			return l.loraFamilies(ctx, a, append(args.Models, args.Model))
+			return s.loraFamilies(ctx, a, append(args.Models, args.Model))
 		}
 	case "info":
 	default:
 		return nil, plugin.Choose([]string{"list", "info"})
 	}
-	if err := l.canUseLoras(ctx, a, args.Model); err != nil {
+	if err := s.canUseLoras(ctx, a, args.Model); err != nil {
 		return nil, err
 	}
-	takers, err := l.loraTakers(ctx, a)
+	takers, err := s.loraTakers(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -80,9 +93,9 @@ func (l library) lorasTool(ctx context.Context, a accounts.Account, raw json.Raw
 	case why != "":
 		return nil, plugin.ToolError{Message: args.Model + " " + why}
 	case args.Action == "info":
-		return l.adapterInfo(ctx, a, loraQuery{ID: args.Name, Model: args.Model})
+		return s.Info(ctx, a, loraQuery{ID: args.Name, Model: args.Model})
 	}
-	chooser, err := l.loraChooser(ctx)
+	chooser, err := s.loraChooser(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -90,13 +103,13 @@ func (l library) lorasTool(ctx context.Context, a accounts.Account, raw json.Raw
 }
 
 // loraFamilies lists several models' LoRAs, each family's once.
-func (l library) loraFamilies(ctx context.Context, a accounts.Account, models []string) (loraFamilies, error) {
+func (s *Service) loraFamilies(ctx context.Context, a accounts.Account, models []string) (loraFamilies, error) {
 	out := loraFamilies{Families: []familyLoRAs{}}
-	takers, err := l.loraTakers(ctx, a)
+	takers, err := s.loraTakers(ctx, a)
 	if err != nil {
 		return out, err
 	}
-	chooser, err := l.loraChooser(ctx)
+	chooser, err := s.loraChooser(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -109,7 +122,7 @@ func (l library) loraFamilies(ctx context.Context, a accounts.Account, models []
 		}
 		asked[model] = true
 		why := takers.refuses(model)
-		if err := l.canUseLoras(ctx, a, model); err != nil {
+		if err := s.canUseLoras(ctx, a, model); err != nil {
 			why = plugin.ToolRefusal(err)
 		}
 		var loras []listedLoRA
@@ -165,15 +178,15 @@ type loraTakers struct {
 	cloud  func(model string) bool
 }
 
-func (l library) loraTakers(ctx context.Context, a accounts.Account) (loraTakers, error) {
-	models, err := l.Radiance.Catalogue(ctx, l.Store.Models, a)
+func (s *Service) loraTakers(ctx context.Context, a accounts.Account) (loraTakers, error) {
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return loraTakers{}, plugin.UpstreamError(err)
 	}
-	cards, err := Capabilities(ctx, l.Store, models)
+	cards, err := modelrecords.Capabilities(ctx, s.Store, models)
 	return loraTakers{models, cards, func(model string) bool {
 		return radiance.CloudModel(model) || slices.ContainsFunc(provenance.Kinds, func(kind string) bool {
-			return l.Queue.ProviderOf(kind, model) == provenance.ProviderCloud
+			return s.Queue.ProviderOf(kind, model) == provenance.ProviderCloud
 		})
 	}}, err
 }
@@ -199,22 +212,22 @@ func (t loraTakers) refuses(model string) string {
 
 // loraChooser lists models' LoRAs for the assistant, without those no administrator has reviewed.
 type loraChooser struct {
-	library
+	*Service
 	known      LoRAs
 	unreviewed map[string]bool
 }
 
-func (l library) loraChooser(ctx context.Context) (loraChooser, error) {
-	known, err := LoadLoRAs(ctx, l.Store)
+func (s *Service) loraChooser(ctx context.Context) (loraChooser, error) {
+	known, err := Load(ctx, s.Store)
 	if err != nil {
 		return loraChooser{}, err
 	}
-	unreviewed, err := l.Store.Models.Unreviewed(ctx, "loras")
-	return loraChooser{l, known, unreviewed}, err
+	unreviewed, err := s.Store.Models.Unreviewed(ctx, "loras")
+	return loraChooser{s, known, unreviewed}, err
 }
 
 func (c loraChooser) list(ctx context.Context, a accounts.Account, model string) ([]listedLoRA, error) {
-	list, err := c.loras(ctx, a, modelQuery{model})
+	list, err := c.List(ctx, a, modelQuery{model})
 	if err != nil {
 		return nil, err
 	}

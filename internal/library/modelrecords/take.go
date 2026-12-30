@@ -1,4 +1,4 @@
-package library
+package modelrecords
 
 import (
 	"cmp"
@@ -25,12 +25,12 @@ const (
 	unconfirmed = "minimax-h3-image"
 )
 
-// TakeModels moves two old settings onto Library's model records once: the uncensored defaults that
+// Take moves two old settings onto Library's model records once: the uncensored defaults that
 // went before standard ones become each standard model's Uncensored Version, and the list of Dream's
 // models (dreams, where dreaming says studio.yaml held one, else listKey's as saved in the app)
 // becomes each model's Use in Dream. A model without a record gets a reviewed one. A Studio with no
 // list keeps Dream on every local model but the one it always left out.
-func TakeModels(ctx context.Context, db *store.Store, listKey string, dreams []string, dreaming bool) error {
+func Take(ctx context.Context, db *store.Store, listKey string, dreams []string, dreaming bool) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {
 		read := func(key string, target any) (bool, error) {
 			var raw string

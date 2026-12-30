@@ -1,4 +1,4 @@
-package library
+package loras
 
 import (
 	"database/sql"
@@ -29,7 +29,7 @@ func TestCivitaiLoraDuplicatesMergeIntoTheFileRecord(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Migrate(ctx, db); err != nil {
+	if err := db.MigratePlugin(ctx, "library", migrations.Files); err != nil {
 		t.Fatal(err)
 	}
 	var ids []string
@@ -51,7 +51,7 @@ func TestCivitaiLoraDuplicatesMergeIntoTheFileRecord(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := CivitaiLoras(ctx, db)
+	keys, err := FromCivitai(ctx, db)
 	if err != nil || len(ids) != 1 || ids[0] != "canon_krea2" || name != "Canon UltraReal" ||
 		len(keys) != 1 || keys[0] != (CivitaiLora{ID: "canon_krea2", ModelID: 42, VersionID: 38}) {
 		t.Fatalf("merged LoRA records: %v %q %+v %v", ids, name, keys, err)

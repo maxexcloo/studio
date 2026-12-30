@@ -1,31 +1,22 @@
-package library
+package loras
 
 import (
 	"bytes"
 	"database/sql"
 	"log/slog"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if err := Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
-	err = records.Import(ctx, db, []records.Entry{
+	db := librarytest.Store(t)
+	err := records.Import(ctx, db, []records.Entry{
 		{Kind: "loras", ID: "mira", Name: "Mira", Data: []byte(`{"tags":["realistic","detailed"],"triggers":["realistic skin"],"civitai":{"tags":["realistic","character"]}}`)},
 		{Kind: "loras", ID: "civitai:1", Name: "Pony Realism Slider", Data: []byte(`{}`)},
 		{Kind: "loras", ID: "civitai:2", Name: "Glow", Data: []byte(`{"role":"style","compareOnOff":true}`)},
@@ -36,7 +27,7 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	var k LoRAs
-	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err }); err != nil {
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = Read(ctx, tx); return err }); err != nil {
 		t.Fatal(err)
 	}
 	if k.Of("mira").Role != RoleCharacter || k.Of("civitai:1").Role != RoleEnhancer || !k.Of("civitai:1").OnOff {
@@ -76,20 +67,5 @@ func TestTwoLoRAsDoingOneJobNeverStack(t *testing.T) {
 	}
 	if got := k.Combine([]string{"ana"}, "ana in fog", nil); len(got) != 1 {
 		t.Fatalf("a character the prompt names should stay: %v", got)
-	}
-}
-
-// A model reads the same in pickers, the gallery and the queue: its record's name over its card's.
-func TestModelNameIsTheRecordsThenTheCards(t *testing.T) {
-	t.Parallel()
-	card := radiance.Model{ID: "harbour-i8"}
-	card.Metadata.Name = "Harbour Card"
-	for saved, want := range map[string]string{"Harbour": "Harbour", "": "Harbour Card"} {
-		if got := ModelName(card, saved); got != want {
-			t.Errorf("saved %q: %q, want %q", saved, got, want)
-		}
-	}
-	if got := ModelName(radiance.Model{ID: "harbour-i8"}, ""); got != radiance.ModelName("harbour-i8") {
-		t.Errorf("unnamed model: %q", got)
 	}
 }

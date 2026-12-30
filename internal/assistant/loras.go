@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -23,7 +23,7 @@ type LoraPick struct {
 
 // loraPicks are a reply's usable LoRAs: up to three of the candidates, each once, at the strength
 // its Library record gives, else the reply's, or full where that is outside what it takes.
-func loraPicks(candidates []string, reply []LoraPick, known func(name string) library.LoRA) []LoraPick {
+func loraPicks(candidates []string, reply []LoraPick, known func(name string) loras.LoRA) []LoraPick {
 	picks := []LoraPick{}
 	for _, pick := range reply {
 		if !slices.Contains(candidates, pick.Name) || slices.ContainsFunc(picks, func(p LoraPick) bool { return p.Name == pick.Name }) {
@@ -50,11 +50,11 @@ func (s *Service) suggestLoRAs(ctx context.Context, a accounts.Account, input In
 	if err != nil {
 		return Draft{}, err
 	}
-	k, err := library.LoadLoRAs(ctx, s.Store)
+	k, err := loras.Load(ctx, s.Store)
 	if err != nil {
 		return Draft{}, err
 	}
-	restricted, err := library.Unoffered(ctx, s.Store, a)
+	restricted, err := loras.Unoffered(ctx, s.Store, a)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -70,7 +70,7 @@ func (s *Service) suggestLoRAs(ctx context.Context, a accounts.Account, input In
 	for _, name := range available {
 		lora := k.Of(name)
 		// An edit LoRA suits only a draft that edits its reference.
-		if lora.Role != library.RoleEdit || len(input.ReferenceIDs) > 0 {
+		if lora.Role != loras.RoleEdit || len(input.ReferenceIDs) > 0 {
 			triggers := lora.Triggers()
 			listed = append(listed, candidate{Name: name, Role: string(lora.Role), Description: MenuText(lora.Description, 200),
 				Triggers: triggers[:min(5, len(triggers))]})
@@ -115,7 +115,7 @@ From the candidates only, pick at most three that clearly help the prompt, best 
 		draft.LoRAs[i].Title = k.Name(pick.Name)
 		chosen = append(chosen, pick.Name)
 	}
-	kept, err := library.Combination(ctx, s.Store, s.Radiance, chosen, input.Prompt, input.GenerationModel)
+	kept, err := loras.Combination(ctx, s.Store, s.Radiance, chosen, input.Prompt, input.GenerationModel)
 	draft.LoRAs = slices.DeleteFunc(draft.LoRAs, func(p LoraPick) bool { return !slices.Contains(kept, p.Name) })
 	return draft, err
 }

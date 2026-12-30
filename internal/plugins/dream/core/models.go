@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -54,10 +54,10 @@ func (r *RadianceModels) Selectable(ctx context.Context, s *Service, kind string
 		if r.Listed, err = s.Radiance.Catalogue(ctx, s.Store.Models, r.Account); err != nil {
 			return nil, err
 		}
-		if r.Cards, err = library.Capabilities(ctx, s.Store, r.Listed); err != nil {
+		if r.Cards, err = modelrecords.Capabilities(ctx, s.Store, r.Listed); err != nil {
 			return nil, err
 		}
-		if r.named, err = library.ModelNames(ctx, s.Store); err != nil {
+		if r.named, err = modelrecords.Names(ctx, s.Store); err != nil {
 			return nil, err
 		}
 		if r.withheld, err = s.Store.Models.Withheld(ctx, "models"); err != nil {

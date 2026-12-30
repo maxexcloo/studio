@@ -9,7 +9,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/ideas"
-	"github.com/maxexcloo/studio/internal/library"
+	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -43,7 +44,7 @@ func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Bri
 		b.About = prompts.LoRASelection(about, nil)
 		return "", err
 	}
-	strengths, err := library.Strengths(ctx, s.Store, a, model)
+	strengths, err := modelrecords.Strengths(ctx, s.Store, a, model)
 	if err != nil {
 		return "", err
 	}
@@ -53,7 +54,7 @@ func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Bri
 		return "", err
 	}
 	b.Guide = prompts.GuideIn(model, guides, run)
-	return library.GuideName(ctx, s.Store, a, radiance.Kin(models, model))
+	return libraryguides.Name(ctx, s.Store, a, radiance.Kin(models, model))
 }
 
 // spread keeps the n ideas of a menu that differ most from one another, from what its item's menus

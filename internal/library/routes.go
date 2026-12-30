@@ -3,19 +3,17 @@ package library
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 type listQuery struct {
@@ -45,7 +43,7 @@ func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (re
 	var recorded []string
 	err := l.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		if items, err = records.EntriesIn(ctx, tx, owner, in.Kind, in.Query, in.After, a, limit+1); err == nil && in.Kind == "loras" {
-			recorded, err = recordedLoras(ctx, tx)
+			recorded, err = loras.Recorded(ctx, tx)
 		}
 		return err
 	})
@@ -53,11 +51,11 @@ func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (re
 		return recordPage{}, err
 	}
 	if in.Kind == "loras" {
-		if items, err = l.withInstalled(ctx, a, items, recorded, in.Query, in.After); err != nil {
+		if items, err = l.loras.WithInstalled(ctx, a, items, recorded, in.Query, in.After); err != nil {
 			return recordPage{}, err
 		}
 		if l.Enabled("civitai") {
-			if err := l.withLatest(ctx, items); err != nil {
+			if err := l.loras.WithLatest(ctx, items); err != nil {
 				return recordPage{}, err
 			}
 		}
@@ -67,7 +65,7 @@ func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (re
 		}
 	}
 	if in.Kind == "styles" {
-		markCustomised(items)
+		templates.MarkCustomised(items)
 	}
 	cursor := ""
 	if len(items) > limit {
@@ -79,7 +77,7 @@ func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (re
 
 // recordRef is a route's record: its collection and ID.
 type recordRef struct {
-	collection
+	core.Collection
 	ID string `json:"-" path:"id"`
 }
 
@@ -122,7 +120,7 @@ func (l library) putItem(w http.ResponseWriter, r *http.Request, a accounts.Acco
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	saved, err := l.saveItem(r.Context(), a, recordRef{collection{r.PathValue("kind")}, r.PathValue("id")}, form)
+	saved, err := l.saveItem(r.Context(), a, recordRef{core.Collection{Kind: r.PathValue("kind")}, r.PathValue("id")}, form)
 	if plugin.Respond(w, err, records.NotFound) {
 		status := 200
 		if form.Version == 0 {
@@ -199,113 +197,4 @@ func (l library) deleteItem(ctx context.Context, a accounts.Account, in deletion
 	}
 	l.Changed(ctx, core.ItemDeleted, records.Entry{Owner: owner, Kind: kind, ID: id, Version: version})
 	return plugin.None{}, plugin.DownloadError(err)
-}
-
-type modelSummary struct {
-	Model json.RawMessage `json:"model"`
-	// Name is the record's name, else its card's, else its ID read as words.
-	Name string `json:"name"`
-	// Uncensored models are listed only to accounts with Uncensored Models access.
-	Uncensored bool `json:"uncensored,omitempty"`
-	// Named says its ID says it is uncensored, which no mark takes back.
-	Named bool `json:"namedUncensored,omitempty"`
-}
-
-type modelList struct {
-	Data []modelSummary `json:"data"`
-}
-
-func (l library) models(ctx context.Context, a accounts.Account, _ plugin.None) (modelList, error) {
-	catalogue, err := l.Radiance.Catalogue(ctx, l.Store.Models, a)
-	if err != nil {
-		return modelList{}, plugin.UpstreamError(err)
-	}
-	records, err := l.modelRecords(ctx)
-	if err != nil {
-		return modelList{}, err
-	}
-	restricted, err := l.Store.Models.RestrictedModels(ctx)
-	if err != nil {
-		return modelList{}, err
-	}
-	out := []modelSummary{}
-	for _, m := range catalogue {
-		// A pool's members are its variants, listed once as the pool, as /api/models lists them.
-		if m.Member {
-			continue
-		}
-		out = append(out, modelSummary{Model: m.Card, Name: ModelName(m, records[m.ID].Name), Uncensored: restricted.Has(m.ID), Named: models.NamedUncensored(m.ID)})
-	}
-	return modelList{out}, nil
-}
-
-func (l library) modelRecords(ctx context.Context) (map[string]records.Entry, error) {
-	out := map[string]records.Entry{}
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+records.SavedFields+" FROM library_items WHERE owner_id=0 AND kind=?", records.ModelKind)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			entry, err := records.ScanSaved(rows)
-			if err != nil {
-				return err
-			}
-			out[entry.ID] = entry
-		}
-		return rows.Err()
-	})
-	return out, err
-}
-
-type modelQuery struct {
-	Model string `json:"-" query:"model"`
-}
-
-// loraCards are Radiance's cards for a model's LoRAs, as it lists them.
-type loraCards struct {
-	Object string                       `json:"object"`
-	Data   []map[string]json.RawMessage `json:"data"`
-}
-
-func (l library) loras(ctx context.Context, a accounts.Account, in modelQuery) (loraCards, error) {
-	if err := l.canUseLoras(ctx, a, in.Model); err != nil {
-		return loraCards{}, err
-	}
-	result, err := l.Radiance.LoRAs(ctx, in.Model)
-	if err != nil {
-		return loraCards{}, loraUpstream(err)
-	}
-	var list loraCards
-	if err := json.Unmarshal(result, &list); err != nil {
-		return loraCards{}, err
-	}
-	restricted, err := RestrictedLoRAs(ctx, l.Store, a)
-	if err != nil {
-		return loraCards{}, plugin.Missing(err, records.NotFound)
-	}
-	list.Data = slices.DeleteFunc(list.Data, func(d map[string]json.RawMessage) bool {
-		var id string
-		_ = json.Unmarshal(d["id"], &id)
-		return restricted[id]
-	})
-	return list, nil
-}
-
-func loraUpstream(err error) error {
-	if upstream, ok := errors.AsType[*radiance.HTTPError](err); ok && upstream.Status == http.StatusConflict {
-		return plugin.Refuse(http.StatusConflict, "LoRAs are not available for this model right now")
-	}
-	return plugin.UpstreamError(err)
-}
-
-func (l library) canUseLoras(ctx context.Context, a accounts.Account, model string) error {
-	if !a.Access.Features["loras"] {
-		return accounts.FeatureError("loras")
-	}
-	if model == "" {
-		return plugin.ToolError{Message: "Choose a model"}
-	}
-	return plugin.Missing(l.Store.Accounts.CheckModel(ctx, a, model), records.NotFound)
 }

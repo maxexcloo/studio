@@ -15,12 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-// collection is a route's kind of record.
-type collection struct {
-	Kind string `json:"-" path:"kind"`
-}
-
-func (l library) duplicates(ctx context.Context, a accounts.Account, in collection) (map[string][]records.Entry, error) {
+func (l library) duplicates(ctx context.Context, a accounts.Account, in core.Collection) (map[string][]records.Entry, error) {
 	if in.Kind != records.ModelKind {
 		return nil, accounts.ErrForbidden
 	}
@@ -47,7 +42,7 @@ type mergeEntry struct {
 }
 
 type mergeForm struct {
-	collection
+	core.Collection
 	Target  mergeEntry   `json:"target"`
 	Sources []mergeEntry `json:"sources"`
 }

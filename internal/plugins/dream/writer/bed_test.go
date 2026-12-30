@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
@@ -12,8 +12,8 @@ import (
 // style explored, leads the idea it is loaded for.
 func TestLoadedLoRAsLeadTheIdea(t *testing.T) {
 	t.Parallel()
-	known := library.LoRAs{"leap": {Role: library.RoleMotion, Description: "Leaping over things"}, "ink": {Role: library.RoleStyle, Description: "Ink wash"},
-		"glow": {Role: library.RoleEnhancer, Description: "Soft light"}, "blank": {Role: library.RoleConcept}}
+	known := loras.LoRAs{"leap": {Role: loras.RoleMotion, Description: "Leaping over things"}, "ink": {Role: loras.RoleStyle, Description: "Ink wash"},
+		"glow": {Role: loras.RoleEnhancer, Description: "Soft light"}, "blank": {Role: loras.RoleConcept}}
 	for name, c := range map[string]struct {
 		lora, aim string
 		leads     bool

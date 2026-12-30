@@ -53,7 +53,7 @@ const (
 )
 
 // WithGuides names the prompting guides whoever writes the prompts queued under ctx was given, each
-// as library.GuideTexts gives a model's, in place of any named before.
+// as guides.Texts gives a model's, in place of any named before.
 func WithGuides(ctx context.Context, guides ...[]string) context.Context {
 	return generation.WithGuides(ctx, guides...)
 }

@@ -9,10 +9,23 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
+
+// roleMeanings say what each role is to the text model that suggests one.
+var roleMeanings = map[loras.Role]string{
+	loras.RoleCharacter: "one particular person or creature",
+	loras.RoleConcept:   "a kind of subject, object, garment, place or act",
+	loras.RoleEdit:      "changes to a given picture",
+	loras.RoleEnhancer:  "detail, realism or light",
+	loras.RoleMotion:    "how a video's subject or camera moves",
+	loras.RolePose:      "a stance or arrangement of bodies",
+	loras.RoleSpeed:     "fewer steps",
+	loras.RoleStyle:     "a medium or look",
+}
 
 // everyModel reads the whole catalogue, for picking a Radiance chat model to write with.
 var everyModel = accounts.Account{Access: accounts.Access{AllModels: true, Features: map[string]bool{"uncensoredModels": true}}}
@@ -69,8 +82,8 @@ func (l library) suggestLora(ctx context.Context, e records.Entry, data map[stri
 	add("Source", source.URL)
 	add("Training title", header["ss_output_name"])
 	add("Most frequent training tags", strings.Join(topTags(header, 30), ", "))
-	roles, meanings := make([]string, len(Roles)), make([]string, len(Roles))
-	for i, r := range Roles {
+	roles, meanings := make([]string, len(loras.Roles)), make([]string, len(loras.Roles))
+	for i, r := range loras.Roles {
 		roles[i], meanings[i] = string(r), string(r)+" for "+roleMeanings[r]
 	}
 	instruction := "You fill in a LoRA's record in an image generation studio's library, from what its file and source say.\n" +

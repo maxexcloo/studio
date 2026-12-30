@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -113,11 +113,11 @@ func TestTheWriterIsToldTheShapeATemplateSets(t *testing.T) {
 	t.Parallel()
 	const reply = `{"prompt":"A mirror selfie."}`
 	s, a, asked := replying(t, reply, reply, reply)
-	selfie, err := library.FindTemplate(t.Context(), nil, a, "change", "change:mirror-selfie")
+	selfie, err := templates.Find(t.Context(), nil, a, "change", "change:mirror-selfie")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ask := func(mode ChangeAction, template library.Template) (Draft, string) {
+	ask := func(mode ChangeAction, template templates.Template) (Draft, string) {
 		t.Helper()
 		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: mode, Prompt: "a woman",
 			Settings: map[string]json.RawMessage{"size": json.RawMessage(`"1536x1024"`)}, Change: "Change it.", template: template}, nil, capability.Set{Kind: "image"})
@@ -134,7 +134,7 @@ func TestTheWriterIsToldTheShapeATemplateSets(t *testing.T) {
 	if draft, text := ask(ActionEdit, selfie); draft.Size != "" || strings.Contains(text, told) {
 		t.Errorf("an edit was told a shape, %q:\n%s", draft.Size, text)
 	}
-	if draft, text := ask(ActionRecreate, library.Template{}); draft.Size != "" || strings.Contains(text, told) {
+	if draft, text := ask(ActionRecreate, templates.Template{}); draft.Size != "" || strings.Contains(text, told) {
 		t.Errorf("a change without a shape was told one, %q:\n%s", draft.Size, text)
 	}
 }
@@ -145,7 +145,7 @@ func TestPickForMeNamesItsChoiceInTheSummary(t *testing.T) {
 	s, a, _ := replying(t, reply, reply)
 	for pick, want := range map[bool]string{true: "Streetwear: layers and trainers", false: ""} {
 		draft, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", Mode: ActionEdit, Prompt: "a woman", Change: "Choose one.",
-			template: library.Template{Pick: pick}}, nil, capability.Set{Kind: "image"})
+			template: templates.Template{Pick: pick}}, nil, capability.Set{Kind: "image"})
 		if err != nil || draft.Summary != want || draft.Patch["summary"] != nil {
 			t.Fatalf("pick %v: %+v %v", pick, draft, err)
 		}

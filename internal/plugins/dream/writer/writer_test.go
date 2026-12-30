@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -476,7 +477,7 @@ non_diegetic_music: N/A`))
 func TestWriterChoosesAnOfferedLoRAOnlyWhereItFits(t *testing.T) {
 	t.Parallel()
 	offered := []wire.LoRA{{Name: "ink", Weight: .8}, {Name: "glow", Weight: 1}, {Name: "grain", Weight: .5}}
-	known := library.LoRAs{"ink": {Description: "line drawing", Role: library.RoleStyle}, "grain": {Role: library.RoleStyle}, "glow": {Role: library.RoleEnhancer}}
+	known := loras.LoRAs{"ink": {Description: "line drawing", Role: loras.RoleStyle}, "grain": {Role: loras.RoleStyle}, "glow": {Role: loras.RoleEnhancer}}
 	for reply, want := range map[string]string{
 		`{"prompt":"An ink drawing of a heron.","loras":["ink"]}`:                `[{"name":"ink","weight":0.8}]`,
 		`{"prompt":"An ink drawing of a heron.","loras":["ink","glow"]}`:         `[{"name":"ink","weight":0.8},{"name":"glow","weight":1}]`,

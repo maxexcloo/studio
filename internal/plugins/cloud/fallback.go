@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
@@ -33,7 +33,7 @@ func (p provider) Fallback(ctx context.Context, _ accounts.Account, j jobs.Job, 
 	if !asked && !limited(j) && reason != "quota" {
 		return j, false
 	}
-	model := library.ModelFallback(ctx, p.db, j.Model)
+	model := modelrecords.Fallback(ctx, p.db, j.Model)
 	request, err := localRequest(j)
 	if err != nil {
 		return j, false
