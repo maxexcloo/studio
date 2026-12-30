@@ -18,11 +18,11 @@ import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
 import { Toolbar } from "../../ui/toolbar";
 import { DeckUndo } from "../gallery/review/deck-undo";
 import { DreamStatus, useStatusActions } from "./allocation";
-import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
-import { prefs, randomSeed, savePrefs } from "./deck-prefs";
-import { DreamDeck } from "./dream-deck";
-import { morningCards, MorningPicks, morningShown, openMorning } from "./morning-picks";
-import { activeFilters, lastJudged, NO_FILTERS } from "./state";
+import { DeckFilters, DeckSort, KindMenu, undoLast } from "./cards/deck-head";
+import { prefs, randomSeed, savePrefs } from "./cards/deck-prefs";
+import { DreamDeck } from "./cards/dream-deck";
+import { morningCards, MorningPicks, morningShown, openMorning } from "./cards/morning-picks";
+import { activeFilters, lastJudged, NO_FILTERS } from "./cards/state";
 
 function DreamMenu() {
   const navigate = useNavigate();

@@ -59,7 +59,7 @@ const CharacterWizard = lazy(() =>
 const Dialogs = lazy(() => import("../../ui/dialogs-view").then((m) => ({ default: m.Dialogs })));
 const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.InstallSheet })));
 const NewProjectForm = lazy(() =>
-  import("../dream/new-project").then((m) => ({ default: m.NewProjectForm })),
+  import("../dream/projects/new-project").then((m) => ({ default: m.NewProjectForm })),
 );
 const ReportDialog = lazy(() =>
   import("../viewer/dialogs/report").then((m) => ({ default: m.ReportDialog })),

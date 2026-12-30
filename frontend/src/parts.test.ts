@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { inward, PARTS } from "../scripts/parts.ts";
 
 const sources = Object.entries(
-  import.meta.glob<string>("./features/**/*.{ts,tsx}", {
+  import.meta.glob<string>(["./features/**/*.{ts,tsx}", "./data/plugins/*.ts"], {
     eager: true,
     query: "?raw",
     import: "default",
@@ -24,11 +24,11 @@ test("every folder of a divided feature has its place, and every place its folde
   }
 });
 
-test("a front door opens only what another feature imports", () => {
+test("a front door opens only what another feature or the plugin catalogue imports", () => {
   const imported = new Set(
     sources.flatMap(([path, text]) =>
       [...text.matchAll(/(?:\bfrom|\bimport\(|\bimport)\s*"(\.[^"]+)"/g)].flatMap((m) => {
-        const to = new URL(m[1]!, `file:///${path}`).pathname;
+        const to = new URL(m[1]!, `file:///${path}`).pathname.replace(/\.tsx?$/, "");
         return to.split("/")[2] === path.split("/")[2] ? [] : [to];
       }),
     ),
