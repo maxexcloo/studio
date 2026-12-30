@@ -3,7 +3,7 @@ import { lazy } from "solid-js";
 import type { PluginScreen } from "../../data/plugins/define";
 import { queryClient } from "../../queries/client";
 import { dreamQueries } from "../../queries/dream";
-import { prefs } from "./deck-prefs";
+import { prefs } from "./cards/deck-prefs";
 
 export default {
   screen: lazy(() => import("./dream")),
