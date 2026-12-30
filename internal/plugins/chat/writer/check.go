@@ -50,7 +50,7 @@ func Latest(said []string) string {
 
 // A PromptCheck is what a generate call's prompts are checked against: the thread's earlier
 // prompts, all the person has said in it, and whether they asked for the same again. The call's
-// prompts before from are already on their way, so they are only checked against.
+// prompts before From are already on their way, so they are only checked against.
 type PromptCheck struct {
 	Before []string
 	Said   []string
@@ -76,7 +76,7 @@ func (p PromptCheck) leaning(args string) []int {
 	return slices.DeleteFunc(refersBack(args), func(i int) bool { return i < p.From })
 }
 
-// Flawed reports whether checked would reword any prompt.
+// Flawed reports whether Checked would reword any prompt.
 func (p PromptCheck) Flawed(c wire.Conversation, args string) bool {
 	return len(p.repeats(c, args))+len(p.leaning(args)) > 0
 }
