@@ -15,8 +15,8 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // mediaBenchVersion changes with the prompts or criteria, as results compare only within one.
@@ -100,9 +100,9 @@ func (r *Runner) mediaBench(ctx context.Context, run Run) error {
 		}
 	}
 	release()
-	result := store.BenchmarkDetails{Benchmark: store.Benchmark{Suite: store.SuiteMediaBench, Model: run.Model, Provider: provenance.ProviderRadiance,
+	result := statistics.BenchmarkDetails{Benchmark: statistics.Benchmark{Suite: statistics.SuiteMediaBench, Model: run.Model, Provider: provenance.ProviderRadiance,
 		Version: mediaBenchVersion, Setup: setup(outputs[0].size, fleet.TP),
-		Metrics: store.BenchmarkMetrics{Seconds: store.Mean(seconds), PerSecond: store.Mean(perSecond)}}}
+		Metrics: statistics.BenchmarkMetrics{Seconds: statistics.Mean(seconds), PerSecond: statistics.Mean(perSecond)}}}
 	if fleet.LoadSeconds > 0 {
 		result.Metrics.LoadSeconds = &fleet.LoadSeconds
 	}
@@ -129,7 +129,7 @@ func (r *Runner) mediaBench(ctx context.Context, run Run) error {
 	if result.Details, err = json.Marshal(map[string]any{"vision": vision, "runs": runs}); err != nil {
 		return err
 	}
-	_, err = r.db.AddBenchmark(ctx, result)
+	_, err = r.db.Statistics.AddBenchmark(ctx, result)
 	return err
 }
 
@@ -173,7 +173,7 @@ func (r *Runner) score(ctx context.Context, vision string, video bool, runs []be
 			example = append(example, `"`+c.key+`":7.5`)
 		}
 		instruction += "\nBe strict and use the whole scale: 5 is ordinary, 9 is rare. Reply with JSON only: {" + strings.Join(example, ",") + "}"
-		scores, err := radiance.Write(radiance.Because(radiance.WithJob(ctx, "benchmark"), vision, store.ReasonVision),
+		scores, err := radiance.Write(radiance.Because(radiance.WithJob(ctx, "benchmark"), vision, statistics.ReasonVision),
 			[]radiance.ChatMessage{{Role: "user", Content: instruction, Images: images}},
 			func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 				reply, err := r.radiance.Chat(radiance.WithReasoningEffort(ctx, "none"), vision, messages, nil, nil)
@@ -203,10 +203,10 @@ func averages(runs []benchRun, criteria []criterion) (*float64, map[string]float
 		for _, run := range runs {
 			scores = append(scores, run.Scores[c.key])
 		}
-		tasks[c.label] = *store.Mean(scores)
+		tasks[c.label] = *statistics.Mean(scores)
 		all = append(all, tasks[c.label])
 	}
-	return store.Mean(all), tasks
+	return statistics.Mean(all), tasks
 }
 
 // stills are an output as a vision model reads it: an image, or three frames spread over a clip, at

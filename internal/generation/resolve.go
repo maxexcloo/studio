@@ -10,10 +10,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // Role is what a model is wanted for.
@@ -41,9 +41,9 @@ func (Role) Choices() []Role {
 // Resolution is the model work runs on and why. Switched says the default chosen isn't served any
 // more, for the job to say (queue.Switched).
 type Resolution struct {
-	Model    string            `json:"model"`
-	Reason   store.ModelReason `json:"reason"`
-	Switched bool              `json:"-"`
+	Model    string                 `json:"model"`
+	Reason   statistics.ModelReason `json:"reason"`
+	Switched bool                   `json:"-"`
 }
 
 // ResolveModel is the one answer to which model work of a role runs on, everywhere in Studio:
@@ -62,7 +62,7 @@ type Resolution struct {
 func (s Service) ResolveModel(ctx context.Context, a accounts.Account, role Role, explicit string) (Resolution, error) {
 	s = s.Once(ctx, a)
 	if explicit != "" && !settings.IsSpeed(explicit) {
-		return Resolution{Model: explicit, Reason: store.ReasonNamed}, nil
+		return Resolution{Model: explicit, Reason: statistics.ReasonNamed}, nil
 	}
 	switch role {
 	case RoleImage, RoleEdit, RoleVideo:
@@ -75,22 +75,22 @@ func (s Service) ResolveModel(ctx context.Context, a accounts.Account, role Role
 		return s.resolveVision(ctx, a)
 	case RoleEmbedding:
 		models := s.StudioModels()
-		return Resolution{Model: models.Embedding, Reason: store.ReasonDefault}, nil
+		return Resolution{Model: models.Embedding, Reason: statistics.ReasonDefault}, nil
 	case RoleMask:
 		if chosen := s.StudioModels().Mask; chosen != "" {
-			return Resolution{Model: chosen, Reason: store.ReasonDefault}, nil
+			return Resolution{Model: chosen, Reason: statistics.ReasonDefault}, nil
 		}
 		models, err := s.Models(ctx, a)
-		return Resolution{Model: radiance.DefaultMaskModel(models), Reason: store.ReasonReady}, err
+		return Resolution{Model: radiance.DefaultMaskModel(models), Reason: statistics.ReasonReady}, err
 	case RoleUpscale:
 		options, err := s.Queue.UpscaleOptions(ctx, a)
 		if err != nil || len(options.Engines) == 0 {
 			return Resolution{}, err
 		}
 		prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
-		out := Resolution{Model: options.Engines[0].ID, Reason: store.ReasonReady}
+		out := Resolution{Model: options.Engines[0].ID, Reason: statistics.ReasonReady}
 		if prefs.UpscaleEngine != nil && *prefs.UpscaleEngine == out.Model {
-			out.Reason = store.ReasonAccount
+			out.Reason = statistics.ReasonAccount
 		}
 		return out, err
 	}
@@ -237,14 +237,14 @@ func (s Service) resolveBackground(ctx context.Context, a accounts.Account) (Res
 		return Resolution{Model: own.Named(), Reason: own.Why}, nil
 	}
 	if model, _ := assistant.For(ctx); model != "" {
-		return Resolution{Model: assistant.Named(ctx, model), Reason: store.ReasonDefault}, nil
+		return Resolution{Model: assistant.Named(ctx, model), Reason: statistics.ReasonDefault}, nil
 	}
 	models, err := s.Models(ctx, a)
 	if err != nil {
 		return Resolution{}, err
 	}
 	model, _ := radiance.ResidentChat(models, "")
-	return Resolution{Model: model, Reason: store.ReasonReady}, nil
+	return Resolution{Model: model, Reason: statistics.ReasonReady}, nil
 }
 
 // resolveVision is the model that reads images for the account.
@@ -294,20 +294,20 @@ func (d defaultModels) ofSpeed(kind, speed string) string {
 }
 
 // why is why a kind's default came to model.
-func (d defaultModels) why(kind, model string) store.ModelReason {
+func (d defaultModels) why(kind, model string) statistics.ModelReason {
 	is := func(own *string) bool { return own != nil && *own == model }
 	switch {
 	case model == "":
 		return ""
 	case kind == "image" && is(d.own.ImageModel), kind == "edit" && (is(d.own.EditModel) || is(d.own.ImageModel)),
 		kind == "video" && is(d.own.VideoModel), kind == "chat" && is(d.own.TextModel):
-		return store.ReasonAccount
+		return statistics.ReasonAccount
 	case d.versions[model]:
-		return store.ReasonUncensored
+		return statistics.ReasonUncensored
 	case kind == "chat" && model == d.TextModel, d.ofSpeed(kind, settings.SpeedFast) == model, d.ofSpeed(kind, settings.SpeedQuality) == model:
-		return store.ReasonDefault
+		return statistics.ReasonDefault
 	}
-	return store.ReasonReady
+	return statistics.ReasonReady
 }
 
 // roles are what a model that makes output is the default for: its kinds, through a class it is

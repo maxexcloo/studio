@@ -380,7 +380,7 @@ func (s Service) ListModels(ctx context.Context, a accounts.Account, kind string
 // ModelTimes is how long each media model the account may use usually takes, from Studio's own
 // finished jobs.
 func (s Service) ModelTimes(ctx context.Context, a accounts.Account) (map[string]float64, error) {
-	times, err := s.Store.TypicalTimes(ctx)
+	times, err := s.Store.Statistics.TypicalTimes(ctx)
 	if err != nil {
 		return nil, err
 	}

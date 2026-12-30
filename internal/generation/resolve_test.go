@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // A run's own model goes first, then the account's, then Studio's, then the best ready, and an
@@ -32,20 +33,20 @@ func TestResolveModelKeepsOneOrder(t *testing.T) {
 		denied   bool
 		want     Resolution
 	}{
-		"the run's own":                     {explicit: pool, prefs: settings.WorkOverrides{ImageModel: &own}, studio: models.Roles{ImageFast: image}, want: Resolution{Model: pool, Reason: store.ReasonNamed}},
-		"the account's over Studio's":       {prefs: settings.WorkOverrides{ImageModel: &own}, studio: models.Roles{ImageFast: image, ImageQuality: image}, want: Resolution{Model: inpaint, Reason: store.ReasonAccount}},
-		"Studio's":                          {studio: models.Roles{ImageFast: image}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
-		"Studio's where unset":              {prefs: settings.WorkOverrides{ImageModel: &none}, studio: models.Roles{ImageFast: image}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
-		"the account's class, by Studio":    {prefs: settings.WorkOverrides{ImageModel: &quality}, studio: models.Roles{ImageFast: image, ImageQuality: inpaint}, want: Resolution{Model: inpaint, Reason: store.ReasonDefault}},
-		"the run's class, by Studio":        {explicit: quality, prefs: settings.WorkOverrides{ImageModel: &own}, studio: models.Roles{ImageQuality: image}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
-		"the best ready":                    {want: Resolution{Model: radiancefake.ColdModel, Reason: store.ReasonReady}},
-		"a version nobody prefers":          {prefs: settings.WorkOverrides{ImageModel: &own}, versions: map[string]string{inpaint: pool}, want: Resolution{Model: inpaint, Reason: store.ReasonAccount}},
-		"a version of the account's":        {prefs: settings.WorkOverrides{ImageModel: &own, PreferUncensored: &yes}, versions: map[string]string{inpaint: pool}, want: Resolution{Model: pool, Reason: store.ReasonUncensored}},
-		"never Studio's over the account's": {prefs: settings.WorkOverrides{ImageModel: &own, PreferUncensored: &yes}, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: inpaint, Reason: store.ReasonAccount}},
-		"a version of Studio's":             {prefs: settings.WorkOverrides{PreferUncensored: &yes}, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: pool, Reason: store.ReasonUncensored}},
-		"never over the run's own":          {explicit: image, prefs: settings.WorkOverrides{PreferUncensored: &yes}, versions: map[string]string{image: pool}, want: Resolution{Model: image, Reason: store.ReasonNamed}},
-		"a version that is gone":            {prefs: settings.WorkOverrides{PreferUncensored: &yes}, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: "gone"}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
-		"a version not allowed":             {prefs: settings.WorkOverrides{PreferUncensored: &yes}, denied: true, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
+		"the run's own":                     {explicit: pool, prefs: settings.WorkOverrides{ImageModel: &own}, studio: models.Roles{ImageFast: image}, want: Resolution{Model: pool, Reason: statistics.ReasonNamed}},
+		"the account's over Studio's":       {prefs: settings.WorkOverrides{ImageModel: &own}, studio: models.Roles{ImageFast: image, ImageQuality: image}, want: Resolution{Model: inpaint, Reason: statistics.ReasonAccount}},
+		"Studio's":                          {studio: models.Roles{ImageFast: image}, want: Resolution{Model: image, Reason: statistics.ReasonDefault}},
+		"Studio's where unset":              {prefs: settings.WorkOverrides{ImageModel: &none}, studio: models.Roles{ImageFast: image}, want: Resolution{Model: image, Reason: statistics.ReasonDefault}},
+		"the account's class, by Studio":    {prefs: settings.WorkOverrides{ImageModel: &quality}, studio: models.Roles{ImageFast: image, ImageQuality: inpaint}, want: Resolution{Model: inpaint, Reason: statistics.ReasonDefault}},
+		"the run's class, by Studio":        {explicit: quality, prefs: settings.WorkOverrides{ImageModel: &own}, studio: models.Roles{ImageQuality: image}, want: Resolution{Model: image, Reason: statistics.ReasonDefault}},
+		"the best ready":                    {want: Resolution{Model: radiancefake.ColdModel, Reason: statistics.ReasonReady}},
+		"a version nobody prefers":          {prefs: settings.WorkOverrides{ImageModel: &own}, versions: map[string]string{inpaint: pool}, want: Resolution{Model: inpaint, Reason: statistics.ReasonAccount}},
+		"a version of the account's":        {prefs: settings.WorkOverrides{ImageModel: &own, PreferUncensored: &yes}, versions: map[string]string{inpaint: pool}, want: Resolution{Model: pool, Reason: statistics.ReasonUncensored}},
+		"never Studio's over the account's": {prefs: settings.WorkOverrides{ImageModel: &own, PreferUncensored: &yes}, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: inpaint, Reason: statistics.ReasonAccount}},
+		"a version of Studio's":             {prefs: settings.WorkOverrides{PreferUncensored: &yes}, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: pool, Reason: statistics.ReasonUncensored}},
+		"never over the run's own":          {explicit: image, prefs: settings.WorkOverrides{PreferUncensored: &yes}, versions: map[string]string{image: pool}, want: Resolution{Model: image, Reason: statistics.ReasonNamed}},
+		"a version that is gone":            {prefs: settings.WorkOverrides{PreferUncensored: &yes}, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: "gone"}, want: Resolution{Model: image, Reason: statistics.ReasonDefault}},
+		"a version not allowed":             {prefs: settings.WorkOverrides{PreferUncensored: &yes}, denied: true, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: image, Reason: statistics.ReasonDefault}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

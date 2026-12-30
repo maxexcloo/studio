@@ -14,9 +14,9 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 const qualityBenchFile = `{"schema_version":1,"qualitybench_version":"1.2","model":"talker","generated":"2026-12-01T10:00+11:00","env":{},
@@ -26,18 +26,18 @@ const qualityBenchFile = `{"schema_version":1,"qualitybench_version":"1.2","mode
 func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
-	speed := apitest.ReadJSON[[]store.Benchmark](t, apitest.Request(t, f, "POST", "/api/admin/benchmarks", apitest.BetterBenchFile, nil, 201))
-	if len(speed) != 1 || speed[0].Suite != store.SuiteBetterBench || speed[0].Provider != provenance.ProviderRadiance || *speed[0].Metrics.DecodeMedian != 50 ||
+	speed := apitest.ReadJSON[[]statistics.Benchmark](t, apitest.Request(t, f, "POST", "/api/admin/benchmarks", apitest.BetterBenchFile, nil, 201))
+	if len(speed) != 1 || speed[0].Suite != statistics.SuiteBetterBench || speed[0].Provider != provenance.ProviderRadiance || *speed[0].Metrics.DecodeMedian != 50 ||
 		*speed[0].Metrics.Prefill != 1000 || *speed[0].Metrics.TTFTMs != 200 || speed[0].RanAt != time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC).UnixMilli() {
 		t.Fatalf("BetterBench result: %+v", speed)
 	}
-	quality := apitest.ReadJSON[[]store.Benchmark](t, apitest.Request(t, f, "POST", "/api/admin/benchmarks?model=cloud/talker", qualityBenchFile, nil, 201))
+	quality := apitest.ReadJSON[[]statistics.Benchmark](t, apitest.Request(t, f, "POST", "/api/admin/benchmarks?model=cloud/talker", qualityBenchFile, nil, 201))
 	if len(quality) != 2 || quality[0].Reasoning != "off" || *quality[0].Score != 70 || quality[1].Reasoning != "on" || *quality[1].Score != 90 ||
 		quality[0].Tasks["GSM8K"] != 80 || quality[0].Provider != provenance.ProviderCloud || quality[0].RanAt == 0 {
 		t.Fatalf("QualityBench results: %+v", quality)
 	}
 	apitest.Request(t, f, "POST", "/api/admin/benchmarks", `{"suite":"qualitybench","model":"other","score":71.5,"tasks":{"IFEval":71.5},"details":{"note":"by hand"}}`, nil, 201).Body.Close()
-	media := apitest.ReadJSON[[]store.Benchmark](t, apitest.Request(t, f, "POST", "/api/admin/benchmarks", `{"suite":"mediabench","model":"painter","setup":"2 cards",
+	media := apitest.ReadJSON[[]statistics.Benchmark](t, apitest.Request(t, f, "POST", "/api/admin/benchmarks", `{"suite":"mediabench","model":"painter","setup":"2 cards",
 		"score":7.5,"tasks":{"Realism":7},"metrics":{"seconds":3.9,"loadSeconds":6.3,"vramGib":15.05,"hostGib":3}}`, nil, 201))
 	if listed := apitest.ReadJSON[httpapi.Benchmarks](t, apitest.Request(t, f, "GET", "/api/admin/benchmarks?suite=mediabench", "", nil, 200)).Results; len(listed) != 1 ||
 		listed[0].Setup != "2 cards" || *listed[0].Metrics.Seconds != 3.9 || *listed[0].Metrics.VRAMGiB != 15.05 || listed[0].ID != media[0].ID {
@@ -52,7 +52,7 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 		t.Fatalf("listed: %+v", listed)
 	}
 	path := fmt.Sprintf("/api/admin/benchmarks/%d", speed[0].ID)
-	detail := apitest.ReadJSON[store.BenchmarkDetails](t, apitest.Request(t, f, "GET", path, "", nil, 200))
+	detail := apitest.ReadJSON[statistics.BenchmarkDetails](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	if detail.ID != speed[0].ID || detail.Model != speed[0].Model || len(detail.Details) == 0 {
 		t.Fatalf("benchmark details: %+v", detail)
 	}
@@ -81,15 +81,15 @@ func TestBenchmarkRunnerRecordsTheToolsResults(t *testing.T) {
 		t.Skip("the fixture tool is a shell script")
 	}
 	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
-	runner := benchmark.NewRunner(t.Context(), f.DB, nil, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: "fixture-betterbench"})
-	if err := runner.Start(benchmark.Run{Suite: store.SuiteQualityBench, Model: "chat"}, "max"); err != benchmark.ErrNotInstalled {
+	runner := benchmark.NewRunner(t.Context(), f.DB, nil, "http://radiance", "key", map[statistics.Suite]string{statistics.SuiteBetterBench: "fixture-betterbench"})
+	if err := runner.Start(benchmark.Run{Suite: statistics.SuiteQualityBench, Model: "chat"}, "max"); err != benchmark.ErrNotInstalled {
 		t.Fatalf("a missing tool: %v", err)
 	}
-	if err := runner.Start(benchmark.Run{Suite: store.SuiteBetterBench, Model: "chat"}, "max"); err != nil {
+	if err := runner.Start(benchmark.Run{Suite: statistics.SuiteBetterBench, Model: "chat"}, "max"); err != nil {
 		t.Fatal(err)
 	}
 	runner.Wait()
-	results, err := f.DB.Benchmarks(t.Context(), "", "chat")
+	results, err := f.DB.Statistics.Benchmarks(t.Context(), "", "chat")
 	if status := runner.Status(); err != nil || len(results) != 1 || len(status.Runs) != 1 || status.Runs[0].Status != "done" {
 		t.Fatalf("results %+v, status %+v, %v", results, status, err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // uncensoredSuffix ends the ID of a cloud model's uncensored version.
@@ -35,7 +36,7 @@ func versionOf(ctx context.Context, model string) string {
 }
 
 // why is why the account's writer is this model.
-func (m Model) why() store.ModelReason { return cmp.Or(m.Why, store.ReasonUncensored) }
+func (m Model) why() statistics.ModelReason { return cmp.Or(m.Why, statistics.ReasonUncensored) }
 
 // Preferred is the model WithPreferred named, unless it is out or is Radiance's and the call is
 // background work while someone is here.
@@ -133,7 +134,7 @@ func (a *Assistant) Prefers(ctx context.Context, client Catalogue, db *store.Sto
 	person := ctx.Value(backgroundKey{}) == nil && !steady(ctx)
 	version := func(model string) Model {
 		m := a.ready(ctx, client, db, account, versions[model], person)
-		m.Why = store.ReasonUncensored
+		m.Why = statistics.ReasonUncensored
 		return m
 	}
 	if prefs.TextModel != nil && person {
@@ -147,7 +148,7 @@ func (a *Assistant) Prefers(ctx context.Context, client Catalogue, db *store.Sto
 			m = a.ready(ctx, client, db, account, id, true)
 		}
 		if m.ID != "" {
-			m.Preset, m.Why = preset, store.ReasonAccount
+			m.Preset, m.Why = preset, statistics.ReasonAccount
 			return m
 		}
 	}

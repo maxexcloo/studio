@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -50,7 +51,7 @@ type Client struct {
 	// restarts; nil keeps nothing.
 	Fits *store.Store
 	// Samples records how chat, embedding and mask requests ran; nil records nothing.
-	Samples *store.Store
+	Samples *statistics.Store
 	// Turn waits until a chat or vision request for model may go and names the model to ask, such
 	// as a pool's member that fits beside people's work, and done, called once the request ends;
 	// nil sends it at once to model.

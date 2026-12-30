@@ -45,7 +45,7 @@ func TestReingestingRetiredMediaCreatesFreshRecord(t *testing.T) {
 func TestRatingManyAnswersWhatUndoGivesBack(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, owner := selectionStore(t)
+	db, owner := testsqlite.OpenOwned(t)
 	verdicts := []string{"star", "hide", "neutral"}
 	had := map[int64]string{}
 	for i := range 300 {
@@ -74,7 +74,7 @@ func TestRatingManyAnswersWhatUndoGivesBack(t *testing.T) {
 func TestAnUpscaledCopyStandsForItsItem(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, owner := selectionStore(t)
+	db, owner := testsqlite.OpenOwned(t)
 	item := addPicture(t, db, items.Media{AccountID: owner})
 	copied := addPicture(t, db, items.Media{AccountID: owner, ParentID: &item, Action: "upscale", Hidden: true})
 	other := addPicture(t, db, items.Media{AccountID: owner})
@@ -99,20 +99,6 @@ func TestAnUpscaledCopyStandsForItsItem(t *testing.T) {
 	if c, err := db.Listing.ChangeCollectionMedia(ctx, owner, "c", []int64{copied}, false); err != nil || c.Count != 1 {
 		t.Fatalf("taken out %+v: %v", c, err)
 	}
-}
-
-func selectionStore(t *testing.T) (*store.Store, int64) {
-	t.Helper()
-	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	owner, err := db.Accounts.SignIn(t.Context(), "owner", "Owner", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return db, owner.ID
 }
 
 func addPicture(t *testing.T, db *store.Store, m items.Media) int64 {

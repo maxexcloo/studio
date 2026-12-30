@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 var ErrNotInstalled = errors.New("this benchmark isn't installed where Studio runs")
@@ -36,7 +37,7 @@ type Runner struct {
 	key      string
 	// radiance pins the model under test, describes it and runs media tests; nil does none.
 	radiance *radiance.Client
-	commands map[store.Suite]string
+	commands map[statistics.Suite]string
 	// Vision is the model that scores what MediaBench makes, asked as each run is scored; nil, or an
 	// empty one, scores none.
 	Vision func() string
@@ -58,22 +59,22 @@ const history = 50
 type Status struct {
 	// Installed lists the suites whose command Studio finds or whose sidecar answers, and its own
 	// media tests where Studio reaches Radiance.
-	Installed []store.Suite `json:"installed"`
-	Runs      []Entry       `json:"runs"`
+	Installed []statistics.Suite `json:"installed"`
+	Runs      []Entry            `json:"runs"`
 }
 
 // Run is a benchmark run asked for; Quick runs the suite's short form.
 type Run struct {
-	Suite store.Suite `json:"suite"`
-	Model string      `json:"model"`
-	Quick bool        `json:"quick"`
+	Suite statistics.Suite `json:"suite"`
+	Model string           `json:"model"`
+	Quick bool             `json:"quick"`
 }
 
 // Request asks for a suite on a model, or for every installed one that runs it where Suite is empty.
 type Request struct {
-	Suite store.Suite `json:"suite,omitempty"`
-	Model string      `json:"model"`
-	Quick bool        `json:"quick"`
+	Suite statistics.Suite `json:"suite,omitempty"`
+	Model string           `json:"model"`
+	Quick bool             `json:"quick"`
 }
 
 // Entry is a run with who asked for it, how it went and, for a media test, what it measured.
@@ -100,7 +101,7 @@ type Measured struct {
 
 // NewRunner runs the commands against the Radiance at url; a command may be a name on the PATH
 // or a sidecar's HTTP URL.
-func NewRunner(ctx context.Context, db *store.Store, client *radiance.Client, url, key string, commands map[store.Suite]string) *Runner {
+func NewRunner(ctx context.Context, db *store.Store, client *radiance.Client, url, key string, commands map[statistics.Suite]string) *Runner {
 	return &Runner{ctx: ctx, db: db, radiance: client, endpoint: strings.TrimRight(url, "/") + "/v1", key: key, commands: commands}
 }
 
@@ -110,7 +111,7 @@ func sidecar(command string) bool {
 
 // find returns a suite's command, or its sidecar's URL if it answers within a second; Studio's
 // own media tests have none and need only Radiance.
-func (r *Runner) find(suite store.Suite) (string, error) {
+func (r *Runner) find(suite statistics.Suite) (string, error) {
 	if suite.Media() {
 		if r.radiance == nil {
 			return "", ErrNotInstalled
@@ -129,14 +130,14 @@ func (r *Runner) find(suite store.Suite) (string, error) {
 }
 
 func (r *Runner) Status() Status {
-	status := Status{Installed: []store.Suite{}, Runs: []Entry{}}
+	status := Status{Installed: []statistics.Suite{}, Runs: []Entry{}}
 	if r == nil {
 		return status
 	}
-	suites := []store.Suite{store.SuiteBetterBench, store.SuiteMediaBench, store.SuiteMicroBenchmark, store.SuiteQualityBench, store.SuiteMedia}
+	suites := []statistics.Suite{statistics.SuiteBetterBench, statistics.SuiteMediaBench, statistics.SuiteMicroBenchmark, statistics.SuiteQualityBench, statistics.SuiteMedia}
 	// Suites sharing one sidecar URL probe /healthz only once.
 	type probe struct {
-		suite store.Suite
+		suite statistics.Suite
 		ok    bool
 	}
 	probes := map[string]*probe{}
@@ -219,9 +220,9 @@ func (r *Runner) work() {
 		switch {
 		case err != nil:
 			err = ErrNotInstalled
-		case run.Suite == store.SuiteMedia:
+		case run.Suite == statistics.SuiteMedia:
 			measured, err = r.media(ctx, run.Model)
-		case run.Suite == store.SuiteMediaBench:
+		case run.Suite == statistics.SuiteMediaBench:
 			err = r.mediaBench(ctx, run)
 		default:
 			err = r.run(ctx, command, run)
@@ -283,10 +284,10 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	args := []string{"run", "--endpoint", r.endpoint, "--model", run.Model}
 	env := map[string]string{}
 	switch run.Suite {
-	case store.SuiteBetterBench:
+	case statistics.SuiteBetterBench:
 		args = append(args, "--no-html", "--no-update-check")
 		env["BETTERBENCH_API_KEY"] = r.key
-	case store.SuiteMicroBenchmark:
+	case statistics.SuiteMicroBenchmark:
 		args = append(args, "--concurrency", strconv.Itoa(concurrency(fleet)))
 		if !model.Capabilities.ImageInput {
 			args = append(args, "--text-only")
@@ -303,7 +304,7 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	execute := local
 	if sidecar(command) {
 		execute = remote
-		if run.Suite == store.SuiteQualityBench {
+		if run.Suite == statistics.SuiteQualityBench {
 			args = append(args, qualityFlags(model, fleet)...)
 		}
 	}
@@ -324,7 +325,7 @@ func (r *Runner) run(ctx context.Context, command string, run Run) error {
 	for _, result := range results {
 		// A tool may shorten the model's ID; the run knows it.
 		result.Model, result.Provider = run.Model, provenance.ProviderRadiance
-		if _, err := r.db.AddBenchmark(ctx, result); err != nil {
+		if _, err := r.db.Statistics.AddBenchmark(ctx, result); err != nil {
 			return err
 		}
 	}
@@ -398,7 +399,7 @@ func qualityFlags(model radiance.Model, fleet radiance.FleetModel) []string {
 }
 
 // local runs a suite's command and returns the results file it wrote.
-func local(ctx context.Context, command string, suite store.Suite, args []string, keys map[string]string) ([]byte, error) {
+func local(ctx context.Context, command string, suite statistics.Suite, args []string, keys map[string]string) ([]byte, error) {
 	dir, err := os.MkdirTemp("", "studio-benchmark-")
 	if err != nil {
 		return nil, err
@@ -437,7 +438,7 @@ func local(ctx context.Context, command string, suite store.Suite, args []string
 
 // remote has the sidecar at url run a suite, adding its own --out, and returns the results file it
 // answers with once the run ends.
-func remote(ctx context.Context, url string, suite store.Suite, args []string, env map[string]string) ([]byte, error) {
+func remote(ctx context.Context, url string, suite statistics.Suite, args []string, env map[string]string) ([]byte, error) {
 	body, err := json.Marshal(map[string]any{"suite": suite, "args": args, "env": env})
 	if err != nil {
 		return nil, err

@@ -15,11 +15,11 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 func TestAdminStorageUsageAndMaintenance(t *testing.T) {
@@ -66,11 +66,11 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owners := apitest.ReadJSON[[]store.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	owners := apitest.ReadJSON[[]statistics.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
 	thumb := int64(len("fixture thumb"))
 	if len(owners) != 3 || owners[0].Items != 2 || owners[0].Images != 2 || owners[0].Bytes != int64(len("mine onemine two"))+2*thumb ||
-		owners[0].Recent != (store.Recent{Images: 2, Videos: 1, CloudJobs: 1, GPUMilliseconds: 500}) || owners[1].Videos != 1 ||
-		owners[2] != (store.OwnerStats{AccountID: idle.ID, Name: "Idle"}) {
+		owners[0].Recent != (statistics.Recent{Images: 2, Videos: 1, CloudJobs: 1, GPUMilliseconds: 500}) || owners[1].Videos != 1 ||
+		owners[2] != (statistics.OwnerStats{AccountID: idle.ID, Name: "Idle"}) {
 		t.Fatalf("wrong owner statistics: %+v", owners)
 	}
 	// A gallery read is always the caller's own, whatever owner it names.
@@ -84,7 +84,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Files.Measure(t.Context())
-	if again := apitest.ReadJSON[[]store.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200)); again[0].Bytes != owners[0].Bytes || again[1].Bytes != owners[1].Bytes {
+	if again := apitest.ReadJSON[[]statistics.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200)); again[0].Bytes != owners[0].Bytes || again[1].Bytes != owners[1].Bytes {
 		t.Fatalf("measuring stored media disagreed with ingest: %+v %+v", again, owners)
 	}
 
@@ -95,7 +95,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	if purged := apitest.EventOf(t, events, "gallery.purged"); !strings.Contains(string(purged.Data), `"ids":[`) {
 		t.Fatalf("wrong purge event: %s", purged.Data)
 	}
-	owners = apitest.ReadJSON[[]store.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	owners = apitest.ReadJSON[[]statistics.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
 	if len(owners) != 3 || owners[0].Items != 0 || owners[0].Bytes != 0 || owners[1].Items != 1 {
 		t.Fatalf("Delete Gallery left items or took another account's: %+v", owners)
 	}
@@ -130,7 +130,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	}
 
 	for name, call := range map[string]func() error{
-		"owners":  func() error { _, err := f.DB.OwnerStats(t.Context(), other.ID); return err },
+		"owners":  func() error { _, err := f.DB.Statistics.OwnerStats(t.Context(), other.ID); return err },
 		"delete":  func() error { _, err := f.DB.Items.PurgeGalleryBatch(t.Context(), other.ID, 1, 10); return err },
 		"failed":  func() error { _, err := f.DB.Jobs.ClearFailed(t.Context(), other.ID, nil); return err },
 		"setting": func() error { return f.DB.Settings.SaveSetting(t.Context(), other.ID, "work", saved, nil) },
@@ -142,16 +142,16 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 
 	// A removed account's gallery stays listed until Delete Gallery clears it.
 	apitest.Exec(t, f, "UPDATE accounts SET deleted=1, disabled=1 WHERE id=?", other.ID)
-	listed := func() []store.OwnerStats {
-		return apitest.ReadJSON[[]store.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
+	listed := func() []statistics.OwnerStats {
+		return apitest.ReadJSON[[]statistics.OwnerStats](t, apitest.Request(t, f, "GET", "/api/gallery/owners", "", nil, 200))
 	}
-	if owners := listed(); !slices.ContainsFunc(owners, func(o store.OwnerStats) bool { return o.AccountID == other.ID && o.Removed && o.Items == 1 }) {
+	if owners := listed(); !slices.ContainsFunc(owners, func(o statistics.OwnerStats) bool { return o.AccountID == other.ID && o.Removed && o.Items == 1 }) {
 		t.Fatalf("a removed account's gallery is not listed: %+v", owners)
 	}
 	if got := apitest.ReadJSON[struct{ Removed int64 }](t, apitest.Request(t, f, "DELETE", fmt.Sprintf("/api/admin/accounts/%d/gallery", other.ID), "", nil, 200)); got.Removed != 1 {
 		t.Fatalf("a removed account's gallery could not be deleted: %+v", got)
 	}
-	if owners := listed(); slices.ContainsFunc(owners, func(o store.OwnerStats) bool { return o.AccountID == other.ID }) {
+	if owners := listed(); slices.ContainsFunc(owners, func(o statistics.OwnerStats) bool { return o.AccountID == other.ID }) {
 		t.Fatalf("a removed account with nothing left is still listed: %+v", owners)
 	}
 }
@@ -208,7 +208,7 @@ func TestUsageStatisticsEveryoneForAdministrators(t *testing.T) {
 		(1,'image','radiance','mine','{}','done',?1,?1),(?2,'image','radiance','theirs','{}','done',?1,?1)`, now, other.ID)
 	models := func(path string) []string {
 		var out []string
-		for _, row := range apitest.ReadJSON[[]store.UsageRecord](t, apitest.Request(t, f, "GET", path, "", nil, 200)) {
+		for _, row := range apitest.ReadJSON[[]statistics.UsageRecord](t, apitest.Request(t, f, "GET", path, "", nil, 200)) {
 			out = append(out, row.Model)
 		}
 		slices.Sort(out)

@@ -1,15 +1,18 @@
-package store
+package store_test
 
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // The old model settings carry over: what each account's work ran on is what it runs on still.
 func TestModelSettingsBecomeRoles(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, databaseBefore(t, "168",
+	db, err := store.Open(ctx, testsqlite.DatabaseBefore(t, "168",
 		`INSERT INTO accounts(id,subject,name,role) VALUES (1,'a','A','administrator'),(2,'b','B','user'),(3,'c','C','administrator')`,
 		`INSERT INTO studio_settings(key,value) VALUES
 			('assistant.model','"local-text"'),('assistant.away-model','"small-text"'),('plugins.dream.writer-model','"writer"'),('plugins.dream.models','["m"]'),
@@ -68,7 +71,7 @@ func TestModelSettingsBecomeRoles(t *testing.T) {
 func TestNoModelSettingsStayUnset(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, databaseBefore(t, "168", `INSERT INTO accounts(id,subject,name,role) VALUES (1,'a','A','administrator')`))
+	db, err := store.Open(ctx, testsqlite.DatabaseBefore(t, "168", `INSERT INTO accounts(id,subject,name,role) VALUES (1,'a','A','administrator')`))
 	if err != nil {
 		t.Fatal(err)
 	}

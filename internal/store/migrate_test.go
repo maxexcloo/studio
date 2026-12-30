@@ -1,4 +1,4 @@
-package store
+package store_test
 
 import (
 	"database/sql"
@@ -12,7 +12,9 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // migrationSets are the plugins' migration directories by scope, as Studio's core parts and
@@ -119,8 +121,8 @@ func TestBaselinesMatchTheirHistory(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	const all = "999"
-	open := func(path string) *Store {
-		db, err := Open(ctx, path)
+	open := func(path string) *store.Store {
+		db, err := store.Open(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +139,7 @@ func TestBaselinesMatchTheirHistory(t *testing.T) {
 		}
 		return db
 	}
-	fresh, replayed := open(filepath.Join(t.TempDir(), "studio.sqlite")), open(databaseBefore(t, all))
+	fresh, replayed := open(filepath.Join(t.TempDir(), "studio.sqlite")), open(testsqlite.DatabaseBefore(t, all))
 	compare := func(scope string) {
 		t.Helper()
 		got, want := contents(t, fresh), contents(t, replayed)
@@ -161,7 +163,7 @@ func TestBaselinesMatchTheirHistory(t *testing.T) {
 		compare(scope)
 		if scope == "library" {
 			// Library's old LoRA ratings, which Taste's first start takes over.
-			for _, db := range []*Store{fresh, replayed} {
+			for _, db := range []*store.Store{fresh, replayed} {
 				if _, err := db.WriteDB.ExecContext(ctx, "INSERT INTO library_lora_ratings VALUES (1,'ink','star',0),(1,'neon','hide',0)"); err != nil {
 					t.Fatal(err)
 				}
@@ -171,7 +173,7 @@ func TestBaselinesMatchTheirHistory(t *testing.T) {
 }
 
 // contents is a database's schema, without spacing or quoted names, and its tables' rows.
-func contents(t *testing.T, db *Store) map[string]string {
+func contents(t *testing.T, db *store.Store) map[string]string {
 	t.Helper()
 	query := func(query string) (out [][]string) {
 		rows, err := db.ReadDB.QueryContext(t.Context(), query)
@@ -221,7 +223,7 @@ func contents(t *testing.T, db *Store) map[string]string {
 func TestDeletesSearchReferencesByIndex(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,19 +13,20 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // kept is what a store kept of each text model, read once the calls are over.
-func kept(t *testing.T, db *store.Store) map[string]store.ModelPerformance {
+func kept(t *testing.T, db *store.Store) map[string]statistics.ModelPerformance {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	db.KeepSamples(ctx)
-	rows, err := db.Performance(t.Context(), 30)
+	db.Statistics.KeepSamples(ctx)
+	rows, err := db.Statistics.Performance(t.Context(), 30)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]store.ModelPerformance{}
+	out := map[string]statistics.ModelPerformance{}
 	for _, r := range rows {
 		out[r.Model+" "+r.Kind] = r
 	}
@@ -52,14 +53,14 @@ func TestACallCountsEveryRequestItTook(t *testing.T) {
 	defer server.Close()
 	db := callStore(t)
 	client := New(server.URL, "")
-	client.Samples = db
+	client.Samples = db.Statistics
 	open := Model{ID: "open", State: "resident"}
 	open.Capabilities.Chat = true
 	var fail error
 	a := &Assistant{Model: "cloud/text", CloudChat: func(ctx context.Context, model string, _ []ChatMessage) (string, error) {
 		ctx, done := Asking(ctx, model)
 		defer done()
-		Record(ctx, db, store.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: Job(ctx), Succeeded: fail == nil})
+		Record(ctx, db.Statistics, statistics.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: Job(ctx), Succeeded: fail == nil})
 		return `{"text":"a"}`, fail
 	}}
 	write := func(refuseFirst bool) {
@@ -85,10 +86,10 @@ func TestACallCountsEveryRequestItTook(t *testing.T) {
 	write(false)
 	got := kept(t, db)
 	cloud, local := got["cloud/text title"], got["open title"]
-	if cloud.Samples != 5 || cloud.RetryRate != 0.5 || len(cloud.Reasons) != 1 || cloud.Reasons[0] != store.ReasonDefault {
+	if cloud.Samples != 5 || cloud.RetryRate != 0.5 || len(cloud.Reasons) != 1 || cloud.Reasons[0] != statistics.ReasonDefault {
 		t.Errorf("want 2 of the cloud model's 4 calls retried, got %+v", cloud)
 	}
-	if local.Samples != 2 || local.RetryRate != 0 || len(local.Reasons) != 1 || local.Reasons[0] != store.ReasonOpen {
+	if local.Samples != 2 || local.RetryRate != 0 || len(local.Reasons) != 1 || local.Reasons[0] != statistics.ReasonOpen {
 		t.Errorf("want one call of the open model's own, got %+v", local)
 	}
 }
@@ -100,7 +101,7 @@ func TestARequestOutOfTimeCountsOnceFollowed(t *testing.T) {
 	ask := func(ctx context.Context, model string) {
 		ctx, done := Asking(ctx, model)
 		defer done()
-		Record(ctx, db, store.ModelSample{Model: model, Kind: Job(ctx), Succeeded: true})
+		Record(ctx, db.Statistics, statistics.ModelSample{Model: model, Kind: Job(ctx), Succeeded: true})
 	}
 	late, cancel := context.WithDeadlineCause(t.Context(), time.Now().Add(-time.Second), errors.New("late"))
 	defer cancel()
@@ -133,13 +134,13 @@ func TestChoicesSayWhy(t *testing.T) {
 		models    []Model
 		preferred string
 		model     string
-		why       store.ModelReason
+		why       statistics.ModelReason
 	}{
-		"default":    {t.Context(), []Model{resident("other"), resident("usual")}, "", "usual", store.ReasonDefault},
-		"away":       {background, []Model{resident("usual"), resident("away")}, "", "away", store.ReasonAway},
-		"dream":      {WithSteadyModel(background), []Model{resident("usual"), resident("away")}, "", "away", store.ReasonDream},
-		"open":       {t.Context(), []Model{resident("other")}, "", "other", store.ReasonOpen},
-		"uncensored": {WithPreferred(t.Context(), resident("own")), []Model{resident("usual"), resident("own")}, "", "own", store.ReasonUncensored},
+		"default":    {t.Context(), []Model{resident("other"), resident("usual")}, "", "usual", statistics.ReasonDefault},
+		"away":       {background, []Model{resident("usual"), resident("away")}, "", "away", statistics.ReasonAway},
+		"dream":      {WithSteadyModel(background), []Model{resident("usual"), resident("away")}, "", "away", statistics.ReasonDream},
+		"open":       {t.Context(), []Model{resident("other")}, "", "other", statistics.ReasonOpen},
+		"uncensored": {WithPreferred(t.Context(), resident("own")), []Model{resident("usual"), resident("own")}, "", "own", statistics.ReasonUncensored},
 	} {
 		ctx, done := WithCall(c.ctx)
 		model, _ := a.Local(ctx, c.models, c.preferred, true)
@@ -152,15 +153,15 @@ func TestChoicesSayWhy(t *testing.T) {
 	ctx, done := WithCall(t.Context())
 	defer done()
 	Asking(ctx, "typed")
-	if got := callOf(ctx).now; got != store.ReasonNamed {
+	if got := callOf(ctx).now; got != statistics.ReasonNamed {
 		t.Errorf("a named model was chosen for %s", got)
 	}
-	Asking(Because(ctx, "typed", store.ReasonIdle), "typed")
-	if got := callOf(ctx).now; got != store.ReasonIdle {
+	Asking(Because(ctx, "typed", statistics.ReasonIdle), "typed")
+	if got := callOf(ctx).now; got != statistics.ReasonIdle {
 		t.Errorf("a chore's model was chosen for %s", got)
 	}
 	NoteRefused(ctx, "typed-uncensored")
-	if got := callOf(ctx).now; got != store.ReasonRefused {
+	if got := callOf(ctx).now; got != statistics.ReasonRefused {
 		t.Errorf("a refusal's model was chosen for %s", got)
 	}
 }

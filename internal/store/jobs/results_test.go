@@ -175,7 +175,7 @@ func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {
 	if _, err := db.Items.RetireMedia(ctx, owner.ID, itemID); err != nil {
 		t.Fatal(err)
 	}
-	stats, err := db.OwnerStats(ctx, owner.ID)
+	stats, err := db.Statistics.OwnerStats(ctx, owner.ID)
 	if err != nil || len(stats) != 1 || stats[0].Bytes != 0 {
 		t.Fatalf("retired media should not count toward storage bytes: %+v %v", stats, err)
 	}

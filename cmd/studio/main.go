@@ -46,6 +46,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
 )
@@ -207,7 +208,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		return err
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey).WithTextServer(cfg.Radiance.TextURL, cfg.Radiance.TextAPIKey)
-	client.Fits, client.Samples = db, db
+	client.Fits, client.Samples = db, db.Statistics
 	client.SetMaskModel(cfg.Models.Mask)
 	poll := time.Second
 	if raw := os.Getenv("STUDIO_POLL_INTERVAL"); raw != "" {
@@ -299,7 +300,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		textURL, textKey = cfg.Radiance.TextURL, cfg.Radiance.TextAPIKey
 	}
 	benchmarks := benchmark.NewRunner(ctx, db, client, textURL, textKey,
-		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteMicroBenchmark: cfg.Benchmarks.MicroBenchmark, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
+		map[statistics.Suite]string{statistics.SuiteBetterBench: cfg.Benchmarks.BetterBench, statistics.SuiteMicroBenchmark: cfg.Benchmarks.MicroBenchmark, statistics.SuiteQualityBench: cfg.Benchmarks.QualityBench})
 	benchmarks.Vision = func() string { return services.StudioModels().Vision }
 	api := httpapi.API{
 		Auth: signIn, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
@@ -392,7 +393,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	tasks.Go("upgrade liked drafts", func() { jobs.RunUpgrades(ctx, idleFor) })
 	tasks.Go("benchmark", func() { <-ctx.Done(); benchmarks.Wait() })
-	tasks.Go("keep performance samples", func() { db.KeepSamples(ctx) })
+	tasks.Go("keep performance samples", func() { db.Statistics.KeepSamples(ctx) })
 	tasks.Go("refresh database statistics", func() { db.KeepOptimised(ctx) })
 	tasks.Go("reap", func() { files.Reap(ctx) })
 	tasks.Go("erase deleted accounts", func() { api.EraseDeleted(ctx) })

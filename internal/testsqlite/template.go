@@ -144,7 +144,8 @@ func openFrom(ctx context.Context, path string, bytes func() ([]byte, error)) (*
 	return store.Open(ctx, path)
 }
 
-// MigrationsBefore is a migration set's steps, history included, before the named one.
+// MigrationsBefore is a migration set's steps, history included, before the named one, or all of them when
+// before is empty.
 func MigrationsBefore(t testing.TB, source fs.FS, before string) fs.FS {
 	t.Helper()
 	steps, err := database.Migrations(source)
@@ -153,7 +154,7 @@ func MigrationsBefore(t testing.TB, source fs.FS, before string) fs.FS {
 	}
 	set := fstest.MapFS{}
 	for _, step := range steps {
-		if step.Name < before {
+		if before == "" || step.Name < before {
 			set[step.Name] = &fstest.MapFile{Data: []byte(step.SQL)}
 		}
 	}

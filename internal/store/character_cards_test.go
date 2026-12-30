@@ -1,4 +1,4 @@
-package store
+package store_test
 
 import (
 	"database/sql"
@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // Each person in Taste's old cast waits as a character card, but for one a saved character already is.
@@ -14,7 +16,7 @@ func TestTastesCastBecomesCharacterCards(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	long := strings.Repeat("a tall sailor with a grey braid ", 10)
-	db, err := Open(ctx, databaseBefore(t, "999", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
+	db, err := store.Open(ctx, testsqlite.DatabaseBefore(t, "999", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
 		`INSERT INTO characters(account_id,name,appearance) VALUES (1,'Mara','`+long+`'),(1,'Ines','A potter,
 			 40 years old')`))
 	if err != nil {

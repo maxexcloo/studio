@@ -16,16 +16,16 @@ import (
 	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // Performance is Administration › Performance's speeds: Studio's own samples, Radiance's fleet
 // now and, where the Cloud plugin reads it, the chat gateway's traffic.
 type Performance struct {
-	Models []store.ModelPerformance `json:"models"`
-	Fleet  []FleetPerformance       `json:"fleet"`
+	Models []statistics.ModelPerformance `json:"models"`
+	Fleet  []FleetPerformance            `json:"fleet"`
 	// Gateway is nil unless plugins.cloud.chat.metrics-url is set.
 	Gateway *GatewayPerformance `json:"gateway,omitempty"`
 }
@@ -58,7 +58,7 @@ func (a API) performance(ctx context.Context, account accounts.Account, in plugi
 	if in.Days == "7" {
 		days = 7
 	}
-	models, err := a.DB.Performance(ctx, days)
+	models, err := a.DB.Statistics.Performance(ctx, days)
 	if err != nil {
 		return Performance{}, err
 	}
@@ -177,15 +177,15 @@ func (a API) cards(ctx context.Context, account accounts.Account, _ plugin.None)
 
 // Benchmarks is every stored result, newest first, with what the runner offers and is doing.
 type Benchmarks struct {
-	Results []store.Benchmark `json:"results"`
-	Runner  benchmark.Status  `json:"runner"`
+	Results []statistics.Benchmark `json:"results"`
+	Runner  benchmark.Status       `json:"runner"`
 }
 
 func (a API) listBenchmarks(ctx context.Context, account accounts.Account, in plugin.BenchmarkQuery) (Benchmarks, error) {
 	if err := administrators(account); err != nil {
 		return Benchmarks{}, err
 	}
-	results, err := a.DB.Benchmarks(ctx, store.Suite(in.Suite), in.Model)
+	results, err := a.DB.Statistics.Benchmarks(ctx, statistics.Suite(in.Suite), in.Model)
 	nameOf := radiance.ModelNamer(ctx, a.DB)
 	for i := range results {
 		results[i].ModelName = nameOf(results[i].Model)
@@ -193,13 +193,13 @@ func (a API) listBenchmarks(ctx context.Context, account accounts.Account, in pl
 	return Benchmarks{results, a.benchmarkRuns(ctx)}, err
 }
 
-func (a API) benchmarkDetails(ctx context.Context, account accounts.Account, in plugin.BenchmarkID) (store.BenchmarkDetails, error) {
+func (a API) benchmarkDetails(ctx context.Context, account accounts.Account, in plugin.BenchmarkID) (statistics.BenchmarkDetails, error) {
 	if err := administrators(account); err != nil {
-		return store.BenchmarkDetails{}, err
+		return statistics.BenchmarkDetails{}, err
 	}
-	result, err := a.DB.BenchmarkByID(ctx, in.ID)
+	result, err := a.DB.Statistics.BenchmarkByID(ctx, in.ID)
 	if err != nil {
-		return store.BenchmarkDetails{}, adminError(err)
+		return statistics.BenchmarkDetails{}, adminError(err)
 	}
 	result.ModelName = radiance.ModelNamer(ctx, a.DB)(result.Model)
 	return result, nil
@@ -222,7 +222,7 @@ const maxBenchmark = 8 << 20
 type benchmarkFile struct {
 	Model    string `json:"-" query:"model"`
 	Provider string `json:"-" query:"provider"`
-	store.BenchmarkDetails
+	statistics.BenchmarkDetails
 }
 
 // addBenchmark takes a results file exactly as BetterBench, microBenchmark or QualityBench wrote it, or a result
@@ -246,14 +246,14 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account accoun
 		return
 	}
 	if !known {
-		var form store.BenchmarkDetails
+		var form statistics.BenchmarkDetails
 		body := json.NewDecoder(bytes.NewReader(raw))
 		body.DisallowUnknownFields()
 		if body.Decode(&form) != nil || !errors.Is(body.Decode(new(any)), io.EOF) {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid JSON request")
 			return
 		}
-		results = []store.BenchmarkDetails{form}
+		results = []statistics.BenchmarkDetails{form}
 	}
 	for i := range results {
 		b := &results[i]
@@ -275,9 +275,9 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account accoun
 			return
 		}
 	}
-	saved := []store.Benchmark{}
+	saved := []statistics.Benchmark{}
 	for _, b := range results {
-		result, err := a.DB.AddBenchmark(r.Context(), b)
+		result, err := a.DB.Statistics.AddBenchmark(r.Context(), b)
 		if !plugin.Respond(w, adminError(err), "") {
 			return
 		}
@@ -286,9 +286,9 @@ func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account accoun
 	plugin.JSON(w, http.StatusCreated, saved)
 }
 
-func invalidBenchmark(b store.Benchmark) string {
+func invalidBenchmark(b statistics.Benchmark) string {
 	switch {
-	case b.Suite != store.SuiteBetterBench && b.Suite != store.SuiteMicroBenchmark && b.Suite != store.SuiteQualityBench && b.Suite != store.SuiteMediaBench:
+	case b.Suite != statistics.SuiteBetterBench && b.Suite != statistics.SuiteMicroBenchmark && b.Suite != statistics.SuiteQualityBench && b.Suite != statistics.SuiteMediaBench:
 		return "Name the suite: betterbench, mediabench, microbenchmark or qualitybench"
 	case b.Model == "" || len(b.Model) > 200:
 		return "Name the model in up to 200 characters"
@@ -296,7 +296,7 @@ func invalidBenchmark(b store.Benchmark) string {
 		return "Describe the setup in up to 200 characters"
 	case b.Provider != provenance.ProviderRadiance && b.Provider != provenance.ProviderCloud:
 		return "Name the provider: radiance or cloud"
-	case b.Score == nil && len(b.Tasks) == 0 && b.Metrics == (store.BenchmarkMetrics{}):
+	case b.Score == nil && len(b.Tasks) == 0 && b.Metrics == (statistics.BenchmarkMetrics{}):
 		return "Give a score, task scores or metrics"
 	}
 	return ""
@@ -306,7 +306,7 @@ func (a API) deleteBenchmark(ctx context.Context, account accounts.Account, in p
 	if err := administrators(account); err != nil {
 		return plugin.None{}, err
 	}
-	return plugin.None{}, adminError(a.DB.DeleteBenchmark(ctx, in.ID))
+	return plugin.None{}, adminError(a.DB.Statistics.DeleteBenchmark(ctx, in.ID))
 }
 
 // runBenchmark queues a suite against one of Radiance's chat models, or one of Studio's own media
@@ -321,14 +321,14 @@ func (a API) runBenchmark(ctx context.Context, account accounts.Account, form be
 		if !slices.Contains(suites, form.Suite) {
 			return benchmark.Status{}, plugin.Refuse(http.StatusConflict, "This benchmark isn't installed where Studio runs")
 		}
-		suites = []store.Suite{form.Suite}
+		suites = []statistics.Suite{form.Suite}
 	}
 	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
 	if err != nil {
 		return benchmark.Status{}, plugin.UpstreamError(err)
 	}
 	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == form.Model })
-	suites = slices.DeleteFunc(suites, func(suite store.Suite) bool {
+	suites = slices.DeleteFunc(suites, func(suite statistics.Suite) bool {
 		if i < 0 || radiance.CloudModel(form.Model) {
 			return true
 		}

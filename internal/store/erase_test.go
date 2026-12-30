@@ -1,4 +1,4 @@
-package store
+package store_test
 
 import (
 	"database/sql"
@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -26,7 +27,7 @@ var byHand = []string{"library_item_versions", "library_items", "media_revisions
 func TestEveryTableIsErasedOrShared(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +64,7 @@ func TestEveryTableIsErasedOrShared(t *testing.T) {
 func TestOnlyANewlyDeletedAccountIsErased(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,35 +1,17 @@
-package store
+package store_test
 
 import (
-	"io/fs"
 	"maps"
 	"os"
 	"testing"
-	"testing/fstest"
 
-	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-// migrationsBefore is a set's steps, history included, only up to the one whose name starts with
-// before, or all of them when before is empty.
-func migrationsBefore(t *testing.T, source fs.FS, before string) fstest.MapFS {
+func pluginsBefore(t *testing.T, db *store.Store, plugin, dir, before string) {
 	t.Helper()
-	steps, err := database.Migrations(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	set := fstest.MapFS{}
-	for _, step := range steps {
-		if before == "" || step.Name < before {
-			set[step.Name] = &fstest.MapFile{Data: []byte(step.SQL)}
-		}
-	}
-	return set
-}
-
-func pluginsBefore(t *testing.T, db *Store, plugin, dir, before string) {
-	t.Helper()
-	if err := db.MigratePlugin(t.Context(), plugin, migrationsBefore(t, os.DirFS(dir), before)); err != nil {
+	if err := db.MigratePlugin(t.Context(), plugin, testsqlite.MigrationsBefore(t, os.DirFS(dir), before)); err != nil {
 		t.Fatalf("%s: %v", plugin, err)
 	}
 }
@@ -37,7 +19,7 @@ func pluginsBefore(t *testing.T, db *Store, plugin, dir, before string) {
 func TestMigrationsConstrainPluginTables(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, databaseBefore(t, "999", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"))
+	db, err := store.Open(ctx, testsqlite.DatabaseBefore(t, "999", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +88,7 @@ func TestMigrationsConstrainPluginTables(t *testing.T) {
 
 func TestDreamPolicyMovesToDreamSettings(t *testing.T) {
 	t.Parallel()
-	db, err := Open(t.Context(), databaseBefore(t, "069",
+	db, err := store.Open(t.Context(), testsqlite.DatabaseBefore(t, "069",
 		"CREATE TABLE dream_policy (id INTEGER PRIMARY KEY, image_limit INTEGER NOT NULL, video_limit INTEGER NOT NULL, unseen_limit INTEGER, hard_ceiling INTEGER, override TEXT, image_idle_minutes INTEGER, image_switch_minutes INTEGER, video_idle_minutes INTEGER, version INTEGER NOT NULL DEFAULT 1)",
 		"INSERT INTO dream_policy VALUES (1,0,3,NULL,0,'off',10,NULL,0,4)",
 		`INSERT INTO studio_settings(key,value) VALUES ('plugins.dream.image-daily-limit','12')`))

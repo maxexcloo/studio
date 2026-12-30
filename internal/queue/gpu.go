@@ -367,7 +367,7 @@ func (q *Queue) placements(ctx context.Context, jobs []jobs.Job) []placement {
 		maps.Copy(waiting, found)
 	}
 	for model := range typical {
-		if ms, err := q.db.TypicalTime(ctx, model); err == nil && ms > 0 {
+		if ms, err := q.db.Statistics.TypicalTime(ctx, model); err == nil && ms > 0 {
 			typical[model] = ms / 1000
 		}
 	}

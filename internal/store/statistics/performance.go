@@ -1,4 +1,6 @@
-package store
+// Package statistics holds what Studio measures: how long models take and how often they fail, what
+// their benchmarks scored, and what each account has made and how much room it takes.
+package statistics
 
 import (
 	"cmp"
@@ -11,8 +13,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
+
+// Store is what the database holds of these.
+type Store struct {
+	db *database.DB
+	// samples holds how requests ran until KeepSamples writes them.
+	samples chan ModelSample
+}
+
+// New is the statistics of db.
+func New(db *database.DB) *Store {
+	return &Store{db: db, samples: make(chan ModelSample, 256)}
+}
 
 // ModelSample is how one finished request ran. A zero measurement is unknown.
 type ModelSample struct {
@@ -122,7 +137,7 @@ func (s *Store) writeSamples(ctx context.Context, batch []ModelSample) {
 		return
 	}
 	ms := func(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		for _, m := range batch {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO model_samples
 				(model,provider,kind,duration_ms,ttft_ms,first_answer_ms,prompt_tokens,output_tokens,cached_tokens,prefill_tps,decode_tps,load_ms,succeeded,created_at,reason,retries)
@@ -140,7 +155,7 @@ func (s *Store) writeSamples(ctx context.Context, batch []ModelSample) {
 }
 
 func (s *Store) pruneSamples(ctx context.Context) {
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM model_samples WHERE created_at<?
 			OR id<=(SELECT max(id) FROM model_samples)-?`, time.Now().AddDate(0, 0, -sampleDays).UnixMilli(), maxSamples)
 		return err
@@ -180,7 +195,7 @@ type ModelPerformance struct {
 
 // Performance averages the last days' samples by model and kind.
 func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT model,provider,kind,succeeded,duration_ms,ttft_ms,first_answer_ms,load_ms,prefill_tps,decode_tps,
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT model,provider,kind,succeeded,duration_ms,ttft_ms,first_answer_ms,load_ms,prefill_tps,decode_tps,
 		coalesce(prompt_tokens,0),coalesce(output_tokens,0),coalesce(cached_tokens,0),reason,retries FROM model_samples WHERE created_at>=?`, time.Now().AddDate(0, 0, -days).UnixMilli())
 	if err != nil {
 		return nil, err
@@ -265,7 +280,7 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 // TypicalTimes is each media model's median time for a finished job over the last 30 days, in
 // milliseconds, for models with at least five.
 func (s *Store) TypicalTimes(ctx context.Context) (map[string]float64, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT model,duration_ms FROM model_samples WHERE succeeded
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT model,duration_ms FROM model_samples WHERE succeeded
 		AND kind IN ('image','video','audio','upscale') AND created_at>=?`, time.Now().AddDate(0, 0, -sampleDays).UnixMilli())
 	if err != nil {
 		return nil, err
@@ -292,7 +307,7 @@ func (s *Store) TypicalTimes(ctx context.Context) (map[string]float64, error) {
 // TypicalTime is one media model's median finished job time over the last 30 days in milliseconds,
 // or 0 when fewer than five samples exist.
 func (s *Store) TypicalTime(ctx context.Context, model string) (float64, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT duration_ms FROM model_samples WHERE model=? AND succeeded
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT duration_ms FROM model_samples WHERE model=? AND succeeded
 		AND kind IN ('image','video','audio','upscale') AND created_at>=?`, model, time.Now().AddDate(0, 0, -sampleDays).UnixMilli())
 	if err != nil {
 		return 0, err
@@ -345,7 +360,7 @@ func (s *Store) LastSampled(ctx context.Context, kinds ...string) (map[string]ti
 	out := map[string]time.Time{}
 	for _, kind := range kinds {
 		var at sql.NullInt64
-		if err := s.ReadDB.QueryRowContext(ctx, "SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", kind).Scan(&at); err != nil {
+		if err := s.db.ReadDB.QueryRowContext(ctx, "SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", kind).Scan(&at); err != nil {
 			return nil, err
 		}
 		if at.Valid {

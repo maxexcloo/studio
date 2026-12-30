@@ -243,7 +243,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 
 // tasks is how each part of Upkeep that is on stands.
 func (s *Service) tasks(ctx context.Context, counts items.DescriptionStatus) ([]Task, error) {
-	ran, err := s.db.LastSampled(ctx, "caption", "embed", "quality", "gallery-title", "dream-proposal")
+	ran, err := s.db.Statistics.LastSampled(ctx, "caption", "embed", "quality", "gallery-title", "dream-proposal")
 	if err != nil {
 		return nil, err
 	}

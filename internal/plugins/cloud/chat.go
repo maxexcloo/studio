@@ -17,9 +17,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // chatGateway is the OpenAI-compatible gateway serving the cloud chat models models.text,
@@ -55,7 +55,7 @@ func upstreamModel(all []radiance.Model, model string) string {
 }
 
 // cloud returns how Studio writes and chats through the gateway, plus its health check.
-func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context) error, error) {
+func (g chatGateway) cloud(samples *statistics.Store) (*plugin.Cloud, func(context.Context) error, error) {
 	if _, err := remote.New(g.URL, "", 90*time.Second); err != nil {
 		return nil, nil, fmt.Errorf("chat.url: %w", err)
 	}
@@ -129,7 +129,7 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 	}
 	// The gateway streams chat completions as Radiance does.
 	gateway := radiance.NewGateway(g.URL, key)
-	gateway.Samples = db
+	gateway.Samples = samples
 	gateway.ResolveModel = func(model string) string {
 		if all := listed.cached(); len(all) > 0 {
 			return upstreamModel(all, model)
@@ -195,7 +195,7 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		}
 		return reply, err
 	}
-	asked := ask(client, listed, db)
+	asked := ask(client, listed, samples)
 	chat := func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 		ctx, done := radiance.Asking(ctx, model)
 		defer done()
@@ -238,7 +238,7 @@ func mayRefuseEffort(err error) bool {
 	return ok && effortWords.MatchString(e.Message)
 }
 
-func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(context.Context, string, []radiance.ChatMessage) (string, error) {
+func ask(client *remote.Client, listed *gatewayModels, samples *statistics.Store) func(context.Context, string, []radiance.ChatMessage) (string, error) {
 	return func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 		all, _ := listed.list(ctx)
 		target := upstreamModel(all, model)
@@ -273,7 +273,7 @@ func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(con
 			if err != nil {
 				return "", err
 			}
-			return retry(ctx, chatDelay, func() (string, error) { return post(ctx, client, db, model, body) })
+			return retry(ctx, chatDelay, func() (string, error) { return post(ctx, client, samples, model, body) })
 		}
 		reply, err := send()
 		// A model that won't take the effort a preset asks for answers without reasoning instead.
@@ -287,14 +287,14 @@ func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(con
 }
 
 // post asks the gateway for a whole reply and records how it ran.
-func post(ctx context.Context, client *remote.Client, db *store.Store, model string, body []byte) (string, error) {
+func post(ctx context.Context, client *remote.Client, samples *statistics.Store, model string, body []byte) (string, error) {
 	var reply struct {
 		Choices []struct{ Message struct{ Content string } }
 		Usage   radiance.Usage
 	}
 	start := time.Now()
 	err := client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
-	radiance.Record(ctx, db, store.ModelSample{Model: radiance.CloudID(model), Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
+	radiance.Record(ctx, samples, statistics.ModelSample{Model: radiance.CloudID(model), Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
 		PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
 	if err != nil {
 		return "", err

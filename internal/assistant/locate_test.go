@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
@@ -227,7 +228,7 @@ func TestEachLookIsRecordedAsItsOwnCall(t *testing.T) {
 		if slow {
 			<-ctx.Done()
 		}
-		radiance.Record(ctx, db, store.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: !slow})
+		radiance.Record(ctx, db.Statistics, statistics.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: !slow})
 		return seenAt(200, 300, 400, 500, "a"), ctx.Err()
 	}
 	if got, err := s.sight(t.Context(), accounts.Account{}, "find it", ""); err != nil || got.Box == nil {
@@ -235,8 +236,8 @@ func TestEachLookIsRecordedAsItsOwnCall(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	db.KeepSamples(ctx)
-	rows, err := db.Performance(t.Context(), 30)
+	db.Statistics.KeepSamples(ctx)
+	rows, err := db.Statistics.Performance(t.Context(), 30)
 	if err != nil || len(rows) != 1 || rows[0].Kind != "inspect" || rows[0].Samples != 2 || rows[0].RetryRate != 0 || rows[0].ErrorRate != 0 {
 		t.Fatalf("recorded %+v: %v", rows, err)
 	}

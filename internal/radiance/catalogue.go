@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 type Model struct {
@@ -63,7 +64,7 @@ type Model struct {
 	// Preset is the preset that chose the model, or nil where it was named itself.
 	Preset *Preset `json:"-"`
 	// Why is why the account's writer is this model (Assistant.Prefers).
-	Why store.ModelReason `json:"-"`
+	Why statistics.ModelReason `json:"-"`
 }
 
 // Named is what names the model to a writer: the preset that chose it, else its ID.

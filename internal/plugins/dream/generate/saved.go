@@ -26,10 +26,10 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // ErrGone says a saved item has nothing left to make a card from.
@@ -244,7 +244,7 @@ func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, import
 		return "", err
 	}
 	vision := s.Vision()
-	ctx, cancel := context.WithDeadline(radiance.Because(radiance.WithJob(radiance.WithAccount(s.Context, a), "saved"), vision, store.ReasonVision), created.Add(lookWithin))
+	ctx, cancel := context.WithDeadline(radiance.Because(radiance.WithJob(radiance.WithAccount(s.Context, a), "saved"), vision, statistics.ReasonVision), created.Add(lookWithin))
 	defer cancel()
 	var image string
 	if imported != nil {

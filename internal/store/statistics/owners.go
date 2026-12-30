@@ -1,4 +1,4 @@
-package store
+package statistics
 
 import (
 	"context"
@@ -37,7 +37,7 @@ type Recent struct {
 // gallery, the bytes of the files it holds (each file once) and its recent usage.
 func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, error) {
 	out := []OwnerStats{}
-	err := s.Read(ctx, func(tx *sql.Tx) error {
+	err := s.db.Read(ctx, func(tx *sql.Tx) error {
 		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}

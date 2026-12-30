@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -61,12 +62,12 @@ func TestStatusOffersSidecarsThatAnswer(t *testing.T) {
 			conn.Close()
 		}
 	}()
-	runner := NewRunner(t.Context(), database(t), nil, "http://radiance", "key", map[store.Suite]string{
-		store.SuiteBetterBench: "http://" + down.Addr().String(), store.SuiteQualityBench: serve(t, http.NewServeMux()) + "/"})
-	if got := runner.Status().Installed; !slices.Equal(got, []store.Suite{store.SuiteQualityBench}) {
+	runner := NewRunner(t.Context(), database(t), nil, "http://radiance", "key", map[statistics.Suite]string{
+		statistics.SuiteBetterBench: "http://" + down.Addr().String(), statistics.SuiteQualityBench: serve(t, http.NewServeMux()) + "/"})
+	if got := runner.Status().Installed; !slices.Equal(got, []statistics.Suite{statistics.SuiteQualityBench}) {
 		t.Fatalf("installed %v", got)
 	}
-	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "chat"}, "max"); err != ErrNotInstalled {
+	if err := runner.Start(Run{Suite: statistics.SuiteBetterBench, Model: "chat"}, "max"); err != ErrNotInstalled {
 		t.Fatalf("starting a sidecar that is down: %v", err)
 	}
 }
@@ -117,14 +118,14 @@ func TestSidecarRuns(t *testing.T) {
 	})
 	db, sidecar, origin := database(t), serve(t, tools), serve(t, fleet)
 	runner := NewRunner(t.Context(), db, radiance.New(origin, "key"), origin, "key",
-		map[store.Suite]string{store.SuiteBetterBench: sidecar, store.SuiteMicroBenchmark: sidecar, store.SuiteQualityBench: sidecar})
-	for _, run := range []Run{{store.SuiteBetterBench, "pool", true}, {store.SuiteQualityBench, "pool", false}, {store.SuiteQualityBench, "kept", false},
-		{store.SuiteMicroBenchmark, "pool", false}, {store.SuiteMicroBenchmark, "kept", true}} {
+		map[statistics.Suite]string{statistics.SuiteBetterBench: sidecar, statistics.SuiteMicroBenchmark: sidecar, statistics.SuiteQualityBench: sidecar})
+	for _, run := range []Run{{statistics.SuiteBetterBench, "pool", true}, {statistics.SuiteQualityBench, "pool", false}, {statistics.SuiteQualityBench, "kept", false},
+		{statistics.SuiteMicroBenchmark, "pool", false}, {statistics.SuiteMicroBenchmark, "kept", true}} {
 		if err := runner.Start(run, "max"); err != nil {
 			t.Fatal(err)
 		}
 		runner.Wait()
-		results, err := db.Benchmarks(t.Context(), run.Suite, run.Model)
+		results, err := db.Statistics.Benchmarks(t.Context(), run.Suite, run.Model)
 		if status := runner.Status(); err != nil || len(results) != 1 || status.Runs[0].Status != "done" || status.Runs[0].Requester != "max" {
 			t.Fatalf("%+v: results %+v, status %+v, %v", run, results, status, err)
 		}
@@ -148,8 +149,8 @@ func TestSidecarFailureIsReported(t *testing.T) {
 	tools.HandleFunc("POST /run", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "no such model", http.StatusInternalServerError)
 	})
-	runner := NewRunner(t.Context(), database(t), nil, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: serve(t, tools)})
-	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "chat"}, "max"); err != nil {
+	runner := NewRunner(t.Context(), database(t), nil, "http://radiance", "key", map[statistics.Suite]string{statistics.SuiteBetterBench: serve(t, tools)})
+	if err := runner.Start(Run{Suite: statistics.SuiteBetterBench, Model: "chat"}, "max"); err != nil {
 		t.Fatal(err)
 	}
 	runner.Wait()
@@ -175,11 +176,11 @@ func TestStopEndsASidecarsRun(t *testing.T) {
 	})
 	tools.HandleFunc("POST /stop", func(http.ResponseWriter, *http.Request) { close(stopped) })
 	db := database(t)
-	runner := NewRunner(t.Context(), db, nil, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: serve(t, tools)})
-	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "chat"}, "max"); err != nil {
+	runner := NewRunner(t.Context(), db, nil, "http://radiance", "key", map[statistics.Suite]string{statistics.SuiteBetterBench: serve(t, tools)})
+	if err := runner.Start(Run{Suite: statistics.SuiteBetterBench, Model: "chat"}, "max"); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "next"}, "max"); err != nil {
+	if err := runner.Start(Run{Suite: statistics.SuiteBetterBench, Model: "next"}, "max"); err != nil {
 		t.Fatal(err)
 	}
 	<-started
@@ -190,7 +191,7 @@ func TestStopEndsASidecarsRun(t *testing.T) {
 	default:
 		t.Fatal("the sidecar was not told to stop")
 	}
-	results, err := db.Benchmarks(t.Context(), "", "")
+	results, err := db.Statistics.Benchmarks(t.Context(), "", "")
 	// The run waiting behind it stops too, newest first.
 	if status := runner.Status(); err != nil || len(results) != 0 || len(status.Runs) != 2 || status.Runs[0].Status != "stopped" || status.Runs[1].Status != "stopped" {
 		t.Fatalf("results %+v, status %+v, %v", results, status, err)
@@ -209,11 +210,11 @@ func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
 	t.Cleanup(server.Close)
 	db := database(t)
 	runner := NewRunner(t.Context(), db, radiance.New(server.URL, "key"), server.URL, "key", nil)
-	if got := runner.Status().Installed; !slices.Equal(got, []store.Suite{store.SuiteMediaBench, store.SuiteMedia}) {
+	if got := runner.Status().Installed; !slices.Equal(got, []statistics.Suite{statistics.SuiteMediaBench, statistics.SuiteMedia}) {
 		t.Fatalf("installed %v", got)
 	}
 	for _, model := range []string{radiancefake.ImageModel, radiancefake.VideoModel, "missing"} {
-		if err := runner.Start(Run{Suite: store.SuiteMedia, Model: model}, "max"); err != nil {
+		if err := runner.Start(Run{Suite: statistics.SuiteMedia, Model: model}, "max"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -227,7 +228,7 @@ func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
 			t.Fatalf("run %+v", run)
 		}
 	}
-	if results, err := db.Benchmarks(t.Context(), "", ""); err != nil || len(results) != 0 {
+	if results, err := db.Statistics.Benchmarks(t.Context(), "", ""); err != nil || len(results) != 0 {
 		t.Fatalf("stored results %+v, %v", results, err)
 	}
 }
