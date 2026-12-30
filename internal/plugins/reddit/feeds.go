@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const maxFeeds = 100
@@ -59,7 +60,7 @@ func (s *service) listFeeds(ctx context.Context, a store.Account, _ plugin.None)
 		if err != nil {
 			return err
 		}
-		list.Items, err = store.Collect(rows, func(rows *sql.Rows) (feed, error) {
+		list.Items, err = database.Collect(rows, func(rows *sql.Rows) (feed, error) {
 			var f feed
 			var names string
 			if err := rows.Scan(&f.ID, &f.Name, &names, &f.User); err != nil {

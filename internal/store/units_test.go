@@ -30,7 +30,7 @@ func TestMigrationsUseEpochDaysAndMilliseconds(t *testing.T) {
 		"INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at) VALUES (1,1,'image','m','{}','done',0,0)",
 		"INSERT INTO dream_jobs(card_id,job_id,request) VALUES (1,1,'{}')",
 	} {
-		if _, err := db.write.ExecContext(ctx, statement); err != nil {
+		if _, err := db.WriteDB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
@@ -45,7 +45,7 @@ func TestMigrationsUseEpochDaysAndMilliseconds(t *testing.T) {
 		"SELECT count(*) FROM pragma_table_info('dream_jobs') WHERE name='request'":          0,
 	} {
 		var got int64
-		if err := db.read.QueryRowContext(ctx, query).Scan(&got); err != nil || got != want {
+		if err := db.ReadDB.QueryRowContext(ctx, query).Scan(&got); err != nil || got != want {
 			t.Errorf("%s: %d %v, want %d", query, got, err, want)
 		}
 	}

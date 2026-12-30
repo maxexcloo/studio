@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // A file goes with the last message or chat that attaches it, and one never attached goes after a day.
@@ -35,7 +35,7 @@ func TestUnusedFilesAreCleared(t *testing.T) {
 		err := db.Read(ctx, func(tx *sql.Tx) error {
 			rows, err := tx.QueryContext(ctx, `SELECT id FROM chat_files ORDER BY id`)
 			if err == nil {
-				ids, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) { var id int64; return id, rows.Scan(&id) })
+				ids, err = database.Collect(rows, func(rows *sql.Rows) (int64, error) { var id int64; return id, rows.Scan(&id) })
 			}
 			return err
 		})

@@ -1,4 +1,4 @@
-package store
+package database
 
 import (
 	"context"
@@ -32,8 +32,8 @@ func checkMigrationNames(steps []Migration) error {
 // Migration is one step of a migration set.
 type Migration struct{ Name, SQL string }
 
-// history lists the steps folded into a set's history.sql, each under a line naming it.
-func history(source fs.FS) ([]Migration, error) {
+// History lists the steps folded into a set's history.sql, each under a line naming it.
+func History(source fs.FS) ([]Migration, error) {
 	folded, err := fs.ReadFile(source, "history.sql")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -48,7 +48,7 @@ func history(source fs.FS) ([]Migration, error) {
 
 // Migrations lists a set's steps in name order: its history, then the numbered files added since.
 func Migrations(source fs.FS) ([]Migration, error) {
-	steps, err := history(source)
+	steps, err := History(source)
 	if err != nil {
 		return nil, err
 	}
@@ -69,13 +69,13 @@ func Migrations(source fs.FS) ([]Migration, error) {
 	return steps, checkMigrationNames(steps)
 }
 
-// querier is a database, connection or transaction to read from.
-type querier interface {
+// Querier is a database, connection or transaction to read from.
+type Querier interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
 // appliedMigrations names the steps of one migration set the database has recorded.
-func appliedMigrations(ctx context.Context, db querier, scope string) (map[string]bool, error) {
+func appliedMigrations(ctx context.Context, db Querier, scope string) (map[string]bool, error) {
 	rows, err := db.QueryContext(ctx, "SELECT name FROM schema_migrations WHERE scope=?", scope)
 	if err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func applyMigrations(ctx context.Context, tx *sql.Tx, scope string, source fs.FS
 		return err
 	}
 	if len(applied) == 0 {
-		folded, err := history(source)
+		folded, err := History(source)
 		if err != nil {
 			return err
 		}
@@ -177,4 +177,34 @@ func label(scope string) string {
 		return "Studio"
 	}
 	return "plugin " + scope
+}
+
+type SchemaVersions struct {
+	Store   int            `json:"store"`
+	Plugins map[string]int `json:"plugins"`
+}
+
+func (s *DB) SchemaVersions(ctx context.Context) (SchemaVersions, error) {
+	out := SchemaVersions{Plugins: map[string]int{}}
+	err := s.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT scope,count(*) FROM schema_migrations GROUP BY scope")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var name string
+			var version int
+			if err := rows.Scan(&name, &version); err != nil {
+				return err
+			}
+			if name == "" {
+				out.Store = version
+			} else {
+				out.Plugins[name] = version
+			}
+		}
+		return rows.Err()
+	})
+	return out, err
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/store/database"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -21,7 +22,7 @@ type MediaMarks struct {
 }
 
 func (s *Store) MarkMedia(ctx context.Context, account, id int64, marks MediaMarks) (Media, error) {
-	return markMedia(ctx, s.write, account, id, marks)
+	return markMedia(ctx, s.WriteDB, account, id, marks)
 }
 
 func markMedia(ctx context.Context, db interface {
@@ -44,7 +45,7 @@ func (s *Store) MarkViewed(ctx context.Context, account int64, ids []int64, view
 		from, to = to, from
 	}
 	raw, _ := json.Marshal(ids)
-	rows, err := s.write.QueryContext(ctx, `UPDATE media
+	rows, err := s.WriteDB.QueryContext(ctx, `UPDATE media
 		SET viewed_at=CASE WHEN ?4 THEN coalesce(viewed_at,?1) END,
 			review=CASE review WHEN ?5 THEN ?6 ELSE review END
 		WHERE account_id=?2 AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?3))
@@ -52,7 +53,7 @@ func (s *Store) MarkViewed(ctx context.Context, account int64, ids []int64, view
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (int64, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
 		return id, rows.Scan(&id)
 	})
@@ -101,7 +102,7 @@ func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilte
 	// The zone's offsets span the account's dated items, which the gallery's index reads from its ends
 	// rather than by finding the filter's own.
 	var first, last sql.NullInt64
-	if err := s.read.QueryRowContext(ctx, `SELECT (SELECT min(created_at) FROM media WHERE account_id = ?1 AND (deleted_at IS NOT NULL) = 0 AND created_at > 0),
+	if err := s.ReadDB.QueryRowContext(ctx, `SELECT (SELECT min(created_at) FROM media WHERE account_id = ?1 AND (deleted_at IS NOT NULL) = 0 AND created_at > 0),
 		(SELECT max(created_at) FROM media WHERE account_id = ?1 AND (deleted_at IS NOT NULL) = 0 AND created_at > 0)`, account).
 		Scan(&first, &last); err != nil {
 		return nil, err
@@ -111,13 +112,13 @@ func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilte
 	if filter.Sort == "oldest" {
 		direction = "ASC"
 	}
-	rows, err := s.read.QueryContext(ctx, fmt.Sprintf(`SELECT CASE WHEN created_at <= 0 THEN 'undated'
+	rows, err := s.ReadDB.QueryContext(ctx, fmt.Sprintf(`SELECT CASE WHEN created_at <= 0 THEN 'undated'
 		ELSE substr(date((created_at + %s) / 1000, 'unixepoch'), 1, %d) END AS period, count(*) FROM media WHERE %s
 		GROUP BY 1 ORDER BY period = 'undated', period %s`, offset, periodLengths[period], clause, direction), args...)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (GalleryPeriod, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (GalleryPeriod, error) {
 		var p GalleryPeriod
 		err := rows.Scan(&p.Period, &p.Items)
 		return p, err
@@ -177,7 +178,7 @@ type GalleryFacets struct {
 // and searched text change apart from the revision, so facets filtered by them are always read afresh.
 func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
 	var revision int64
-	if err := s.read.QueryRowContext(ctx, "SELECT coalesce(max(revision), 0) FROM media_revisions WHERE account_id = ?", account).Scan(&revision); err != nil {
+	if err := s.ReadDB.QueryRowContext(ctx, "SELECT coalesce(max(revision), 0) FROM media_revisions WHERE account_id = ?", account).Scan(&revision); err != nil {
 		return GalleryFacets{}, err
 	}
 	// A result read while the names were rebuilt is kept under the names it read.
@@ -287,12 +288,12 @@ func (s *Store) chosenTags(ctx context.Context, account int64, filter GalleryFil
 	for _, tag := range chosen {
 		args = append(args, tag)
 	}
-	rows, err := s.read.QueryContext(ctx, "WITH kept AS (SELECT id FROM media WHERE "+strings.Join(where, " AND ")+
+	rows, err := s.ReadDB.QueryContext(ctx, "WITH kept AS (SELECT id FROM media WHERE "+strings.Join(where, " AND ")+
 		") SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id WHERE t.tag IN (?"+strings.Repeat(",?", len(chosen)-1)+") GROUP BY 1 ORDER BY 2 DESC, 1", args...)
 	if err != nil {
 		return err
 	}
-	more, err := Collect(rows, func(rows *sql.Rows) (FacetValue, error) {
+	more, err := database.Collect(rows, func(rows *sql.Rows) (FacetValue, error) {
 		var v FacetValue
 		err := rows.Scan(&v.Value, &v.Count)
 		return v, err
@@ -340,7 +341,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 		case <-gctx.Done():
 			return gctx.Err()
 		}
-		rows, err := s.read.QueryContext(gctx, kept+query, append(slices.Clone(args), more...)...)
+		rows, err := s.ReadDB.QueryContext(gctx, kept+query, append(slices.Clone(args), more...)...)
 		if err != nil {
 			return err
 		}
@@ -467,7 +468,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}
 	if want("models") || want("loras") {
 		group.Go(func() error {
-			rows, err := s.read.QueryContext(gctx, facetNames)
+			rows, err := s.ReadDB.QueryContext(gctx, facetNames)
 			if err != nil {
 				return err
 			}
@@ -587,12 +588,12 @@ func (c *Collection) counted(kinds string) error {
 }
 
 func (s *Store) Collections(ctx context.Context, account int64) ([]Collection, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT c.id,c.name,`+collectionKinds+` FROM gallery_collections c
+	rows, err := s.ReadDB.QueryContext(ctx, `SELECT c.id,c.name,`+collectionKinds+` FROM gallery_collections c
 	   WHERE c.account_id=? ORDER BY c.name,c.id`, account)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (Collection, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (Collection, error) {
 		var c Collection
 		var kinds string
 		if err := rows.Scan(&c.ID, &c.Name, &kinds); err != nil {
@@ -609,13 +610,13 @@ const askedMedia = `SELECT DISTINCT iif(m.hidden=1 AND m.action='upscale',coales
 
 // CollectionsHolding is the IDs of the account's collections that hold every one of ids.
 func (s *Store) CollectionsHolding(ctx context.Context, account int64, ids []int64) ([]string, error) {
-	rows, err := s.read.QueryContext(ctx, `WITH asked AS (`+askedMedia+`)
+	rows, err := s.ReadDB.QueryContext(ctx, `WITH asked AS (`+askedMedia+`)
 	   SELECT r.collection_id FROM gallery_collection_media r WHERE r.account_id=?1 AND r.media_id IN (SELECT id FROM asked)
 	   GROUP BY r.collection_id HAVING count(*)=(SELECT count(*) FROM asked) ORDER BY r.collection_id`, account, jsonIDs(ids))
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (string, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (string, error) {
 		var id string
 		err := rows.Scan(&id)
 		return id, err
@@ -683,12 +684,12 @@ func countCollection(ctx context.Context, tx *sql.Tx, account int64, c *Collecti
 }
 
 func (s *Store) DeleteCollection(ctx context.Context, account int64, id string) error {
-	return s.write.QueryRowContext(ctx, `DELETE FROM gallery_collections WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
+	return s.WriteDB.QueryRowContext(ctx, `DELETE FROM gallery_collections WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
 // ReportMedia records an item's issue, marks it reviewed and takes off any like, together.
 func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string) (Media, error) {
-	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET issue=?1, review='reviewed', verdict=CASE verdict WHEN 'star' THEN 'neutral' ELSE verdict END
+	return scanMedia(s.WriteDB.QueryRowContext(ctx, `UPDATE media SET issue=?1, review='reviewed', verdict=CASE verdict WHEN 'star' THEN 'neutral' ELSE verdict END
 		WHERE account_id=?2 AND id=?3 AND deleted_at IS NULL RETURNING `+mediaReturning, issue, account, id))
 }
 
@@ -726,7 +727,7 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	group.Go(func() error {
 		listed := "NOT " + imported + " AND review <> 'archived' AND verdict <> 'hide'"
 		imp := imported + " AND review <> 'archived' AND verdict <> 'hide'"
-		return s.read.QueryRowContext(ctx, `SELECT
+		return s.ReadDB.QueryRowContext(ctx, `SELECT
 			coalesce(sum(`+listed+`), 0),
 			coalesce(sum(`+listed+` AND origin = 'dream'), 0),
 			coalesce(sum(`+listed+` AND verdict = 'star'), 0),
@@ -745,7 +746,7 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 				&out.Archived, &out.Disliked, &soloRuns)
 	})
 	group.Go(func() error {
-		return s.read.QueryRowContext(ctx, `SELECT count(DISTINCT origin_ref)
+		return s.ReadDB.QueryRowContext(ctx, `SELECT count(DISTINCT origin_ref)
 			FROM media INDEXED BY media_origin_ref
 			WHERE account_id = ? AND origin_ref <> '' AND origin_ref NOT LIKE 'trail:%'
 				AND origin = 'chat' AND kind = ? AND hidden = 0 AND deleted_at IS NULL
@@ -753,7 +754,7 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	})
 	group.Go(func() error {
 		// SQLite guarantees bare columns in a GROUP BY with one max() come from the max row.
-		return s.read.QueryRowContext(ctx, `SELECT count(*) FROM (
+		return s.ReadDB.QueryRowContext(ctx, `SELECT count(*) FROM (
 			SELECT origin, max(printf('%020d.%020d', created_at, id))
 			FROM media
 			WHERE account_id = ? AND kind = ? AND hidden = 0 AND (deleted_at IS NOT NULL) = 0

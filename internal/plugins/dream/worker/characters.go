@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const (
@@ -422,7 +423,7 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, words str
 		if err != nil {
 			return err
 		}
-		declined, err := store.Collect(rows, func(rows *sql.Rows) (c store.Character, err error) { return c, rows.Scan(&c.Name, &c.Appearance) })
+		declined, err := database.Collect(rows, func(rows *sql.Rows) (c store.Character, err error) { return c, rows.Scan(&c.Name, &c.Appearance) })
 		known = slices.Concat(known, declined)
 		return err
 	}); err != nil {

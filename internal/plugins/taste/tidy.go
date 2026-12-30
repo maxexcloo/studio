@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Taste looks for tidy-ups of its own lists at most every tidyGap per account: a like or dislike
@@ -185,7 +186,7 @@ func readResults(ctx context.Context, tx *sql.Tx, account int64, where string, l
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (r result, err error) {
+	return database.Collect(rows, func(rows *sql.Rows) (r result, err error) {
 		var prompt, title, tags, loras string
 		if err := rows.Scan(&prompt, &title, &tags, &r.model, &loras, &r.liked, &r.at); err != nil {
 			return r, err
@@ -610,7 +611,7 @@ func (s *service) aliasAsks(ctx context.Context, account int64, p Preferences, v
 			kind, key, text string
 			checked         bool
 		}
-		all, err := store.Collect(rows, func(rows *sql.Rows) (ph phrase, err error) {
+		all, err := database.Collect(rows, func(rows *sql.Rows) (ph phrase, err error) {
 			return ph, rows.Scan(&ph.kind, &ph.key, &ph.text, &ph.checked)
 		})
 		if err != nil {
@@ -668,5 +669,5 @@ func askPhrases(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]st
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (s string, err error) { return s, rows.Scan(&s) })
+	return database.Collect(rows, func(rows *sql.Rows) (s string, err error) { return s, rows.Scan(&s) })
 }

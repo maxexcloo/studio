@@ -8,6 +8,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // CloseAlike is how alike two ideas are, by meaning, to be the same one.
@@ -58,7 +59,7 @@ func AccountProjects(ctx context.Context, tx *sql.Tx, account int64) ([]wire.Pro
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (wire.Project, error) { return ScanProject(rows) })
+	return database.Collect(rows, func(rows *sql.Rows) (wire.Project, error) { return ScanProject(rows) })
 }
 
 // Closest is the project most like an idea, archived ones too, but not skip; nil when none is

@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type Account struct {
@@ -41,7 +43,7 @@ func (s *Store) SaveSession(ctx context.Context, account int64, hash, userAgent 
 // Session is a session's account and when the session was last used.
 func (s *Store) Session(ctx context.Context, hash string) (Account, time.Time, error) {
 	var used int64
-	read, err := s.prepared(ctx, "SELECT "+accountFields+`,s.used_at
+	read, err := s.Prepared(ctx, "SELECT "+accountFields+`,s.used_at
 		FROM sessions s JOIN accounts a ON a.id=s.account_id LEFT JOIN account_groups g ON g.id=a.group_id
 		WHERE s.token_hash=? AND `+enabledAccount)
 	if err != nil {
@@ -53,7 +55,7 @@ func (s *Store) Session(ctx context.Context, hash string) (Account, time.Time, e
 
 // withExtra scans a row's trailing columns into extra.
 type withExtra struct {
-	row   scanner
+	row   database.Scanner
 	extra []any
 }
 
@@ -61,13 +63,13 @@ func (w withExtra) Scan(dest ...any) error { return w.row.Scan(append(dest, w.ex
 
 // TouchSession notes that a session was used now.
 func (s *Store) TouchSession(ctx context.Context, hash string) error {
-	_, err := s.write.ExecContext(ctx, "UPDATE sessions SET used_at=? WHERE token_hash=?", time.Now().Unix(), hash)
+	_, err := s.WriteDB.ExecContext(ctx, "UPDATE sessions SET used_at=? WHERE token_hash=?", time.Now().Unix(), hash)
 	return err
 }
 
 func (s *Store) DeleteSession(ctx context.Context, hash string) error {
-	defer s.writes.Add(1)
-	_, err := s.write.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", hash)
+	defer s.Wrote()
+	_, err := s.WriteDB.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash = ?", hash)
 	return err
 }
 

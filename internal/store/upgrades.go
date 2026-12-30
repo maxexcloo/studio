@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // OwedUpgrade is a liked draft without an upgrade, and when it was liked, in Unix milliseconds.
@@ -13,7 +15,7 @@ type OwedUpgrade struct{ Account, Media, LikedAt int64 }
 // first liked first. One has its upgrade once it is upscaled or made again larger, and a failed or
 // cancelled try stands until the draft is liked anew. An account with an upgrade under way is left out.
 func (s *Store) OwedUpgrades(ctx context.Context, since time.Time, pixels int) ([]OwedUpgrade, error) {
-	rows, err := s.read.QueryContext(ctx, `WITH liked AS MATERIALIZED (
+	rows, err := s.ReadDB.QueryContext(ctx, `WITH liked AS MATERIALIZED (
 			SELECT m.id,m.account_id,m.width*m.height AS size,(SELECT v.created_at FROM media_verdicts v WHERE v.media_id=m.id ORDER BY v.id DESC LIMIT 1) AS at
 			FROM accounts a JOIN media m ON m.account_id=a.id WHERE m.kind='image' AND m.verdict='star' AND m.hidden=0 AND (m.deleted_at IS NOT NULL)=0
 			AND m.draft=1 AND m.upscale_id IS NULL AND m.width*m.height BETWEEN 1 AND ?2
@@ -29,7 +31,7 @@ func (s *Store) OwedUpgrades(ctx context.Context, since time.Time, pixels int) (
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (OwedUpgrade, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (OwedUpgrade, error) {
 		var owed OwedUpgrade
 		err := rows.Scan(&owed.Account, &owed.Media, &owed.LikedAt)
 		return owed, err

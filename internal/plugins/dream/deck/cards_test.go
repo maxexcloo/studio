@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
@@ -279,7 +279,7 @@ func TestCardQueriesUseIndexesAndMixedHydratesOnlyPicked(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			steps, err := store.Collect(rows, func(rows *sql.Rows) (string, error) {
+			steps, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 				var id, parent, unused int
 				var detail string
 				return detail, rows.Scan(&id, &parent, &unused, &detail)

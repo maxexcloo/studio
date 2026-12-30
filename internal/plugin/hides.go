@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Hidden is something an account hid from an outside source's listings: an item, the person who
@@ -68,7 +69,7 @@ func (h Hides) Listing(ctx context.Context, a store.Account, _ None) (HiddenList
 		if err != nil {
 			return err
 		}
-		list.Items, err = store.Collect(rows, func(rows *sql.Rows) (v Hidden, err error) {
+		list.Items, err = database.Collect(rows, func(rows *sql.Rows) (v Hidden, err error) {
 			return v, rows.Scan(&v.Kind, &v.Key, &v.Name, &v.Thumbnail, &v.HiddenAt)
 		})
 		return err

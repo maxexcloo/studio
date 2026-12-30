@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 //go:embed migrations/*.sql
@@ -78,7 +78,7 @@ func picks(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]domains
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (p domains.Pick, err error) {
+	return database.Collect(rows, func(rows *sql.Rows) (p domains.Pick, err error) {
 		var sides []byte
 		if err := rows.Scan(&p.At, &p.Winner, &sides); err != nil {
 			return p, err

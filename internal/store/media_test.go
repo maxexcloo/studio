@@ -123,7 +123,7 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 	}
 	// A run counts what the gallery lists, so a disliked item leaves the count.
 	var disliked int64
-	if err := db.read.QueryRowContext(ctx, "SELECT id FROM media WHERE set_id = ? LIMIT 1", multiEdit).Scan(&disliked); err != nil {
+	if err := db.ReadDB.QueryRowContext(ctx, "SELECT id FROM media WHERE set_id = ? LIMIT 1", multiEdit).Scan(&disliked); err != nil {
 		t.Fatal(err)
 	}
 	hide := "hide"

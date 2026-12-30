@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const maxPlaces = 100
@@ -66,7 +67,7 @@ func (s *service) listPlaces(ctx context.Context, a store.Account, _ plugin.None
 		if err != nil {
 			return err
 		}
-		list.Items, err = store.Collect(rows, func(rows *sql.Rows) (savedPlace, error) {
+		list.Items, err = database.Collect(rows, func(rows *sql.Rows) (savedPlace, error) {
 			var p savedPlace
 			err := rows.Scan(&p.Kind, &p.Key, &p.Name)
 			return p, err

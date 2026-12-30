@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const (
@@ -50,7 +51,7 @@ func (s *service) bookmarks(ctx context.Context, a store.Account, _ plugin.None)
 		if err != nil {
 			return err
 		}
-		page.Items, err = store.Collect(rows, func(rows *sql.Rows) (bookmark, error) {
+		page.Items, err = database.Collect(rows, func(rows *sql.Rows) (bookmark, error) {
 			var b bookmark
 			var lists string
 			if err := rows.Scan(&b.Kind, &b.ID, &b.SavedAt, &b.Note, &lists); err != nil {
@@ -65,7 +66,7 @@ func (s *service) bookmarks(ctx context.Context, a store.Account, _ plugin.None)
 		if err != nil {
 			return err
 		}
-		page.Lists, err = store.Collect(rows, func(rows *sql.Rows) (bookmarkList, error) {
+		page.Lists, err = database.Collect(rows, func(rows *sql.Rows) (bookmarkList, error) {
 			var l bookmarkList
 			err := rows.Scan(&l.ID, &l.Name)
 			return l, err

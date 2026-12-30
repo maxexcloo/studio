@@ -20,6 +20,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // sourceGroups gathers card sources as the deck's Filters offer them.
@@ -537,7 +538,7 @@ func countCards(ctx context.Context, tx *sql.Tx, account int64, view string, f d
 }
 
 func CollectCards(rows *sql.Rows) ([]wire.Card, error) {
-	return store.Collect(rows, func(rows *sql.Rows) (wire.Card, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (wire.Card, error) {
 		var c wire.Card
 		var jobs, choices, inputs []byte
 		if err := rows.Scan(&c.ID, &c.Format, &c.Members, &c.Source, &c.Question, &c.Axis, &c.Subject, &c.Kind, &c.Status, &c.Prompt, &c.Reason, &c.Error, &c.Verdict, &c.CreatedAt, &c.SourceID, &c.ParentCard,
@@ -600,7 +601,7 @@ func readMixedCards(ctx context.Context, tx *sql.Tx, account int64, view string,
 	if err != nil {
 		return nil, err
 	}
-	pool, err := store.Collect(rows, func(rows *sql.Rows) (mixedCandidate, error) {
+	pool, err := database.Collect(rows, func(rows *sql.Rows) (mixedCandidate, error) {
 		var c mixedCandidate
 		return c, rows.Scan(&c.id, &c.kind, &c.source, &c.model)
 	})

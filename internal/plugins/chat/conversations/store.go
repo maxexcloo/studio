@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const fields = `id,title,model,status,error,turn,updated_at,context_from,instructions,thinking,variety,temperature,top_p,fallback_model,servers,next,pinned,
@@ -108,7 +108,7 @@ func (s *Service) facets(ctx context.Context, account int64) (wire.ConversationF
 		if err != nil {
 			return err
 		}
-		out.Models, err = store.Collect(rows, func(rows *sql.Rows) (string, error) {
+		out.Models, err = database.Collect(rows, func(rows *sql.Rows) (string, error) {
 			var m string
 			return m, rows.Scan(&m)
 		})
@@ -188,7 +188,7 @@ func (s *Service) page(ctx context.Context, account int64, pinned bool, l listin
 			return err
 		}
 		var keys []string
-		out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Conversation, error) {
+		out, err = database.Collect(rows, func(rows *sql.Rows) (wire.Conversation, error) {
 			var key string
 			c, err := scan(rows, &key)
 			keys = append(keys, key)
@@ -231,7 +231,7 @@ func find(ctx context.Context, tx *sql.Tx, account int64, query string) (foundIn
 		return nil, err
 	}
 	found := foundIn{}
-	_, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) {
+	_, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) {
 		var conversation string
 		err = rows.Scan(&conversation, &id)
 		found[conversation] = append(found[conversation], id)
@@ -277,7 +277,7 @@ func matches(ctx context.Context, tx *sql.Tx, l listing, items []wire.Conversati
 	if err != nil {
 		return err
 	}
-	_, err = store.Collect(rows, func(rows *sql.Rows) (struct{}, error) {
+	_, err = database.Collect(rows, func(rows *sql.Rows) (struct{}, error) {
 		var id, content string
 		var m wire.Match
 		err := rows.Scan(&id, &m.MessageID, &content)
@@ -322,7 +322,7 @@ func (s *Service) Records(ctx context.Context, account int64, id string, after i
 		if err != nil {
 			return err
 		}
-		if out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) }); err != nil || history {
+		if out, err = database.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) }); err != nil || history {
 			return err
 		}
 		return forThread(ctx, tx, id, out)
@@ -345,7 +345,7 @@ func (s *Service) recordsBefore(ctx context.Context, account int64, id string, b
 		if err != nil {
 			return err
 		}
-		if out, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) }); err != nil {
+		if out, err = database.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) }); err != nil {
 			return err
 		}
 		sent := slices.IndexFunc(out, func(m wire.Message) bool { return m.Queue != "" })
@@ -503,7 +503,7 @@ func versions(ctx context.Context, tx *sql.Tx, conversation string, items []wire
 	}
 	siblings := map[point][]int64{}
 	of := map[int64]point{}
-	if _, err = store.Collect(rows, func(rows *sql.Rows) (struct{}, error) {
+	if _, err = database.Collect(rows, func(rows *sql.Rows) (struct{}, error) {
 		var id int64
 		var p point
 		err := rows.Scan(&id, &p.parent, &p.role)

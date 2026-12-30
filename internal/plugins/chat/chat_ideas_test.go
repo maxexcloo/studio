@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // workIdeas are what each of three pictures of people at work shows.
@@ -128,7 +128,7 @@ func TestAPicturesIdeaIsAStepOfItsPromptHistory(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		ids, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		ids, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		return err
 	}); err != nil || len(ids) != 3 {
 		t.Fatalf("jobs %v: %v", ids, err)

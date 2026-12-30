@@ -9,6 +9,7 @@ import (
 	"errors"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Prompting is how a model takes its prompts, as the Library guide of its family says: the zero one is
@@ -67,7 +68,7 @@ func (p Promptings) Of(kin []string) Prompting {
 // Promptings reads what every Library guide says of its models' prompts. An uncensored guide's counts
 // for every account, as it says how the model works.
 func (s *Store) Promptings(ctx context.Context) (Promptings, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT id,data FROM library_items WHERE owner_id=0 AND kind='guides'")
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT id,data FROM library_items WHERE owner_id=0 AND kind='guides'")
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +76,7 @@ func (s *Store) Promptings(ctx context.Context) (Promptings, error) {
 		id   string
 		says GuidePrompting
 	}
-	guides, err := Collect(rows, func(rows *sql.Rows) (g guide, err error) {
+	guides, err := database.Collect(rows, func(rows *sql.Rows) (g guide, err error) {
 		var data []byte
 		if err := rows.Scan(&g.id, &data); err != nil {
 			return g, err
@@ -105,7 +106,7 @@ func (s *Store) Prompting(ctx context.Context, kin []string) (Prompting, error) 
 // nil where it says nothing.
 func (s *Store) CloudSettings(ctx context.Context, model string) (json.RawMessage, error) {
 	var says sql.NullString
-	err := s.read.QueryRowContext(ctx, "SELECT data->'$.cloud' FROM library_items WHERE owner_id=0 AND kind='models' AND id=?", model).Scan(&says)
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT data->'$.cloud' FROM library_items WHERE owner_id=0 AND kind='models' AND id=?", model).Scan(&says)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !says.Valid {
 		return nil, nil
 	}

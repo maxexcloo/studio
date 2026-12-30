@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // variety is the line a Vary proposal adds to a brief's description.
@@ -34,7 +34,7 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]wire.Propo
 	if err != nil {
 		return nil, err
 	}
-	known, err := store.Collect(rows, func(rows *sql.Rows) (wire.Project, error) { return projects.ScanProject(rows) })
+	known, err := database.Collect(rows, func(rows *sql.Rows) (wire.Project, error) { return projects.ScanProject(rows) })
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]wire.Propo
 			if err != nil {
 				return nil, err
 			}
-			return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+			return database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		}
 		if judged >= judgedLeast && float64(liked) < likeLow*float64(judged) {
 			draft := p.Input()

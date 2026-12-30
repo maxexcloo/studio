@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type entryVersion struct {
@@ -66,7 +67,7 @@ func (l library) versions(ctx context.Context, a store.Account, in historyQuery)
 		if err != nil {
 			return err
 		}
-		result, err = store.Collect(rows, func(rows *sql.Rows) (entryVersion, error) {
+		result, err = database.Collect(rows, func(rows *sql.Rows) (entryVersion, error) {
 			v, err := scanVersion(rows)
 			hideVersion(a, &v.Entry)
 			return v, err

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // eraseBatch is how many rows one write deletes, so erasing a large account never holds the database long.
@@ -35,11 +37,11 @@ func (s *Store) DeleteAccount(ctx context.Context, actor, account int64) error {
 // ErasingAccounts are the deleted accounts not wholly erased yet. One removed before Studio erased
 // accounts is never among them.
 func (s *Store) ErasingAccounts(ctx context.Context) ([]int64, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT account_id FROM deleted_accounts WHERE account_id IS NOT NULL ORDER BY account_id")
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT account_id FROM deleted_accounts WHERE account_id IS NOT NULL ORDER BY account_id")
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	return database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
 // erasing refuses an account DeleteAccount hasn't marked.
@@ -77,7 +79,7 @@ func (s *Store) EraseAccount(ctx context.Context, account int64) error {
 		if err != nil {
 			return err
 		}
-		tables, err = Collect(rows, func(rows *sql.Rows) (o owned, err error) { return o, rows.Scan(&o.table, &o.column, &o.batched) })
+		tables, err = database.Collect(rows, func(rows *sql.Rows) (o owned, err error) { return o, rows.Scan(&o.table, &o.column, &o.batched) })
 		return err
 	}); err != nil {
 		return err

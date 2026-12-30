@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func perfStore(t *testing.T) (*Store, Account) {
@@ -27,11 +29,11 @@ func perfStore(t *testing.T) (*Store, Account) {
 
 func planOf(t *testing.T, s *Store, query string, args ...any) string {
 	t.Helper()
-	rows, err := s.read.Query("EXPLAIN QUERY PLAN "+query, args...)
+	rows, err := s.ReadDB.Query("EXPLAIN QUERY PLAN "+query, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	steps, err := Collect(rows, func(rows *sql.Rows) (string, error) {
+	steps, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 		var id, parent, unused int
 		var step string
 		err := rows.Scan(&id, &parent, &unused, &step)
@@ -82,11 +84,11 @@ func TestHotReadsUseTheirIndexes(t *testing.T) {
 	if plan := planOf(t, s, query, args...); !strings.Contains(plan, "origin_ref>? AND origin_ref<?") {
 		t.Errorf("a reference's prefix plans %q, want a range of media_origin_ref", plan)
 	}
-	if err := s.optimise(t.Context()); err != nil {
+	if err := s.Optimise(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	var pages int
-	if err := s.read.QueryRow("PRAGMA cache_size").Scan(&pages); err != nil || pages != -16000 {
+	if err := s.ReadDB.QueryRow("PRAGMA cache_size").Scan(&pages); err != nil || pages != -16000 {
 		t.Errorf("cache_size is %d: %v", pages, err)
 	}
 }
@@ -96,7 +98,7 @@ func TestOriginRefPrefixKeepsWholeThreads(t *testing.T) {
 	s, account := perfStore(t)
 	want := map[string]bool{"trail:": true, "trail:a": true, "trail:\u00e9": true, "trail": false, "trail;": false, "trai": false, "": false, "Trail:a": false}
 	for ref := range want {
-		if _, err := s.write.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,origin_ref)
+		if _, err := s.WriteDB.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,origin_ref)
 			VALUES (?,'image',?,1,1,0,'image/png','','',1,'composer',?)`, account.ID, "m/"+ref, ref); err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +121,7 @@ func TestRatedEnoughNeedsBoth(t *testing.T) {
 	add := func(verdict string, hidden bool) {
 		t.Helper()
 		n++
-		if _, err := s.write.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,embedded,hidden)
+		if _, err := s.WriteDB.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,embedded,hidden)
 			VALUES (?,'image',?,1,1,0,'image/png','','',1,?,1,?)`, account.ID, fmt.Sprint(n), verdict, hidden); err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +150,7 @@ func TestFoundIsSparse(t *testing.T) {
 	s, account := perfStore(t)
 	const far = int64(1) << 40
 	for id, prompt := range map[int64]string{3: "red dress", far: "a red dress", far + 5: "a dress, red", far + 9: "blue coat"} {
-		if _, err := s.write.Exec(`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+		if _, err := s.WriteDB.Exec(`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
 			VALUES (?,?,'image',?,1,1,0,'image/png',?,'',1)`, id, account.ID, fmt.Sprint(id), prompt); err != nil {
 			t.Fatal(err)
 		}

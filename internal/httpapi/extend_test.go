@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func TestVideoStartingFromAClipExtendsItFromItsHiddenLastFrame(t *testing.T) {
@@ -67,7 +68,7 @@ func TestATrailStepFromAClipSavesOnlyTheFrameItUses(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		frames, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		frames, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		return err
 	}); err != nil {
 		t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // How much what a person makes teaches beside a rating's 1: something they made again from, edited,
@@ -43,7 +44,7 @@ func creations(ctx context.Context, tx *sql.Tx, account int64) ([]sample, error)
 	if err != nil {
 		return nil, err
 	}
-	all, err := store.Collect(rows, func(rows *sql.Rows) (sample, error) {
+	all, err := database.Collect(rows, func(rows *sql.Rows) (sample, error) {
 		item, err := scanSample(rows)
 		item.made = true
 		return item, err

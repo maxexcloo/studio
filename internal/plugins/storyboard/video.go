@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -136,7 +137,7 @@ func (s *service) joinReady(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		all, err = store.Collect(rows, func(rows *sql.Rows) (w waiting, err error) { return w, rows.Scan(&w.account, &w.id) })
+		all, err = database.Collect(rows, func(rows *sql.Rows) (w waiting, err error) { return w, rows.Scan(&w.account, &w.id) })
 		return err
 	}); err != nil {
 		return err
@@ -216,7 +217,7 @@ func (s *service) joined(ctx context.Context, account int64, board storyboard, c
 		if err != nil {
 			return err
 		}
-		_, err = store.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
+		_, err = database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
 			var id int64
 			var references []byte
 			if err = rows.Scan(&id, &references); err == nil && found == 0 && plays(id, references, clips) {

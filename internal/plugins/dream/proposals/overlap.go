@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // A new project's suggestion is compared by meaning with every project and with the suggestions
@@ -92,7 +93,7 @@ func (s *Service) overlaps(ctx context.Context, a store.Account, drafted []wire.
 		if err != nil {
 			return err
 		}
-		others, err = store.Collect(rows, func(rows *sql.Rows) (text string, err error) {
+		others, err = database.Collect(rows, func(rows *sql.Rows) (text string, err error) {
 			var title, description string
 			err = rows.Scan(&title, &description)
 			return projects.IdeaText(title, description), err

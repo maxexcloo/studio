@@ -258,7 +258,7 @@ func readPromptHistory(column string) (PromptHistory, error) {
 func (s *Store) MediaPromptHistory(ctx context.Context, account, id int64) (PromptHistory, error) {
 	var column, settings string
 	var asked, model, fallback string
-	err := s.read.QueryRowContext(ctx, "SELECT prompt_history, prompt, model, fallback, settings FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL",
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT prompt_history, prompt, model, fallback, settings FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL",
 		account, id).Scan(&column, &asked, &model, &fallback, &settings)
 	if err != nil {
 		return nil, err
@@ -308,7 +308,7 @@ func (s *Store) TrailCharacters(ctx context.Context, account int64, trail, promp
 // trailItem is the newest item on an Iterate trail asked for with a prompt, 0 for none. Naming the
 // reference as set lets media_origin_ref, which indexes only set ones, find the trail.
 func (s *Store) trailItem(ctx context.Context, account int64, trail, prompt string) (id int64, err error) {
-	err = s.read.QueryRowContext(ctx, `SELECT id FROM media INDEXED BY media_origin_ref
+	err = s.ReadDB.QueryRowContext(ctx, `SELECT id FROM media INDEXED BY media_origin_ref
 		WHERE account_id = ? AND origin_ref = ? AND origin_ref <> '' AND prompt = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`,
 		account, trail, strings.TrimSpace(prompt)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -320,7 +320,7 @@ func (s *Store) trailItem(ctx context.Context, account int64, trail, prompt stri
 // JobPromptHistory is a job's history so far, empty for one from before steps were kept.
 func (s *Store) JobPromptHistory(ctx context.Context, account, id int64) (PromptHistory, error) {
 	var column string
-	if err := s.read.QueryRowContext(ctx, "SELECT prompt_history FROM jobs WHERE account_id = ? AND id = ?", account, id).Scan(&column); err != nil {
+	if err := s.ReadDB.QueryRowContext(ctx, "SELECT prompt_history FROM jobs WHERE account_id = ? AND id = ?", account, id).Scan(&column); err != nil {
 		return nil, err
 	}
 	return readPromptHistory(column)
@@ -328,6 +328,6 @@ func (s *Store) JobPromptHistory(ctx context.Context, account, id int64) (Prompt
 
 // SavePromptHistory records the steps a job's run made.
 func (s *Store) SavePromptHistory(ctx context.Context, id int64, h PromptHistory) error {
-	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET prompt_history = ? WHERE id = ?", h.column(), id)
+	_, err := s.WriteDB.ExecContext(ctx, "UPDATE jobs SET prompt_history = ? WHERE id = ?", h.column(), id)
 	return err
 }

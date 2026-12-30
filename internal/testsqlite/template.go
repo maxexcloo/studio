@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 var (
@@ -133,7 +134,7 @@ func openFrom(ctx context.Context, path string, bytes func() ([]byte, error)) (*
 // MigrationsBefore is a migration set's steps, history included, before the named one.
 func MigrationsBefore(t testing.TB, source fs.FS, before string) fs.FS {
 	t.Helper()
-	steps, err := store.Migrations(source)
+	steps, err := database.Migrations(source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,4 +145,22 @@ func MigrationsBefore(t testing.TB, source fs.FS, before string) fs.FS {
 		}
 	}
 	return set
+}
+
+// DatabaseBefore makes a database holding statements and migrated only up to Studio's own migration
+// named before, and returns its path.
+func DatabaseBefore(t testing.TB, before string, statements ...string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "studio.sqlite")
+	db, err := database.Open(t.Context(), path, "sqlite", MigrationsBefore(t, store.Schema, before))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, statement := range statements {
+		if _, err := db.WriteDB.ExecContext(t.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return path
 }

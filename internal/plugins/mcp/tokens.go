@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // MaxTokenName bounds a token's name, in bytes.
@@ -105,7 +106,7 @@ func (s *service) listTokens(ctx context.Context, a store.Account, _ plugin.None
 		if err != nil {
 			return err
 		}
-		list, err = store.Collect(rows, func(rows *sql.Rows) (token, error) {
+		list, err = database.Collect(rows, func(rows *sql.Rows) (token, error) {
 			var t token
 			err := rows.Scan(&t.ID, &t.Label, &t.CreatedAt, &t.Kept)
 			return t, err

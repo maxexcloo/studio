@@ -16,7 +16,7 @@ import (
 	"time"
 
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Attached files are kept in chat-files in Studio's data directory, each named by its SHA-256, so the
@@ -144,7 +144,7 @@ func (s *Service) Sweep(ctx context.Context) {
 			if err != nil {
 				return err
 			}
-			_, err = store.Collect(rows, func(rows *sql.Rows) (hash string, err error) {
+			_, err = database.Collect(rows, func(rows *sql.Rows) (hash string, err error) {
 				err = rows.Scan(&hash)
 				held[hash] = true
 				return hash, err
