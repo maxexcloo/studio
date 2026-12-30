@@ -4,7 +4,7 @@ import { Show } from "solid-js";
 import type { StoreJob } from "../../api/types.gen";
 import { usePreviews } from "../../queries/jobs/jobs";
 import { Spinner } from "../../ui/marks/empty";
-import { GeneratingPreview } from "../../ui/marks/generating-preview";
+import { GeneratingPreview } from "../../ui/media/generating-preview";
 import { PILL, TileButton } from "../../ui/media/tile-corners";
 import { usePaused } from "./run-controls";
 

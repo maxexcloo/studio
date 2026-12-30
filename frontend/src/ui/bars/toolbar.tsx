@@ -139,7 +139,7 @@ export function Toolbar(
       <div
         class={[
           "@container flex items-center gap-x-1 md:gap-x-2",
-          // A layer sets both where the bar shares its header's row (`ui/pages/layer.tsx`).
+          // A layer sets both where the bar shares its header's row (`ui/pages/settings-frame.tsx`).
           desktop()
             ? "h-[var(--toolbar-height,calc(var(--spacing)*14))] pr-(--toolbar-end)"
             : "min-h-12 flex-wrap",

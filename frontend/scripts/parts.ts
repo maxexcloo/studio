@@ -61,7 +61,6 @@ export const PARTS: Record<string, Record<string, Part>> = {
         "clamped-text",
         "empty",
         "error-message",
-        "generating-preview",
         "icon",
         "loading-sign",
         "progress",
@@ -91,6 +90,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What opens over the page: dialogs, sheets, popups and full screens, how each closes and what it covers.",
       open: ["backdrop", "modal", "overlay", "popup", "screen", "sheet"],
     },
+    // `menu-rows.fixture` is open to other areas' tests alone.
     menus: {
       job: "Menus of every kind and the one order their rows keep, from a button, a right click or a Sort.",
       open: ["context-menu", "menu", "menu-items", "menu-rows.fixture", "sort-menu"],
@@ -143,11 +143,11 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     pages: {
       job: "A page's frame: its scroller, sidebar, layers of sections, pulling to refresh and reading more.",
-      open: ["layer", "load-more", "page", "pull-to-refresh", "sidebar"],
+      open: ["load-more", "page", "pull-to-refresh", "settings-frame", "sidebar"],
     },
     media: {
-      job: "Media as tiles and players: what a tile draws and its corners, playing a video and its controls.",
-      open: ["tile-corners", "tile-media", "tile-view", "video-controls"],
+      job: "Media as tiles and players: what a tile draws and its corners, one still being made, playing a video and its controls.",
+      open: ["generating-preview", "tile-corners", "tile-media", "tile-view", "video-controls"],
     },
     deck: {
       job: "The swipe deck Dream, Review, Storyboard and Browse share: its cards, gestures, keys and bar.",

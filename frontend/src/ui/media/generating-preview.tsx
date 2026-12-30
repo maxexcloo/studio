@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import { Spinner } from "./empty";
+import { Spinner } from "../marks/empty";
 
 /**
  * A picture being made, filling the positioned, clipped tile it sits in: a glow and a passing sheen
