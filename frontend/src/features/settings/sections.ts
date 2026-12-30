@@ -216,7 +216,7 @@ export const ADMINISTRATION: Section[] = [
     icon: HardDrive,
     agent: true,
     view: of(
-      () => import("../library/files"),
+      () => import("../library/files/files"),
       (m) => m.Files,
     ),
   },
@@ -227,7 +227,7 @@ export const ADMINISTRATION: Section[] = [
     icon: Layers,
     feature: "loras",
     view: of(
-      () => import("../library/loras"),
+      () => import("../library/loras/loras"),
       (m) => m.Loras,
     ),
   },
@@ -247,7 +247,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Library",
     icon: LayoutTemplate,
     view: of(
-      () => import("../library/templates"),
+      () => import("../library/templates/templates"),
       (m) => m.Templates,
     ),
   },

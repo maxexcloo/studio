@@ -115,6 +115,32 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["gallery"],
     },
   },
+  library: {
+    list: {
+      job: "What every Library list shares: ticking rows and the bar that acts on them, what waits for review, and boxes by type and family.",
+      open: [],
+    },
+    record: {
+      job: "One record of any kind: its editor, with a form for each kind, its menu, and reading it back from a file.",
+      open: ["editor"],
+    },
+    files: {
+      job: "Administration › Files, New File and its search of Civitai and Hugging Face, and Radiance's own file of the models it serves.",
+      open: ["files", "radiance-config"],
+    },
+    loras: {
+      job: "Administration › LoRAs, and what it does to them: filling in details, checking each not reviewed, testing strengths and bulk actions.",
+      open: ["loras"],
+    },
+    models: {
+      job: "Administration › Models, Radiance's and the cloud's: their list, filters, duplicates and bulk actions.",
+      open: ["models"],
+    },
+    templates: {
+      job: "Administration › Templates.",
+      open: ["templates"],
+    },
+  },
 };
 
 /** What is wrong with a file importing another, by the folders PARTS divides their features into; undefined when nothing is. */
