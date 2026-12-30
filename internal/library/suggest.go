@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -52,7 +53,7 @@ func topTags(header map[string]string, limit int) []string {
 // a description, a role, trigger words and tags, from what the file and its source say. It answers
 // nothing, without error, where no text model is set. Its name and description follow the reviewed
 // records given.
-func (l library) suggestLora(ctx context.Context, e Entry, data map[string]any, source *Source, header map[string]string, reviewed []string) (loraSuggestion, error) {
+func (l library) suggestLora(ctx context.Context, e records.Entry, data map[string]any, source *records.Source, header map[string]string, reviewed []string) (loraSuggestion, error) {
 	if l.Assistant == nil {
 		return loraSuggestion{}, nil
 	}

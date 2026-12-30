@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -24,7 +25,7 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	err = Import(ctx, db, []Entry{
+	err = records.Import(ctx, db, []records.Entry{
 		{Kind: "loras", ID: "mira", Name: "Mira", Data: []byte(`{"tags":["realistic","detailed"],"triggers":["realistic skin"],"civitai":{"tags":["realistic","character"]}}`)},
 		{Kind: "loras", ID: "civitai:1", Name: "Pony Realism Slider", Data: []byte(`{}`)},
 		{Kind: "loras", ID: "civitai:2", Name: "Glow", Data: []byte(`{"role":"style","compareOnOff":true}`)},

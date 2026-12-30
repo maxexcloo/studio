@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
@@ -36,7 +36,7 @@ func TestAnItemKeepsTheStepsItsPromptTook(t *testing.T) {
 	t.Parallel()
 	_, url := recordingRadiance(t)
 	f := actionStudioAt(t, url)
-	if err := library.Import(t.Context(), f.DB, []library.Entry{
+	if err := records.Import(t.Context(), f.DB, []records.Entry{
 		{Kind: "models", ID: radiancefake.ImageModel, Name: "Fixture", Data: []byte(`{"kind":"image","defaults":{"guidance_scale":4}}`)},
 		{Kind: "guides", ID: "sdxl", Name: "SDXL", Data: []byte(`{"instruction":"Write tags.","negative":"watermark"}`)},
 	}); err != nil {

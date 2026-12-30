@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -19,7 +20,7 @@ const strengthCharacters = 1200
 // description, tags, trigger words and guidance, "" where it says nothing or the account may not use
 // the model.
 func Strengths(ctx context.Context, db *store.Store, a accounts.Account, model string) (string, error) {
-	e, err := get(ctx, db, 0, modelKind, model)
+	e, err := records.Get(ctx, db, 0, records.ModelKind, model)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && e.Uncensored && !a.Access.Features["uncensoredModels"] {
 		return "", nil
 	}
@@ -55,7 +56,7 @@ func Strengths(ctx context.Context, db *store.Store, a accounts.Account, model s
 // on, in Unix milliseconds by model ID.
 func ModelsAdded(ctx context.Context, tx *sql.Tx) (map[string]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id,saved_at,coalesce(data->>'enabled',1) FROM library_item_versions
-		WHERE owner_id=0 AND kind=? ORDER BY id,version`, modelKind)
+		WHERE owner_id=0 AND kind=? ORDER BY id,version`, records.ModelKind)
 	if err != nil {
 		return nil, err
 	}

@@ -8,59 +8,13 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/names"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
-	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
-
-// versionKey is a model record's Uncensored Version: the model that stands in for it where an account
-// prefers uncensored ones (settings.UncensoredVersions).
-const versionKey = "uncensoredVersion"
-
-// hideVersion takes a model record's Uncensored Version out of what an account without Uncensored
-// Models reads.
-func hideVersion(a accounts.Account, e *Entry) {
-	if e.Kind != modelKind || a.Access.Features["uncensoredModels"] {
-		return
-	}
-	if data := map[string]json.RawMessage{}; json.Unmarshal(e.Data, &data) == nil && data[versionKey] != nil {
-		delete(data, versionKey)
-		e.Data, _ = json.Marshal(data)
-	}
-}
-
-// keepVersion puts the Uncensored Version a record has into what an account that wasn't shown it saves.
-func keepVersion(ctx context.Context, tx *sql.Tx, a accounts.Account, e *Entry) error {
-	if e.Kind != modelKind || a.Access.Features["uncensoredModels"] {
-		return nil
-	}
-	hideVersion(a, e)
-	var version string
-	err := tx.QueryRowContext(ctx, "SELECT coalesce(data->>'$."+versionKey+"','') FROM library_items WHERE owner_id=? AND kind=? AND id=?", e.Owner, e.Kind, e.ID).Scan(&version)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && version == "" {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return setData(e, versionKey, version)
-}
-
-func setData(e *Entry, key string, value any) error {
-	data := map[string]json.RawMessage{}
-	if err := json.Unmarshal(e.Data, &data); err != nil {
-		return err
-	}
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	data[key] = raw
-	e.Data, err = json.Marshal(data)
-	return err
-}
 
 const (
 	// versionsSetting is what migration 168 leaves of the old uncensored defaults.
@@ -91,7 +45,7 @@ func TakeModels(ctx context.Context, db *store.Store, listKey string, dreams []s
 			return err
 		}
 		for _, v := range versions {
-			if err := amend(ctx, tx, v.Kind, v.Model, versionKey, v.Version, false); err != nil {
+			if err := amend(ctx, tx, v.Kind, v.Model, records.VersionKey, v.Version, false); err != nil {
 				return err
 			}
 		}
@@ -126,7 +80,7 @@ func takeDreams(ctx context.Context, tx *sql.Tx, dreams []string, listed bool) e
 			return err
 		}
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT id FROM library_items WHERE owner_id=0 AND kind=? AND data->>'$.kind' IN ('image','video')", modelKind)
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM library_items WHERE owner_id=0 AND kind=? AND data->>'$.kind' IN ('image','video')", records.ModelKind)
 	if err != nil {
 		return err
 	}
@@ -135,7 +89,7 @@ func takeDreams(ctx context.Context, tx *sql.Tx, dreams []string, listed bool) e
 		return err
 	}
 	for _, id := range ids {
-		if !use[id] && (listed || strings.Contains(fold(id), unconfirmed)) {
+		if !use[id] && (listed || strings.Contains(names.Fold(id), unconfirmed)) {
 			if err := amend(ctx, tx, "", id, "dream", false, false); err != nil {
 				return err
 			}
@@ -147,9 +101,9 @@ func takeDreams(ctx context.Context, tx *sql.Tx, dreams []string, listed bool) e
 // amend sets a key of a model's record that hasn't it, or has replace, keeping the record's review, or
 // makes a reviewed record holding it. A model whose kind nothing says is left as an image model's.
 func amend(ctx context.Context, tx *sql.Tx, kind, id, key string, value any, replace bool) error {
-	e, err := scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind=? AND id=?", modelKind, id))
+	e, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+" FROM library_items WHERE owner_id=0 AND kind=? AND id=?", records.ModelKind, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		e = Entry{Kind: modelKind, ID: id, Name: radiance.CloudModelName(id), Uncensored: models.NamedUncensored(id), Review: true}
+		e = records.Entry{Kind: records.ModelKind, ID: id, Name: radiance.CloudModelName(id), Uncensored: models.NamedUncensored(id), Review: true}
 		e.Data, _ = json.Marshal(map[string]string{"kind": cmp.Or(kind, "image")})
 	} else if err != nil {
 		return err
@@ -161,13 +115,13 @@ func amend(ctx context.Context, tx *sql.Tx, kind, id, key string, value any, rep
 	if held[key] != nil && !replace {
 		return nil
 	}
-	if err := setData(&e, key, value); err != nil {
+	if err := records.SetData(&e, key, value); err != nil {
 		return err
 	}
-	saved, err := save(ctx, tx, e, 0)
+	saved, err := records.Save(ctx, tx, e, 0)
 	if err != nil || e.Version == 0 {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE library_items SET reviewed_version=version WHERE owner_id=0 AND kind=? AND id=? AND reviewed_version=?`, modelKind, id, saved.Version-1)
+	_, err = tx.ExecContext(ctx, `UPDATE library_items SET reviewed_version=version WHERE owner_id=0 AND kind=? AND id=? AND reviewed_version=?`, records.ModelKind, id, saved.Version-1)
 	return err
 }

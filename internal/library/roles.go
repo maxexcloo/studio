@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -363,7 +364,7 @@ func ModelName(m radiance.Model, saved string) string {
 func ModelNames(ctx context.Context, db *store.Store) (map[string]string, error) {
 	names := map[string]string{}
 	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id,name FROM library_items WHERE owner_id=0 AND kind=? AND name!=''", modelKind)
+		rows, err := tx.QueryContext(ctx, "SELECT id,name FROM library_items WHERE owner_id=0 AND kind=? AND name!=''", records.ModelKind)
 		if err != nil {
 			return err
 		}

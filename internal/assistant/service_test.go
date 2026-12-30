@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -111,7 +112,7 @@ func offerLoRA(t *testing.T, s *Service) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	s.Radiance = radiance.New(upstream.URL, "key")
-	if err := library.Import(t.Context(), s.Store, []library.Entry{
+	if err := records.Import(t.Context(), s.Store, []records.Entry{
 		{Kind: "loras", ID: radiancefake.Adapter, Name: "Soft Glow", Data: []byte(`{}`)},
 	}); err != nil {
 		t.Fatal(err)

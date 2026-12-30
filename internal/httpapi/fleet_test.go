@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -126,14 +127,14 @@ func TestUploadedModelJoinsRadianceNotReviewed(t *testing.T) {
 		func(s *plugin.Services) { s.Agent = client })
 
 	apitest.Request(t, f, "PUT", "/api/library/files/models/harbour.rad", "weights", nil, 201).Body.Close()
-	var e library.Entry
+	var e records.Entry
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		res, err := f.Client.Get(f.URL + "/api/library/items/models/harbour")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if res.StatusCode == 200 {
-			e = apitest.ReadJSON[library.Entry](t, res)
+			e = apitest.ReadJSON[records.Entry](t, res)
 			break
 		}
 		res.Body.Close()

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -229,13 +230,13 @@ func (l library) lookup(ctx context.Context, a accounts.Account, args recordArgs
 	case "duplicates":
 		return l.duplicates(ctx, a, collection{args.Kind})
 	case "unreviewed":
-		return unreviewed(ctx, l.Store, owner, args.Kind, a)
+		return records.Unreviewed(ctx, l.Store, owner, args.Kind, a)
 	case "export":
 		// An MCP client receives this as a link it can open without signing in.
 		return map[string]string{"archive": exportPath + args.Kind}, nil
 	}
 	if args.ID == "" {
-		return entries(ctx, l.Store, owner, args.Kind, args.Query, "", a, 20)
+		return records.Entries(ctx, l.Store, owner, args.Kind, args.Query, "", a, 20)
 	}
 	record, err := l.item(ctx, a, args.ref())
 	if err != nil {
@@ -256,7 +257,7 @@ func (l library) edit(ctx context.Context, a accounts.Account, args recordArgs) 
 	case "restore_template":
 		return l.restoreTemplate(ctx, a, restoreForm{ID: args.ID, Version: args.Version})
 	case "normalise":
-		return l.applyNormalise(ctx, a, plugin.None{})
+		return l.Names.Apply(ctx, a, plugin.None{})
 	case "fill":
 		return l.fill(ctx, a, loraID{args.ID})
 	case "review":
@@ -268,7 +269,7 @@ func (l library) edit(ctx context.Context, a accounts.Account, args recordArgs) 
 		if args.Action == "delete" {
 			return l.deleteItem(ctx, a, deletion{args.ref(), strconv.FormatInt(args.Version, 10)})
 		}
-		return l.saveItem(ctx, a, args.ref(), Entry{Name: args.Name, Description: args.Description,
+		return l.saveItem(ctx, a, args.ref(), records.Entry{Name: args.Name, Description: args.Description,
 			Data: args.Data, Uncensored: args.Uncensored, Version: args.Version})
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
@@ -301,7 +302,7 @@ func (l library) patch(ctx context.Context, a accounts.Account, args recordArgs)
 	if err != nil {
 		return nil, err
 	}
-	saved, err := l.saveItem(ctx, a, args.ref(), Entry{Name: cmp.Or(args.Name, current.Name),
+	saved, err := l.saveItem(ctx, a, args.ref(), records.Entry{Name: cmp.Or(args.Name, current.Name),
 		Description: cmp.Or(args.Description, current.Description), Data: data, Uncensored: current.Uncensored, Version: args.Version})
 	if err != nil {
 		return nil, err
@@ -374,7 +375,7 @@ func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefaul
 		rows, err := tx.QueryContext(ctx, `SELECT id,coalesce(data->>'$.defaults.size',''),coalesce(data->>'$.defaults.num_inference_steps',0),
 			max(coalesce(data->>'$.defaults.guidance_scale',0),coalesce(data->>'$.defaults.true_cfg_scale',0)),
 			coalesce(data->>'$.speed','')
-			FROM library_items WHERE owner_id=0 AND kind=?`, modelKind)
+			FROM library_items WHERE owner_id=0 AND kind=?`, records.ModelKind)
 		if err != nil {
 			return err
 		}

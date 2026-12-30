@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -26,7 +28,7 @@ func TestTheListingIsKeptUntilFilesChange(t *testing.T) {
 		fmt.Fprintf(w, `{"files":[{"directory":"loras","name":"%d.safetensors"}]}`, asked.Add(1))
 	}))
 	defer upstream.Close()
-	l := library{Services: plugin.Services{Agent: agent.NewClient(upstream.URL, "")}, installed: &keptListing{}}
+	l := library{Service: core.New(plugin.Services{Agent: agent.NewClient(upstream.URL, "")}), installed: &keptListing{}}
 	read := func(want string) {
 		t.Helper()
 		listing, err := l.installedFiles(t.Context())
@@ -53,7 +55,7 @@ func TestALoraRecordedWhileTheListIsReadStaysInIt(t *testing.T) {
 	}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
-			_, err := save(ctx, tx, Entry{Kind: "loras", ID: "ink", Name: "Ink", Data: json.RawMessage("{}")}, 0)
+			_, err := records.Save(ctx, tx, records.Entry{Kind: "loras", ID: "ink", Name: "Ink", Data: json.RawMessage("{}")}, 0)
 			return err
 		}); err != nil {
 			t.Error(err)
@@ -61,7 +63,7 @@ func TestALoraRecordedWhileTheListIsReadStaysInIt(t *testing.T) {
 		io.WriteString(w, `{"files":[{"directory":"loras","name":"ink.safetensors","metadata":{"studio":{"source":"https://civitai.com/models/42"}}}]}`)
 	}))
 	defer upstream.Close()
-	l := library{Services: plugin.Services{Agent: agent.NewClient(upstream.URL, ""), Enabled: func(string) bool { return false }, Radiance: radiance.New(upstream.URL, ""), Store: db},
+	l := library{Service: core.New(plugin.Services{Agent: agent.NewClient(upstream.URL, ""), Enabled: func(string) bool { return false }, Radiance: radiance.New(upstream.URL, ""), Store: db}),
 		installed: &keptListing{}}
 	page, err := l.list(ctx, accounts.Account{ID: 1, Access: accounts.Access{Features: map[string]bool{"loras": true}}}, listQuery{recordQuery: recordQuery{collection: collection{Kind: "loras"}}})
 	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "ink" || page.Items[0].Source == nil {

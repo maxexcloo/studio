@@ -8,14 +8,15 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type entryVersion struct {
-	Entry
+	records.Entry
 	SavedAt int64 `json:"savedAt"`
 	// SavedBy names the account that saved the version; it is empty for Studio's own and older saves.
 	SavedBy string `json:"savedBy"`
@@ -62,7 +63,7 @@ func (l library) versions(ctx context.Context, a accounts.Account, in historyQue
 			owner, kind, id, a.Access.Features["uncensoredModels"]).Scan(&hidden); err != nil || hidden {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT "+fields+`,saved_at,coalesce((SELECT name FROM accounts WHERE id=saved_by),'')
+		rows, err := tx.QueryContext(ctx, "SELECT "+records.Fields+`,saved_at,coalesce((SELECT name FROM accounts WHERE id=saved_by),'')
 			FROM library_item_versions WHERE owner_id=? AND kind=? AND id=? AND (uncensored=0 OR ?)
 			AND (?=0 OR version<?) ORDER BY version DESC LIMIT 101`, owner, kind, id, a.Access.Features["uncensoredModels"], before, before)
 		if err != nil {
@@ -70,7 +71,7 @@ func (l library) versions(ctx context.Context, a accounts.Account, in historyQue
 		}
 		result, err = database.Collect(rows, func(rows *sql.Rows) (entryVersion, error) {
 			v, err := scanVersion(rows)
-			hideVersion(a, &v.Entry)
+			records.HideVersion(a, &v.Entry)
 			return v, err
 		})
 		return err
@@ -79,7 +80,7 @@ func (l library) versions(ctx context.Context, a accounts.Account, in historyQue
 		err = sql.ErrNoRows
 	}
 	if err != nil {
-		return history{}, plugin.Missing(err, notFound)
+		return history{}, plugin.Missing(err, records.NotFound)
 	}
 	var next int64
 	if len(result) > 100 {
@@ -95,18 +96,18 @@ type revertForm struct {
 	From    int64 `json:"from"`
 }
 
-func (l library) revert(ctx context.Context, a accounts.Account, form revertForm) (Entry, error) {
+func (l library) revert(ctx context.Context, a accounts.Account, form revertForm) (records.Entry, error) {
 	kind, id := form.Kind, form.ID
 	owner, err := l.owner(ctx, a, form.recordRef, true)
 	if err != nil {
-		return Entry{}, err
+		return records.Entry{}, err
 	}
 	if form.From < 1 || form.Version < 0 || form.Version == form.From {
-		return Entry{}, plugin.ToolError{Message: "Choose a previous version and the current version"}
+		return records.Entry{}, plugin.ToolError{Message: "Choose a previous version and the current version"}
 	}
-	var restored Entry
+	var restored records.Entry
 	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-		record, err := scan(tx.QueryRowContext(ctx, "SELECT "+fields+` FROM library_item_versions
+		record, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+` FROM library_item_versions
 			WHERE owner_id=? AND kind=? AND id=? AND version=? AND (uncensored=0 OR ?)`,
 			owner, kind, id, form.From, a.Access.Features["uncensoredModels"]))
 		if err != nil {
@@ -119,20 +120,20 @@ func (l library) revert(ctx context.Context, a accounts.Account, form revertForm
 			return err
 		}
 		if current != form.Version {
-			return errConflict
+			return records.ErrConflict
 		}
-		if err := keepVersion(ctx, tx, a, &record); err != nil {
+		if err := records.KeepVersion(ctx, tx, a, &record); err != nil {
 			return err
 		}
 		record.Version = form.Version
-		restored, err = save(ctx, tx, record, a.ID)
+		restored, err = records.Save(ctx, tx, record, a.ID)
 		return err
 	})
 	if err != nil {
-		return Entry{}, plugin.Missing(err, notFound)
+		return records.Entry{}, plugin.Missing(err, records.NotFound)
 	}
-	l.changed(ctx, itemSaved, restored)
-	hideVersion(a, &restored)
+	l.Changed(ctx, core.ItemSaved, restored)
+	records.HideVersion(a, &restored)
 	l.applyBase(ctx, restored)
 	return restored, nil
 }
@@ -145,36 +146,20 @@ type recordQuery struct {
 }
 
 type exported struct {
-	Entries []Entry `json:"entries"`
+	Entries []records.Entry `json:"entries"`
 }
 
 func (l library) export(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	kind := r.PathValue("kind")
 	owner, ok := l.scope(kind, a)
 	if !ok {
-		plugin.Respond(w, accounts.ErrForbidden, notFound)
+		plugin.Respond(w, accounts.ErrForbidden, records.NotFound)
 		return
 	}
-	result, err := allVisible(r.Context(), l.Store, owner, kind, a)
-	if !plugin.Respond(w, err, notFound) {
+	result, err := records.AllVisible(r.Context(), l.Store, owner, kind, a)
+	if !plugin.Respond(w, err, records.NotFound) {
 		return
 	}
 	w.Header().Set("Content-Disposition", "attachment; filename=studio-library-"+kind+".json")
 	plugin.JSON(w, 200, exported{result})
-}
-
-func allVisible(ctx context.Context, db *store.Store, owner int64, kind string, a accounts.Account) ([]Entry, error) {
-	result := []Entry{}
-	after := ""
-	for {
-		rows, err := entries(ctx, db, owner, kind, "", after, a, 256)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, rows...)
-		if len(rows) < 256 {
-			return result, nil
-		}
-		after = rows[len(rows)-1].ID
-	}
 }

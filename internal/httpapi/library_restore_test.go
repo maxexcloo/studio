@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -17,9 +17,9 @@ func TestRestoringATemplateKeepsItsReviewWhereAsked(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	record := apitest.ReadJSON[library.Entry](t, apitest.Request(t, f, "GET", "/api/library/items/styles/improve:tidy", "", nil, 200))
-	restore := func(review bool) library.Entry {
-		record = apitest.ReadJSON[library.Entry](t, apitest.Request(t, f, "POST", "/api/library/templates/restore/improve:tidy",
+	record := apitest.ReadJSON[records.Entry](t, apitest.Request(t, f, "GET", "/api/library/items/styles/improve:tidy", "", nil, 200))
+	restore := func(review bool) records.Entry {
+		record = apitest.ReadJSON[records.Entry](t, apitest.Request(t, f, "POST", "/api/library/templates/restore/improve:tidy",
 			fmt.Sprintf(`{"version":%d,"review":%t}`, record.Version, review), nil, 200))
 		return record
 	}

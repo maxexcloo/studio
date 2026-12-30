@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/prompts"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -120,7 +121,7 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 	if err := library.Migrate(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
-	if err := library.Import(t.Context(), db, []library.Entry{{Kind: "loras", ID: "slider", Name: "Slider", Data: []byte(`{"strength":0.6,"strengthRange":[-1,1]}`)}}); err != nil {
+	if err := records.Import(t.Context(), db, []records.Entry{{Kind: "loras", ID: "slider", Name: "Slider", Data: []byte(`{"strength":0.6,"strengthRange":[-1,1]}`)}}); err != nil {
 		t.Fatal(err)
 	}
 	s := Service{Services: plugin.Services{Store: db}}

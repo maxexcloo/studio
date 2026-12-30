@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -143,7 +143,7 @@ func TestASecondRunTakesALoraThatJustLanded(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("the text model was never asked")
 	}
-	bare := apitest.ReadJSON[library.Entry](t, apitest.Request(t, f, "GET", "/api/library/items/loras/harbour", "", nil, 200))
+	bare := apitest.ReadJSON[records.Entry](t, apitest.Request(t, f, "GET", "/api/library/items/loras/harbour", "", nil, 200))
 	if bare.Name != "Harbour Ink" || !bare.Uncensored || !strings.Contains(string(bare.Data), `"versionId":38`) {
 		t.Errorf("the bare record: %+v %s", bare, bare.Data)
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -21,7 +22,7 @@ type guide struct{ Instruction, Negative string }
 // radiance.Kin) and its name and version, skipping an uncensored guide the account may not use.
 func guideFor(ctx context.Context, db *store.Store, a accounts.Account, kin []string) (guide, string, error) {
 	for _, key := range kin {
-		e, err := get(ctx, db, 0, "guides", key)
+		e, err := records.Get(ctx, db, 0, "guides", key)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && e.Uncensored && !a.Access.Features["uncensoredModels"] {
 			continue
 		}

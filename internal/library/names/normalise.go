@@ -1,4 +1,8 @@
-package library
+// Package names keeps what stored data calls models, LoRAs, templates and guides in line with what they are
+// called now. When Radiance's cards or Library's records change, it maps each name nothing has any more to the
+// one it means, wherever Studio stores it (references), then rebuilds the names media are shown by. It matches
+// by rules alone and asks no text model.
+package names
 
 import (
 	"cmp"
@@ -19,10 +23,22 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
+
+// Service reads the names from Library's records and Radiance's cards.
+type Service struct {
+	store    *store.Store
+	radiance *radiance.Client
+}
+
+func New(db *store.Store, client *radiance.Client) *Service {
+	return &Service{store: db, radiance: client}
+}
 
 // A catalogue is what stored references may name, by kind: "model" (Radiance's cards and Library's
 // model records), "lora" (Library's LoRA records), "guide" (the keys guides are filed under: card
@@ -81,7 +97,7 @@ func (c catalogue) match(kind, id string) string {
 	}
 	if kind == "lora" {
 		name, suffix := strength(id)
-		to := cmp.Or(c.aliases[kind][name], c.only(kind, by(fold, name), false), c.only(kind, by(checkpoint, name), false))
+		to := cmp.Or(c.aliases[kind][name], c.only(kind, by(Fold, name), false), c.only(kind, by(checkpoint, name), false))
 		if to == "" {
 			return ""
 		}
@@ -91,7 +107,7 @@ func (c catalogue) match(kind, id string) string {
 		return to
 	}
 	if kind == "model" {
-		if to := radiance.HostedNamed(fold(id)); to != "" {
+		if to := radiance.HostedNamed(Fold(id)); to != "" {
 			return to
 		}
 		if parts := strings.Split(id, ","); len(parts) > 1 {
@@ -113,7 +129,7 @@ func (c catalogue) match(kind, id string) string {
 			return ""
 		}
 	}
-	if to := c.only(kind, by(fold, id), false); to != "" || kind == "template" {
+	if to := c.only(kind, by(Fold, id), false); to != "" || kind == "template" {
 		return to
 	}
 	return cmp.Or(c.only(kind, by(base, id), true), c.only(kind, by(words, id), true))
@@ -153,9 +169,9 @@ func by(key func(string) string, id string) func(string) bool {
 	return func(known string) bool { return key(known) == want }
 }
 
-// fold is an ID without case, an old app's custom:, legacy: or local/ prefix, a file's
+// Fold is an ID without case, an old app's custom:, legacy: or local/ prefix, a file's
 // .safetensors or the difference between -, _ and spaces.
-func fold(id string) string {
+func Fold(id string) string {
 	id = strings.ToLower(strings.TrimSpace(id))
 	for _, prefix := range []string{"custom:", "legacy:", "local/"} {
 		id = strings.TrimPrefix(id, prefix)
@@ -168,7 +184,7 @@ var weights = regexp.MustCompile(`-(bf16|fp\d+|int\d+|nf4|i\d+|i?q\d+[a-z0-9_-]*
 
 // base is a model ID folded and without its weight format.
 func base(id string) string {
-	return weights.ReplaceAllString(fold(id), "")
+	return weights.ReplaceAllString(Fold(id), "")
 }
 
 // noise are the words of a model ID or display name that don't tell models apart: weight formats
@@ -182,7 +198,7 @@ var noise = map[string]bool{
 // words is a model ID or display name folded, without the old app's bento- and image- or video-
 // profile prefix, brackets or noise.
 func words(id string) string {
-	id = strings.TrimPrefix(fold(id), "bento-")
+	id = strings.TrimPrefix(Fold(id), "bento-")
 	id = strings.TrimPrefix(strings.TrimPrefix(id, "image-"), "video-")
 	var kept []string
 	for word := range strings.SplitSeq(strings.NewReplacer("(", "", ")", "").Replace(id), "-") {
@@ -195,7 +211,7 @@ func words(id string) string {
 
 // checkpoint is a LoRA ID folded and without a training step count, such as -000001000.
 func checkpoint(id string) string {
-	return steps.ReplaceAllString(fold(id), "")
+	return steps.ReplaceAllString(Fold(id), "")
 }
 
 var steps = regexp.MustCompile(`-0\d{5,}$`)
@@ -226,9 +242,9 @@ func (c catalogue) fingerprint() string {
 var errNoCatalogue = errors.New("radiance's models are unavailable")
 
 // catalogue reads Library's records and Radiance's cards.
-func (l library) catalogue(ctx context.Context) (catalogue, error) {
+func (s *Service) catalogue(ctx context.Context) (catalogue, error) {
 	c := catalogue{known: map[string]map[string]bool{}, aliases: map[string]map[string]string{}, runs: map[string]string{}}
-	raw, partial, err := l.Radiance.ListModels(ctx)
+	raw, partial, err := s.radiance.ListModels(ctx)
 	if err != nil {
 		return c, fmt.Errorf("%w: %w", errNoCatalogue, err)
 	}
@@ -258,8 +274,8 @@ func (l library) catalogue(ctx context.Context) (catalogue, error) {
 	}
 	// A job or preference asks for no enhancing with "off".
 	c.add("template", "off")
-	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT kind, id, data FROM library_items WHERE owner_id=0 AND kind IN (?, 'loras') OR kind='styles'", modelKind)
+	err = s.store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT kind, id, data FROM library_items WHERE owner_id=0 AND kind IN (?, 'loras') OR kind='styles'", records.ModelKind)
 		if err != nil {
 			return err
 		}
@@ -270,7 +286,7 @@ func (l library) catalogue(ctx context.Context) (catalogue, error) {
 			if err := rows.Scan(&kind, &id, &data); err != nil {
 				return err
 			}
-			kind = map[string]string{modelKind: "model", "loras": "lora", "styles": "template"}[kind]
+			kind = map[string]string{records.ModelKind: "model", "loras": "lora", "styles": "template"}[kind]
 			c.add(kind, id)
 			if kind == "model" {
 				c.add("guide", id)
@@ -297,8 +313,8 @@ type reference struct {
 	merged              bool
 }
 
-// finished leaves jobs still to run on what they were asked to run on.
-const finished = "status NOT IN ('queued','running','cancelling')"
+// Finished leaves jobs still to run on what they were asked to run on.
+const Finished = "status NOT IN ('queued','running','cancelling')"
 
 // rolesSaved are Administration › Models' settings.
 const rolesSaved = "key GLOB 'models.*' AND value->>'$' NOT GLOB 'preset:*'"
@@ -308,9 +324,9 @@ var references = []reference{
 	{kind: "model", table: "media", column: "model"},
 	{kind: "lora", table: "media_loras", column: "name", merged: true},
 	{kind: "lora", table: "media", column: "settings", array: "$.loras", field: "name"},
-	{kind: "model", table: "jobs", column: "model", where: finished},
-	{kind: "lora", table: "jobs", column: "loras", array: "$", where: finished},
-	{kind: "template", table: "jobs", column: "enhance", where: finished},
+	{kind: "model", table: "jobs", column: "model", where: Finished},
+	{kind: "lora", table: "jobs", column: "loras", array: "$", where: Finished},
+	{kind: "template", table: "jobs", column: "enhance", where: Finished},
 	{kind: "model", table: "prompt_history", column: "model"},
 	{kind: "model", table: "restricted_models", column: "model", merged: true},
 	{kind: "model", table: "account_groups", column: "models", array: "$"},
@@ -426,9 +442,9 @@ type normalisation struct {
 
 // normalise maps every orphaned reference it can to what it now names, apply writing the change.
 // Each reference is read outside the write lock, then written, if it maps anything, in its own transaction.
-func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normalisation, error) {
+func (s *Service) normalise(ctx context.Context, c catalogue, apply bool) (normalisation, error) {
 	tables := map[string]bool{}
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type='table'")
 		if err != nil {
 			return err
@@ -452,7 +468,7 @@ func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normal
 			continue
 		}
 		var held map[string]int
-		err := l.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		err := s.store.Read(ctx, func(tx *sql.Tx) (err error) {
 			held, err = r.values(ctx, tx)
 			return err
 		})
@@ -473,7 +489,7 @@ func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normal
 		if !apply || len(mapped) == 0 {
 			continue
 		}
-		if err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+		if err := s.store.Write(ctx, func(tx *sql.Tx) error {
 			for from, to := range mapped {
 				if err := r.rewrite(ctx, tx, from, to); err != nil {
 					return err
@@ -484,7 +500,7 @@ func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normal
 			return normalisation{}, err
 		}
 		if r.where == rolesSaved {
-			l.Store.Models.RenameRoles(mapped)
+			s.store.Models.RenameRoles(mapped)
 		}
 	}
 	out := normalisation{Mapped: []remap{}, Orphaned: []remap{}, Applied: apply}
@@ -504,9 +520,9 @@ func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normal
 	return out, nil
 }
 
-// normaliseOnStart tidies once Radiance answers.
-func (l library) normaliseOnStart(ctx context.Context) {
-	for !l.tidy(ctx) {
+// TidyOnStart tidies once Radiance answers.
+func (s *Service) TidyOnStart(ctx context.Context) {
+	for !s.Tidy(ctx) {
 		select {
 		case <-ctx.Done():
 			return
@@ -518,13 +534,13 @@ func (l library) normaliseOnStart(ctx context.Context) {
 // normalising keeps one pass at a time.
 var normalising sync.Mutex
 
-// tidy maps orphaned references when the catalogue changed since they last were, then names what
+// Tidy maps orphaned references when the catalogue changed since they last were, then names what
 // media hold; it reports false while the catalogue is unavailable.
-func (l library) tidy(ctx context.Context) bool {
-	defer l.refreshNames(ctx)
+func (s *Service) Tidy(ctx context.Context) bool {
+	defer s.refreshNames(ctx)
 	normalising.Lock()
 	defer normalising.Unlock()
-	c, err := l.catalogue(ctx)
+	c, err := s.catalogue(ctx)
 	if errors.Is(err, errNoCatalogue) {
 		return false
 	}
@@ -532,24 +548,24 @@ func (l library) tidy(ctx context.Context) bool {
 		slog.Error("Studio could not read the catalogue to normalise metadata", "error", err)
 		return true
 	}
-	l.normaliseOnce(ctx, c)
+	s.normaliseOnce(ctx, c)
 	return true
 }
 
-func (l library) normaliseOnce(ctx context.Context, c catalogue) {
+func (s *Service) normaliseOnce(ctx context.Context, c catalogue) {
 	fingerprint := c.fingerprint()
 	var done bool
-	if err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+	if err := s.store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM library_normalised WHERE fingerprint=?)", fingerprint).Scan(&done)
 	}); err != nil || done {
 		return
 	}
-	result, err := l.normalise(ctx, c, true)
+	result, err := s.normalise(ctx, c, true)
 	if err != nil {
 		slog.Error("Studio could not normalise metadata", "error", err)
 		return
 	}
-	if err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+	if err := s.store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO library_normalised VALUES (1, ?) ON CONFLICT DO UPDATE SET fingerprint=excluded.fingerprint", fingerprint)
 		return err
 	}); err != nil {
@@ -562,34 +578,34 @@ func (l library) normaliseOnce(ctx context.Context, c catalogue) {
 	slog.Info("Normalised metadata", "mapped", len(result.Mapped), "rows", rows, "orphaned", len(result.Orphaned))
 }
 
-func (l library) previewNormalise(ctx context.Context, a accounts.Account, _ plugin.None) (normalisation, error) {
-	return l.normaliseNow(ctx, a, false)
+func (s *Service) Preview(ctx context.Context, a accounts.Account, _ plugin.None) (normalisation, error) {
+	return s.normaliseNow(ctx, a, false)
 }
 
-func (l library) applyNormalise(ctx context.Context, a accounts.Account, _ plugin.None) (normalisation, error) {
-	return l.normaliseNow(ctx, a, true)
+func (s *Service) Apply(ctx context.Context, a accounts.Account, _ plugin.None) (normalisation, error) {
+	return s.normaliseNow(ctx, a, true)
 }
 
 // normaliseNow previews or applies normalising metadata, for administrators.
-func (l library) normaliseNow(ctx context.Context, a accounts.Account, apply bool) (normalisation, error) {
+func (s *Service) normaliseNow(ctx context.Context, a accounts.Account, apply bool) (normalisation, error) {
 	if a.Role != accounts.Administrator {
 		return normalisation{}, accounts.ErrForbidden
 	}
-	c, err := l.catalogue(ctx)
+	c, err := s.catalogue(ctx)
 	if errors.Is(err, errNoCatalogue) {
 		return normalisation{}, plugin.Refuse(http.StatusFailedDependency, "Radiance or its text server isn't answering")
 	}
 	if err != nil {
-		return normalisation{}, plugin.Missing(err, notFound)
+		return normalisation{}, plugin.Missing(err, records.NotFound)
 	}
 	normalising.Lock()
-	result, err := l.normalise(ctx, c, apply)
+	result, err := s.normalise(ctx, c, apply)
 	normalising.Unlock()
 	if err != nil {
-		return normalisation{}, plugin.Missing(err, notFound)
+		return normalisation{}, plugin.Missing(err, records.NotFound)
 	}
 	if result.Applied && len(result.Mapped) > 0 {
-		l.refreshNames(ctx)
+		s.refreshNames(ctx)
 	}
 	return result, nil
 }

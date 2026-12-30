@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -24,10 +25,10 @@ type loraQuery struct {
 
 // loraInfo is a LoRA's Library record, where it has one, and whether a model can use it now.
 type loraInfo struct {
-	ID        string `json:"id"`
-	Catalogue *Entry `json:"catalogue"`
-	Available bool   `json:"available"`
-	Managed   bool   `json:"managed"`
+	ID        string         `json:"id"`
+	Catalogue *records.Entry `json:"catalogue"`
+	Available bool           `json:"available"`
+	Managed   bool           `json:"managed"`
 }
 
 func (l library) adapterInfo(ctx context.Context, a accounts.Account, in loraQuery) (loraInfo, error) {
@@ -38,13 +39,13 @@ func (l library) adapterInfo(ctx context.Context, a accounts.Account, in loraQue
 		return loraInfo{}, err
 	}
 	out := loraInfo{ID: in.ID}
-	record, err := get(ctx, l.Store, 0, "loras", in.ID)
+	record, err := records.Get(ctx, l.Store, 0, "loras", in.ID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return loraInfo{}, err
 	}
 	if err == nil {
 		if record.Uncensored && !a.Access.Features["uncensoredModels"] {
-			return loraInfo{}, plugin.Missing(sql.ErrNoRows, notFound)
+			return loraInfo{}, plugin.Missing(sql.ErrNoRows, records.NotFound)
 		}
 		out.Catalogue = &record
 	}
@@ -102,7 +103,7 @@ func recordedLoras(ctx context.Context, tx *sql.Tx) ([]string, error) {
 // files without a record yet as unsaved entries (version 0), keeping the page in ID order. recorded
 // are the LoRAs with a record as of the read that found items: one recorded since is in neither, so it
 // lists as its file rather than going missing.
-func (l library) withInstalled(ctx context.Context, a accounts.Account, items []Entry, recorded []string, query, after string) ([]Entry, error) {
+func (l library) withInstalled(ctx context.Context, a accounts.Account, items []records.Entry, recorded []string, query, after string) ([]records.Entry, error) {
 	if l.Agent == nil {
 		return items, nil
 	}
@@ -112,11 +113,11 @@ func (l library) withInstalled(ctx context.Context, a accounts.Account, items []
 		return items, nil
 	}
 	installed := map[string]bool{}
-	sources := map[string]*Source{}
+	sources := map[string]*records.Source{}
 	for _, file := range listing.Files {
 		if file.Directory == "loras" {
 			id := strings.TrimSuffix(file.Name, ".safetensors")
-			installed[id], sources[id] = true, sourceOf(file.Metadata)
+			installed[id], sources[id] = true, records.SourceOf(file.Metadata)
 		}
 	}
 	for n := range items {
@@ -134,18 +135,11 @@ func (l library) withInstalled(ctx context.Context, a accounts.Account, items []
 		}
 		name := radiance.ModelName(id)
 		if id > after && (query == "" || strings.Contains(strings.ToLower(name+" "+id), strings.ToLower(query))) {
-			items = append(items, Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Uncensored: uncensored, Installed: new(true), Source: sources[id]})
+			items = append(items, records.Entry{Kind: "loras", ID: id, Name: name, Data: json.RawMessage("{}"), Uncensored: uncensored, Installed: new(true), Source: sources[id]})
 		}
 	}
-	slices.SortFunc(items, func(a, b Entry) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortFunc(items, func(a, b records.Entry) int { return strings.Compare(a.ID, b.ID) })
 	return items, nil
-}
-
-// LatestVersion is the newest Civitai version of a LoRA's model, as the last update check found it.
-type LatestVersion struct {
-	VersionID int64  `json:"versionId"`
-	Name      string `json:"name"`
-	CheckedAt int64  `json:"checkedAt"`
 }
 
 // CivitaiLora is a LoRA record imported from Civitai, with the version its file came from.
@@ -174,7 +168,7 @@ func CivitaiLoras(ctx context.Context, db *store.Store) ([]CivitaiLora, error) {
 }
 
 // RecordLatest keeps what an update check found for a LoRA record.
-func RecordLatest(ctx context.Context, db *store.Store, id string, latest LatestVersion) error {
+func RecordLatest(ctx context.Context, db *store.Store, id string, latest records.LatestVersion) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO library_lora_updates VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE
 			SET version_id=excluded.version_id,name=excluded.name,checked_at=excluded.checked_at`,
@@ -185,8 +179,8 @@ func RecordLatest(ctx context.Context, db *store.Store, id string, latest Latest
 
 // withLatest adds the last update check's findings to Civitai LoRA records, marking those whose
 // version is older than Civitai's newest.
-func (l library) withLatest(ctx context.Context, items []Entry) error {
-	latest := map[string]LatestVersion{}
+func (l library) withLatest(ctx context.Context, items []records.Entry) error {
+	latest := map[string]records.LatestVersion{}
 	outdated := map[string]bool{}
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT u.id,u.version_id,u.name,u.checked_at,u.version_id<>i.version_id
@@ -197,7 +191,7 @@ func (l library) withLatest(ctx context.Context, items []Entry) error {
 		defer rows.Close()
 		for rows.Next() {
 			var id string
-			var v LatestVersion
+			var v records.LatestVersion
 			var newer bool
 			if err := rows.Scan(&id, &v.VersionID, &v.Name, &v.CheckedAt, &newer); err != nil {
 				return err

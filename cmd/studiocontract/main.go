@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
@@ -234,10 +235,10 @@ var limits = []struct {
 	{"DEFAULT_ENHANCE", settings.DefaultEnhance},
 	{"DEFAULT_ADD_ONS", settings.DefaultAddOns},
 	{"MAX_USERNAME", auth.MaxUsername},
-	{"MAX_ENTRY_ID", library.MaxEntryID},
-	{"MAX_ENTRY_NAME", library.MaxEntryName},
-	{"MAX_ENTRY_DESCRIPTION", library.MaxEntryDescription},
-	{"MAX_LINK", library.MaxLink},
+	{"MAX_ENTRY_ID", records.MaxEntryID},
+	{"MAX_ENTRY_NAME", records.MaxEntryName},
+	{"MAX_ENTRY_DESCRIPTION", records.MaxEntryDescription},
+	{"MAX_LINK", records.MaxLink},
 	{"MAX_SERVER_NAME", mcp.MaxServerName},
 	{"MAX_TOKEN_NAME", mcp.MaxTokenName},
 }

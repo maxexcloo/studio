@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -149,7 +150,7 @@ func TestSourcesWaitWithTryingOff(t *testing.T) {
 
 func recordLoRA(t *testing.T, db *store.Store, id string) {
 	t.Helper()
-	if err := library.Import(t.Context(), db, []library.Entry{{Kind: "loras", ID: id, Name: id, Data: []byte(`{}`)}}); err != nil {
+	if err := records.Import(t.Context(), db, []records.Entry{{Kind: "loras", ID: id, Name: id, Data: []byte(`{}`)}}); err != nil {
 		t.Fatal(err)
 	}
 }

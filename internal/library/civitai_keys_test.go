@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/migrations"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -16,7 +17,7 @@ func TestCivitaiLoraDuplicatesMergeIntoTheFileRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if err := db.MigratePlugin(ctx, "library", testsqlite.MigrationsBefore(t, migrations(), "007")); err != nil {
+	if err := db.MigratePlugin(ctx, "library", testsqlite.MigrationsBefore(t, migrations.Files, "007")); err != nil {
 		t.Fatal(err)
 	}
 	snapshot := `{"civitai":{"id":42,"modelVersions":[{"id":38,"files":[{"type":"Model","primary":true,"name":"canon_krea2.safetensors"}]}]},"versionId":38}`

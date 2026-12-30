@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -20,12 +21,12 @@ func TestBuiltInTemplatesFollowNewWordingUnlessEdited(t *testing.T) {
 		t.Fatal(err)
 	}
 	kept, edited := systemTemplates[0], systemTemplates[1]
-	record, err := get(ctx, db, 0, "styles", edited.ID)
+	record, err := records.Get(ctx, db, 0, "styles", edited.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	record.Name = "My Own"
-	if err := db.Write(ctx, func(tx *sql.Tx) error { _, err := save(ctx, tx, record, 0); return err }); err != nil {
+	if err := db.Write(ctx, func(tx *sql.Tx) error { _, err := records.Save(ctx, tx, record, 0); return err }); err != nil {
 		t.Fatal(err)
 	}
 
@@ -36,7 +37,7 @@ func TestBuiltInTemplatesFollowNewWordingUnlessEdited(t *testing.T) {
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	items, err := entries(ctx, db, 0, "styles", "", "", accounts.Account{}, 100)
+	items, err := records.Entries(ctx, db, 0, "styles", "", "", accounts.Account{}, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,16 +112,16 @@ func TestRetiredBuiltInsRemoveUneditedAndKeepCustomAndNonBuiltIns(t *testing.T) 
 		t.Fatal(err)
 	}
 	unedited, customised := systemTemplates[0].ID, systemTemplates[1].ID
-	rec, err := get(ctx, db, 0, "styles", customised)
+	rec, err := records.Get(ctx, db, 0, "styles", customised)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rec.Name = "My Customised Template"
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := save(ctx, tx, rec, account.ID); err != nil {
+		if _, err := records.Save(ctx, tx, rec, account.ID); err != nil {
 			return err
 		}
-		_, err := save(ctx, tx, Entry{
+		_, err := records.Save(ctx, tx, records.Entry{
 			Kind: "styles", ID: "improve:custom-restricted", Name: "Custom Restricted",
 			Description: "Kept across upgrades", Uncensored: true,
 			Data: []byte(`{"kind":"improve","instruction":"Keep my custom instruction."}`),
@@ -137,11 +138,11 @@ func TestRetiredBuiltInsRemoveUneditedAndKeepCustomAndNonBuiltIns(t *testing.T) 
 		t.Fatal(err)
 	}
 	all := accounts.Account{Access: accounts.Access{Features: map[string]bool{"uncensoredModels": true}}}
-	items, err := entries(ctx, db, 0, "styles", "", "", all, 100)
+	items, err := records.Entries(ctx, db, 0, "styles", "", "", all, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	byID := map[string]Entry{}
+	byID := map[string]records.Entry{}
 	for _, e := range items {
 		byID[e.ID] = e
 	}

@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store/jobs"
@@ -22,7 +22,7 @@ func TestAChatsModelsShareTheirGuidesAdaptation(t *testing.T) {
 	t.Parallel()
 	s, a := partsService(t)
 	s.Assistant.Model = "cloud/talker"
-	if err := library.Import(t.Context(), s.Store, []library.Entry{
+	if err := records.Import(t.Context(), s.Store, []records.Entry{
 		{Kind: "guides", ID: "sdxl", Name: "Tags", Data: []byte(`{"instruction":"Write tags."}`)},
 		{Kind: "guides", ID: radiancefake.PoolModel, Name: "Tags Too", Data: []byte(`{"instruction":"Write tags."}`)},
 		{Kind: "guides", ID: radiancefake.InpaintModel, Name: "Prose", Data: []byte(`{"instruction":"Write prose."}`)},
@@ -84,7 +84,7 @@ func TestAComparisonsLoRAsShareARewriteUnlessTheyGuideIt(t *testing.T) {
 	t.Parallel()
 	s, a := partsService(t)
 	s.Assistant.Model = "cloud/talker"
-	if err := library.Import(t.Context(), s.Store, []library.Entry{
+	if err := records.Import(t.Context(), s.Store, []records.Entry{
 		{Kind: "guides", ID: "sdxl", Name: "Tags", Data: []byte(`{"instruction":"Write tags."}`)},
 		{Kind: "loras", ID: "grain", Name: "Grain", Data: []byte(`{}`)},
 		{Kind: "loras", ID: "ink", Name: "Ink", Data: []byte(`{"guidance":"Name the paper."}`)},

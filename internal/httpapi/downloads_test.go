@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -196,7 +197,7 @@ func TestLibraryListsInstalledLoras(t *testing.T) {
 		}
 	}
 
-	list := apitest.ReadJSON[struct{ Items []library.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
+	list := apitest.ReadJSON[struct{ Items []records.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
 	got := []string{}
 	for _, e := range list.Items {
 		got = append(got, fmt.Sprintf("%s=%s v%d installed:%v", e.ID, e.Name, e.Version, e.Installed != nil && *e.Installed))
@@ -274,8 +275,8 @@ func TestCivitaiFindsInstalledLoraByHash(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "POST", "/api/plugins/civitai/updates/check", "", nil, 202).Body.Close()
 	apitest.EventOf(t, events, "civitai.updates.checked")
-	list := apitest.ReadJSON[struct{ Items []library.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
-	bySource := map[string]*library.Source{}
+	list := apitest.ReadJSON[struct{ Items []records.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
+	bySource := map[string]*records.Source{}
 	for _, item := range list.Items {
 		bySource[item.ID] = item.Source
 	}
@@ -326,7 +327,7 @@ func TestCivitaiUpdateReplacesTheOldLora(t *testing.T) {
 		map[string]config.Plugin{
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-key-env": "STUDIO_TEST_CIVITAI"}}},
 		func(s *plugin.Services) { s.Agent = agent.NewClient(api.URL, "fixture-key") })
-	if err := library.Import(t.Context(), f.DB, []library.Entry{{Kind: "loras", ID: "fixture_v11", Name: "Fixture LoRA",
+	if err := records.Import(t.Context(), f.DB, []records.Entry{{Kind: "loras", ID: "fixture_v11", Name: "Fixture LoRA",
 		Data: json.RawMessage(`{"modelId":42,"versionId":11,"strength":0.7,"aliases":["fixture_v10"]}`)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +336,7 @@ func TestCivitaiUpdateReplacesTheOldLora(t *testing.T) {
 	apitest.Until(t, events, func(ev apitest.Event) bool {
 		return ev.Kind == "library.download" && bytes.Contains(ev.Data, []byte(`"state":"done"`))
 	})
-	list := apitest.ReadJSON[struct{ Items []library.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
+	list := apitest.ReadJSON[struct{ Items []records.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
 	var data struct {
 		VersionID int64
 		Strength  float64

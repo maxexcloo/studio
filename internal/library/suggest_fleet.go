@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -219,7 +220,7 @@ func (l library) suggestFleet(ctx context.Context, a accounts.Account, in filePa
 	if err != nil {
 		return suggestedEntry{}, plugin.DownloadError(err)
 	}
-	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == modelKind && f.Path == in.Path })
+	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == records.ModelKind && f.Path == in.Path })
 	if i < 0 {
 		return suggestedEntry{}, plugin.Refuse(http.StatusNotFound, "Choose a file in the models folder")
 	}
@@ -235,7 +236,7 @@ func (l library) suggestFleet(ctx context.Context, a accounts.Account, in filePa
 func (l library) suggestEntry(ctx context.Context, file agent.File, entries agent.Fleet) suggestedEntry {
 	live, _ := l.Radiance.FleetLoad(ctx)
 	var info *agent.ModelSizing
-	if sizing, err := l.Agent.Sizing(ctx, modelKind, file.ModelDir, file.Name); err == nil && sizing.WeightBytes > 0 {
+	if sizing, err := l.Agent.Sizing(ctx, records.ModelKind, file.ModelDir, file.Name); err == nil && sizing.WeightBytes > 0 {
 		info = &sizing
 	}
 	return suggestFleetEntry(file, info, entries, live)

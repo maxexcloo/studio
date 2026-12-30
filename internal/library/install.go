@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
@@ -30,7 +31,7 @@ func (l library) install(ctx context.Context, a accounts.Account, in installForm
 		return agent.Download{}, err
 	}
 	link, err := url.Parse(strings.TrimSpace(in.Link))
-	if err != nil || link.Scheme != "https" || link.Host == "" || len(in.Link) > MaxLink {
+	if err != nil || link.Scheme != "https" || link.Host == "" || len(in.Link) > records.MaxLink {
 		return agent.Download{}, plugin.ToolError{Message: "Give an HTTPS link to a model or LoRA"}
 	}
 	if host := strings.TrimPrefix(strings.ToLower(link.Hostname()), "www."); host == "civitai.com" || host == "civitai.green" || host == "civitai.red" {

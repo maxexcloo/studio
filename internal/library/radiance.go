@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -261,8 +263,8 @@ func (l library) fleetChanged(ctx context.Context) {
 	if tidyCtx == nil {
 		tidyCtx = context.WithoutCancel(ctx)
 	}
-	l.goTask(func() { l.tidy(tidyCtx) })
-	for _, id := range l.administrators(ctx) {
+	l.GoTask(func() { l.Names.Tidy(tidyCtx) })
+	for _, id := range l.Administrators(ctx) {
 		fleetReloaded.Publish(l.Publish, id, struct{}{})
 	}
 }
@@ -283,19 +285,19 @@ func (l library) joinRadiance(ctx context.Context, name, file string) {
 	if !joined {
 		return
 	}
-	if _, err := get(ctx, l.Store, 0, modelKind, id); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := records.Get(ctx, l.Store, 0, records.ModelKind, id); !errors.Is(err, sql.ErrNoRows) {
 		return
 	}
-	var saved Entry
+	var saved records.Entry
 	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-		saved, err = save(ctx, tx, Entry{Kind: modelKind, ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}, 0)
+		saved, err = records.Save(ctx, tx, records.Entry{Kind: records.ModelKind, ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}, 0)
 		return err
 	})
 	if err != nil {
 		slog.Warn("Studio could not record a new model", "model", id, "error", err)
 		return
 	}
-	l.changed(ctx, itemSaved, saved)
+	l.Changed(ctx, core.ItemSaved, saved)
 }
 
 // addToFleet gives a model file a fleet entry named id, reporting false where one already loads the
@@ -310,9 +312,9 @@ func (l library) addToFleet(ctx context.Context, id, name, file string) (bool, e
 	}) {
 		return false, nil
 	}
-	target := agent.File{Directory: modelKind, Name: name, Path: file}
+	target := agent.File{Directory: records.ModelKind, Name: name, Path: file}
 	if listing, err := l.Agent.List(ctx); err == nil {
-		if i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == modelKind && f.Path == file }); i >= 0 {
+		if i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == records.ModelKind && f.Path == file }); i >= 0 {
 			target = listing.Files[i]
 		}
 	}

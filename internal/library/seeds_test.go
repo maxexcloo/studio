@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/migrations"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -12,9 +14,9 @@ import (
 const qwenSeed = "qwen-image-2.1-iq8r"
 
 // defaultSteps is the step count a model's record sets, or nil where its card's stands.
-func defaultSteps(t *testing.T, db *store.Store, id string) (steps *int, e Entry) {
+func defaultSteps(t *testing.T, db *store.Store, id string) (steps *int, e records.Entry) {
 	t.Helper()
-	e, err := get(t.Context(), db, 0, modelKind, id)
+	e, err := records.Get(t.Context(), db, 0, records.ModelKind, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,16 +66,16 @@ func TestTheQwenStepsMigrationLeavesEditedRecords(t *testing.T) {
 			if _, err := db.Accounts.SignIn(ctx, "fixture", "Fixture", true); err != nil {
 				t.Fatal(err)
 			}
-			if err := db.MigratePlugin(ctx, "library", testsqlite.MigrationsBefore(t, migrations(), "162")); err != nil {
+			if err := db.MigratePlugin(ctx, "library", testsqlite.MigrationsBefore(t, migrations.Files, "162")); err != nil {
 				t.Fatal(err)
 			}
-			var before Entry
+			var before records.Entry
 			if err := db.Write(ctx, func(tx *sql.Tx) (err error) {
-				before, err = save(ctx, tx, Entry{Kind: modelKind, ID: test.id, Name: "Qwen Image 2.1", Data: []byte(test.data), Review: true}, test.by)
+				before, err = records.Save(ctx, tx, records.Entry{Kind: records.ModelKind, ID: test.id, Name: "Qwen Image 2.1", Data: []byte(test.data), Review: true}, test.by)
 				for range test.edits {
 					if err == nil {
 						before.Review = true
-						before, err = save(ctx, tx, before, 0)
+						before, err = records.Save(ctx, tx, before, 0)
 					}
 				}
 				return err
@@ -93,7 +95,7 @@ func TestTheQwenStepsMigrationLeavesEditedRecords(t *testing.T) {
 			if steps != nil || after.Version != before.Version+1 || string(after.Data) != `{"kind":"image","defaults":{"size":"1024x1024"}}` {
 				t.Fatalf("the seed didn't follow its card: %s at version %d", after.Data, after.Version)
 			}
-			if waiting, err := db.Models.Unreviewed(ctx, modelKind); err != nil || waiting[test.id] {
+			if waiting, err := db.Models.Unreviewed(ctx, records.ModelKind); err != nil || waiting[test.id] {
 				t.Fatalf("the seed waits for review: %v", err)
 			}
 		})

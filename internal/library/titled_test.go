@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -21,10 +23,10 @@ func TestDownloadsTakeTheirRecordsNames(t *testing.T) {
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if err := Import(ctx, db, []Entry{{Kind: "loras", ID: "ink_v2", Name: "Ink Wash", Data: []byte(`{}`)}}); err != nil {
+	if err := records.Import(ctx, db, []records.Entry{{Kind: "loras", ID: "ink_v2", Name: "Ink Wash", Data: []byte(`{}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	l := library{Services: plugin.Services{Store: db}, titles: &sync.Map{}}
+	l := library{Service: core.New(plugin.Services{Store: db}), titles: &sync.Map{}}
 	l.titles.Store("b", "Paper Cut")
 	got := l.titled(ctx, []agent.Download{
 		{ID: "a", Directory: "loras", Name: "ink_v2.safetensors"},

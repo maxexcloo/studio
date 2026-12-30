@@ -1,4 +1,4 @@
-package library
+package migrations
 
 import (
 	"database/sql"
@@ -16,7 +16,7 @@ func TestInstructionRecordsAreDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if err := db.MigratePlugin(ctx, "library", testsqlite.MigrationsBefore(t, migrations(), "010")); err != nil {
+	if err := db.MigratePlugin(ctx, "library", testsqlite.MigrationsBefore(t, Files, "010")); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -28,7 +28,7 @@ func TestInstructionRecordsAreDeleted(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Migrate(ctx, db); err != nil {
+	if err := db.MigratePlugin(ctx, "library", Files); err != nil {
 		t.Fatal(err)
 	}
 	var items, versions int

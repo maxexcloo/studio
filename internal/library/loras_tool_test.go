@@ -10,6 +10,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -47,7 +48,7 @@ func TestLoRAsListOncePerFamilyAndSkipModelsWithoutThem(t *testing.T) {
 		}
 	}))
 	t.Cleanup(upstream.Close)
-	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
+	l := library{Service: core.New(plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")})}
 	a := accounts.Account{Role: accounts.Administrator, Access: accounts.Access{AllModels: true, Features: map[string]bool{"loras": true, "uncensoredModels": true}}}
 	for arguments, want := range map[string]string{
 		`{"action":"list","models":["krea-a","krea-b","krea-a","plain","grok-imagine-image","lone","missing"]}`: `{"families":[` +

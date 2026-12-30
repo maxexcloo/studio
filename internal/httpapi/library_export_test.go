@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -20,20 +20,20 @@ func TestLibraryExportsWholeAndSavesElsewhere(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	from, to := libraryStudio(t, upstream.URL), libraryStudio(t, upstream.URL)
 	const path = "/api/library/export/loras"
-	type export struct{ Entries []library.Entry }
-	read := func(f apitest.Fixture) []library.Entry {
+	type export struct{ Entries []records.Entry }
+	read := func(f apitest.Fixture) []records.Entry {
 		t.Helper()
 		return apitest.ReadJSON[export](t, apitest.Request(t, f, "GET", path, "", nil, 200)).Entries
 	}
 	if got := read(from); got == nil || len(got) != 0 {
 		t.Fatalf("an empty Library exports %v", got)
 	}
-	var many []library.Entry
+	var many []records.Entry
 	for i := range 501 {
-		many = append(many, library.Entry{Kind: "loras", ID: fmt.Sprintf("ink-%03d", i), Name: fmt.Sprintf("Ink %d", i), Description: "Loose lines",
+		many = append(many, records.Entry{Kind: "loras", ID: fmt.Sprintf("ink-%03d", i), Name: fmt.Sprintf("Ink %d", i), Description: "Loose lines",
 			Data: json.RawMessage(fmt.Sprintf(`{"base":"Qwen","strength":0.%d,"triggers":["ink"]}`, 1+i%9))})
 	}
-	if err := library.Import(t.Context(), from.DB, many); err != nil {
+	if err := records.Import(t.Context(), from.DB, many); err != nil {
 		t.Fatal(err)
 	}
 	for id, body := range map[string]string{
@@ -62,7 +62,7 @@ func TestLibraryExportsWholeAndSavesElsewhere(t *testing.T) {
 			t.Fatalf("%s should still be %s: %+v", got[i].ID, state, r)
 		}
 	}
-	for _, list := range [][]library.Entry{got, saved} {
+	for _, list := range [][]records.Entry{got, saved} {
 		for i := range list {
 			list[i].Version, list[i].SavedAt, list[i].Reviewed = 0, 0, nil
 		}

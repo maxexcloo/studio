@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
@@ -142,7 +143,7 @@ func TestWritersDesignAroundLibraryNotes(t *testing.T) {
 	if err := library.Migrate(ctx, s.Store); err != nil {
 		t.Fatal(err)
 	}
-	if err := library.Import(ctx, s.Store, []library.Entry{
+	if err := records.Import(ctx, s.Store, []records.Entry{
 		{Kind: "models", ID: "m", Name: "Moss", Description: "Weathered harbours and rain", Data: []byte(`{"kind":"image"}`)},
 		{Kind: "loras", ID: "leap", Name: "Leap", Description: "Leaping over low things", Data: []byte(`{"role":"motion","triggers":["leaps over"]}`)},
 	}); err != nil {
