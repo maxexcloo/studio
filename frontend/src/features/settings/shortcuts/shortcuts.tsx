@@ -1,6 +1,6 @@
 import { allShortcuts } from "../../../lib/shortcut-keys";
 import { sortedBy } from "../../../lib/sort";
-import { ShortcutGroups } from "../shortcut-list";
+import { ShortcutGroups } from "./shortcut-list";
 
 /** Keyboard Shortcuts: every surface's keys, A–Z; ? shows the surface in front. */
 export default function Shortcuts() {

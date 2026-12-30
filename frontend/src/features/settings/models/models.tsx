@@ -1,20 +1,11 @@
 import { Show } from "solid-js";
 
 import type { StoreDraftMode } from "../../../api/types.gen";
-import { useSaveWorkDefaults } from "../../../queries/admin";
-import {
-  useMe,
-  usePreferences,
-  useSavePreferences,
-  useStudioDefaults,
-} from "../../../queries/settings";
+import { useMe, usePreferences, useSavePreferences } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
-import { EveryonesPresets } from "./chat-presets";
-import { AccountRows, ImageCountRow, VideoLengthRow } from "./default-rows";
-import { DreamEstimate } from "./dream-estimate";
-import { AssistantNow, Placed } from "./plugins";
+import { AccountRows } from "./default-rows";
 
 const DRAFT_MINS: Array<{ value: string; label: string; description: string }> = [
   { value: "0", label: "Off", description: "Runs use full size." },
@@ -90,58 +81,5 @@ export default function Models() {
         />
       </Group>
     </>
-  );
-}
-
-/** Administration › Models: Studio's model for each role, A–Z, which a person's own under Settings › Models goes before, then what its background work uses now. */
-export const Roles = () => (
-  <Placed section="models" trail={{ "Default Models": () => <AssistantNow /> }} />
-);
-
-/** Administration › Chat: the presets everyone's chats may start from. */
-export const StudioChat = () => <EveryonesPresets />;
-
-/** Administration › Dream: how Dream makes cards for everyone, while it runs. */
-export function StudioDream() {
-  return (
-    <Placed
-      section="dream"
-      groupOf={() => ""}
-      hint={(s, value) =>
-        s.key === "plugins.dream.window" ? (
-          <DreamEstimate hours={value as string | undefined} hint={s.description} />
-        ) : undefined
-      }
-    />
-  );
-}
-
-/** Administration › Generation: how much everyone's new work makes until they choose their own, then how Studio runs, retries and pauses it. */
-export function Generation() {
-  const work = useStudioDefaults();
-  const save = useSaveWorkDefaults();
-  const set = (patch: { imageCount?: number; videoSeconds?: number }) =>
-    save.mutate({
-      imageCount: work.data!.imageCount,
-      videoSeconds: work.data!.videoSeconds,
-      ...patch,
-    });
-  return (
-    <Placed
-      section="generation"
-      groupOf={() => "Activity"}
-      own={{
-        "New Work": () => (
-          <Show when={work.data}>
-            {(w) => (
-              <Group title="New Work">
-                <ImageCountRow value={w()} onChange={set} />
-                <VideoLengthRow value={w()} onChange={set} />
-              </Group>
-            )}
-          </Show>
-        ),
-      }}
-    />
   );
 }

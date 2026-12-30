@@ -15,7 +15,7 @@ import {
   useModels,
 } from "../../../queries/models";
 import { type Choice } from "../../../ui/select";
-import { keyTitle } from "../form";
+import { keyTitle } from "./key-title";
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>[+<kind>]+cloud`. */
 function modelSource(options: string) {

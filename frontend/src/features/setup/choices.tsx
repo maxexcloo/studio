@@ -21,8 +21,8 @@ import { Locked, Row } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { NothingYet } from "../gallery/grid/nothing-yet";
-import { useSettingChoices } from "../settings/sections/config-choices";
-import { Placed } from "../settings/sections/plugins";
+import { useSettingChoices } from "../settings/config/config-choices";
+import { Placed } from "../settings/config/placed";
 import { Step, type StepProps } from "./step";
 
 const SIGN_IN: Record<string, [name: string, hint: string]> = {

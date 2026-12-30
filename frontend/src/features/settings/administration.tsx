@@ -10,7 +10,7 @@ import { Editor } from "../library/record/editor";
 import { Sections } from "./layer";
 import { ADMINISTRATION } from "./sections";
 
-const RestartBanner = lazy(() => import("./restart-banner"));
+const RestartBanner = lazy(() => import("./studio/restart-banner"));
 
 /** What Administration's pages read, which a pull down reads again; the pages beneath it keep theirs. */
 const READS = [

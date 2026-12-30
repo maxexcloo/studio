@@ -30,8 +30,8 @@ import { Icon } from "../../../ui/icon";
 import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
 import { type Stat, Stats } from "../../../ui/stat-table";
 import { Toolbar } from "../../../ui/toolbar";
+import { wholeOver } from "../monitoring/measures";
 import { AccountForm, type Dialog } from "./account-form";
-import { wholeOver } from "./measures";
 import { PersonSettings } from "./person";
 
 /** The gallery's size and the last 30 days' work. */

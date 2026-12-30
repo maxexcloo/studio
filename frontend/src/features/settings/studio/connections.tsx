@@ -12,8 +12,8 @@ import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { Stats } from "../../../ui/stat-table";
 import { Toolbar } from "../../../ui/toolbar";
+import { Placed } from "../config/placed";
 import { CloudCredit } from "./cloud-credit";
-import { Placed } from "./plugins";
 
 /** Test's mark: a shape and a word as well as a colour. */
 const STATES = {
