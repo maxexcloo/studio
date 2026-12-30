@@ -83,7 +83,7 @@ export function useEnhance() {
 }
 
 /** Whether the add-ons write anything, as the level does unless it's Off; Follow Guides only steers. */
-export const writes = (level: string, addOns: string[]) =>
+const writes = (level: string, addOns: string[]) =>
   level !== OFF || addOns.some((a) => a !== GUIDES);
 
 /**

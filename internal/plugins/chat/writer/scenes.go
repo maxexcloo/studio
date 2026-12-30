@@ -236,7 +236,7 @@ func (s *Service) writeScenes(ctx context.Context, a store.Account, c wire.Conve
 type SceneBrief struct {
 	// request is what every scene shares, and guide, steering and people the blocks each writer reads.
 	request, guide, steering, people string
-	// guides are guide's own texts, which the pictures' prompts are written to, and guideName its name
+	// Guides are guide's own texts, which the pictures' prompts are written to, and guideName its name
 	// and version.
 	Guides    []string
 	guideName string
