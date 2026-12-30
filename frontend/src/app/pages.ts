@@ -63,6 +63,13 @@ const start = isPage(named(pathname)) ? pathname : (leftAt<string>("page") ?? pa
 const first = named(start);
 /** The page under any overlay: the page stack shows it and overlays close back to it. Compare counts as Images. */
 export const [page, setPage] = createSignal<Page>(isPage(first) ? first : "images");
+/**
+ * The page last put in the page's flow, with the window at its place. It trails `page` from the moment
+ * that changes until a slide's hold on the page is let go (`features/shell/page-swipe.ts`): until then
+ * the page is still fixed beside the last one and the window still at that one's place, so nothing
+ * measures where it lies.
+ */
+export const [landed, setLanded] = createSignal<Page>(isPage(first) ? first : "images");
 /** The page's last address, as `/chat/<id>` for an open chat. */
 export const [pagePlace, setPagePlace] = createSignal(start);
 onLeave("page", () => beneath());

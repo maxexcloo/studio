@@ -268,6 +268,132 @@ test("A gallery a swipe lands on keeps the tiles it slid in with", async ({ page
   );
 });
 
+/** Gives Images a listing long enough to scroll far: its own items over and over, under new ids. */
+async function longGallery(page: Page) {
+  // Without events, as other specs' results arriving would move its tiles.
+  await page.route(/\/api\/events/, () => {});
+  await page.route(/\/api\/media\?/, async (route) => {
+    const response = await route.fetch();
+    const list = (await response.json()) as { items: { id: number; kind: string }[] };
+    const own = list.items ?? [];
+    const items = own.length
+      ? Array.from({ length: 240 }, (_, i) => ({ ...own[i % own.length]!, id: 1_000_000 - i }))
+      : own;
+    await route.fulfill({ response, json: { ...list, items, next: undefined } });
+  });
+}
+/** How many of Images' tiles lie in view, clear of the bars. */
+const inView = (page: Page) =>
+  page.locator('.page-view[aria-label="Images"] a[data-id]').evaluateAll(
+    (all) =>
+      all.filter((e) => {
+        const box = e.getBoundingClientRect();
+        return box.bottom > 120 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+      }).length,
+  );
+/** Counts Images' tiles in view on each frame it shows until `fewest` reads the least. */
+const watchTiles = (page: Page) =>
+  page.evaluate(() => {
+    const counts: number[] = [];
+    Object.assign(window, { counts });
+    const look = () => {
+      const view = document.querySelector('.page-view[aria-label="Images"]:not([data-hidden])');
+      if (view)
+        counts.push(
+          [...view.querySelectorAll("a[data-id]")].filter((e) => {
+            const { bottom, top } = e.getBoundingClientRect();
+            return bottom > 120 && top < innerHeight;
+          }).length,
+        );
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+const fewest = async (page: Page) => {
+  const counts = () => page.evaluate(() => (window as never as { counts: number[] }).counts);
+  await expect.poll(async () => (await counts()).length).toBeGreaterThan(5);
+  return Math.min(...(await counts()));
+};
+/** Scrolls the window to `top`, waiting until the page is tall enough to stay there. */
+const scrolledTo = (page: Page, top: number) =>
+  expect(async () => {
+    await page.evaluate((top) => scrollTo(0, top), top);
+    await page.waitForTimeout(200);
+    expect(await scrollY(page)).toBe(top);
+  }).toPass();
+
+test("A gallery swiped to from far down Chat is drawn at its top and all the way down", async ({
+  page,
+}) => {
+  await longGallery(page);
+  // Chat's list, which scrolls with the window as an open chat doesn't, as long as many chats make it.
+  await open(page, "/chat");
+  await page.addStyleTag({
+    content: '.page-view[aria-label="Chat"] > * { min-height: 8000px !important }',
+  });
+  // Further than the rows drawn past the view reach, as anything nearer would hide a wrong place.
+  await scrolledTo(page, 6000);
+  await watchTiles(page);
+  await carried(page, 330, 60, 300);
+  await expect(page).toHaveURL(/\/images$/);
+  await clean(page);
+  expect(await scrollY(page)).toBe(0);
+  expect(await fewest(page)).toBeGreaterThan(5);
+  for (const top of [1200, 2400, 3600]) {
+    await scrolledTo(page, top);
+    expect(await inView(page), `${top} px down`).toBeGreaterThan(5);
+  }
+});
+
+test("A gallery left far down is drawn where it was as a swipe comes back to it", async ({
+  page,
+}) => {
+  await longGallery(page);
+  await open(page, "/chat");
+  await carried(page, 330, 60, 300);
+  await expect(page).toHaveURL(/\/images$/);
+  await scrolledTo(page, 6000);
+  await carried(page, 60, 330, 400);
+  await expect(page).toHaveURL(/\/chat$/);
+  await clean(page);
+  await expect.poll(() => scrollY(page)).toBe(0);
+  await watchTiles(page);
+  const lift = await touchDrag(page, [330, 300], [60, 300], true);
+  expect(await inView(page)).toBeGreaterThan(5);
+  await page.waitForTimeout(150);
+  await lift();
+  await expect(page).toHaveURL(/\/images$/);
+  await clean(page);
+  await expect.poll(() => scrollY(page)).toBe(6000);
+  expect(await fewest(page)).toBeGreaterThan(5);
+  // Its rows still follow the view from there.
+  for (const top of [7200, 0]) {
+    await scrolledTo(page, top);
+    expect(await inView(page), `${top} px down`).toBeGreaterThan(5);
+  }
+});
+
+test("A gallery whose items are already read is drawn as it is first dragged in", async ({
+  page,
+}) => {
+  await longGallery(page);
+  await open(page, "/chat");
+  await expect(page.locator('.page-view[aria-label="Images"] > *')).toHaveCount(0);
+  // Reaching for its tab reads its code and first page.
+  const read = page.waitForResponse(/\/api\/media\?/);
+  await tab(page, "Images").dispatchEvent("pointerenter");
+  await read;
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator('.page-view[aria-label="Images"] > *')).toHaveCount(0);
+  const lift = await touchDrag(page, [330, 300], [60, 300], true);
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect.poll(() => inView(page)).toBeGreaterThan(5);
+  await lift();
+  await expect(page).toHaveURL(/\/images$/);
+  await clean(page);
+  expect(await inView(page)).toBeGreaterThan(5);
+});
+
 test("A finger catches a page on its way and can send it back", async ({ page }) => {
   await open(page, "/images");
   await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();

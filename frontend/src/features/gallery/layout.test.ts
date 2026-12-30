@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { type Cell, layout } from "./layout";
+import { type Cell, layout, rowsAhead } from "./layout";
 
 const day = (d: number, n: number): Cell[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -176,4 +176,13 @@ test("a search's close matches list last under its own heading, whatever its day
   const metrics = { gap: 6, line: 18, label: 28 };
   const plain = layout(cells, 1000, 5, 0, new Map(), false, undefined, undefined, 0, metrics);
   expect(plain.rows.flatMap((r) => r.headings.map((h) => h.label))).toEqual(["Close Matches"]);
+});
+
+test("a page not shown yet draws its first screen and what lies around where it was left", () => {
+  const rows = Array.from({ length: 10 }, (_, i) => ({ top: i * 800, height: 800 }));
+  expect(rowsAhead(rows, 844, 0)).toEqual([0, 1]);
+  expect(rowsAhead(rows, 844, 4000)).toEqual([0, 1, 4, 5, 6]);
+  // Shortened since, it scrolls to its end.
+  expect(rowsAhead(rows.slice(0, 5), 844, 9000)).toEqual([0, 1, 3, 4]);
+  expect(rowsAhead([], 844, 500)).toEqual([]);
 });

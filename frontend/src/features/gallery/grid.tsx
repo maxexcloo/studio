@@ -17,7 +17,7 @@ import { page } from "../../app/pages";
 import { selecting, selection, selectionMenu } from "../../app/selected";
 import { viewerPath } from "../../app/viewer-link";
 import { watchAbove } from "../../lib/above";
-import { offsetOf, programmaticScroll } from "../../lib/document-scroll";
+import { offsetOf, placeOf, programmaticScroll } from "../../lib/document-scroll";
 import { dayLabel } from "../../lib/format";
 import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
 import { today } from "../../lib/today";
@@ -44,6 +44,7 @@ import {
   type Layout,
   LINE,
   LINE_MIN_WIDTH,
+  rowsAhead,
 } from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { registerReveal } from "./reveal";
@@ -274,14 +275,19 @@ export function Grid(props: GridProps) {
       scrollMargin: margin(),
     }),
   );
-  // The rows drawn: those in view, or the first screen of a page not visited yet. A page just
-  // shown keeps the rows it had until the virtualiser has measured its new scroller, so a swipe's
-  // page stays as it slid in rather than emptying and building its tiles again.
+  // The rows drawn: those in view, or, before the page first shows, its first screen and what lies
+  // around where it was left. A page just shown keeps the rows it had until the virtualiser has
+  // measured its new scroller, so a swipe's page stays as it slid in rather than emptying and
+  // building its tiles again.
   const drawn = createMemo<number[]>((was) => {
-    const seen = virtual.items().map((v) => v.index);
+    // A list that shrank can leave the virtualiser with rows since gone.
+    const count = rows().length,
+      seen = virtual.items().flatMap((v) => (v.index < count ? [v.index] : []));
     if (seen.length) return seen;
     if (shown()) return was ?? [];
-    return rows().flatMap((r, i) => (r.top < innerHeight ? [i] : []));
+    const place =
+      props.kind in GALLERIES ? placeOf(galleryPage(props.kind as keyof typeof GALLERIES)) : 0;
+    return rowsAhead(rows(), innerHeight, place ?? 0);
   });
   // Tiles render flat by item id, so a row shifting never remounts (and fades in) the tiles it
   // holds; a tile whose item and place are unchanged keeps its object, so its props don't rerun.
@@ -354,6 +360,8 @@ export function Grid(props: GridProps) {
     if (!shown() && grid.clientWidth) setWidth(grid.clientWidth);
     const resized = () => {
       if (shown()) measure(props.scroller());
+      // One mounted while hidden has a width only once a swipe draws it.
+      else if (!untrack(width) && grid.clientWidth) setWidth(grid.clientWidth);
     };
     const stop = watchAbove(grid, () => props.pane, resized);
     addEventListener("resize", resized);
