@@ -14,11 +14,11 @@ import (
 // parts are Chat's packages in the order they may import one another, each only those before it. The
 // root, which wires them, may import any, and test helpers what they need, though no shipped code
 // imports those.
-var parts = []string{"wire/chat", "migrations", "files", "conversations", "presets", "calls", "origin", "writer", "briefing", "answering", "runner", "turn"}
+var parts = []string{"wire/chat", "migrations", "files", "conversations", "presets", "calls", "origin", "promptlist", "writer", "briefing", "answering", "runner", "turn"}
 
-// models are the parts that tell text models what to do and call them, with all of Chat each may import. None may
-// know Chat's storage, tools or turns, so they can be lifted out of Chat whole.
-var models = map[string][]string{"writer": {"wire/chat"}, "briefing": {"wire/chat", "writer"}, "answering": {"wire/chat"}}
+// models are the parts that tell text models what to do and call them, and the prompts they work on, with all of
+// Chat each may import. None may know Chat's storage, tools or turns, so they can be lifted out of Chat whole.
+var models = map[string][]string{"promptlist": {"wire/chat"}, "writer": {"wire/chat", "promptlist"}, "briefing": {"wire/chat", "promptlist"}, "answering": {"wire/chat"}}
 
 func TestPartsImportOnlyThoseBefore(t *testing.T) {
 	t.Parallel()

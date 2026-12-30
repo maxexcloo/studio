@@ -9,8 +9,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -43,7 +43,7 @@ func (s *Service) runTool(ctx context.Context, a store.Account, c wire.Conversat
 	for i, job := range queued.Jobs {
 		jobs[i] = job.ID
 	}
-	s.nameUnnamed(a, c, asked, args, writer.GeneratePrompts(string(args)), jobs, was)
+	s.nameUnnamed(a, c, asked, args, promptlist.Of(string(args)), jobs, was)
 	return result, nil
 }
 

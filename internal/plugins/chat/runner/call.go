@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
+	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -52,11 +53,11 @@ func (s *Service) Run(ctx context.Context, a store.Account, c wire.Conversation,
 		if !own.DryRun {
 			s.preloadGenerateModel(ctx, a, args)
 		}
-		before, said := writer.AskedBefore(call.Records[:call.Prior], call.Earlier)
-		args = writer.Sharing(args, own.Scenes, writer.Latest(said))
+		before, said := promptlist.AskedBefore(call.Records[:call.Prior], call.Earlier)
+		args = promptlist.Sharing(args, own.Scenes, promptlist.Latest(said))
 		cut := queuedBeforeCut(call.Records)
-		check := writer.PromptCheck{Before: before, Said: said, Repeat: own.Repeat}
-		if !own.DryRun && (own.Scenes > 0 || len(cut) > 0 || len(writer.GeneratePrompts(string(args))) > 1 && check.Flawed(c, string(args))) {
+		check := promptlist.Check{Before: before, Said: said, Repeat: own.Repeat}
+		if !own.DryRun && (own.Scenes > 0 || len(cut) > 0 || len(promptlist.Of(string(args))) > 1 && check.Flawed(c, string(args))) {
 			// Each prompt queues as it is ready, whether written or reworded; what a call cut short
 			// queued never does again.
 			each = s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked, said: said,
@@ -100,17 +101,17 @@ func (s *Service) Again(ctx context.Context, a store.Account, c wire.Conversatio
 			DryRun bool `json:"dry_run"`
 		}
 		_ = json.Unmarshal([]byte(call.Given), &own)
-		args = writer.Sharing(args, own.Scenes, call.Asked)
+		args = promptlist.Sharing(args, own.Scenes, call.Asked)
 		var earlier []radiance.ChatCall
 		for _, m := range call.Records {
 			earlier = append(earlier, m.Calls...)
 		}
 		if own.Scenes > 0 && !own.DryRun {
 			b := s.newBatch(jobrequest.WithRequest(ctx), a, c, batchCall{id: call.ID, tool: call.Tool, args: args, asked: call.Asked,
-				before: writer.EarlierPrompts(earlier), repeat: true, rerun: true, tell: tell})
+				before: promptlist.Earlier(earlier), repeat: true, rerun: true, tell: tell})
 			result, err = b.run(own.Scenes)
 			saved = b.Saved()
-		} else if args, err = s.writer.Drafted(ctx, a, c, args, own.Scenes, writer.PromptCheck{Before: writer.EarlierPrompts(earlier), Repeat: true}); err != nil && ctx.Err() == nil {
+		} else if args, err = s.writer.Drafted(ctx, a, c, args, own.Scenes, promptlist.Check{Before: promptlist.Earlier(earlier), Repeat: true}); err != nil && ctx.Err() == nil {
 			slog.Warn("Chat could not write a rerun's scenes", "conversation", c.ID, "error", err)
 			result, err = map[string]string{"error": err.Error()}, nil
 		}

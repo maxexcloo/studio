@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -110,7 +111,7 @@ type batchCall struct {
 
 func (s *Service) newBatch(ctx context.Context, a store.Account, c wire.Conversation, call batchCall) *Batch {
 	b := &Batch{s: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(assistant.MenuText(call.asked, 60), c.Title),
-		ready: make(chan int, writer.MaxPrompts), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
+		ready: make(chan int, promptlist.Max), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
 	if b.written = writer.WritingsOf(ctx); b.written == nil {
 		ctx, b.written = writer.WithWritings(ctx, c.Model)
 	}
@@ -168,7 +169,7 @@ func (b *Batch) Steered() bool { return errors.Is(context.Cause(b.ctx), errSteer
 // what the model hears of the call. It fails only when a stop ends the turn.
 func (b *Batch) run(scenes int) (any, error) {
 	defer b.close()
-	list := writer.GeneratePrompts(string(b.args))
+	list := promptlist.Of(string(b.args))
 	b.total = len(list)
 	var brief writer.SceneBrief
 	if scenes > 0 {
@@ -227,7 +228,7 @@ func (b *Batch) arguments(prompts, titles []string) json.RawMessage {
 	if slices.ContainsFunc(titles, func(t string) bool { return t != "" }) {
 		args["titles"], _ = json.Marshal(titles)
 	}
-	out, _ := writer.WithPrompts(args, prompts)
+	out, _ := promptlist.With(args, prompts)
 	return out
 }
 
@@ -248,9 +249,9 @@ func (b *Batch) add(prompt string) {
 	i := len(b.given)
 	b.given, b.final = append(b.given, prompt), append(b.final, prompt)
 	switch {
-	case i >= writer.MaxPrompts:
-		b.rejected[i] = fmt.Sprintf("one call queues at most %d prompts; queue the rest in further calls", writer.MaxPrompts)
-	case len(writer.Repeats(b.c.Variety, b.cut, []string{prompt}, writer.AllAsked(b.c, b.said))) > 0:
+	case i >= promptlist.Max:
+		b.rejected[i] = fmt.Sprintf("one call queues at most %d prompts; queue the rest in further calls", promptlist.Max)
+	case len(promptlist.Repeats(b.c.Variety, b.cut, []string{prompt}, promptlist.AllAsked(b.c, b.said))) > 0:
 		b.rejected[i] = "already queued by the call that was cut short"
 	}
 	_, rejected := b.rejected[i]
@@ -259,13 +260,13 @@ func (b *Batch) add(prompt string) {
 	if rejected {
 		return
 	}
-	check := writer.PromptCheck{Before: b.before, Said: b.said, Repeat: b.repeat, From: i}
+	check := promptlist.Check{Before: b.before, Said: b.said, Repeat: b.repeat, From: i}
 	if !check.Flawed(b.c, string(so)) {
 		b.ready <- i
 		return
 	}
 	b.checking.Go(func() {
-		fixed := writer.GeneratePrompts(string(b.s.writer.Checked(b.ctx, b.a, b.c, so, check)))[i]
+		fixed := promptlist.Of(string(b.s.writer.Checked(b.ctx, b.a, b.c, so, check)))[i]
 		b.mu.Lock()
 		b.final[i] = fixed
 		b.mu.Unlock()

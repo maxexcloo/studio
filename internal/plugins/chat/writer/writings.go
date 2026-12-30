@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -70,7 +71,7 @@ func (w *Writings) Models(arguments string) []string {
 	out := w.writers.All()
 	var own struct{ Scenes int }
 	_ = json.Unmarshal([]byte(arguments), &own)
-	if own.Scenes == 0 && len(GeneratePrompts(arguments)) > 0 && w.model != "" {
+	if own.Scenes == 0 && len(promptlist.Of(arguments)) > 0 && w.model != "" {
 		out = append([]string{w.model}, slices.DeleteFunc(out, func(m string) bool { return m == w.model })...)
 	}
 	return out

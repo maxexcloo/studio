@@ -14,6 +14,7 @@
 //   - presets: what a chat can start from, and the tool that changes it.
 //   - calls: the tools a model is offered, those only Chat has, and what is checked in a call before it runs.
 //   - origin: what Chat tells the rest of Studio, and what a chat asked for and made.
+//   - promptlist: the prompts a generate call lists, and which repeat or lean on others.
 //   - writer: all that text models write but a reply, such as scenes, titles, next messages and summaries.
 //   - briefing: a reply's instructions and what goes with them, and how much of the thread fits.
 //   - answering: getting a reply out of a model, waiting for it and trying again.
