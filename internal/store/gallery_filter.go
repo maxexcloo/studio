@@ -3,6 +3,8 @@ package store
 import (
 	"slices"
 	"strconv"
+
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // GallerySorts are the gallery orders a filter may ask for; shuffle needs Seed, and best keeps its order for one.
@@ -25,7 +27,7 @@ func (f GalleryFilter) Valid(compare bool) bool {
 		len(f.Models)+len(f.Families)+len(f.LoRAs)+len(f.Tags)+len(f.Characters) <= 50 && all(f.Models, short) && all(f.Families, short) && all(f.LoRAs, short) && all(f.Tags, short) &&
 		all(f.Characters, func(v string) bool { id, err := strconv.ParseInt(v, 10, 64); return err == nil && id > 0 }) &&
 		all(f.Sizes, size) && all(f.Aspects, func(v string) bool { return GalleryAspects[v] != "" }) &&
-		len(f.Origins) <= len(Origins) && all(f.Origins, func(v string) bool { return slices.Contains(Origins, v) }) &&
+		len(f.Origins) <= len(provenance.Origins) && all(f.Origins, func(v string) bool { return slices.Contains(provenance.Origins, v) }) &&
 		(f.Comparison == "" || (f.Comparison == "compared" || f.Comparison == "standalone") && compare) &&
 		(!f.Comparisons && f.ComparisonID == 0 || compare)
 }

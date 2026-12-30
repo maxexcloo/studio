@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 //go:embed migrations/*.sql
@@ -381,8 +382,8 @@ type generationModel struct {
 }
 
 // resolutionsFor are the resolutions a job may ask of a model, nil where nothing says.
-func resolutionsFor(card radiance.CloudCard, refs []store.Reference) []string {
-	if card.EndResolutions != nil && slices.ContainsFunc(refs, func(r store.Reference) bool { return r.Role == "end" }) {
+func resolutionsFor(card radiance.CloudCard, refs []provenance.Reference) []string {
+	if card.EndResolutions != nil && slices.ContainsFunc(refs, func(r provenance.Reference) bool { return r.Role == "end" }) {
 		return card.EndResolutions
 	}
 	return card.Resolutions
@@ -417,7 +418,7 @@ func capabilities(card radiance.CloudCard) capability.Set {
 
 // takes says whether a cloud model takes a job's references: a picture to edit, or a video's start
 // and, where it ends on one, end picture.
-func takes(c capability.Set, refs []store.Reference) bool {
+func takes(c capability.Set, refs []provenance.Reference) bool {
 	roles := map[string]int{}
 	for _, ref := range refs {
 		roles[ref.Role]++

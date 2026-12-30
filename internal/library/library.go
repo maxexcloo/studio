@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // The seeds cover the Radiance model profile.
@@ -257,7 +258,7 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 			}
 		}
 	}
-	if named := store.LoRAsOf(params); len(named) > 0 {
+	if named := provenance.LoRAsOf(params); len(named) > 0 {
 		restricted, err := RestrictedLoRAs(ctx, l.Store, account)
 		if err != nil {
 			return err

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -725,19 +726,19 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	var soloRuns, setRuns int
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() error {
-		listed := "NOT " + imported + " AND review <> 'archived' AND verdict <> 'hide'"
-		imp := imported + " AND review <> 'archived' AND verdict <> 'hide'"
+		listed := "NOT " + provenance.ImportedSQL + " AND review <> 'archived' AND verdict <> 'hide'"
+		imp := provenance.ImportedSQL + " AND review <> 'archived' AND verdict <> 'hide'"
 		return s.ReadDB.QueryRowContext(ctx, `SELECT
 			coalesce(sum(`+listed+`), 0),
 			coalesce(sum(`+listed+` AND origin = 'dream'), 0),
 			coalesce(sum(`+listed+` AND verdict = 'star'), 0),
-			coalesce(sum(NOT `+imported+` AND review = 'pending' AND verdict = 'neutral' AND viewed_at IS NULL), 0),
+			coalesce(sum(NOT `+provenance.ImportedSQL+` AND review = 'pending' AND verdict = 'neutral' AND viewed_at IS NULL), 0),
 			coalesce(sum(`+imp+`), 0),
 			coalesce(sum(`+imp+` AND origin = 'civitai'), 0),
 			coalesce(sum(`+imp+` AND origin = 'reddit'), 0),
-			coalesce(sum(`+imp+` AND `+uploaded+`), 0),
-			coalesce(sum(NOT `+imported+` AND review = 'archived' AND verdict <> 'hide'), 0),
-			coalesce(sum(NOT `+imported+` AND review <> 'archived' AND verdict = 'hide'), 0),
+			coalesce(sum(`+imp+` AND `+provenance.UploadedSQL+`), 0),
+			coalesce(sum(NOT `+provenance.ImportedSQL+` AND review = 'archived' AND verdict <> 'hide'), 0),
+			coalesce(sum(NOT `+provenance.ImportedSQL+` AND review <> 'archived' AND verdict = 'hide'), 0),
 			coalesce(sum(`+listed+` AND set_id IS NULL), 0)
 			FROM media
 			WHERE account_id = ? AND kind = ? AND hidden = 0 AND (deleted_at IS NOT NULL) = 0`, account, kind).
@@ -760,7 +761,7 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 			WHERE account_id = ? AND kind = ? AND hidden = 0 AND (deleted_at IS NOT NULL) = 0
 				AND verdict <> 'hide' AND review <> 'archived' AND set_id IS NOT NULL
 			GROUP BY set_id
-		) WHERE NOT `+imported, account, kind).Scan(&setRuns)
+		) WHERE NOT `+provenance.ImportedSQL, account, kind).Scan(&setRuns)
 	})
 	for count, filter := range map[*int]GalleryFilter{
 		&out.Compared:    {Kind: kind, Comparison: "compared"},

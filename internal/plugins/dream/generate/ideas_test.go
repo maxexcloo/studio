@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
@@ -46,7 +47,7 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 		var c wire.Card
 		var draft writer.Writing
 		err := db.Read(ctx, func(tx *sql.Tx) error {
-			b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+			b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: provenance.ProviderRadiance,
 				models: models, cards: cards, steering: taste.Steering{On: true}, draft: &draft, rng: dreamtest.Seeded()}
 			var err error
 			c, err = b.change()
@@ -94,7 +95,7 @@ func TestARecreationIsWrittenForItsTemplatesShape(t *testing.T) {
 	var c wire.Card
 	var draft writer.Writing
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
-		c, err = builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+		c, err = builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: provenance.ProviderRadiance,
 			models: []string{"maker"}, cards: cards, steering: taste.Steering{On: true}, draft: &draft, rng: dreamtest.Seeded()}.change()
 		return err
 	}); err != nil {
@@ -164,7 +165,7 @@ func TestASeriesWritesFourMoments(t *testing.T) {
 			t.Errorf("picture %d should be written from its idea within the brief:\n%s", i, (*sent)[i])
 		}
 		steps := c.History(in, i, store.Media{}, nil, "", "")
-		if len(steps) != 3 || steps[1].Step != store.StepIdea || steps[1].Prompt != idea.Prompt || steps[2].Prompt != in.Prompts[i] {
+		if len(steps) != 3 || steps[1].Step != provenance.StepIdea || steps[1].Prompt != idea.Prompt || steps[2].Prompt != in.Prompts[i] {
 			t.Errorf("picture %d's history should hold its idea: %+v", i, steps)
 		}
 	}
@@ -175,7 +176,7 @@ func TestASeriesWritesFourMoments(t *testing.T) {
 
 func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 	t.Parallel()
-	b := builder{kind: "image", provider: store.ProviderRadiance, rng: dreamtest.Seeded(), shapes: map[string]requests.Shape{"m": {Width: 1024, Height: 1024}},
+	b := builder{kind: "image", provider: provenance.ProviderRadiance, rng: dreamtest.Seeded(), shapes: map[string]requests.Shape{"m": {Width: 1024, Height: 1024}},
 		steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "landscape", Never: true}}}}}
 	shapeOf := func() any {
 		params := map[string]any{}
@@ -189,13 +190,13 @@ func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 	if !seen[nil] || !seen["832x1248"] || len(seen) != 2 {
 		t.Fatalf("new ideas should keep the model's shape or go portrait, never landscape: %v", seen)
 	}
-	b.provider = store.ProviderCloud
+	b.provider = provenance.ProviderCloud
 	if got := shapeOf(); got != nil {
 		t.Fatalf("cloud ideas keep their own shape: %v", got)
 	}
 
 	// A clip leans to the orientations Taste learnt the person likes, drawn among their aspects.
-	b = builder{kind: "video", provider: store.ProviderRadiance, rng: dreamtest.Seeded(), shapes: map[string]requests.Shape{"m": {Width: 1344, Height: 768}},
+	b = builder{kind: "video", provider: provenance.ProviderRadiance, rng: dreamtest.Seeded(), shapes: map[string]requests.Shape{"m": {Width: 1344, Height: 768}},
 		steering: taste.Steering{On: true, Shapes: map[string]float64{"portrait": 8.75, "landscape": 1}}}
 	counts := map[string]int{}
 	for range 1000 {
@@ -209,7 +210,7 @@ func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 	}
 
 	// A liked orientation draws among its aspects; one never wanted is left out.
-	b = builder{kind: "image", provider: store.ProviderRadiance, rng: dreamtest.Seeded(), shapes: map[string]requests.Shape{"m": {Width: 1024, Height: 1024}},
+	b = builder{kind: "image", provider: provenance.ProviderRadiance, rng: dreamtest.Seeded(), shapes: map[string]requests.Shape{"m": {Width: 1024, Height: 1024}},
 		steering: taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "landscape"}}},
 			Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "portrait", Never: true}}}}}
 	seen = map[any]bool{}
@@ -262,7 +263,7 @@ func TestNewIdeasTakeTheResolutionTasteLeansTo(t *testing.T) {
 	}
 
 	// The resolution sets an image's size at the drawn aspect.
-	b := builder{kind: "image", provider: store.ProviderRadiance, rng: dreamtest.Seeded(), shapes: map[string]requests.Shape{"m": square},
+	b := builder{kind: "image", provider: provenance.ProviderRadiance, rng: dreamtest.Seeded(), shapes: map[string]requests.Shape{"m": square},
 		steering: taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "resolutions", ID: "1.5k-2k"}}},
 			Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "landscape", Never: true}, {Kind: "shapes", ID: "portrait", Never: true}}}}}
 	params := map[string]any{}
@@ -285,7 +286,7 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 		var c wire.Card
 		var draft writer.Writing
 		err := db.Read(ctx, func(tx *sql.Tx) error {
-			b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+			b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: provenance.ProviderRadiance,
 				models: []string{"plain", "editor"}, cloud: []string{"grok-imagine-image"}, count: count, draft: &draft, rng: dreamtest.Seeded(), steering: steering,
 				cards: map[string]capability.Set{"editor": {Edit: true, References: 2}}}
 			var err error
@@ -300,20 +301,20 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 		_ = json.Unmarshal(c.Inputs, &in)
 		return c, in, draft
 	}
-	if c, in, _ := idea(9); c.Provider != store.ProviderCloud || in.Model != "grok-imagine-image" || in.Params["size"] != nil {
+	if c, in, _ := idea(9); c.Provider != provenance.ProviderCloud || in.Model != "grok-imagine-image" || in.Params["size"] != nil {
 		t.Fatalf("one new idea in ten should run on a cloud model: %+v %+v", c, in)
 	}
-	if c, in, _ := idea(0); c.Provider != store.ProviderRadiance || in.Model == "grok-imagine-image" {
+	if c, in, _ := idea(0); c.Provider != provenance.ProviderRadiance || in.Model == "grok-imagine-image" {
 		t.Fatalf("other ideas stay on Radiance: %+v %+v", c, in)
 	}
 	steering = taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "local"}}}}
-	if c, _, _ := idea(9); c.Provider == store.ProviderCloud {
+	if c, _, _ := idea(9); c.Provider == provenance.ProviderCloud {
 		t.Fatalf("Taste leaning to local results should keep ideas on Radiance: %+v", c)
 	}
 	steering = taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "cloud"}}}}
 	cloud := 0
 	for count := range 10 {
-		if c, _, _ := idea(count); c.Provider == store.ProviderCloud {
+		if c, _, _ := idea(count); c.Provider == provenance.ProviderCloud {
 			cloud++
 		}
 	}
@@ -343,7 +344,7 @@ func TestTasteIdeasKeepTheirBasisModelSizeAndLoRAs(t *testing.T) {
 	var draft writer.Writing
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		// Count 1 is a turn that neither explores nor goes to a cloud model.
-		b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+		b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: provenance.ProviderRadiance,
 			models: []string{"other", "theirs"}, count: 1, draft: &draft, rng: dreamtest.Seeded(), steering: taste.Steering{On: true},
 			prompts: []taste.Liked{{ID: id, Prompt: "a harbour at dusk"}}, catalogue: map[string][]string{"theirs": {"grain"}},
 			shapes: map[string]requests.Shape{"other": {Width: 1024, Height: 1024}, "theirs": {Width: 1024, Height: 1024}}}
@@ -632,7 +633,7 @@ func TestMakeJobsFiltersTextOnlyVideoModelsForStartFrameCards(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	c := wire.Card{ID: cardID, Kind: "video", Provider: store.ProviderRadiance, Members: 1, Source: "animate", Prompt: "a lantern sways",
+	c := wire.Card{ID: cardID, Kind: "video", Provider: provenance.ProviderRadiance, Members: 1, Source: "animate", Prompt: "a lantern sways",
 		Inputs: json.RawMessage(`{"model":"t2v-only","referenceIds":[1]}`)}
 	cards := map[string]capability.Set{
 		"t2v-only": {Kind: "video", StartFrame: false},
@@ -671,7 +672,7 @@ func TestAnimateReachesPastImagesTasteRulesOut(t *testing.T) {
 	var c wire.Card
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		c, err = builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"h3"},
+		c, err = builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "video", provider: provenance.ProviderRadiance, models: []string{"h3"},
 			cards: map[string]capability.Set{"h3": {StartFrame: true}}, rng: dreamtest.Seeded(),
 			steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "clown", Never: true}}}}}.idea()
 		return err
@@ -714,7 +715,7 @@ func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	c := wire.Card{ID: cardID, Kind: "video", Provider: store.ProviderRadiance, Format: "pair", Members: 2, Source: "love", SourceID: &clip,
+	c := wire.Card{ID: cardID, Kind: "video", Provider: provenance.ProviderRadiance, Format: "pair", Members: 2, Source: "love", SourceID: &clip,
 		Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
 	cards := map[string]capability.Set{"t2v-only": {Kind: "video"}, "i2v": {Kind: "video", StartFrame: true}}
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)})
@@ -745,14 +746,14 @@ func TestProjectIdeasRunOnTheirRecipe(t *testing.T) {
 	db, a := dreamtest.DreamStore(t)
 	steps := int64(8)
 	if _, err := db.SaveRecipe(ctx, a.ID, store.Recipe{Name: "Ink", Kind: "image", Model: "theirs",
-		Settings: store.Settings{Size: "832x1248", Steps: &steps, LoRAs: []store.LoRA{{Name: "grain", Strength: 0.6}}}}); err != nil {
+		Settings: provenance.Settings{Size: "832x1248", Steps: &steps, LoRAs: []provenance.LoRA{{Name: "grain", Strength: 0.6}}}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, listed := range [][]string{{"grain"}, nil} {
 		var c wire.Card
 		var draft writer.Writing
 		if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
-			b := builder{s: New(&core.Service{Store: db}), tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+			b := builder{s: New(&core.Service{Store: db}), tx: tx, ctx: ctx, account: a, kind: "image", provider: provenance.ProviderRadiance,
 				models: []string{"theirs"}, draft: &draft, rng: dreamtest.Seeded(), listed: map[string][]string{"theirs": listed}}
 			c, err = b.projectIdea(wire.Project{Name: "Reef", Brief: wire.Brief{Description: "a reef"}, Constraints: wire.Constraints{Recipes: []string{"ink"}}})
 			return err

@@ -15,8 +15,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // comparison is a gallery image or liked clip made two or three ways with one seed, varying one
@@ -202,7 +202,7 @@ func continueShareFor(longClips string) float64 {
 // recreation on the image's own model with its seed and settings. The writer applies the change to
 // the image's prompt; without one, the change is named after the prompt.
 func (b builder) change() (wire.Card, error) {
-	if b.kind != "image" || b.provider != store.ProviderRadiance {
+	if b.kind != "image" || b.provider != provenance.ProviderRadiance {
 		return wire.Card{}, nil
 	}
 	templates, err := library.Templates(b.ctx, b.s.Store, b.account, "change")
@@ -356,7 +356,7 @@ func (b builder) remake(due bool, clipID int64) (wire.Card, string, error) {
 			if model == clip.model || (p != nil && len(p.Constraints.Models) > 0 && !slices.Contains(p.Constraints.Models, model)) {
 				continue
 			}
-			if b.provider == store.ProviderRadiance && (!b.cards[model].StartFrame || (needsEnd && !b.cards[model].EndFrame)) {
+			if b.provider == provenance.ProviderRadiance && (!b.cards[model].StartFrame || (needsEnd && !b.cards[model].EndFrame)) {
 				continue
 			}
 			if b.shapes[model].Remasters(source, known, clip.width, clip.height) {

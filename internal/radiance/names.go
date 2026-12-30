@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // ModelName reads an ID as words, "flux-3-image-klein-iq8r" as "Flux 3 Image Klein IQ8R", for a
@@ -79,7 +80,7 @@ func ModelNamer(ctx context.Context, db *store.Store) func(string) string {
 }
 
 // ShownHistory is a prompt's history as people read it, its models by name.
-func ShownHistory(ctx context.Context, db *store.Store, h store.PromptHistory) store.PromptHistory {
+func ShownHistory(ctx context.Context, db *store.Store, h provenance.PromptHistory) provenance.PromptHistory {
 	if len(h) == 0 {
 		return nil
 	}

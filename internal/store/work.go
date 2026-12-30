@@ -6,19 +6,6 @@ import (
 	"strings"
 )
 
-// Provider is where a kind of media is made: on Radiance or in the cloud.
-type Provider string
-
-const (
-	ProviderCloud    Provider = "cloud"
-	ProviderRadiance Provider = "radiance"
-)
-
-// Choices lists every Provider.
-func (Provider) Choices() []Provider {
-	return []Provider{ProviderCloud, ProviderRadiance}
-}
-
 // SpeedFast and SpeedQuality are the classes people choose image and video models by
 // (capability.Set.Speed). An account's image, edit or video model may name one in place of a model.
 const (

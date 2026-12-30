@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -49,7 +50,7 @@ func TestAClipIsFramedByItsPicture(t *testing.T) {
 		return item.ID
 	}
 	frame := save(store.Media{Kind: "image", Path: "frame.png", Width: 832, Height: 480, MIME: "image/png"})
-	small := save(store.Media{Kind: "video", Path: "small.mp4", Width: 832, Height: 480, MIME: "video/mp4", Model: "clip", Settings: store.Settings{Size: "848x480"}})
+	small := save(store.Media{Kind: "video", Path: "small.mp4", Width: 832, Height: 480, MIME: "video/mp4", Model: "clip", Settings: provenance.Settings{Size: "848x480"}})
 	usual := save(store.Media{Kind: "video", Path: "usual.mp4", Width: 832, Height: 480, MIME: "video/mp4", Model: "clip"})
 	for _, c := range []struct {
 		action, model string
@@ -65,7 +66,7 @@ func TestAClipIsFramedByItsPicture(t *testing.T) {
 	} {
 		params := Params([]byte(c.request))
 		NewFitter(db, nil).FrameVideo(ctx, account.ID, store.Job{Kind: "video", Model: c.model, Action: c.action, ParentID: &c.parent,
-			References: []store.Reference{{ID: frame, Role: "start"}}}, params)
+			References: []provenance.Reference{{ID: frame, Role: "start"}}}, params)
 		if got, _ := json.Marshal(params); string(got) != c.want {
 			t.Errorf("%s of %d on %s with %s was framed %s, want %s", c.action, c.parent, c.model, c.request, got, c.want)
 		}

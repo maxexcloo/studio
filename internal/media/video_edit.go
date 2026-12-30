@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // EditRefusal is why a clip can't take an edit; other failures are Studio's own.
@@ -290,12 +291,12 @@ const maxJoinSources = 50e6
 // encoded once. Each clip shows its upscale where it has one, and the first sets the size, which a
 // clip of another shape fits inside. The fastest clip sets the frame rate, so none loses a frame.
 // It waits for a video edit under way.
-func (f *Files) JoinClips(ctx context.Context, account int64, ids []int64, from store.Origin) (store.Media, error) {
+func (f *Files) JoinClips(ctx context.Context, account int64, ids []int64, from provenance.Origin) (store.Media, error) {
 	if len(ids) < 2 || len(ids) > MaxJoin {
 		return store.Media{}, EditRefusal(fmt.Sprintf("Choose from two to %d videos to join", MaxJoin))
 	}
 	paths := make([]string, len(ids))
-	clips := make([]store.Reference, len(ids))
+	clips := make([]provenance.Reference, len(ids))
 	for i, id := range ids {
 		item, err := f.db.Media(ctx, account, id)
 		if err != nil {
@@ -309,7 +310,7 @@ func (f *Files) JoinClips(ctx context.Context, account int64, ids []int64, from 
 				return store.Media{}, err
 			}
 		}
-		paths[i], clips[i] = f.original(item), store.Reference{ID: id, Role: "video"}
+		paths[i], clips[i] = f.original(item), provenance.Reference{ID: id, Role: "video"}
 	}
 	select {
 	case editSlot <- struct{}{}:
@@ -348,7 +349,7 @@ func (f *Files) JoinClips(ctx context.Context, account int64, ids []int64, from 
 		AccountID: account, Kind: "video", MIME: "video/mp4", Action: "video-edit",
 		Origin: from.Kind, OriginRef: from.Ref, OriginDetail: from.Detail,
 		Width: size.width, Height: size.height, Duration: size.duration,
-		Settings: store.Settings{References: clips},
+		Settings: provenance.Settings{References: clips},
 	}})
 }
 

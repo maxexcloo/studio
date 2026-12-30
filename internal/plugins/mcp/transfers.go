@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // transferQuery is the query of a link transferLink signs.
@@ -212,7 +213,7 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		body, filename = part, part.FileName()
 	}
-	input, err := media.Upload(body, account, filename, store.Origin{Kind: "upload"})
+	input, err := media.Upload(body, account, filename, provenance.Origin{Kind: "upload"})
 	if err != nil {
 		problem(422, "Upload an image or video", true)
 		return

@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // sectioned is a model that takes its prompts in sections and may cut.
@@ -39,7 +40,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("source should include setTitle: %s", src)
 	}
 	// A repaired picture names the fault it no longer has, which a clip mustn't bring back.
-	item.Origin, item.OriginDetail = store.OriginComposer, store.FixDetail("six fingers")
+	item.Origin, item.OriginDetail = provenance.OriginComposer, provenance.FixDetail("six fingers")
 	if src := brief.Source(); strings.Contains(src, "six fingers") {
 		t.Errorf("source should leave out a repaired fault: %s", src)
 	}

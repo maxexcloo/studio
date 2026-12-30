@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -168,7 +169,7 @@ func (s *Service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 	if err != nil {
 		return nil, err
 	}
-	var loras []store.LoRA
+	var loras []provenance.LoRA
 	if named != nil {
 		loras = *named
 	}
@@ -265,17 +266,17 @@ func (s *Service) moreTool(ctx context.Context, a store.Account, raw json.RawMes
 	return Refused(s.More(ctx, a, args))
 }
 
-func (s *Service) wantedAnimate(ctx context.Context, a store.Account, model string, ids []int64, loras []store.LoRA) error {
+func (s *Service) wantedAnimate(ctx context.Context, a store.Account, model string, ids []int64, loras []provenance.LoRA) error {
 	card := s.ModelCard(ctx, a, model)
 	if len(ids) == 0 {
-		return tools.WantedSettings(ctx, s.Services, a, model, store.Settings{LoRAs: loras}, card)
+		return tools.WantedSettings(ctx, s.Services, a, model, provenance.Settings{LoRAs: loras}, card)
 	}
 	for _, id := range ids {
 		item, err := s.Store.Media(ctx, a.ID, id)
 		if err != nil {
 			return err
 		}
-		settings := store.Settings{LoRAs: loras}
+		settings := provenance.Settings{LoRAs: loras}
 		if item.Width > 0 && item.Height > 0 && card.Kind != "" {
 			settings.Size = card.Fit(float64(item.Width)/float64(item.Height), card.Area())
 		}
@@ -286,7 +287,7 @@ func (s *Service) wantedAnimate(ctx context.Context, a store.Account, model stri
 	return nil
 }
 
-func (s *Service) wantedItem(ctx context.Context, a store.Account, id int64, model string, imageEdit bool, loras *[]store.LoRA) error {
+func (s *Service) wantedItem(ctx context.Context, a store.Account, id int64, model string, imageEdit bool, loras *[]provenance.LoRA) error {
 	item, err := s.Store.Media(ctx, a.ID, id)
 	if err != nil {
 		return err
@@ -298,7 +299,7 @@ func (s *Service) wantedItem(ctx context.Context, a store.Account, id int64, mod
 		}
 	}
 	effModel = cmp.Or(effModel, item.Model)
-	var settings store.Settings
+	var settings provenance.Settings
 	if effModel == item.Model {
 		settings = item.Settings
 		settings.LoRAs = slices.Clone(item.Settings.LoRAs)

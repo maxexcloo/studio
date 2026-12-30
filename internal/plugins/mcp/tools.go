@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const maxBase64Upload = 20 << 20
@@ -53,7 +54,7 @@ func (s *service) uploadBase64(ctx context.Context, a store.Account, raw json.Ra
 		return nil, plugin.ToolError{Message: "Send the file as base64 of at most 20 MB"}
 	}
 	p, _ := ctx.Value(authKey{}).(principal)
-	input, err := media.Upload(io.NopCloser(bytes.NewReader(data)), a.ID, args.Filename, store.Origin{Kind: "upload", Detail: p.client})
+	input, err := media.Upload(io.NopCloser(bytes.NewReader(data)), a.ID, args.Filename, provenance.Origin{Kind: "upload", Detail: p.client})
 	if err != nil {
 		return nil, plugin.ToolError{Message: "Upload an image or video"}
 	}

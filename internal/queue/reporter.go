@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type Reporter struct {
@@ -379,7 +380,7 @@ func (r *Reporter) Stage(ctx context.Context, input media.Input) error {
 func (r *Reporter) Sending(ctx context.Context, job store.Job, prompt string) error {
 	last := len(job.History) - 1
 	prompt = strings.TrimSpace(prompt)
-	if last < 0 || job.History[last].Step != store.StepSent || job.History[last].Prompt == prompt {
+	if last < 0 || job.History[last].Step != provenance.StepSent || job.History[last].Prompt == prompt {
 		return nil
 	}
 	history := slices.Clone(job.History)

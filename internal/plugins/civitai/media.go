@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type item struct {
@@ -246,7 +247,7 @@ func (s *service) importMedia(ctx context.Context, a store.Account, in mediaRef)
 	if err != nil {
 		return store.Media{}, plugin.Refuse(502, "Could not fetch the media")
 	}
-	input, err := media.Upload(body, a.ID, "", store.Origin{Kind: "civitai", Ref: record.Source, Detail: record.Username})
+	input, err := media.Upload(body, a.ID, "", provenance.Origin{Kind: "civitai", Ref: record.Source, Detail: record.Username})
 	if err == nil && input.Record.Kind != record.Kind {
 		input.Body.Close()
 		err = media.ErrMediaType
@@ -267,7 +268,7 @@ func (s *service) importMedia(ctx context.Context, a store.Account, in mediaRef)
 		source["generation"] = made
 	}
 	metadata, _ := json.Marshal(source)
-	settings := store.Settings{Negative: made.Negative}
+	settings := provenance.Settings{Negative: made.Negative}
 	if seed, err := strconv.ParseUint(made.Seed, 10, 64); err == nil {
 		settings.Seed = &seed
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // reconcile settles each generating card whose jobs have ended: ready with a result, a comparison
@@ -151,7 +152,7 @@ func (s *Service) rerun(ctx context.Context, account int64) (tried []int64, err 
 		if err == nil {
 			reruns := m.Reruns + 1
 			if !m.Comparison && (m.Reruns > 0 || radiance.LoadFailed(old.Error)) {
-				moved, ok := s.Queue.Closest(ctx, a, old, s.ModelsFor(ctx, old.Kind, store.ProviderRadiance))
+				moved, ok := s.Queue.Closest(ctx, a, old, s.ModelsFor(ctx, old.Kind, provenance.ProviderRadiance))
 				switch {
 				case ok:
 					// The switch is the member's last run.

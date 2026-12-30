@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const (
@@ -78,7 +79,7 @@ func (s *service) runs(ctx context.Context, a store.Account, _ plugin.None) (run
 			if err := rows.Scan(&r.ID, &r.Media, &r.Kind, &r.Model, &raw, &r.Error, &r.CreatedAt); err != nil {
 				return r, err
 			}
-			var loras []store.LoRA
+			var loras []provenance.LoRA
 			err := json.Unmarshal(raw, &loras)
 			for _, lora := range loras {
 				r.Loras = append(r.Loras, lora.Name)
@@ -115,13 +116,13 @@ func (s *service) runWhenReady(ctx context.Context, a store.Account, in runForm)
 	if held >= maxRuns {
 		return runList{}, plugin.InputError("Too many runs are waiting for their LoRAs")
 	}
-	loras := make([]store.LoRA, 0, len(in.Loras))
+	loras := make([]provenance.LoRA, 0, len(in.Loras))
 	for _, lora := range in.Loras {
 		name, err := s.fetchLora(ctx, a, lora.Version)
 		if err != nil {
 			return runList{}, err
 		}
-		loras = append(loras, store.LoRA{Name: name, Strength: lora.Strength, Triggers: lora.Triggers})
+		loras = append(loras, provenance.LoRA{Name: name, Strength: lora.Strength, Triggers: lora.Triggers})
 	}
 	request, err := json.Marshal(in.Request)
 	if err != nil {
@@ -233,7 +234,7 @@ type heldRun struct {
 	id, account int64
 	kind, model string
 	request     store.JobInput
-	loras       []store.LoRA
+	loras       []provenance.LoRA
 }
 
 // settleRuns queues each run whose LoRAs have all landed and fails each that lost one, reporting
@@ -293,7 +294,7 @@ func (s *service) settleRuns(ctx context.Context) (bool, error) {
 }
 
 // lorasReady reports whether every LoRA is in place, or why one never will be.
-func lorasReady(listing agent.Listing, loras []store.LoRA) (bool, string) {
+func lorasReady(listing agent.Listing, loras []provenance.LoRA) (bool, string) {
 	ready := true
 	for _, lora := range loras {
 		if slices.ContainsFunc(listing.Downloads, func(d agent.Download) bool {
@@ -318,7 +319,7 @@ func (s *service) queueRun(ctx context.Context, r heldRun) error {
 }
 
 func runJob(kind, model string, request store.JobInput) store.Job {
-	job := request.Job(kind, store.ProviderRadiance)
+	job := request.Job(kind, provenance.ProviderRadiance)
 	job.Model = model
 	return job
 }

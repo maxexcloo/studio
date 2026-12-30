@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const MaxUpload = 128 << 20
@@ -55,7 +56,7 @@ type readCloser struct {
 }
 
 // Upload sniffs an uploaded image, video or audio file, titles it after filename and records where it came from.
-func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin) (Input, error) {
+func Upload(input io.ReadCloser, owner int64, filename string, from provenance.Origin) (Input, error) {
 	body := bufio.NewReaderSize(input, 65536)
 	head, _ := body.Peek(512)
 	format, _, _ := strings.Cut(http.DetectContentType(head), ";")
@@ -109,7 +110,7 @@ func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin
 }
 
 // Receive adds an uploaded or fetched image, video or audio file to the account's gallery.
-func (f *Files) Receive(ctx context.Context, body io.ReadCloser, account int64, filename string, from store.Origin) (store.Media, error) {
+func (f *Files) Receive(ctx context.Context, body io.ReadCloser, account int64, filename string, from provenance.Origin) (store.Media, error) {
 	input, err := Upload(body, account, filename, from)
 	if err != nil {
 		return store.Media{}, err

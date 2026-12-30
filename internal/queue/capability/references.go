@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // MaxReferences is how many reference images an image job takes when its model's card doesn't say.
@@ -80,13 +80,13 @@ func ReferenceFields(kind string, roles []string, video VideoInputs) ([]string, 
 
 // AudioFields names the field an audio job's references fill, all the one list, refusing more than
 // the model clones a voice from.
-func AudioFields(references []store.Reference, most int) ([]string, error) {
+func AudioFields(references []provenance.Reference, most int) ([]string, error) {
 	switch {
 	case most <= 0:
 		return nil, fmt.Errorf("%w: this model takes no audio references", failures.ErrInvalidJob)
 	case len(references) > most:
 		return nil, fmt.Errorf("%w: this model takes up to %d audio references", failures.ErrInvalidJob, most)
-	case slices.ContainsFunc(references, func(ref store.Reference) bool { return ref.Role != "reference" }):
+	case slices.ContainsFunc(references, func(ref provenance.Reference) bool { return ref.Role != "reference" }):
 		return nil, fmt.Errorf("%w: Radiance takes audio references only in the \"reference\" role", failures.ErrInvalidJob)
 	}
 	return slices.Repeat([]string{"references"}, len(references)), nil

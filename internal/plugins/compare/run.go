@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // variantLetter names a 0-based variant position as A..Z, AA..AZ, BA...
@@ -53,11 +54,11 @@ func parseVariantLetter(raw string) (int, bool) {
 
 // variantInput is one side of a comparison. Its settings hold a prompt only when it has its own.
 type variantInput struct {
-	Label    string         `json:"label,omitempty"`
-	Kind     string         `json:"kind"`
-	Provider store.Provider `json:"provider,omitempty"`
-	Model    string         `json:"model"`
-	Settings store.JobInput `json:"settings,omitzero"`
+	Label    string              `json:"label,omitempty"`
+	Kind     string              `json:"kind"`
+	Provider provenance.Provider `json:"provider,omitempty"`
+	Model    string              `json:"model"`
+	Settings store.JobInput      `json:"settings,omitzero"`
 }
 
 type runInput struct {
@@ -305,7 +306,7 @@ func comparisonJobs(input runInput) ([]store.Job, []store.JobInput, error) {
 	jobs := make([]store.Job, 0, len(input.Variants))
 	asked := make([]store.JobInput, 0, len(input.Variants))
 	for _, variant := range input.Variants {
-		if variant.Kind != "image" && variant.Kind != "video" || variant.Provider != "" && variant.Provider != store.ProviderRadiance && variant.Provider != store.ProviderCloud {
+		if variant.Kind != "image" && variant.Kind != "video" || variant.Provider != "" && variant.Provider != provenance.ProviderRadiance && variant.Provider != provenance.ProviderCloud {
 			return nil, nil, errInput
 		}
 		model := strings.TrimSpace(variant.Model)
@@ -378,7 +379,7 @@ func (s *service) retryVariant(ctx context.Context, a store.Account, in variantP
 		return submission{}, plugin.ToolError{Message: "Invalid variant position"}
 	}
 	var kind, model, request, size, resolution string
-	var provider store.Provider
+	var provider provenance.Provider
 	var old, source *int64
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT v.kind,v.provider,v.model,v.request,v.job_id,c.source_id,

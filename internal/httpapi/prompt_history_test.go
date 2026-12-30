@@ -19,10 +19,11 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // stepsOf is a history in short: each step, the model's name and what it says.
-func stepsOf(h store.PromptHistory) []string {
+func stepsOf(h provenance.PromptHistory) []string {
 	out := []string{}
 	for _, step := range h {
 		out = append(out, strings.Join(slices.DeleteFunc([]string{string(step.Step), step.ModelName, step.Detail}, func(s string) bool { return s == "" }), "|"))
@@ -96,10 +97,10 @@ func TestAnItemFromBeforeHistoriesShowsOnlyWhatIsKnown(t *testing.T) {
 	f := actionStudio(t)
 	ids := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "a gum tree"}, {Kind: "image", Prompt: "a gum tree"}})
 	apitest.Exec(t, f, `UPDATE media SET settings = '{"sent":"a tall gum tree"}' WHERE id = ?`, ids[0])
-	read := func(id int64) store.PromptHistory {
+	read := func(id int64) provenance.PromptHistory {
 		return apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprint("/api/media/", id), "", nil, 200)).History
 	}
-	if h := read(ids[0]); len(h) != 2 || h[0].Step != store.StepAsked || h[1].Step != store.StepSent || h[1].Prompt != "a tall gum tree" {
+	if h := read(ids[0]); len(h) != 2 || h[0].Step != provenance.StepAsked || h[1].Step != provenance.StepSent || h[1].Prompt != "a tall gum tree" {
 		t.Errorf("an older item shows %+v", h)
 	}
 	if h := read(ids[1]); h != nil {
@@ -133,7 +134,7 @@ func TestASwitchedPromptNamesBothModels(t *testing.T) {
 		item.History[1].ModelName == "" || item.History[1].ModelName != item.History[2].ModelName {
 		t.Errorf("a switched job took %q", steps)
 	}
-	job := apitest.ReadJSON[struct{ Steps store.PromptHistory }](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d/history", done.ID), "", nil, 200))
+	job := apitest.ReadJSON[struct{ Steps provenance.PromptHistory }](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d/history", done.ID), "", nil, 200))
 	if got := stepsOf(job.Steps); !slices.Equal(got, steps) {
 		t.Errorf("its job took %q, its item %q", got, steps)
 	}
@@ -157,7 +158,7 @@ func TestAFailedJobKeepsItsSteps(t *testing.T) {
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:cut a gum tree","enhance":"improve:tidy","history":[{"step":"typed","prompt":"a gum tree"},{"step":"changed","detail":"cut it","prompt":"fixture:cut a gum tree"}]}}`, nil, 202))
 	apitest.EventOf(t, events, "job.failed")
 	url := fmt.Sprintf("/api/jobs/%d/history", job.ID)
-	if got := stepsOf(apitest.ReadJSON[struct{ Steps store.PromptHistory }](t, apitest.Request(t, f, "GET", url, "", nil, 200)).Steps); !slices.Equal(got, []string{"typed", "changed|cut it"}) {
+	if got := stepsOf(apitest.ReadJSON[struct{ Steps provenance.PromptHistory }](t, apitest.Request(t, f, "GET", url, "", nil, 200)).Steps); !slices.Equal(got, []string{"typed", "changed|cut it"}) {
 		t.Errorf("a failed job took %q", got)
 	}
 	apitest.Request(t, f, "GET", "/api/jobs/999/history", "", nil, 404).Body.Close()

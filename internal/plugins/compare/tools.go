@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -282,7 +283,7 @@ func (s *service) matrixModels(ctx context.Context, a store.Account, kind string
 
 // inherit fills in what a variant leaves out from the item its comparison starts from: the item's
 // kind and model, and on that model its settings under the variant's own, one result each.
-func inherit(variant *variantInput, item store.Media, provider func(kind, model string) store.Provider) {
+func inherit(variant *variantInput, item store.Media, provider func(kind, model string) provenance.Provider) {
 	if variant.Model == "" {
 		variant.Kind, variant.Model, variant.Provider = item.Kind, item.Model, provider(item.Kind, item.Model)
 	}

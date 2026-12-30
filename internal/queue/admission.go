@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type AccountProvider interface {
@@ -89,7 +90,7 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, cr
 }
 
 // save admits the jobs and starts them, returning the references each was asked with.
-func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, create func([]store.Job) ([]store.Job, error)) (refs [][]store.Reference, err error) {
+func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, create func([]store.Job) ([]store.Job, error)) (refs [][]provenance.Reference, err error) {
 	if err := q.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -115,7 +116,7 @@ func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, cre
 	if err != nil {
 		return nil, err
 	}
-	refs = make([][]store.Reference, len(jobs))
+	refs = make([][]provenance.Reference, len(jobs))
 	for i, job := range jobs {
 		refs[i] = job.References
 	}
@@ -142,7 +143,7 @@ func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, cre
 // job again likes nothing, as the picture may have been disliked since.
 // Dream's own background video jobs are excluded so Dream never manufactures user verdicts, and so is
 // the hidden last frame an extended clip continues from, which nobody sees or chose.
-func (q *Queue) likeAnimated(ctx context.Context, a store.Account, jobs []store.Job, refs [][]store.Reference) {
+func (q *Queue) likeAnimated(ctx context.Context, a store.Account, jobs []store.Job, refs [][]provenance.Reference) {
 	seen := map[int64]bool{}
 	star := "star"
 	for i, job := range jobs {
@@ -301,7 +302,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		}
 		// What a model's Library defaults add beneath the words asked for.
 		if with, against := prompthistory.Words(params); job.History.Began() && (with != prompt || against != negative) {
-			job.History = job.History.With(store.PromptStep{Step: store.StepDefaults, Prompt: with, Negative: against})
+			job.History = job.History.With(provenance.PromptStep{Step: provenance.StepDefaults, Prompt: with, Negative: against})
 		}
 	}
 	if err := q.fitter.Fit(ctx, a, &job, params, sized, batchImages); err != nil {

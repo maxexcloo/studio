@@ -13,13 +13,14 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // CloudHeld reports whether Dream keeps its work off the cloud, and until when: with no cloud model
 // chosen, where the provider reports no quota, or once it has used Stops Cloud At of it.
 func (s *Service) CloudHeld(ctx context.Context, state wire.AccountState) (bool, time.Time) {
 	if !state.CloudAllowed || s.Cloud == nil || s.Cloud.Quota == nil ||
-		len(s.ModelsFor(ctx, "image", store.ProviderCloud))+len(s.ModelsFor(ctx, "video", store.ProviderCloud)) == 0 {
+		len(s.ModelsFor(ctx, "image", provenance.ProviderCloud))+len(s.ModelsFor(ctx, "video", provenance.ProviderCloud)) == 0 {
 		return true, time.Time{}
 	}
 	used, resets, ok := s.Cloud.Quota(ctx)
@@ -43,8 +44,8 @@ type RadianceModels struct {
 // model of the kind Radiance offers that a reviewed, enabled Library model record names, each pool once
 // rather than its members. While anyone's own work on Radiance waits or runs, only resident models, so Dream
 // loads nothing then.
-func (r *RadianceModels) Selectable(ctx context.Context, s *Service, kind string, provider store.Provider) ([]string, error) {
-	if provider != store.ProviderRadiance {
+func (r *RadianceModels) Selectable(ctx context.Context, s *Service, kind string, provider provenance.Provider) ([]string, error) {
+	if provider != provenance.ProviderRadiance {
 		return s.ModelsFor(ctx, kind, provider), nil
 	}
 	if r.Listed == nil {
@@ -113,9 +114,9 @@ func (s *Service) Vision() string { return s.StudioModels().Vision }
 // Runs reports whether Dream makes the kind on the provider: in the cloud with a cloud model of the
 // kind Library has it use; on Radiance with the kind's daily limit set, unless Library keeps every
 // local model of the kind out of Dream.
-func (s *Service) Runs(ctx context.Context, kind string, provider store.Provider) bool {
+func (s *Service) Runs(ctx context.Context, kind string, provider provenance.Provider) bool {
 	models := s.ModelsFor(ctx, kind, provider)
-	if provider == store.ProviderCloud {
+	if provider == provenance.ProviderCloud {
 		return len(models) > 0
 	}
 	limit := s.ImageLimit
@@ -132,10 +133,10 @@ func (s *Service) CloudAllowed(a store.Account) bool {
 
 // ModelsFor are the kind's models Library lets Dream use on the provider (Use in Dream): the cloud's that
 // say so, and every local one that doesn't say otherwise, which Radiance must also offer (selectable).
-func (s *Service) ModelsFor(ctx context.Context, kind string, provider store.Provider) []string {
+func (s *Service) ModelsFor(ctx context.Context, kind string, provider provenance.Provider) []string {
 	var out []string
 	for _, m := range s.recorded(ctx) {
-		if s.ofKind(m, kind, provider) && (m.On != nil && *m.On || m.On == nil && provider == store.ProviderRadiance) {
+		if s.ofKind(m, kind, provider) && (m.On != nil && *m.On || m.On == nil && provider == provenance.ProviderRadiance) {
 			out = append(out, m.ID)
 		}
 	}
@@ -144,15 +145,15 @@ func (s *Service) ModelsFor(ctx context.Context, kind string, provider store.Pro
 
 // ofKind reports whether a record's model makes the kind on the provider. A local record that names
 // no kind may make either.
-func (s *Service) ofKind(m store.DreamModel, kind string, provider store.Provider) bool {
+func (s *Service) ofKind(m store.DreamModel, kind string, provider provenance.Provider) bool {
 	made := radiance.HostedKind(m.ID)
 	if made == "" && s.Cloud != nil && s.Cloud.Kind != nil {
 		made = s.Cloud.Kind(m.ID)
 	}
 	if made != "" {
-		return provider == store.ProviderCloud && made == kind
+		return provider == provenance.ProviderCloud && made == kind
 	}
-	return provider == store.ProviderRadiance && (m.Kind == kind || m.Kind == "")
+	return provider == provenance.ProviderRadiance && (m.Kind == kind || m.Kind == "")
 }
 
 // recorded is Library's model records, none while they can't be read.

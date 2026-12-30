@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestChatRecordsRadianceTimingsAndGatewayModels(t *testing.T) {
@@ -46,10 +47,10 @@ func TestChatRecordsRadianceTimingsAndGatewayModels(t *testing.T) {
 		t.Fatalf("want both models' samples, got %+v %v", got, err)
 	}
 	cloud, talker := got[0], got[1]
-	if cloud.Model != "cloud/openai/gpt" || cloud.Provider != store.ProviderCloud || cloud.Kind != "title" || cloud.CachedTokens != 8 {
+	if cloud.Model != "cloud/openai/gpt" || cloud.Provider != provenance.ProviderCloud || cloud.Kind != "title" || cloud.CachedTokens != 8 {
 		t.Errorf("gateway sample: %+v", cloud)
 	}
-	if talker.Model != "talker" || talker.Provider != store.ProviderRadiance || talker.PrefillTPS == nil || *talker.PrefillTPS != 900 ||
+	if talker.Model != "talker" || talker.Provider != provenance.ProviderRadiance || talker.PrefillTPS == nil || *talker.PrefillTPS != 900 ||
 		*talker.DecodeTPS != 60 || talker.PromptTokens != 12 || talker.OutputTokens != 3 || talker.TTFTMs == nil ||
 		talker.FirstAnswerMs != nil || talker.Kind != "chat" {
 		t.Errorf("Radiance sample: %+v", talker)

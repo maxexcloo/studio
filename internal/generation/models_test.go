@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // models says where each model runs, its family and its uses, gives guides only when asked, and
@@ -112,7 +113,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 		}
 		// What models leaves out is what generate refuses.
 		for _, id := range c.gone {
-			if s.WantedSettings(ctx, a, id, store.Settings{}, capability.Set{}) == nil {
+			if s.WantedSettings(ctx, a, id, provenance.Settings{}, capability.Set{}) == nil {
 				t.Errorf("never %s: generate takes %s", name, id)
 			}
 		}

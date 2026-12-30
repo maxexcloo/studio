@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Every scene of a batch queues with what Taste always includes, though Taste is off for Chats: its
@@ -23,20 +23,20 @@ func TestScenesIncludeWhatTasteAlwaysDoes(t *testing.T) {
 	for name, test := range map[string]struct {
 		second func(idea string) string
 		want   func(idea string) string
-		steps  []store.PromptStepKind
+		steps  []provenance.PromptStepKind
 	}{
 		"the writer adds it": {
 			func(idea string) string { return "Seen by an eye-level camera, " + idea + "." },
 			func(idea string) string { return "Seen by an eye-level camera, " + idea + "." },
-			[]store.PromptStepKind{store.StepChat, store.StepIdea, store.StepWritten}},
+			[]provenance.PromptStepKind{provenance.StepChat, provenance.StepIdea, provenance.StepWritten}},
 		"Studio adds it": {
 			func(idea string) string { return "Seen up close, " + idea + "." },
 			func(idea string) string { return "Seen up close, " + idea + ", " + phrase },
-			[]store.PromptStepKind{store.StepChat, store.StepIdea, store.StepWritten, store.StepTaste}},
+			[]provenance.PromptStepKind{provenance.StepChat, provenance.StepIdea, provenance.StepWritten, provenance.StepTaste}},
 		"the second try is unusable": {
 			func(string) string { return "" },
 			func(idea string) string { return "At first, " + idea + ", " + phrase },
-			[]store.PromptStepKind{store.StepChat, store.StepIdea, store.StepWritten, store.StepTaste}},
+			[]provenance.PromptStepKind{provenance.StepChat, provenance.StepIdea, provenance.StepWritten, provenance.StepTaste}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -73,7 +73,7 @@ func TestScenesIncludeWhatTasteAlwaysDoes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var steps []store.PromptStepKind
+			var steps []provenance.PromptStepKind
 			for _, step := range h.Before() {
 				steps = append(steps, step.Step)
 			}

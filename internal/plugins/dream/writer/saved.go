@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const (
@@ -102,19 +103,19 @@ func (w Writing) savedMessages(a store.Account, idea, guide, strengths string) [
 
 // SavedIdea is an idea for something new that an item they saved (w.Source) inspires, as a step of
 // Prompt History.
-func (s *Service) SavedIdea(ctx context.Context, a store.Account, w Writing) (store.PromptStep, error) {
+func (s *Service) SavedIdea(ctx context.Context, a store.Account, w Writing) (provenance.PromptStep, error) {
 	if s.Assistant == nil || s.Radiance == nil {
-		return store.PromptStep{}, radiance.ErrNoModel
+		return provenance.PromptStep{}, radiance.ErrNoModel
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return store.PromptStep{}, err
+		return provenance.PromptStep{}, err
 	}
 	steps, err := s.Moments(ctx, a, models, w, savedGoal, 1)
 	if err != nil {
-		return store.PromptStep{}, err
+		return provenance.PromptStep{}, err
 	}
 	return steps[0], nil
 }

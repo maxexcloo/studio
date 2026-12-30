@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 var (
@@ -70,11 +71,11 @@ func validSettings(p wire.Personal, patch map[string]json.RawMessage) string {
 
 // Home is where Dream makes kind for this account unless the cloud takes a turn: on Radiance with
 // local models, else in the cloud where the account may use it.
-func (s *Service) Home(ctx context.Context, a wire.AccountState, kind string) store.Provider {
-	if !s.Runs(ctx, kind, store.ProviderRadiance) && a.CloudAllowed && s.Runs(ctx, kind, store.ProviderCloud) {
-		return store.ProviderCloud
+func (s *Service) Home(ctx context.Context, a wire.AccountState, kind string) provenance.Provider {
+	if !s.Runs(ctx, kind, provenance.ProviderRadiance) && a.CloudAllowed && s.Runs(ctx, kind, provenance.ProviderCloud) {
+		return provenance.ProviderCloud
 	}
-	return store.ProviderRadiance
+	return provenance.ProviderRadiance
 }
 
 func (s *Service) ReadState(ctx context.Context, tx *sql.Tx, account store.Account) (wire.AccountState, error) {

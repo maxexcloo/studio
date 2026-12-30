@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -342,7 +343,7 @@ func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
 type localVideo struct{ queue.Provider }
 
 func (localVideo) Fallback(_ context.Context, _ store.Account, job store.Job, _ string) (store.Job, bool) {
-	job.Provider, job.Model = store.ProviderRadiance, "sibling"
+	job.Provider, job.Model = provenance.ProviderRadiance, "sibling"
 	return job, true
 }
 
@@ -350,7 +351,7 @@ func TestACloudVideoMovingToALocalModelKeepsItsSize(t *testing.T) {
 	t.Parallel()
 	q, a := newVideoQueue(t, &videoFleet{})
 	q.EnsureFleet(t.Context())
-	job := store.Job{Kind: "video", Provider: store.ProviderCloud, Model: "cloud", Request: []byte(`{"prompt":"a gum tree","size":"1360x768","negative_prompt":"blur"}`)}
+	job := store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "cloud", Request: []byte(`{"prompt":"a gum tree","size":"1360x768","negative_prompt":"blur"}`)}
 	q.SetProvider(job.Route(), localVideo{})
 	moved, ok := q.Closest(t.Context(), a, job, nil)
 	if !ok || moved.Model != "sibling" || string(moved.Request) != `{"prompt":"a gum tree","size":"1360x768"}` {

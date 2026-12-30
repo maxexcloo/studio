@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -44,7 +45,7 @@ func TestATurnedPhotoIsStoredAndReadUpright(t *testing.T) {
 		exif := append([]byte("Exif\x00\x00"), tiff...)
 		segment := append([]byte{0xff, 0xe1}, binary.BigEndian.AppendUint16(nil, uint16(len(exif)+2))...)
 		turned := append(append(append([]byte{}, photo.Bytes()[:2]...), append(segment, exif...)...), photo.Bytes()[2:]...)
-		item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(turned)), a.ID, "turned.jpg", store.Origin{Kind: "upload"})
+		item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(turned)), a.ID, "turned.jpg", provenance.Origin{Kind: "upload"})
 		if err != nil {
 			t.Fatal(err)
 		}

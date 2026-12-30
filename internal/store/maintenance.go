@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // UnfinishedCount counts queued, running and cancelling jobs.
@@ -50,7 +52,7 @@ func (s *Store) OpenJobs(ctx context.Context, actor int64) ([]AccountJob, error)
 		return nil, err
 	}
 	jobs, err := s.jobs(ctx, jobsSummaryColumns, `WHERE archived_at IS NULL AND status IN ('queued','running','cancelling','failed','cancelled')
-		AND NOT (origin='dream' AND status='cancelled') AND NOT `+UpgradeJobSQL+` ORDER BY status IN ('failed','cancelled'), id LIMIT 500`)
+		AND NOT (origin='dream' AND status='cancelled') AND NOT `+provenance.UpgradeJobSQL+` ORDER BY status IN ('failed','cancelled'), id LIMIT 500`)
 	out := make([]AccountJob, 0, len(jobs))
 	for _, job := range jobs {
 		detail := job.ErrorDetail

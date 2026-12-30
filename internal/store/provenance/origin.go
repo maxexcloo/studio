@@ -1,4 +1,4 @@
-package store
+package provenance
 
 import "strings"
 
@@ -32,8 +32,8 @@ var (
 	UploadedOrigins = []string{"upload", "share", "import"}
 )
 
-// imported and uploaded are those origins as SQL.
-var imported, uploaded = originIn(ImportedOrigins), originIn(UploadedOrigins)
+// ImportedSQL and UploadedSQL are those origins as SQL.
+var ImportedSQL, UploadedSQL = originIn(ImportedOrigins), originIn(UploadedOrigins)
 
 func originIn(origins []string) string {
 	return "(origin IN ('" + strings.Join(origins, "','") + "'))"

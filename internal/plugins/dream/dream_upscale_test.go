@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
@@ -88,7 +89,7 @@ func TestLikedDraftsWaitForDreamsHours(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
-			return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM jobs WHERE "+store.UpgradeJobSQL).Scan(&n)
+			return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM jobs WHERE "+provenance.UpgradeJobSQL).Scan(&n)
 		}); err != nil {
 			t.Fatal(err)
 		}
