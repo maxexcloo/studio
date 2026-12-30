@@ -1,9 +1,10 @@
 // The features divided into folders, each folder with the one job it does. A feature's folders go
 // from lowest to highest: each imports only from those before it, and `.`, the files beside them,
-// puts them together. `open` is a folder's front door, the modules other features may import; all
-// else in it is its own. They are the modules themselves rather than files re-exporting them, so
-// importing one loads nothing more. `studio/feature-parts` (`lint.js`) holds imports to this, and
-// `src/parts.test.ts` this to the folders.
+// puts them together. `open` is a folder's front door, the modules other features may import, and
+// `events` the plugin catalogue (`src/data/plugins/catalogue.ts`); all else in it is its own. They
+// are the modules themselves rather than files re-exporting them, so importing one loads nothing
+// more. `studio/feature-parts` (`lint.js`) holds imports to this, and `src/parts.test.ts` this to
+// the folders.
 export type Part = { job: string; open: string[] };
 
 export const PARTS: Record<string, Record<string, Part>> = {
@@ -150,6 +151,24 @@ export const PARTS: Record<string, Record<string, Part>> = {
     ".": {
       job: "The viewer itself: its route, keys and paging, and its bars around the item shown.",
       open: ["viewer"],
+    },
+  },
+  dream: {
+    deck: {
+      job: "The deck Dream's cards and gallery Review are both dealt through: its card, bar, menus and what each verdict means; and Review itself.",
+      open: ["review"],
+    },
+    cards: {
+      job: "Dream's own cards: which are dealt and in what order, what each reads as, judging and undoing them, the deck's filters and Morning Picks.",
+      open: [],
+    },
+    projects: {
+      job: "Dream's projects: their list, sheet, form and limits, and the projects and changes Dream suggests.",
+      open: ["new-project", "projects", "waiting"],
+    },
+    ".": {
+      job: "Dream's pages: the deck's with Dream's status and menu, Discards and Quality; and what it loads ahead and does with its events.",
+      open: ["discards", "events", "plugin", "quality"],
     },
   },
 };

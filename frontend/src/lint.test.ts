@@ -59,7 +59,10 @@ const globs: Record<string, { valid: string[][]; invalid: string[][] }> = {
   "feature-layers": {
     valid: [
       // The tests that read every file's source.
-      ["parts.test.ts", `import.meta.glob<string>("./features/**/*.{ts,tsx}", ${TEXT});`],
+      [
+        "parts.test.ts",
+        `import.meta.glob<string>(["./features/**/*.{ts,tsx}", "./data/plugins/*.ts"], ${TEXT});`,
+      ],
       ["rules.test.ts", `import.meta.glob<string>("./**/*.{ts,tsx}", ${TEXT});`],
       ["ui/menu-descriptions.test.ts", `import.meta.glob<string>("../**/*.{ts,tsx}", ${TEXT});`],
       ["ui/fold.tsx", 'import.meta.glob(["../**/*.ts", "!../{app,features}/**"]);'],
