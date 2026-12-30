@@ -217,20 +217,24 @@ export function upload<R extends FetchRoute>(
   return new Promise<Spec<R>["response"]>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(split(route).method, target);
+    const account = pageAccount();
+    if (account) xhr.setRequestHeader(ACCOUNT, account);
     xhr.responseType = "json";
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
     };
-    xhr.onload = () =>
-      xhr.status < 300
-        ? resolve(xhr.response as Spec<R>["response"])
-        : reject(
-            new StudioError(
-              route,
-              xhr.status,
-              (xhr.response as StudioProblem | null)?.error ?? `Upload failed (${xhr.status}).`,
-            ),
-          );
+    xhr.onload = async () => {
+      await heed(xhr.status, async () => xhr.response);
+      if (xhr.status < 300) resolve(xhr.response as Spec<R>["response"]);
+      else
+        reject(
+          new StudioError(
+            route,
+            xhr.status,
+            (xhr.response as StudioProblem | null)?.error ?? `Upload failed (${xhr.status}).`,
+          ),
+        );
+    };
     xhr.onerror = () => reject(new StudioError(route, 0, unreachable));
     xhr.onabort = () => reject(new StudioError(route, 0, uploadStopped));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
@@ -238,8 +242,49 @@ export function upload<R extends FetchRoute>(
   });
 }
 
-// Reads the global at call time, so tests can stub fetch.
-export const studioFetch: typeof fetch = (input, init) => fetch(input, init);
+let pageAccount = () => "";
+let becomeOther = (_account: number) => {};
+/**
+ * Sets whose page this is, empty until known, and what a refusal as another's does, which reloads it.
+ * A browser's tabs share one session, so a tab left open while another signs in as someone else would
+ * save its text as them; Studio refuses every request that names an account other than the one signed in.
+ */
+export function servePage(account: () => string, other: (account: number) => void) {
+  pageAccount = account;
+  becomeOther = other;
+}
+const ACCOUNT = "Studio-Account";
+/**
+ * Hands the page over where Studio refused it as another account's. Its request is never answered: the
+ * page is about to reload, and a failure would tell the person, or be rolled back.
+ */
+async function heed(status: number, problem: () => Promise<unknown>) {
+  if (status !== 409) return;
+  const { account, code } = ((await problem()) ?? {}) as Partial<StudioProblem>;
+  if (code !== "other-account" || !account) return;
+  becomeOther(account);
+  await new Promise(() => {});
+}
+
+/** Every request to Studio's API but `upload` and `studioEvents` goes through here (`rules.test.ts`). */
+export const studioFetch: typeof fetch = async (input, init) => {
+  const account = pageAccount();
+  const headers = account ? { ...init?.headers, [ACCOUNT]: account } : init?.headers;
+  // Reads the global at call time, so tests can stub fetch.
+  const response = await fetch(input, { ...init, headers });
+  await heed(response.status, () =>
+    response
+      .clone()
+      .json()
+      .catch(() => null),
+  );
+  return response;
+};
+/** An event stream, which can set no headers, so its address, resent as it reconnects, names the account. */
+export function studioEvents(url: string) {
+  const account = pageAccount();
+  return new EventSource(account ? `${url}&${ACCOUNT.toLowerCase()}=${account}` : url);
+}
 
 // Studio serves the app, so requests go to the page's origin with its session cookie.
 export const api = createClient(studioFetch);

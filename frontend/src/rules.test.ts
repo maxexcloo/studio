@@ -175,3 +175,18 @@ test("every preset's text and controls read at WCAG AA, whatever the accent", ()
     }
   }
 });
+
+test("every request goes through the API client, which names the page's account", () => {
+  // The service worker and its updates ask for the app's own files, and a stream takes the client's fetch.
+  const own = /^\.\/(api\/client|pwa\/(sw|register))\.ts$/;
+  const off = sources
+    .filter(([path]) => !own.test(path) && !path.includes(".test."))
+    .flatMap(([path, text]) =>
+      [
+        ...text.matchAll(
+          /(?<![\w.])fetch\(|\b(XMLHttpRequest|EventSource|WebSocket)\(|sendBeacon/g,
+        ),
+      ].map((m) => `${path}: ${m[0]}`),
+    );
+  expect(off).toEqual([]);
+});

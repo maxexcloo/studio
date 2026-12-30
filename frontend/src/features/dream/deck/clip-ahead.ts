@@ -1,3 +1,4 @@
+import { studioFetch } from "../../../api/client";
 import { displayUrl, fileUrl, placeholderUrl, posterUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { desktop } from "../../../lib/screen/viewport";
@@ -64,7 +65,7 @@ export async function loadAhead(clips: StoreMedia[]) {
     const { id } = m,
       began = performance.now();
     try {
-      const response = await fetch(displayUrl(m), { priority: "low" });
+      const response = await studioFetch(displayUrl(m), { priority: "low" });
       if (!response.ok) throw new Error(response.statusText);
       held.set(id, URL.createObjectURL(await response.blob()));
       slow = performance.now() - began > SLOW;

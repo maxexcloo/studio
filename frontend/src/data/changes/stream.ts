@@ -4,7 +4,7 @@
 // changed since. The stream closes while the app is hidden or offline (Studio then delivers Push
 // instead) and reopens at once when it returns; a refused stream backs off exponentially with
 // jitter, one timer at a time.
-import { fromProxy } from "../../api/client.ts";
+import { fromProxy, studioEvents } from "../../api/client.ts";
 import { STUDIO_EVENT_NAMES, type StudioEvent } from "../../api/types.gen.ts";
 
 type StreamState =
@@ -59,7 +59,7 @@ export function retryDelay(attempt: number, random = Math.random()) {
   return Math.round(ceiling * (0.5 + random / 2));
 }
 
-export function openStream({ fetch, lifecycle, receive, session, url }: StreamOptions) {
+export function openStream({ fetch: ask, lifecycle, receive, session, url }: StreamOptions) {
   const listeners = new Set<() => void>();
   let state: StreamState = { status: "paused" };
   let lastEventId = "";
@@ -86,7 +86,7 @@ export function openStream({ fetch, lifecycle, receive, session, url }: StreamOp
     const delay = retryDelay(attempt++);
     set({ retryAt: Date.now() + delay, status: "waiting" });
     // EventSource hides why a stream was refused; an ended session says so here.
-    const response = await fetch(session, { redirect: "manual" }).catch(() => undefined);
+    const response = await ask(session, { redirect: "manual" }).catch(() => undefined);
     if (source || state.status !== "waiting") return;
     const proxy = !!response && fromProxy(response);
     if (proxy || response?.status === 401) set({ proxy, status: "signed-out" });
@@ -100,7 +100,7 @@ export function openStream({ fetch, lifecycle, receive, session, url }: StreamOp
 
   function connect() {
     stop();
-    const current = new EventSource(
+    const current = studioEvents(
       lastEventId
         ? `${url}?since=${encodeURIComponent(lastEventId)}`
         : `${url}?age=${Math.round(Date.now() - performance.timeOrigin)}`,

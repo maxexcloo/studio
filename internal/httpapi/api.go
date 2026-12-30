@@ -379,6 +379,20 @@ func sessionOf(ctx context.Context) auth.Session {
 	return session
 }
 
+// meantForAnother reports whether a request came from a page of Studio's that loaded for an account
+// other than the one now signed in. A browser's tabs share one session, so a tab left open while
+// another signs in as someone else would save its text, and all else, as them. The web app sends the
+// number of its page's account with every request, in a header or, as an event stream can't set any,
+// in its address. It is for the web app's sake and no permission check: it never chooses the
+// account, and a request without it, such as an image's or a script's, is served as its session's.
+func meantForAnother(r *http.Request, account int64) bool {
+	meant := r.Header.Get("Studio-Account")
+	if meant == "" {
+		meant = r.URL.Query().Get("studio-account")
+	}
+	return meant != "" && meant != strconv.FormatInt(account, 10)
+}
+
 func (a API) authenticated(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session, err := a.Auth.Authenticate(w, r)
@@ -387,6 +401,8 @@ func (a API) authenticated(next http.HandlerFunc) http.HandlerFunc {
 			plugin.Problem(w, http.StatusUnauthorized, "Sign in to Studio")
 		case err != nil:
 			plugin.Internal(w, err)
+		case meantForAnother(r, session.Account.ID):
+			plugin.JSON(w, http.StatusConflict, map[string]any{"error": "Studio is signed in as someone else", "code": "other-account", "account": session.Account.ID})
 		default:
 			a.Background.Touch()
 			ctx := plugin.WithSession(context.WithValue(r.Context(), sessionKey{}, session), session.Key)
