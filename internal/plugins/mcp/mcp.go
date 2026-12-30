@@ -24,7 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -235,7 +235,7 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 				}
 				from, run := p.origin()
 				started := time.Now()
-				value, err := tool.Call(queue.WithAsked(queue.WithOrigin(ctx, from, run), asked(request.Params.Arguments)...), p.account, request.Params.Arguments)
+				value, err := tool.Call(jobrequest.WithAsked(jobrequest.WithOrigin(ctx, from, run), asked(request.Params.Arguments)...), p.account, request.Params.Arguments)
 				slog.Info("MCP tool call", "tool", name, "account", p.account.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 				if err != nil {
 					return toolError(plugin.ToolRefusal(err)), nil

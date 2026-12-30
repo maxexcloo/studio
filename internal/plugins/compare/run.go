@@ -15,7 +15,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -244,7 +244,7 @@ func (s *service) create(ctx context.Context, a store.Account, input runInput, p
 		}
 	}
 	out := submission{JobIDs: []int64{}}
-	err = s.Queue.AdmitBatch(queue.WithBatch(ctx, jobs), a, jobs[:first], func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	err = s.Queue.AdmitBatch(jobrequest.WithBatch(ctx, jobs), a, jobs[:first], func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,parent_id,source_id,created_at)
 			VALUES (?,?,?,?,?,?) RETURNING id`, a.ID, input.Title, input.Prompt, parent, input.SourceID, time.Now().UnixMilli()).Scan(&out.ID)
 		if err != nil {

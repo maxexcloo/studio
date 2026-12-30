@@ -7,7 +7,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -38,6 +41,49 @@ type rewrites struct {
 // SetRewriters sets what says how many of an account's prompts its text model may rewrite at once
 // for one run.
 func (q *Queue) SetRewriters(limit func(context.Context, store.Account) int) { q.rewriters = limit }
+
+// SetExpand sets the hooks that rewrite a job's request just before it runs, in order, such as
+// Chat enhancing the prompt and Library adding LoRA triggers and negatives. The stored
+// request keeps what the person typed.
+func (q *Queue) SetExpand(hooks ...Prepare) { q.expandHook = chain(hooks) }
+
+// expanded is a job as it runs, its request rewritten by the expand hooks and its history up to what
+// is sent.
+func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
+	job.History = job.History.Before()
+	params := map[string]json.RawMessage{}
+	if err := json.Unmarshal(job.Request, &params); err != nil {
+		return job, err
+	}
+	// Before the rewrite, which would send it to a text model, and after it, as it may add to it.
+	if err := q.fitter.CheckWords(ctx, job.AccountID, job, params); err != nil {
+		return job, err
+	}
+	if q.expandHook == nil {
+		return job, nil
+	}
+	a, err := q.db.EnabledAccount(ctx, job.AccountID)
+	if err != nil {
+		return job, err
+	}
+	if err := q.fitter.SplitClip(ctx, job, params); err != nil {
+		return job, err
+	}
+	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
+		return job, err
+	}
+	if err := q.fitter.CheckWords(ctx, job.AccountID, job, params); err != nil {
+		return job, err
+	}
+	if slices.ContainsFunc(jobrequest.ClipParts(params), func(p jobrequest.ClipPart) bool { return p.Prompt == "" }) {
+		return job, failures.Permanent{Err: jobrequest.ErrUnwrittenParts}
+	}
+	if job.History.Began() {
+		prompthistory.Note(&job, params, store.StepSent, job.Model, "")
+	}
+	job.Request, err = json.Marshal(params)
+	return job, err
+}
 
 func rewriteOf(job store.Job) (rewriteRun, rewriteKey) {
 	var params struct {

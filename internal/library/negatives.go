@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -79,14 +79,14 @@ func (l library) negatives(ctx context.Context, a store.Account, job *store.Job,
 		return from
 	}
 	if len(add(added[:guides])) > 0 {
-		queue.Note(job, params, store.StepGuide, "", guided)
+		prompthistory.Note(job, params, store.StepGuide, "", guided)
 	}
 	if from := add(added[guides:]); len(from) > 0 {
 		used := make([]string, len(from))
 		for i, at := range from {
 			used[i] = names[at]
 		}
-		queue.Note(job, params, store.StepLoRAs, "", strings.Join(used, ", "))
+		prompthistory.Note(job, params, store.StepLoRAs, "", strings.Join(used, ", "))
 	}
 	return nil
 }

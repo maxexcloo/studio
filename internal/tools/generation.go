@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -209,7 +210,7 @@ func queued(ctx context.Context, report *generation.Report) map[string]any {
 		result[where] = report.Links[report.Jobs[0].SetTitle]
 	}
 	give := ""
-	if queue.From(ctx).Kind != "chat" {
+	if jobrequest.From(ctx).Kind != "chat" {
 		give = ", and give them " + where + ", where the results show as they finish"
 	}
 	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made" + give + ". Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."

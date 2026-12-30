@@ -1,21 +1,23 @@
-package queue
+// Package prompthistory records the steps a job's words took, from who wrote them to what is sent, as
+// Prompt History shows them.
+package prompthistory
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// words are the prompt and negative prompt a request sends, a long clip's prompt being its parts' in turn.
-func words(params map[string]json.RawMessage) (prompt, negative string) {
+// Words are the prompt and negative prompt a request sends, a long clip's prompt being its parts' in turn.
+func Words(params map[string]json.RawMessage) (prompt, negative string) {
 	_ = json.Unmarshal(params["prompt"], &prompt)
 	_ = json.Unmarshal(params["negative_prompt"], &negative)
-	if parts := ClipParts(params); len(parts) > 0 && parts[0].Prompt != "" {
+	if parts := jobrequest.ClipParts(params); len(parts) > 0 && parts[0].Prompt != "" {
 		texts := make([]string, len(parts))
 		for i, part := range parts {
 			texts[i] = part.Prompt
@@ -31,21 +33,8 @@ func Note(job *store.Job, params map[string]json.RawMessage, kind store.PromptSt
 	if !job.History.Began() {
 		return
 	}
-	prompt, negative := words(params)
+	prompt, negative := Words(params)
 	job.History = job.History.With(store.PromptStep{Step: kind, Model: model, Detail: detail, Prompt: prompt, Negative: negative, Running: true})
-}
-
-// sending records the prompt job's request is about to go with, where its provider changed it since
-// the step noting what is sent was made.
-func (r *Reporter) sending(ctx context.Context, job store.Job, prompt string) error {
-	last := len(job.History) - 1
-	prompt = strings.TrimSpace(prompt)
-	if last < 0 || job.History[last].Step != store.StepSent || job.History[last].Prompt == prompt {
-		return nil
-	}
-	history := slices.Clone(job.History)
-	history[last].Prompt = prompt
-	return r.queue.db.SavePromptHistory(ctx, job.ID, history)
 }
 
 type writerKey struct{}
@@ -54,8 +43,6 @@ type writerKey struct{}
 func WithWriter(ctx context.Context, model string) context.Context {
 	return context.WithValue(ctx, writerKey{}, model)
 }
-
-type movingKey struct{}
 
 type stepsKey struct{}
 
@@ -66,10 +53,10 @@ func WithSteps(ctx context.Context, steps func(prompt string) store.PromptHistor
 
 // Beginning is the steps that led to a prompt queued under ctx, else one saying who asked for it, for
 // what changes the prompt before its job is made.
-func (q *Queue) Beginning(ctx context.Context, prompt, negative string) store.PromptHistory {
+func Beginning(ctx context.Context, prompt, negative string) store.PromptHistory {
 	led := ledBy(ctx, prompt, negative)
 	if led == nil {
-		step := origin(ctx, From(ctx))
+		step := origin(ctx, jobrequest.From(ctx))
 		step.Prompt, step.Negative = prompt, negative
 		led = led.With(step)
 	}
@@ -89,15 +76,15 @@ func ledBy(ctx context.Context, prompt, negative string) store.PromptHistory {
 	return led
 }
 
-// begin says where a new job's words began, from who asked for it, unless whoever made the job has:
+// Begin says where a new job's words began, from who asked for it, unless whoever made the job has:
 // the steps of the item it runs again, or that item's prompt and what became of it, or the words alone.
 // A prompt that isn't the one its steps led to was changed by whoever sent it.
-func (q *Queue) begin(ctx context.Context, account int64, job *store.Job, params map[string]json.RawMessage) error {
-	prompt, negative := words(params)
+func Begin(ctx context.Context, db *store.Store, account int64, job *store.Job, params map[string]json.RawMessage) error {
+	prompt, negative := Words(params)
 	if job.Kind == "upscale" || strings.TrimSpace(prompt) == "" {
 		return nil
 	}
-	if job.RetryOf != 0 || ctx.Value(movingKey{}) != nil {
+	if job.RetryOf != 0 || jobrequest.Moving(ctx) {
 		if !job.History.Began() {
 			// One from before steps were kept.
 			job.History = append(store.PromptHistory{{Step: store.StepAsked, Prompt: prompt, Negative: negative}}, job.History...)
@@ -107,14 +94,14 @@ func (q *Queue) begin(ctx context.Context, account int64, job *store.Job, params
 	if !job.History.Began() {
 		job.History = append(ledBy(ctx, prompt, negative), job.History...)
 	}
-	if err := q.recall(ctx, account, job); err != nil {
+	if err := recall(ctx, db, account, job); err != nil {
 		return err
 	}
 	job.History = job.History.Against(negative)
 	from := origin(ctx, store.Origin{Kind: job.Origin, Ref: job.OriginRef, Detail: job.OriginDetail})
 	from.Prompt, from.Negative = prompt, negative
 	if !job.History.Began() && job.ParentID != nil {
-		made, err := q.parentSteps(ctx, account, *job, prompt, negative)
+		made, err := parentSteps(ctx, db, account, *job, prompt, negative)
 		if err != nil {
 			return err
 		}
@@ -137,26 +124,26 @@ func (q *Queue) begin(ctx context.Context, account int64, job *store.Job, params
 
 // recall puts the steps that led to the prompt a history starts from in its place, where the item it
 // was asked for with is the job's parent or on its Iterate trail.
-func (q *Queue) recall(ctx context.Context, account int64, job *store.Job) error {
+func recall(ctx context.Context, db *store.Store, account int64, job *store.Job) error {
 	if len(job.History) == 0 || job.History[0].Step != store.StepAsked {
 		return nil
 	}
 	asked := job.History[0]
 	var led store.PromptHistory
 	if job.ParentID != nil {
-		parent, err := q.db.Media(ctx, account, *job.ParentID)
+		parent, err := db.Media(ctx, account, *job.ParentID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if err == nil && strings.TrimSpace(parent.Prompt) == strings.TrimSpace(asked.Prompt) {
-			if led, err = q.db.MediaPromptHistory(ctx, account, parent.ID); err != nil {
+			if led, err = db.MediaPromptHistory(ctx, account, parent.ID); err != nil {
 				return err
 			}
 		}
 	}
 	if len(led) == 0 && strings.HasPrefix(job.OriginRef, "trail:") {
 		var err error
-		if led, err = q.db.TrailPromptHistory(ctx, account, job.OriginRef, asked.Prompt); err != nil {
+		if led, err = db.TrailPromptHistory(ctx, account, job.OriginRef, asked.Prompt); err != nil {
 			return err
 		}
 	}
@@ -166,8 +153,8 @@ func (q *Queue) recall(ctx context.Context, account int64, job *store.Job) error
 
 // parentSteps are where a run of an item's own prompt starts: the steps that led to it, or, for that
 // item made again with another prompt, the prompt it had.
-func (q *Queue) parentSteps(ctx context.Context, account int64, job store.Job, prompt, negative string) (store.PromptHistory, error) {
-	parent, err := q.db.Media(ctx, account, *job.ParentID)
+func parentSteps(ctx context.Context, db *store.Store, account int64, job store.Job, prompt, negative string) (store.PromptHistory, error) {
+	parent, err := db.Media(ctx, account, *job.ParentID)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && strings.TrimSpace(parent.Prompt) == "" {
 		return nil, nil
 	}
@@ -180,7 +167,7 @@ func (q *Queue) parentSteps(ctx context.Context, account int64, job store.Job, p
 		}
 		return store.PromptHistory(nil).LedTo(parent.Prompt, parent.Settings.Negative), nil
 	}
-	made, err := q.db.MediaPromptHistory(ctx, account, parent.ID)
+	made, err := db.MediaPromptHistory(ctx, account, parent.ID)
 	return made.LedTo(parent.Prompt, parent.Settings.Negative).Against(negative), err
 }
 

@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -173,7 +173,7 @@ func (s *service) resume(ctx context.Context, a store.Account, in resumeForm) (s
 		for i, v := range kept {
 			jobs[i] = v.job
 		}
-		err = s.Queue.AdmitBatch(queue.WithBatch(ctx, whole), a, jobs, settle)
+		err = s.Queue.AdmitBatch(jobrequest.WithBatch(ctx, whole), a, jobs, settle)
 	}
 	if err == nil {
 		s.changed(a.ID, in.ID, "variants")

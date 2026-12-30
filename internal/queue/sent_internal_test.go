@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -56,11 +57,11 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 				return nil
 			})
 			q.SetExpand(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
-				if parts := ClipParts(params); len(parts) > 0 {
+				if parts := jobrequest.ClipParts(params); len(parts) > 0 {
 					for i := range parts {
 						parts[i].Prompt = c.parts[i]
 					}
-					SetClipParts(params, parts)
+					jobrequest.SetClipParts(params, parts)
 				}
 				return nil
 			})

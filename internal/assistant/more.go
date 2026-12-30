@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -54,7 +55,7 @@ func (s *Service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	if strings.TrimSpace(item.Prompt) == "" || item.Model == "" {
 		return nil, fmt.Errorf("%w: this item has no prompt to vary", ErrInput)
 	}
-	if err := s.Queue.SourceKept(ctx, a.ID, item); err != nil {
+	if err := jobrequest.SourceKept(ctx, s.Store, a.ID, item); err != nil {
 		return nil, err
 	}
 	if _, err := s.Model(ctx, a, input.Model); err != nil {

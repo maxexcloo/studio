@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -574,7 +574,7 @@ func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 			return nil, invalid("give " + args.Action + " one item")
 		}
 	case "join":
-		joined, err := s.Media.JoinClips(ctx, a.ID, args.IDs, queue.From(ctx))
+		joined, err := s.Media.JoinClips(ctx, a.ID, args.IDs, jobrequest.From(ctx))
 		if _, refused := errors.AsType[media.EditRefusal](err); refused {
 			err = plugin.ToolError{Message: err.Error()}
 		}

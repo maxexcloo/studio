@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/safety"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -25,11 +26,6 @@ type Prepare func(ctx context.Context, a store.Account, job *store.Job, params m
 
 func (q *Queue) SetPrepare(hooks ...Prepare) { q.prepareHook = chain(hooks) }
 
-// SetExpand sets the hooks that rewrite a job's request just before it runs, in order, such as
-// Chat enhancing the prompt and Library adding LoRA triggers and negatives. The stored
-// request keeps what the person typed.
-func (q *Queue) SetExpand(hooks ...Prepare) { q.expandHook = chain(hooks) }
-
 // chain runs the hooks that are set in order, stopping at the first error.
 func chain(hooks []Prepare) Prepare {
 	return func(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
@@ -42,44 +38,6 @@ func chain(hooks []Prepare) Prepare {
 		}
 		return nil
 	}
-}
-
-// expanded is a job as it runs, its request rewritten by the expand hooks and its history up to what
-// is sent.
-func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
-	job.History = job.History.Before()
-	params := map[string]json.RawMessage{}
-	if err := json.Unmarshal(job.Request, &params); err != nil {
-		return job, err
-	}
-	// Before the rewrite, which would send it to a text model, and after it, as it may add to it.
-	if err := q.checkWords(ctx, job.AccountID, job, params); err != nil {
-		return job, err
-	}
-	if q.expandHook == nil {
-		return job, nil
-	}
-	a, err := q.db.EnabledAccount(ctx, job.AccountID)
-	if err != nil {
-		return job, err
-	}
-	if err := q.splitClip(ctx, job, params); err != nil {
-		return job, err
-	}
-	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
-		return job, err
-	}
-	if err := q.checkWords(ctx, job.AccountID, job, params); err != nil {
-		return job, err
-	}
-	if slices.ContainsFunc(ClipParts(params), func(p ClipPart) bool { return p.Prompt == "" }) {
-		return job, failures.Permanent{Err: errUnwrittenParts}
-	}
-	if job.History.Began() {
-		Note(&job, params, store.StepSent, job.Model, "")
-	}
-	job.Request, err = json.Marshal(params)
-	return job, err
 }
 
 func (q *Queue) Admit(ctx context.Context, a store.Account, job store.Job) (store.Job, error) {
@@ -123,7 +81,7 @@ func (q *Queue) save(ctx context.Context, a store.Account, jobs []store.Job, cre
 	if slices.ContainsFunc(jobs, paced) {
 		q.ensureFleet(ctx)
 	}
-	batchImages, refused := requestImages(ctx, jobs)
+	batchImages, refused := jobrequest.CountImages(ctx, jobs)
 	defer func() {
 		if err != nil {
 			refused()
@@ -284,10 +242,10 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 			return job, err
 		}
 	}
-	if err := roleReferences(&job); err != nil {
+	if err := jobrequest.RoleReferences(&job); err != nil {
 		return job, failures.FieldError{Field: "request.references", Err: err}
 	}
-	q.frameVideo(ctx, a.ID, job, params)
+	q.fitter.FrameVideo(ctx, a.ID, job, params)
 	// Radiance makes its own default count unless told.
 	if _, set := params["n"]; !set && job.Route() == "image" {
 		count, err := q.db.ImageCount(ctx, a.ID)
@@ -303,72 +261,39 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		}
 	}
 	if job.UpscaleAfter != nil {
-		if _, err := afterSize(job.UpscaleAfter.Size); err != nil {
+		if _, err := jobrequest.AfterSize(job.UpscaleAfter.Size); err != nil {
 			return job, err
 		}
-		if !validStrength(job.UpscaleAfter.Strength) {
+		if !jobrequest.ValidStrength(job.UpscaleAfter.Strength) {
 			return job, failures.FieldError{Field: "request.upscaleStrength", Err: fmt.Errorf("%w: choose an upscale strength from 0 to 1", failures.ErrInvalidJob)}
 		}
 	}
 	// Hooks read who asked, such as Chat leaving a prompt Chat wrote unenhanced.
-	if from, ok := ctx.Value(originKey{}).(jobOrigin); ok && job.Origin == "" {
-		job.Origin, job.OriginRef, job.OriginDetail = from.Kind, from.Ref, from.Detail
-		if job.SetID == nil && job.Run == "" {
-			job.Run = from.run
-		}
-	}
+	jobrequest.Attribute(ctx, &job)
 	job.AccountID = a.ID
 	var err error
 	if job.Characters, err = q.db.ShownCharacters(ctx, job); err != nil {
 		return job, err
 	}
-	if err := q.begin(ctx, a.ID, &job, params); err != nil {
+	if err := prompthistory.Begin(ctx, q.db, a.ID, &job, params); err != nil {
 		return job, err
 	}
 	_, sized := params["size"]
 	if q.prepareHook != nil {
-		prompt, negative := words(params)
+		prompt, negative := prompthistory.Words(params)
 		if err := q.prepareHook(forWork(ctx), a, &job, params); err != nil {
 			return job, err
 		}
 		if !sized {
-			q.frameEdit(ctx, a.ID, job, params)
+			q.fitter.FrameEdit(ctx, a.ID, job, params)
 		}
 		// What a model's Library defaults add beneath the words asked for.
-		if with, against := words(params); job.History.Began() && (with != prompt || against != negative) {
+		if with, against := prompthistory.Words(params); job.History.Began() && (with != prompt || against != negative) {
 			job.History = job.History.With(store.PromptStep{Step: store.StepDefaults, Prompt: with, Negative: against})
 		}
 	}
-	if ctx, err := q.withKnownCard(ctx, job.Model); err != nil {
+	if err := q.fitter.Fit(ctx, a, &job, params, sized, batchImages); err != nil {
 		return job, err
-	} else {
-		if err := q.validateReferences(ctx, a.ID, job); err != nil {
-			return job, failures.FieldError{Field: "request.references", Err: err}
-		}
-		if err := q.fitSpoken(ctx, a.ID, job, params); err != nil {
-			return job, failures.FieldError{Field: "request.references", Err: err}
-		}
-		if err := q.validateMask(ctx, a.ID, job, params); err != nil {
-			return job, failures.FieldError{Field: "request.mask", Err: err}
-		}
-		if err := q.liftSize(ctx, job, params, sized); err != nil {
-			return job, failures.FieldError{Field: "request.size", Err: err}
-		}
-		if err := q.applyDraftSize(ctx, a, &job, params, batchImages); err != nil {
-			return job, err
-		}
-		if err := q.fitSize(ctx, job, params); err != nil {
-			return job, failures.FieldError{Field: "request.size", Err: err}
-		}
-		if err := q.fitBackground(ctx, job, params); err != nil {
-			return job, err
-		}
-		if err := q.dropLoRAs(ctx, &job, params); err != nil {
-			return job, err
-		}
-		if err := q.checkSeconds(ctx, job, params); err != nil {
-			return job, failures.FieldError{Field: "request.seconds", Err: err}
-		}
 	}
 	if !a.Access.Features["loras"] {
 		var prompt string
@@ -383,7 +308,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 			return job, failures.FieldError{Field: "request.prompt", Err: fmt.Errorf("%w: describe what you want to create", failures.ErrInvalidJob)}
 		}
 	}
-	if err := q.checkWords(ctx, a.ID, job, params); err != nil {
+	if err := q.fitter.CheckWords(ctx, a.ID, job, params); err != nil {
 		return job, err
 	}
 	body, err := json.Marshal(params)
@@ -397,42 +322,6 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 	return job, nil
 }
 
-// checkWords refuses sexual work that plainly names someone under 18, reading the job's prompt, a
-// long clip's prompt for each part, an audio job's instructions (a song's style or how a voice
-// sounds) and what its references say, the prompt and caption of what it is made straight from, and the message that asked for it.
-func (q *Queue) checkWords(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
-	var prompt, instructions string
-	_ = json.Unmarshal(params["prompt"], &prompt)
-	_ = json.Unmarshal(params["instructions"], &instructions)
-	asked, _ := ctx.Value(askedKey{}).([]string)
-	texts := append([]string{prompt, instructions}, asked...)
-	for _, spoken := range store.SpokenOf(params) {
-		texts = append(texts, spoken.Text)
-	}
-	for _, part := range ClipParts(params) {
-		texts = append(texts, part.Prompt)
-	}
-	var sources []int64
-	// A picture made again or varied from its words alone isn't made from its parent.
-	if job.ParentID != nil && (job.Kind == "upscale" || job.Action == "animate" || job.Action == "edit" || job.Action == "extend") {
-		sources = append(sources, *job.ParentID)
-	}
-	for _, ref := range job.References {
-		sources = append(sources, ref.ID)
-	}
-	items, err := q.db.MediaByID(ctx, account, sources)
-	if err != nil {
-		return err
-	}
-	for _, item := range items {
-		texts = append(texts, item.Prompt, item.Caption)
-	}
-	if safety.Refused(texts...) {
-		return failures.FieldError{Field: "request.prompt", Err: safety.ErrRefused}
-	}
-	return nil
-}
-
 func hasAdapter(raw json.RawMessage) bool {
 	switch string(raw) {
 	case "", "null", `""`, "[]", "{}":
@@ -440,58 +329,4 @@ func hasAdapter(raw json.RawMessage) bool {
 	default:
 		return true
 	}
-}
-
-type batchKey struct{}
-
-// WithBatch names all the jobs those admitted under ctx run beside, such as the images a comparison
-// holds for later, so that they draft alike.
-func WithBatch(ctx context.Context, jobs []store.Job) context.Context {
-	return context.WithValue(ctx, batchKey{}, jobs)
-}
-
-type originKey struct{}
-
-type jobOrigin struct {
-	store.Origin
-	run string
-}
-
-// WithOrigin marks the jobs queued under ctx with who asked, such as a chat or an MCP client, and
-// gathers their results into run, such as a chat turn, when it is set.
-func WithOrigin(ctx context.Context, from store.Origin, run string) context.Context {
-	return context.WithValue(ctx, originKey{}, jobOrigin{from, run})
-}
-
-// From is who WithOrigin said asked under ctx, its Kind empty for Studio's own screens.
-func From(ctx context.Context) store.Origin {
-	from, _ := ctx.Value(originKey{}).(jobOrigin)
-	return from.Origin
-}
-
-// Run is the run WithOrigin gave ctx, such as a conversation's turn, or "".
-func Run(ctx context.Context) string {
-	from, _ := ctx.Value(originKey{}).(jobOrigin)
-	return from.run
-}
-
-type runTitleKey struct{}
-
-// WithRunTitle names the runs queued under ctx whose call gives no title.
-func WithRunTitle(ctx context.Context, title string) context.Context {
-	return context.WithValue(ctx, runTitleKey{}, title)
-}
-
-// RunTitle is the title WithRunTitle gave ctx, or "".
-func RunTitle(ctx context.Context) string {
-	title, _ := ctx.Value(runTitleKey{}).(string)
-	return title
-}
-
-type askedKey struct{}
-
-// WithAsked gives the jobs queued under ctx the words they were asked for with, such as the chat
-// message, which checkWords reads beside their prompts.
-func WithAsked(ctx context.Context, words ...string) context.Context {
-	return context.WithValue(ctx, askedKey{}, words)
 }

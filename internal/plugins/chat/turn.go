@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -61,7 +61,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		if !radiance.CloudModel(c.Model) {
 			slog.Info("Chat reply goes to Radiance", "conversation", c.ID, "model", c.Model, "trace", radiance.Trace(work))
 		}
-		last, err := s.reply(queue.WithRequest(work), a, c, chosen)
+		last, err := s.reply(jobrequest.WithRequest(work), a, c, chosen)
 		s.mu.Lock()
 		delete(s.running, c.ID)
 		s.mu.Unlock()

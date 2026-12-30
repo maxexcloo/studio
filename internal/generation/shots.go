@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -106,7 +107,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 		}
 		history := shot.History
 		if !history.Began() {
-			history = s.Queue.Beginning(ctx, shot.Prompt, "")
+			history = prompthistory.Beginning(ctx, shot.Prompt, "")
 		}
 		if len(names) > 0 {
 			history = history.With(store.PromptStep{Step: store.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt})

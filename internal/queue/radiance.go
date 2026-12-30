@@ -20,6 +20,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -295,14 +297,14 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		return err
 	}
 	reason := fleet.HoldReason(p.client, reporter.queue.db, cmp.Or(job.Member, job.Model))
-	parts := ClipParts(request)
-	delete(request, partsField)
+	parts := jobrequest.ClipParts(request)
+	delete(request, jobrequest.PartsField)
 	if len(parts) > 0 {
 		return p.runParts(ctx, job, request, parts, reporter, reason)
 	}
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		return p.start(ctx, job, request, func(sent map[string]json.RawMessage) error {
-			prompt, _ := words(sent)
+			prompt, _ := prompthistory.Words(sent)
 			return reporter.sending(ctx, job, prompt)
 		})
 	})
@@ -393,7 +395,7 @@ func frameLine(card radiance.Model, prompting store.Prompting, start, end bool, 
 // clipSeconds is how long the clip Radiance makes for the requested seconds runs: their frames
 // rounded up to the next length the card states.
 func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
-	seconds, err := requestSeconds(raw)
+	seconds, err := jobrequest.Seconds(raw)
 	length := capability.LengthOf(card)
 	if err != nil || length == nil {
 		return seconds, err == nil

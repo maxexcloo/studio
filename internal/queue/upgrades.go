@@ -4,163 +4,19 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"maps"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-// batchImageCount returns the total number of images admitted together in jobs, excluding a
-// comparison whose variants deliberately vary size.
-func batchImageCount(jobs []store.Job) int {
-	images := 0
-	allCompare := true
-	sizes := map[string]bool{}
-	for _, job := range jobs {
-		if job.Route() != "image" {
-			continue
-		}
-		var req struct {
-			N    int    `json:"n"`
-			Size string `json:"size"`
-		}
-		_ = json.Unmarshal(job.Request, &req)
-		images += max(1, req.N)
-		if job.Origin != "compare" {
-			allCompare = false
-			continue
-		}
-		if req.Size != "" {
-			sizes[req.Size] = true
-		}
-	}
-	if allCompare && len(sizes) > 1 {
-		return 0
-	}
-	return images
-}
-
-// applyDraftSize scales a bulk image job down to ~1K, or its model's MinPixels, and marks it a draft
-// when the batch meets the account's Images Bulk Draft threshold. One already about 1K is a draft as
-// it is; one its model can't make smaller runs at full size and isn't, as there is nothing to upgrade.
-// A draft run again stays one. Dream's own work keeps the size Dream chose.
-func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, batchImages int) error {
-	if job.Route() != "image" || job.Action == "upscale" {
-		return nil
-	}
-	again := job.Draft
-	if !again {
-		if job.Background() {
-			return nil
-		}
-		prefs, err := q.db.Preferences(ctx, a.ID)
-		if err != nil {
-			return err
-		}
-		minImages := prefs.DraftThreshold()
-		var count int
-		_ = json.Unmarshal(params["n"], &count)
-		if minImages <= 0 || max(batchImages, count) < minImages {
-			return nil
-		}
-		job.Draft = true
-	}
-	if job.Provider == store.ProviderCloud {
-		var res string
-		if json.Unmarshal(params["resolution"], &res) == nil && (res == "2k" || res == "4k") {
-			params["resolution"], _ = json.Marshal("1k")
-		}
-		var size string
-		if json.Unmarshal(params["size"], &size) == nil {
-			if w, h := radiance.Size(size); w > 0 && h > 0 && w*h > capability.DraftThreshold {
-				draft := capability.Set{Kind: "image", SizeMultiple: 16}.Fit(float64(w)/float64(h), capability.StandardPixels)
-				if dw, dh := radiance.Size(draft); dw > 0 && dh > 0 && dw*dh < w*h {
-					params["size"], _ = json.Marshal(draft)
-				}
-			}
-		}
-		return nil
-	}
-	card, _, err := q.knownCard(ctx, job.Model)
-	if err != nil {
-		return err
-	}
-	var size string
-	_ = json.Unmarshal(params["size"], &size)
-	intended := cmp.Or(size, card.Capabilities.ImageDefaultSize)
-	w, h := radiance.Size(intended)
-	if w <= 0 || h <= 0 || w*h <= capability.DraftThreshold {
-		return nil
-	}
-	c := capability.ModelCapabilities(card)
-	draft := c.Draft(float64(w) / float64(h))
-	if dw, dh := radiance.Size(draft); dw > 0 && dh > 0 && dw*dh < w*h {
-		params["size"], _ = json.Marshal(draft)
-		return nil
-	}
-	// A draft run again comes in at its draft's size, under the model's own in that shape.
-	ow, oh := radiance.Size(c.Fit(float64(w)/float64(h), c.Area()))
-	job.Draft = again && w*h < ow*oh
-	return nil
-}
-
-type requestKey struct{}
-
-// request counts the images one request makes, which may take several calls.
-type request struct{ made, total atomic.Int64 }
-
-// WithRequest makes the runs queued under ctx one request, such as a chat reply's, so its calls
-// count together towards a bulk run.
-func WithRequest(ctx context.Context) context.Context {
-	return context.WithValue(ctx, requestKey{}, &request{})
-}
-
-// WithTotal says how many images the request under ctx makes across all its calls, so the first
-// ones draft with the rest.
-func WithTotal(ctx context.Context, images int) context.Context {
-	r, ok := ctx.Value(requestKey{}).(*request)
-	if !ok {
-		ctx = WithRequest(ctx)
-		r = ctx.Value(requestKey{}).(*request)
-	}
-	r.total.Store(max(r.total.Load(), int64(images)))
-	return ctx
-}
-
-// Total is how many images the request under ctx makes in all once it queues some more: those it has
-// queued with them, or more where WithTotal said so.
-func Total(ctx context.Context, more int) int {
-	r, ok := ctx.Value(requestKey{}).(*request)
-	if !ok {
-		return more
-	}
-	return int(max(r.made.Load()+int64(more), r.total.Load()))
-}
-
-// requestImages adds a batch to the request under ctx and returns how many images the request makes
-// so far, or in all where that is known, with an undo for a batch that is refused. A comparison
-// counts alone, with those of its jobs held for later (WithBatch), so that its sides stay one size.
-func requestImages(ctx context.Context, jobs []store.Job) (int, func()) {
-	if whole, ok := ctx.Value(batchKey{}).([]store.Job); ok {
-		jobs = whole
-	}
-	batch := batchImageCount(jobs)
-	r, ok := ctx.Value(requestKey{}).(*request)
-	if !ok || batch == 0 || slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Origin == "compare" }) {
-		return batch, func() {}
-	}
-	made := r.made.Add(int64(batch))
-	return int(max(made, r.total.Load())), func() { r.made.Add(-int64(batch)) }
-}
 
 // Rate records an item's verdict, or undoes its last with a nil one. It also answers the verdict the
 // item had.
@@ -310,7 +166,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if masked, err := q.db.MaskedImage(ctx, a.ID, item.ID); err != nil || masked {
 		return false, err
 	}
-	if err := q.SourceKept(ctx, a.ID, item); errors.Is(err, failures.ErrSourceGone) {
+	if err := jobrequest.SourceKept(ctx, q.db, a.ID, item); errors.Is(err, failures.ErrSourceGone) {
 		return false, nil
 	} else if err != nil {
 		return false, err
@@ -348,7 +204,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 		_, err = q.Admit(ctx, a, job)
 		return err == nil, err
 	}
-	card, _, err := q.knownCard(ctx, item.Model)
+	card, _, err := jobrequest.KnownCard(ctx, q.db, item.Model)
 	if err != nil {
 		return false, err
 	}

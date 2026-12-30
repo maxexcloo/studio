@@ -1,4 +1,4 @@
-package queue
+package jobrequest
 
 import (
 	"testing"
@@ -14,7 +14,7 @@ func TestARequestsCallsCountTogether(t *testing.T) {
 	ctx := WithRequest(t.Context())
 	images := func(want int, jobs []store.Job) func() {
 		t.Helper()
-		got, refused := requestImages(ctx, jobs)
+		got, refused := CountImages(ctx, jobs)
 		if got != want {
 			t.Fatalf("counted %d images, want %d", got, want)
 		}

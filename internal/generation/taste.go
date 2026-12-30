@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -32,7 +32,7 @@ func WithTyped(ctx context.Context) context.Context {
 // Typed reports whether a person gave a call its prompts, in Studio's own screens or by running a
 // chat's call themselves, rather than an assistant.
 func Typed(ctx context.Context) bool {
-	return ctx.Value(typedKey{}) != nil || queue.From(ctx).Kind == ""
+	return ctx.Value(typedKey{}) != nil || jobrequest.From(ctx).Kind == ""
 }
 
 // wanted refuses prompts naming what the account's Taste never includes, and whole prompts (not a

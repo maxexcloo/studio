@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -362,6 +363,19 @@ func (r *Reporter) stage(ctx context.Context, input media.Input) error {
 	}
 	r.run.hear()
 	return nil
+}
+
+// sending records the prompt job's request is about to go with, where its provider changed it since
+// the step noting what is sent was made.
+func (r *Reporter) sending(ctx context.Context, job store.Job, prompt string) error {
+	last := len(job.History) - 1
+	prompt = strings.TrimSpace(prompt)
+	if last < 0 || job.History[last].Step != store.StepSent || job.History[last].Prompt == prompt {
+		return nil
+	}
+	history := slices.Clone(job.History)
+	history[last].Prompt = prompt
+	return r.queue.db.SavePromptHistory(ctx, job.ID, history)
 }
 
 // hold shows on the job why Radiance holds it before starting it, or clears that when why is

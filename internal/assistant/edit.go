@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -61,7 +62,7 @@ func (s *Service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		return s.editArea(ctx, a, item, input)
 	}
 	if input.Mode == "recreate" {
-		if err := s.Queue.SourceKept(ctx, a.ID, item); err != nil {
+		if err := jobrequest.SourceKept(ctx, s.Store, a.ID, item); err != nil {
 			return editResult{}, err
 		}
 	}

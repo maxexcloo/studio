@@ -11,7 +11,8 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
+	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -38,7 +39,7 @@ func (s *Service) expand(ctx context.Context, a store.Account, job *store.Job, p
 			return err
 		}
 	}
-	parts := queue.ClipParts(params)
+	parts := jobrequest.ClipParts(params)
 	if len(parts) == 0 || parts[0].Prompt != "" {
 		return nil
 	}
@@ -50,8 +51,8 @@ func (s *Service) expand(ctx context.Context, a store.Account, job *store.Job, p
 		slog.Warn("write a long clip's parts", "job", job.ID, "error", err)
 		return nil
 	}
-	queue.SetClipParts(params, parts)
-	queue.Note(job, params, store.StepParts, writers.Last(), "")
+	jobrequest.SetClipParts(params, parts)
+	prompthistory.Note(job, params, store.StepParts, writers.Last(), "")
 	return nil
 }
 
@@ -85,7 +86,7 @@ func (s *Service) adaptMotion(ctx context.Context, a store.Account, job *store.J
 	}
 	send := func(text, model string) {
 		params["prompt"], _ = json.Marshal(text)
-		queue.Note(job, params, store.StepAdapted, model, "")
+		prompthistory.Note(job, params, store.StepAdapted, model, "")
 	}
 	ctx, writers := radiance.WithWriters(ctx)
 	written, err := s.adapted(ctx, a, models, *job, prompting, params, prompt)
@@ -145,7 +146,7 @@ func (s *Service) adapted(ctx context.Context, a store.Account, models []radianc
 
 // writeParts shares a long clip's prompt out between its parts, in turn, so each carries on from
 // what the one before showed.
-func (s *Service) writeParts(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage, parts []queue.ClipPart) error {
+func (s *Service) writeParts(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage, parts []jobrequest.ClipPart) error {
 	var whole string
 	if err := json.Unmarshal(params["prompt"], &whole); err != nil {
 		return err

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -217,7 +217,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 
 // withShareLink gives an MCP client the public page that shows the variants as they finish.
 func (s *service) withShareLink(ctx context.Context, a store.Account, out submission) (any, error) {
-	if len(out.JobIDs) == 0 || queue.From(ctx).Kind != "mcp" || !s.On("shares") {
+	if len(out.JobIDs) == 0 || jobrequest.From(ctx).Kind != "mcp" || !s.On("shares") {
 		return out, nil
 	}
 	job, err := s.Store.Job(ctx, a.ID, out.JobIDs[0])

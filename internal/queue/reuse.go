@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -153,14 +154,14 @@ func (q *Queue) ReuseJob(ctx context.Context, item store.Media, r Reuse) (store.
 // model makes.
 func (q *Queue) moved(ctx context.Context, was store.Settings, model string) (store.Settings, error) {
 	out := store.Settings{Negative: was.Negative, Seed: was.Seed, Size: was.Size, Aspect: was.Aspect, Seconds: was.Seconds, References: slices.Clone(was.References)}
-	card, _, err := q.knownCard(ctx, model)
+	card, _, err := jobrequest.KnownCard(ctx, q.db, model)
 	if err != nil {
 		return out, err
 	}
 	params := map[string]json.RawMessage{}
 	if out.Size != "" {
 		params["size"], _ = json.Marshal(out.Size)
-		resize(card, params)
+		jobrequest.Resize(card, params)
 		out.Size = ""
 		_ = json.Unmarshal(params["size"], &out.Size)
 	}
@@ -186,7 +187,7 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 			return nil, nil, err
 		}
 		if !r.Reference && (r.Kind == "" || r.Kind == item.Kind) && len(r.Settings.References) == 0 {
-			if err := q.SourceKept(ctx, a.ID, item); errors.Is(err, failures.ErrSourceGone) {
+			if err := jobrequest.SourceKept(ctx, q.db, a.ID, item); errors.Is(err, failures.ErrSourceGone) {
 				skipped, none = append(skipped, id), err
 				continue
 			} else if err != nil {
