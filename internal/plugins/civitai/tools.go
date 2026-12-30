@@ -4,16 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"math"
-	"net/url"
-	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/saves"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -24,7 +20,6 @@ const toolPage = 20
 // The actions of Civitai's tools.
 var readActions = []string{"models", "model", "media", "metadata", "comments", "base_models", "liked", "saved", "hidden", "sync"}
 var saveActions = []string{"like", "unlike", "create_list", "rename_list", "delete_list", "save", "unsave", "sync", "import", "hide", "unhide"}
-var installActions = []string{"install", "check_updates", "run", "runs", "cancel_run"}
 
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
@@ -56,32 +51,9 @@ func (s *service) tools() map[string]plugin.Tool {
 "search":{"type":"string","description":"save and unsave: the search as a query of q (words) or tag, with username or modelId to look through one creator's or model's, such as q=moss+garden&username=someone."},
 "id":{"type":"integer","description":"import: the image or video; hide and unhide: the model or media; save and unsave: the model."}`, `"action"`),
 			Description: "Like or hide Civitai models, images and videos and sort them into collections, hide creators, save creators, models and searches, sync with the user's Civitai account, or import images and videos, a model's examples included, into the gallery with their prompts and settings."},
-		"civitai_look": {Title: "Look at Civitai Media", ReturnsImages: true, Call: s.lookTool, InputSchema: plugin.Schema(`
-"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":6,"description":"Up to six Civitai media IDs to look at."},
-"model":{"type":"integer","minimum":1,"description":"A Civitai model ID to inspect up to six of its top example media."},
-"version":{"type":"integer","minimum":1,"description":"A Civitai model version ID to inspect up to six of its top example media."}`, ""),
-			Description: "Look at up to six Civitai images or video previews (by media ids, or a model or version's top examples) alongside their prompts, models and LoRAs."},
-		"civitai_install": {Title: "Install from Civitai", Admin: true, Mutates: true, Asks: asksInstall, Call: s.installTool, InputSchema: plugin.Schema(`
-"action":{`+plugin.Enum(installActions...)+`,"description":"install a LoRA version into the Library; check_updates looks for newer versions of the Library's Civitai LoRAs; run installs the LoRAs a prompt needs and generates once they land; runs lists those waiting; cancel_run drops one."},
-"version":{"type":"integer","description":"install: the model version, from civitai's model action."},
-"replaces":{"type":"string","description":"install: the Library LoRA this version updates."},
-"kind":{"enum":["image","video"],"description":"run: what to make, an image by default."},
-"model":{"type":"string","description":"run: the Studio model, one that takes the LoRAs' base model."},
-"prompt":{"type":"string","description":"run: the prompt."},
-"loras":{"type":"array","maxItems":10,"items":{"type":"object","additionalProperties":false,"required":["version"],"properties":{"version":{"type":"integer"},"strength":{"type":"number"}}},"description":"run: the Civitai LoRA versions it takes, at strength 1 unless given."},
-"media":{"type":"integer","description":"run: the Civitai image or video it recreates."},
-"id":{"type":"integer","description":"cancel_run: the waiting run."}`, `"action"`),
-			Description: "Install a Civitai LoRA version into the Library, generate with LoRAs as soon as they install, or check the Library's Civitai LoRAs for newer versions. Only when the user asks; never poll."},
+		"civitai_look":    s.browse.Tool(),
+		"civitai_install": s.loras.Tool(),
 	}
-}
-
-// asksInstall holds Civitai LoRA installs in Chat until the administrator allows them; the other
-// actions run without waiting.
-func asksInstall(raw json.RawMessage) bool {
-	var args struct {
-		Action string `json:"action"`
-	}
-	return json.Unmarshal(raw, &args) == nil && (args.Action == "install" || args.Action == "run")
 }
 
 // toolModel is a model as a tool lists it.
@@ -112,9 +84,9 @@ type toolVersion struct {
 }
 
 // shortModel is a model as a tool lists it, with at most `media` of each version's images and videos.
-func shortModel(m model, media int) toolModel {
+func shortModel(m browse.Model, media int) toolModel {
 	out := toolModel{ID: m.ID, Name: m.Name, Type: m.Type, Tags: m.Tags, Licence: m.Licence,
-		Description: radiance.Truncate(m.Description, 1500), Link: modelURL(m.ID), Versions: []toolVersion{}}
+		Description: radiance.Truncate(m.Description, 1500), Link: browse.ModelURL(m.ID), Versions: []toolVersion{}}
 	if m.Creator != nil {
 		out.Creator = m.Creator.Username
 	}
@@ -123,7 +95,7 @@ func shortModel(m model, media int) toolModel {
 	}
 	for _, v := range m.Versions {
 		version := toolVersion{ID: v.ID, Name: v.Name, BaseModel: v.BaseModel, TrainedWords: v.TrainedWords,
-			EarlyAccess: v.EarlyAccess || early(v), Imported: v.Imported, LibraryID: v.LibraryID}
+			EarlyAccess: v.EarlyAccess || browse.Early(v), Imported: v.Imported, LibraryID: v.LibraryID}
 		for _, image := range v.Images[:min(len(v.Images), media)] {
 			if image.ID > 0 {
 				version.Media = append(version.Media, image.ID)
@@ -167,7 +139,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	shared := filters{Limit: strconv.Itoa(toolPage), Page: strconv.Itoa(args.Page), Cursor: args.Cursor, Sort: args.Sort,
+	shared := browse.Filters{Limit: strconv.Itoa(toolPage), Page: strconv.Itoa(args.Page), Cursor: args.Cursor, Sort: args.Sort,
 		Period: args.Period, Username: args.Username}
 	if args.BaseModel != "" {
 		shared.BaseModels = []string{args.BaseModel}
@@ -175,11 +147,11 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	switch args.Action {
 	case "models":
 		shared.Tag = args.Tag
-		in := modelFilters{filters: shared, Query: args.Query}
+		in := browse.ModelFilters{Filters: shared, Query: args.Query}
 		if args.Kind != "" {
 			in.Kinds = []string{args.Kind}
 		}
-		page, err := s.models(ctx, a, in)
+		page, err := s.browse.Models(ctx, a, in)
 		if err != nil {
 			return nil, err
 		}
@@ -189,20 +161,20 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"items": items, "hasNext": page.HasNext, "nextCursor": page.Next}, nil
 	case "model":
-		m, err := s.detail(ctx, a, modelRef{args.ID})
+		m, err := s.browse.Detail(ctx, a, browse.ModelRef{ID: args.ID})
 		if err != nil {
 			return nil, err
 		}
 		return shortModel(m, math.MaxInt), nil
 	case "media":
-		in := mediaFilters{filters: shared, Kind: args.Kind}
+		in := browse.MediaFilters{Filters: shared, Kind: args.Kind}
 		if args.Model > 0 {
 			in.ModelID = strconv.FormatInt(args.Model, 10)
 		}
 		if args.Version > 0 {
 			in.VersionID = strconv.FormatInt(args.Version, 10)
 		}
-		page, err := s.browse(ctx, a, in)
+		page, err := s.browse.Browse(ctx, a, in)
 		if err != nil {
 			return nil, err
 		}
@@ -219,9 +191,9 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"items": items, "hasNext": page.HasNext, "nextCursor": page.Next}, nil
 	case "metadata":
-		return s.metadata(ctx, a, mediaRef{args.ID})
+		return s.browse.Metadata(ctx, a, browse.MediaRef{ID: args.ID})
 	case "comments":
-		page, err := s.comments(ctx, a, commentFilters{args.Kind, strconv.FormatInt(args.ID, 10), args.Cursor})
+		page, err := s.browse.Comments(ctx, a, browse.CommentFilters{Kind: args.Kind, ID: strconv.FormatInt(args.ID, 10), Cursor: args.Cursor})
 		if err != nil {
 			return nil, err
 		}
@@ -230,26 +202,26 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return page, nil
 	case "base_models":
-		return s.enums(ctx, a, plugin.None{})
+		return s.browse.Enums(ctx, a, plugin.None{})
 	case "liked":
 		return s.liked(ctx, a, args.Cursor)
 	case "saved":
-		return s.listPlaces(ctx, a, plugin.None{})
+		return s.browse.ListPlaces(ctx, a, plugin.None{})
 	case "hidden":
 		return s.hiding.Listing(ctx, a, plugin.None{})
 	case "sync":
-		return s.sync(ctx, a, plugin.None{})
+		return s.account.Sync(ctx, a, plugin.None{})
 	}
 	return nil, plugin.Choose(readActions)
 }
 
 // liked is a page of what the account likes, the first beside its collections.
 func (s *service) liked(ctx context.Context, a store.Account, cursor string) (any, error) {
-	all, err := s.bookmarks(ctx, a, plugin.None{})
+	all, err := s.saves.Bookmarks(ctx, a, plugin.None{})
 	if err != nil {
 		return nil, err
 	}
-	items, next, err := plugin.LikedPage(all.Items, cursor, func(b bookmark) (int64, string) {
+	items, next, err := plugin.LikedPage(all.Items, cursor, func(b saves.Bookmark) (int64, string) {
 		return b.SavedAt, b.Kind + ":" + strconv.FormatInt(b.ID, 10)
 	})
 	if err != nil {
@@ -279,33 +251,33 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	list := listRef{args.List}
+	list := saves.ListRef{ID: args.List}
 	switch args.Action {
 	case "like", "unlike":
-		if len(args.IDs) == 0 || len(args.IDs) > maxIDs {
+		if len(args.IDs) == 0 || len(args.IDs) > browse.MaxIDs {
 			return nil, plugin.ToolError{Message: "Choose 1 to 200 models or media in ids"}
 		}
 		// A tool's like keeps what the item shows, as the screens' do.
-		var shown map[int64]*savedMedia
+		var shown map[int64]*saves.SavedMedia
 		if args.Action == "like" && args.Kind == "media" {
-			shown = s.savedMedia(ctx, a, args.IDs)
+			shown = s.saves.SavedMedia(ctx, a, args.IDs)
 		}
-		items := make([]bookmarkEdit, len(args.IDs))
+		items := make([]saves.BookmarkEdit, len(args.IDs))
 		for i, id := range args.IDs {
-			items[i] = bookmarkEdit{Kind: args.Kind, ID: id, Note: args.Note, Media: shown[id]}
+			items[i] = saves.BookmarkEdit{Kind: args.Kind, ID: id, Note: args.Note, Media: shown[id]}
 			if shown[id] != nil {
 				items[i].Prompt = shown[id].Prompt
 			}
 		}
-		return s.changeBookmarks(ctx, a, bookmarkChange{items, args.Action == "unlike", args.Add, args.From})
+		return s.saves.ChangeBookmarks(ctx, a, saves.BookmarkChange{Items: items, Remove: args.Action == "unlike", Add: args.Add, From: args.From})
 	case "create_list":
-		return s.createList(ctx, a, listForm{args.Name})
+		return s.saves.CreateList(ctx, a, saves.ListForm{Name: args.Name})
 	case "rename_list":
-		return s.renameList(ctx, a, listRename{list, listForm{args.Name}})
+		return s.saves.RenameList(ctx, a, saves.ListRename{ListRef: list, ListForm: saves.ListForm{Name: args.Name}})
 	case "delete_list":
-		return s.deleteList(ctx, a, list)
+		return s.saves.DeleteList(ctx, a, list)
 	case "save", "unsave":
-		place := placeKey{args.Kind, args.Search}
+		place := browse.PlaceKey{Kind: args.Kind, Key: args.Search}
 		switch args.Kind {
 		case "creator":
 			place.Key = args.Username
@@ -314,11 +286,11 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 			args.Name = ""
 		}
 		if args.Action == "unsave" {
-			return s.removePlace(ctx, a, place)
+			return s.browse.RemovePlace(ctx, a, place)
 		}
-		return s.savePlace(ctx, a, placeForm{place, args.Name})
+		return s.browse.SavePlace(ctx, a, browse.PlaceForm{PlaceKey: place, Name: args.Name})
 	case "sync":
-		return s.syncNow(ctx, a, plugin.None{})
+		return s.account.SyncNow(ctx, a, plugin.None{})
 	case "hide", "unhide":
 		key := args.Username
 		if args.Kind != "creator" {
@@ -334,283 +306,22 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return s.hiding.Hide(ctx, a, plugin.HideForm{HideKey: hidden, Hide: body})
 	case "import":
-		if len(args.IDs) > maxIDs {
+		if len(args.IDs) > browse.MaxIDs {
 			return nil, plugin.ToolError{Message: "Import at most 200 images or videos at a time"}
 		}
 		if len(args.IDs) > 0 {
-			return s.importSeveral(ctx, a, args.IDs), nil
+			return s.saves.ImportSeveral(ctx, a, args.IDs), nil
 		}
-		return s.importMedia(ctx, a, mediaRef{args.ID})
+		return s.saves.ImportMedia(ctx, a, browse.MediaRef{ID: args.ID})
 	}
 	return nil, plugin.Choose(saveActions)
-}
-
-// imported is what became of one image or video a tool imports among several.
-type imported struct {
-	ID int64 `json:"id"`
-	// MediaID is the gallery item, 0 when Error says why there is none.
-	MediaID int64  `json:"mediaId,omitempty"`
-	Error   string `json:"error,omitempty"`
-}
-
-// importSeveral imports images and videos three at a time, as the screen does, so one that fails
-// doesn't stop the rest.
-func (s *service) importSeveral(ctx context.Context, a store.Account, ids []int64) []imported {
-	out := make([]imported, len(ids))
-	plugin.Each(len(ids), func(i int) {
-		out[i].ID = ids[i]
-		saved, err := s.importMedia(ctx, a, mediaRef{ids[i]})
-		if err != nil {
-			out[i].Error = "Couldn't import"
-			if refused, ok := errors.AsType[plugin.ToolError](err); ok {
-				out[i].Error = refused.Message
-			}
-			return
-		}
-		out[i].MediaID = saved.ID
-	})
-	return out
-}
-
-func (s *service) installTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		Action   string `json:"action"`
-		Version  int64  `json:"version"`
-		Replaces string `json:"replaces"`
-		Kind     string `json:"kind"`
-		Model    string `json:"model"`
-		Prompt   string `json:"prompt"`
-		Media    int64  `json:"media"`
-		ID       int64  `json:"id"`
-		Loras    []struct {
-			Version  int64    `json:"version"`
-			Strength *float64 `json:"strength"`
-		} `json:"loras"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	if !slices.Contains(installActions, args.Action) {
-		return nil, plugin.Choose(installActions)
-	}
-	switch args.Action {
-	case "check_updates":
-		return s.checkNow(ctx, a, plugin.None{})
-	case "runs":
-		return s.runs(ctx, a, plugin.None{})
-	case "cancel_run":
-		return s.cancelRun(ctx, a, runRef{args.ID})
-	case "run":
-		form := runForm{Media: args.Media, Kind: cmp.Or(args.Kind, "image"), Model: args.Model, Request: store.JobInput{Prompt: args.Prompt}}
-		for _, lora := range args.Loras {
-			strength := 1.0
-			if lora.Strength != nil {
-				strength = *lora.Strength
-			}
-			form.Loras = append(form.Loras, runLora{Version: lora.Version, Strength: strength})
-		}
-		return s.runWhenReady(ctx, a, form)
-	}
-	return s.install(ctx, a, installation{Version: args.Version, Replaces: args.Replaces})
 }
 
 // mediaPrompt is what a Civitai image or video was made from, which the screen sends with a bookmark
 // so Taste learns from it, or "" when Civitai doesn't say.
 func (s *service) mediaPrompt(ctx context.Context, a store.Account, id int64) string {
-	if m := s.savedMedia(ctx, a, []int64{id})[id]; m != nil {
+	if m := s.saves.SavedMedia(ctx, a, []int64{id})[id]; m != nil {
 		return m.Prompt
 	}
 	return ""
-}
-
-// lookMedia is a Civitai image or video inspected with vision.
-type lookMedia struct {
-	ID        int64          `json:"id,omitempty"`
-	Kind      string         `json:"kind"`
-	Username  string         `json:"username,omitempty"`
-	BaseModel string         `json:"baseModel,omitempty"`
-	Model     string         `json:"model,omitempty"`
-	Prompt    string         `json:"prompt,omitempty"`
-	LoRAs     []lookResource `json:"loras,omitempty"`
-	Link      string         `json:"link,omitempty"`
-	MediaID   int64          `json:"mediaId,omitempty"`
-	Image     string         `json:"image,omitempty"`
-}
-
-type lookResource struct {
-	VersionID int64   `json:"versionId,omitempty"`
-	Name      string  `json:"name,omitempty"`
-	BaseModel string  `json:"baseModel,omitempty"`
-	Weight    float64 `json:"weight,omitempty"`
-}
-
-func (s *service) lookTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		IDs     []int64 `json:"ids"`
-		Model   int64   `json:"model"`
-		Version int64   `json:"version"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	if args.Model < 0 || args.Version < 0 {
-		return nil, plugin.ToolError{Message: "Choose a valid Civitai model or version ID"}
-	}
-	modes := 0
-	if len(args.IDs) > 0 {
-		modes++
-	}
-	if args.Model > 0 {
-		modes++
-	}
-	if args.Version > 0 {
-		modes++
-	}
-	if modes != 1 {
-		return nil, plugin.ToolError{Message: "Pass one of ids (up to six), model, or version"}
-	}
-	var items []item
-	switch {
-	case len(args.IDs) > 0:
-		seen := map[int64]bool{}
-		ids := make([]int64, 0, len(args.IDs))
-		rawIDs := make([]string, 0, len(args.IDs))
-		for _, id := range args.IDs {
-			if id <= 0 {
-				return nil, plugin.ToolError{Message: "Choose valid Civitai media IDs"}
-			}
-			if !seen[id] {
-				seen[id] = true
-				ids = append(ids, id)
-				rawIDs = append(rawIDs, strconv.FormatInt(id, 10))
-			}
-		}
-		if len(ids) > plugin.MaxLook {
-			return nil, plugin.ToolError{Message: "Choose one to six Civitai media IDs"}
-		}
-		page, err := s.browse(ctx, a, mediaFilters{filters: filters{IDs: rawIDs}})
-		if err != nil {
-			return nil, err
-		}
-		byID := make(map[int64]item, len(page.Items))
-		for _, each := range page.Items {
-			byID[each.ID] = each
-		}
-		for _, id := range ids {
-			if each, ok := byID[id]; ok {
-				items = append(items, each)
-			}
-		}
-		if len(items) == 0 {
-			return nil, plugin.ToolError{Message: "Civitai media not found"}
-		}
-	case args.Model > 0:
-		page, err := s.browse(ctx, a, mediaFilters{filters: filters{Limit: strconv.Itoa(plugin.MaxLook)}, ModelID: strconv.FormatInt(args.Model, 10)})
-		if err != nil {
-			return nil, err
-		}
-		items = page.Items[:min(len(page.Items), plugin.MaxLook)]
-		if len(items) == 0 {
-			m, err := s.detail(ctx, a, modelRef{args.Model})
-			if err != nil {
-				return nil, err
-			}
-			creator := ""
-			if m.Creator != nil {
-				creator = m.Creator.Username
-			}
-			for _, v := range m.Versions {
-				items = appendVersionImages(items, v.Images, creator, v.BaseModel, plugin.MaxLook)
-				if len(items) >= plugin.MaxLook {
-					break
-				}
-			}
-		}
-		if len(items) == 0 {
-			return nil, plugin.ToolError{Message: "No Civitai media found for that model"}
-		}
-	case args.Version > 0:
-		page, err := s.browse(ctx, a, mediaFilters{filters: filters{Limit: strconv.Itoa(plugin.MaxLook)}, VersionID: strconv.FormatInt(args.Version, 10)})
-		if err != nil {
-			return nil, err
-		}
-		items = page.Items[:min(len(page.Items), plugin.MaxLook)]
-		if len(items) == 0 {
-			v, err := s.loadVersion(ctx, a, args.Version)
-			if err != nil {
-				return nil, err
-			}
-			levels, _ := ratingLevels("", a)
-			allowed := slices.DeleteFunc(slices.Clone(v.Images), func(img versionImage) bool {
-				return levelBits(strings.Trim(string(img.NSFWLevel), `"`))&levels == 0
-			})
-			for k := range allowed {
-				if allowed[k].ID == 0 {
-					allowed[k].ID = imageID(allowed[k].URL)
-				}
-			}
-			items = appendVersionImages(items, allowed, "", v.BaseModel, plugin.MaxLook)
-		}
-		if len(items) == 0 {
-			return nil, plugin.ToolError{Message: "No Civitai media found for that version"}
-		}
-	}
-
-	records, pictures := make([]lookMedia, len(items)), make([]plugin.Picture, len(items))
-	plugin.Each(len(items), func(i int) {
-		each := items[i]
-		shown := lookMedia{ID: each.ID, Kind: each.Kind, Username: each.Username, BaseModel: each.BaseModel, Link: each.Source, MediaID: each.MediaID}
-		if each.Generation != nil {
-			shown.Prompt = radiance.Truncate(each.Generation.Prompt, 500)
-			shown.Model = each.Generation.Model
-			if len(each.Generation.Resources) > 0 {
-				used, _ := s.named(ctx, a, each.Generation.Resources)
-				for _, r := range used {
-					if isLora(r.Type) {
-						shown.LoRAs = append(shown.LoRAs, lookResource{VersionID: r.VersionID, Name: r.Name, BaseModel: r.BaseModel, Weight: r.Weight})
-					} else if shown.Model == "" && isCheckpoint(r.Type) && r.Name != "" {
-						shown.Model = r.Name
-						shown.BaseModel = cmp.Or(shown.BaseModel, r.BaseModel)
-					}
-				}
-			}
-		}
-		records[i], pictures[i] = shown, s.picture(each.URL)
-	})
-	images, missing := plugin.Look(ctx, s.Media, pictures)
-	for i, why := range missing {
-		records[i].Image = why
-	}
-	return plugin.Images{Value: map[string]any{"items": records}, Images: images}, nil
-}
-
-func appendVersionImages(items []item, images []versionImage, creator, baseModel string, limit int) []item {
-	for _, img := range images {
-		if len(items) >= limit {
-			break
-		}
-		link, err := url.Parse(img.URL)
-		if err != nil || link.Scheme != "https" || link.Host == "" || link.User != nil {
-			continue
-		}
-		kind := cmp.Or(strings.ToLower(img.Type), "image")
-		if kind != "image" && kind != "video" {
-			continue
-		}
-		source := ""
-		if img.ID > 0 {
-			source = fmt.Sprintf("https://civitai.com/images/%d", img.ID)
-		}
-		items = append(items, item{ID: img.ID, URL: link.String(), Kind: kind, Username: creator, BaseModel: baseModel, Source: source})
-	}
-	return items
-}
-
-// picture is a Civitai picture or video as a tool looks at it: Civitai's own still of it, or the file
-// itself where another host serves it.
-func (s *service) picture(src string) plugin.Picture {
-	if strings.HasPrefix(src, imageHost) {
-		return plugin.Picture{Key: src, Fetch: s.fetchRendition(src)}
-	}
-	return plugin.Picture{Key: src, Fetch: func(ctx context.Context) (io.ReadCloser, error) { return s.fetchPicture(ctx, src) }}
 }
