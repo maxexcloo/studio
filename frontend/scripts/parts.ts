@@ -455,11 +455,11 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [],
     },
     unsent: {
-      job: "What is written and not yet sent: each chat's text, kept until it is sent or the account has it, and a message's attachments.",
+      job: "What is written and not yet sent: each chat's text, from the first key until it is sent or the account has it, and a message's attachments.",
       open: [],
     },
     setup: {
-      job: "What a chat answers with: its model, thinking, presets, tools, variety and Standing Instructions.",
+      job: "What a chat answers with: its model, thinking, presets, tools, characters, variety and Standing Instructions, and a new chat's own until it is made.",
       open: ["preset-form", "presets", "queries"],
     },
     box: {
@@ -479,11 +479,11 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: [],
     },
     menu: {
-      job: "A chat's menu, the same on its row and over it: opening, renaming and pinning it, its Dream project, sharing it by a public link, copying and exporting it.",
+      job: "A chat's menu, the same on its row and over it: opening, renaming and pinning it, its Dream project, sharing it by a public link, copying and exporting it. Which chats are ticked is kept here too, as its Select starts that and the list is above it.",
       open: [],
     },
     list: {
-      job: "The list of chats: its search, sort, filters and rows, those ticked, and New Chat.",
+      job: "The list of chats: its search, sort, filters and rows, and New Chat.",
       open: [],
     },
     thread: {
