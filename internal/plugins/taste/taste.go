@@ -48,6 +48,18 @@ func (Plugin) Description() string {
 	return "Learns what each person likes from their ratings."
 }
 
+// References are where Taste's tables name models and LoRAs.
+func (Plugin) References() []plugin.Reference {
+	return []plugin.Reference{
+		{Kind: "model", Table: "taste_discards", Column: "model"},
+		{Kind: "lora", Table: "taste_discards", Column: "loras", Array: "$"},
+		{Kind: "model", Table: "taste_profiles", Column: "value", Array: "$.likes.refs", Field: "id", RefKind: "models"},
+		{Kind: "model", Table: "taste_profiles", Column: "value", Array: "$.dislikes.refs", Field: "id", RefKind: "models"},
+		{Kind: "lora", Table: "taste_profiles", Column: "value", Array: "$.likes.refs", Field: "id", RefKind: "loras"},
+		{Kind: "lora", Table: "taste_profiles", Column: "value", Array: "$.dislikes.refs", Field: "id", RefKind: "loras"},
+	}
+}
+
 // service is Taste's parts, and what wakes its worker.
 type service struct {
 	preferences *preferences.Service

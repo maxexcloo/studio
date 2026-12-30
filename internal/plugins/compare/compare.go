@@ -28,6 +28,13 @@ func (Plugin) Description() string {
 // On runs the plugin unless the configuration turns it off.
 func (Plugin) On() bool { return true }
 
+// References are where Compare's tables name models.
+func (Plugin) References() []plugin.Reference {
+	return []plugin.Reference{
+		{Kind: "model", Table: "comparison_variants", Column: "model"},
+	}
+}
+
 type service struct {
 	plugin.Services
 }

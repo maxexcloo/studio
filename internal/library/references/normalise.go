@@ -1,6 +1,6 @@
 // Package references keeps what stored data calls models, LoRAs, templates and guides in line with what they are
 // called now. When Radiance's cards or Library's records change, it maps each name nothing has any more to the
-// one it means, wherever Studio stores it (references), then rebuilds the names media are shown by. It matches
+// one it means, wherever Studio stores it, then rebuilds the names media are shown by. It matches
 // by rules alone and asks no text model.
 package references
 
@@ -34,10 +34,13 @@ import (
 type Service struct {
 	store    *store.Store
 	radiance *radiance.Client
+	// references are where stored data names something, the store's and Library's own first.
+	references []plugin.Reference
 }
 
-func New(db *store.Store, client *radiance.Client) *Service {
-	return &Service{store: db, radiance: client}
+// New mends the references in the store's and Library's tables, and those declared.
+func New(db *store.Store, client *radiance.Client, declared []plugin.Reference) *Service {
+	return &Service{store: db, radiance: client, references: slices.Concat(stored, declared)}
 }
 
 // A catalogue is what stored references may name, by kind: "model" (Radiance's cards and Library's
@@ -302,16 +305,8 @@ func (s *Service) catalogue(ctx context.Context) (catalogue, error) {
 	return c, err
 }
 
-// A reference is where stored data names something in the catalogue: a column, a key in a JSON
-// column (key), or a JSON array (array) of IDs or of objects holding the ID in field, of the
-// given ref kind when set. A row whose mapped twin already exists stays, unless the reference is
-// merged, when it goes.
-type reference struct {
-	kind, table, column string
-	key, array, field   string
-	refKind, where      string
-	merged              bool
-}
+// reference is one that is read and changed here.
+type reference plugin.Reference
 
 // Finished leaves jobs still to run on what they were asked to run on.
 const Finished = "status NOT IN ('queued','running','cancelling')"
@@ -319,60 +314,49 @@ const Finished = "status NOT IN ('queued','running','cancelling')"
 // rolesSaved are Administration › Models' settings.
 const rolesSaved = "key GLOB 'models.*' AND value->>'$' NOT GLOB 'preset:*'"
 
-// references are every stored reference to the catalogue.
-var references = []reference{
-	{kind: "model", table: "media", column: "model"},
-	{kind: "lora", table: "media_loras", column: "name", merged: true},
-	{kind: "lora", table: "media", column: "settings", array: "$.loras", field: "name"},
-	{kind: "model", table: "jobs", column: "model", where: Finished},
-	{kind: "lora", table: "jobs", column: "loras", array: "$", where: Finished},
-	{kind: "template", table: "jobs", column: "enhance", where: Finished},
-	{kind: "model", table: "prompt_history", column: "model"},
-	{kind: "model", table: "restricted_models", column: "model", merged: true},
-	{kind: "model", table: "account_groups", column: "models", array: "$"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$", where: rolesSaved},
-	{kind: "model", table: "library_items", column: "data", key: "$.uncensoredVersion", where: "owner_id=0 AND kind='models'"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.imageModel"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.videoModel"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.editModel"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.textModel"},
-	{kind: "model", table: "account_preferences", column: "value", key: "$.upscaleEngine"},
-	{kind: "template", table: "account_preferences", column: "value", key: "$.enhance"},
-	{kind: "model", table: "recipes", column: "model"},
-	{kind: "lora", table: "recipes", column: "settings", array: "$.loras", field: "name"},
-	{kind: "guide", table: "library_items", column: "id", where: "owner_id=0 AND kind='guides'"},
-	{kind: "guide", table: "library_item_versions", column: "id", where: "owner_id=0 AND kind='guides'"},
-	{kind: "model", table: "chat_conversations", column: "model"},
-	{kind: "model", table: "chat_recreations", column: "model", merged: true},
-	{kind: "model", table: "comparison_variants", column: "model"},
-	{kind: "model", table: "dream_projects", column: "options", array: "$.models"},
-	{kind: "lora", table: "dream_projects", column: "options", array: "$.loras"},
-	{kind: "lora", table: "dream_projects", column: "options", array: "$.constraints.loras"},
-	{kind: "model", table: "taste_discards", column: "model"},
-	{kind: "lora", table: "taste_discards", column: "loras", array: "$"},
-	{kind: "model", table: "taste_profiles", column: "value", array: "$.likes.refs", field: "id", refKind: "models"},
-	{kind: "model", table: "taste_profiles", column: "value", array: "$.dislikes.refs", field: "id", refKind: "models"},
-	{kind: "lora", table: "taste_profiles", column: "value", array: "$.likes.refs", field: "id", refKind: "loras"},
-	{kind: "lora", table: "taste_profiles", column: "value", array: "$.dislikes.refs", field: "id", refKind: "loras"},
+// stored are where the store's and Library's own tables name something in the catalogue. The assistant and
+// each plugin say where theirs do (plugin.Reference).
+var stored = []plugin.Reference{
+	{Kind: "model", Table: "media", Column: "model"},
+	{Kind: "lora", Table: "media_loras", Column: "name", Merged: true},
+	{Kind: "lora", Table: "media", Column: "settings", Array: "$.loras", Field: "name"},
+	{Kind: "model", Table: "jobs", Column: "model", Where: Finished},
+	{Kind: "lora", Table: "jobs", Column: "loras", Array: "$", Where: Finished},
+	{Kind: "template", Table: "jobs", Column: "enhance", Where: Finished},
+	{Kind: "model", Table: "prompt_history", Column: "model"},
+	{Kind: "model", Table: "restricted_models", Column: "model", Merged: true},
+	{Kind: "model", Table: "account_groups", Column: "models", Array: "$"},
+	{Kind: "model", Table: "studio_settings", Column: "value", Key: "$", Where: rolesSaved},
+	{Kind: "model", Table: "library_items", Column: "data", Key: "$.uncensoredVersion", Where: "owner_id=0 AND kind='models'"},
+	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.imageModel"},
+	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.videoModel"},
+	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.editModel"},
+	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.textModel"},
+	{Kind: "model", Table: "account_preferences", Column: "value", Key: "$.upscaleEngine"},
+	{Kind: "template", Table: "account_preferences", Column: "value", Key: "$.enhance"},
+	{Kind: "model", Table: "recipes", Column: "model"},
+	{Kind: "lora", Table: "recipes", Column: "settings", Array: "$.loras", Field: "name"},
+	{Kind: "guide", Table: "library_items", Column: "id", Where: "owner_id=0 AND kind='guides'"},
+	{Kind: "guide", Table: "library_item_versions", Column: "id", Where: "owner_id=0 AND kind='guides'"},
 }
 
 // values counts each ID a reference holds.
 func (r reference) values(ctx context.Context, tx *sql.Tx) (map[string]int, error) {
-	where, col := cmp.Or(r.where, "1"), r.table+"."+r.column
+	where, col := cmp.Or(r.Where, "1"), r.Table+"."+r.Column
 	var query string
 	var args []any
 	switch {
-	case r.array != "" && r.field != "":
-		query = "SELECT j.value->>?2, count(*) FROM " + r.table + ", json_each(" + col + ", ?1) j WHERE " + where + " AND j.type='object' AND (?3='' OR j.value->>'$.kind'=?3) GROUP BY 1"
-		args = []any{r.array, "$." + r.field, r.refKind}
-	case r.array != "":
-		query = "SELECT j.value, count(*) FROM " + r.table + ", json_each(" + col + ", ?1) j WHERE " + where + " AND j.type='text' GROUP BY 1"
-		args = []any{r.array}
-	case r.key != "":
-		query = "SELECT " + col + "->>?1, count(*) FROM " + r.table + " WHERE " + where + " AND json_type(" + col + ", ?1)='text' GROUP BY 1"
-		args = []any{r.key}
+	case r.Array != "" && r.Field != "":
+		query = "SELECT j.value->>?2, count(*) FROM " + r.Table + ", json_each(" + col + ", ?1) j WHERE " + where + " AND j.type='object' AND (?3='' OR j.value->>'$.kind'=?3) GROUP BY 1"
+		args = []any{r.Array, "$." + r.Field, r.RefKind}
+	case r.Array != "":
+		query = "SELECT j.value, count(*) FROM " + r.Table + ", json_each(" + col + ", ?1) j WHERE " + where + " AND j.type='text' GROUP BY 1"
+		args = []any{r.Array}
+	case r.Key != "":
+		query = "SELECT " + col + "->>?1, count(*) FROM " + r.Table + " WHERE " + where + " AND json_type(" + col + ", ?1)='text' GROUP BY 1"
+		args = []any{r.Key}
 	default:
-		query = "SELECT " + col + ", count(*) FROM " + r.table + " WHERE " + where + " GROUP BY 1"
+		query = "SELECT " + col + ", count(*) FROM " + r.Table + " WHERE " + where + " GROUP BY 1"
 	}
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -395,31 +379,31 @@ func (r reference) values(ctx context.Context, tx *sql.Tx) (map[string]int, erro
 
 // rewrite changes every from the reference holds to to.
 func (r reference) rewrite(ctx context.Context, tx *sql.Tx, from, to string) error {
-	where, col := cmp.Or(r.where, "1"), r.table+"."+r.column
+	where, col := cmp.Or(r.Where, "1"), r.Table+"."+r.Column
 	var query string
 	args := []any{to, from}
 	switch {
-	case r.array != "" && r.field != "":
+	case r.Array != "" && r.Field != "":
 		match := "j.type='object' AND j.value->>?4=?2 AND (?5='' OR j.value->>'$.kind'=?5)"
-		query = "UPDATE " + r.table + " SET " + r.column + "=json_set(" + col + ", ?3, json((SELECT json_group_array(json(CASE WHEN " + match +
+		query = "UPDATE " + r.Table + " SET " + r.Column + "=json_set(" + col + ", ?3, json((SELECT json_group_array(json(CASE WHEN " + match +
 			" THEN json_set(j.value, ?4, ?1) ELSE j.value END)) FROM json_each(" + col + ", ?3) j))) WHERE " + where +
 			" AND EXISTS (SELECT 1 FROM json_each(" + col + ", ?3) j WHERE " + match + ")"
-		args = append(args, r.array, "$."+r.field, r.refKind)
-	case r.array != "":
-		query = "UPDATE " + r.table + " SET " + r.column + "=json_set(" + col + ", ?3, json((SELECT json_group_array(CASE WHEN j.value=?2 THEN ?1 ELSE j.value END) FROM json_each(" +
+		args = append(args, r.Array, "$."+r.Field, r.RefKind)
+	case r.Array != "":
+		query = "UPDATE " + r.Table + " SET " + r.Column + "=json_set(" + col + ", ?3, json((SELECT json_group_array(CASE WHEN j.value=?2 THEN ?1 ELSE j.value END) FROM json_each(" +
 			col + ", ?3) j))) WHERE " + where + " AND EXISTS (SELECT 1 FROM json_each(" + col + ", ?3) j WHERE j.type='text' AND j.value=?2)"
-		args = append(args, r.array)
-	case r.key != "":
-		query = "UPDATE " + r.table + " SET " + r.column + "=json_set(" + col + ", ?3, ?1) WHERE " + where + " AND " + col + "->>?3=?2"
-		args = append(args, r.key)
+		args = append(args, r.Array)
+	case r.Key != "":
+		query = "UPDATE " + r.Table + " SET " + r.Column + "=json_set(" + col + ", ?3, ?1) WHERE " + where + " AND " + col + "->>?3=?2"
+		args = append(args, r.Key)
 	default:
-		query = "UPDATE OR IGNORE " + r.table + " SET " + r.column + "=?1 WHERE " + where + " AND " + r.column + "=?2"
+		query = "UPDATE OR IGNORE " + r.Table + " SET " + r.Column + "=?1 WHERE " + where + " AND " + r.Column + "=?2"
 	}
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-		return fmt.Errorf("%s.%s: %w", r.table, r.column, err)
+		return fmt.Errorf("%s.%s: %w", r.Table, r.Column, err)
 	}
-	if r.merged {
-		_, err := tx.ExecContext(ctx, "DELETE FROM "+r.table+" WHERE "+where+" AND "+r.column+"=?", from)
+	if r.Merged {
+		_, err := tx.ExecContext(ctx, "DELETE FROM "+r.Table+" WHERE "+where+" AND "+r.Column+"=?", from)
 		return err
 	}
 	return nil
@@ -463,8 +447,10 @@ func (s *Service) normalise(ctx context.Context, c catalogue, apply bool) (norma
 		return normalisation{}, err
 	}
 	counts := map[remap]int{}
-	for _, r := range references {
-		if !tables[r.table] {
+	for _, ref := range s.references {
+		r := reference(ref)
+		// A plugin that has never been on has no tables yet.
+		if !tables[r.Table] {
 			continue
 		}
 		var held map[string]int
@@ -473,15 +459,15 @@ func (s *Service) normalise(ctx context.Context, c catalogue, apply bool) (norma
 			return err
 		})
 		if err != nil {
-			return normalisation{}, fmt.Errorf("%s.%s: %w", r.table, r.column, err)
+			return normalisation{}, fmt.Errorf("%s.%s: %w", r.Table, r.Column, err)
 		}
 		mapped := map[string]string{}
 		for id, n := range held {
-			if c.has(r.kind, id) {
+			if c.has(r.Kind, id) {
 				continue
 			}
-			to := c.match(r.kind, id)
-			counts[remap{Kind: r.kind, From: id, To: to}] += n
+			to := c.match(r.Kind, id)
+			counts[remap{Kind: r.Kind, From: id, To: to}] += n
 			if to != "" {
 				mapped[id] = to
 			}
@@ -499,7 +485,7 @@ func (s *Service) normalise(ctx context.Context, c catalogue, apply bool) (norma
 		}); err != nil {
 			return normalisation{}, err
 		}
-		if r.where == rolesSaved {
+		if r.Where == rolesSaved {
 			s.store.Models.RenameRoles(mapped)
 		}
 	}

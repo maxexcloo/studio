@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -98,7 +99,7 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 		return m
 	}
 	moved, kept := add("lighthouse-i8"), add("harbour-i8")
-	s := New(db, radiance.New(upstream.URL, ""))
+	s := New(db, radiance.New(upstream.URL, ""), nil)
 	c, err := s.catalogue(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -151,5 +152,49 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 		return tx.QueryRowContext(ctx, "SELECT count(*) FROM media_loras WHERE name='film-grain'").Scan(&loras)
 	}); err != nil || loras != 3 {
 		t.Fatalf("media_loras: %d %v", loras, err)
+	}
+}
+
+// A plugin says where its tables name models. Those are changed as Studio's own are, whether or not the
+// plugin is on, and a plugin that has never been on has none to change.
+func TestWhatAPluginDeclaresIsChanged(t *testing.T) {
+	t.Parallel()
+	ctx, db := t.Context(), librarytest.Store(t)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"data":[{"id":"lighthouse-iq8r"}]}`)) }))
+	defer upstream.Close()
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "CREATE TABLE fixture_boards(model TEXT PRIMARY KEY, options TEXT); INSERT INTO fixture_boards VALUES ('lighthouse-i8','{\"models\":[\"lighthouse-q8\",\"other\"]}'),('lighthouse-iq8r','{}')")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := New(db, radiance.New(upstream.URL, ""), []plugin.Reference{
+		{Kind: "model", Table: "fixture_boards", Column: "options", Array: "$.models"},
+		{Kind: "model", Table: "fixture_boards", Column: "model", Merged: true},
+		{Kind: "model", Table: "fixture_never_on", Column: "model"},
+	})
+	c, err := s.catalogue(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := func() (options string) {
+		t.Helper()
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT group_concat(model||' '||options,'; ' ORDER BY model) FROM fixture_boards").Scan(&options)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return options
+	}
+	before := options()
+	if preview, err := s.normalise(ctx, c, false); err != nil || len(preview.Mapped) != 2 || len(preview.Orphaned) != 1 || options() != before {
+		t.Fatalf("a preview found %+v, %v and left %s", preview, err, options())
+	}
+	if _, err := s.normalise(ctx, c, true); err != nil {
+		t.Fatal(err)
+	}
+	// The row whose renamed twin was there already goes, as the reference is merged.
+	if got := options(); got != "lighthouse-iq8r {}" {
+		t.Errorf("changing it left %s", got)
 	}
 }

@@ -28,6 +28,15 @@ func (Plugin) On() bool { return true }
 
 func (Plugin) Needs() []string { return []string{"taste"} }
 
+// References are where Dream's tables name models and LoRAs.
+func (Plugin) References() []plugin.Reference {
+	return []plugin.Reference{
+		{Kind: "model", Table: "dream_projects", Column: "options", Array: "$.models"},
+		{Kind: "lora", Table: "dream_projects", Column: "options", Array: "$.loras"},
+		{Kind: "lora", Table: "dream_projects", Column: "options", Array: "$.constraints.loras"},
+	}
+}
+
 func (Plugin) Settings() any { return &wire.Settings{} }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {

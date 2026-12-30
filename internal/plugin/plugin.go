@@ -13,6 +13,7 @@
 // writing, Taste, Dream, Chat, Compare and Shares) are interfaces in internal/domains, which answer as
 // off while their plugin is. Only what an optional plugin adds (Cloud, Civitai, Reddit, MCP) is a slot of
 // functions here, nil without it. Library and the assistant are part of every Studio, not plugins.
+// One whose tables name models or LoRAs lists where in References, and Library renames them there with the rest.
 //
 // Routes serve JSON through Handle, whose compiler-checked types can't drift from the contract
 // cmd/studiocontract generates; Raw is for files, streams and headers. An event is declared once,
@@ -101,6 +102,8 @@ type Services struct {
 	Saves map[string]SavedReader
 	// Servers is filled in when the MCP plugin loads; its function stays nil otherwise.
 	Servers *Servers
+	// References are where every plugin's tables name models and LoRAs, those that are off included.
+	References []Reference
 	// Ideas keeps what the ideas every surface comes up with are steered and compared by (Compiler).
 	Ideas *ideas.Memory
 	// Assistant chooses the chat model that writes next steps.
@@ -450,11 +453,13 @@ func isCore(p Plugin) bool {
 }
 
 // share gives every plugin the same domains and empty slots for what optional plugins offer, which
-// each owner fills in as it loads, and says which plugins (and parts of every Studio) are on.
+// each owner fills in as it loads, says which plugins (and parts of every Studio) are on, and gathers where
+// the tables of all of them name models.
 func (s *Services) share(registered map[string]Plugin, configs map[string]config.Plugin) {
 	s.Core = &domains.Core{}
 	s.Cloud, s.Posts, s.Servers, s.Installs = &Cloud{}, &Posts{}, &Servers{}, &Installs{}
 	s.Saves = map[string]SavedReader{}
+	s.References = references(registered)
 	s.Enabled = func(id string) bool { return configs[id].Enabled || isCore(registered[id]) }
 }
 
