@@ -1,4 +1,4 @@
-package queue
+package queue_test
 
 import (
 	"database/sql"
@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -39,7 +40,7 @@ func TestAFinishedResultSurvivesAStorageFailure(t *testing.T) {
 	q, a := newVideoQueue(t, fleet)
 	t.Cleanup(func() { chmod(0o700) })
 	q.AutoRetry(time.Millisecond, 1)
-	q.storagePoll = 5 * time.Millisecond
+	q.SetStoragePoll(5 * time.Millisecond)
 	admit := func(model string) store.Job {
 		job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
@@ -52,7 +53,7 @@ func TestAFinishedResultSurvivesAStorageFailure(t *testing.T) {
 		var job store.Job
 		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 			var err error
-			if job, err = q.db.Job(t.Context(), a.ID, id); err != nil {
+			if job, err = q.Store().Job(t.Context(), a.ID, id); err != nil {
 				t.Fatal(err)
 			}
 			if met(job) {
@@ -63,7 +64,7 @@ func TestAFinishedResultSurvivesAStorageFailure(t *testing.T) {
 		return job
 	}
 	waits := func(status string) func(store.Job) bool {
-		return func(job store.Job) bool { return job.Status == status && job.Waiting == WaitingForStorage }
+		return func(job store.Job) bool { return job.Status == status && job.Waiting == queue.WaitingForStorage }
 	}
 	first := admit("first")
 	until(first.ID, "waited for storage with its result", waits("running"))
@@ -82,13 +83,13 @@ func TestAFinishedResultSurvivesAStorageFailure(t *testing.T) {
 	if got := fleet.models(); len(got) != 2 || len(q.Paused()) != 0 {
 		t.Fatalf("rendered %v with %d models paused, want each video once and none paused", got, len(q.Paused()))
 	}
-	item, err := q.db.Media(t.Context(), a.ID, first.Results[0].ID)
+	item, err := q.Store().Media(t.Context(), a.ID, first.Results[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var size int64
 	for _, thumb := range []bool{false, true} {
-		file, err := q.files.Open(item, thumb)
+		file, err := q.Files().Open(item, thumb)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +98,7 @@ func TestAFinishedResultSurvivesAStorageFailure(t *testing.T) {
 		size += info.Size()
 	}
 	var counted int64
-	if err := q.db.Write(t.Context(), func(tx *sql.Tx) error {
+	if err := q.Store().Write(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRow("SELECT bytes FROM media WHERE id=?", item.ID).Scan(&counted)
 	}); err != nil || counted != size {
 		t.Errorf("the item counts %d bytes, want its file's and thumbnail's %d: %v", counted, size, err)

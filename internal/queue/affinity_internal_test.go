@@ -63,7 +63,7 @@ func (h residentHeld) Run(ctx context.Context, job store.Job, reporter *Reporter
 
 func (residentHeld) Cancel(context.Context, store.Job) error { return nil }
 
-func (h residentHeld) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+func (h residentHeld) Fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
 	if h.loads == nil {
 		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "warm", State: "resident"}, {ID: "cold", State: "cold"}, {ID: "cool", State: "cold"}, {ID: "chill", State: "cold"}}}, nil, nil
 	}
@@ -796,19 +796,19 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 	active := &run{model: job.Model, job: job}
 	r := &Reporter{queue: f.q, run: active}
 	long := func() { r.heldSince = time.Now().Add(-fleet.HoldLimit - time.Minute) }
-	if err := r.hold("Loading Cold"); err != nil || active.job.Waiting != "Loading Cold" {
+	if err := r.Hold("Loading Cold"); err != nil || active.job.Waiting != "Loading Cold" {
 		t.Fatalf("hold = %v, waiting %q", err, active.job.Waiting)
 	}
 	long()
 	// Its error names what held it, without the progress last seen.
-	if held, ok := errors.AsType[fleet.HeldError](r.hold("Loading Cold · 40% Read")); !ok || held.Why != "Loading Cold" {
+	if held, ok := errors.AsType[fleet.HeldError](r.Hold("Loading Cold · 40% Read")); !ok || held.Why != "Loading Cold" {
 		t.Fatalf("hold past the limit = %v, want HeldError for Loading Cold", held)
 	}
 	long()
-	if err := r.hold(""); err != nil || active.job.Waiting != "" {
+	if err := r.Hold(""); err != nil || active.job.Waiting != "" {
 		t.Fatalf("clearing = %v, waiting %q", err, active.job.Waiting)
 	}
-	if err := r.hold("Loading Cold"); err != nil {
+	if err := r.Hold("Loading Cold"); err != nil {
 		t.Fatalf("a hold after a break = %v, want it counted afresh", err)
 	}
 	// Waiting for memory while another of Studio's requests runs isn't counted.
@@ -816,7 +816,7 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 	f.q.active[-1] = &run{paced: true, model: "warm", done: make(chan struct{})}
 	f.q.mu.Unlock()
 	long()
-	if err := r.hold(fleet.WaitingForMemory); err != nil {
+	if err := r.Hold(fleet.WaitingForMemory); err != nil {
 		t.Fatalf("waiting for memory behind another run = %v, want no failure", err)
 	}
 	f.q.mu.Lock()

@@ -88,7 +88,7 @@ func (q *Queue) cancelRemote(provider Provider, job store.Job) error {
 	var err error
 	for i := range attempts {
 		if i > 0 {
-			if err := wait(q.ctx, time.Duration(i)*500*time.Millisecond); err != nil {
+			if err := Sleep(q.ctx, time.Duration(i)*500*time.Millisecond); err != nil {
 				return err
 			}
 		}

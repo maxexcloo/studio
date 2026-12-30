@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -215,7 +216,7 @@ func TestAPoolWithDefaultsOfItsOwnIsNamedItself(t *testing.T) {
 			if job.Member != member || job.SideBySide != (member == "krea-1card") {
 				t.Errorf("%s, %s: runs on %q, side by side %v; want %q", name, speed, job.Member, job.SideBySide, member)
 			}
-			request, err := parameters(job)
+			request, err := jobrequest.RadianceParams(job)
 			want := map[bool]string{true: `"` + member + `"`, false: `"krea"`}[c.placed]
 			if err != nil || string(request["model"]) != want {
 				t.Errorf("%s, %s: asks Radiance for %s, want %s: %v", name, speed, request["model"], want, err)
@@ -230,7 +231,7 @@ type kreaHeld struct {
 	text *atomic.Bool
 }
 
-func (h kreaHeld) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+func (h kreaHeld) Fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
 	view := kreaPool("", map[bool]string{true: "writer"}[h.text.Load()])
 	return view.fleet, view.cards, nil
 }
@@ -378,7 +379,7 @@ func TestWatchHoldCancelsAndWaitsBeforeMutating(t *testing.T) {
 			run:   &run{job: store.Job{Status: "queued"}},
 		}
 		inReason := make(chan struct{})
-		cleanup := r.watchHold(ctx, stop, func(wctx context.Context) (string, string) {
+		cleanup := r.WatchHold(ctx, stop, func(wctx context.Context) (string, string) {
 			close(inReason)
 			<-wctx.Done()
 			return "Loading Model", "load failed"
@@ -405,16 +406,16 @@ func (s *stubPreloader) Run(context.Context, store.Job, *Reporter) error { retur
 
 func (s *stubPreloader) Cancel(context.Context, store.Job) error { return nil }
 
-func (s *stubPreloader) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+func (s *stubPreloader) Fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
 	return s.fleetVal, s.cardsVal, nil
 }
 
-func (s *stubPreloader) preload(_ context.Context, model string) error {
+func (s *stubPreloader) Preload(_ context.Context, model string) error {
 	s.loaded <- model
 	return nil
 }
 
-func (s *stubPreloader) invalidateFleet() {}
+func (s *stubPreloader) InvalidateFleet() {}
 
 func TestPreloadResolvesPoolAndSkipsBusyServer(t *testing.T) {
 	t.Parallel()

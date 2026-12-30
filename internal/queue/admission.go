@@ -20,6 +20,11 @@ type AccountProvider interface {
 	Admit(context.Context, *sql.Tx, store.Job) error
 }
 
+// CheckProvider is a provider that reads a request against its model before the job is admitted.
+type CheckProvider interface {
+	Check(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error
+}
+
 // Prepare completes a job's request before admission, as Library fills in the model's defaults
 // beneath the supplied settings.
 type Prepare func(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error
@@ -232,13 +237,8 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 	if params == nil {
 		params = map[string]json.RawMessage{}
 	}
-	if upscale, ok := q.providers[job.Route()].(*Upscale); ok {
-		if err := upscale.check(ctx, a, job, params); err != nil {
-			return job, err
-		}
-	}
-	if audio, ok := q.providers[job.Route()].(*Audio); ok {
-		if err := audio.check(ctx, q.db, a, job, params); err != nil {
+	if provider, ok := q.providers[job.Route()].(CheckProvider); ok {
+		if err := provider.Check(ctx, a, job, params); err != nil {
 			return job, err
 		}
 	}

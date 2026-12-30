@@ -1,4 +1,4 @@
-package queue
+package queue_test
 
 import (
 	"context"
@@ -11,7 +11,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -22,9 +24,9 @@ import (
 // memory meanwhile, and fails saying so once that has happened refusalTries times; a request
 // Radiance can't serve fails at once.
 func TestARefusedLoadWaitsForMemory(t *testing.T) {
-	delay := refusalDelay
-	refusalDelay = 10 * time.Millisecond
-	t.Cleanup(func() { refusalDelay = delay })
+	delay := *queue.RefusalDelay
+	*queue.RefusalDelay = 10 * time.Millisecond
+	t.Cleanup(func() { *queue.RefusalDelay = delay })
 	for _, c := range []struct {
 		name            string
 		status, refuses int
@@ -33,8 +35,8 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 		want, waits     string
 	}{
 		{"refused then loads", 500, 2, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, 3, "", fleet.WaitingForMemory},
-		{"refused throughout", 500, 99, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, refusalTries + 1, radiance.LoadRefusal, fleet.WaitingForMemory},
-		{"out of memory throughout", 503, 99, `{"error":{"message":"startup failed with out of memory","type":"server_error","code":"insufficient_memory"}}`, refusalTries + 1, "Not enough memory right now", fleet.WaitingForCard},
+		{"refused throughout", 500, 99, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, queue.RefusalTries + 1, radiance.LoadRefusal, fleet.WaitingForMemory},
+		{"out of memory throughout", 503, 99, `{"error":{"message":"startup failed with out of memory","type":"server_error","code":"insufficient_memory"}}`, queue.RefusalTries + 1, "Not enough memory right now", fleet.WaitingForCard},
 		{"invalid", 400, 99, `{"error":{"message":"size: must be one of 1024x1024","type":"invalid_request_error"}}`, 1, "This model doesn't make that size — try another size", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -75,7 +77,7 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 				fake.ServeHTTP(w, r)
 			}))
 			defer server.Close()
-			q := New(ctx, db, files, hub, RadianceProviders(radiance.New(server.URL, ""), time.Millisecond))
+			q := queue.New(ctx, db, files, hub, provider.Radiance(db, files, radiance.New(server.URL, ""), time.Millisecond))
 			defer q.Wait()
 			defer cancel()
 			batch := []store.Job{{Kind: "image", Model: radiancefake.ImageModel, Request: []byte(`{"prompt":"a gum tree"}`)}}
@@ -93,7 +95,7 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 					}
 					break
 				}
-				if err := wait(ctx, 10*time.Millisecond); err != nil {
+				if err := queue.Sleep(ctx, 10*time.Millisecond); err != nil {
 					t.Fatal(err)
 				}
 			}

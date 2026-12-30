@@ -28,9 +28,9 @@ const (
 	fleetStale = 30 * time.Second
 )
 
-// fleetReader is a provider that reads Radiance's fleet and model cards.
-type fleetReader interface {
-	fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error)
+// FleetProvider is a provider that reads Radiance's fleet and model cards.
+type FleetProvider interface {
+	Fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error)
 }
 
 type fleetView struct {
@@ -82,10 +82,10 @@ func (q *Queue) ensureFleet(ctx context.Context) {
 
 func (q *Queue) readFleet(ctx context.Context) {
 	for _, provider := range q.providers {
-		if reader, ok := provider.(fleetReader); ok {
+		if reader, ok := provider.(FleetProvider); ok {
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			fleet, cards, err := reader.fleet(ctx)
+			fleet, cards, err := reader.Fleet(ctx)
 			if err == nil {
 				q.mu.Lock()
 				q.view = &fleetView{fleet, cards, time.Now()}

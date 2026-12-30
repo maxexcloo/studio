@@ -21,6 +21,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -489,7 +490,7 @@ func TestSeveralCardsGenerateAtOnceBesideOwnWork(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	client := radiance.New(upstream.URL, "fixture")
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, client), Radiance: client, Publish: func(int64, string, any) error { return nil },
-		Queue: queue.New(ctx, db, nil, events.New(), queue.RadianceProviders(client, 20*time.Millisecond)), Enabled: func(string) bool { return false }, ImageLimit: 10,
+		Queue: queue.New(ctx, db, nil, events.New(), provider.Radiance(db, nil, client, 20*time.Millisecond)), Enabled: func(string) bool { return false }, ImageLimit: 10,
 		ReadModels: dreaming(radiancefake.ImageModel), Scheduler: core.NewScheduler()})
 	generating := func() int {
 		var n int

@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -82,7 +83,7 @@ func TestResolveModelKeepsOneOrder(t *testing.T) {
 			db.SetModels(c.studio)
 			client := radiance.New(upstream.URL, "")
 			s := Service{Services: plugin.Services{Store: db, Radiance: client, Enabled: func(string) bool { return true },
-				Queue: queue.New(ctx, db, nil, nil, queue.RadianceProviders(client, 0))}}
+				Queue: queue.New(ctx, db, nil, nil, provider.Radiance(db, nil, client, 0))}}
 			if got, err := s.ResolveModel(ctx, a, RoleImage, c.explicit); err != nil || got != c.want {
 				t.Errorf("came to %+v, want %+v: %v", got, c.want, err)
 			}

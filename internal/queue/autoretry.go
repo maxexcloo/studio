@@ -108,7 +108,7 @@ func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 }
 
 func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
-	if wait(q.ctx, delay) != nil {
+	if Sleep(q.ctx, delay) != nil {
 		return
 	}
 	q.retryMu.Lock()

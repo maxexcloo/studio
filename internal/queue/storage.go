@@ -40,7 +40,7 @@ func (q *Queue) keep(ctx context.Context, active *run, save func() error) error 
 			}
 			return failures.Unsaved{Err: failures.Reason{Text: reason, Err: err}}
 		}
-		if err := wait(ctx, q.saveDelays[try]); err != nil {
+		if err := Sleep(ctx, q.saveDelays[try]); err != nil {
 			return err
 		}
 		try++
@@ -62,7 +62,7 @@ func (q *Queue) storageBack() <-chan struct{} {
 	// Every waiting job says why.
 	q.wg.Go(q.releaseNext)
 	q.wg.Go(func() {
-		for wait(q.ctx, q.storagePoll) == nil {
+		for Sleep(q.ctx, q.storagePoll) == nil {
 			if q.files.Room() != nil {
 				continue
 			}

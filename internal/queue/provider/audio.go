@@ -1,4 +1,4 @@
-package queue
+package provider
 
 import (
 	"context"
@@ -8,21 +8,24 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Audio makes speech or music on Radiance's /v1/audio/speech, one request a clip.
-type Audio struct{ client *radiance.Client }
+// audioProvider makes speech or music on Radiance's /v1/audio/speech, one request a clip.
+type audioProvider struct {
+	client *radiance.Client
+	db     *store.Store
+}
 
-func NewAudio(client *radiance.Client) *Audio { return &Audio{client} }
-
-// check reads an audio request against its model's card: text, the instructions it requires, a
+// Check reads an audio request against its model's card: text, the instructions it requires, a
 // length it can make and a voice only where it names one. The catalogue keeps the capabilities
 // Radiance last listed, as a cold model's card states none after Radiance restarts.
-func (p *Audio) check(ctx context.Context, db *store.Store, a store.Account, job store.Job, params map[string]json.RawMessage) error {
-	models, err := p.client.Catalogue(ctx, db, a)
+func (p *audioProvider) Check(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+	models, err := p.client.Catalogue(ctx, p.db, a)
 	if err != nil {
 		return err
 	}
@@ -58,8 +61,8 @@ func (p *Audio) check(ctx context.Context, db *store.Store, a store.Account, job
 }
 
 // Run sends the request whole and saves the audio Radiance returns.
-func (p *Audio) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
-	request, err := parameters(job)
+func (p *audioProvider) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+	request, err := jobrequest.RadianceParams(job)
 	if err != nil {
 		return err
 	}
@@ -82,4 +85,4 @@ func (p *Audio) Run(ctx context.Context, job store.Job, reporter *Reporter) erro
 	return reporter.Save(ctx, media.Input{Record: record, Body: body})
 }
 
-func (*Audio) Cancel(context.Context, store.Job) error { return nil }
+func (*audioProvider) Cancel(context.Context, store.Job) error { return nil }

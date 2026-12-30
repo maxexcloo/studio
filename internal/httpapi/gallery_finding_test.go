@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -250,7 +251,7 @@ func describedStudio(t *testing.T, window radiance.Window, radianceHandler http.
 		t.Fatal(err)
 	}
 	client := radiance.New(upstream.URL, "fixture-key")
-	jobs := queue.New(ctx, db, files, hub, queue.RadianceProviders(client, 20*time.Millisecond))
+	jobs := queue.New(ctx, db, files, hub, provider.Radiance(db, files, client, 20*time.Millisecond))
 	background := radiance.NewBackground(client.FleetLoad, window, 6000)
 	if assistant == nil {
 		assistant = &radiance.Assistant{}

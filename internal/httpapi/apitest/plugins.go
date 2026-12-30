@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -95,8 +96,8 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 		}
 	}
 	client := radiance.New(url, "fake-secret")
-	jobsProviders := queue.RadianceProviders(client, 20*time.Millisecond)
-	jobsProviders["upscale"] = queue.NewUpscale(db, files, client, 20*time.Millisecond)
+	jobsProviders := provider.Radiance(db, files, client, 20*time.Millisecond)
+	jobsProviders["upscale"] = provider.NewUpscale(db, files, client, 20*time.Millisecond)
 	jobs := queue.New(ctx, db, files, hub, jobsProviders)
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
