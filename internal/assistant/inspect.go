@@ -91,7 +91,7 @@ func (s *Service) lookCloud(ctx context.Context, instruction, image string) (rep
 
 // lookLocal is look's Radiance half.
 func (s *Service) lookLocal(ctx context.Context, a accounts.Account, instruction, image string) (string, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return "", err
 	}

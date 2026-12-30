@@ -97,7 +97,7 @@ func (a Actions) Item(ctx context.Context, account, id int64) (items.Media, erro
 	if item.History, err = a.DB.Items.MediaPromptHistory(ctx, account, id); err != nil {
 		return item, err
 	}
-	item.History = radiance.ShownHistory(ctx, a.DB, item.History)
+	item.History = radiance.ShownHistory(ctx, a.DB.Models, item.History)
 	item.FileName, item.FileSize = media.FileName(item), a.Files.OriginalSize(item)
 	if item.Kind == "video" {
 		// A file ffprobe can't read goes without its frame rate.
@@ -209,7 +209,7 @@ func (a Actions) Upscales(ctx context.Context, account, id int64) ([]items.Upsca
 	if err != nil || len(upscales) == 0 {
 		return upscales, err
 	}
-	nameOf := radiance.ModelNamer(ctx, a.DB)
+	nameOf := radiance.ModelNamer(ctx, a.DB.Models)
 	for i, u := range upscales {
 		if u.ModelName == "" && u.Model != "" {
 			upscales[i].ModelName = nameOf(u.Model)

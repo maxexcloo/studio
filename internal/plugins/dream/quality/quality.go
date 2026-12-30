@@ -462,7 +462,7 @@ func (s *Service) Report(ctx context.Context, a accounts.Account, _ plugin.None)
 	})
 	report := qualityReport(items)
 	for i, q := range report {
-		report[i].ModelName = radiance.NameOfModel(ctx, s.Store, q.Model)
+		report[i].ModelName = radiance.NameOfModel(ctx, s.Store.Models, q.Model)
 	}
 	return wire.QualityAnswer{Models: report, Steering: s.QualitySteering}, err
 }

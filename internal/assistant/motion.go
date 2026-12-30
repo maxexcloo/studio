@@ -49,7 +49,7 @@ func (s *Service) motionAsk(ctx context.Context, a accounts.Account, key savedKe
 		return ask
 	}
 	model := video.Model
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return ask
 	}

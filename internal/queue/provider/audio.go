@@ -27,7 +27,7 @@ type audioProvider struct {
 // length it can make and a voice only where it names one. The catalogue keeps the capabilities
 // Radiance last listed, as a cold model's card states none after Radiance restarts.
 func (p *audioProvider) Check(ctx context.Context, a accounts.Account, job jobs.Job, params map[string]json.RawMessage) error {
-	models, err := p.client.Catalogue(ctx, p.db, a)
+	models, err := p.client.Catalogue(ctx, p.db.Models, a)
 	if err != nil {
 		return err
 	}

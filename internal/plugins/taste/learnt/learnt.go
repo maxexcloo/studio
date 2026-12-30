@@ -75,7 +75,7 @@ func (s *Service) Explanation(ctx context.Context, account int64) (Learnt, error
 	for _, side := range [][]trait{out.Liked, out.Disliked} {
 		for i, t := range side {
 			if t.Kind == "models" {
-				side[i].ModelName = radiance.NameOfModel(ctx, s.Store, t.Name)
+				side[i].ModelName = radiance.NameOfModel(ctx, s.Store.Models, t.Name)
 			}
 		}
 	}

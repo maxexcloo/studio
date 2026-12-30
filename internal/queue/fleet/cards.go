@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // Rows are the fleet rows a request for model reaches: the model's by ID or alias, else
@@ -51,7 +51,7 @@ func Cards(ctx context.Context, client *radiance.Client) (map[string]radiance.Mo
 
 // recallCapabilities gives each card that states no capabilities those Radiance last listed for it,
 // as the catalogue does (radiance.Model.Recall).
-func recallCapabilities(ctx context.Context, db *store.Store, cards map[string]radiance.Model) {
+func recallCapabilities(ctx context.Context, db *models.Store, cards map[string]radiance.Model) {
 	var known map[string]json.RawMessage
 	for id, card := range cards {
 		if card.Stated() {
@@ -59,7 +59,7 @@ func recallCapabilities(ctx context.Context, db *store.Store, cards map[string]r
 		}
 		if known == nil {
 			var err error
-			if known, err = db.Models.ModelCapabilities(ctx); err != nil {
+			if known, err = db.ModelCapabilities(ctx); err != nil {
 				return
 			}
 		}

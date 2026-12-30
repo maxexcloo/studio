@@ -80,7 +80,7 @@ func (s *Service) Edit(ctx context.Context, a accounts.Account, input EditInput)
 		return editResult{}, plugin.ToolError{Message: "This " + item.Kind + " has no model: name a generation model that edits it"}
 	}
 	if input.Mode == "edit" {
-		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+		models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 		if err != nil {
 			return editResult{}, err
 		}

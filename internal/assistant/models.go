@@ -46,7 +46,7 @@ func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (rad
 		}
 		return ChatModel(models, id)
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return radiance.Model{}, err
 	}
@@ -135,7 +135,7 @@ func (s *Service) ModelCard(ctx context.Context, a accounts.Account, model strin
 	if model == "" || s.Radiance == nil {
 		return capability.Set{}
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return capability.Set{}
 	}
@@ -158,7 +158,7 @@ func (s *Service) ModelName(ctx context.Context, id string) string {
 			}
 		}
 	}
-	return radiance.NameOfCard(ctx, s.Store, id, model)
+	return radiance.NameOfCard(ctx, s.Store.Models, id, model)
 }
 
 // listedPreset is what a preset's entry in the text models says beside its model's.
@@ -212,7 +212,7 @@ type textModels struct {
 // ServeModels lists the text models. While Radiance isn't answering it lists the account's cloud
 // models, and fails as Radiance did where there are none.
 func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.None) (textModels, error) {
-	models, down := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, down := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if down != nil && !unanswered(down) {
 		return textModels{}, plugin.UpstreamError(down)
 	}

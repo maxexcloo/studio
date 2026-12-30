@@ -30,7 +30,7 @@ func openStudio(t *testing.T, replies ...string) (*Service, accounts.Account, it
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	s.Radiance = radiance.New(upstream.URL, "")
-	models, err := s.Radiance.Catalogue(t.Context(), s.Store, a)
+	models, err := s.Radiance.Catalogue(t.Context(), s.Store.Models, a)
 	if err != nil {
 		t.Fatal(err)
 	}

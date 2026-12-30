@@ -152,7 +152,7 @@ func (a Actions) Facets(ctx context.Context, account int64, f listing.GalleryFil
 	// each model of a value the old app stored several in by its own name.
 	facets.Models = slices.Clone(facets.Models)
 	if len(facets.Models) > 0 {
-		nameOf := radiance.ModelNamer(ctx, a.DB)
+		nameOf := radiance.ModelNamer(ctx, a.DB.Models)
 		for i, v := range facets.Models {
 			if v.Label == v.Value {
 				parts := strings.Split(v.Value, ", ")

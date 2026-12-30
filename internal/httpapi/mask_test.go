@@ -204,7 +204,7 @@ func TestTheChosenMaskModelMasks(t *testing.T) {
 		edge  bool
 	}{{"", false}, {radiancefake.FineMaskModel, true}, {radiancefake.MaskModel, false}, {"", false}} {
 		client.SetMaskModel(c.model)
-		reply, err := client.SubjectMask(t.Context(), db, everyone, picture.Bytes(), "image/png")
+		reply, err := client.SubjectMask(t.Context(), db.Models, everyone, picture.Bytes(), "image/png")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -218,7 +218,7 @@ func TestTheChosenMaskModelMasks(t *testing.T) {
 	}
 	for _, model := range []string{"uninstalled", radiancefake.ImageModel} {
 		client.SetMaskModel(model)
-		if _, err := client.SubjectMask(t.Context(), db, everyone, picture.Bytes(), "image/png"); !errors.Is(err, radianceapi.ErrMaskModelGone) {
+		if _, err := client.SubjectMask(t.Context(), db.Models, everyone, picture.Bytes(), "image/png"); !errors.Is(err, radianceapi.ErrMaskModelGone) {
 			t.Errorf("%s isn't a mask model here, and another stood in: %v", model, err)
 		}
 	}
@@ -248,7 +248,7 @@ func TestTheChosenMaskModelMasks(t *testing.T) {
 	if s := setting("PUT", "/api/admin/settings/models.mask", `{"value":"`+radiancefake.FineMaskModel+`"}`); s.Value != radiancefake.FineMaskModel || s.Restart {
 		t.Fatalf("a chosen mask model should apply at once: %+v", s)
 	}
-	if _, err := client.SubjectMask(t.Context(), db, everyone, picture.Bytes(), "image/png"); err != nil {
+	if _, err := client.SubjectMask(t.Context(), db.Models, everyone, picture.Bytes(), "image/png"); err != nil {
 		t.Fatal(err)
 	}
 }

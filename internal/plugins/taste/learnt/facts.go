@@ -25,7 +25,7 @@ func ReadFacts(ctx context.Context, deps plugin.Services) (taste.Facts, error) {
 		f.Listed = func(model string) bool { return deps.Cloud.Kind(model) != "" }
 	}
 	// While Radiance doesn't answer, no model has a family or traits to match.
-	models, err := deps.Radiance.Catalogue(ctx, deps.Store, everyModel)
+	models, err := deps.Radiance.Catalogue(ctx, deps.Store.Models, everyModel)
 	if err != nil {
 		return f, nil
 	}

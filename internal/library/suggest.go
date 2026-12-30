@@ -87,7 +87,7 @@ func (l library) suggestLora(ctx context.Context, e records.Entry, data map[stri
 	ctx = radiance.WithJob(ctx, "library-fill")
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		list := func(ctx context.Context) ([]radiance.Model, error) {
-			return l.Radiance.Catalogue(ctx, l.Store, everyModel)
+			return l.Radiance.Catalogue(ctx, l.Store.Models, everyModel)
 		}
 		reply, err := l.Assistant.Answer(ctx, l.Radiance, list, messages, ctx.Value(waitingKey{}) != nil)
 		if errors.Is(err, radiance.ErrNoModel) {

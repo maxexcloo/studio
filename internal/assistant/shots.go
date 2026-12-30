@@ -115,7 +115,7 @@ func (s *Service) shotModels(ctx context.Context, a accounts.Account, brief doma
 // Clip puts a storyboard's shot in its video model's own format for domains.Writer, as Animate does a
 // prose prompt: one already in it, or for a model that takes prose, stays as it is.
 func (s *Service) Clip(ctx context.Context, a accounts.Account, clip domains.ClipBrief) (prompt, writer string, err error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return "", "", err
 	}

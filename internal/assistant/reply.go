@@ -242,7 +242,7 @@ func WriteAs[T any](ctx context.Context, s *Service, a accounts.Account, id stri
 // the person's: a resident chat model, or a Radiance away model when it fits in free memory or
 // no request is running that loading it could hold up.
 func (s *Service) LocalModel(ctx context.Context, a accounts.Account, preferred string) (string, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return "", err
 	}

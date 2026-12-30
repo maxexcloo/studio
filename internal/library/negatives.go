@@ -24,7 +24,7 @@ func (l library) negatives(ctx context.Context, a accounts.Account, job *jobs.Jo
 	if route := job.Route(); route != "image" && route != "video" {
 		return nil
 	}
-	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
+	models, err := l.Radiance.Catalogue(ctx, l.Store.Models, a)
 	if err != nil {
 		return err
 	}

@@ -130,7 +130,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 	// Read here, as the Library's names are not the draft's transaction's to read.
 	names := map[string]string{}
 	for _, model := range models {
-		names[model] = radiance.NameOfModel(ctx, s.Store, model)
+		names[model] = radiance.NameOfModel(ctx, s.Store.Models, model)
 	}
 	distilled, guidance := map[string]bool{}, map[string]float64{}
 	for model, sh := range shapes {

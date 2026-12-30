@@ -29,27 +29,6 @@ var periodLengths = map[string]int{"day": 10, "month": 7, "year": 4}
 // ValidPeriod reports whether period groups the timeline.
 func ValidPeriod(period string) bool { return periodLengths[period] != 0 }
 
-// ZoneOffset is SQL for the milliseconds a zone is ahead of UTC at column's time: the zone's
-// offsets from first to last become one CASE.
-func ZoneOffset(zone *time.Location, column string, first, last sql.NullInt64) string {
-	if !first.Valid {
-		return "0"
-	}
-	var changes string
-	for at := time.UnixMilli(first.Int64).In(zone); ; {
-		_, seconds := at.Zone()
-		_, end := at.ZoneBounds()
-		if end.IsZero() || end.UnixMilli() > last.Int64 {
-			if changes == "" {
-				return fmt.Sprint(seconds * 1000)
-			}
-			return fmt.Sprintf("CASE%s ELSE %d END", changes, seconds*1000)
-		}
-		changes += fmt.Sprintf(" WHEN %s < %d THEN %d", column, end.UnixMilli(), seconds*1000)
-		at = end
-	}
-}
-
 // Timeline counts the items a filter keeps per period, in the gallery's date order, undated last.
 // SQLite groups by local date.
 func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilter, zone *time.Location, period string) ([]GalleryPeriod, error) {
@@ -66,7 +45,7 @@ func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilte
 		Scan(&first, &last); err != nil {
 		return nil, err
 	}
-	offset := ZoneOffset(zone, "created_at", first, last)
+	offset := database.ZoneOffset(zone, "created_at", first, last)
 	direction := "DESC"
 	if filter.Sort == "oldest" {
 		direction = "ASC"

@@ -69,7 +69,7 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs
 	if job.Kind != "video" || job.Fallback == "" || job.Action != "animate" && job.Action != "extend" && job.Origin != "dream" || json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
 		return nil
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return err
 	}
@@ -116,7 +116,7 @@ func (s *Service) movedFrom(ctx context.Context, models []radiance.Model, job jo
 		return radiance.Kin(models, job.Model)[0]
 	}
 	for _, m := range models {
-		if strings.HasPrefix(name+" ", radiance.NameOfCard(ctx, s.Store, m.ID, m)+" ") {
+		if strings.HasPrefix(name+" ", radiance.NameOfCard(ctx, s.Store.Models, m.ID, m)+" ") {
 			return radiance.Kin(models, m.ID)[0]
 		}
 	}
@@ -159,7 +159,7 @@ func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.J
 	if err != nil {
 		return err
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return err
 	}

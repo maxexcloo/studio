@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 )
@@ -34,7 +35,7 @@ import (
 type Radiance interface {
 	VisionReply(ctx context.Context, model, instruction string, images []string) (string, error)
 	EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error)
-	Catalogue(ctx context.Context, db *store.Store, account accounts.Account) ([]radiance.Model, error)
+	Catalogue(ctx context.Context, db *models.Store, account accounts.Account) ([]radiance.Model, error)
 	Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error)
 }
 
@@ -482,7 +483,7 @@ func (s *Service) prefer(ctx context.Context, account int64) context.Context {
 		return ctx
 	}
 	ctx = radiance.WithAccount(ctx, a)
-	model := s.assistant.Prefers(ctx, s.radiance, s.db, a)
+	model := s.assistant.Prefers(ctx, s.radiance, s.db.Settings, s.db.Models, a)
 	if model.ID == s.vision() {
 		return ctx
 	}
@@ -499,7 +500,7 @@ func (s *Service) resident(ctx context.Context, account int64, messages []radian
 	if err != nil {
 		return "", err
 	}
-	models, err := s.radiance.Catalogue(ctx, s.db, a)
+	models, err := s.radiance.Catalogue(ctx, s.db.Models, a)
 	if err != nil {
 		return "", err
 	}

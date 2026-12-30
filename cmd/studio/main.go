@@ -208,7 +208,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		return err
 	}
 	client := radiance.New(cfg.Radiance.URL, cfg.Radiance.APIKey).WithTextServer(cfg.Radiance.TextURL, cfg.Radiance.TextAPIKey)
-	client.Fits, client.Samples = db, db.Statistics
+	client.Fits, client.Samples = db.Models, db.Statistics
 	client.SetMaskModel(cfg.Models.Mask)
 	poll := time.Second
 	if raw := os.Getenv("STUDIO_POLL_INTERVAL"); raw != "" {
@@ -275,13 +275,13 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	services := plugin.Services{Ideas: ideas.NewMemory(), Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
 		SingleUser: signIn.SingleUser(),
 		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Models.Text, Away: cfg.Models.BackgroundText, Vision: cfg.Models.Vision,
-			Presets: db.Settings.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended,
+			Presets: db.Settings.Preset, LocalChat: radiance.LocalChat(client, db.Models), Unattended: jobs.Unattended,
 			Restricted: func(ctx context.Context, model string) bool {
 				restricted, err := db.Models.RestrictedModel(ctx, model)
 				return err != nil || restricted
 			},
 			LocalModels: func(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
-				return client.Catalogue(ctx, db, a)
+				return client.Catalogue(ctx, db.Models, a)
 			}}, Admin: &plugin.Admin{}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)

@@ -176,7 +176,7 @@ func (a API) listSettings(ctx context.Context, account accounts.Account, stored 
 	models := sync.OnceValue(func() []radiance.Model {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		models, _ := a.Radiance.Catalogue(ctx, a.DB, account)
+		models, _ := a.Radiance.Catalogue(ctx, a.DB.Models, account)
 		return models
 	})
 	best := sync.OnceValue(func() map[string]string {

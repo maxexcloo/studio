@@ -79,8 +79,8 @@ func TestLoRAFitsAreKept(t *testing.T) {
 	for i := range 2 {
 		closed.Store(i == 1)
 		client := New(upstream.URL, "fixture-key")
-		client.Fits = db
-		if _, err := client.Catalogue(t.Context(), db, accounts.Account{}); err != nil {
+		client.Fits = db.Models
+		if _, err := client.Catalogue(t.Context(), db.Models, accounts.Account{}); err != nil {
 			t.Fatal(err)
 		}
 		if fits, known := client.LoRAFits(t.Context(), radiancefake.ImageModel, radiancefake.Adapter); !fits || !known {
@@ -140,7 +140,7 @@ func TestRefusedLoRAsLeaveTheList(t *testing.T) {
 	}))
 	defer upstream.Close()
 	client := New(upstream.URL, "fixture-key")
-	client.Fits = db
+	client.Fits = db.Models
 	if names, err := client.LoRANames(t.Context(), radiancefake.ImageModel); err != nil || !slices.Contains(names, radiancefake.Adapter) {
 		t.Fatalf("before Radiance refuses it: %v %v", names, err)
 	}

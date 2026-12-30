@@ -321,7 +321,7 @@ func (c *cloud) models(ctx context.Context, a accounts.Account, _ plugin.None) (
 	if err != nil {
 		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's guides")
 	}
-	nameOf := radiance.ModelNamer(ctx, c.db)
+	nameOf := radiance.ModelNamer(ctx, c.db.Models)
 	items := []generationModel{}
 	for _, m := range listed {
 		id := m.ID

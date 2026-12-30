@@ -192,7 +192,7 @@ func (s *Service) clipModel(ctx context.Context, a accounts.Account, ids []int64
 		}
 		model = item.Model
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return ""
 	}

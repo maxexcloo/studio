@@ -30,7 +30,7 @@ func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Car
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		slog.Warn("Dream's idea writer could not read Radiance's models", "error", err)
 		return err

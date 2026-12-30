@@ -35,7 +35,7 @@ func (s *Service) WriteLovePrompts(ctx context.Context, a accounts.Account, c *w
 	}
 	ctx, cancel := context.WithTimeout(ctx, writer.WriterWait)
 	defer cancel()
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func (s *Service) WriteLoveClip(ctx context.Context, a accounts.Account, c *wire
 		}
 	}
 	if in.Model != liked.Model {
-		c.Reason += ", on " + radiance.NameOfModel(ctx, s.Store, in.Model)
+		c.Reason += ", on " + radiance.NameOfModel(ctx, s.Store.Models, in.Model)
 	}
 	*c = wire.WithInputs(*c, in)
 	return s.writer.SavePending(ctx, a.ID, c)

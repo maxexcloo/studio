@@ -128,7 +128,7 @@ func (s Services) StudioModels() models.Roles {
 // OwnWriter is the text model the account's writing goes to before Studio's: its own, or an
 // uncensored version it prefers; empty where Studio's writes (radiance.Assistant.Prefers).
 func (s Services) OwnWriter(ctx context.Context, a accounts.Account) radiance.Model {
-	return s.Assistant.Prefers(ctx, s.Radiance, s.Store, a)
+	return s.Assistant.Prefers(ctx, s.Radiance, s.Store.Settings, s.Store.Models, a)
 }
 
 // WriteFor has the assistant's calls made with ctx write and read images for the account, with its

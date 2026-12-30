@@ -38,7 +38,7 @@ func (s Service) paintMask(ctx context.Context, a accounts.Account, args Request
 	if err != nil {
 		return "", err
 	}
-	grey, err := s.Radiance.SubjectMask(ctx, s.Store, a, picture, item.MIME)
+	grey, err := s.Radiance.SubjectMask(ctx, s.Store.Models, a, picture, item.MIME)
 	if errors.Is(err, radiance.ErrNoMaskModel) {
 		return "", invalid("no model here can find a picture's subject, so mask isn't available")
 	}

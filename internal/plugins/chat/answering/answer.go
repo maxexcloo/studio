@@ -106,7 +106,7 @@ func (s *Service) localReply(ctx context.Context, account int64, c wire.Conversa
 		default:
 		}
 	})
-	reason := fleet.HoldReason(s.Radiance, s.Store, c.Model)
+	reason := fleet.HoldReason(s.Radiance, s.Store.Models, c.Model)
 	for {
 		s.shows.Wait(account, c.ID, opening)
 		attempt, stop := context.WithCancelCause(ctx)

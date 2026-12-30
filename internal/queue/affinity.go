@@ -369,7 +369,7 @@ func (q *Queue) modelName(model string) string {
 		card = q.view.cards[model]
 	}
 	q.mu.Unlock()
-	return radiance.NameOfCard(q.ctx, q.db, model, card)
+	return radiance.NameOfCard(q.ctx, q.db.Models, model, card)
 }
 
 // pruneDeferred forgets deferrals and run waits of jobs that no longer wait to be released, except

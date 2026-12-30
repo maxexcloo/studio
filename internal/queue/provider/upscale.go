@@ -45,7 +45,7 @@ func NewUpscale(db *store.Store, files *media.Files, client *radiance.Client, in
 
 // Catalogue reads the models the account may use, logging why it can't: the refusal reaches screens.
 func (p *Upscale) Catalogue(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
-	models, err := p.client.Catalogue(ctx, p.db, a)
+	models, err := p.client.Catalogue(ctx, p.db.Models, a)
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.Warn("list the models that upscale", "error", err)
@@ -222,7 +222,7 @@ func (p *Upscale) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporte
 // upscaleVideo queues a clip's upscale on Radiance, or follows the one already queued, as any video
 // job.
 func (p *Upscale) upscaleVideo(ctx context.Context, job jobs.Job, source items.Media, request jobrequest.Upscale, reporter *queue.Reporter) error {
-	reason := fleet.HoldReason(p.client, p.db, job.Model)
+	reason := fleet.HoldReason(p.client, p.db.Models, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		clip, err := p.files.Open(source, false)
 		if err != nil {

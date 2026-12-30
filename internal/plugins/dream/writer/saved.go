@@ -32,7 +32,7 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ func (s *Service) SavedIdea(ctx context.Context, a accounts.Account, w Writing) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, WriterWait)
 	defer cancel()
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return provenance.PromptStep{}, err
 	}

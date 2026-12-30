@@ -117,7 +117,7 @@ func (l library) files(ctx context.Context, a accounts.Account, _ plugin.None) (
 	if err != nil {
 		slog.Warn("Studio could not read Radiance's fleet to match model files", "error", err)
 	}
-	models, err := l.Radiance.Catalogue(ctx, l.Store, a)
+	models, err := l.Radiance.Catalogue(ctx, l.Store.Models, a)
 	if err != nil {
 		slog.Warn("Studio could not read Radiance's cards to name model files' families", "error", err)
 	}

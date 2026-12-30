@@ -432,7 +432,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 		}
 		items = append(items, item)
 	}
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a)
 	if err != nil {
 		return result, err
 	}

@@ -49,7 +49,7 @@ func TestStepsFollowTheCard(t *testing.T) {
 	}
 	l := library{Service: core.New(plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")})}
 	// The default a model shows is the step count prepare sends without one.
-	models, err := l.Radiance.Catalogue(ctx, db, accounts.Account{Access: accounts.Access{AllModels: true}})
+	models, err := l.Radiance.Catalogue(ctx, db.Models, accounts.Account{Access: accounts.Access{AllModels: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
