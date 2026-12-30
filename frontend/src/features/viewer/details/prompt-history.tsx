@@ -6,11 +6,11 @@ import { queries } from "../../../data/cache/queries";
 import { finished } from "../../../data/items/jobs";
 import { count } from "../../../lib/values/format";
 import { ready } from "../../../queries/client/client";
-import { useDetail } from "../../../queries/media/media";
 import { CopyButton } from "../../../ui/notices/copy-button";
 import { DetailSection } from "../../../ui/rows/detail-section";
 import { LongText, Words } from "../../../ui/text/long-text";
 import { promptSteps } from "./prompt-steps";
+import { useDetail } from "./queries";
 
 const COPY =
   "-my-1 -mr-2 opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100";

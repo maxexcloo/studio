@@ -4,7 +4,6 @@ import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 import type { StoreMedia } from "../../../api/types.gen";
 import { noop } from "../../../queries/client/client";
 import { useRenameRun } from "../../../queries/jobs/runs";
-import { useRename } from "../../../queries/media/media";
 import { Button } from "../../../ui/buttons/button";
 import { TextArea, TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
@@ -13,6 +12,7 @@ import { board, fixing, joining, rename, renaming, setRenaming } from "./dialogs
 import { FixThis } from "./fix-this";
 import { JoinClips } from "./join-clips";
 import { Moodboard } from "./moodboard";
+import { useRename } from "./queries";
 import { ReviewPrompt } from "./review-prompt";
 
 export function ItemDialogs() {

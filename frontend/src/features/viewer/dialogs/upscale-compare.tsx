@@ -6,13 +6,14 @@ import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { useShortcuts } from "../../../lib/keys/shortcuts";
 import { desktop } from "../../../lib/screen/viewport";
 import { ready } from "../../../queries/client/client";
-import { useItem, useUpscales } from "../../../queries/media/media";
+import { useItem } from "../../../queries/media/media";
 import { ActionButton } from "../../../ui/bars/action-bar";
 import { closeScreen, Screen } from "../../../ui/layers/screen";
 import { LoadingState } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { useUpscaleNames } from "../../items/menus/upscales";
 import { Split, zoomFit, zoomIn, zoomOut } from "../compare/compare-split";
+import { useUpscales } from "../details/queries";
 
 /** Compare Upscale's screen, loaded when it first opens. */
 export default function UpscaleCompareScreen(props: {

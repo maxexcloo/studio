@@ -12,11 +12,11 @@ import { persisted } from "../../../lib/saved/persisted";
 import { duration } from "../../../lib/values/format";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { useQueueJobs } from "../../../queries/jobs/jobs";
-import { useVersions } from "../../../queries/media/media";
 import { Button } from "../../../ui/buttons/button";
 import { Spinner } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { Menu } from "../../../ui/menus/menu";
+import { useVersions } from "../details/queries";
 import { stripShown } from "../stage/layout";
 
 type Source = "results" | "run" | "compare" | "versions";

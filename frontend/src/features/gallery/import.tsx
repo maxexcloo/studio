@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { useMutation } from "@tanstack/solid-query";
 import { ClipboardPaste, FileUp, FolderUp, Link } from "lucide";
 
 import { api } from "../../api/client";
@@ -8,7 +9,7 @@ import { hasView } from "../../app/gallery/gallery-link";
 import { choose, setTransient, type Kind } from "../../app/gallery/gallery-state";
 import { hasPlugin, useMe } from "../../queries/account/settings";
 import { noop } from "../../queries/client/client";
-import { useImportUrl, useUpload } from "../../queries/media/media";
+import { useUpload } from "../../queries/media/media";
 import { askText } from "../../ui/dialogs/dialogs";
 import { Icon } from "../../ui/marks/icon";
 import { Menu } from "../../ui/menus/menu";
@@ -156,3 +157,8 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
     />
   );
 }
+
+const useImportUrl = () =>
+  useMutation(() => ({
+    mutationFn: (url: string) => api.request("POST /api/media/import/url", { body: { url } }),
+  }));

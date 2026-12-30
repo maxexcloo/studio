@@ -1,12 +1,13 @@
+import { useQuery } from "@tanstack/solid-query";
 import { Music, Pause, Play } from "lucide";
 import { createEffect, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
+import { queries } from "../../../data/cache/queries";
 import { desktop } from "../../../lib/screen/viewport";
 import { duration } from "../../../lib/values/format";
 import { ready } from "../../../queries/client/client";
-import { useWaveform } from "../../../queries/media/media";
 import type { Model } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { Icon } from "../../../ui/marks/icon";
@@ -230,3 +231,5 @@ function Waveform(props: {
     </div>
   );
 }
+
+const useWaveform = (id: () => number) => useQuery(() => queries.waveform(id()));

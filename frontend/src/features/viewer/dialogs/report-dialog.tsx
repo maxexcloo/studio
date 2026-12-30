@@ -1,10 +1,12 @@
+import { useMutation } from "@tanstack/solid-query";
 import { ScanSearch } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 
+import { api } from "../../../api/client";
 import type { StoreMedia } from "../../../api/types.gen";
 import { collate } from "../../../lib/lists/sort";
 import { closeThen, noop, ready } from "../../../queries/client/client";
-import { useInspect, useRating } from "../../../queries/media/media";
+import { useRating } from "../../../queries/media/media";
 import { useReadsImages } from "../../../queries/models/assistant";
 import { useMediaModels } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
@@ -192,3 +194,10 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     </Modal>
   );
 }
+
+/** Inspect Image, with the assistant's vision model; offer it only while `useReadsImages` says one reads images. */
+const useInspect = () =>
+  useMutation(() => ({
+    mutationFn: (id: number) =>
+      api.request("POST /api/assistant/inspect", { body: { mediaId: id } }),
+  }));

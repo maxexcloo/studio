@@ -10,13 +10,13 @@ import { onAccountReset } from "../../../lib/saved/account-reset";
 import { desktop } from "../../../lib/screen/viewport";
 import { strengthFirst } from "../../../lib/values/format";
 import { hasPlugin, isAdmin, useMe } from "../../../queries/account/settings";
-import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../../queries/media/media";
 import { useModelName } from "../../../queries/models/models";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
 import { copy } from "../../../ui/notices/clipboard";
 import { toast } from "../../../ui/notices/toast";
 import { outputRows, plainModelName, settingRows, timingRows } from "../facts/facts";
+import { fetchDetail, hasLinks, revokeShares, shareLink } from "./links";
 
 /** Saves a file under its own name. */
 export function save(url: string, name: string) {
