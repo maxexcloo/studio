@@ -7,13 +7,14 @@ import { named } from "../../../data/models/models";
 import { follow } from "../../../lib/history/link";
 import { reducedMotion } from "../../../lib/screen/motion";
 import { ready } from "../../../queries/client/client";
-import { cachedMedia, useDerived, useItems, useVersions } from "../../../queries/media/media";
+import { cachedMedia, useItems } from "../../../queries/media/media";
 import { DetailSection as Section } from "../../../ui/rows/detail-section";
 import { Row } from "../../../ui/rows/row";
 import { plainModelName, referencesOf } from "../../items/facts/facts";
 import { originOf } from "../../items/facts/origins";
 import { change } from "./lineage-change";
 import { OriginRows } from "./origin-rows";
+import { useDerived, useVersions } from "./queries";
 
 /** How an original came about: "Composer · Krea 2", without a model nothing names any more. */
 const made = (m: StoreMedia) =>

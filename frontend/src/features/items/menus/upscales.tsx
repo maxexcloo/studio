@@ -5,10 +5,10 @@ import type { StoreMedia, StoreUpscale } from "../../../api/types.gen";
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { ago, dateTime } from "../../../lib/values/format";
 import { ready } from "../../../queries/client/client";
-import { fetchUpscales, useCachedUpscales, useShowUpscale } from "../../../queries/media/media";
 import { useUpscalers } from "../../../queries/models/models";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
+import { fetchUpscales, useCachedUpscales, useShowUpscale } from "./queries";
 
 /**
  * Names each upscale by its upscaler and size, as "RealPLKSR · 4096×4096", with its time when

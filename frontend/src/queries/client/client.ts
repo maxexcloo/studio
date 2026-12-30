@@ -1,3 +1,4 @@
+import type { DataTag, FetchQueryOptions, QueryKey } from "@tanstack/query-core";
 import { type MutationObserverOptions, Query, useMutation } from "@tanstack/solid-query";
 import { createRoot, flush, runWithOwner } from "solid-js";
 
@@ -93,6 +94,19 @@ Object.defineProperty(Query.prototype, "promise", {
     return this.state.data === undefined ? underWay(this) : undefined;
   },
 });
+
+/**
+ * What the cache holds of a query now, asking for it when it is missing or has gone stale: for a row
+ * of a menu or a tile, where a reader each would be too many.
+ */
+export function heldOrAsked<T>(
+  options: FetchQueryOptions<any, any, any, any> & { queryKey: DataTag<QueryKey, T, Error> },
+) {
+  const state = queryClient.getQueryState<T>(options.queryKey);
+  if (!state || (state.isInvalidated && state.fetchStatus === "idle"))
+    void queryClient.prefetchQuery(options);
+  return state;
+}
 
 /** Refetches every query that failed, so a retry after an error boundary finds fresh data. */
 export const refetchFailed = () =>

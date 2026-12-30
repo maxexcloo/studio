@@ -1,13 +1,13 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { findFault } from "../../../queries/media/media";
 import { Button } from "../../../ui/buttons/button";
 import { TextArea, TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { ErrorMessage } from "../../../ui/marks/error-message";
 import { Editor, type MaskEditor } from "../../composer/mask/mask-editor";
 import { type Fix, fixOpen, setFixOpen } from "./dialogs";
+import { findFault } from "./queries";
 
 /**
  * Fix This: the person names a fault, the vision model marks where it is and writes the

@@ -2,7 +2,7 @@
 // list, item and family in place as media events arrive.
 import { hashKey, type InfiniteData } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, flush, merge, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, merge, untrack } from "solid-js";
 
 import { api } from "../../api/client";
 import type {
@@ -11,7 +11,6 @@ import type {
   HttpapiMediaPage,
   StoreJobInputInput,
   StoreMedia,
-  StoreUpscale,
 } from "../../api/types.gen";
 import { keys, queries, queueStatuses, type MediaFilter } from "../../data/cache/queries";
 import {
@@ -19,16 +18,14 @@ import {
   deleteMutation,
   likeMedia,
   marksMutation,
-  renameMutation,
   reportMutation,
-  showUpscaleMutation,
   verdictMutation,
 } from "../../data/changes/mutations";
-import { cachedMedia as cached, cachedVersions } from "../../data/items/media";
+import { cachedMedia as cached } from "../../data/items/media";
 import { onAccountReset } from "../../lib/saved/account-reset";
 import { onEvent } from "../account/events";
 import { batched } from "../client/batch";
-import { noop, optimistic, queryClient, shared, useRollback } from "../client/client";
+import { noop, queryClient, shared, useRollback } from "../client/client";
 import { useObserved, useObservedPages } from "../client/observed";
 import { same } from "../jobs/job-batch";
 import { sendUpload } from "../jobs/uploads";
@@ -170,41 +167,6 @@ export function useShownItems(ids: () => number[]) {
   );
   return list;
 }
-/** An item's versions, read once per family as the viewer steps through it. */
-export const useVersions = (id: () => number) =>
-  useQuery(() => ({
-    ...queries.versions(id()),
-    initialData: () => cachedVersions(queryClient, id()),
-  }));
-/** An item's upscaled copies, newest first: the cached list, else read from Studio. */
-export const fetchUpscales = (id: number) =>
-  queryClient.fetchQuery(queries.upscales(id)).then((list) => list ?? []);
-/** An item's upscaled copies, newest first. */
-export const useUpscales = (id: () => number, enabled?: () => boolean) =>
-  useQuery(() => ({ ...queries.upscales(id()), enabled: enabled ? enabled() : true }));
-/**
- * Reads any item's upscaled copies straight from the cache, as menus built for many items at once
- * need, asking for them the first time and again once a new copy lands; readers update as they do.
- */
-export function useCachedUpscales() {
-  const [changes, setChanges] = createSignal(0, { ownedWrite: true });
-  onCleanup(
-    queryClient.getQueryCache().subscribe((event) => {
-      if (event.query.queryKey[2] === "upscales" && event.type !== "observerResultsUpdated")
-        setChanges((n) => n + 1);
-    }),
-  );
-  return (id: number): StoreUpscale[] | undefined => {
-    changes();
-    const options = queries.upscales(id);
-    const state = queryClient.getQueryState(options.queryKey);
-    if (!state || (state.isInvalidated && state.fetchStatus === "idle"))
-      void queryClient.prefetchQuery(options);
-    return state?.data === undefined ? undefined : (state.data ?? []);
-  };
-}
-export const useDerived = (id: () => number) =>
-  useQuery(() => ({ ...queries.derived(id()), select: (items) => items ?? [] }));
 /** Counts for a changed filter replace the last ones when they land, so the sheet never blanks. */
 export const useFacets = (filter: () => MediaFilter, enabled: () => boolean = () => true) =>
   useQuery(() => ({
@@ -212,20 +174,9 @@ export const useFacets = (filter: () => MediaFilter, enabled: () => boolean = ()
     enabled: enabled(),
     placeholderData: keepPreviousData,
   }));
-/**
- * A gallery's tags by name, for one with more than the filters list. Read as plain signals, so
- * clearing the search isn't held behind a read that never runs.
- */
-export const useTags = (filter: () => MediaFilter, search: () => string) =>
-  useObserved(() => ({
-    ...queries.tags(filter(), search()),
-    enabled: !!search(),
-    placeholderData: keepPreviousData,
-  }));
 /** The gallery's days in the browser's time zone, for the scrubber and day headings. */
 export const timelineQuery = (filter: MediaFilter) =>
   queries.timeline({ ...filter, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-export const useWaveform = (id: () => number) => useQuery(() => queries.waveform(id()));
 export const usePageCounts = (kind: () => string) =>
   useQuery(
     () => queries.pageCounts(kind()),
@@ -233,14 +184,6 @@ export const usePageCounts = (kind: () => string) =>
   );
 export const useTimeline = (filter: () => MediaFilter, enabled: () => boolean = () => true) =>
   useObserved(() => ({ ...timelineQuery(filter()), enabled: enabled() }));
-/** An item's original file name, size, prompt history and timing, which only its own read carries. */
-export const useDetail = (id: () => number) => useQuery(() => queries.detail(id()));
-/** Reads what Details adds to an item ahead of its showing: its file, timing and versions. */
-export const warmDetails = (id: number) => {
-  void queryClient.prefetchQuery(queries.detail(id));
-  if (!cachedVersions(queryClient, id)) void queryClient.prefetchQuery(queries.versions(id));
-};
-export const fetchDetail = (id: number) => queryClient.fetchQuery(queries.detail(id));
 /** An item by ID: the cached copy, else read from Studio. */
 export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id));
 /** Reads items into the cache by ID, those asked for together in as few requests as they take. */
@@ -310,22 +253,6 @@ export function useBulk() {
     },
   });
 }
-/** Renames at once, keeping the pending state and failure its dialog shows. */
-export function useRename() {
-  const { onError, onMutate, ...options } = renameMutation(queryClient);
-  const rename = useMutation(() => options);
-  return merge(rename, {
-    mutate: optimistic(rename, (vars: Parameters<typeof rename.mutate>[0]) => {
-      const change = onMutate!(vars, undefined as never);
-      return (error: Error) => onError!(error, vars, change as never, undefined as never);
-    }),
-    get error() {
-      return rename.error as Error | null;
-    },
-  });
-}
-/** Shows one of an item's upscales in its place, or the original without one. */
-export const useShowUpscale = () => useRollback(showUpscaleMutation(queryClient));
 
 const ACTIVE_STATUSES = queueStatuses.slice(0, 3);
 /** Parent IDs currently being edited, shared once across all grids and menus so non-edit job ticks never wake them. */
@@ -394,56 +321,6 @@ export const likeSources = (kind: string, references: StoreJobInputInput["refere
 
 /** Deletes an item and its files for good, taking it out of every list at once. */
 export const useDelete = () => useRollback(deleteMutation(queryClient));
-const [shareChanges, setShareChanges] = createSignal(0, { ownedWrite: true });
-queryClient.getQueryCache().subscribe((event) => {
-  if (event.query.queryKey[2] === "shares" && event.type !== "observerResultsUpdated")
-    setShareChanges((n) => n + 1);
-});
-/** Whether the item has a public share page; false until known, and the first ask finds out. */
-export const hasLinks = (id: number) => {
-  shareChanges();
-  const options = queries.shares(id);
-  const state = queryClient.getQueryState(options.queryKey);
-  if (!state || (state.isInvalidated && state.fetchStatus === "idle"))
-    void queryClient.prefetchQuery(options);
-  return (state?.data?.length ?? 0) > 0;
-};
-/** Creates the item's public share page, or returns the one it has. */
-export const shareLink = async (id: number) => {
-  const created = await api.request("POST /api/plugins/shares/media/{id}", {
-    params: { id: String(id) },
-  });
-  queryClient.setQueryData(queries.shares(id).queryKey, (list) => [
-    ...(list ?? []).filter((s) => s.id !== created.id),
-    { createdAt: created.createdAt, id: created.id, url: created.url },
-  ]);
-  return created.url;
-};
-/** Revokes every public share page of the item. */
-export const revokeShares = async (id: number) => {
-  const shares = (await queryClient.fetchQuery(queries.shares(id))) ?? [];
-  await Promise.all(
-    shares.map((s) =>
-      api.request("DELETE /api/plugins/shares/media/{id}/{share}", {
-        params: { id: String(id), share: s.id },
-      }),
-    ),
-  );
-  queryClient.setQueryData(queries.shares(id).queryKey, []);
-};
-export const useImportUrl = () =>
-  useMutation(() => ({
-    mutationFn: (url: string) => api.request("POST /api/media/import/url", { body: { url } }),
-  }));
-/** Inspect Image, with the assistant's vision model; offer it only while `useReadsImages` says one reads images. */
-export const useInspect = () =>
-  useMutation(() => ({
-    mutationFn: (id: number) =>
-      api.request("POST /api/assistant/inspect", { body: { mediaId: id } }),
-  }));
-/** Where in a picture the fault a person names is, and what that part should show, from the same model. */
-export const findFault = (mediaId: number, fault: string, signal: AbortSignal) =>
-  api.request("POST /api/assistant/inspect", { body: { mediaId, fault }, signal });
 const importRoute = "POST /api/media/import";
 /** Uploads files into the gallery; `listed` ones show their progress and any failure in Activity. */
 export const useUpload = (listed = false) =>

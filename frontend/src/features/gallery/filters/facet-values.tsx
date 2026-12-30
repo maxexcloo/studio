@@ -1,13 +1,15 @@
+import { keepPreviousData } from "@tanstack/solid-query";
 import { ChevronDown } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../../api/types.gen";
 import { choices, choose, type Facet, type Scope } from "../../../app/gallery/gallery-state";
+import { type MediaFilter, queries } from "../../../data/cache/queries";
 import { createSearch } from "../../../lib/lists/search";
 import { collate, sortedBy } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client/client";
+import { useObserved } from "../../../queries/client/observed";
 import { useLibraryItems } from "../../../queries/library/library";
-import { useTags } from "../../../queries/media/media";
 import { useCloudModels, useFamilyNameAmong, useModels } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { ToggleChip } from "../../../ui/buttons/chips";
@@ -254,3 +256,14 @@ export function FacetValues(props: {
     </div>
   );
 }
+
+/**
+ * A gallery's tags by name, for one with more than the filters list. Read as plain signals, so
+ * clearing the search isn't held behind a read that never runs.
+ */
+const useTags = (filter: () => MediaFilter, search: () => string) =>
+  useObserved(() => ({
+    ...queries.tags(filter(), search()),
+    enabled: !!search(),
+    placeholderData: keepPreviousData,
+  }));

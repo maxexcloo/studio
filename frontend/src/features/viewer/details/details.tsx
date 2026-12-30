@@ -12,7 +12,6 @@ import { isAdmin, useMe } from "../../../queries/account/settings";
 import { ready } from "../../../queries/client/client";
 import { useLibraryItems } from "../../../queries/library/library";
 import { useCharacters } from "../../../queries/media/characters";
-import { useDetail, useUpscales, useVersions } from "../../../queries/media/media";
 import { useCloudModels, useModelNameOrId, useModels } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { Chip } from "../../../ui/buttons/chips";
@@ -35,6 +34,7 @@ import {
 import { Lineage } from "./lineage";
 import { LoraSection, useLoraFacts, type LoraFact } from "./lora-section";
 import { PromptHistory } from "./prompt-history";
+import { useDetail, useUpscales, useVersions } from "./queries";
 
 const KINDS: Record<string, string> = {
   checkpoint: "Checkpoint",

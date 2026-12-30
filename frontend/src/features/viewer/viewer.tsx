@@ -29,7 +29,6 @@ import {
   lastDeleted,
   useMarks,
   useMediaList,
-  warmDetails,
 } from "../../queries/media/media";
 import { useModels } from "../../queries/models/models";
 import { SKIP, skip } from "../../ui/media/video-controls";
@@ -42,6 +41,7 @@ import { useUpscaleVersions } from "../items/menus/upscales";
 import { useCompared, useComparing } from "./bars/strip";
 import { ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare/compare";
+import { warmDetails } from "./details/queries";
 import { useListed } from "./paging/listed";
 import { useLiveItem } from "./paging/live-item";
 import {
