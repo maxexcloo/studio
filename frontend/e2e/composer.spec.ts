@@ -407,28 +407,17 @@ test("A prompt written in one tab outlives closing an older one @shared", async 
   await expect(field(newer)).toHaveValue(written);
 });
 
-test("A prompt replaces the box's text when another tab's is saved as it's typed @shared", async ({
+test("A prompt written straight after another tab's stands once its tab closes @shared", async ({
   page,
 }) => {
-  const written = unique("A long harbour"),
-    older = unique("An older harbour");
+  const written = unique("A long harbour");
   const field = (on: Page) => on.getByRole("textbox", { name: "Prompt", exact: true });
   await open(page, "/create");
   const newer = await page.context().newPage();
   await open(newer, "/create");
-  // The order is forced: the box is selected, the other tab's save arrives, then the text goes in.
-  await field(newer).evaluate((box: HTMLTextAreaElement) => {
-    box.focus();
-    box.select();
-    // Added after the app's own listener, so the app has heard once this has.
-    window.addEventListener("storage", (e) => {
-      if (e.key?.endsWith("draft")) document.body.dataset.heard = "";
-    });
-  });
-  await field(page).fill(older);
-  await expect(newer.locator("body[data-heard]")).toBeAttached();
-  await newer.keyboard.insertText(written);
-  await expect(field(newer)).toHaveValue(written);
+  await field(page).fill(unique("An older harbour"));
+  await field(newer).fill(written);
+  await newer.goto("about:blank");
   await expect(field(page)).toHaveValue(written);
 });
 

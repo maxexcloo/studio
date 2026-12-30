@@ -2,7 +2,8 @@ import { createStore, getOwner, onCleanup } from "solid-js";
 
 import { accountKey } from "./account";
 
-const parse = (raw: string | null) => {
+/** What is saved, or nothing when it is missing or malformed. */
+export const parse = (raw: string | null) => {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
@@ -15,8 +16,6 @@ const parse = (raw: string | null) => {
 /**
  * A store saved to localStorage under the account's own key, or `studio:<key>` when `device` makes
  * it device-wide. `unsaved` keys, such as search queries, live in the store but never in storage.
- * Returns the store, its save, and the copy last saved, which is current even while a mutation under
- * way holds back the store's writes.
  */
 export function persisted<T extends object>(
   key: string,
@@ -55,5 +54,5 @@ export function persisted<T extends object>(
   };
   window.addEventListener("storage", onStorage);
   if (getOwner()) onCleanup(() => window.removeEventListener("storage", onStorage));
-  return [state, save, (): Readonly<T> => saved] as const;
+  return [state, save] as const;
 }

@@ -145,25 +145,27 @@ export const [composer, setComposer] = createStore<{ kind: Kind } & Record<Kind,
   video: filled("video", saved.video),
   audio: filled("audio", saved.audio),
 });
-const { save, edited } = shareDrafts(composer, filled, (theirs) => {
+const save = shareDrafts(composer, filled, (theirs) => {
   setComposer((c) => {
     Object.assign(c, theirs);
   });
   setRevision((r) => r + 1);
 });
 let timer = 0;
-/** Saves shortly after the draft stops changing, off the typing path. */
+/**
+ * Saves as soon as the change has applied. A save left waiting would land in the middle of what is
+ * typed in another tab since, or over it.
+ */
 const saveSoon = () => {
   clearTimeout(timer);
-  timer = window.setTimeout(save, 800);
+  timer = window.setTimeout(save);
 };
 
 /** Bumps on every draft change, so Clear's Undo can tell when the draft moved on. */
 const [revision, setRevision] = createSignal(0);
 export { revision };
-const touch = (kind = composer.kind) => {
+const touch = () => {
   setRevision((r) => r + 1);
-  edited(kind);
   saveSoon();
 };
 
@@ -191,7 +193,7 @@ export const updateDraft = (patch: Partial<Draft>, kind?: Kind) => {
       transcripts && { transcripts },
     );
   });
-  touch(kind);
+  touch();
 };
 /** Updates the draft and returns its Undo, which puts back every field of `patch` and leaves the rest. */
 export function changeDraft(patch: Partial<Draft>) {
@@ -230,7 +232,7 @@ const step = (from: "undo" | "redo", to: "undo" | "redo") => {
     c.kind = last.kind;
     c[last.kind] = last.draft;
   });
-  touch(last.kind);
+  touch();
 };
 export const undoDraft = () => step("undo", "redo");
 export const redoDraft = () => step("redo", "undo");
@@ -240,7 +242,7 @@ const restore = (kind: Kind, before: Draft) => () => {
   setComposer((c) => {
     c[kind] = before;
   });
-  touch(kind);
+  touch();
 };
 
 /** True while the draft holds nothing Clear would take away. */
@@ -293,7 +295,7 @@ function replaceDraft(kind: Kind, next: Draft, undo = true) {
     c.kind = kind;
     c[kind] = next;
   });
-  touch(kind);
+  touch();
 }
 
 /** Swaps the current output's draft with one from its shelf, which takes the current one's place. */
@@ -306,7 +308,7 @@ export function swapDraft(d: Draft) {
   setComposer((c) => {
     c[kind] = next;
   });
-  touch(kind);
+  touch();
 }
 
 /**
