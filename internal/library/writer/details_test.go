@@ -10,7 +10,7 @@ import (
 )
 
 // The text model is told what the file and source say, its training tags most frequent first, and
-// its suggestion is tidied: a role Studio has, trigger words and tags without repeats.
+// its suggestion is read: a role Studio has, and a description without its full stop.
 func TestSuggestLoraAsksWithWhatTheFileSays(t *testing.T) {
 	t.Parallel()
 	var asked string
@@ -28,7 +28,7 @@ func TestSuggestLoraAsksWithWhatTheFileSays(t *testing.T) {
 		!strings.Contains(asked, "motion for how a video's subject or camera moves") {
 		t.Errorf("the text model should read the file's facts: %s", asked)
 	}
-	if got.Description != "Ink wash harbours" || got.Role != "style" || !slices.Equal(got.Triggers, []string{"harbour ink"}) || !slices.Equal(got.Tags, []string{"ink", "harbour"}) {
+	if got.Description != "Ink wash harbours" || got.Role != "style" || !slices.Equal(got.Triggers, []string{"harbour ink", "Harbour Ink"}) || !slices.Equal(got.Tags, []string{"ink", " harbour "}) {
 		t.Errorf("suggestion: %+v", got)
 	}
 }

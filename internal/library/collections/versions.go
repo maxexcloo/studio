@@ -3,7 +3,6 @@ package collections
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -12,24 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/database"
 )
-
-type entryVersion struct {
-	records.Entry
-	SavedAt int64 `json:"savedAt"`
-	// SavedBy names the account that saved the version; it is empty for Studio's own and older saves.
-	SavedBy string `json:"savedBy"`
-}
-
-func scanVersion(row interface{ Scan(...any) error }) (entryVersion, error) {
-	var v entryVersion
-	var data string
-	e := &v.Entry
-	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &data, &e.Uncensored, &e.Version, &v.SavedAt, &v.SavedBy)
-	e.Data = json.RawMessage(data)
-	return v, err
-}
 
 type historyQuery struct {
 	recordRef
@@ -38,8 +20,8 @@ type historyQuery struct {
 
 // history is a page of a record's versions, newest first, and the cursor of the next, 0 on the last.
 type history struct {
-	Versions []entryVersion `json:"versions"`
-	Before   int64          `json:"before"`
+	Versions []records.EntryVersion `json:"versions"`
+	Before   int64                  `json:"before"`
 }
 
 // Versions is a page of a record's versions.
@@ -56,25 +38,9 @@ func (s *Service) Versions(ctx context.Context, a accounts.Account, in historyQu
 			return history{}, plugin.ToolError{Message: "Choose a version cursor"}
 		}
 	}
-	result := []entryVersion{}
-	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		// A record marked uncensored hides the versions saved before it was.
-		var hidden bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM library_items WHERE owner_id=? AND kind=? AND id=? AND uncensored=1 AND NOT ?)`,
-			owner, kind, id, a.Access.Features["uncensoredModels"]).Scan(&hidden); err != nil || hidden {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, "SELECT "+records.Fields+`,saved_at,coalesce((SELECT name FROM accounts WHERE id=saved_by),'')
-			FROM library_item_versions WHERE owner_id=? AND kind=? AND id=? AND (uncensored=0 OR ?)
-			AND (?=0 OR version<?) ORDER BY version DESC LIMIT 101`, owner, kind, id, a.Access.Features["uncensoredModels"], before, before)
-		if err != nil {
-			return err
-		}
-		result, err = database.Collect(rows, func(rows *sql.Rows) (entryVersion, error) {
-			v, err := scanVersion(rows)
-			records.HideVersion(a, &v.Entry)
-			return v, err
-		})
+	result := []records.EntryVersion{}
+	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		result, err = records.Versions(ctx, tx, a, owner, kind, id, before, 101)
 		return err
 	})
 	if err == nil && before == 0 && len(result) == 0 {
@@ -108,9 +74,7 @@ func (s *Service) revert(ctx context.Context, a accounts.Account, form revertFor
 	}
 	var restored records.Entry
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		record, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+` FROM library_item_versions
-			WHERE owner_id=? AND kind=? AND id=? AND version=? AND (uncensored=0 OR ?)`,
-			owner, kind, id, form.From, a.Access.Features["uncensoredModels"]))
+		record, err := records.VersionAt(ctx, tx, a, owner, kind, id, form.From)
 		if err != nil {
 			return err
 		}

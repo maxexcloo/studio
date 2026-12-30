@@ -7,7 +7,7 @@
 //   - migrations: Library's schema changes.
 //   - writer: the words that go with a template, a model or a LoRA's details to a text model.
 //   - records: a record as it is stored, its versions and its review.
-//   - names: keeping what stored data calls a model or LoRA in line with what it is called now.
+//   - references: keeping what stored data calls a model or LoRA in line with what it is called now.
 //   - core: what several parts work with and none owns.
 //   - guides: prompting guides, by model.
 //   - templates: templates, and the built-in ones a Studio starts with.
@@ -117,7 +117,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 		return plugin.Contribution{}, err
 	}
 	l := newLibrary(services, p.AdapterPaths, hub)
-	tasks := []func(context.Context){l.Names.TidyOnStart, l.Shutdown}
+	tasks := []func(context.Context){l.References.TidyOnStart, l.Shutdown}
 	if l.Agent != nil {
 		tasks = append(tasks, l.files.FollowRunning, l.files.FollowLoras, l.fleet.Sync)
 	}
@@ -166,8 +166,8 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Raw[core.Collection, collections.Exported]("json", l.collections.Export)},
 			{Method: "GET", Path: "/duplicates/{kind}", Handler: plugin.Handle(l.collections.Duplicates)},
 			{Method: "POST", Path: "/merge/{kind}", Handler: plugin.Handle(l.collections.Merge)},
-			{Method: "GET", Path: "/normalise", Handler: plugin.Handle(l.Names.Preview)},
-			{Method: "POST", Path: "/normalise", Handler: plugin.Handle(l.Names.Apply)},
+			{Method: "GET", Path: "/normalise", Handler: plugin.Handle(l.References.Preview)},
+			{Method: "POST", Path: "/normalise", Handler: plugin.Handle(l.References.Apply)},
 		},
 	}, nil
 }

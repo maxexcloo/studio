@@ -1,4 +1,4 @@
-package names
+package references
 
 import (
 	"cmp"

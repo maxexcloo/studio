@@ -1,9 +1,6 @@
 // Package records is a Library record as it is stored: a model, LoRA, template or guide, its versions and its
 // review. It reads and writes them and knows nothing of who asked, of what else a change leads to or of what
 // a kind's data means, which are for the parts above it.
-//
-// A part that reads or changes records in a way of its own selects Fields or SavedFields and reads each row
-// with Scan or ScanSaved.
 package records
 
 import (
@@ -80,11 +77,11 @@ type Review struct {
 	Changed bool `json:"changed,omitempty"`
 }
 
-// Fields are the columns Scan reads.
-const Fields = "owner_id,kind,id,name,description,data,uncensored,version"
+// fields are the columns scan reads.
+const fields = "owner_id,kind,id,name,description,data,uncensored,version"
 
-// SavedFields adds when a library_items row's current version was saved, and who reviewed it when, for ScanSaved.
-const SavedFields = Fields + `,(SELECT saved_at FROM library_item_versions v WHERE v.owner_id=library_items.owner_id
+// savedFields adds when a library_items row's current version was saved, and who reviewed it when, for scanSaved.
+const savedFields = fields + `,(SELECT saved_at FROM library_item_versions v WHERE v.owner_id=library_items.owner_id
 	AND v.kind=library_items.kind AND v.id=library_items.id AND v.version=library_items.version),
 	reviewed_at,coalesce((SELECT name FROM accounts WHERE id=library_items.reviewed_by),''),version>coalesce(reviewed_version,version)`
 
@@ -97,8 +94,8 @@ func (e *Entry) byName() {
 	e.Uncensored = e.Uncensored || e.Named
 }
 
-// Scan reads a record alone.
-func Scan(row interface{ Scan(...any) error }) (Entry, error) {
+// scan reads a record alone.
+func scan(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var raw string
 	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &raw, &e.Uncensored, &e.Version)
@@ -107,8 +104,8 @@ func Scan(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, err
 }
 
-// ScanSaved reads a record followed by its saved time and review.
-func ScanSaved(row interface{ Scan(...any) error }) (Entry, error) {
+// scanSaved reads a record followed by its saved time and review.
+func scanSaved(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var raw, by string
 	var at sql.NullInt64
@@ -139,7 +136,7 @@ func EntriesIn(ctx context.Context, tx *sql.Tx, owner int64, kind, query, after 
 		return nil, err
 	}
 	uncensored := account.Access.Features["uncensoredModels"]
-	rows, err := tx.QueryContext(ctx, "SELECT "+SavedFields+` FROM library_items WHERE owner_id=? AND kind=? AND id>?
+	rows, err := tx.QueryContext(ctx, "SELECT "+savedFields+` FROM library_items WHERE owner_id=? AND kind=? AND id>?
 		AND (uncensored=0 OR ?) AND (?='' OR instr(lower(name || ' ' || description || ' ' || data),lower(?))>0)
 		AND (kind<>'models' OR ((? OR id IN (SELECT value FROM json_each(?))) AND
 			(? OR NOT named_uncensored(id) AND NOT EXISTS(SELECT 1 FROM restricted_models WHERE model=library_items.id))))
@@ -148,7 +145,7 @@ func EntriesIn(ctx context.Context, tx *sql.Tx, owner int64, kind, query, after 
 		return nil, err
 	}
 	return database.Collect(rows, func(rows *sql.Rows) (Entry, error) {
-		e, err := ScanSaved(rows)
+		e, err := scanSaved(rows)
 		HideVersion(account, &e)
 		return e, err
 	})
@@ -159,10 +156,44 @@ func Get(ctx context.Context, db *store.Store, owner int64, kind, id string) (En
 	var e Entry
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		e, err = ScanSaved(tx.QueryRowContext(ctx, "SELECT "+SavedFields+" FROM library_items WHERE owner_id=? AND kind=? AND id=?", owner, kind, id))
+		e, err = scanSaved(tx.QueryRowContext(ctx, "SELECT "+savedFields+" FROM library_items WHERE owner_id=? AND kind=? AND id=?", owner, kind, id))
 		return err
 	})
 	return e, err
+}
+
+// Shared is a record everyone shares, read inside a write, or sql.ErrNoRows.
+func Shared(ctx context.Context, tx *sql.Tx, kind, id string) (Entry, error) {
+	return scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind=? AND id=?", kind, id))
+}
+
+// SharedAt is Shared for an account that last read the record at a version, sql.ErrNoRows where it has moved
+// on or the account may not see it.
+func SharedAt(ctx context.Context, tx *sql.Tx, a accounts.Account, kind, id string, version int64) (Entry, error) {
+	return scan(tx.QueryRowContext(ctx, "SELECT "+fields+` FROM library_items WHERE owner_id=0
+		AND kind=? AND id=? AND version=? AND (? OR uncensored=0)`,
+		kind, id, version, a.Access.Features["uncensoredModels"]))
+}
+
+// AllShared are all of a kind's records that everyone shares, by ID, whoever may see them.
+func AllShared(ctx context.Context, db *store.Store, kind string) (map[string]Entry, error) {
+	out := map[string]Entry{}
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT "+savedFields+" FROM library_items WHERE owner_id=0 AND kind=?", kind)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			entry, err := scanSaved(rows)
+			if err != nil {
+				return err
+			}
+			out[entry.ID] = entry
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 // Save writes a record's next version, saved by account `by`, or by Studio itself when it is 0. A
@@ -172,11 +203,11 @@ func Save(ctx context.Context, tx *sql.Tx, e Entry, by int64) (Entry, error) {
 	var result Entry
 	var err error
 	if e.Version == 0 {
-		result, err = Scan(tx.QueryRowContext(ctx, createItem+` ON CONFLICT(owner_id,kind,id) DO NOTHING RETURNING `+Fields,
+		result, err = scan(tx.QueryRowContext(ctx, createItem+` ON CONFLICT(owner_id,kind,id) DO NOTHING RETURNING `+fields,
 			e.Owner, e.Kind, e.ID, e.Name, e.Description, string(e.Data), e.Uncensored))
 	} else {
-		result, err = Scan(tx.QueryRowContext(ctx, `UPDATE library_items SET name=?,description=?,data=?,uncensored=?,version=version+1
-			WHERE owner_id=? AND kind=? AND id=? AND version=? RETURNING `+Fields,
+		result, err = scan(tx.QueryRowContext(ctx, `UPDATE library_items SET name=?,description=?,data=?,uncensored=?,version=version+1
+			WHERE owner_id=? AND kind=? AND id=? AND version=? RETURNING `+fields,
 			e.Name, e.Description, string(e.Data), e.Uncensored, e.Owner, e.Kind, e.ID, e.Version))
 	}
 	if errors.Is(err, sql.ErrNoRows) {
@@ -209,7 +240,7 @@ func Save(ctx context.Context, tx *sql.Tx, e Entry, by int64) (Entry, error) {
 
 // Reread reads a record again inside a write, with its saved time and review.
 func Reread(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
-	return ScanSaved(tx.QueryRowContext(ctx, "SELECT "+SavedFields+" FROM library_items WHERE owner_id=? AND kind=? AND id=?", e.Owner, e.Kind, e.ID))
+	return scanSaved(tx.QueryRowContext(ctx, "SELECT "+savedFields+" FROM library_items WHERE owner_id=? AND kind=? AND id=?", e.Owner, e.Kind, e.ID))
 }
 
 // MarkReviewed marks a record reviewed now by account `by`, or by Studio itself when it is 0.

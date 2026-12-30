@@ -14,7 +14,7 @@ import (
 // parts are Library's packages in the order they may import one another, each only those before it. The root,
 // which wires them, may import any, and test helpers what they need, though no shipped code imports those.
 // None imports a plugin.
-var parts = []string{"migrations", "writer", "records", "names", "core", "guides", "templates", "modelrecords", "loras", "recipes", "preparing", "fleet", "details", "files", "collections"}
+var parts = []string{"migrations", "writer", "records", "references", "core", "guides", "templates", "modelrecords", "loras", "recipes", "preparing", "fleet", "details", "files", "collections"}
 
 // open are the parts the rest of Studio may import beside the root. The others are Library's own.
 var open = []string{"records", "guides", "templates", "modelrecords", "loras", "recipes"}

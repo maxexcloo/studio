@@ -1,8 +1,8 @@
-// Package names keeps what stored data calls models, LoRAs, templates and guides in line with what they are
+// Package references keeps what stored data calls models, LoRAs, templates and guides in line with what they are
 // called now. When Radiance's cards or Library's records change, it maps each name nothing has any more to the
 // one it means, wherever Studio stores it (references), then rebuilds the names media are shown by. It matches
 // by rules alone and asks no text model.
-package names
+package references
 
 import (
 	"cmp"
@@ -30,7 +30,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-// Service reads the names from Library's records and Radiance's cards.
+// Service mends references, and reads what they may name from Library's records and Radiance's cards.
 type Service struct {
 	store    *store.Store
 	radiance *radiance.Client

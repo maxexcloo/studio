@@ -116,7 +116,7 @@ func (s *Service) edit(ctx context.Context, a accounts.Account, args recordArgs)
 	case "restore_template":
 		return s.templates.Restore(ctx, a, templates.RestoreForm{ID: args.ID, Version: args.Version})
 	case "normalise":
-		return s.Names.Apply(ctx, a, plugin.None{})
+		return s.References.Apply(ctx, a, plugin.None{})
 	case "fill":
 		return s.details.Fill(ctx, a, details.LoRAID{ID: args.ID})
 	case "review":

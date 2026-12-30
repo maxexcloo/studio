@@ -1,12 +1,21 @@
 package details
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
+	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -162,6 +171,36 @@ func TestTheTextModelIsToldWhatEachRoleIs(t *testing.T) {
 	for _, role := range loras.Roles {
 		if !regexp.MustCompile(`[ ;]` + string(role) + ` for \w`).MatchString(asked) {
 			t.Errorf("nothing says what %s is: %s", role, asked)
+		}
+	}
+}
+
+// Trigger words and tags are tidied without repeats, whoever gives them: a file's source or the text model.
+func TestWordsAreKeptOnce(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "header"):
+			io.WriteString(w, `{}`)
+		case strings.Contains(r.URL.Path, "models"):
+			io.WriteString(w, `{"data":[]}`)
+		default:
+			io.WriteString(w, `{"files":[{"directory":"loras","name":"bare.safetensors"},{"directory":"loras","name":"tagged.safetensors","metadata":{"studio":{"source":"https://civitai.com/models/42","tags":["Fog","fog "," sea"]}}}]}`)
+		}
+	}))
+	defer upstream.Close()
+	s := New(core.New(plugin.Services{Store: librarytest.Store(t), Agent: agent.NewClient(upstream.URL, ""), Radiance: radiance.New(upstream.URL, ""),
+		Assistant: &radiance.Assistant{Model: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+			return `{"triggers":["harbour ink","Harbour Ink"],"tags":["ink"," harbour ","INK"]}`, nil
+		}}}))
+	for id, want := range map[string]string{"bare": `["ink","harbour"]`, "tagged": `["Fog","sea"]`} {
+		got, err := s.FillRecord(t.Context(), records.Entry{Kind: "loras", ID: id, Name: id, Data: json.RawMessage(`{}`)}, false)
+		var data struct{ Triggers, Tags json.RawMessage }
+		if err := cmp.Or(err, json.Unmarshal(got.Entry.Data, &data)); err != nil {
+			t.Fatal(err)
+		}
+		if string(data.Triggers) != `["harbour ink"]` || string(data.Tags) != want {
+			t.Errorf("%s has triggers %s and tags %s, want %s", id, data.Triggers, data.Tags, want)
 		}
 	}
 }

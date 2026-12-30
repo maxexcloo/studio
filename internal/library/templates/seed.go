@@ -112,7 +112,7 @@ func Seed(ctx context.Context, db *store.Store) error {
 			if err := json.Unmarshal(s.raw, &before); err != nil {
 				return err
 			}
-			record, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+" FROM library_items WHERE owner_id=0 AND kind='styles' AND id=?", s.id))
+			record, err := records.Shared(ctx, tx, "styles", s.id)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
@@ -145,7 +145,7 @@ func Seed(ctx context.Context, db *store.Store) error {
 				if sameWording(current, before) {
 					continue
 				}
-				record, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+" FROM library_items WHERE owner_id=0 AND kind='styles' AND id=?", style.ID))
+				record, err := records.Shared(ctx, tx, "styles", style.ID)
 				if err != nil && !errors.Is(err, sql.ErrNoRows) {
 					return err
 				}
@@ -234,7 +234,7 @@ func (s *Service) Restore(ctx context.Context, a accounts.Account, in RestoreFor
 	}
 	var restored records.Entry
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		record, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+" FROM library_items WHERE owner_id=0 AND kind='styles' AND id=?", original.ID))
+		record, err := records.Shared(ctx, tx, "styles", original.ID)
 		if errors.Is(err, sql.ErrNoRows) {
 			record, err = records.Entry{Data: json.RawMessage("{}")}, nil
 		}
