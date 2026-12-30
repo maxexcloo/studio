@@ -291,6 +291,79 @@ test("A character still being saved doesn't close the next one @shared", async (
   await expect(description).toHaveValue("a baker");
 });
 
+test("A character that isn't saved says so once its form has closed @shared", async ({ page }) => {
+  await open(page, "/settings/characters");
+  const start = page.getByRole("button", { name: "New Character", exact: true });
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  await start.click();
+  await wizard.getByText("Details", { exact: true }).click();
+  const name = unique("Lost");
+  await wizard.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await wizard.getByRole("textbox", { name: "Appearance", exact: true }).fill("a sailor");
+  await wizard.getByRole("button", { name: "Next", exact: true }).click();
+  const refused = Promise.withResolvers<void>();
+  await page.route("**/api/characters", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await refused.promise;
+    return route.fulfill({ status: 500, json: { error: "The disk is full" } });
+  });
+  await wizard.getByRole("button", { name: "Create", exact: true }).click();
+  await wizard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(wizard).toBeHidden();
+  await start.click();
+  const description = wizard.getByRole("textbox", { name: "Description", exact: true });
+  await description.fill("a baker");
+  refused.resolve();
+  await expect(page.getByText(`${name} wasn't saved. The disk is full`)).toBeVisible();
+  await expect(description).toHaveValue("a baker");
+});
+
+test("The last picture sent to a place keeps it, whichever lands last @shared", async ({
+  page,
+}) => {
+  await open(page, "/settings/characters");
+  await page.getByRole("button", { name: "New Character", exact: true }).click();
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  const path = "/api/reference-assets/upload";
+  const input = wizard.getByLabel("Upload Picture", { exact: true });
+  const slow = await holdFirst(page, (url) => url.pathname === path);
+  await input.setInputFiles(picture);
+  await slow.asked;
+  await input.setInputFiles({
+    ...picture,
+    name: "newer.png",
+    buffer: solidPng(384, 512, [9, 90, 9]),
+  });
+  const shown = wizard.getByRole("button", { name: "Picture", exact: true }).locator("img");
+  await expect(shown).toBeVisible();
+  const newer = await shown.getAttribute("src");
+  await slow.answer();
+  await expect(shown).toHaveAttribute("src", newer!);
+});
+
+test("A picture still uploading doesn't close the chooser opened again for its place @shared", async ({
+  page,
+}) => {
+  await open(page, "/settings/characters");
+  await page.getByRole("button", { name: "New Character", exact: true }).click();
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  const chooser = page.getByRole("dialog", { name: "Choose Picture", exact: true });
+  const choose = async () => {
+    await wizard.getByRole("button", { name: "Picture", exact: true }).click();
+    await pick(page, "Choose…");
+    await expect(chooser).toBeVisible();
+  };
+  await choose();
+  const upload = await holdFirst(page, (url) => url.pathname === "/api/reference-assets/upload");
+  await chooser.getByLabel("Upload Files", { exact: true }).setInputFiles(picture);
+  await upload.asked;
+  await chooser.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(chooser).toBeHidden();
+  await choose();
+  await upload.answer();
+  await expect(chooser).toBeVisible();
+});
+
 test("A character still being written doesn't keep the next from being written @shared", async ({
   page,
 }) => {

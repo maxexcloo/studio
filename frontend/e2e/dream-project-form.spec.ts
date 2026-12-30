@@ -145,3 +145,27 @@ test("A project still being named doesn't change or close the next one @shared",
   await expect(page.getByRole("link", { name, exact: true, includeHidden: true })).toHaveCount(1);
   await expect(brief).toHaveValue("Boats at rest");
 });
+
+test("A project that can't be named says so once its form has closed @shared", async ({ page }) => {
+  await open(page, "/dream-settings/projects");
+  const start = page.getByRole("button", { name: "New Project", exact: true });
+  const form = page.getByRole("dialog", { name: "New Project" });
+  const brief = form.getByRole("textbox", { name: "What Should Dream Explore?", exact: true });
+  await start.click();
+  await brief.fill("Empty quays before anyone is up");
+  const refused = Promise.withResolvers<void>();
+  await page.route("**/api/assistant", async (route) => {
+    await refused.promise;
+    return route.fulfill({ status: 400, json: { error: "No text model is running" } });
+  });
+  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(form).toBeHidden();
+  await start.click();
+  await brief.fill("Boats at rest");
+  refused.resolve();
+  await expect(
+    page.getByText("The new project wasn't saved. No text model is running"),
+  ).toBeVisible();
+  await expect(brief).toHaveValue("Boats at rest");
+});

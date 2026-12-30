@@ -171,6 +171,8 @@ export function ProjectForm(props: {
   const animate = useAnimateChoices(() => form().animationTheme);
   // The form stays open with its edits when a save is refused, as when the project changed meanwhile.
   const navigate = useNavigate();
+  // The save whose failure this form shows, until it closes.
+  let asking: Parameters<typeof saveProject>[0] | undefined;
   const save = useMutation(() => ({
     mutationFn: async (sent: Parameters<typeof saveProject>[0]) => {
       const { name, brief } = sent.input;
@@ -180,6 +182,10 @@ export function ProjectForm(props: {
       return saveProject({ ...sent, input: { ...sent.input, name: written } });
     },
     meta: { inlineError: true },
+    onError: (e: Error, sent) => {
+      if (asking !== sent)
+        toast.error(`${sent.input.name || "The new project"} wasn't saved. ${e.message}`);
+    },
     onSuccess: (saved) => {
       if (!id()) props.onCreated?.(saved);
       props.onClose();
@@ -198,6 +204,7 @@ export function ProjectForm(props: {
     },
   }));
   const close = () => {
+    asking = undefined;
     save.reset();
     props.onClose();
   };
@@ -225,7 +232,7 @@ export function ProjectForm(props: {
     if (props.accept) {
       props.accept(input);
       props.onClose();
-    } else save.mutate({ id: id(), input });
+    } else save.mutate((asking = { id: id(), input }));
   };
   const name = () => (
     <TextField
