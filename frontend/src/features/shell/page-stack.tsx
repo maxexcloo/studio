@@ -16,6 +16,7 @@ import { front, page, TABS, usePages, type Page } from "../../app/pages";
 import { refetchVisible, setQueryVisibility } from "../../data/core";
 import { afterPaint } from "../../lib/after-paint";
 import { returning } from "../../lib/back";
+import { InPage } from "../../lib/shortcuts";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { LoadingState } from "../../ui/empty";
@@ -130,7 +131,9 @@ export function PageStack() {
             <Show when={visited().includes(s)}>
               <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
                 <Guard what={TABS[s].label} class="h-full justify-center">
-                  <Dynamic component={VIEWS[s]} />
+                  <InPage value={true}>
+                    <Dynamic component={VIEWS[s]} />
+                  </InPage>
                   <Show when={s === "chat" || s === "dream" || s === "iterate"}>
                     <Warm />
                   </Show>

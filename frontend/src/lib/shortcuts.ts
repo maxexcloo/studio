@@ -1,9 +1,10 @@
-import { createSignal, onCleanup } from "solid-js";
+import { createContext, createSignal, onCleanup, useContext } from "solid-js";
 
 import { sortedBy } from "./sort";
 import { touchOnly } from "./viewport";
 
-type Scope = { name: string; list: Shortcut[] };
+/** `page` marks a page's own keys, which any screen or viewer over it comes before. */
+type Scope = { name: string; list: Shortcut[]; page?: boolean };
 
 /** The rating keys the viewer, gallery, decks and comparisons share. */
 export const RATING_KEYS = {
@@ -78,6 +79,16 @@ export const GALLERY_KEYS = {
 } satisfies Record<string, Key>;
 
 const [scopes, setScopes] = createSignal<Scope[]>([], { ownedWrite: true });
+/** Set around the header's pages, so what mounts in them registers beneath what lies over them. */
+export const InPage = createContext(false);
+/**
+ * Adds a surface's keys in front, but a page's behind every screen's: a link straight to a screen
+ * opens it before the page beneath has loaded, which would otherwise take its keys.
+ */
+export function layered(scopes: Scope[], scope: Scope) {
+  const over = scope.page ? scopes.findIndex((s) => !s.page && s.name !== "Studio") : -1;
+  return over < 0 ? [...scopes, scope] : scopes.toSpliced(over, 0, scope);
+}
 /** Every mounted surface's shortcuts, Studio's own first. */
 export const registeredShortcuts = () => scopes();
 /** The shortcuts the topmost surface answers, for the ? help sheet. */
@@ -121,7 +132,8 @@ export const matches = (e: KeyboardEvent, keys: string) =>
 const fullScreen = () => !!document.querySelector(".pswp, [data-screen]");
 
 /**
- * Keys for one surface while it is mounted. The latest surface answers, then Studio's; keys never fire
+ * Keys for one surface while it is mounted. The latest surface answers, a page's only where nothing lies
+ * over it, then Studio's; keys never fire
  * while composing, under an open dialog that isn't the surface's own or, unless `inFields`, while typing.
  * Pass `above` for an overlay opened over another dialog: it listens in capture phase, ignores fields
  * and dialogs beneath `frame`, and yields to anything opened above it.
@@ -134,11 +146,12 @@ export function useShortcuts(
   // A function's list follows what it reads, such as Studio's page keys following its tabs.
   const scope = {
     name,
+    page: useContext(InPage),
     get list() {
       return typeof keys === "function" ? keys() : keys;
     },
   };
-  setScopes((s) => [...s, scope]);
+  setScopes((s) => layered(s, scope));
   const scoped = !!options?.above;
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing) return;

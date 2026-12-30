@@ -147,6 +147,30 @@ test("Number keys pick the winner, and again or Clear Winner clears it @shared",
   expect(await winner()).toBeUndefined();
 });
 
+test("A comparison opened by its link keeps its keys once the gallery beneath loads @shared", async ({
+  page,
+  request,
+}) => {
+  const id = await compare(request, unique("Reef Pair"), [
+    await upload(request, "Reef A.png", [shade(), shade(), shade()]),
+    await upload(request, "Reef B.png", [shade(), shade(), shade()]),
+  ]);
+  // The gallery's code arrives after the comparison shows, as it may on any slow connection.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/assets\/gallery-[^/]*\.js/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/compare/${id}`);
+  const comparison = page.getByRole("dialog", { name: "Comparison", exact: true });
+  await expect(comparison.getByRole("button", { name: "Pick Winner", exact: true })).toBeVisible();
+  release();
+  await expect(page.locator(".page-view a[data-id]").first()).toBeAttached();
+  await page.keyboard.press("2");
+  await expect(comparison.getByText("Winner", { exact: true })).toBeVisible();
+});
+
 test("Split shows the side picked in the grid against another, each chosen by its label @shared", async ({
   page,
   request,
