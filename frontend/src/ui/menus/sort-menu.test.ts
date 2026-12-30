@@ -1,8 +1,5 @@
-import { afterAll, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
-vi.resetModules();
-// Test files share their modules, so the next one must not load these mocks.
-afterAll(() => void vi.resetModules());
 vi.mock("../buttons/button", () => ({}));
 vi.mock("../marks/icon", () => ({}));
 vi.mock("./menu", () => ({}));

@@ -1,12 +1,6 @@
-import { afterAll, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
-vi.resetModules();
 vi.useFakeTimers();
-// Test files share their modules, so the next one must not load this mock.
-afterAll(() => {
-  vi.resetModules();
-  vi.useRealTimers();
-});
 vi.mock("../../lib/screen/motion", () => ({
   FOLDING: 160,
   motionScale: () => 1,

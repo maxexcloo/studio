@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import type { StoreMedia } from "../../../api/types.gen";
 
@@ -6,9 +6,6 @@ let making: number | undefined;
 let linked = false;
 const downloadGif = vi.fn(),
   download = vi.fn();
-vi.resetModules();
-// Test files share their modules, so the next one must not load these mocks.
-afterAll(() => void vi.resetModules());
 vi.mock("../../../app/report", () => ({ openReport: () => {} }));
 vi.mock("../../../app/handover", () => ({ useAskChat: () => () => {} }));
 vi.mock("../../../lib/keys/shortcut-keys", () => ({ SHORTCUTS: {} }));

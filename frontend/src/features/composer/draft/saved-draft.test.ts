@@ -1,5 +1,4 @@
-import { flush } from "solid-js";
-import { afterAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import type { Kind } from "./draft";
 
@@ -70,10 +69,6 @@ async function openTab() {
 beforeEach(() => {
   stored.clear();
   tabs = [];
-});
-afterAll(() => {
-  vi.resetModules();
-  flush();
 });
 
 for (const kind of ["image", "video", "audio"] as const)
