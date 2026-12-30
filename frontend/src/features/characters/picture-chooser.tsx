@@ -21,6 +21,7 @@ import { Grid } from "../composer/references/reference-grid";
 export function PictureChooser(props: {
   /** The picture it chooses, by name; closed without one. */
   role?: string;
+  /** Read as a picture is picked, so one that has to be waited for goes where it was picked for. */
   onPick: (id: number) => void;
   onClose: () => void;
 }) {
@@ -28,12 +29,14 @@ export function PictureChooser(props: {
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);
   const upload = useUploadReferences();
   const pick = async (items: StoreMedia[], add: boolean) => {
-    if (add && items[0]) props.onPick(await referenceOf(items[0]));
+    const { onPick } = props;
+    if (add && items[0]) onPick(await referenceOf(items[0]));
   };
   const files = async (list: FileList) => {
+    const { onPick } = props;
     const results = (await upload.mutate([...list])) ?? [];
     const image = results.find((r) => r.media?.kind === "image")?.media;
-    if (image) return props.onPick(image.id);
+    if (image) return onPick(image.id);
     const error = results.find((r) => r.error)?.error;
     toast.error(error ?? "Couldn't add the picture.");
   };

@@ -50,10 +50,11 @@ export default function Wizard(props: { from: From }) {
     },
   );
   return (
-    <Show when={making()}>
-      {(m) => (
+    // Each character has steps of its own, so what one is still waiting for holds up no other.
+    <Show when={making()?.run} keyed>
+      {(_run) => (
         <Steps
-          making={m()}
+          making={making()!}
           open={open()}
           onClose={(ended) => {
             if (ended) change({ ended });
@@ -150,36 +151,43 @@ function Steps(props: {
     },
   }));
 
+  // The save whose failure this form shows, until it closes.
+  let asking: Making | undefined;
   const save = useMutation(() => ({
-    mutationFn: saveCharacter,
+    mutationFn: async (now: Making) => ({
+      now,
+      saved: await saveCharacter({
+        id: now.id,
+        input: {
+          name: now.name.trim(),
+          appearance: now.appearance.trim(),
+          ...Object.fromEntries(
+            ROLES.map(({ role }) => [role, now.pictures[role] || undefined] as const),
+          ),
+        },
+      }),
+    }),
     meta: { inlineError: true },
-    onSuccess: (saved) => {
-      m().onSaved?.(saved);
-      props.onClose(true);
+    onSuccess: ({ now, saved }) => {
+      now.onSaved?.(saved);
+      // Another character may be open by now, which stays open.
+      if (making()?.run === now.run) props.onClose(true);
     },
-    onError: (e) => {
-      if (taken(e)) change({ step: "details" });
+    onError: (e, now) => {
+      if (asking !== now) toast.error(`${now.name.trim()} wasn't saved. ${e.message}`);
+      else if (taken(e)) change({ step: "details" });
     },
   }));
   const nameTaken = () => taken(save.error);
   const complete = () => !!m().name.trim() && !!m().appearance.trim();
-  const submit = () =>
-    save.mutate({
-      id: m().id,
-      input: {
-        name: m().name.trim(),
-        appearance: m().appearance.trim(),
-        ...Object.fromEntries(
-          ROLES.map(({ role }) => [role, m().pictures[role] || undefined] as const),
-        ),
-      },
-    });
   const close = (ended: boolean) => {
+    asking = undefined;
     save.reset();
     props.onClose(ended);
   };
 
-  const [choosing, setChoosing] = createSignal<Role | "source">();
+  // Each opening of the chooser is its own, so what an earlier one waited for doesn't close it.
+  const [choosing, setChoosing] = createSignal<{ at: Role | "source" }>();
   const [preview, setPreview] = createSignal<number | null>(null);
   // The picture it starts from is their face until another takes its place.
   const put = (at: Role | "source", id: number) => {
@@ -190,12 +198,29 @@ function Steps(props: {
       ...((!face || face === m().source) && { pictures: { ...m().pictures, face: id } }),
     });
   };
-  const send = (at: Role | "source", file: File) =>
+  /** Puts a picture that was waited for in the character of `run`, or nowhere if another is open by then. */
+  const putLate = (run: string, at: Role | "source", id: number) => {
+    if (making()?.run === run) put(at, id);
+  };
+  /** The last picture sent or picked for each place, which one that lands later doesn't replace. */
+  const latest: Partial<Record<Role | "source", unknown>> = {};
+  const send = (at: Role | "source", file: File) => {
+    const { run } = m();
+    latest[at] = file;
     void upload.mutate([file]).then((results) => {
       const image = results?.[0];
-      if (image?.media?.kind === "image") put(at, image.media.id);
-      else toast.error(image?.error || "Couldn't add the picture.");
+      if (image?.media?.kind === "image") {
+        if (latest[at] === file) putLate(run, at, image.media.id);
+      } else toast.error(image?.error || "Couldn't add the picture.");
     }, referenceFailed);
+  };
+  /** Takes what the chooser picks as it was `opened`, unless it has closed by then. */
+  const choose = (run: string, opened?: { at: Role | "source" }) => (id: number) => {
+    if (!opened || choosing() !== opened) return;
+    latest[opened.at] = opened;
+    putLate(run, opened.at, id);
+    setChoosing(undefined);
+  };
 
   const generateAll = () => {
     const now = m();
@@ -281,7 +306,7 @@ function Steps(props: {
               <Button
                 disabled={!complete()}
                 pending={save.isPending || cards.busy()}
-                onClick={submit}
+                onClick={() => save.mutate((asking = m()))}
               >
                 {m().id ? "Save" : "Create"}
               </Button>
@@ -309,7 +334,7 @@ function Steps(props: {
                 label="Picture"
                 id={m().source}
                 onOpen={() => setPreview(m().source)}
-                onChoose={() => setChoosing("source")}
+                onChoose={() => setChoosing({ at: "source" })}
                 onUpload={(file) => send("source", file)}
                 onRemove={() => put("source", 0)}
               />
@@ -405,7 +430,7 @@ function Steps(props: {
                     sheet={r().role === "turnaround" || r().role === "expressions"}
                     job={cards.jobOf(r().role)}
                     onOpen={() => setPreview(m().pictures[r().role]!)}
-                    onChoose={() => setChoosing(r().role)}
+                    onChoose={() => setChoosing({ at: r().role })}
                     onUpload={(file) => send(r().role, file)}
                     onRemove={() => place(r().role, 0)}
                     onMake={cards.can() ? () => cards.make(r().role) : undefined}
@@ -430,11 +455,12 @@ function Steps(props: {
         </div>
       </Sheet>
       <PictureChooser
-        role={choosing() === "source" ? "Picture" : ROLES.find((r) => r.role === choosing())?.label}
-        onPick={(id) => {
-          put(choosing()!, id);
-          setChoosing(undefined);
-        }}
+        role={
+          choosing()?.at === "source"
+            ? "Picture"
+            : ROLES.find((r) => r.role === choosing()?.at)?.label
+        }
+        onPick={choose(m().run, choosing())}
         onClose={() => setChoosing(undefined)}
       />
       <ReferencePreview id={preview()} onClose={() => setPreview(null)} onDeleted={forget} />

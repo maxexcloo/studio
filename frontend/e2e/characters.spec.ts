@@ -1,5 +1,5 @@
 // The character wizard: from one picture to a named, described character with its pictures.
-import { expect, open, solidPng, test, unique, upload } from "./fixtures";
+import { expect, holdFirst, open, solidPng, test, unique, upload } from "./fixtures";
 import { pick, viewerAction, viewerReady } from "./helpers";
 
 test("New Character writes and pictures a person from one upload", async ({ page, request }) => {
@@ -213,4 +213,182 @@ test("Picking a character attaches its core pictures, and its scene only when as
   await expect(row("Scene")).not.toBeChecked();
   await row("Scene").click();
   await expect(row("Scene")).toBeChecked();
+});
+
+const picture = {
+  name: "late.png",
+  mimeType: "image/png",
+  buffer: solidPng(384, 512, [90, 90, 160]),
+};
+
+test("A picture still uploading for one character isn't put on the next @shared", async ({
+  page,
+}) => {
+  await open(page, "/settings/characters");
+  const start = page.getByRole("button", { name: "New Character", exact: true });
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  await start.click();
+  const upload = await holdFirst(page, (url) => url.pathname === "/api/reference-assets/upload");
+  await wizard.getByLabel("Upload Picture", { exact: true }).setInputFiles(picture);
+  await upload.asked;
+  await wizard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(wizard).toBeHidden();
+  await start.click();
+  await expect(wizard).toBeVisible();
+  await upload.answer();
+  await expect(wizard.locator("img")).toHaveCount(0);
+});
+
+test("A picture still uploading for one place isn't put in another @shared", async ({ page }) => {
+  await open(page, "/settings/characters");
+  await page.getByRole("button", { name: "New Character", exact: true }).click();
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  await wizard.getByText("Pictures", { exact: true }).click();
+  const choose = async (place: string) => {
+    await wizard.getByRole("button", { name: place, exact: true }).click();
+    await pick(page, "Choose…");
+    return page.getByRole("dialog", { name: `Choose ${place}`, exact: true });
+  };
+  const face = await choose("Face");
+  const upload = await holdFirst(page, (url) => url.pathname === "/api/reference-assets/upload");
+  await face.getByLabel("Upload Files", { exact: true }).setInputFiles(picture);
+  await upload.asked;
+  await face.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(face).toBeHidden();
+  const body = await choose("Full Body");
+  await expect(body).toBeVisible();
+  await upload.answer();
+  await expect(body).toBeVisible();
+  await expect(
+    wizard
+      .getByRole("group", { name: "Pictures", exact: true, includeHidden: true })
+      .locator("img"),
+  ).toHaveCount(0);
+});
+
+test("A character still being saved doesn't close the next one @shared", async ({ page }) => {
+  await open(page, "/settings/characters");
+  const start = page.getByRole("button", { name: "New Character", exact: true });
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  await start.click();
+  await wizard.getByText("Details", { exact: true }).click();
+  const name = unique("Late");
+  await wizard.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await wizard.getByRole("textbox", { name: "Appearance", exact: true }).fill("a sailor");
+  await wizard.getByRole("button", { name: "Next", exact: true }).click();
+  const save = await holdFirst(page, (url) => url.pathname === "/api/characters");
+  await wizard.getByRole("button", { name: "Create", exact: true }).click();
+  await save.asked;
+  await wizard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(wizard).toBeHidden();
+  await start.click();
+  const description = wizard.getByRole("textbox", { name: "Description", exact: true });
+  await description.fill("a baker");
+  await save.answer();
+  await expect(page.getByRole("button", { name: `Edit ${name}`, includeHidden: true })).toHaveCount(
+    1,
+  );
+  await expect(description).toHaveValue("a baker");
+});
+
+test("A character that isn't saved says so once its form has closed @shared", async ({ page }) => {
+  await open(page, "/settings/characters");
+  const start = page.getByRole("button", { name: "New Character", exact: true });
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  await start.click();
+  await wizard.getByText("Details", { exact: true }).click();
+  const name = unique("Lost");
+  await wizard.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await wizard.getByRole("textbox", { name: "Appearance", exact: true }).fill("a sailor");
+  await wizard.getByRole("button", { name: "Next", exact: true }).click();
+  const refused = Promise.withResolvers<void>();
+  await page.route("**/api/characters", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await refused.promise;
+    return route.fulfill({ status: 500, json: { error: "The disk is full" } });
+  });
+  await wizard.getByRole("button", { name: "Create", exact: true }).click();
+  await wizard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(wizard).toBeHidden();
+  await start.click();
+  const description = wizard.getByRole("textbox", { name: "Description", exact: true });
+  await description.fill("a baker");
+  refused.resolve();
+  await expect(page.getByText(`${name} wasn't saved. The disk is full`)).toBeVisible();
+  await expect(description).toHaveValue("a baker");
+});
+
+test("The last picture sent to a place keeps it, whichever lands last @shared", async ({
+  page,
+}) => {
+  await open(page, "/settings/characters");
+  await page.getByRole("button", { name: "New Character", exact: true }).click();
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  const path = "/api/reference-assets/upload";
+  const input = wizard.getByLabel("Upload Picture", { exact: true });
+  const slow = await holdFirst(page, (url) => url.pathname === path);
+  await input.setInputFiles(picture);
+  await slow.asked;
+  await input.setInputFiles({
+    ...picture,
+    name: "newer.png",
+    buffer: solidPng(384, 512, [9, 90, 9]),
+  });
+  const shown = wizard.getByRole("button", { name: "Picture", exact: true }).locator("img");
+  await expect(shown).toBeVisible();
+  const newer = await shown.getAttribute("src");
+  await slow.answer();
+  await expect(shown).toHaveAttribute("src", newer!);
+});
+
+test("A picture still uploading doesn't close the chooser opened again for its place @shared", async ({
+  page,
+}) => {
+  await open(page, "/settings/characters");
+  await page.getByRole("button", { name: "New Character", exact: true }).click();
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  const chooser = page.getByRole("dialog", { name: "Choose Picture", exact: true });
+  const choose = async () => {
+    await wizard.getByRole("button", { name: "Picture", exact: true }).click();
+    await pick(page, "Choose…");
+    await expect(chooser).toBeVisible();
+  };
+  await choose();
+  const upload = await holdFirst(page, (url) => url.pathname === "/api/reference-assets/upload");
+  await chooser.getByLabel("Upload Files", { exact: true }).setInputFiles(picture);
+  await upload.asked;
+  await chooser.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(chooser).toBeHidden();
+  await choose();
+  await upload.answer();
+  await expect(chooser).toBeVisible();
+});
+
+test("A character still being written doesn't keep the next from being written @shared", async ({
+  page,
+}) => {
+  await open(page, "/settings/characters");
+  const start = page.getByRole("button", { name: "New Character", exact: true });
+  const wizard = page.getByRole("dialog", { name: "New Character", exact: true });
+  const describe = async (words: string) => {
+    await start.click();
+    await wizard.getByRole("textbox", { name: "Description", exact: true }).fill(words);
+    await wizard.getByRole("button", { name: "Next", exact: true }).click();
+  };
+  const writing = await holdFirst(page, (url) => url.pathname === "/api/assistant", {
+    name: "Late",
+    text: "a late sailor",
+  });
+  await describe("a sailor");
+  await writing.asked;
+  await wizard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(wizard).toBeHidden();
+  await page.route("**/api/assistant", (route) =>
+    route.fulfill({ json: { name: "Prompt", text: "a prompt baker" } }),
+  );
+  await describe("a baker");
+  const appearance = wizard.getByRole("textbox", { name: "Appearance", exact: true });
+  await expect(appearance).toHaveValue("a prompt baker");
+  await writing.answer();
+  await expect(appearance).toHaveValue("a prompt baker");
 });

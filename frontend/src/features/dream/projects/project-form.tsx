@@ -130,7 +130,7 @@ export function useAnimateName() {
  * Brief and styles are text for generation models, so American English.
  */
 export function ProjectForm(props: {
-  project?: DreamProject | DreamProjectInput | "new";
+  project?: DreamProject | DreamProjectInput;
   accept?: (draft: DreamProjectInputInput) => void;
   /** The suggestion `accept` answers. */
   suggestion?: DreamProposal;
@@ -139,10 +139,9 @@ export function ProjectForm(props: {
   onClose: () => void;
   onCreated?: (p: DreamProject) => void;
 }) {
-  const existing = () => (props.project === "new" ? undefined : props.project);
-  const id = () => (existing() as DreamProject | undefined)?.id;
-  const [form, setForm] = createSignal<Form>(() => formOf(existing()));
-  const [more, setMore] = createSignal(() => optioned(formOf(existing())));
+  const id = () => (props.project as DreamProject | undefined)?.id;
+  const [form, setForm] = createSignal<Form>(() => formOf(props.project));
+  const [more, setMore] = createSignal(() => optioned(formOf(props.project)));
   const writes = useWrites();
   const [writing, setWriting] = createSignal(false);
   createEffect(
@@ -172,6 +171,8 @@ export function ProjectForm(props: {
   const animate = useAnimateChoices(() => form().animationTheme);
   // The form stays open with its edits when a save is refused, as when the project changed meanwhile.
   const navigate = useNavigate();
+  // The save whose failure this form shows, until it closes.
+  let asking: Parameters<typeof saveProject>[0] | undefined;
   const save = useMutation(() => ({
     mutationFn: async (sent: Parameters<typeof saveProject>[0]) => {
       const { name, brief } = sent.input;
@@ -181,6 +182,10 @@ export function ProjectForm(props: {
       return saveProject({ ...sent, input: { ...sent.input, name: written } });
     },
     meta: { inlineError: true },
+    onError: (e: Error, sent) => {
+      if (asking !== sent)
+        toast.error(`${sent.input.name || "The new project"} wasn't saved. ${e.message}`);
+    },
     onSuccess: (saved) => {
       if (!id()) props.onCreated?.(saved);
       props.onClose();
@@ -199,13 +204,14 @@ export function ProjectForm(props: {
     },
   }));
   const close = () => {
+    asking = undefined;
     save.reset();
     props.onClose();
   };
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const submit = () => {
     const f = form(),
-      p = existing();
+      p = props.project;
     const input = {
       name: f.name.trim(),
       enabled: p?.enabled ?? true,
@@ -226,7 +232,7 @@ export function ProjectForm(props: {
     if (props.accept) {
       props.accept(input);
       props.onClose();
-    } else save.mutate({ id: id(), input });
+    } else save.mutate((asking = { id: id(), input }));
   };
   const name = () => (
     <TextField

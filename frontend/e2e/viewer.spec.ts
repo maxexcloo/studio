@@ -1,4 +1,4 @@
-import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { expect, generate, holdFirst, isPhone, open, test, unique } from "./fixtures";
 import {
   action,
   closeViewer,
@@ -39,6 +39,33 @@ test("Report records its reasons and fixes the image as a new version @shared", 
   await expect
     .poll(versions)
     .toContain(`${prompt}, a natural, well-formed face, natural hands with five fingers`);
+});
+
+test("Inspect Image answering late isn't taken for the next item reported @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("An inspected pier");
+  const [first, second] = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
+  const dialog = page.getByRole("dialog", { name: "Report", exact: true });
+  const report = async (id: number) => {
+    await tile(page, id).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Report…", exact: true }).click();
+    await expect(dialog).toBeVisible();
+  };
+  await report(first!);
+  const inspect = await holdFirst(page, (url) => url.pathname === "/api/assistant/inspect", {
+    issue: "Hands",
+    reason: "",
+  });
+  await dialog.getByRole("button", { name: "Inspect Image", exact: true }).click();
+  await inspect.asked;
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await report(second!);
+  await inspect.answer();
+  await expect(dialog.getByRole("button", { name: "Report Only", exact: true })).toBeDisabled();
 });
 
 test("A like comes off as Report opens, and returns on Cancel @shared", async ({

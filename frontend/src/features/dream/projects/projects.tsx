@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { DreamProject } from "../../../api/types.gen";
+import { openNewProject, plainDraft } from "../../../app/new-project";
 import { SuggestionsButton } from "../../../app/suggestions-button";
 import { kept } from "../../../lib/history/entry";
 import { byName } from "../../../lib/lists/sort";
@@ -61,7 +62,7 @@ export function Projects() {
   const archived = useDeletedProjects();
   const deleted = () => ready(archived) ?? [];
   const proposals = useProposals();
-  const [editing, setEditing] = createSignal<DreamProject | "new">();
+  const [editing, setEditing] = createSignal<DreamProject>();
   const [search] = useSearchParams<{ project?: string }>();
   const open = () => Number(search.project) || undefined;
   const [q, setQ] = kept("projects:q", "");
@@ -117,7 +118,7 @@ export function Projects() {
         }
         tools={<SuggestionsButton count={proposals.data.length} />}
         primary={
-          <Button variant="secondary" onClick={() => setEditing("new")}>
+          <Button variant="secondary" onClick={() => openNewProject({ draft: plainDraft() })}>
             <Icon of={Plus} />
             New Project
           </Button>
