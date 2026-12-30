@@ -1,5 +1,5 @@
-import type { StoreGallerySet, StoreJob } from "../../api/types.gen";
-import { runTitle } from "../../queries/jobs/runs";
+import type { StoreGallerySet, StoreJob } from "../../../api/types.gen";
+import { runTitle } from "../../../queries/jobs/runs";
 
 /** A run a reply made, and the gallery link that shows it. */
 export type MadeRun = { title: string; count: number; href: string };

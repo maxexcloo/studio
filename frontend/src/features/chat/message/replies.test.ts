@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { ChatMessage } from "../../api/types.gen.ts";
+import type { ChatMessage } from "../../../api/types.gen.ts";
 import { replyViews, sameView } from "./replies.ts";
 
 const call = (id: string, name: string) => ({

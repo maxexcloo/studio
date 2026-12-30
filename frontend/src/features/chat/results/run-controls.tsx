@@ -1,11 +1,11 @@
 import { ListOrdered, Pause, Play, RotateCw, Square, X } from "lucide";
 import { createMemo, Show } from "solid-js";
 
-import type { StoreJob } from "../../api/types.gen";
-import { queries } from "../../data/cache/queries";
-import { shared } from "../../queries/client/client";
-import { useObserved } from "../../queries/client/observed";
-import { same } from "../../queries/jobs/job-batch";
+import type { StoreJob } from "../../../api/types.gen";
+import { queries } from "../../../data/cache/queries";
+import { shared } from "../../../queries/client/client";
+import { useObserved } from "../../../queries/client/observed";
+import { same } from "../../../queries/jobs/job-batch";
 import {
   useCancel,
   useGroupCancelWaiting,
@@ -14,12 +14,12 @@ import {
   useGroupStop,
   usePauseGroup,
   useRetry,
-} from "../../queries/jobs/jobs";
-import { Button } from "../../ui/buttons/button";
-import { Icon } from "../../ui/marks/icon";
-import { Menu } from "../../ui/menus/menu";
-import { openActivity } from "../activity/activity";
-import { isHeld } from "../activity/model";
+} from "../../../queries/jobs/jobs";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu } from "../../../ui/menus/menu";
+import { openActivity } from "../../activity/activity";
+import { isHeld } from "../../activity/model";
 import { byRun, cardWork } from "./runs";
 
 /** The queue's jobs and what of it is paused, read once for every card. */

@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, onCleanup } from "solid-js";
 
-import { CopyButton } from "../../ui/notices/copy-button";
+import { CopyButton } from "../../../ui/notices/copy-button";
 
 const selected = () => !!window.getSelection()?.toString();
 

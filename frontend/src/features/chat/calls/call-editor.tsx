@@ -1,25 +1,25 @@
 import { X } from "lucide";
 import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
-import type { JSONValue } from "../../api/types.gen";
-import { strengthFirst } from "../../lib/values/format";
-import { useLoraTitle } from "../../queries/library/library";
-import { useMediaModels } from "../../queries/models/models";
-import { Button } from "../../ui/buttons/button";
-import { Chip } from "../../ui/buttons/chips";
-import { Select } from "../../ui/fields/select";
-import { Stepper } from "../../ui/fields/stepper";
-import { TextArea } from "../../ui/fields/text-field";
-import { DialogFooter, Modal } from "../../ui/layers/modal";
-import { ErrorMessage } from "../../ui/marks/error-message";
-import { Icon } from "../../ui/marks/icon";
-import { Labelled } from "../../ui/rows/group";
-import { Row } from "../../ui/rows/row";
-import { ModelSelect } from "../models/model-select";
-import { ASPECTS } from "../models/profile";
+import { thumbUrl } from "../../../api/media";
+import type { JSONValue } from "../../../api/types.gen";
+import { strengthFirst } from "../../../lib/values/format";
+import { useLoraTitle } from "../../../queries/library/library";
+import { useMediaModels } from "../../../queries/models/models";
+import { Button } from "../../../ui/buttons/button";
+import { Chip } from "../../../ui/buttons/chips";
+import { Select } from "../../../ui/fields/select";
+import { Stepper } from "../../../ui/fields/stepper";
+import { TextArea } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { ErrorMessage } from "../../../ui/marks/error-message";
+import { Icon } from "../../../ui/marks/icon";
+import { Labelled } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
+import { ModelSelect } from "../../models/model-select";
+import { ASPECTS } from "../../models/profile";
 import { type CallInputs, maxCount, singleItem, takesPrompt, withInputs } from "./call";
-import { useRunCall } from "./call-queries";
+import { useRunCall } from "./queries";
 
 /**
  * Edit & Run: a generation call's prompts, model, count, aspect, LoRAs and items, run as a new call

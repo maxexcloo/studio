@@ -22,8 +22,6 @@ import { Markdown } from "../../ui/text/markdown";
 import { MOST_CHARACTERS } from "../composer/characters/character-chip";
 import { useItemActions } from "../items/menus/actions";
 import { ChatModelList } from "../models/chat-model-list";
-import { Sent } from "./attachments";
-import { Failed, Mine, Reply, Said, Thinking } from "./bubbles";
 import {
   deletingMessage,
   regeneratingMessage,
@@ -36,9 +34,11 @@ import { useChat, useDraft, useUpdateChat } from "./conversation/queries";
 import { isSending, rowOf } from "./conversation/sending";
 import { thoughts, thoughtSecs } from "./conversation/thoughts";
 import { useChatListing } from "./listing";
-import { madeRuns } from "./made";
+import { Failed, Mine, Reply, Said, Thinking } from "./message/bubbles";
+import { madeRuns } from "./message/made";
+import { replyViews, sameView } from "./message/replies";
+import { Sent } from "./message/sent";
 import { useChatModel } from "./model-chip";
-import { replyViews, sameView } from "./replies";
 import { estimated, Row, useNearRows } from "./row-window";
 
 const kindOf = (media: number) => cachedMedia(media)?.kind;

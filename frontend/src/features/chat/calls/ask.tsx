@@ -1,16 +1,16 @@
 import { Check, Circle } from "lucide";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
-import type { AssistantArea, RadianceChatCall } from "../../api/types.gen";
-import { Button } from "../../ui/buttons/button";
-import { Icon } from "../../ui/marks/icon";
-import { Markdown } from "../../ui/text/markdown";
-import { toolLine, toolTitle } from "./answers/tools";
+import { thumbUrl } from "../../../api/media";
+import type { AssistantArea, RadianceChatCall } from "../../../api/types.gen";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import { Markdown } from "../../../ui/text/markdown";
+import { toolLine, toolTitle } from "../answers/tools";
+import { pickDraft } from "../conversation/asked";
+import { sendMessage } from "../conversation/send";
 import { callArea } from "./call";
-import { useAllowCall, useChatTools } from "./call-queries";
-import { pickDraft } from "./conversation/asked";
-import { sendMessage } from "./conversation/send";
+import { useAllowCall, useChatTools } from "./queries";
 
 /** Chat's own tools, which show as part of the thread rather than as calls. */
 export const thread = new Set(["ask", "plan"]);

@@ -1,13 +1,13 @@
 import { createSignal, For, Show } from "solid-js";
 
-import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { useMediaList } from "../../queries/media/media";
-import { Chip } from "../../ui/buttons/chips";
-import { ShowMore } from "../../ui/rows/group";
-import type { useItemActions } from "../items/menus/actions";
-import type { ToolInfo } from "./answers/tool-info";
+import type { StoreJob, StoreMedia } from "../../../api/types.gen";
+import { useMediaList } from "../../../queries/media/media";
+import { Chip } from "../../../ui/buttons/chips";
+import { ShowMore } from "../../../ui/rows/group";
+import type { useItemActions } from "../../items/menus/actions";
+import type { ToolInfo } from "../answers/tool-info";
+import { Results } from "../results/results";
 import { Lines } from "./links";
-import { Results } from "./results";
 import { Unfolded } from "./unfolded";
 
 type SharedActions = ReturnType<typeof useItemActions>;

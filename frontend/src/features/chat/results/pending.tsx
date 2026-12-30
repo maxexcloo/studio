@@ -1,11 +1,11 @@
 import { Square } from "lucide";
 import { Show } from "solid-js";
 
-import type { StoreJob } from "../../api/types.gen";
-import { usePreviews } from "../../queries/jobs/jobs";
-import { Spinner } from "../../ui/marks/empty";
-import { GeneratingPreview } from "../../ui/media/generating-preview";
-import { PILL, TileButton } from "../../ui/media/tile-corners";
+import type { StoreJob } from "../../../api/types.gen";
+import { usePreviews } from "../../../queries/jobs/jobs";
+import { Spinner } from "../../../ui/marks/empty";
+import { GeneratingPreview } from "../../../ui/media/generating-preview";
+import { PILL, TileButton } from "../../../ui/media/tile-corners";
 import { usePaused } from "./run-controls";
 
 /** How many result tiles a waiting or running run holds; one for a video or a run that ended. */

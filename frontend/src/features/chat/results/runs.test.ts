@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { StoreJob } from "../../api/types.gen";
+import type { StoreJob } from "../../../api/types.gen";
 import { byRun, cardWork, jobGroups } from "./runs";
 
 const job = (id: number, status: string, groupId = 1) => ({ id, status, groupId }) as StoreJob;

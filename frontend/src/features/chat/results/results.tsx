@@ -11,37 +11,39 @@ import {
   untrack,
 } from "solid-js";
 
-import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
-import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { choices, type Kind } from "../../app/gallery/gallery-state";
-import { listing, opening, useOpenViewer, viewerPath } from "../../app/viewer/viewer-link";
-import { keys } from "../../data/cache/queries";
-import { cachedJob } from "../../data/items/jobs";
-import { follow, ownControls } from "../../lib/history/link";
-import { eachFrame } from "../../lib/screen/each-frame";
-import { desktop, sideways } from "../../lib/screen/viewport";
-import { duration } from "../../lib/values/format";
-import { queryClient } from "../../queries/client/client";
-import { useObserved } from "../../queries/client/observed";
-import { same, useJobs } from "../../queries/jobs/job-batch";
-import { useCancel } from "../../queries/jobs/jobs";
-import { cachedMedia, readMedia, useItems, useShownItem } from "../../queries/media/media";
-import { tileGap } from "../../theme/presets";
-import { Icon } from "../../ui/marks/icon";
-import { LoadingSign, useLoading } from "../../ui/marks/loading-sign";
-import { PILL, TileFoot, TileHead } from "../../ui/media/tile-corners";
-import { HoverClip, useHoverPlay } from "../../ui/media/tile-media";
-import { ContextMenu } from "../../ui/menus/context-menu";
-import { openActivity } from "../activity/activity";
-import { TilePlay, TileThumbs } from "../gallery/tile/tile-actions";
-import { useItemActions } from "../items/menus/actions";
-import { ratio } from "../models/profile";
+import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../../api/media";
+import type { StoreJob, StoreMedia } from "../../../api/types.gen";
+import { choices, type Kind } from "../../../app/gallery/gallery-state";
+import { listing, opening, useOpenViewer, viewerPath } from "../../../app/viewer/viewer-link";
+import { keys } from "../../../data/cache/queries";
+import { cachedJob } from "../../../data/items/jobs";
+import { follow, ownControls } from "../../../lib/history/link";
+import { eachFrame } from "../../../lib/screen/each-frame";
+import { desktop, sideways } from "../../../lib/screen/viewport";
+import { duration } from "../../../lib/values/format";
+import { queryClient } from "../../../queries/client/client";
+import { useObserved } from "../../../queries/client/observed";
+import { same, useJobs } from "../../../queries/jobs/job-batch";
+import { useCancel } from "../../../queries/jobs/jobs";
+import { cachedMedia, readMedia, useItems, useShownItem } from "../../../queries/media/media";
+import { tileGap } from "../../../theme/presets";
+import { Icon } from "../../../ui/marks/icon";
+import { LoadingSign, useLoading } from "../../../ui/marks/loading-sign";
+import { PILL, TileFoot, TileHead } from "../../../ui/media/tile-corners";
+import { HoverClip, useHoverPlay } from "../../../ui/media/tile-media";
+import { ContextMenu } from "../../../ui/menus/context-menu";
+import { openActivity } from "../../activity/activity";
+import { TilePlay, TileThumbs } from "../../gallery/tile/tile-actions";
+import { useItemActions } from "../../items/menus/actions";
+import { ratio } from "../../models/profile";
 import { CardActions, without } from "./card-actions";
-import { chatPage } from "./listing";
 import { menuOpen } from "./menu-open";
 import { Pending, pendingCount } from "./pending";
 import { hasWork, RunControls } from "./run-controls";
 import { placed } from "./tiles";
+
+/** The open chat's address, which a viewer over one of its items is opened from. */
+const chatPage = () => listing()?.from;
 
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 // Tiles a card mounts at a turn; every card's tiles share each frame's turns and the rest hold their

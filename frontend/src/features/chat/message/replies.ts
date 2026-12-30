@@ -1,6 +1,6 @@
 // What each reply shows, gathered from the whole thread in one pass.
-import type { ChatMessage, ChatVersions } from "../../api/types.gen.ts";
-import { NON_GENERATION, toolOutcome } from "./answers/tools.ts";
+import type { ChatMessage, ChatVersions } from "../../../api/types.gen.ts";
+import { NON_GENERATION, toolOutcome } from "../answers/tools.ts";
 
 /** What a reply shows beside its own words; what its turn adds up to is on the message that ends it. */
 export type ReplyView = {

@@ -61,11 +61,11 @@ test("a folder imports one way, and another area only what is open", () => {
   expect(of("composer/draft/draft.ts", "composer/submit/submit")).toBe(false);
   expect(of("composer/dock.tsx", "composer/submit/submit")).toBe(true);
   expect(of("composer/submit/submit.ts", "composer/dock")).toBe(false);
-  expect(of("chat/tool.tsx", "composer/draft/draft")).toBe(true);
-  expect(of("chat/tool.tsx", "composer/draft/saved-draft")).toBe(false);
+  expect(of("chat/chat.tsx", "composer/draft/draft")).toBe(true);
+  expect(of("chat/chat.tsx", "composer/draft/saved-draft")).toBe(false);
   expect(of("composer/unlisted/part.ts", "composer/draft/draft")).toBe(false);
-  expect(of("chat/tool.tsx", "../ui/menus/menu")).toBe(true);
-  expect(of("chat/tool.tsx", "../ui/menus/menu-scroll")).toBe(false);
+  expect(of("chat/chat.tsx", "../ui/menus/menu")).toBe(true);
+  expect(of("chat/chat.tsx", "../ui/menus/menu-scroll")).toBe(false);
   expect(of("../ui/menus/menu.tsx", "../ui/marks/icon")).toBe(true);
   expect(of("../ui/marks/icon.tsx", "../ui/menus/menu")).toBe(false);
 });

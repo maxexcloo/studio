@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { StoreGallerySet, StoreJob } from "../../api/types.gen";
+import type { StoreGallerySet, StoreJob } from "../../../api/types.gen";
 import { madeRuns } from "./made";
 
 const chat = { id: "c1", title: "Harbour Light" };
