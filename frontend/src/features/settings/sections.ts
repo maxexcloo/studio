@@ -323,7 +323,7 @@ export const DREAM: Section[] = [
     icon: FolderKanban,
     plugins: ["dream"],
     view: of(
-      () => import("../dream/projects"),
+      () => import("../dream/projects/projects"),
       (m) => m.Projects,
     ),
   },

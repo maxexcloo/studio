@@ -13,7 +13,7 @@ import { Icon } from "../../../ui/icon";
 import { Toolbar } from "../../../ui/toolbar";
 
 const DreamSuggestions = lazy(() =>
-  import("../../dream/waiting").then((m) => ({ default: m.DreamSuggestions })),
+  import("../../dream/projects/waiting").then((m) => ({ default: m.DreamSuggestions })),
 );
 const TasteSuggestions = lazy(() =>
   import("../../taste/suggestions").then((m) => ({
