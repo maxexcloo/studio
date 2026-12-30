@@ -1,4 +1,5 @@
-// The setup steps' own changes: where Radiance runs, a restart that is waited for, and being done.
+// The setup steps' own changes: naming the account, where Radiance runs, a restart that is waited for,
+// and being done.
 import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
