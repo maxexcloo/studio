@@ -73,7 +73,20 @@ func (s *Service) TasteOf(ctx context.Context, account int64, area string, keep 
 	if len(lines) == 0 {
 		return "", nil
 	}
+	if !steering.On {
+		return "\n" + prompts.Rules(lines), nil
+	}
 	return "\n" + prompts.Taste(lines), nil
+}
+
+// Always is the account's steering for an area, for bringing a prompt Studio wrote to what its Taste
+// always includes (Steering.Lacking and Complete), which generation checks word for word. It is empty
+// while the Taste plugin is off.
+func (s *Service) Always(ctx context.Context, account int64, area string) (taste.Steering, error) {
+	if !s.On("taste") {
+		return taste.Steering{}, nil
+	}
+	return s.Taste().Steering(ctx, account, area)
 }
 
 // Heard passes the person's own words to Taste. A change to a picture has no source of its own, so

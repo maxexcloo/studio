@@ -12,7 +12,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -40,19 +39,6 @@ func Framed(models []string, cards map[string]queue.Capabilities, roles []string
 		card, ok := cards[m]
 		return ok && (!card.StartFrame || needsEnd && !card.EndFrame)
 	})
-}
-
-// CompletePrompt applies Taste's Always phrases without corrupting MiniMax H3's trailing
-// overall_soundscape / non_diegetic_music sections.
-func CompletePrompt(s taste.Steering, prompt string) string {
-	if i := strings.Index(prompt, "\noverall_soundscape:"); i >= 0 {
-		cut := i
-		for cut > 0 && prompt[cut-1] == '\n' {
-			cut--
-		}
-		return s.Complete(prompt[:cut]) + prompt[cut:]
-	}
-	return s.Complete(prompt)
 }
 
 // Carries reports whether a request still loads every LoRA named.

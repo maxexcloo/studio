@@ -17,7 +17,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
-	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -432,9 +431,9 @@ non_diegetic_music: N/A`))
 
 	// Taste Always phrases must not corrupt H3's trailing non_diegetic_music section.
 	always := taste.Steering{Always: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "35mm film grain", Always: true}}}}
-	completed := requests.CompletePrompt(always, h3.FirstFrame+"\n\n"+dreamtest.H3Prompt)
+	completed := always.Complete(h3.FirstFrame + "\n\n" + dreamtest.H3Prompt)
 	if !strings.HasSuffix(completed, "non_diegetic_music: N/A") || !strings.Contains(strings.Split(completed, "overall_soundscape:")[0], "35mm film grain") {
-		t.Fatalf("completePrompt corrupted H3 sections:\n%s", completed)
+		t.Fatalf("Complete corrupted H3 sections:\n%s", completed)
 	}
 
 	services, a, sent = dreamtest.FakeChat(t, "resident", dreamtest.H3Reply)

@@ -46,8 +46,9 @@ type Memory struct {
 	digests map[digestKey]*digest
 	vectors map[vectorKey][]float32
 	order   []vectorKey
-	// out is until when the embedding model isn't asked, as it lately didn't answer.
-	out time.Time
+	// out is until when the embedding model isn't asked, as it lately didn't answer, and deferred until when
+	// background work doesn't ask it, as it lately didn't get its turn.
+	out, deferred time.Time
 }
 
 func NewMemory() *Memory {
@@ -80,15 +81,32 @@ func (m *Memory) keep(model, text string, vector []float32) {
 	}
 }
 
-// resting reports whether the embedding model lately didn't answer, so one that is out or never gets its
-// turn is waited for once rather than at every step.
-func (m *Memory) resting() bool {
+// resting is why the embedding model isn't asked for now, or "", so one that is out is waited for once
+// rather than at every step, and so is background work's turn. Nobody waiting on Studio is held back by
+// the latter.
+func (m *Memory) resting(background bool) string {
 	if m == nil {
-		return false
+		return ""
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return time.Now().Before(m.out)
+	switch now := time.Now(); {
+	case now.Before(m.out):
+		return silent
+	case background && now.Before(m.deferred):
+		return busy
+	}
+	return ""
+}
+
+// wait keeps background work from asking for its turn again at once.
+func (m *Memory) wait() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.deferred = time.Now().Add(embedRest)
 }
 
 func (m *Memory) rest() {

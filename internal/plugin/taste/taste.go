@@ -152,17 +152,39 @@ func Unwanted(prompt string, never []string) string {
 }
 
 // Complete is a prompt with each word or tag the account always includes that it doesn't name,
-// added at its end; an empty prompt stays empty.
+// added at the end of what it describes, before any sound or music section; an empty prompt stays empty.
 func (s Steering) Complete(prompt string) string {
 	if strings.TrimSpace(prompt) == "" {
 		return prompt
 	}
+	described, after := h3.Described(prompt)
+	for _, phrase := range s.lacking(described) {
+		described = strings.TrimRight(described, " .,;\n") + ", " + phrase
+	}
+	return described + after
+}
+
+// Lacking is why a prompt Studio wrote should be written again, naming the words and tags the account
+// always includes that it doesn't, or "". Complete adds those a second try still leaves out.
+func (s Steering) Lacking(prompt string) string {
+	described, _ := h3.Described(prompt)
+	var named []string
+	for _, phrase := range s.lacking(described) {
+		named = append(named, `"`+phrase+`"`)
+	}
+	if len(named) == 0 {
+		return ""
+	}
+	return "Your prompt leaves out " + strings.Join(named, ", ") + ", which the person's taste says always to include; rewrite it with those exact words worked into what it describes."
+}
+
+func (s Steering) lacking(described string) (out []string) {
 	for _, phrase := range s.Always.Phrases() {
-		if !Mentions(prompt, phrase) {
-			prompt = strings.TrimRight(prompt, " .,;\n") + ", " + phrase
+		if !Mentions(described, phrase) {
+			out = append(out, phrase)
 		}
 	}
-	return prompt
+	return out
 }
 
 // Lean is how much to favour a model, family, LoRA, role, shape or resolution (kind as a Ref's): none for one marked never,

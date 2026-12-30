@@ -353,11 +353,11 @@ func TestDreamRespectsDislikesInClipsProblemsAndUsable(t *testing.T) {
 		t.Fatalf("writeClip should allow soft dislikes already in the source prompt: chats=%d", len(*sent2))
 	}
 
-	// CompletePrompt preserves H3 sections even with a single newline before overall_soundscape:.
+	// Complete preserves H3 sections even with a single newline before overall_soundscape:.
 	always := taste.Steering{Always: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "35mm film grain", Always: true}}}}
 	singleNL := "integrated_multimodal_description: [Shot 1] She walks.\noverall_soundscape: Footsteps.\nnon_diegetic_music: N/A"
-	if got := requests.CompletePrompt(always, singleNL); !strings.HasSuffix(got, "non_diegetic_music: N/A") || !strings.Contains(strings.Split(got, "overall_soundscape:")[0], "35mm film grain") {
-		t.Fatalf("completePrompt corrupted single-newline H3 sections:\n%s", got)
+	if got := always.Complete(singleNL); !strings.HasSuffix(got, "non_diegetic_music: N/A") || !strings.Contains(strings.Split(got, "overall_soundscape:")[0], "35mm film grain") {
+		t.Fatalf("Complete corrupted single-newline H3 sections:\n%s", got)
 	}
 
 	// WriteRemasterPrompt adapts an H3 prompt leaving H3 even when the source model is unknown,

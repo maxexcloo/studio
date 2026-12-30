@@ -171,7 +171,7 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 			return ok
 		}
 		learn.FitLoRAs(params, loras, prompt, families[memberModel], fits)
-		params["prompt"] = requests.CompletePrompt(lean.Steering, prompt)
+		params["prompt"] = lean.Steering.Complete(prompt)
 		negative, _ := params["negative_prompt"].(string)
 		history := c.History(in, i, source, made, project, negative)
 		// A recreated change keeps its source's seed.

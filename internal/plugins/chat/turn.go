@@ -224,6 +224,8 @@ type turnState struct {
 	// system stays the same from turn to turn, and live follows the person's latest message.
 	system radiance.ChatMessage
 	live   string
+	// tasteOn is whether the person has their taste on for Chats, not only its rules.
+	tasteOn bool
 	// outside are the tools of the chat's MCP servers.
 	outside map[string]plugin.Tool
 	// summary is the gist of the messages up to summaryTo, and summarised whether this turn wrote it.

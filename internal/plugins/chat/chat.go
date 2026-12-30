@@ -511,9 +511,11 @@ func (s *service) generationModels(ctx context.Context, account int64, video boo
 }
 
 // chatTaste is a chat's steering without the words and tags the person likes or Studio learnt, which stays the same
-// from reply to reply so the prompt it leads is cached, and those drawn for this reply.
-func (s *service) chatTaste(ctx context.Context, account int64) (steering, liked string, err error) {
+// from reply to reply so the prompt it leads is cached, and those drawn for this reply. on is whether the
+// person has their taste on for Chats, without which only their rules hold.
+func (s *service) chatTaste(ctx context.Context, account int64) (steering, liked string, on bool, err error) {
 	steering, err = s.TasteOf(ctx, account, "chats", func(all taste.Steering) taste.Steering {
+		on = all.On
 		rest, words := all.Apart()
 		var names []string
 		for _, r := range prompts.Sample(assistant.Seeded(), words, assistant.SampledTaste) {
@@ -529,5 +531,5 @@ func (s *service) chatTaste(ctx context.Context, account int64) (steering, liked
 		}
 		return rest
 	})
-	return steering, liked, err
+	return steering, liked, on, err
 }

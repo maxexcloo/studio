@@ -311,3 +311,35 @@ func TestThemesPullAndPush(t *testing.T) {
 		t.Errorf("a disliked theme keeps %v (%s)", got, lost)
 	}
 }
+
+// Background embeddings that never got their turn hold back only other background work, so whoever waits
+// on Studio next still has ideas compared by meaning, while a model that fails rests for everyone.
+func TestDeferredEmbeddingsHoldBackOnlyBackgroundWork(t *testing.T) {
+	t.Parallel()
+	candidates := []string{"boats at the harbor", "fog over a pier", "a fox in the woods"}
+	for name, c := range map[string]struct {
+		err            error
+		lost, compared string
+	}{
+		"waited for its turn": {fmt.Errorf("%w: %w", ErrDeferred, context.DeadlineExceeded), "The embedding model was busy with other work", "embed"},
+		"failed":              {errors.New("out"), "The embedding model didn't answer", ""},
+	} {
+		memory, asked := NewMemory(), 0
+		background := Compiler{Embedder: "embed", Memory: memory, Background: true, Embed: func(context.Context, []string) ([][]float64, error) {
+			asked++
+			return nil, c.err
+		}}
+		for range 2 {
+			if _, compared, lost := background.Select(t.Context(), Brief{}, candidates, 2); compared != "" || !strings.HasPrefix(lost, c.lost) {
+				t.Errorf("%s: compared by %q, lost %q", name, compared, lost)
+			}
+		}
+		if asked != 1 {
+			t.Errorf("%s: background work asked %d times in a row", name, asked)
+		}
+		foreground := Compiler{Embedder: "embed", Memory: memory, Embed: meaning}
+		if _, compared, lost := foreground.Select(t.Context(), Brief{}, candidates, 2); compared != c.compared {
+			t.Errorf("%s: then compared by %q, lost %q", name, compared, lost)
+		}
+	}
+}

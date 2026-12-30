@@ -180,9 +180,14 @@ func TestAlwaysWordsCompleteAPrompt(t *testing.T) {
 	}
 	always, _ := p.Likes.Split()
 	s := taste.Steering{Always: always}
-	for prompt, want := range map[string]string{"a quiet street.": "a quiet street, film grain", "dunes with film grain": "dunes with film grain", "": ""} {
+	for prompt, want := range map[string]string{"a quiet street.": "a quiet street, film grain", "dunes with film grain": "dunes with film grain", "": "",
+		"A street.\n\noverall_soundscape: Rain.\nnon_diegetic_music: N/A": "A street, film grain\n\noverall_soundscape: Rain.\nnon_diegetic_music: N/A",
+		"A street.\nnon_diegetic_music: N/A":                              "A street, film grain\nnon_diegetic_music: N/A"} {
 		if got := s.Complete(prompt); got != want {
 			t.Errorf("Complete(%q) = %q, want %q", prompt, got, want)
+		}
+		if lacking := s.Lacking(prompt); prompt != "" && strings.Contains(lacking, `"film grain"`) != (prompt != want) {
+			t.Errorf("Lacking(%q) = %q", prompt, lacking)
 		}
 	}
 }

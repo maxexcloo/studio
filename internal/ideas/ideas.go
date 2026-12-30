@@ -49,6 +49,9 @@ type Compiler struct {
 	// Embed embeds texts with Embedder; nil without an embedding model, when ideas are compared by words.
 	Embed    func(ctx context.Context, texts []string) ([][]float64, error)
 	Embedder string
+	// Background says Embed waits its turn behind other work, so what it runs out of time for holds back
+	// only other background calls.
+	Background bool
 	// Memory keeps digests and embeddings between calls; nil keeps none.
 	Memory *Memory
 }
@@ -283,11 +286,24 @@ func line(lead, text string) string {
 	return lead + text + "."
 }
 
-// embedWait is how long embeddings are waited for before ideas are compared by words.
-// After one that didn't come, the next embedRest compares by words at once.
+// ErrDeferred is why background embeddings weren't made: they ran out of time waiting for their turn, which
+// says nothing of whether the embedding model answers.
+var ErrDeferred = errors.New("the embedding model was busy with other work")
+
+// embedWait is how long embeddings someone waits for may take before ideas are compared by words. On live,
+// a local image takes 10 to 15 seconds and the embedding model then loads in about 4, so 20 seconds could
+// run out behind a single image. Background ones wait turnWait for their turn as well, no longer than
+// before, as Dream asks for them all day. After embeddings that didn't come, the next embedRest compares by words at once.
 const (
-	embedWait = 20 * time.Second
+	embedWait = 30 * time.Second
+	turnWait  = 20 * time.Second
 	embedRest = 2 * time.Minute
+)
+
+// Why ideas had no embeddings.
+const (
+	silent = "The embedding model didn't answer"
+	busy   = "The embedding model was busy with other work"
 )
 
 // vectors are unit embeddings of texts, or why there are none.
@@ -306,15 +322,25 @@ func (c Compiler) vectors(ctx context.Context, texts []string) ([][]float32, str
 	if len(missing) == 0 {
 		return out, ""
 	}
-	const silent = "The embedding model didn't answer"
-	if c.Memory.resting() {
-		return nil, silent
+	if why := c.Memory.resting(c.Background); why != "" {
+		return nil, why
 	}
-	waiting, cancel := context.WithTimeout(ctx, embedWait)
+	wait := embedWait
+	if c.Background {
+		wait = turnWait
+	}
+	waiting, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	made, err := c.Embed(waiting, missing)
 	if err == nil && len(made) != len(missing) {
 		err = errors.New("wrong number of embeddings")
+	}
+	if errors.Is(err, ErrDeferred) {
+		slog.Info("Ideas are compared by words, as the embedding model was busy with other work", "model", c.Embedder, "error", err)
+		if ctx.Err() == nil {
+			c.Memory.wait()
+		}
+		return nil, busy
 	}
 	if err != nil {
 		slog.Warn("Ideas are compared by words, as the embedding model didn't answer", "model", c.Embedder, "error", err)
