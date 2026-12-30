@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -290,10 +291,10 @@ func (s Service) cloudModels(ctx context.Context, a store.Account, kind string) 
 	if err != nil {
 		return nil, err
 	}
-	var restricted *store.Restricted
+	var restricted *models.Restricted
 	if !a.Access.Features["uncensoredModels"] {
 		var err error
-		if restricted, err = s.Store.RestrictedModels(ctx); err != nil {
+		if restricted, err = s.Store.Models.RestrictedModels(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -382,9 +383,9 @@ func (s Service) ModelTimes(ctx context.Context, a store.Account) (map[string]fl
 	if err != nil {
 		return nil, err
 	}
-	var restricted *store.Restricted
+	var restricted *models.Restricted
 	if !a.Access.Features["uncensoredModels"] {
-		if restricted, err = s.Store.RestrictedModels(ctx); err != nil {
+		if restricted, err = s.Store.Models.RestrictedModels(ctx); err != nil {
 			return nil, err
 		}
 	}

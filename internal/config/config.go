@@ -108,7 +108,7 @@ type Agent struct {
 	APIKey, HFToken, CivitaiToken string   `yaml:"-"`
 }
 
-// Models are Studio's model for each role, in store.Models's order, which it converts to.
+// Models are Studio's model for each role, in models.Roles's order, which it converts to.
 type Models struct {
 	ImageFast      string `yaml:"image-fast" options:"models:image+cloud" unset:"models.image-quality,Best Ready Image Model" doc:"Makes images and drafts unless Quality is picked." example:"image-model" app:"true" live:"true"`
 	ImageQuality   string `yaml:"image-quality" options:"models:image+cloud" unset:"models.image-fast,Best Ready Image Model" doc:"Makes images when Quality is picked." example:"quality-image-model" app:"true" live:"true"`

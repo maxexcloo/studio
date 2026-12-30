@@ -59,7 +59,7 @@ func (s *Service) motionAsk(ctx context.Context, a store.Account, key savedKey) 
 			ask.seconds = usual
 		}
 	}
-	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, model))
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, model))
 	if err != nil {
 		slog.Warn("Studio could not read a model's prompt format", "model", model, "error", err)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -29,7 +30,7 @@ type Brief struct {
 	// Model names the video model to the writer, and Prompting is what its Library guide says of its
 	// prompts' format and its cuts.
 	Model     string
-	Prompting store.Prompting
+	Prompting models.Prompting
 	// Audio is a model that makes sound and speech with the picture.
 	Audio bool
 	// Seconds is the clip's length, 0 when unknown.

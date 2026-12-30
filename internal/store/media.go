@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -131,7 +132,7 @@ const mediaOwn = `media.id, media.account_id, media.kind, media.path, media.widt
 	`
 
 // mediaRest are what else scanMedia reads of an item, looked up by it, before who it shows.
-const mediaRest = comparisonID + ", " + mediaNames + ", "
+const mediaRest = comparisonID + ", " + models.MediaNames + ", "
 
 // importedRunTime is the run time a legacy import recorded.
 const importedRunTime = `media.source_metadata->>'$.timing.finishedAt' - media.source_metadata->>'$.timing.startedAt', 0)`
@@ -226,7 +227,7 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 		return err
 	}
 	var loras string
-	if err := tx.QueryRowContext(ctx, "SELECT "+mediaNames+" FROM media WHERE id = ?", m.ID).Scan(&m.ModelName, &loras); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT "+models.MediaNames+" FROM media WHERE id = ?", m.ID).Scan(&m.ModelName, &loras); err != nil {
 		return err
 	}
 	return json.Unmarshal([]byte(loras), &m.LoRANames)

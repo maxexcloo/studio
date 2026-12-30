@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // naming keeps one rebuild of the names at a time, so the last one written is the newest.
@@ -24,9 +24,9 @@ var naming sync.Mutex
 func (l library) refreshNames(ctx context.Context) {
 	naming.Lock()
 	defer naming.Unlock()
-	var names []store.LibraryName
+	var names []models.LibraryName
 	add := func(kind, alias, id, name string) {
-		names = append(names, store.LibraryName{Kind: kind, Alias: alias, ID: id, Name: name})
+		names = append(names, models.LibraryName{Kind: kind, Alias: alias, ID: id, Name: name})
 	}
 	records := map[string]string{}
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -48,7 +48,7 @@ func (l library) refreshNames(ctx context.Context) {
 			_ = json.Unmarshal(data, &held)
 			if kind != modelKind {
 				for _, alias := range append([]string{id}, held.Aliases...) {
-					names = append(names, store.LibraryName{Kind: "lora", Alias: alias, ID: id, Name: name, Base: held.Base})
+					names = append(names, models.LibraryName{Kind: "lora", Alias: alias, ID: id, Name: name, Base: held.Base})
 				}
 				continue
 			}
@@ -93,7 +93,7 @@ func (l library) refreshNames(ctx context.Context) {
 	for _, family := range radiance.HostedFamilies() {
 		add("model", family, family, radiance.CloudModelName(family))
 	}
-	stored, err := l.Store.MediaSpellings(ctx)
+	stored, err := l.Store.Models.MediaSpellings(ctx)
 	if err != nil {
 		slog.Error("Studio could not read the models and LoRAs media name", "error", err)
 		return
@@ -109,7 +109,7 @@ func (l library) refreshNames(ctx context.Context) {
 			add("lora", s.Alias, s.Alias, radiance.ModelName(strings.TrimSuffix(s.Alias, ".safetensors")))
 		}
 	}
-	if err := l.Store.ReplaceLibraryNames(ctx, names); err != nil {
+	if err := l.Store.Models.ReplaceLibraryNames(ctx, names); err != nil {
 		slog.Error("Studio could not save the Library's names", "error", err)
 	}
 }

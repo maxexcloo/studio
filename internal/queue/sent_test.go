@@ -39,7 +39,7 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 				"video_frame_step":1,"video_fps_num":8,"video_fps_den":1}`
 			fleet := &videoFleet{catalogue: `{"data":[{"id":"first","metadata":{"family_name":"minimax_h3"},"capabilities":` + card + `}]}`}
 			q, a := newVideoQueue(t, fleet)
-			if err := q.Store().SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"first": json.RawMessage(card)}); err != nil {
+			if err := q.Store().Models.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"first": json.RawMessage(card)}); err != nil {
 				t.Fatal(err)
 			}
 			// Library's guides, none saved: its own table, as Library itself builds on this package.

@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -239,7 +240,7 @@ func (p provider) Authorize(ctx context.Context, a store.Account, model string) 
 		return store.ErrModelAccess
 	}
 	if !a.Access.Features["uncensoredModels"] && p.db != nil {
-		restricted, err := p.db.RestrictedModel(ctx, model)
+		restricted, err := p.db.Models.RestrictedModel(ctx, model)
 		if err != nil {
 			return err
 		}
@@ -293,22 +294,22 @@ func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (gen
 	if err != nil {
 		return generationModels{}, plugin.Refuse(http.StatusBadGateway, "Could not load cloud models")
 	}
-	unreviewed, err := c.db.Unreviewed(ctx, "models")
+	unreviewed, err := c.db.Models.Unreviewed(ctx, "models")
 	if err != nil {
 		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's models")
 	}
-	disabled, err := c.db.Disabled(ctx, "models")
+	disabled, err := c.db.Models.Disabled(ctx, "models")
 	if err != nil {
 		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's models")
 	}
-	var restricted *store.Restricted
+	var restricted *models.Restricted
 	if !a.Access.Features["uncensoredModels"] {
-		restricted, err = c.db.RestrictedModels(ctx)
+		restricted, err = c.db.Models.RestrictedModels(ctx)
 		if err != nil {
 			return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read restricted models")
 		}
 	}
-	promptings, err := c.db.Promptings(ctx)
+	promptings, err := c.db.Models.Promptings(ctx)
 	if err != nil {
 		return generationModels{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the Library's guides")
 	}
@@ -396,7 +397,7 @@ func (c *cloud) card(ctx context.Context, kind, id string) radiance.CloudCard {
 	if c.db == nil {
 		return card
 	}
-	says, err := c.db.CloudSettings(ctx, id)
+	says, err := c.db.Models.CloudSettings(ctx, id)
 	if err == nil {
 		card, err = card.Over(says)
 	}

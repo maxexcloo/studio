@@ -57,11 +57,11 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 	t.Parallel()
 	f := newAffinityFixture(t)
 	ctx := t.Context()
-	if err := f.q.db.SaveModelCapabilities(ctx, map[string]json.RawMessage{"warm": json.RawMessage(
+	if err := f.q.db.Models.SaveModelCapabilities(ctx, map[string]json.RawMessage{"warm": json.RawMessage(
 		`{"image_generation":true,"image_edit":true,"image_default_size":"2048x2048","image_max_output_pixels":4194304,"image_size_multiple":32}`)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.q.db.SaveModelMinPixels(ctx, map[string]int{"warm": 2048 * 2048}); err != nil {
+	if err := f.q.db.Models.SaveModelMinPixels(ctx, map[string]int{"warm": 2048 * 2048}); err != nil {
 		t.Fatal(err)
 	}
 	bulk := 10
@@ -134,7 +134,7 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 		t.Errorf("a smaller retry: %v", err)
 	}
 	// With room above its fewest pixels, a size a step short of them takes the step.
-	if err := f.q.db.SaveModelMinPixels(ctx, map[string]int{"warm": 1536 * 1536}); err != nil {
+	if err := f.q.db.Models.SaveModelMinPixels(ctx, map[string]int{"warm": 1536 * 1536}); err != nil {
 		t.Fatal(err)
 	}
 	for size, want := range map[string]string{"1535x1537": "1536x1536", "2048x2048": "2048x2048"} {

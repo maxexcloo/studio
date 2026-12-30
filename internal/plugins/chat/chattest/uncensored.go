@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // Uncensored is what Chat's parts share where the cloud lists a writer and its uncensored version, with the
@@ -42,7 +43,7 @@ func Uncensored(t *testing.T, access, on bool, fail func(model string) error) (*
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	s.Radiance = radiance.New(upstream.URL, "")
-	models := func(context.Context) ([]radiance.Model, error) {
+	listModels := func(context.Context) ([]radiance.Model, error) {
 		var out []radiance.Model
 		for _, id := range []string{"cloud/other-uncensored", "cloud/talker", "cloud/writer", "cloud/writer-uncensored"} {
 			m := radiance.Model{ID: id}
@@ -51,12 +52,12 @@ func Uncensored(t *testing.T, access, on bool, fail func(model string) error) (*
 		}
 		return out, nil
 	}
-	s.Cloud.Models = models
-	s.Assistant = &radiance.Assistant{Model: "cloud/writer", CloudModels: models,
+	s.Cloud.Models = listModels
+	s.Assistant = &radiance.Assistant{Model: "cloud/writer", CloudModels: listModels,
 		CloudChat: func(_ context.Context, model string, _ []radiance.ChatMessage) (string, error) { return answer(model) }}
 	a.Access.AllModels = true
 	a.Access.Features = map[string]bool{"cloudModels": true, "promptAssistant": true, "uncensoredModels": access}
-	s.Store.SetModels(store.Models{Text: "cloud/writer"})
+	s.Store.Models.SetRoles(models.Roles{Text: "cloud/writer"})
 	Versioned(t, s.Store, "cloud/writer-uncensored")
 	if on {
 		if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{WorkOverrides: store.WorkOverrides{PreferUncensored: &on}}); err != nil {

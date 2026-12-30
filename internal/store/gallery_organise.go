@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"golang.org/x/sync/errgroup"
 )
@@ -189,7 +190,7 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		Filter               GalleryFilter
 		FamilyModels         []string
 		FamilyPrefixes       []string
-	}{account, s.names.Load(), hour, filter, filter.FamilyModels, filter.FamilyPrefixes})
+	}{account, s.Models.Names(), hour, filter, filter.FamilyModels, filter.FamilyPrefixes})
 	// Days moves with the clock, which no revision follows, and the key leaves out IDs.
 	keep := len(filter.IDs) == 0 && filter.Collection == "" && filter.Comparison == "" && filter.Viewed == nil && filter.Review == "" && filter.Search == "" && filter.Days == 0
 	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
@@ -312,7 +313,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	if err != nil {
 		return GalleryFacets{}, err
 	}
-	kept := "WITH kept AS (SELECT id, job_id, " + resolved("model", "media.model") + " AS model, width, height, origin, created_at, duration, verdict, viewed_at, parent_id FROM media WHERE " + strings.Join(where, " AND ") + ") "
+	kept := "WITH kept AS (SELECT id, job_id, " + models.Resolved("model", "media.model") + " AS model, width, height, origin, created_at, duration, verdict, viewed_at, parent_id FROM media WHERE " + strings.Join(where, " AND ") + ") "
 	var sizes strings.Builder
 	sizes.WriteString("CASE WHEN width <= 0 OR height <= 0 THEN ''")
 	for _, band := range GallerySizes {
@@ -452,7 +453,7 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	}
 	if want("loras") {
 		group.Go(func() error {
-			return scan(gctx, "SELECT "+resolved("lora", "l.name")+", count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1",
+			return scan(gctx, "SELECT "+models.Resolved("lora", "l.name")+", count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1",
 				listed(&out.LoRAs))
 		})
 	}
@@ -819,3 +820,9 @@ func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (ma
 	})
 	return out, err
 }
+
+// facetNames names each model and LoRA for a list without a model beside it, as Filters. One LoRA is
+// often made for several base models under one name, so LoRAs sharing a name add their base.
+const facetNames = `WITH named AS (SELECT kind, id, max(name) AS name, max(base) AS base FROM library_names WHERE name <> '' GROUP BY 1, 2)
+	SELECT kind, id, CASE WHEN kind='lora' AND base <> '' AND count(*) OVER (PARTITION BY kind, name) > 1
+		THEN name || ' (' || base || ')' ELSE name END FROM named`

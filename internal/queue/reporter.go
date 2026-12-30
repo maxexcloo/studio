@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -62,7 +63,7 @@ func (r *Reporter) Loading(model string) {
 	r.run.mu.Lock()
 	account := r.run.job.AccountID
 	r.run.mu.Unlock()
-	store.ModelLoads.Publish(r.queue.hub.Publish, account, store.ModelLoading{Model: model})
+	models.ModelLoads.Publish(r.queue.hub.Publish, account, models.ModelLoading{Model: model})
 }
 
 func (r *Reporter) Progress(progress int) error {
@@ -364,7 +365,7 @@ func (r *Reporter) Stage(ctx context.Context, input media.Input) error {
 			if kind == "model" && r.queue.cloudMakes(id) != "" {
 				return radiance.CloudModelName(id)
 			}
-			return r.queue.db.LibraryName(ctx, kind, id)
+			return r.queue.db.Models.LibraryName(ctx, kind, id)
 		}))
 	}
 	// A download that keeps dropping isn't word from the generator, so the deadline still ends it.

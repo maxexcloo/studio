@@ -104,7 +104,7 @@ func TestFamiliesAreBuiltAgainOnceSomethingChanged(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	db.NamesChanged()
+	db.Models.NamesChanged()
 	check("shrub", "heath")
 	family = "wattle"
 	rad.InvalidateModels()

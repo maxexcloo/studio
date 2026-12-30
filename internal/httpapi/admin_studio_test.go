@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 func TestAdminStorageUsageAndMaintenance(t *testing.T) {
@@ -109,7 +110,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	}
 	apitest.Request(t, f, "PUT", "/api/admin/work", `{"videoSeconds":61}`, nil, 400).Body.Close()
 	saved := work{TextModel: "text-model", VideoSeconds: 8}
-	f.DB.SetModels(store.Models{Text: saved.TextModel})
+	f.DB.Models.SetRoles(models.Roles{Text: saved.TextModel})
 	apitest.Request(t, f, "PUT", "/api/admin/work", `{"videoSeconds":8}`, nil, 200).Body.Close()
 	if got := apitest.ReadJSON[work](t, apitest.Request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
 		t.Fatalf("work defaults not saved: %+v", got)
@@ -246,7 +247,7 @@ func TestPreferUncensoredNeedsUncensoredModels(t *testing.T) {
 	}
 	access := func(on bool) { send("PUT", "/api/me/features", fmt.Sprintf(`{"uncensoredModels":%t}`, on), 200) }
 
-	f.DB.SetModels(store.Models{ImageFast: "studio-uncensored", ImageQuality: "studio-usual"})
+	f.DB.Models.SetRoles(models.Roles{ImageFast: "studio-uncensored", ImageQuality: "studio-usual"})
 	send("PATCH", "/api/preferences", `{"preferUncensored":true}`, 200)
 	send("PATCH", path, `{"preferUncensored":true}`, 403)
 	if got := send("GET", path, "", 200); !strings.Contains(got, `"uncensored":false`) {

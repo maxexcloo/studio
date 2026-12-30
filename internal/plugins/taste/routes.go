@@ -152,7 +152,7 @@ func (s *service) prompts(ctx context.Context, a store.Account, in promptsForm) 
 			return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model"}
 		}
 		if !a.Access.Features["uncensoredModels"] {
-			restricted, err := s.Store.RestrictedModel(ctx, in.Model)
+			restricted, err := s.Store.Models.RestrictedModel(ctx, in.Model)
 			if err != nil {
 				return promptIdeas{}, err
 			}
@@ -285,7 +285,7 @@ func (s *service) ideasGuide(ctx context.Context, a store.Account, b *ideas.Brie
 		return "", err
 	}
 	b.Model, b.About, b.Guide = model, prompts.Strengths(model, strengths), prompts.GuideIn(model, guides, prompts.GuideRun{Kind: b.Kind})
-	prompting, err := s.Store.Prompting(ctx, kin)
+	prompting, err := s.Store.Models.Prompting(ctx, kin)
 	if err != nil {
 		return "", err
 	}

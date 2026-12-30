@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // An image call that names no model is a draft, a Fast model at about 1K, unless the account's default
@@ -194,7 +194,7 @@ func TestFastAndQualityAreOneClassEverywhere(t *testing.T) {
 	}
 
 	// A default that names a class follows the model Settings choose for it.
-	f.DB.SetModels(store.Models{ImageQuality: radiancefake.InpaintModel})
+	f.DB.Models.SetRoles(models.Roles{ImageQuality: radiancefake.InpaintModel})
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"imageModel":"quality"}`, nil, 200).Body.Close()
 	for _, arguments := range []string{`{"prompt":"a pier","dry_run":true}`, `{"prompt":"a pier","dry_run":true,"tier":"quality"}`, `{"prompt":"a pier","dry_run":true,"models":["quality"]}`} {
 		if got := runsOn(arguments); got != radiancefake.InpaintModel {

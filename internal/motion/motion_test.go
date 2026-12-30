@@ -11,11 +11,12 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // sectioned is a model that takes its prompts in sections and may cut.
-var sectioned = store.Prompting{Format: h3.Sections, Cuts: true}
+var sectioned = models.Prompting{Format: h3.Sections, Cuts: true}
 
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	item := store.Media{Kind: "image", SetTitle: "Harbour Nights", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
@@ -65,7 +66,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	if plain := brief.Instruction(); !strings.Contains(plain, "one continuous take.") || strings.Contains(plain, "[Shot 2]") {
 		t.Errorf("a clip that opens on a picture should be one take:\n%s", plain)
 	}
-	brief.Prompting, brief.Seconds = store.Prompting{}, 4
+	brief.Prompting, brief.Seconds = models.Prompting{}, 4
 	ltx := brief.Instruction()
 	if !strings.Contains(ltx, "Write one paragraph") || !strings.Contains(ltx, "in double quotes") || !strings.Contains(ltx, "one continuous take") ||
 		!strings.Contains(ltx, "not what the opening image already shows") || strings.Contains(ltx, "integrated_multimodal_description") {
@@ -463,7 +464,7 @@ func TestRulesGiveWayOnlyWhereAsked(t *testing.T) {
 func TestTheGuideSetsLengthAndForm(t *testing.T) {
 	t.Parallel()
 	guide := "How to prompt it.\n\nRules:\n- With a first frame, never re-describe it.\n- For edits, state the change.\n\nImage rules:\n- Name the lens."
-	for family, prompting := range map[string]store.Prompting{"sectioned": sectioned, "prose": {}} {
+	for family, prompting := range map[string]models.Prompting{"sectioned": sectioned, "prose": {}} {
 		b := Brief{Model: "M", Prompting: prompting, Audio: true, Seconds: 8, Opening: opens("image"), Guides: []string{guide}}
 		got := b.Instruction()
 		if strings.Contains(got, "Write about ") || !strings.Contains(got, "as the guide below asks") || !strings.Contains(got, "never re-describe it") || strings.Contains(got, "Name the lens") || strings.Contains(got, "state the change") {
@@ -658,7 +659,7 @@ func TestOnlyAForcefulClipRefusesQuiet(t *testing.T) {
 func TestInstructionFollowsTheGuideAndThePicture(t *testing.T) {
 	t.Parallel()
 	const guide, speed = "Use slow, gentle camera moves.", "real-time 1x speed"
-	for family, prompting := range map[string]store.Prompting{"sectioned": sectioned, "prose": {}} {
+	for family, prompting := range map[string]models.Prompting{"sectioned": sectioned, "prose": {}} {
 		b := Brief{Model: "M", Prompting: prompting, Seconds: 8, Opening: opens("image"), Guides: []string{guide}}
 		got := b.Instruction()
 		for _, want := range []string{guide, speed, "as gentle or as brisk as the scene really is", "as calm or as wild as it is", "in which nothing happens"} {
@@ -698,7 +699,7 @@ func TestInstructionKeepsMovementNatural(t *testing.T) {
 		t.Errorf("the rules say %q and %q", slow, still)
 	}
 	image := opens("image")
-	for family, prompting := range map[string]store.Prompting{"sectioned": sectioned, "prose": {}} {
+	for family, prompting := range map[string]models.Prompting{"sectioned": sectioned, "prose": {}} {
 		for name, b := range map[string]Brief{
 			"text":   {Scene: "A pier."},
 			"image":  {Opening: image},

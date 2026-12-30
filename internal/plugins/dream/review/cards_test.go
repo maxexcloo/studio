@@ -12,14 +12,14 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/deck"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 func TestCardsLeaveWhatDreamSetAsideToDiscards(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.ScreenStore(t)
-	if err := db.ReplaceLibraryNames(ctx, []store.LibraryName{
+	if err := db.Models.ReplaceLibraryNames(ctx, []models.LibraryName{
 		{Kind: "model", Alias: "flux-2-klein", ID: "flux-2-klein", Name: "Flux 2 Klein"},
 	}); err != nil {
 		t.Fatal(err)

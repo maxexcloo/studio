@@ -1,4 +1,4 @@
-package store
+package models
 
 import (
 	"crypto/sha256"
