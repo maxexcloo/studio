@@ -71,15 +71,18 @@ jobs:
               auth) specs+=" share sign-in" ;;
               browse | civitai | reddit) specs+=" browse" ;;
               cloud) specs+=" cloud-models" ;;
-              composer | models) specs+=" animate-length audio composer dock-failure rerun-models" ;;
-              dream) specs+=" deck dream" ;;
-              gallery | items) specs+=" gallery review tile-thumbs video-seen" ;;
-              library) specs+=" library workflows" ;;
-              settings) specs+=" settings upkeep" ;;
+              composer) specs+=" activity animate-length audio composer dock-failure iterate rerun-models" ;;
+              dream) specs+=" deck dream review settings" ;;
+              gallery) specs+=" gallery review tile-thumbs video-seen" ;;
+              items) specs+=" gallery join-clips rerun-models review tile-thumbs video-seen" ;;
+              library) specs+=" library settings-radiance upkeep workflows" ;;
+              models) specs+=" animate-length audio chat-drafts chat-models chat-presets composer dock-failure library.spec rerun-models" ;;
+              settings) specs+=" administration-refresh settings setup toolbars upkeep" ;;
               shares) specs+=" share" ;;
               shell) specs+=" away history layout-width page top-tap" ;;
+              taste) specs+=" dream-suggestions taste" ;;
               viewer) specs+=" animate-length mask-paint motion rerun-models upscale video-menus viewer" ;;
-              activity | characters | chat | compare | iterate | setup | storyboard | taste | *.spec) specs+=" $name" ;;
+              activity | characters | chat | compare | iterate | setup | storyboard | *.spec) specs+=" $name" ;;
               *) specs=; break ;;
             esac
           done < <(sed -nE '
