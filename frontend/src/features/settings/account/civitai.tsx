@@ -38,7 +38,7 @@ export default function Civitai() {
             <Show
               when={s().username}
               fallback={
-                <Row label="Account">
+                <Row label="Account" hint="Syncs your Civitai collections with Studio's.">
                   <Button
                     size="sm"
                     variant="secondary"
