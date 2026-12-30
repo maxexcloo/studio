@@ -14,14 +14,14 @@ import (
 // parts are Library's packages in the order they may import one another, each only those before it. The root,
 // which wires them, may import any, and test helpers what they need, though no shipped code imports those.
 // None imports a plugin.
-var parts = []string{"migrations", "writer", "records", "names", "core", "guides", "templates", "modelrecords", "loras", "recipes"}
+var parts = []string{"migrations", "writer", "records", "names", "core", "guides", "templates", "modelrecords", "loras", "recipes", "preparing", "fleet", "details", "files", "collections"}
 
 // open are the parts the rest of Studio may import beside the root. The others are Library's own.
 var open = []string{"records", "guides", "templates", "modelrecords", "loras", "recipes"}
 
 // barred is what writer may not import, nor anything below it, so what text models are told can be lifted out
-// of Library whole: any other part, storage, routes and jobs.
-var barred = []string{root, "database/sql", "net/http", module + "/internal/plugin", module + "/internal/queue", module + "/internal/store/database"}
+// of Library whole: any other part, all of the store, routes and jobs.
+var barred = []string{root, "database/sql", "net/http", module + "/internal/plugin", module + "/internal/queue", module + "/internal/store"}
 
 const (
 	module = "github.com/maxexcloo/studio"

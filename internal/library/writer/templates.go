@@ -1,6 +1,7 @@
-// Package writer is all that Library tells the text models that write prompts, and how it is put: what a
-// template asks of its writer and what a model's record says the model does best. It knows nothing of
-// storage, routes or jobs, and is handed what it needs of them.
+// Package writer is the words Library gives text models: what a template asks of whoever writes its prompt, what
+// a model's record says the model does best, and what is asked, and how the reply is read, to fill in a LoRA's
+// details. Guides, a template's own words and what LoRAs' records say are records, which others read as they are.
+// It knows nothing of storage, routes or jobs, and is handed what it needs of them.
 package writer
 
 // Template is what a template asks of its writer. Pick has the writer choose among Approaches, Change

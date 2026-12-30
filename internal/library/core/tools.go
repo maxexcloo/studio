@@ -9,3 +9,6 @@ type Collection struct {
 func ReadAction(actions, about string) string {
 	return `"action":{"enum":[` + actions + `],"description":"` + about + `"}`
 }
+
+// QueryField is the schema of a tool's search.
+const QueryField = `"query":{"type":"string","description":"Words to search for."}`

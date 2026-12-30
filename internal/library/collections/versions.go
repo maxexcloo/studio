@@ -1,4 +1,4 @@
-package library
+package collections
 
 import (
 	"context"
@@ -42,9 +42,10 @@ type history struct {
 	Before   int64          `json:"before"`
 }
 
-func (l library) versions(ctx context.Context, a accounts.Account, in historyQuery) (history, error) {
+// Versions is a page of a record's versions.
+func (s *Service) Versions(ctx context.Context, a accounts.Account, in historyQuery) (history, error) {
 	kind, id := in.Kind, in.ID
-	owner, err := l.owner(ctx, a, in.recordRef, false)
+	owner, err := s.owner(ctx, a, in.recordRef, false)
 	if err != nil {
 		return history{}, err
 	}
@@ -56,7 +57,7 @@ func (l library) versions(ctx context.Context, a accounts.Account, in historyQue
 		}
 	}
 	result := []entryVersion{}
-	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		// A record marked uncensored hides the versions saved before it was.
 		var hidden bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM library_items WHERE owner_id=? AND kind=? AND id=? AND uncensored=1 AND NOT ?)`,
@@ -96,9 +97,9 @@ type revertForm struct {
 	From    int64 `json:"from"`
 }
 
-func (l library) revert(ctx context.Context, a accounts.Account, form revertForm) (records.Entry, error) {
+func (s *Service) revert(ctx context.Context, a accounts.Account, form revertForm) (records.Entry, error) {
 	kind, id := form.Kind, form.ID
-	owner, err := l.owner(ctx, a, form.recordRef, true)
+	owner, err := s.owner(ctx, a, form.recordRef, true)
 	if err != nil {
 		return records.Entry{}, err
 	}
@@ -106,7 +107,7 @@ func (l library) revert(ctx context.Context, a accounts.Account, form revertForm
 		return records.Entry{}, plugin.ToolError{Message: "Choose a previous version and the current version"}
 	}
 	var restored records.Entry
-	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		record, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+` FROM library_item_versions
 			WHERE owner_id=? AND kind=? AND id=? AND version=? AND (uncensored=0 OR ?)`,
 			owner, kind, id, form.From, a.Access.Features["uncensoredModels"]))
@@ -132,9 +133,9 @@ func (l library) revert(ctx context.Context, a accounts.Account, form revertForm
 	if err != nil {
 		return records.Entry{}, plugin.Missing(err, records.NotFound)
 	}
-	l.Changed(ctx, core.ItemSaved, restored)
+	s.Changed(ctx, core.ItemSaved, restored)
 	records.HideVersion(a, &restored)
-	l.applyBase(ctx, restored)
+	s.files.ApplyBase(ctx, restored)
 	return restored, nil
 }
 
@@ -145,21 +146,23 @@ type recordQuery struct {
 	After string `json:"-" query:"after"`
 }
 
-type exported struct {
+// Exported is a collection as a file.
+type Exported struct {
 	Entries []records.Entry `json:"entries"`
 }
 
-func (l library) export(w http.ResponseWriter, r *http.Request, a accounts.Account) {
+// Export sends a collection as a file.
+func (s *Service) Export(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	kind := r.PathValue("kind")
-	owner, ok := l.scope(kind, a)
+	owner, ok := s.scope(kind, a)
 	if !ok {
 		plugin.Respond(w, accounts.ErrForbidden, records.NotFound)
 		return
 	}
-	result, err := records.AllVisible(r.Context(), l.Store, owner, kind, a)
+	result, err := records.AllVisible(r.Context(), s.Store, owner, kind, a)
 	if !plugin.Respond(w, err, records.NotFound) {
 		return
 	}
 	w.Header().Set("Content-Disposition", "attachment; filename=studio-library-"+kind+".json")
-	plugin.JSON(w, 200, exported{result})
+	plugin.JSON(w, 200, Exported{result})
 }

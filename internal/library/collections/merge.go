@@ -1,4 +1,4 @@
-package library
+package collections
 
 import (
 	"context"
@@ -15,11 +15,12 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-func (l library) duplicates(ctx context.Context, a accounts.Account, in core.Collection) (map[string][]records.Entry, error) {
+// Duplicates are the models that share a name, by name.
+func (s *Service) Duplicates(ctx context.Context, a accounts.Account, in core.Collection) (map[string][]records.Entry, error) {
 	if in.Kind != records.ModelKind {
 		return nil, accounts.ErrForbidden
 	}
-	rows, err := records.AllVisible(ctx, l.Store, 0, in.Kind, a)
+	rows, err := records.AllVisible(ctx, s.Store, 0, in.Kind, a)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +48,8 @@ type mergeForm struct {
 	Sources []mergeEntry `json:"sources"`
 }
 
-func (l library) merge(ctx context.Context, a accounts.Account, form mergeForm) (records.Entry, error) {
+// Merge folds duplicate models into one record, which answers to their IDs from then on.
+func (s *Service) Merge(ctx context.Context, a accounts.Account, form mergeForm) (records.Entry, error) {
 	kind := form.Kind
 	if a.Role != accounts.Administrator || kind != records.ModelKind {
 		return records.Entry{}, accounts.ErrForbidden
@@ -64,7 +66,7 @@ func (l library) merge(ctx context.Context, a accounts.Account, form mergeForm) 
 	}
 	var saved records.Entry
 	removed := []records.Entry{}
-	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		read := func(ref mergeEntry) (records.Entry, error) {
 			item, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+` FROM library_items WHERE owner_id=0
 				AND kind=? AND id=? AND version=? AND (? OR uncensored=0)`,
@@ -136,9 +138,9 @@ func (l library) merge(ctx context.Context, a accounts.Account, form mergeForm) 
 	if err != nil {
 		return records.Entry{}, plugin.Missing(err, records.NotFound)
 	}
-	l.Changed(ctx, core.ItemSaved, saved)
+	s.Changed(ctx, core.ItemSaved, saved)
 	for _, r := range removed {
-		l.Changed(ctx, core.ItemDeleted, r)
+		s.Changed(ctx, core.ItemDeleted, r)
 	}
 	records.HideVersion(a, &saved)
 	return saved, nil

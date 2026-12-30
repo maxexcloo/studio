@@ -1,4 +1,4 @@
-package library
+package files
 
 import (
 	"context"
@@ -21,13 +21,13 @@ type installForm struct {
 	ModelDir string `json:"modelDir,omitempty"`
 }
 
-// install is Library's one way in for a model or LoRA, for the Library's screens, Chat, MCP and
+// Install is Library's one way in for a model or LoRA, for the Library's screens, Chat, MCP and
 // other plugins alike: a Civitai page or download link through the Civitai plugin, which reads its
 // metadata and checksum; any other HTTPS file link, such as a Hugging Face file's, into the folder
 // its kind names. A LoRA that lands is recorded Not Reviewed and filled in from its file; a model
 // joins Radiance, Not Reviewed too, if Radiance can serve it.
-func (l library) install(ctx context.Context, a accounts.Account, in installForm) (agent.Download, error) {
-	if err := l.MayManageFiles(a); err != nil {
+func (s *Service) Install(ctx context.Context, a accounts.Account, in installForm) (agent.Download, error) {
+	if err := s.MayManageFiles(a); err != nil {
 		return agent.Download{}, err
 	}
 	link, err := url.Parse(strings.TrimSpace(in.Link))
@@ -35,14 +35,14 @@ func (l library) install(ctx context.Context, a accounts.Account, in installForm
 		return agent.Download{}, plugin.ToolError{Message: "Give an HTTPS link to a model or LoRA"}
 	}
 	if host := strings.TrimPrefix(strings.ToLower(link.Hostname()), "www."); host == "civitai.com" || host == "civitai.green" || host == "civitai.red" {
-		if l.Installs == nil || l.Installs.Civitai == nil {
+		if s.Installs == nil || s.Installs.Civitai == nil {
 			return agent.Download{}, plugin.Refuse(http.StatusUnprocessableEntity, "Turn on the Civitai plugin to install from Civitai")
 		}
-		return l.Installs.Civitai(ctx, a, link)
+		return s.Installs.Civitai(ctx, a, link)
 	}
 	directory := map[string]string{"lora": "loras", "model": "models"}[in.Kind]
 	if directory == "" {
 		return agent.Download{}, plugin.ToolError{Message: "Say whether it is a LoRA or a model"}
 	}
-	return l.addFile(ctx, a, downloadForm{URL: strings.TrimSpace(in.Link), Directory: directory, ModelDir: in.ModelDir})
+	return s.Add(ctx, a, downloadForm{URL: strings.TrimSpace(in.Link), Directory: directory, ModelDir: in.ModelDir})
 }
