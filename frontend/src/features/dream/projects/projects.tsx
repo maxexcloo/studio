@@ -10,14 +10,8 @@ import { byName } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { count } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
-import {
-  useDeletedProjects,
-  useDeleteProject,
-  useEditProject,
-  useProposals,
-  useRestoreProject,
-} from "../../../queries/dream-projects";
 import { useProjects } from "../../../queries/projects";
+import { useProposals } from "../../../queries/suggestions";
 import { Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { Chip } from "../../../ui/buttons/chips";
@@ -34,6 +28,12 @@ import { Stats } from "../../../ui/rows/stat-table";
 import { showResults } from "../../items/send/show-results";
 import { savePrefs } from "../cards/deck-prefs";
 import { NO_FILTERS } from "../cards/state";
+import {
+  useDeletedProjects,
+  useDeleteProject,
+  useEditProject,
+  useRestoreProject,
+} from "../queries/projects";
 import { limitBadges, NO_MODEL } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";

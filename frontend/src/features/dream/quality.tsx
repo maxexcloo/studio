@@ -3,10 +3,10 @@ import { For, Show } from "solid-js";
 
 import type { DreamModelQuality, DreamQualityFinding } from "../../api/types.gen";
 import { sortedBy } from "../../lib/lists/sort";
-import { useQuality } from "../../queries/dream";
 import { Empty } from "../../ui/marks/empty";
 import { Group, RecordRow } from "../../ui/rows/group";
 import { type Stat, StatTable } from "../../ui/rows/stat-table";
+import { useQuality } from "./queries/deck";
 
 const mark = (label: string, value: number): Stat => [label, value.toFixed(1), value];
 const marks = (m: DreamModelQuality): Stat[] => [

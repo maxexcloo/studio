@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/solid-query";
 
-import { dreamQueries } from "../../../queries/dream";
 import { useQueueState } from "../../../queries/jobs";
+import { deckQueries } from "../../dream/queries/deck";
 import { outcome } from "./dream-hours";
 
 /**
@@ -9,7 +9,7 @@ import { outcome } from "./dream-hours";
  * account with Dream on, or about how much Dream makes in a day's hours.
  */
 export function DreamEstimate(props: { hours?: string; hint: string }) {
-  const estimate = useQuery(() => dreamQueries.estimate(props.hours));
+  const estimate = useQuery(() => deckQueries.estimate(props.hours));
   const queue = useQueueState();
   return (
     <>{[props.hint, outcome(estimate.data, !!queue.data?.dreamHeld)].filter(Boolean).join(" ")}</>

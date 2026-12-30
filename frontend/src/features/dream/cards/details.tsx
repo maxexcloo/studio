@@ -6,7 +6,6 @@ import type { DreamCard, DreamProject, StoreCharacter, StoreMedia } from "../../
 import { openCharacter } from "../../../app/characters";
 import { useOpenViewer } from "../../../app/viewer-link";
 import { follow } from "../../../lib/history/link";
-import { mediaOf } from "../../../queries/dream";
 import { useLoraTitles } from "../../../queries/library";
 import { useModelName } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
@@ -17,6 +16,7 @@ import { DetailSection as Section } from "../../../ui/rows/detail-section";
 import { DetailLink, Facts, Row } from "../../../ui/rows/row";
 import { LongText } from "../../../ui/text/long-text";
 import { Shown } from "../../viewer/details/review-details";
+import { mediaOf } from "../queries/deck";
 import { useCardAsks } from "./asks";
 import { hasSides, modelOf, sideDetail, sideLabels, sourceLabel } from "./card";
 

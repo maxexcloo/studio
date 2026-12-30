@@ -11,18 +11,9 @@ import { leave } from "../../../lib/history/back";
 import { follow } from "../../../lib/history/link";
 import { desktop } from "../../../lib/screen/viewport";
 import { noop, ready } from "../../../queries/client";
-import { mediaOf } from "../../../queries/dream";
-import {
-  useEditProject,
-  useProject,
-  useProjectResults,
-  useProjectSources,
-  useProposals,
-  useRemoveSource,
-  useRestoreProject,
-} from "../../../queries/dream-projects";
 import { useAttachChat, useProjectChats } from "../../../queries/projects";
 import { hasPlugin, useMe } from "../../../queries/settings";
+import { useProposals } from "../../../queries/suggestions";
 import { Button } from "../../../ui/buttons/button";
 import { Chip } from "../../../ui/buttons/chips";
 import { SwitchRow } from "../../../ui/fields/switch";
@@ -35,6 +26,15 @@ import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { Stats, type Stat } from "../../../ui/rows/stat-table";
 import { TileThumbs } from "../../gallery/tile/tile-actions";
 import { showResults } from "../../items/send/show-results";
+import { mediaOf } from "../queries/deck";
+import {
+  useEditProject,
+  useProject,
+  useProjectResults,
+  useProjectSources,
+  useRemoveSource,
+  useRestoreProject,
+} from "../queries/projects";
 import { castNames, limitBadges, NO_MODEL } from "./limits";
 import { ProjectChanges } from "./project-changes";
 import { useAnimateChoices } from "./project-form";

@@ -4,13 +4,13 @@ import { createMemo, Show } from "solid-js";
 
 import type { StudioResponse, TasteProfile, TasteRef } from "../../api/types.gen";
 import { ThumbStrip } from "../../app/strip-row";
-import { useDismissAsk } from "../../queries/taste";
 import { DISLIKE, Icon, LIKE } from "../../ui/marks/icon";
 import { Menu, MoreButton } from "../../ui/menus/menu";
 import { Group, Preview } from "../../ui/rows/group";
 import { Row } from "../../ui/rows/row";
 import { type Entry, learntOf, themesNote } from "./leanings";
 import { KIND, useRefName } from "./names";
+import { useDismissAsk } from "./queries";
 
 type Add = (side: "likes" | "dislikes", ref: TasteRef) => void;
 type LikeRatesData = StudioResponse<"GET /api/plugins/dream/like-rates">;

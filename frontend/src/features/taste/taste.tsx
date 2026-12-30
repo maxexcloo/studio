@@ -5,7 +5,7 @@ import { SuggestionsButton } from "../../app/suggestions-button";
 import { useLikeRates } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useSuggestionCounts } from "../../queries/suggestions";
-import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
+import { useSaveTaste, useTaste } from "../../queries/taste";
 import { Toolbar } from "../../ui/bars/toolbar";
 import { Button } from "../../ui/buttons/button";
 import { Segmented } from "../../ui/buttons/segmented";
@@ -16,6 +16,7 @@ import { Learnt, Variety } from "./learnt";
 import { sameRef } from "./names";
 import { Notes } from "./notes";
 import { TastePreferences } from "./preferences";
+import { useTasteAction } from "./queries";
 
 /** Taste: what you said (what every prompt includes and never uses, your likes, dislikes and notes, and where Studio uses them), then what Studio learnt from what you ask for, make and rate. */
 export default function Taste() {

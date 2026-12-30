@@ -2,7 +2,6 @@ import { Lightbulb, ListX } from "lucide";
 import { lazy, Loading, Show } from "solid-js";
 
 import { count } from "../../../lib/values/format";
-import { useSuggest } from "../../../queries/dream-projects";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { useClearSuggestions, useSuggestionCounts } from "../../../queries/suggestions";
 import { useTaste } from "../../../queries/taste";
@@ -11,6 +10,7 @@ import { Button } from "../../../ui/buttons/button";
 import { Empty } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { undoable } from "../../../ui/notices/undo";
+import { useSuggest } from "../../dream/queries/projects";
 
 const DreamSuggestions = lazy(() =>
   import("../../dream/projects/waiting").then((m) => ({ default: m.DreamSuggestions })),

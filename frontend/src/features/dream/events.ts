@@ -2,13 +2,8 @@ import { invalidate, patch, refreshSoon } from "../../data/cache/lists.ts";
 import { keys, queries } from "../../data/cache/queries.ts";
 import { refreshDiscards, upsertMedia } from "../../data/items/media.ts";
 import type { StudioPlugin } from "../../data/plugins/define.ts";
-import {
-  cardGone,
-  cardSeen,
-  dreamKeys,
-  type DreamCards,
-  type DreamState,
-} from "../../queries/dream.ts";
+import { dreamKeys } from "../../queries/dream.ts";
+import { cardGone, cardSeen, type DreamCards, type DreamState } from "./queries/deck.ts";
 
 export default {
   events: {

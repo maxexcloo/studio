@@ -7,7 +7,6 @@ import { desktop } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
 import { count } from "../../lib/values/format";
 import { queryClient, ready } from "../../queries/client";
-import { recordVisit, useMorning } from "../../queries/dream";
 import { useSuggestionCounts } from "../../queries/suggestions";
 import { Toolbar } from "../../ui/bars/toolbar";
 import { Button, CountBadge } from "../../ui/buttons/button";
@@ -23,6 +22,7 @@ import { prefs, randomSeed, savePrefs } from "./cards/deck-prefs";
 import { DreamDeck } from "./cards/dream-deck";
 import { morningCards, MorningPicks, morningShown, openMorning } from "./cards/morning-picks";
 import { activeFilters, lastJudged, NO_FILTERS } from "./cards/state";
+import { recordVisit, useMorning } from "./queries/deck";
 
 function DreamMenu() {
   const navigate = useNavigate();

@@ -34,7 +34,6 @@ import { withKeys } from "../../lib/keys/shortcuts";
 import { reducedMotion } from "../../lib/screen/motion";
 import { desktop, touchOnly, wide } from "../../lib/screen/viewport";
 import { scrollsOnStatusTap } from "../../lib/scroll/status-tap";
-import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button, CountBadge } from "../../ui/buttons/button";
 import { NAV_TAB, NAV_TAB_CROWDED, NavPill } from "../../ui/buttons/tab-indicator";
@@ -45,6 +44,7 @@ import { Menu, type MenuItem } from "../../ui/menus/menu";
 import { NoticeSlot } from "../../ui/notices/notice-slot";
 import { Activity } from "../activity/activity";
 import { chatAtList, shown as shownChat } from "../chat/current";
+import { useDreamCount } from "../dream/queries/deck";
 import { AccountMenu } from "./account-menu";
 import { preload } from "./preload";
 
