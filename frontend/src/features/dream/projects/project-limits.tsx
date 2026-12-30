@@ -3,16 +3,16 @@ import { Plus } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamConstraints, DreamSpan } from "../../../api/types.gen";
-import { useCharacters } from "../../../queries/characters";
-import { useLibraryItems, useRecipes } from "../../../queries/library";
+import { useMe } from "../../../queries/account/settings";
+import { useLibraryItems, useRecipes } from "../../../queries/library/library";
+import { useCharacters } from "../../../queries/media/characters";
 import {
   localModel,
   pictureModels,
   useDistinctFamilyName,
   useModelNameOrId,
   useModels,
-} from "../../../queries/models";
-import { useMe } from "../../../queries/settings";
+} from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { Chip, Chips } from "../../../ui/buttons/chips";
 import { Segmented } from "../../../ui/buttons/segmented";

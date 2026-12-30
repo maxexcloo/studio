@@ -2,8 +2,8 @@ import { createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
 import { keys } from "../../../data/cache/queries";
-import { queryClient } from "../../../queries/client";
-import { cachedMedia, useItem } from "../../../queries/media";
+import { queryClient } from "../../../queries/client/client";
+import { cachedMedia, useItem } from "../../../queries/media/media";
 
 /**
  * The open item as the cache holds it now, so verdicts show at once; the list is a snapshot taken

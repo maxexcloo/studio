@@ -4,8 +4,8 @@ import { createSignal, For, Show } from "solid-js";
 
 import { queries } from "../../../data/cache/queries";
 import { collate } from "../../../lib/lists/sort";
-import { ready } from "../../../queries/client";
-import { gated } from "../../../queries/gate";
+import { ready } from "../../../queries/client/client";
+import { gated } from "../../../queries/client/gate";
 import { TextArea, TextField } from "../../../ui/fields/text-field";
 import { CHOICES, Choice, PickerChip } from "../../../ui/pickers/picker-chip";
 import { useCurrent } from "../draft/current";

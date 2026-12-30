@@ -3,8 +3,8 @@ import { createMemo } from "solid-js";
 import type { PluginAppSetting } from "../../../api/types.gen";
 import { cloudModel, useChatModelLists } from "../../../app/chat-model-lists";
 import { byName } from "../../../lib/lists/sort";
-import { ready } from "../../../queries/client";
-import { useLibraryItems } from "../../../queries/library";
+import { ready } from "../../../queries/client/client";
+import { useLibraryItems } from "../../../queries/library/library";
 import {
   answered,
   cloudQueries,
@@ -13,7 +13,7 @@ import {
   useCloud,
   useCloudModels,
   useModels,
-} from "../../../queries/models";
+} from "../../../queries/models/models";
 import { type Choice } from "../../../ui/fields/select";
 import { keyTitle } from "./key-title";
 

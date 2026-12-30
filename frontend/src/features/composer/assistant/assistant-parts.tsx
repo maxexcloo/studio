@@ -3,11 +3,11 @@ import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
 import type { AssistantInputInput, LibraryTemplate, CapabilitySet } from "../../../api/types.gen";
 import { allows, looseTemplates, templateFolders, templateLine } from "../../../app/template-menu";
-import { askAssistant } from "../../../queries/assistant";
-import { reportError } from "../../../queries/client";
-import { useTemplates } from "../../../queries/library";
-import type { MediaModel } from "../../../queries/models";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { reportError } from "../../../queries/client/client";
+import { useTemplates } from "../../../queries/library/library";
+import { askAssistant } from "../../../queries/models/assistant";
+import type { MediaModel } from "../../../queries/models/models";
 import { Spinner } from "../../../ui/marks/empty";
 import { Icon } from "../../../ui/marks/icon";
 import { byLabel } from "../../../ui/menus/menu-items";

@@ -1,7 +1,7 @@
 import { Check, Clapperboard, RefreshCw, Trash2, Undo2 } from "lucide";
 
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
-import { noop } from "../../queries/client";
+import { noop } from "../../queries/client/client";
 import { confirmAction } from "../../ui/dialogs/dialogs";
 import { Icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";

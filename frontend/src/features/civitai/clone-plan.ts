@@ -7,8 +7,8 @@ import type {
 } from "../../api/types.gen";
 import { isLora, matchInstalledLora, stripLoraTags } from "../../app/browse-prompt";
 // What cloning a Civitai item runs here: which of its LoRAs its model takes, and Studio's request.
-import { askAssistant } from "../../queries/assistant";
-import type { MediaModel } from "../../queries/models";
+import { askAssistant } from "../../queries/models/assistant";
+import type { MediaModel } from "../../queries/models/models";
 import { referencesOf, withCharacter } from "../composer/draft/character-prompt";
 import { OFF } from "../composer/prompt/enhance";
 import { aspectOf, dimensions, slots, usualPixels } from "../models/profile";

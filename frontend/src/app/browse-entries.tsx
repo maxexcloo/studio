@@ -1,4 +1,4 @@
-import { hasPlugin, useMe } from "../queries/settings";
+import { hasPlugin, useMe } from "../queries/account/settings";
 import { closeDialogs } from "../ui/layers/overlay";
 import type { MenuItem } from "../ui/menus/menu";
 import { openCivitai, openLink, setBrowsing, type Source } from "./browsing";

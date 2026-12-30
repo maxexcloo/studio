@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
 import { shareKeys } from "../../data/cache/queries";
-import { queryClient } from "../../queries/client";
+import { queryClient } from "../../queries/client/client";
 import { clearLinks } from "./events";
 
 /** Every public link the account has shared that still opens something, newest first. */

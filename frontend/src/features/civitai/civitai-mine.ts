@@ -1,9 +1,9 @@
 import { createMemo } from "solid-js";
 
 import { suits } from "../../app/lora-base";
-import { ready } from "../../queries/client";
-import { useLibraryItems } from "../../queries/library";
-import { useModels } from "../../queries/models";
+import { ready } from "../../queries/client/client";
+import { useLibraryItems } from "../../queries/library/library";
+import { useModels } from "../../queries/models/models";
 import { installable, scoped, view } from "./civitai-options";
 import { useCivitaiEnums } from "./queries";
 

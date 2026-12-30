@@ -3,11 +3,11 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../../../api/client";
 import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../../../api/types.gen";
 import { infiniteQueryOptions, queryOptions } from "../../../data/cache/options";
-import { optimistic } from "../../../queries/client";
-import { dreamKeys } from "../../../queries/dream";
-import { write } from "../../../queries/projects";
+import { optimistic } from "../../../queries/client/client";
+import { dreamKeys } from "../../../queries/plugins/dream";
+import { write } from "../../../queries/plugins/projects";
 // Dream's projects, suggestions and past results.
-import { hideProposals } from "../../../queries/suggestions";
+import { hideProposals } from "../../../queries/plugins/suggestions";
 
 const pageOf = (page: { nextCursor?: string }) => page.nextCursor || undefined;
 

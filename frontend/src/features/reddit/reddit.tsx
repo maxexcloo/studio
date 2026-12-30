@@ -14,7 +14,7 @@ import { unfinished } from "../../lib/lists/pick";
 import { collate } from "../../lib/lists/sort";
 import { columnsOn, withColumns } from "../../lib/screen/columns";
 import { onScrollFrame } from "../../lib/scroll/scroll-frame";
-import { queryClient } from "../../queries/client";
+import { queryClient } from "../../queries/client/client";
 import { Empty } from "../../ui/marks/empty";
 import { toast } from "../../ui/notices/toast";
 import { More } from "../../ui/pages/load-more";

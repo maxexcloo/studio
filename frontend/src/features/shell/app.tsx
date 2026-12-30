@@ -34,7 +34,7 @@ import { whenIdle } from "../../app/warm";
 import { departs, returnsWith } from "../../lib/history/back";
 import { STUDIO_KEYS, useShortcuts } from "../../lib/keys/shortcuts";
 import { desktop, inApp } from "../../lib/screen/viewport";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/account/settings";
 import { Button } from "../../ui/buttons/button";
 import { closeDialogs } from "../../ui/layers/overlay";
 import { Empty } from "../../ui/marks/empty";

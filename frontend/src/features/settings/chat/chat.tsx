@@ -1,7 +1,12 @@
 import { Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS } from "../../../api/types.gen";
-import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../../queries/settings";
+import {
+  hasPlugin,
+  useMe,
+  usePreferences,
+  useSavePreferences,
+} from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { askText } from "../../../ui/dialogs/dialogs";
 import { Group } from "../../../ui/rows/group";

@@ -18,7 +18,7 @@
   - In a ref, use `attached` (`lib/screen/ref.ts`) for cleanup, signals or effects.
   - An effect's callback returns its cleanup or nothing; `void` other calls.
   - A query's options never wait on another query: use `ready()` or `isSuccess`, and join data in a memo, not `select`. A component starting one from its props goes inside `<Show when={data}>`.
-- Listings paged by scrolling read through `queries/observed.ts`.
+- Listings paged by scrolling read through `queries/client/observed.ts`.
 - An uncaught throw without an `Errored` boundary halts reactivity.
 - Gestures hold 120 fps: one transform write per frame, layout read first, heavy mounts deferred.
 - Hide pages and covered content without `inert` on a page or the shell, or `:has()` without a subject class: both restyle whole subtrees.

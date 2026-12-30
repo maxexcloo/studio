@@ -4,9 +4,9 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../../api/client";
 import { libraryQueries } from "../../data/library/library";
 import { libraryKeys } from "../../data/library/library-keys";
-import { queryClient, ready } from "../../queries/client";
-import { gated } from "../../queries/gate";
-import { isAdmin, useDeployment, useMe } from "../../queries/settings";
+import { isAdmin, useDeployment, useMe } from "../../queries/account/settings";
+import { queryClient, ready } from "../../queries/client/client";
+import { gated } from "../../queries/client/gate";
 
 /** Only the downloads in flight, which Activity shows, without the files listing's matching. Administrators with studio-agent only. */
 export const useDownloads = () => {

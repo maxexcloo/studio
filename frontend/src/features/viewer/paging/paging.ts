@@ -2,7 +2,7 @@ import type PhotoSwipe from "photoswipe";
 import type { SlideData } from "photoswipe";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import type { useMediaList } from "../../../queries/media";
+import type { useMediaList } from "../../../queries/media/media";
 import { slide } from "../stage/slides";
 
 /** What an open viewer pages through: a gallery list, or one known by its ids (`listed.ts`), which also loads backwards. */

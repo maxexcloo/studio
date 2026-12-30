@@ -1,8 +1,8 @@
 import type { TasteRef } from "../../api/types.gen";
 import { ROLES } from "../../app/library-data";
-import { useLibraryItems } from "../../queries/library";
-import { distinctFamilies, useModelNameOrId, useModels } from "../../queries/models";
-import { useTaste } from "../../queries/taste";
+import { useLibraryItems } from "../../queries/library/library";
+import { distinctFamilies, useModelNameOrId, useModels } from "../../queries/models/models";
+import { useTaste } from "../../queries/plugins/taste";
 
 /** The shapes Likes and Dislikes offer, stored by ID, with an aspect to outline each. */
 export const SHAPES = [

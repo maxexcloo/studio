@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, createStore, createUniqueId, Show, snapshot, untrack } from "solid-js";
 
 import type { StoreChatPreset } from "../../api/types.gen";
-import { isAdmin, useDeployment, useMe } from "../../queries/settings";
+import { isAdmin, useDeployment, useMe } from "../../queries/account/settings";
 import { Button } from "../../ui/buttons/button";
 import { SwitchRow } from "../../ui/fields/switch";
 import { TextField } from "../../ui/fields/text-field";

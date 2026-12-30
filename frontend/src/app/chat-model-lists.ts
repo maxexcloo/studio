@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/solid-query";
 
 import { assistantQueries } from "../data/prompts/assistant";
 import { byName } from "../lib/lists/sort";
-import { ready } from "../queries/client";
-import { answered, localModel, type MediaModel, useModels } from "../queries/models";
+import { ready } from "../queries/client/client";
+import { answered, localModel, type MediaModel, useModels } from "../queries/models/models";
 import { presetLabel, presetName } from "./chat-presets";
 
 /** A cloud model as model pickers list it. */

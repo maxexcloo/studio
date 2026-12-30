@@ -6,9 +6,9 @@ import type { DreamCard, DreamProject, StoreCharacter, StoreMedia } from "../../
 import { openCharacter } from "../../../app/characters";
 import { useOpenViewer } from "../../../app/viewer-link";
 import { follow } from "../../../lib/history/link";
-import { useLoraTitles } from "../../../queries/library";
-import { useModelName } from "../../../queries/models";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { useLoraTitles } from "../../../queries/library/library";
+import { useModelName } from "../../../queries/models/models";
 import { Sheet } from "../../../ui/layers/sheet";
 import { Icon } from "../../../ui/marks/icon";
 import { Menu, type MenuItem, MoreButton } from "../../../ui/menus/menu";

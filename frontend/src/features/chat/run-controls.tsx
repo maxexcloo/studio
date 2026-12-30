@@ -3,8 +3,9 @@ import { createMemo, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
 import { queries } from "../../data/cache/queries";
-import { shared } from "../../queries/client";
-import { same } from "../../queries/job-batch";
+import { shared } from "../../queries/client/client";
+import { useObserved } from "../../queries/client/observed";
+import { same } from "../../queries/jobs/job-batch";
 import {
   useCancel,
   useGroupCancelWaiting,
@@ -13,8 +14,7 @@ import {
   useGroupStop,
   usePauseGroup,
   useRetry,
-} from "../../queries/jobs";
-import { useObserved } from "../../queries/observed";
+} from "../../queries/jobs/jobs";
 import { Button } from "../../ui/buttons/button";
 import { Icon } from "../../ui/marks/icon";
 import { Menu } from "../../ui/menus/menu";

@@ -1,8 +1,8 @@
 import { createSignal, For, Show } from "solid-js";
 
 import type { DreamPersonal } from "../../../api/types.gen";
-import { useModels } from "../../../queries/models";
-import { hasPlugin, isAdmin, useMe } from "../../../queries/settings";
+import { hasPlugin, isAdmin, useMe } from "../../../queries/account/settings";
+import { useModels } from "../../../queries/models/models";
 import { Chips } from "../../../ui/buttons/chips";
 import { Segmented } from "../../../ui/buttons/segmented";
 import { Slider } from "../../../ui/fields/slider";

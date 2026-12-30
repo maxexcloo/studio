@@ -19,11 +19,16 @@ import {
 } from "../../app/chat-presets";
 import { handover, setHandover } from "../../app/handover";
 import { desktop, touchOnly } from "../../lib/screen/viewport";
-import { ready } from "../../queries/client";
-import { connection } from "../../queries/events";
-import { useMcpServers } from "../../queries/mcp";
-import { offered } from "../../queries/models";
-import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
+import { connection } from "../../queries/account/events";
+import { useMcpServers } from "../../queries/account/mcp";
+import {
+  hasPlugin,
+  useMe,
+  usePreferences,
+  useSavePreferences,
+} from "../../queries/account/settings";
+import { ready } from "../../queries/client/client";
+import { offered } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
 import { TextArea } from "../../ui/fields/text-field";
 import { focus } from "../../ui/layers/overlay";

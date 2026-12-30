@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 
 import { byName, collate } from "../../lib/lists/sort";
 import { desktop } from "../../lib/screen/viewport";
-import { queryClient } from "../../queries/client";
+import { queryClient } from "../../queries/client/client";
 import { ActionButton } from "../../ui/bars/action-bar";
 import { SelectionBar, Tick } from "../../ui/bars/selection-bar";
 import { Button } from "../../ui/buttons/button";

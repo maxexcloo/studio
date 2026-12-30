@@ -4,7 +4,7 @@ import type { ChatConversation, ChatMessage } from "../../api/types.gen.ts";
 import type { Thread } from "./cache.ts";
 
 // Nothing here follows Studio's events, whose stream would open as the module loads.
-vi.mock("../../queries/events", () => ({ connection: () => "live", onEvent: () => {} }));
+vi.mock("../../queries/account/events", () => ({ connection: () => "live", onEvent: () => {} }));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("removeEventListener", () => {});
@@ -18,7 +18,7 @@ const load = async () => {
   const [solid, query, client, cache, queries, events, registry] = await Promise.all([
     import("solid-js"),
     import("@tanstack/solid-query"),
-    import("../../queries/client"),
+    import("../../queries/client/client"),
     import("./cache.ts"),
     import("./queries"),
     import("./events.ts"),

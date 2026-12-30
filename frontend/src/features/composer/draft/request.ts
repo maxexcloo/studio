@@ -1,6 +1,6 @@
 // The request Studio takes for a composer draft.
 import type { StoreJobInputInput } from "../../../api/types.gen";
-import type { MediaModel } from "../../../queries/models";
+import type { MediaModel } from "../../../queries/models/models";
 import {
   aspectOf,
   aspectsFor,

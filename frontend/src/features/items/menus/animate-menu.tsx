@@ -4,9 +4,9 @@ import type { AssistantAnimateInputInput, StoreMedia } from "../../../api/types.
 import { useItemChoices } from "../../../app/item-choices";
 import { useReviewFirst } from "../../../app/review-first";
 import { joining, suits, templateGroups, toggled } from "../../../app/template-menu";
-import { ready } from "../../../queries/client";
-import { useTemplates } from "../../../queries/library";
-import { offered, useMediaModels } from "../../../queries/models";
+import { ready } from "../../../queries/client/client";
+import { useTemplates } from "../../../queries/library/library";
+import { offered, useMediaModels } from "../../../queries/models/models";
 import { askText } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import type { MediaModel } from "../../../queries/models";
+import type { MediaModel } from "../../../queries/models/models";
 import { recipeRequest, rerunRequest, takesSource } from "./rerun";
 
 const model = (id: string, caps: object) => ({ id, name: id, caps }) as MediaModel;

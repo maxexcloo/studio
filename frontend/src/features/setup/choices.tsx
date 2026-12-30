@@ -4,15 +4,15 @@ import type { PluginAppSetting } from "../../api/types.gen";
 import { lockReason } from "../../app/locked";
 import { confirmRestart, movesTo } from "../../app/restart";
 import { firstReady } from "../../data/models/models";
-import { noop, reportError } from "../../queries/client";
-import { useModels } from "../../queries/models";
 import {
   hasPlugin,
   useAppSettings,
   useDeployment,
   useMe,
   useSaveSetting,
-} from "../../queries/settings";
+} from "../../queries/account/settings";
+import { noop, reportError } from "../../queries/client/client";
+import { useModels } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
 import { Select } from "../../ui/fields/select";
 import { TextField } from "../../ui/fields/text-field";

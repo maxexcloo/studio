@@ -4,10 +4,10 @@ import { ROLES, type Role } from "../../app/characters";
 import { useItemChoices } from "../../app/item-choices";
 import { automaticEditor } from "../../app/item-models";
 import { canRun, firstReady } from "../../data/models/models";
-import { reportError } from "../../queries/client";
-import { useJobs } from "../../queries/job-batch";
-import { useMediaModels, type MediaModel } from "../../queries/models";
-import { useWorkDefaults } from "../../queries/work";
+import { reportError } from "../../queries/client/client";
+import { useJobs } from "../../queries/jobs/job-batch";
+import { useMediaModels, type MediaModel } from "../../queries/models/models";
+import { useWorkDefaults } from "../../queries/models/work";
 import { change, making, nextUp, place, track, type Making } from "./making";
 // The jobs that make a character's reference pictures, which Studio builds: an edit of a picture of
 // them, else a picture from the description alone.

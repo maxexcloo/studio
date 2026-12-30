@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
 
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
-import { noop } from "../../queries/client";
+import { noop } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { Stepper } from "../../ui/fields/stepper";
 import { TextArea, TextField } from "../../ui/fields/text-field";

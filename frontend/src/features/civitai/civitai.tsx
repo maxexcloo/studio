@@ -13,8 +13,8 @@ import { civitaiLink, civitaiVersion, type CivitaiLink } from "../../app/civitai
 import { pick, unfinished } from "../../lib/lists/pick";
 import { columnsOn, withColumns } from "../../lib/screen/columns";
 import { count } from "../../lib/values/format";
-import { queryClient, ready } from "../../queries/client";
-import { isAdmin, useMe } from "../../queries/settings";
+import { isAdmin, useMe } from "../../queries/account/settings";
+import { queryClient, ready } from "../../queries/client/client";
 import { ContextMenu } from "../../ui/menus/context-menu";
 import { toast } from "../../ui/notices/toast";
 import { More } from "../../ui/pages/load-more";

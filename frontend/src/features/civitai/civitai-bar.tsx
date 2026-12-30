@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { collate } from "../../lib/lists/sort";
 import { desktop } from "../../lib/screen/viewport";
-import { useMe } from "../../queries/settings";
+import { useMe } from "../../queries/account/settings";
 import { Chips } from "../../ui/buttons/chips";
 import { SearchField, TextField } from "../../ui/fields/text-field";
 import { ActiveFilters, FilterChip } from "../../ui/filters/active-filters";

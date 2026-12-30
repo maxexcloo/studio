@@ -6,7 +6,7 @@ import {
   MAX_USERNAME,
   type StoreAdminAccount,
 } from "../../../api/types.gen";
-import { useSignInInfo } from "../../../queries/settings";
+import { useSignInInfo } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";
 import { TextField } from "../../../ui/fields/text-field";

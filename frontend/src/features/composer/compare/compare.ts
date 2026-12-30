@@ -1,4 +1,4 @@
-import type { MediaModel } from "../../../queries/models";
+import type { MediaModel } from "../../../queries/models/models";
 import { stateOf } from "../../models/profile";
 // The runs a comparison makes beyond the plain axes: LoRAs alone or mixed at their strengths, and
 // why a variant can't run on its model.

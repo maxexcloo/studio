@@ -2,7 +2,7 @@ import { Square } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
-import { usePreviews } from "../../queries/jobs";
+import { usePreviews } from "../../queries/jobs/jobs";
 import { Spinner } from "../../ui/marks/empty";
 import { GeneratingPreview } from "../../ui/marks/generating-preview";
 import { PILL, TileButton } from "../../ui/media/tile-corners";

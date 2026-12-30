@@ -10,7 +10,7 @@ import {
 
 import type { DreamCard, StoreMedia } from "../../../api/types.gen";
 import { useAskChat } from "../../../app/handover";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { useIterateRow } from "../../items/send/iterate-row";
 import { mediaOf, useSteerDream, useVariations } from "../queries/deck";
 

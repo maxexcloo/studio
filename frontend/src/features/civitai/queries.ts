@@ -19,9 +19,9 @@ import type {
 } from "../../api/types.gen";
 import { infiniteQueryOptions, queryOptions } from "../../data/cache/options";
 import { libraryKeys, withDownload } from "../../data/library/library-keys";
-import { queryClient, useRollback } from "../../queries/client";
-import { onEvent } from "../../queries/events";
-import { useObserved, useObservedPages } from "../../queries/observed";
+import { onEvent } from "../../queries/account/events";
+import { queryClient, useRollback } from "../../queries/client/client";
+import { useObserved, useObservedPages } from "../../queries/client/observed";
 import {
   type Cursor,
   followedPage,

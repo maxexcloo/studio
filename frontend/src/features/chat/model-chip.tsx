@@ -2,9 +2,9 @@ import { createSignal } from "solid-js";
 
 import type { ChatConversation } from "../../api/types.gen";
 import { type Preset, presetId, thinkingOf } from "../../app/chat-presets";
-import { useChatModels, useTextModel } from "../../queries/assistant";
-import { ready } from "../../queries/client";
-import { answered, unanswered } from "../../queries/models";
+import { ready } from "../../queries/client/client";
+import { useChatModels, useTextModel } from "../../queries/models/assistant";
+import { answered, unanswered } from "../../queries/models/models";
 import { Segmented } from "../../ui/buttons/segmented";
 import { PickerChip } from "../../ui/pickers/picker-chip";
 import { ChatModelList } from "../models/chat-model-list";

@@ -19,7 +19,7 @@ import { returning } from "../../lib/history/back";
 import { InPage } from "../../lib/keys/shortcuts";
 import { afterPaint } from "../../lib/screen/after-paint";
 import { desktop, touchOnly } from "../../lib/screen/viewport";
-import { queryClient } from "../../queries/client";
+import { queryClient } from "../../queries/client/client";
 import { LoadingState } from "../../ui/marks/empty";
 import { pageSwipe } from "./page-swipe";
 import { screens } from "./preload";

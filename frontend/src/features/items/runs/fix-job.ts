@@ -1,7 +1,7 @@
 import type { StoreMedia } from "../../../api/types.gen";
 import { useItemChoices } from "../../../app/item-choices";
-import { useSubmit } from "../../../queries/jobs";
-import { useCloudModels, useModels } from "../../../queries/models";
+import { useSubmit } from "../../../queries/jobs/jobs";
+import { useCloudModels, useModels } from "../../../queries/models/models";
 import { askedFor, shortened, stepped } from "../../composer/draft/prompt-steps";
 import { OFF } from "../../composer/prompt/enhance";
 import type { Fix } from "../dialogs/dialogs";

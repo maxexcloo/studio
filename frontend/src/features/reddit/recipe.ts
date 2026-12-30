@@ -2,7 +2,7 @@ import type { LibraryEntry, MediaAIMetadata } from "../../api/types.gen";
 import { matchMetadataLoras } from "../../app/browse-prompt";
 import { dataOf } from "../../app/library-data";
 import { loraBase, runsLora } from "../../app/lora-base";
-import type { Model } from "../../queries/models";
+import type { Model } from "../../queries/models/models";
 
 type Runner = Pick<Model, "id" | "family" | "loraBases"> & {
   capabilities: Pick<Model["capabilities"], "kind">;

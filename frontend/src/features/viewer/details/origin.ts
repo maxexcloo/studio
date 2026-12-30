@@ -1,7 +1,7 @@
 import type { StoreMedia } from "../../../api/types.gen";
 import { usePageHere } from "../../../app/browse-entries";
 import { trailPath } from "../../../app/trails";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
 
 /**
  * Where an item or job came from, as a page to open: its chat, comparison, Dream project, Iterate

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { Lora } from "../../../queries/library";
+import type { Lora } from "../../../queries/library/library";
 import { inOrder, toggledLora, tried } from "./lora-order";
 
 const lora = (name: string, more: Partial<Lora> = {}) =>

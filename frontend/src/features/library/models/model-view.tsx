@@ -1,5 +1,5 @@
 import { modelState } from "../../../data/models/models";
-import { KINDS } from "../../../queries/models";
+import { KINDS } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { FacetChips } from "../../../ui/filters/active-filters";
 import { FilterFacets } from "../../../ui/filters/filter-facets";

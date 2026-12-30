@@ -17,13 +17,13 @@ import { collate } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { useRevealed } from "../../../lib/screen/reveal";
 import { count, bytes, dayLabel } from "../../../lib/values/format";
-import { useFiles, useLibraryItems, useMoveFile } from "../../../queries/library";
+import { useFiles, useLibraryItems, useMoveFile } from "../../../queries/library/library";
 import {
   KINDS,
   useDistinctFamilyName,
   useFamilyName,
   useModelNameOrId,
-} from "../../../queries/models";
+} from "../../../queries/models/models";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";

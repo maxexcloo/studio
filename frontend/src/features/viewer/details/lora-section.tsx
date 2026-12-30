@@ -3,10 +3,10 @@ import { For, Show } from "solid-js";
 
 import { dataOf } from "../../../app/library-data";
 import { follow } from "../../../lib/history/link";
-import { ready } from "../../../queries/client";
-import { useLibraryItems, wordsOf } from "../../../queries/library";
-import { useFamilyName } from "../../../queries/models";
-import { isAdmin, useMe } from "../../../queries/settings";
+import { isAdmin, useMe } from "../../../queries/account/settings";
+import { ready } from "../../../queries/client/client";
+import { useLibraryItems, wordsOf } from "../../../queries/library/library";
+import { useFamilyName } from "../../../queries/models/models";
 import { NameOrId } from "../../../ui/marks/stored-id";
 import { DetailSection } from "../../../ui/rows/detail-section";
 import { DetailLink } from "../../../ui/rows/row";

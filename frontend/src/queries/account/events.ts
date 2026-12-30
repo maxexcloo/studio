@@ -2,15 +2,15 @@
 // the modules here register their own handlers with `onEvent`.
 import { createSignal } from "solid-js";
 
-import { ProxySignedOut } from "../api/client";
-import type { StudioEvent, StudioEventMap, StudioResponse } from "../api/types.gen";
-import { keys } from "../data/cache/queries";
-import type { Away } from "../data/changes/away";
-import { startSync } from "../data/changes/sync";
-import { catalogue } from "../data/plugins/catalogue";
-import { loadRegistry } from "../data/plugins/registry";
-import { toast } from "../ui/notices/toast";
-import { queryClient } from "./client";
+import { ProxySignedOut } from "../../api/client";
+import type { StudioEvent, StudioEventMap, StudioResponse } from "../../api/types.gen";
+import { keys } from "../../data/cache/queries";
+import type { Away } from "../../data/changes/away";
+import { startSync } from "../../data/changes/sync";
+import { catalogue } from "../../data/plugins/catalogue";
+import { loadRegistry } from "../../data/plugins/registry";
+import { toast } from "../../ui/notices/toast";
+import { queryClient } from "../client/client";
 import { isSignedOut, meQuery, toSignIn } from "./settings";
 
 type On<K extends keyof StudioEventMap> = (payload: StudioEventMap[K]) => void;

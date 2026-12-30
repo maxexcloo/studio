@@ -1,7 +1,7 @@
 // Uploads from this browser, which Activity lists while they run; a failed one stays until cleared.
 import { createSignal } from "solid-js";
 
-import { upload } from "../api/client";
+import { upload } from "../../api/client";
 
 export type Upload = { id: number; name: string; sent: number; error?: string; stop: () => void };
 const [uploads, setUploads] = createSignal<Upload[]>([]);

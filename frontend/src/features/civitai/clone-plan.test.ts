@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import type { CivitaiUsedResource, LibraryEntry } from "../../api/types.gen";
-import type { MediaModel } from "../../queries/models";
+import type { MediaModel } from "../../queries/models/models";
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
 vi.stubGlobal("document", {

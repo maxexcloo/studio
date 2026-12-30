@@ -11,16 +11,16 @@ import { choices, type Kind } from "../../../app/gallery-state";
 import { chatAbout, useAskChat } from "../../../app/handover";
 import { finished, selection } from "../../../app/selected";
 import { byName } from "../../../lib/lists/sort";
-import { noop, reportError } from "../../../queries/client";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { noop, reportError } from "../../../queries/client/client";
 import {
   markHolding,
   useAddToCollection,
   useCollections,
   useCollectionsHolding,
   useRemoveFromCollection,
-} from "../../../queries/collections";
-import { useCompareMedia } from "../../../queries/compare";
-import { hasPlugin, useMe } from "../../../queries/settings";
+} from "../../../queries/media/collections";
+import { useCompareMedia } from "../../../queries/plugins/compare";
 import { askText, taken } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";

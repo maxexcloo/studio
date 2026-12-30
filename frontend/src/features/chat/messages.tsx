@@ -11,9 +11,9 @@ import {
 
 import type { ChatMessage, StoreJob } from "../../api/types.gen";
 import { goingTop } from "../../lib/gestures/taps";
-import { queryClient, ready } from "../../queries/client";
-import { cachedMedia } from "../../queries/media";
-import { useThreadRuns } from "../../queries/runs";
+import { queryClient, ready } from "../../queries/client/client";
+import { useThreadRuns } from "../../queries/jobs/runs";
+import { cachedMedia } from "../../queries/media/media";
 import { Button } from "../../ui/buttons/button";
 import { Confirm } from "../../ui/dialogs/confirm";
 import { Modal } from "../../ui/layers/modal";

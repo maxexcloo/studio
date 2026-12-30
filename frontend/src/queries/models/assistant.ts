@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
+import { api } from "../../api/client";
 // The text models the assistant and Chat write with, which Studio picks where nobody chose one, and
 // asking the assistant to write.
-import type { AssistantInputInput } from "../api/types.gen";
-import { assistantQueries } from "../data/prompts/assistant";
-import { queryClient, shared } from "./client";
+import type { AssistantInputInput } from "../../api/types.gen";
+import { assistantQueries } from "../../data/prompts/assistant";
+import { queryClient, shared } from "../client/client";
 import { answered, unanswered, useModels } from "./models";
 
 /** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `member` marks a pool's member, which a picker leaves out. */

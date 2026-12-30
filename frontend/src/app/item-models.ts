@@ -1,5 +1,5 @@
 import { canRun, firstReady } from "../data/models/models";
-import type { MediaModel } from "../queries/models";
+import type { MediaModel } from "../queries/models/models";
 
 /**
  * The editor an edit runs on when none is chosen: one of the source's family, where its LoRAs carry

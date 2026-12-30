@@ -6,7 +6,7 @@ import { handover } from "../../app/handover";
 import { page, pagePlace, scrollers } from "../../app/pages";
 import { desktop, wide } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
-import { refetchFailed } from "../../queries/client";
+import { refetchFailed } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { Confirm } from "../../ui/dialogs/confirm";
 import { Empty, LoadingState } from "../../ui/marks/empty";

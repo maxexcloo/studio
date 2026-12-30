@@ -1,5 +1,5 @@
 import type { DreamCard } from "../../../api/types.gen";
-import { useEdited } from "../../../queries/media";
+import { useEdited } from "../../../queries/media/media";
 import { mediaOf } from "../queries/deck";
 
 /**

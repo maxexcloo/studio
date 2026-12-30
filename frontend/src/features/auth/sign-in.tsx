@@ -3,8 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 
 import { appPath } from "../../lib/history/link";
-import { queryClient } from "../../queries/client";
-import { DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
+import { DESTINATION, signIn, useSignInInfo } from "../../queries/account/settings";
+import { queryClient } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { TextField } from "../../ui/fields/text-field";
 import { LoadingState } from "../../ui/marks/empty";

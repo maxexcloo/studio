@@ -88,7 +88,7 @@ export function insert<T>(data: Pages<T>, next: T, before: (a: T, b: T) => boole
   return { ...data, pages: data.pages.with(-1, { ...last, items: [...(last.items ?? []), next] }) };
 }
 
-/** A query's fetch under way, which `queries/client.ts` hides from Solid Query once there is data. */
+/** A query's fetch under way, which `queries/client/client.ts` hides from Solid Query once there is data. */
 const promise = Object.getOwnPropertyDescriptor(Query.prototype, "promise")!.get!;
 export const underWay = (query: Query<any, any, any, any>): Promise<unknown> | undefined =>
   promise.call(query);

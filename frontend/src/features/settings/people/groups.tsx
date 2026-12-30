@@ -14,9 +14,9 @@ import { MAX_GROUP_NAME, type StoreFeature, type StoreGroup } from "../../../api
 import { matches } from "../../../lib/lists/search";
 import { sortedBy } from "../../../lib/lists/sort";
 import { count } from "../../../lib/values/format";
-import { useAdmin } from "../../../queries/admin";
-import { localModel, useModels } from "../../../queries/models";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { useAdmin } from "../../../queries/account/admin";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { localModel, useModels } from "../../../queries/models/models";
 import { Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";

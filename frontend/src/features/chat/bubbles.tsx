@@ -4,8 +4,8 @@ import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, StoreJob } from "../../api/types.gen";
 import { desktop } from "../../lib/screen/viewport";
-import { useJobs } from "../../queries/job-batch";
-import { isAdmin, useMe } from "../../queries/settings";
+import { isAdmin, useMe } from "../../queries/account/settings";
+import { useJobs } from "../../queries/jobs/job-batch";
 import { Button } from "../../ui/buttons/button";
 import { TextArea } from "../../ui/fields/text-field";
 import { ErrorMessage } from "../../ui/marks/error-message";

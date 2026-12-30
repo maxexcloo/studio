@@ -16,7 +16,7 @@ import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { modelWait } from "../../data/models/model-wait";
 import { desktop } from "../../lib/screen/viewport";
 import { duration } from "../../lib/values/format";
-import { usePreviews } from "../../queries/jobs";
+import { usePreviews } from "../../queries/jobs/jobs";
 import { Button } from "../../ui/buttons/button";
 import { ClampedText } from "../../ui/marks/clamped-text";
 import { Spinner } from "../../ui/marks/empty";

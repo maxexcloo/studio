@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import type { StoreAdminAccount } from "../../../api/types.gen";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { Modal } from "../../../ui/layers/modal";
 import { Group } from "../../../ui/rows/group";

@@ -1,11 +1,11 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { LibraryEntry } from "../api/types.gen";
+import type { LibraryEntry } from "../../api/types.gen";
 
 const request = vi.fn(async (_route: string, _input: { body: LibraryEntry }) => ({}));
-vi.mock("../api/client", () => ({ api: { request }, StudioError: class extends Error {} }));
-vi.mock("./settings", () => ({}));
-vi.mock("./models", () => ({}));
+vi.mock("../../api/client", () => ({ api: { request }, StudioError: class extends Error {} }));
+vi.mock("../account/settings", () => ({}));
+vi.mock("../models/models", () => ({}));
 const { saveItem } = await import("./library");
 
 const record = (reviewed?: LibraryEntry["reviewed"]) =>

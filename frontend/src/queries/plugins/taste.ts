@@ -2,17 +2,17 @@
 // count beside their own.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
+import { api } from "../../api/client";
 import type {
   TastePreferenceEditInput,
   TasteProfile,
   TasteSide,
   TasteSuggestion,
-} from "../api/types.gen";
-import { queryOptions } from "../data/cache/options";
-import { optimistic, queryClient } from "./client";
-import { gated } from "./gate";
-import { hasPlugin, useMe } from "./settings";
+} from "../../api/types.gen";
+import { queryOptions } from "../../data/cache/options";
+import { hasPlugin, useMe } from "../account/settings";
+import { optimistic, queryClient } from "../client/client";
+import { gated } from "../client/gate";
 
 export const tasteKeys = {
   all: ["plugin", "taste"],

@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
 import type { LibraryEntry } from "../../../api/types.gen";
-import { keptReviewed, refresh } from "../../../queries/library";
+import { keptReviewed, refresh } from "../../../queries/library/library";
 
 /** Puts a built-in template's wording back on its record, keeping whether it is enabled. */
 export const useRestoreStyle = () =>

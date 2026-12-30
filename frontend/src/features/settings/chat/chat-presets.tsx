@@ -5,9 +5,9 @@ import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.
 import { useChatModelLists } from "../../../app/chat-model-lists";
 import { mergePresets, type Preset, thinkingOf, withPreset } from "../../../app/chat-presets";
 import { sortedBy } from "../../../lib/lists/sort";
-import { useChatModels } from "../../../queries/assistant";
-import { ready } from "../../../queries/client";
-import { usePreferences, useSavePreferences } from "../../../queries/settings";
+import { usePreferences, useSavePreferences } from "../../../queries/account/settings";
+import { ready } from "../../../queries/client/client";
+import { useChatModels } from "../../../queries/models/assistant";
 import { Button } from "../../../ui/buttons/button";
 import { taken } from "../../../ui/dialogs/dialogs";
 import { Select } from "../../../ui/fields/select";

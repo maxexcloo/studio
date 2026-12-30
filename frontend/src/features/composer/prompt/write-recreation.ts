@@ -10,10 +10,10 @@ import { useOpenComposer } from "../../../app/over";
 import { modelWait } from "../../../data/models/model-wait";
 import { firstReady } from "../../../data/models/models";
 import { assistantQueries, type Recreation } from "../../../data/prompts/assistant";
-import { queryClient } from "../../../queries/client";
-import { useMediaModels } from "../../../queries/models";
-import { useMe } from "../../../queries/settings";
-import { useModelClasses, useWorkDefaults } from "../../../queries/work";
+import { useMe } from "../../../queries/account/settings";
+import { queryClient } from "../../../queries/client/client";
+import { useMediaModels } from "../../../queries/models/models";
+import { useModelClasses, useWorkDefaults } from "../../../queries/models/work";
 import { notice, toast } from "../../../ui/notices/toast";
 import { composer, referenceOf, stageRecreation } from "../draft/draft";
 

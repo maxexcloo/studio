@@ -5,10 +5,15 @@ import type { TasteRef } from "../../api/types.gen";
 import { ROLES } from "../../app/library-data";
 import { dataOf } from "../../app/library-data";
 import { sortedBy } from "../../lib/lists/sort";
-import { useLibraryItems } from "../../queries/library";
-import { localModel, pictureModels, useDistinctFamilyName, useModels } from "../../queries/models";
-import { hasPlugin, useMe } from "../../queries/settings";
-import { useTaste } from "../../queries/taste";
+import { hasPlugin, useMe } from "../../queries/account/settings";
+import { useLibraryItems } from "../../queries/library/library";
+import {
+  localModel,
+  pictureModels,
+  useDistinctFamilyName,
+  useModels,
+} from "../../queries/models/models";
+import { useTaste } from "../../queries/plugins/taste";
 import { Button } from "../../ui/buttons/button";
 import { askText } from "../../ui/dialogs/dialogs";
 import { Select } from "../../ui/fields/select";

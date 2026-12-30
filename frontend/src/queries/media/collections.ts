@@ -1,10 +1,10 @@
 // Collections: the gallery's items kept together under a name.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
-import type { HttpapiCollectionMediaFormInput, StoreCollection } from "../api/types.gen";
-import { keys, queries } from "../data/cache/queries";
-import { optimistic, queryClient } from "./client";
+import { api } from "../../api/client";
+import type { HttpapiCollectionMediaFormInput, StoreCollection } from "../../api/types.gen";
+import { keys, queries } from "../../data/cache/queries";
+import { optimistic, queryClient } from "../client/client";
 import { requestsOf } from "./media";
 
 export const useCollections = () => useQuery(() => queries.collections());

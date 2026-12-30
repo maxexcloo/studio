@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
 import { dateTime } from "../../../lib/values/format";
-import { signOut as signOutHere } from "../../../queries/settings";
+import { signOut as signOutHere } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { Group, Preview } from "../../../ui/rows/group";

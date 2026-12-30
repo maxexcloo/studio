@@ -3,7 +3,7 @@ import { type Component, createEffect, createSignal, Loading, Show } from "solid
 
 import { Guard } from "../../app/guard";
 import { desktop, keyboard } from "../../lib/screen/viewport";
-import { unanswered, useModels } from "../../queries/models";
+import { unanswered, useModels } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
 import { TextArea } from "../../ui/fields/text-field";
 import { Sheet } from "../../ui/layers/sheet";

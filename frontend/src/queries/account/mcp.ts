@@ -1,8 +1,8 @@
 // The outside MCP servers an account may call, which Chat and Settings both list.
 import { useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
-import { queryOptions } from "../data/cache/options";
+import { api } from "../../api/client";
+import { queryOptions } from "../../data/cache/options";
 
 export const mcpKeys = {
   servers: ["plugin", "mcp", "servers"],

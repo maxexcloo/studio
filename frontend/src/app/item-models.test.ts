@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { MediaModel } from "../queries/models";
+import type { MediaModel } from "../queries/models/models";
 import { automaticEditor, automaticVideo, modelRow } from "./item-models";
 
 const model = (id: string, family: string, state = "cold", cloud = false) =>

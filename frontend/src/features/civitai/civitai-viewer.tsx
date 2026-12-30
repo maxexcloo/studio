@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago, compact } from "../../lib/values/format";
-import { ready } from "../../queries/client";
+import { ready } from "../../queries/client/client";
 import { Icon } from "../../ui/marks/icon";
 import { type ExternalItem, ExternalViewer, useGrowingList } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";

@@ -4,9 +4,9 @@ import { createSignal } from "solid-js";
 import type { StoreMedia, StoreUpscale } from "../../../api/types.gen";
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { ago, dateTime } from "../../../lib/values/format";
-import { ready } from "../../../queries/client";
-import { fetchUpscales, useCachedUpscales, useShowUpscale } from "../../../queries/media";
-import { useUpscalers } from "../../../queries/models";
+import { ready } from "../../../queries/client/client";
+import { fetchUpscales, useCachedUpscales, useShowUpscale } from "../../../queries/media/media";
+import { useUpscalers } from "../../../queries/models/models";
 import { Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";
 

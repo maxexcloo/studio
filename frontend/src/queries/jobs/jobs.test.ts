@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { StoreJob, StoreQueueState } from "../api/types.gen";
-import { keys } from "../data/cache/queries";
-import { job, queueState } from "../data/items/fixtures";
+import type { StoreJob, StoreQueueState } from "../../api/types.gen";
+import { keys } from "../../data/cache/queries";
+import { job, queueState } from "../../data/items/fixtures";
 
 Object.assign(globalThis, { window: globalThis });
 const { createRoot, flush } = await import("solid-js");
-const { queryClient } = await import("./client");
-const { within } = await import("./within.fixture");
+const { queryClient } = await import("../client/client");
+const { within } = await import("../client/within.fixture");
 const queue = await import("./jobs");
 
 let answer: ((response: Response) => void) | undefined;

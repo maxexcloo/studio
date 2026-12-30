@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../../../api/client";
 import type { StoreRecipeInput } from "../../../api/types.gen";
 import { libraryQueries } from "../../../data/library/library";
-import { gated } from "../../../queries/gate";
+import { gated } from "../../../queries/client/gate";
 
 /** Saves a recipe, over the one of its name; the change reaches every list as an event. */
 export const useSaveRecipe = () =>

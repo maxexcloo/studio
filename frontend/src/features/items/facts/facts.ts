@@ -10,7 +10,7 @@ import {
   stepsLabel,
   strengthFirst,
 } from "../../../lib/values/format";
-import type { Model } from "../../../queries/models";
+import type { Model } from "../../../queries/models/models";
 import { qualityLabel, resolutionLabel, samplerName } from "../../models/profile";
 
 type Row = [string, string | undefined];

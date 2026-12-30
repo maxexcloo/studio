@@ -4,7 +4,7 @@ import type { LibraryEntry, LibraryFilled } from "../../../api/types.gen";
 import { ROLES } from "../../../app/library-data";
 import { dataOf, FIELDS, type RecordData } from "../../../app/library-data";
 import { count } from "../../../lib/values/format";
-import { useFamilyName } from "../../../queries/models";
+import { useFamilyName } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { Checkbox } from "../../../ui/fields/checkbox";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";

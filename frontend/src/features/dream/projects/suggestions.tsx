@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../../../api/types.gen";
 import { ThumbStrip } from "../../../app/strip-row";
 import { ago, count } from "../../../lib/values/format";
-import { useProjects } from "../../../queries/projects";
+import { useProjects } from "../../../queries/plugins/projects";
 import { Button } from "../../../ui/buttons/button";
 import { TextLink } from "../../../ui/buttons/text-link";
 import { askText } from "../../../ui/dialogs/dialogs";

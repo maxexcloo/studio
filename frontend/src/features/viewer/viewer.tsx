@@ -21,7 +21,7 @@ import { burst } from "../../lib/gestures/taps";
 import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { useShortcuts } from "../../lib/keys/shortcuts";
 import { desktop } from "../../lib/screen/viewport";
-import { noop, ready, reportError } from "../../queries/client";
+import { noop, ready, reportError } from "../../queries/client/client";
 import {
   cachedMedia,
   fetchItem,
@@ -30,8 +30,8 @@ import {
   useMarks,
   useMediaList,
   warmDetails,
-} from "../../queries/media";
-import { useModels } from "../../queries/models";
+} from "../../queries/media/media";
+import { useModels } from "../../queries/models/models";
 import { SKIP, skip } from "../../ui/media/video-controls";
 import { recreate } from "../composer/draft/draft";
 import { listFilter } from "../gallery/filters/filters";

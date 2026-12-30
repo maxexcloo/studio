@@ -7,8 +7,8 @@ import type {
 } from "../../../api/types.gen";
 import { collate } from "../../../lib/lists/sort";
 import { long, whole } from "../../../lib/values/format";
-import { noop } from "../../../queries/client";
-import { useModelNameOrId } from "../../../queries/models";
+import { noop } from "../../../queries/client/client";
+import { useModelNameOrId } from "../../../queries/models/models";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { Empty, LoadingState } from "../../../ui/marks/empty";

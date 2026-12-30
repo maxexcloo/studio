@@ -2,9 +2,14 @@
 import { createContext, createMemo, useContext } from "solid-js";
 
 import { firstReady } from "../../../data/models/models";
-import { ready } from "../../../queries/client";
-import { type MediaModel, useMediaModels } from "../../../queries/models";
-import { type ClassKind, isClass, useModelClasses, useWorkDefaults } from "../../../queries/work";
+import { ready } from "../../../queries/client/client";
+import { type MediaModel, useMediaModels } from "../../../queries/models/models";
+import {
+  type ClassKind,
+  isClass,
+  useModelClasses,
+  useWorkDefaults,
+} from "../../../queries/models/work";
 import {
   clipSlots,
   draftSize,

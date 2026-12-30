@@ -4,8 +4,8 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../../../api/client";
 import { libraryQueries } from "../../../data/library/library";
 import { libraryKeys } from "../../../data/library/library-keys";
-import { queryClient } from "../../../queries/client";
-import { refresh } from "../../../queries/library";
+import { queryClient } from "../../../queries/client/client";
+import { refresh } from "../../../queries/library/library";
 
 export const useDuplicates = (kind: () => string) =>
   useQuery(() => ({ ...libraryQueries.duplicates(kind()), select: (r) => r ?? {} }));

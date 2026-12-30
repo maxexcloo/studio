@@ -1,12 +1,12 @@
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
-import { useAssistantModel } from "../../queries/assistant";
-import { useCharacters } from "../../queries/characters";
-import { ready } from "../../queries/client";
-import { useSubmit } from "../../queries/jobs";
-import { offered, useMediaModels } from "../../queries/models";
-import { useMe } from "../../queries/settings";
+import { useMe } from "../../queries/account/settings";
+import { ready } from "../../queries/client/client";
+import { useSubmit } from "../../queries/jobs/jobs";
+import { useCharacters } from "../../queries/media/characters";
+import { useAssistantModel } from "../../queries/models/assistant";
+import { offered, useMediaModels } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
 import { Select } from "../../ui/fields/select";
 import { SwitchRow } from "../../ui/fields/switch";

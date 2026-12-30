@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import type { MediaModel } from "../../../queries/models";
+import type { MediaModel } from "../../../queries/models/models";
 
 vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
 const { modelGroups } = await import("./model-groups");

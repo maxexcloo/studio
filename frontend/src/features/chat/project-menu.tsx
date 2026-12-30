@@ -2,15 +2,15 @@ import { useNavigate } from "@solidjs/router";
 import { ArrowUpRight, FolderKanban, Plus } from "lucide";
 
 import { openNewProject, plainDraft, type Written } from "../../app/new-project";
-import { queryClient } from "../../queries/client";
+import { hasPlugin, useMe } from "../../queries/account/settings";
+import { queryClient } from "../../queries/client/client";
 import {
   briefFrom,
   useAttachChat,
   useProjectChats,
   useProjects,
   useWrites,
-} from "../../queries/projects";
-import { hasPlugin, useMe } from "../../queries/settings";
+} from "../../queries/plugins/projects";
 import { Icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";
 import { choice } from "../../ui/menus/menu-items";

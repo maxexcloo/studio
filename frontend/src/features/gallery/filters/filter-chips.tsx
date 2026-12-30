@@ -16,8 +16,8 @@ import {
 } from "../../../app/gallery-state";
 import { leave } from "../../../lib/history/back";
 import { ios } from "../../../lib/screen/viewport";
-import { ready } from "../../../queries/client";
-import { runTitle, useThreadRuns } from "../../../queries/runs";
+import { ready } from "../../../queries/client/client";
+import { runTitle, useThreadRuns } from "../../../queries/jobs/runs";
 import { Button } from "../../../ui/buttons/button";
 import { ActiveFilters, FilterChip } from "../../../ui/filters/active-filters";
 import { RATINGS } from "../../../ui/filters/filter-popup";

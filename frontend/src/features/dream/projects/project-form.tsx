@@ -14,9 +14,9 @@ import type {
 } from "../../../api/types.gen";
 import type { Written } from "../../../app/new-project";
 import { looseTemplates, templateFolders } from "../../../app/template-menu";
-import { reportError } from "../../../queries/client";
-import { useTemplates } from "../../../queries/library";
-import { useWrites } from "../../../queries/projects";
+import { reportError } from "../../../queries/client/client";
+import { useTemplates } from "../../../queries/library/library";
+import { useWrites } from "../../../queries/plugins/projects";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";
 import { TextField } from "../../../ui/fields/text-field";

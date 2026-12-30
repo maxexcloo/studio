@@ -3,9 +3,9 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from "soli
 
 import type { StoreMedia } from "../../../api/types.gen";
 import { page, type Page } from "../../../app/pages";
-import { reportError } from "../../../queries/client";
-import { useLoraTitles } from "../../../queries/library";
-import { isAdmin, useMe } from "../../../queries/settings";
+import { isAdmin, useMe } from "../../../queries/account/settings";
+import { reportError } from "../../../queries/client/client";
+import { useLoraTitles } from "../../../queries/library/library";
 import { setReviewDrop, setReviewTop, setReviewUndo } from "../../gallery/review/deck-undo";
 import { mediaLoraNames, plainModelName } from "../../items/facts/facts";
 import { ReviewDetails } from "../../viewer/details/review-details";

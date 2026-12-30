@@ -4,7 +4,7 @@ import type { PushPreferences } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/lists/sort";
 import { dayLabel } from "../../../lib/values/format";
 import { deviceId, type PushStatus } from "../../../pwa/push";
-import { hasPlugin, useMe } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { SwitchRow } from "../../../ui/fields/switch";

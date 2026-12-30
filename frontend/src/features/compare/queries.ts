@@ -1,10 +1,10 @@
-// What only Compare's own screens ask of a comparison, which `queries/compare.ts` reads, and keeping
+// What only Compare's own screens ask of a comparison, which `queries/plugins/compare.ts` reads, and keeping
 // the LoRA strength one settles on.
 import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
 import type { CompareComparison, CompareVariantInputInput, JSONValue } from "../../api/types.gen";
-import { refresh, saveItem } from "../../queries/library";
+import { refresh, saveItem } from "../../queries/library/library";
 
 export type Comparison = CompareComparison;
 

@@ -4,8 +4,8 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../../../api/client";
 import type { LibraryEntry } from "../../../api/types.gen";
 import { libraryQueries } from "../../../data/library/library";
-import { queryClient } from "../../../queries/client";
-import { type LibraryKind, refresh, saveItem } from "../../../queries/library";
+import { queryClient } from "../../../queries/client/client";
+import { type LibraryKind, refresh, saveItem } from "../../../queries/library/library";
 
 /** The IDs of a kind's records, as far as they have loaded. */
 export const loadedIds = (kind: LibraryKind) =>

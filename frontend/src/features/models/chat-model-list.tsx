@@ -8,8 +8,8 @@ import {
   unavailableModels,
   useChatFamily,
   useChatModels,
-} from "../../queries/assistant";
-import { answered, offered, unanswered } from "../../queries/models";
+} from "../../queries/models/assistant";
+import { answered, offered, unanswered } from "../../queries/models/models";
 import { familyOrder } from "../../ui/menus/menu-items";
 import { GroupedPicker } from "../../ui/pickers/grouped-picker";
 import { Choice } from "../../ui/pickers/picker-chip";

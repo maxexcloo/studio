@@ -1,7 +1,7 @@
+import { ready } from "../../../queries/client/client";
 // Who the composer's draft shows, which its Characters chip ticks and its run records.
-import { useCharacters } from "../../../queries/characters";
-import { ready } from "../../../queries/client";
-import type { MediaModel } from "../../../queries/models";
+import { useCharacters } from "../../../queries/media/characters";
+import type { MediaModel } from "../../../queries/models/models";
 import { sentPictures } from "../../models/profile";
 import { holds } from "../draft/character-prompt";
 import { composer, draft } from "../draft/draft";

@@ -8,7 +8,7 @@ import type {
   StoryboardStoryboard,
 } from "../../api/types.gen";
 import { queryOptions } from "../../data/cache/options";
-import { queryClient } from "../../queries/client";
+import { queryClient } from "../../queries/client/client";
 
 export const storyboardKeys = {
   all: ["plugin", "storyboard"],

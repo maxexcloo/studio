@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 
-import { useMove } from "../../queries/jobs";
+import { useMove } from "../../queries/jobs/jobs";
 import { Group, GroupHeader, Reveal } from "../../ui/rows/group";
 import { createReorder, Grip, type Drag } from "../../ui/rows/reorder";
 import {

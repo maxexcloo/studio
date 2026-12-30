@@ -8,9 +8,9 @@ import type {
 } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/lists/sort";
 import { count } from "../../../lib/values/format";
-import { noop, ready } from "../../../queries/client";
-import { useLoraTitle, useRecipes } from "../../../queries/library";
-import { useModelNameOrId } from "../../../queries/models";
+import { noop, ready } from "../../../queries/client/client";
+import { useLoraTitle, useRecipes } from "../../../queries/library/library";
+import { useModelNameOrId } from "../../../queries/models/models";
 import { Button } from "../../../ui/buttons/button";
 import { askText, taken } from "../../../ui/dialogs/dialogs";
 import { Icon } from "../../../ui/marks/icon";

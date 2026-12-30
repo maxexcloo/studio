@@ -4,7 +4,7 @@ import { createSignal, Show } from "solid-js";
 import { lockReason } from "../../../app/locked";
 import { confirmRestart } from "../../../app/restart";
 import { settingsQueries } from "../../../data/cache/settings";
-import { noop } from "../../../queries/client";
+import { noop } from "../../../queries/client/client";
 import { UpdateNotice } from "../../../ui/notices/update-notice";
 import { useFleet, useReloadRadiance } from "../../library/files/fleet-queries";
 import { useRestart } from "./queries";

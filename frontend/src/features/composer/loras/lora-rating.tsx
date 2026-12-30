@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
-import { hasPlugin, useMe } from "../../../queries/settings";
-import { useLoraRatings, useRateLora } from "../../../queries/taste";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { useLoraRatings, useRateLora } from "../../../queries/plugins/taste";
 import { Button } from "../../../ui/buttons/button";
 import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
 import type { MenuItem } from "../../../ui/menus/menu";

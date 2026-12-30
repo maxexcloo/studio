@@ -17,7 +17,7 @@ import {
   scrollWithWindow,
 } from "../../lib/scroll/document-scroll";
 import { onScrollFrame } from "../../lib/scroll/scroll-frame";
-import { cachedMedia } from "../../queries/media";
+import { cachedMedia } from "../../queries/media/media";
 import { Button } from "../../ui/buttons/button";
 import { Empty, LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";

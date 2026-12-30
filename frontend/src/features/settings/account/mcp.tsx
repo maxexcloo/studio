@@ -4,7 +4,7 @@ import { createSignal, createUniqueId, Show } from "solid-js";
 import { MAX_TOKEN_NAME } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/lists/sort";
 import { dateTime } from "../../../lib/values/format";
-import { useDeployment } from "../../../queries/settings";
+import { useDeployment } from "../../../queries/account/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { TextField } from "../../../ui/fields/text-field";

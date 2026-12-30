@@ -1,10 +1,15 @@
 import { Show } from "solid-js";
 
 import type { DreamCard } from "../../../api/types.gen";
-import { reportError } from "../../../queries/client";
-import { useLoraTitles } from "../../../queries/library";
-import { useCloudModels, useFamilyName, useModelName, useModels } from "../../../queries/models";
-import { useProjects } from "../../../queries/projects";
+import { reportError } from "../../../queries/client/client";
+import { useLoraTitles } from "../../../queries/library/library";
+import {
+  useCloudModels,
+  useFamilyName,
+  useModelName,
+  useModels,
+} from "../../../queries/models/models";
+import { useProjects } from "../../../queries/plugins/projects";
 import { SHOW_TRIGGER } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { FilterFacets, type FilterFacet } from "../../../ui/filters/filter-facets";

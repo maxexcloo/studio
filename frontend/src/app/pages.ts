@@ -4,10 +4,10 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import { scrollTop } from "../lib/gestures/taps";
 import { leftAt, onLeave } from "../lib/history/left";
 import { persisted } from "../lib/saved/persisted";
-import { shared } from "../queries/client";
-import { usePageCounts } from "../queries/media";
-import { useMediaModels } from "../queries/models";
-import { hasPlugin, useMe } from "../queries/settings";
+import { hasPlugin, useMe } from "../queries/account/settings";
+import { shared } from "../queries/client/client";
+import { usePageCounts } from "../queries/media/media";
+import { useMediaModels } from "../queries/models/models";
 import { audioShows } from "./audio-shows";
 import { PLUGINS } from "./plugins";
 

@@ -15,8 +15,8 @@ import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.g
 import { narrow, openNarrowed } from "../../app/gallery-state";
 import { useOpenComposer } from "../../app/over";
 import { canRun } from "../../data/models/models";
-import { noop, reportError } from "../../queries/client";
-import { type MediaModel, offered, useMediaModels } from "../../queries/models";
+import { noop, reportError } from "../../queries/client/client";
+import { type MediaModel, offered, useMediaModels } from "../../queries/models/models";
 import { askText } from "../../ui/dialogs/dialogs";
 import { Icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";

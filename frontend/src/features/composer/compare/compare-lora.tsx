@@ -2,8 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { Plus } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import type { Lora as LibraryLora } from "../../../queries/library";
-import { useLoraTitle } from "../../../queries/library";
+import type { Lora as LibraryLora } from "../../../queries/library/library";
+import { useLoraTitle } from "../../../queries/library/library";
 import { Button } from "../../../ui/buttons/button";
 import { Chip } from "../../../ui/buttons/chips";
 import { SwitchRow } from "../../../ui/fields/switch";

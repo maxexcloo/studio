@@ -2,9 +2,9 @@ import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
 import { named } from "../../../data/models/models";
-import { useLoraTitles } from "../../../queries/library";
-import type { Model } from "../../../queries/models";
-import { isAdmin, useMe } from "../../../queries/settings";
+import { isAdmin, useMe } from "../../../queries/account/settings";
+import { useLoraTitles } from "../../../queries/library/library";
+import type { Model } from "../../../queries/models/models";
 import { NameOrId } from "../../../ui/marks/stored-id";
 import { headingParts, mediaLoraNames, plainModelName } from "../../items/facts/facts";
 

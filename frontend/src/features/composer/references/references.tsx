@@ -15,7 +15,7 @@ import { thumbUrl } from "../../../api/media";
 import type { HttpapiUploadResult, StoreMedia } from "../../../api/types.gen";
 import { ReferencePreview } from "../../../app/slots";
 import { createSearch } from "../../../lib/lists/search";
-import { useUploadReferences } from "../../../queries/references";
+import { useUploadReferences } from "../../../queries/jobs/references";
 import { Segmented } from "../../../ui/buttons/segmented";
 import { Stepper } from "../../../ui/fields/stepper";
 import { TextArea } from "../../../ui/fields/text-field";

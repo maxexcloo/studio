@@ -17,7 +17,7 @@ import {
 import { TABS } from "../../app/pages";
 import { selecting, setSelecting } from "../../app/selected";
 import { desktop } from "../../lib/screen/viewport";
-import { usePageCounts } from "../../queries/media";
+import { usePageCounts } from "../../queries/media/media";
 import { Toolbar as ToolbarShell } from "../../ui/bars/toolbar";
 import { Zoom } from "../../ui/bars/zoom";
 import { Button } from "../../ui/buttons/button";

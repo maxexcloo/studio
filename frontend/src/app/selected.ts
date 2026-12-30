@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import type { HttpapiCollectionMediaFormInput } from "../api/types.gen";
 import { unfinished } from "../lib/lists/pick";
 import { onAccountReset } from "../lib/saved/account-reset";
-import { onEvent } from "../queries/events";
+import { onEvent } from "../queries/account/events";
 import type { MenuItem } from "../ui/menus/menu";
 import { perKind, type Scope } from "./gallery-state";
 

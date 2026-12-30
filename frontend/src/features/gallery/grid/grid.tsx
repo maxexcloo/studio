@@ -22,8 +22,8 @@ import { offsetOf, placeOf, programmaticScroll } from "../../../lib/scroll/docum
 import { nextScrollFrame, onScrollFrame } from "../../../lib/scroll/scroll-frame";
 import { createVirtualizer } from "../../../lib/scroll/virtual";
 import { dayLabel } from "../../../lib/values/format";
-import { useRating } from "../../../queries/media";
-import type { Model } from "../../../queries/models";
+import { useRating } from "../../../queries/media/media";
+import type { Model } from "../../../queries/models/models";
 import { scaled, tileGap } from "../../../theme/presets";
 import { Icon } from "../../../ui/marks/icon";
 import type { Layout as TileLayout, TileShow } from "../../../ui/media/tile-view";

@@ -2,7 +2,7 @@ import { Plus } from "lucide";
 import { createSignal, For, untrack } from "solid-js";
 
 import type { CivitaiSavedMediaInput } from "../../api/types.gen";
-import { ready } from "../../queries/client";
+import { ready } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { askText, taken } from "../../ui/dialogs/dialogs";
 import { Checkbox } from "../../ui/fields/checkbox";

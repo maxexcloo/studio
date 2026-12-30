@@ -5,12 +5,12 @@ import type { LibraryEntry } from "../../../api/types.gen";
 const request = vi.fn(async (_route: string, _input: { body?: LibraryEntry }) => ({}));
 vi.mock("../../../api/client", () => ({ api: { request }, StudioError: class extends Error {} }));
 vi.mock("../../../data/library/library", () => ({ libraryKeys: {} }));
-vi.mock("../../../queries/client", () => ({
+vi.mock("../../../queries/client/client", () => ({
   queryClient: { invalidateQueries: vi.fn() },
   shared: (use: unknown) => use,
 }));
-vi.mock("../../../queries/models", () => ({}));
-vi.mock("../../../queries/settings", () => ({}));
+vi.mock("../../../queries/models/models", () => ({}));
+vi.mock("../../../queries/account/settings", () => ({}));
 vi.mock("../../../ui/dialogs/dialogs", () => ({
   confirmAction: (c: { run: () => void }) => c.run(),
 }));

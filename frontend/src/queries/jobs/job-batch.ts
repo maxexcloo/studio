@@ -1,15 +1,15 @@
 // Jobs read by ID, each as it stands now: a chat's cards and a character's pictures follow theirs here.
 import { createMemo } from "solid-js";
 
-import { api } from "../api/client";
-import type { StoreJob } from "../api/types.gen";
-import { keys } from "../data/cache/queries";
-import { cachedJob, upsertJob } from "../data/items/jobs";
-import { batched } from "./batch";
-import { queryClient, shared } from "./client";
+import { api } from "../../api/client";
+import type { StoreJob } from "../../api/types.gen";
+import { keys } from "../../data/cache/queries";
+import { cachedJob, upsertJob } from "../../data/items/jobs";
+import { batched } from "../client/batch";
+import { queryClient, shared } from "../client/client";
+import { useObserved } from "../client/observed";
 import { useQueueJobs } from "./jobs";
 import { newest } from "./lineage";
-import { useObserved } from "./observed";
 
 // A failed job may yet run again, by itself or by Retry in Activity, as a new job that names it.
 const settled = (job: StoreJob) => job.status === "done" || job.status === "cancelled";

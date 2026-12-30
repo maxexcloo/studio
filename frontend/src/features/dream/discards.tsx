@@ -22,9 +22,9 @@ import {
 import { useOpenViewer } from "../../app/viewer-link";
 import { desktop } from "../../lib/screen/viewport";
 import { documentScroller } from "../../lib/scroll/document-scroll";
-import { useMediaList } from "../../queries/media";
-import { useModels } from "../../queries/models";
-import { usePreferences } from "../../queries/settings";
+import { usePreferences } from "../../queries/account/settings";
+import { useMediaList } from "../../queries/media/media";
+import { useModels } from "../../queries/models/models";
 import { SelectionBar } from "../../ui/bars/selection-bar";
 import { ShowMenu, Toolbar } from "../../ui/bars/toolbar";
 import { Zoom } from "../../ui/bars/zoom";

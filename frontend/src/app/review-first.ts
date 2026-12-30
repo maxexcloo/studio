@@ -1,4 +1,4 @@
-import { usePreferences, useSavePreferences } from "../queries/settings";
+import { usePreferences, useSavePreferences } from "../queries/account/settings";
 
 /** Check Prompt First: on, a change opens the assistant's proposal for review; off, an image change queues at once. */
 export function useReviewFirst() {

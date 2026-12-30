@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { useMediaList } from "../../queries/media";
+import { useMediaList } from "../../queries/media/media";
 import { Chip } from "../../ui/buttons/chips";
 import { ShowMore } from "../../ui/rows/group";
 import type { useItemActions } from "../items/menus/actions";

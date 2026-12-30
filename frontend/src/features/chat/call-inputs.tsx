@@ -2,7 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import { strengthFirst } from "../../lib/values/format";
-import { useLoraTitle } from "../../queries/library";
+import { useLoraTitle } from "../../queries/library/library";
 import { Chip } from "../../ui/buttons/chips";
 import { ShowMore } from "../../ui/rows/group";
 import type { CallInputs } from "./call";

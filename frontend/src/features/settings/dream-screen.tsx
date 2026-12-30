@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, Show } from "solid-js";
 
-import { hasPlugin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe } from "../../queries/account/settings";
 import { Sections } from "./layer";
 import { DREAM } from "./sections";
 

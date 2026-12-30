@@ -1,7 +1,7 @@
 // Which models run a LoRA, by the base model it was made for and whether that makes images or videos.
 // `suits` keeps the same rules as the server's BaseSuits (internal/radiance/bases.go).
 import type { LibraryEntry } from "../api/types.gen";
-import type { Model } from "../queries/models";
+import type { Model } from "../queries/models/models";
 import { dataOf } from "./library-data";
 
 const VERSION_TOKEN = /^\d+(?:\.\d+)?$/;

@@ -1,7 +1,7 @@
 import { createSignal, lazy, Loading, Show } from "solid-js";
 
 import { onUpdateReady, update } from "../../pwa/register";
-import { isAdmin, useMe } from "../../queries/settings";
+import { isAdmin, useMe } from "../../queries/account/settings";
 import { UpdateNotice } from "../../ui/notices/update-notice";
 
 const BinaryUpdateBanner = lazy(() => import("./binary-update-banner"));

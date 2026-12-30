@@ -5,7 +5,7 @@ import type {
   StoreMedia,
   StoreRecipe,
 } from "../../../api/types.gen";
-import type { MediaModel } from "../../../queries/models";
+import type { MediaModel } from "../../../queries/models/models";
 import { customSize, lengths } from "../../models/profile";
 
 /** Drops undefined fields, as the JSON request body would. */

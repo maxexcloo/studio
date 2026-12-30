@@ -13,7 +13,8 @@ import {
 
 import { lockReason } from "../../app/locked";
 import { settingsQueries } from "../../data/cache/settings";
-import { useHoldDream } from "../../queries/admin";
+import { useHoldDream } from "../../queries/account/admin";
+import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/account/settings";
 import {
   useClearFailed,
   useMove,
@@ -22,10 +23,9 @@ import {
   useQueueState,
   useRetryFailed,
   useStopAll,
-} from "../../queries/jobs";
-import { useModelTimes } from "../../queries/models";
-import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/settings";
-import { uploads } from "../../queries/uploads";
+} from "../../queries/jobs/jobs";
+import { uploads } from "../../queries/jobs/uploads";
+import { useModelTimes } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
 import { Empty, LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";

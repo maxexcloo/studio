@@ -1,4 +1,4 @@
-// The features, and `src/lib`, `src/ui` and `src/data` beneath them, divided into folders, each with the one job it does. An
+// The features, and `src/lib`, `src/ui`, `src/data` and `src/queries` beneath them, divided into folders, each with the one job it does. An
 // area's folders go from lowest to highest: each imports only from those before it, and `.`, the
 // files beside them, puts them together. `open` is a folder's front door, the modules the rest of
 // Studio may import, and `events` the plugin catalogue (`src/data/plugins/catalogue.ts`); all else
@@ -182,6 +182,36 @@ export const PARTS: Record<string, Record<string, Part>> = {
     changes: {
       job: "What changes the cache: the account's event stream, what finished while away, and a person's own changes shown at once.",
       open: ["away", "mutations", "stream", "sync"],
+    },
+  },
+  queries: {
+    client: {
+      job: "The one query client, and how a screen reads through it: one reader for all, by ID in batches, and reporting what failed.",
+      open: ["client", "gate", "observed", "within.fixture"],
+    },
+    account: {
+      job: "The account signed in: who it is, its settings and what it may use, its event stream, and what administrators read for all.",
+      open: ["admin", "events", "mcp", "settings"],
+    },
+    models: {
+      job: "Models as screens list them, what new work starts with, and the text models the assistant writes with.",
+      open: ["assistant", "models", "work"],
+    },
+    jobs: {
+      job: "The queue and its jobs, by ID or by run, and what this browser is uploading.",
+      open: ["job-batch", "jobs", "references", "runs", "uploads"],
+    },
+    media: {
+      job: "Gallery items and every change to them, their collections, and the saved characters in them.",
+      open: ["characters", "collections", "media"],
+    },
+    plugins: {
+      job: "What more than one feature needs of Dream, Taste and Compare; the rest is each plugin's own.",
+      open: ["compare", "dream", "projects", "suggestions", "taste"],
+    },
+    library: {
+      job: "The Library's records, files and downloads.",
+      open: ["library"],
     },
   },
   models: {

@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 
 import type { DreamCard } from "../../../api/types.gen";
 
-vi.mock("../../../queries/events", () => ({ onEvent: () => {} }));
+vi.mock("../../../queries/account/events", () => ({ onEvent: () => {} }));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
 vi.stubGlobal("window", { addEventListener() {} });
 

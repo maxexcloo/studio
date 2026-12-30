@@ -2,7 +2,7 @@ import { lazy } from "solid-js";
 
 import type { PluginScreen } from "../../data/plugins/define";
 import { assistantQueries } from "../../data/prompts/assistant";
-import { queryClient } from "../../queries/client";
+import { queryClient } from "../../queries/client/client";
 import { chatQueries } from "./cache";
 import { current } from "./current";
 

@@ -2,9 +2,9 @@ import { Lightbulb, ListX } from "lucide";
 import { lazy, Loading, Show } from "solid-js";
 
 import { count } from "../../../lib/values/format";
-import { hasPlugin, useMe } from "../../../queries/settings";
-import { useClearSuggestions, useSuggestionCounts } from "../../../queries/suggestions";
-import { useTaste } from "../../../queries/taste";
+import { hasPlugin, useMe } from "../../../queries/account/settings";
+import { useClearSuggestions, useSuggestionCounts } from "../../../queries/plugins/suggestions";
+import { useTaste } from "../../../queries/plugins/taste";
 import { Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
 import { Empty } from "../../../ui/marks/empty";

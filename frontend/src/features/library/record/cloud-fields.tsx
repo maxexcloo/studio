@@ -2,8 +2,8 @@ import { Show } from "solid-js";
 
 import type { RecordData } from "../../../app/library-data";
 import { firstReady } from "../../../data/models/models";
-import { useCloudModels, useMediaModels } from "../../../queries/models";
-import { useWorkDefaults } from "../../../queries/work";
+import { useCloudModels, useMediaModels } from "../../../queries/models/models";
+import { useWorkDefaults } from "../../../queries/models/work";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { Labelled } from "../../../ui/rows/group";
 import { ModelSelect } from "../../models/model-select";

@@ -25,8 +25,8 @@ import {
   useRetry,
   useRetrySmaller,
   useRunLocally,
-} from "../../queries/jobs";
-import { makes, useModelName, useModels, useModelTimes } from "../../queries/models";
+} from "../../queries/jobs/jobs";
+import { makes, useModelName, useModels, useModelTimes } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
 import { GeneratingPreview } from "../../ui/marks/generating-preview";
 import { Icon } from "../../ui/marks/icon";

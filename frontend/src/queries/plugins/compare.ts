@@ -1,10 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
+import { api } from "../../api/client";
 // Comparisons from the Compare plugin, which the viewer and the item menus open too; the data layer's
 // sync refreshes the open one.
-import type { CompareRunInputInput } from "../api/types.gen";
-import { queryOptions } from "../data/cache/options";
+import type { CompareRunInputInput } from "../../api/types.gen";
+import { queryOptions } from "../../data/cache/options";
 
 export const compareKeys = {
   all: ["plugin", "compare"],

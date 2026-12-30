@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
 import type { StudioRoutes } from "../../api/types.gen";
-import { askAssistant } from "../../queries/assistant";
+import { askAssistant } from "../../queries/models/assistant";
 
 type CharacterInput = StudioRoutes["POST /api/characters"]["request"];
 

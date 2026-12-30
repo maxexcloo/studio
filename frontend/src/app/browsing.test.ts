@@ -5,7 +5,7 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });
 vi.stubGlobal("addEventListener", () => {});
 
-const { useObservedPages } = await import("../queries/observed");
+const { useObservedPages } = await import("../queries/client/observed");
 const { useOpened } = await import("./browsing");
 
 test("a browser asks for its listing once, as it was opened rather than as it was left", async () => {

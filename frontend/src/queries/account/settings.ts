@@ -1,20 +1,20 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api, ProxySignedOut, StudioError } from "../api/client";
+import { api, ProxySignedOut, StudioError } from "../../api/client";
 import type {
   PluginAppSetting,
   StorePreferences,
   StudioRequest,
   StudioResponse,
-} from "../api/types.gen";
-import { queryOptions } from "../data/cache/options";
-import { keys, queries } from "../data/cache/queries";
-import { settingsKeys, settingsQueries } from "../data/cache/settings";
-import { assistantKeys } from "../data/prompts/assistant";
-import { composerQueries } from "../data/prompts/composer";
-import { appPath } from "../lib/history/link";
-import { adopt, wasSignedIn } from "../lib/saved/account";
-import { noop, optimistic, queryClient, reportError, shared } from "./client";
+} from "../../api/types.gen";
+import { queryOptions } from "../../data/cache/options";
+import { keys, queries } from "../../data/cache/queries";
+import { settingsKeys, settingsQueries } from "../../data/cache/settings";
+import { assistantKeys } from "../../data/prompts/assistant";
+import { composerQueries } from "../../data/prompts/composer";
+import { appPath } from "../../lib/history/link";
+import { adopt, wasSignedIn } from "../../lib/saved/account";
+import { noop, optimistic, queryClient, reportError, shared } from "../client/client";
 
 type Me = StudioResponse<"GET /api/me">;
 type PreferencesPatch = StudioRequest<"PATCH /api/preferences">;
@@ -230,7 +230,7 @@ export const signOut = async () => {
   } catch (e) {
     return reportError(e);
   }
-  await import("../pwa/push").then((push) => push.unsubscribePush()).catch(noop);
+  await import("../../pwa/push").then((push) => push.unsubscribePush()).catch(noop);
   location.assign(`/${SIGN_IN}?sign-in=signed-out`);
 };
 export const signIn = (p: { username: string; password: string; setUp: boolean }) =>

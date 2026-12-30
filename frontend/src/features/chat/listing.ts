@@ -4,8 +4,8 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 
 import type { ChatMessage, StoreJob } from "../../api/types.gen";
 import { isViewer, listing, setListing } from "../../app/viewer-link";
-import { queryClient, ready } from "../../queries/client";
-import { same, useJobs } from "../../queries/job-batch";
+import { queryClient, ready } from "../../queries/client/client";
+import { same, useJobs } from "../../queries/jobs/job-batch";
 import { loadBackTo } from "./cache";
 import { chatResults } from "./queries";
 import { toolOutcome } from "./tools";

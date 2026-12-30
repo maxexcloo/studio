@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { CapabilitySet } from "../../../api/types.gen";
-import type { MediaModel } from "../../../queries/models";
+import type { MediaModel } from "../../../queries/models/models";
 import { lengths, takesBoth } from "../../models/profile";
 import type { Draft } from "./draft";
 import { request } from "./request";

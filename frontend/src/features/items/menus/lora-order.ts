@@ -1,7 +1,7 @@
 // The one list of LoRAs the item menus offer: which, in what order and how each runs.
 import type { StoreLoRA } from "../../../api/types.gen";
 import { collate } from "../../../lib/lists/sort";
-import type { Lora } from "../../../queries/library";
+import type { Lora } from "../../../queries/library/library";
 
 type Offered = Pick<
   Lora,

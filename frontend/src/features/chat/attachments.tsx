@@ -5,7 +5,7 @@ import { thumbUrl } from "../../api/media";
 import type { ChatFile, ChatMessage } from "../../api/types.gen";
 import { useOpenViewer } from "../../app/viewer-link";
 import { follow } from "../../lib/history/link";
-import { useUpload } from "../../queries/media";
+import { useUpload } from "../../queries/media/media";
 import { Button } from "../../ui/buttons/button";
 import { Spinner } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";

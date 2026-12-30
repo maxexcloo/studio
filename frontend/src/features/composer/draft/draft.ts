@@ -11,8 +11,8 @@ import type {
   StoreSettings,
 } from "../../../api/types.gen";
 import { persisted } from "../../../lib/saved/persisted";
-import { fetchItem } from "../../../queries/media";
-import type { MediaModel } from "../../../queries/models";
+import { fetchItem } from "../../../queries/media/media";
+import type { MediaModel } from "../../../queries/models/models";
 import { toast } from "../../../ui/notices/toast";
 import { undoable } from "../../../ui/notices/undo";
 import {
