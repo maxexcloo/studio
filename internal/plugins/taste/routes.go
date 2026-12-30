@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 var errProvider = plugin.Refuse(http.StatusBadGateway, "Radiance could not analyse your preferences")
@@ -91,7 +92,7 @@ type promptIdea struct {
 	Brief  string `json:"brief,omitempty"`
 	Prompt string `json:"prompt"`
 	// Steps are those from the idea to its prompt, for Prompt History.
-	Steps store.PromptHistory `json:"steps,omitempty"`
+	Steps provenance.PromptHistory `json:"steps,omitempty"`
 }
 
 // draftKind is what the draft's generation model makes, image or video, or "" when it names

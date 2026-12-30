@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type characterID struct {
@@ -75,11 +76,11 @@ type pictureForm struct {
 	// ID is the character's once saved.
 	ID int64 `json:"id,omitempty"`
 	characterFields
-	Role     string         `json:"role"`
-	Source   int64          `json:"source,omitempty"`
-	Model    string         `json:"model"`
-	Provider store.Provider `json:"provider,omitempty"`
-	Run      string         `json:"run,omitempty"`
+	Role     string              `json:"role"`
+	Source   int64               `json:"source,omitempty"`
+	Model    string              `json:"model"`
+	Provider provenance.Provider `json:"provider,omitempty"`
+	Run      string              `json:"run,omitempty"`
 }
 
 func (a API) createCharacterPicture(ctx context.Context, account store.Account, in pictureForm) (store.Job, error) {
@@ -94,7 +95,7 @@ func (a API) createCharacterPicture(ctx context.Context, account store.Account, 
 	character := store.Character{ID: in.ID, Appearance: in.Appearance, Face: in.Face, Body: in.Body}
 	job, known := jobrequest.CharacterPicture(character, in.Role, in.Source, in.Provider, in.Model, caps)
 	if !ok || !known || caps.Kind != "image" || len(in.Run) > 64 || len(in.Name) > store.MaxTitle ||
-		!slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, in.Provider) {
+		!slices.Contains([]provenance.Provider{"", provenance.ProviderRadiance, provenance.ProviderCloud}, in.Provider) {
 		return store.Job{}, plugin.ToolError{Message: "Choose one of a character's pictures and an image model"}
 	}
 	if job.Run = in.Run; job.Run != "" {

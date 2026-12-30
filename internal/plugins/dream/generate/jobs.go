@@ -21,6 +21,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // MakeJobs builds a card's jobs, keeping a project card within its project's limits.
@@ -109,7 +110,7 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 	}
 	if c.Source == "extend" {
 		// Every member continues the clip from the one last frame.
-		start := store.Job{Kind: "video", References: []store.Reference{{ID: in.SourceID}}}
+		start := store.Job{Kind: "video", References: []provenance.Reference{{ID: in.SourceID}}}
 		if err := s.Media.Extend(ctx, a.ID, &start); err != nil || start.Action != "extend" {
 			return nil, ErrSource
 		}
@@ -120,7 +121,7 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 		return nil, err
 	}
 	var source store.Media
-	var made store.PromptHistory
+	var made provenance.PromptHistory
 	if c.SourceID != nil {
 		if source, err = s.Store.Media(ctx, a.ID, *c.SourceID); err == nil {
 			made, err = s.Store.MediaPromptHistory(ctx, a.ID, source.ID)
@@ -199,7 +200,7 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, SetID: &set, Origin: "dream",
 			Action: cmp.Or(in.Mode, cardActions[c.Source]), ResultTitle: title}
 		for i, id := range in.References {
-			ref := store.Reference{ID: id, Muted: slices.Contains(in.Muted, id)}
+			ref := provenance.Reference{ID: id, Muted: slices.Contains(in.Muted, id)}
 			if i < len(in.Roles) {
 				ref.Role = in.Roles[i]
 			}
@@ -224,12 +225,12 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 				return nil, err
 			}
 		}
-		steered := store.SettingsOf(job.Request, nil, nil).Negative
-		kind := store.StepDefaults
+		steered := provenance.SettingsOf(job.Request, nil, nil).Negative
+		kind := provenance.StepDefaults
 		if finished := params["prompt"].(string); finished != prompt || len(lean.Steering.Phrases()) > 0 {
-			kind = store.StepTaste
+			kind = provenance.StepTaste
 		}
-		job.History = history.With(store.PromptStep{Step: kind, Prompt: params["prompt"].(string), Negative: steered})
+		job.History = history.With(provenance.PromptStep{Step: kind, Prompt: params["prompt"].(string), Negative: steered})
 		// A comparison asks about what its sides name, so one that would run without a LoRA isn't made.
 		if c.Source == "comparison" && !requests.Carries(job.Request, named) {
 			return nil, ErrLoRAs

@@ -14,15 +14,16 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestOnlyAgentsWorkIsLimited(t *testing.T) {
-	for origin, want := range map[string]bool{"": false, store.OriginComposer: false, "compare": false, "chat": true, "mcp": true, "dream": true} {
+	for origin, want := range map[string]bool{"": false, provenance.OriginComposer: false, "compare": false, "chat": true, "mcp": true, "dream": true} {
 		if got := limited(store.Job{Origin: origin}); got != want {
 			t.Errorf("origin %q limited %v, want %v", origin, got, want)
 		}
 	}
-	if limited(store.Job{Origin: store.UpgradeOrigin.Kind, OriginRef: store.UpgradeOrigin.Ref}) {
+	if limited(store.Job{Origin: provenance.UpgradeOrigin.Kind, OriginRef: provenance.UpgradeOrigin.Ref}) {
 		t.Error("a liked draft's upgrade left its model")
 	}
 }

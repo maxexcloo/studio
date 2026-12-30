@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // CatalogueProvider is the provider of upscales, which reads the models the account may use.
@@ -94,6 +95,6 @@ func (q *Queue) UpscaleIdle(ctx context.Context, a store.Account, item store.Med
 	}
 	request.Strength = options.StrengthOn(engine, nil)
 	body, _ := json.Marshal(request)
-	_, err = q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: body, ParentID: &item.ID, Origin: store.UpgradeOrigin.Kind, OriginRef: ref})
+	_, err = q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: body, ParentID: &item.ID, Origin: provenance.UpgradeOrigin.Kind, OriginRef: ref})
 	return err == nil, err
 }

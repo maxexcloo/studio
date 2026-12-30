@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // LoRASchema is the tool argument that names LoRAs.
@@ -40,7 +41,7 @@ var (
 
 // generateSchema is generate's arguments. Its prompts come last, after how many images they make: a
 // model writes arguments in this order, and Chat queues each prompt as it is written.
-var generateSchema = `"kind":{` + plugin.Enum(store.Kinds...) + `,"description":"Output kind; defaults to image."},
+var generateSchema = `"kind":{` + plugin.Enum(provenance.Kinds...) + `,"description":"Output kind; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"Model IDs or names from models (each runs every prompt, at its stock resolution unless sized). Omit for account default, tier, or LoRA-matched model."},
 ` + recipeSchema + `,
 "tier":{` + plugin.Enum(capability.Speeds...) + `,"description":"Run the user's Fast or Quality model without naming one: for images fast is Draft (about 1K) and quality is Quality (the model's stock resolution). Omit for the account default, else Draft; ignored when models is set."},
@@ -111,7 +112,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},
 `+recipeSchema+`,
-"kind":{`+plugin.Enum(store.Kinds...)+`,"description":"What the other model makes."},
+"kind":{`+plugin.Enum(provenance.Kinds...)+`,"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
 "settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+","+fmt.Sprintf(enhanceSchema, "off (default) runs the prompt as written"), ""),
 			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, other LoRAs, on another model, or as a reference image. An edit or animated clip keeps its source picture, so one whose source is deleted is skipped. To try a LoRA, keep the seed."},
@@ -119,7 +120,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."},
 "strength":{"type":"number","minimum":0,"maximum":1,"description":"Lower blends the original back in, softening over-sharpened detail, on an upscaler that takes it; omit for the account's own, else 1."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
-		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{`+plugin.Enum(append(slices.Clone(store.Kinds), "chat")...)+`,"description":"Only models of this kind."},
+		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{`+plugin.Enum(append(slices.Clone(provenance.Kinds), "chat")...)+`,"description":"Only models of this kind."},
 "guides":{"type":"boolean","description":"Also return each model's full prompting guide, which is long (default false). Only to read or explain a guide."}`, ""),
 			Description: modelsDesc},
 	}

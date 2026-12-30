@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A generate call queues at most 100 jobs and 500 results.
@@ -27,45 +28,45 @@ const (
 
 // Request is what a generate call asks for, by the names its tool gives each argument.
 type Request struct {
-	Prompt          string         `json:"prompt,omitempty"`
-	Prompts         []string       `json:"prompts,omitempty"`
-	Kind            string         `json:"kind,omitempty"`
-	Models          []string       `json:"models,omitempty"`
-	Recipe          string         `json:"recipe,omitempty"`
-	RecipeClosest   bool           `json:"recipe_closest,omitempty"`
-	RecipeLoRAs     bool           `json:"recipe_loras_only,omitempty"`
-	Tier            string         `json:"tier,omitempty"`
-	Count           int            `json:"count,omitempty"`
-	Total           int            `json:"total,omitempty"`
-	NegativePrompt  string         `json:"negative_prompt,omitempty"`
-	References      []int64        `json:"references,omitempty"`
-	Characters      []string       `json:"characters,omitempty"`
-	Roles           []string       `json:"roles,omitempty"`
-	Muted           []int64        `json:"muted,omitempty"`
-	Transcripts     []string       `json:"transcripts,omitempty"`
-	Mask            string         `json:"mask,omitempty"`
-	Song            int64          `json:"song,omitempty"`
-	LoRAs           []AskedLoRA    `json:"loras,omitempty"`
-	Aspect          string         `json:"aspect,omitempty"`
-	Resolution      string         `json:"resolution,omitempty"`
-	Size            string         `json:"size,omitempty"`
-	Seconds         float64        `json:"seconds,omitempty"`
-	Seed            *int64         `json:"seed,omitempty"`
-	Steps           int            `json:"steps,omitempty"`
-	Guidance        *float64       `json:"guidance,omitempty"`
-	Strength        *float64       `json:"strength,omitempty"`
-	Sampler         string         `json:"sampler,omitempty"`
-	Scheduler       string         `json:"scheduler,omitempty"`
-	Settings        store.Settings `json:"settings,omitzero"`
-	Title           string         `json:"title,omitempty"`
-	Notes           string         `json:"notes,omitempty"`
-	Titles          []string       `json:"titles,omitempty"`
-	Enhance         string         `json:"enhance,omitempty"`
-	EnhanceAddOns   *[]string      `json:"enhance_add_ons,omitempty"`
-	Upscale         int            `json:"upscale,omitempty"`
-	UpscaleStrength *float64       `json:"upscale_strength,omitempty"`
-	Speed           string         `json:"speed,omitempty"`
-	DryRun          bool           `json:"dry_run,omitempty"`
+	Prompt          string              `json:"prompt,omitempty"`
+	Prompts         []string            `json:"prompts,omitempty"`
+	Kind            string              `json:"kind,omitempty"`
+	Models          []string            `json:"models,omitempty"`
+	Recipe          string              `json:"recipe,omitempty"`
+	RecipeClosest   bool                `json:"recipe_closest,omitempty"`
+	RecipeLoRAs     bool                `json:"recipe_loras_only,omitempty"`
+	Tier            string              `json:"tier,omitempty"`
+	Count           int                 `json:"count,omitempty"`
+	Total           int                 `json:"total,omitempty"`
+	NegativePrompt  string              `json:"negative_prompt,omitempty"`
+	References      []int64             `json:"references,omitempty"`
+	Characters      []string            `json:"characters,omitempty"`
+	Roles           []string            `json:"roles,omitempty"`
+	Muted           []int64             `json:"muted,omitempty"`
+	Transcripts     []string            `json:"transcripts,omitempty"`
+	Mask            string              `json:"mask,omitempty"`
+	Song            int64               `json:"song,omitempty"`
+	LoRAs           []AskedLoRA         `json:"loras,omitempty"`
+	Aspect          string              `json:"aspect,omitempty"`
+	Resolution      string              `json:"resolution,omitempty"`
+	Size            string              `json:"size,omitempty"`
+	Seconds         float64             `json:"seconds,omitempty"`
+	Seed            *int64              `json:"seed,omitempty"`
+	Steps           int                 `json:"steps,omitempty"`
+	Guidance        *float64            `json:"guidance,omitempty"`
+	Strength        *float64            `json:"strength,omitempty"`
+	Sampler         string              `json:"sampler,omitempty"`
+	Scheduler       string              `json:"scheduler,omitempty"`
+	Settings        provenance.Settings `json:"settings,omitzero"`
+	Title           string              `json:"title,omitempty"`
+	Notes           string              `json:"notes,omitempty"`
+	Titles          []string            `json:"titles,omitempty"`
+	Enhance         string              `json:"enhance,omitempty"`
+	EnhanceAddOns   *[]string           `json:"enhance_add_ons,omitempty"`
+	Upscale         int                 `json:"upscale,omitempty"`
+	UpscaleStrength *float64            `json:"upscale_strength,omitempty"`
+	Speed           string              `json:"speed,omitempty"`
+	DryRun          bool                `json:"dry_run,omitempty"`
 }
 
 // Planned is what a call queues on one model.
@@ -246,7 +247,7 @@ func (c *call) settled(ctx context.Context) error {
 		}
 	}
 	c.pictures = store.CharacterReferences(c.characters)
-	if !slices.Contains(store.Kinds, c.req.Kind) || c.req.Count < 0 || c.req.Count > maxResults || len(c.req.Models) > 10 {
+	if !slices.Contains(provenance.Kinds, c.req.Kind) || c.req.Count < 0 || c.req.Count > maxResults || len(c.req.Models) > 10 {
 		return invalid(fmt.Sprintf("choose image, video or audio, up to ten models and a count up to %d", maxResults))
 	}
 	if len(c.req.Notes) > 2000 {
@@ -280,7 +281,7 @@ func (c *call) choose(ctx context.Context) error {
 		c.models, c.switched = []string{model}, moved
 	}
 	c.cards = map[string]capability.Set{}
-	local := slices.ContainsFunc(c.models, func(m string) bool { return c.Queue.ProviderOf(c.req.Kind, m) != store.ProviderCloud })
+	local := slices.ContainsFunc(c.models, func(m string) bool { return c.Queue.ProviderOf(c.req.Kind, m) != provenance.ProviderCloud })
 	if c.req.Aspect != "" || c.req.Resolution != "" || c.req.Kind == "image" || local {
 		if c.entries, err = c.catalogue(ctx, c.a, c.req.Kind); err != nil {
 			return err
@@ -378,7 +379,7 @@ func (c *call) build(ctx context.Context) error {
 
 // settingsFor are the settings the call runs a model with, refused where Taste or its LoRAs don't
 // allow them.
-func (c *call) settingsFor(ctx context.Context, model string) (store.Settings, error) {
+func (c *call) settingsFor(ctx context.Context, model string) (provenance.Settings, error) {
 	card := c.cards[model]
 	settings, dropped, err := c.requestSettings(ctx, c.req, model, card)
 	if strength, ok := errors.AsType[Invalid](err); ok && c.refused != nil && strength.Rule == ruleStrength {
@@ -395,18 +396,18 @@ func (c *call) settingsFor(ctx context.Context, model string) (store.Settings, e
 		return settings, err
 	}
 	c.dropped = append(c.dropped, dropped...)
-	if c.Queue.ProviderOf(c.req.Kind, model) != store.ProviderCloud {
+	if c.Queue.ProviderOf(c.req.Kind, model) != provenance.ProviderCloud {
 		err = c.fitLoRAs(ctx, model, settings.LoRAs)
 	}
 	return settings, err
 }
 
 // modelJobs adds the jobs that run every prompt on a model.
-func (c *call) modelJobs(ctx context.Context, model string, settings store.Settings, run, title string) error {
+func (c *call) modelJobs(ctx context.Context, model string, settings provenance.Settings, run, title string) error {
 	kind, provider := c.req.Kind, c.Queue.ProviderOf(c.req.Kind, model)
 	// A local image job makes up to store.MaxImageCount results; a cloud or video job makes one.
 	perJob := 1
-	if kind == "image" && provider != store.ProviderCloud {
+	if kind == "image" && provider != provenance.ProviderCloud {
 		perJob = store.MaxImageCount
 	}
 	names := make([]string, len(c.characters))
@@ -430,7 +431,7 @@ func (c *call) modelJobs(ctx context.Context, model string, settings store.Setti
 			n := min(left, perJob)
 			in.Count = nil
 			// Radiance makes its own default count unless told, so an image job always says.
-			if kind == "image" && (n > 1 || provider != store.ProviderCloud) {
+			if kind == "image" && (n > 1 || provider != provenance.ProviderCloud) {
 				batch := int64(n)
 				in.Count = &batch
 			}
@@ -441,7 +442,7 @@ func (c *call) modelJobs(ctx context.Context, model string, settings store.Setti
 			}
 			if len(names) > 0 {
 				job.History = prompthistory.Beginning(ctx, c.asked[i], settings.Negative).
-					With(store.PromptStep{Step: store.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt, Negative: settings.Negative})
+					With(provenance.PromptStep{Step: provenance.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt, Negative: settings.Negative})
 			}
 			if i < len(c.req.Titles) {
 				job.ResultTitle = strings.TrimSpace(c.req.Titles[i])

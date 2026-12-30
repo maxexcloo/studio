@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -112,7 +113,7 @@ func pipedQueue(t *testing.T, handler http.Handler) (*queue.Queue, *store.Store,
 // Dream's images ask for no previews, so they count as started before their model has loaded, and
 // are withdrawn all the same once it keeps failing to.
 func TestARunWhoseModelCannotLoadIsWithdrawnWithOrWithoutPreviews(t *testing.T) {
-	for _, origin := range []string{store.OriginComposer, "dream"} {
+	for _, origin := range []string{provenance.OriginComposer, "dream"} {
 		t.Run(origin, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				q, db, account := pipedQueue(t, http.HandlerFunc(failingLoad))
@@ -277,7 +278,7 @@ func TestAJobLeavesAPoolMemberThatCannotLoad(t *testing.T) {
 		// The member was found failed long enough ago to be tried again.
 		q.RestMember("krea-fast")
 		admit := func() store.Job {
-			job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "krea", Origin: store.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
+			job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "krea", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // planIdeas plans n new image ideas for an account as Dream's planner and writer inputs see them,
@@ -73,7 +73,7 @@ func planIdeas(t *testing.T, liked []taste.Liked, n int) ([]writer.Writing, []st
 		var c wire.Card
 		var draft writer.Writing
 		err := db.Read(ctx, func(tx *sql.Tx) error {
-			b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+			b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: provenance.ProviderRadiance,
 				models: models, catalogue: catalogue, prompts: liked, steering: taste.Steering{On: true}, draft: &draft, rng: rng,
 				dropSteers: new(bool), learnt: learn.Learnt{Scores: map[string]float64{}}}
 			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(*) FROM dream_cards WHERE account_id=?`, a.ID).Scan(&b.count, &b.kindCount); err != nil {

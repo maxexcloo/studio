@@ -11,7 +11,7 @@ import (
 )
 
 // A page asks for many things at once, each checking the same session, so one read serves them for
-// sessionsKept, or until Studio writes anything that could have changed it (store.Writes). The time
+// sessionsKept, or until Studio writes anything that could have changed it (database.Writes). The time
 // only bounds what another process writes.
 const (
 	sessionsKept = 5 * time.Second

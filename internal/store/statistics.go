@@ -11,15 +11,16 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type UsageRecord struct {
 	Day   string `json:"day"`
 	Model string `json:"model"`
 	// ModelName is the model as people read it, which the API fills in.
-	ModelName string   `json:"modelName"`
-	Kind      string   `json:"kind"`
-	Provider  Provider `json:"provider"`
+	ModelName string              `json:"modelName"`
+	Kind      string              `json:"kind"`
+	Provider  provenance.Provider `json:"provider"`
 	// Origin is what asked for the runs, as on Job, with Iterate's steps apart from the composer's
 	// as "iterate".
 	Origin    string `json:"origin"`
@@ -87,7 +88,7 @@ func (s *Store) recentByAccount(ctx context.Context, days int) (map[int64]Recent
 	for rows.Next() {
 		var account, completed, outputs, ms int64
 		var kind string
-		var provider Provider
+		var provider provenance.Provider
 		if err := rows.Scan(&account, &kind, &provider, &completed, &outputs, &ms); err != nil {
 			return nil, err
 		}
@@ -98,7 +99,7 @@ func (s *Store) recentByAccount(ctx context.Context, days int) (map[int64]Recent
 		case "video":
 			r.Videos += outputs
 		}
-		if provider == ProviderCloud {
+		if provider == provenance.ProviderCloud {
 			r.CloudJobs += completed
 		} else {
 			r.GPUMilliseconds += ms
@@ -128,7 +129,7 @@ func (s *Store) Proven(ctx context.Context, kind string) (map[string]bool, error
 
 // RecentTimings returns how long the account's last 20 finished jobs for a model ran, from the
 // provider taking each job to its results.
-func (s *Store) RecentTimings(ctx context.Context, account int64, kind string, provider Provider, model string) ([]JobTiming, error) {
+func (s *Store) RecentTimings(ctx context.Context, account int64, kind string, provider provenance.Provider, model string) ([]JobTiming, error) {
 	rows, err := s.ReadDB.QueryContext(ctx, `SELECT updated_at-started_at,request FROM jobs
 	  WHERE account_id=? AND kind=? AND provider=? AND model=? AND status='done' AND updated_at>started_at
 	  ORDER BY created_at DESC LIMIT 20`, account, kind, provider, model)
@@ -169,7 +170,7 @@ func ExpectedSeconds(request json.RawMessage, history []JobTiming) (float64, boo
 func (s *Store) Ahead(ctx context.Context, account int64) ([]Job, error) {
 	return s.unlined(ctx, jobsColumns, `WHERE account_id=? AND provider IS NOT ?
 		AND (status='running' OR status='queued' AND origin IS NOT 'dream') ORDER BY status='queued',`+
-		jobLine, account, ProviderCloud)
+		jobLine, account, provenance.ProviderCloud)
 }
 
 // ExpectedTotal totals the expected run time of the jobs whose time is known, and reports whether

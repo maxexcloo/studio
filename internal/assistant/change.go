@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // comparative matches a relative phrase, such as "bigger hat", and quotation the exact words a change
@@ -237,7 +238,7 @@ Only when the person lists several separate changes to make one picture each of,
 	}
 	shape := ""
 	if input.Mode == ActionRecreate {
-		var set store.Settings
+		var set provenance.Settings
 		set, shape = input.template.Shape(capabilities, s.Queue.ProviderOf(capabilities.Kind, input.GenerationModel))
 		draft.Size, draft.Aspect = set.Size, set.Aspect
 	}

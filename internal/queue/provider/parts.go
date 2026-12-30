@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // runParts makes a long clip part by part under one job, going on from the parts an earlier run
@@ -117,14 +118,14 @@ func (p videoProvider) partsPrompt(ctx context.Context, job store.Job, request m
 
 // partReferences are the references part i of n goes with: only the last ends as the clip does, and
 // each after the first starts from the frame before it alone.
-func partReferences(refs []store.Reference, i, n int) []store.Reference {
+func partReferences(refs []provenance.Reference, i, n int) []provenance.Reference {
 	refs = slices.Clone(refs)
 	if i < n-1 {
-		refs = slices.DeleteFunc(refs, func(ref store.Reference) bool { return ref.Role == "end" })
+		refs = slices.DeleteFunc(refs, func(ref provenance.Reference) bool { return ref.Role == "end" })
 	}
 	if i > 0 {
-		refs = slices.DeleteFunc(refs, func(ref store.Reference) bool { return ref.Role != "end" })
-		refs = append(refs, store.Reference{Role: "start"})
+		refs = slices.DeleteFunc(refs, func(ref provenance.Reference) bool { return ref.Role != "end" })
+		refs = append(refs, provenance.Reference{Role: "start"})
 	}
 	return refs
 }

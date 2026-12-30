@@ -11,11 +11,12 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // ReuseSettings are the settings reuse changes, their LoRAs named as generate's are.
 type ReuseSettings struct {
-	store.Settings
+	provenance.Settings
 	LoRAs []AskedLoRA `json:"loras"`
 }
 
@@ -202,7 +203,7 @@ func (s Service) Upscale(ctx context.Context, a store.Account, args UpscaleReque
 	if !ok {
 		return nil, invalid("no upscaler is available for this item")
 	}
-	job := store.JobInput{Settings: store.Settings{Strength: options.StrengthOn(engine, args.Strength)}, Scale: args.Scale}.Job("upscale", "")
+	job := store.JobInput{Settings: provenance.Settings{Strength: options.StrengthOn(engine, args.Strength)}, Scale: args.Scale}.Job("upscale", "")
 	job.Model, job.ParentID = engine.ID, &args.ID
 	job, err = s.Queue.Admit(ctx, a, job)
 	if err != nil {

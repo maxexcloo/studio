@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -42,7 +42,7 @@ func TestJoinClipsKeepsEveryFrame(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		item, err := files.Receive(t.Context(), file, account.ID, name, store.Origin{Kind: "upload"})
+		item, err := files.Receive(t.Context(), file, account.ID, name, provenance.Origin{Kind: "upload"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,7 +52,7 @@ func TestJoinClipsKeepsEveryFrame(t *testing.T) {
 	blue := clip("blue.mp4", "color=blue:s=36x64:r=24:d=0.5")
 	lime := clip("lime.mp4", "color=lime:s=64x36:r=30000/1001:d=1.001")
 	ids := []int64{red, lime, blue, red}
-	joined, err := files.JoinClips(t.Context(), account.ID, ids, store.Origin{Kind: "chat", Ref: "c"})
+	joined, err := files.JoinClips(t.Context(), account.ID, ids, provenance.Origin{Kind: "chat", Ref: "c"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestJoinClipsKeepsEveryFrame(t *testing.T) {
 	if err != nil || !info.sound || info.duration < 3.49 || info.duration > 3.52 {
 		t.Fatalf("the file: %+v %v", info, err)
 	}
-	if _, err := files.JoinClips(t.Context(), account.ID, ids[:1], store.Origin{}); err == nil {
+	if _, err := files.JoinClips(t.Context(), account.ID, ids[:1], provenance.Origin{}); err == nil {
 		t.Fatal("one clip was joined")
 	}
 }

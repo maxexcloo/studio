@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func main() {
@@ -220,8 +221,8 @@ var limits = []struct {
 	{"IMAGE_TIERS", capability.ImageTiers},
 	{"STANDARD_PIXELS", capability.StandardPixels},
 	{"DRAFT_THRESHOLD", capability.DraftThreshold},
-	{"IMPORTED_ORIGINS", store.ImportedOrigins},
-	{"UPLOADED_ORIGINS", store.UploadedOrigins},
+	{"IMPORTED_ORIGINS", provenance.ImportedOrigins},
+	{"UPLOADED_ORIGINS", provenance.UploadedOrigins},
 	{"GALLERY_LENGTHS", store.GalleryLengths},
 	{"MAX_IMAGE_COUNT", store.MaxImageCount},
 	{"MAX_ACCOUNT_NAME", store.MaxAccountName},

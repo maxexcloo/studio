@@ -21,6 +21,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -58,7 +59,7 @@ func TestDisplayCopy(t *testing.T) {
 	if err := png.Encode(&original, picture); err != nil {
 		t.Fatal(err)
 	}
-	item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(original.Bytes())), a.ID, "large.png", store.Origin{Kind: "upload"})
+	item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(original.Bytes())), a.ID, "large.png", provenance.Origin{Kind: "upload"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +341,7 @@ func TestDisplayWaiterRemakesAfterCancelledMaker(t *testing.T) {
 	if err := png.Encode(&original, image.NewRGBA(image.Rect(0, 0, 64, 64))); err != nil {
 		t.Fatal(err)
 	}
-	item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(original.Bytes())), a.ID, "small.png", store.Origin{Kind: "upload"})
+	item, err := files.Receive(ctx, io.NopCloser(bytes.NewReader(original.Bytes())), a.ID, "small.png", provenance.Origin{Kind: "upload"})
 	if err != nil {
 		t.Fatal(err)
 	}

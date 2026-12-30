@@ -17,6 +17,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 const StaleAfter = 7 * 24 * time.Hour
@@ -203,8 +204,8 @@ func (s *Service) markNoModel(ctx context.Context, a store.Account, list []wire.
 	r := &core.RadianceModels{Account: a}
 	var models []string
 	for _, kind := range []string{"image", "video"} {
-		for _, provider := range []store.Provider{store.ProviderRadiance, store.ProviderCloud} {
-			if !s.Runs(ctx, kind, provider) || provider == store.ProviderCloud && !s.CloudAllowed(a) {
+		for _, provider := range []provenance.Provider{provenance.ProviderRadiance, provenance.ProviderCloud} {
+			if !s.Runs(ctx, kind, provider) || provider == provenance.ProviderCloud && !s.CloudAllowed(a) {
 				continue
 			}
 			offered, err := r.Selectable(ctx, s.Service, kind, provider)

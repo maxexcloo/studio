@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // guideKept is how long an MCP conversation is taken to still hold a guide it was sent.
@@ -99,7 +100,7 @@ func (s Service) adapting(ctx context.Context, a store.Account, args Request, en
 // half hour, by model, so a guide comes with its model's first use and again once a client has
 // likely summarised it away.
 func (s Service) newGuides(ctx context.Context, a store.Account, entries []ModelEntry, kind string, models []string) (map[string]string, error) {
-	if entries == nil && slices.ContainsFunc(models, func(m string) bool { return s.Queue.ProviderOf(kind, m) != store.ProviderCloud }) {
+	if entries == nil && slices.ContainsFunc(models, func(m string) bool { return s.Queue.ProviderOf(kind, m) != provenance.ProviderCloud }) {
 		var err error
 		if entries, err = s.catalogue(ctx, a, kind); err != nil {
 			return nil, err

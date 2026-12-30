@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // fitSpoken fills in what each of an audio job's references says, as Radiance needs a transcript with
@@ -28,8 +29,8 @@ func (f Fitter) fitSpoken(ctx context.Context, account int64, job store.Job, par
 		delete(params, "references")
 		return nil
 	}
-	given := store.SpokenOf(params)
-	spoken := make([]store.Spoken, len(job.References))
+	given := provenance.SpokenOf(params)
+	spoken := make([]provenance.Spoken, len(job.References))
 	for i, ref := range job.References {
 		if i < len(given) {
 			spoken[i].Text = strings.TrimSpace(given[i].Text)
@@ -53,7 +54,7 @@ func (f Fitter) fitSpoken(ctx context.Context, account int64, job store.Job, par
 // withSpoken adds an audio job's clips to its request, each beside its transcript. Radiance reads
 // any format, so each goes as it is.
 func (f Fitter) withSpoken(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
-	spoken := store.SpokenOf(params)
+	spoken := provenance.SpokenOf(params)
 	if len(spoken) != len(job.References) {
 		return failures.ErrReference
 	}
@@ -107,7 +108,7 @@ func (f Fitter) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 		return capability.AudioFields(job.References, card.Capabilities.AudioMaxReferences)
 	}
 	// Radiance refuses each edit on a model that edits no pictures, so none is queued.
-	if job.Kind == "image" && job.Provider != store.ProviderCloud && known && !card.Capabilities.ImageEdit {
+	if job.Kind == "image" && job.Provider != provenance.ProviderCloud && known && !card.Capabilities.ImageEdit {
 		return nil, fmt.Errorf("%w: this model edits no pictures; choose a model that edits", failures.ErrInvalidJob)
 	}
 	if limit := cmp.Or(int(card.Capabilities.ImageMaxRefs), capability.MaxReferences); job.Kind == "image" && len(job.References) > limit {
@@ -119,7 +120,7 @@ func (f Fitter) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 	}
 	inputs := capability.VideoInputsOf(card)
 	// A cloud video starts and ends on pictures; the Cloud plugin sends each model those it takes.
-	inputs.Keyframes = inputs.Keyframes || job.Provider == store.ProviderCloud
+	inputs.Keyframes = inputs.Keyframes || job.Provider == provenance.ProviderCloud
 	return capability.ReferenceFields(job.Kind, roles, inputs)
 }
 
@@ -137,7 +138,7 @@ func (f Fitter) validateReferences(ctx context.Context, account int64, job store
 
 // lost is why a job can't have a reference: a run of an earlier item took it from that item, so a
 // deleted one is that item's source.
-func (f Fitter) lost(ctx context.Context, account int64, job store.Job, ref store.Reference) error {
+func (f Fitter) lost(ctx context.Context, account int64, job store.Job, ref provenance.Reference) error {
 	if job.ParentID != nil && *job.ParentID != ref.ID {
 		if _, err := f.db.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
 			return failures.ErrSourceGone
@@ -162,7 +163,7 @@ func SourceKept(ctx context.Context, db *store.Store, account int64, item store.
 // reference reads a reference's media when it is the account's and of the kind its role takes: a
 // video for a clip or sound, audio or a video's soundtrack for a song, audio for an audio job, else a
 // picture.
-func (f Fitter) reference(ctx context.Context, account int64, kind string, ref store.Reference) (store.Media, bool) {
+func (f Fitter) reference(ctx context.Context, account int64, kind string, ref provenance.Reference) (store.Media, bool) {
 	item, err := f.db.Media(ctx, account, ref.ID)
 	want := "image"
 	switch {

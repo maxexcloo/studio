@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestFreshVariationsEnforcesVariety(t *testing.T) {
@@ -115,8 +116,8 @@ func TestMoreRunsWhatTheWriterGetsRight(t *testing.T) {
 					t.Fatal(err)
 				}
 				got = append(got, request.Prompt)
-				noted := slices.ContainsFunc(job.History, func(step store.PromptStep) bool { return strings.Contains(step.Detail, "asked for another try") })
-				if job.History[len(job.History)-1].Step != store.StepVaried || noted != c.noted {
+				noted := slices.ContainsFunc(job.History, func(step provenance.PromptStep) bool { return strings.Contains(step.Detail, "asked for another try") })
+				if job.History[len(job.History)-1].Step != provenance.StepVaried || noted != c.noted {
 					t.Errorf("history = %+v", job.History)
 				}
 			}

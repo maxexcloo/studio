@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
@@ -172,7 +173,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	params := apitest.RequestOf(t, f, queued.Jobs[0].ID)
 	if string(params["size"]) != `"1360x768"` || string(params["n"]) != "2" || string(params["seed"]) != "5" ||
 		string(params["loras"]) != fmt.Sprintf(`["%s:0.6"]`, radiancefake.Adapter) ||
-		!slices.Equal(apitest.ReferencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: uploaded.Media.ID, Role: "reference"}}) {
+		!slices.Equal(apitest.ReferencesOf(t, f, queued.Jobs[0].ID), []provenance.Reference{{ID: uploaded.Media.ID, Role: "reference"}}) {
 		t.Fatalf("generate built the wrong request: %s", params)
 	}
 	// A LoRA named without a strength runs at its Library record's.
@@ -242,7 +243,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var scored struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"song":%d}`, radiancefake.FramesVideoModel, song.ID), &scored)
-	if len(scored.Jobs) != 1 || !slices.Equal(apitest.ReferencesOf(t, f, scored.Jobs[0].ID), []store.Reference{{ID: song.ID, Role: "song"}}) {
+	if len(scored.Jobs) != 1 || !slices.Equal(apitest.ReferencesOf(t, f, scored.Jobs[0].ID), []provenance.Reference{{ID: song.ID, Role: "song"}}) {
 		t.Fatalf("the song was not queued as the video's soundtrack: %+v", scored)
 	}
 

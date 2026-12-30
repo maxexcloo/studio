@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Fallback offers a local job for a cloud job: past the provider's account or billing limit or
@@ -36,7 +37,7 @@ func (p provider) Fallback(ctx context.Context, _ store.Account, j store.Job, re
 	if err != nil {
 		return j, false
 	}
-	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, References: j.References, Enhance: j.Enhance,
+	return store.Job{Kind: p.kind, Provider: provenance.ProviderRadiance, Model: model, Request: request, References: j.References, Enhance: j.Enhance,
 		Fallback: fallbackMessage(reason), ParentID: j.ParentID, SetID: j.SetID, SetTitle: j.SetTitle, GroupID: j.GroupID,
 		Run: j.Run, Origin: j.Origin, OriginRef: j.OriginRef, OriginDetail: j.OriginDetail, Action: j.Action,
 		UpscaleAfter: j.UpscaleAfter, Characters: j.Characters, AccountID: j.AccountID}, true

@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -60,7 +61,7 @@ func (p scenePrompt) Usable() bool { return p.fit }
 // it, as generation refuses it otherwise, which its Prompt History shows.
 func completed(ctx context.Context, always taste.Steering, prompt string) string {
 	whole := always.Complete(prompt)
-	Wrote(ctx, prompt, whole, store.PromptStep{Step: store.StepTaste})
+	Wrote(ctx, prompt, whole, provenance.PromptStep{Step: provenance.StepTaste})
 	return whole
 }
 
@@ -196,10 +197,10 @@ func (s *Service) EachScene(ctx context.Context, a store.Account, c wire.Convers
 	}, func(i int, prompt, model string) {
 		from := brief.request
 		if idea := shown[i]; idea != "" {
-			Wrote(ctx, from, idea, store.PromptStep{Step: store.StepIdea, Model: plan.Writer, Detail: plan.Detail()})
+			Wrote(ctx, from, idea, provenance.PromptStep{Step: provenance.StepIdea, Model: plan.Writer, Detail: plan.Detail()})
 			from = idea
 		}
-		Wrote(ctx, from, prompt, store.PromptStep{Step: store.StepWritten, Model: model, Detail: brief.guideName})
+		Wrote(ctx, from, prompt, provenance.PromptStep{Step: provenance.StepWritten, Model: model, Detail: brief.guideName})
 		progressed()
 		add(i, completed(ctx, brief.always, prompt))
 	})

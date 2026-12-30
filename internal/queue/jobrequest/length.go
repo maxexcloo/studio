@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // ClipPart is one part of a clip longer than its model makes in one go: Studio makes the parts in
@@ -39,7 +40,7 @@ var ErrUnwrittenParts = failures.Reason{Text: "Studio couldn't write what happen
 
 // hasSong reports a job set to a song, which Radiance plays through a long clip itself.
 func hasSong(job store.Job) bool {
-	return slices.ContainsFunc(job.References, func(ref store.Reference) bool { return ref.Role == "song" })
+	return slices.ContainsFunc(job.References, func(ref provenance.Reference) bool { return ref.Role == "song" })
 }
 
 // SplitClip gives the request of a clip longer than its model makes in one go its parts, with

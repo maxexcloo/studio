@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // kept is what a store kept of each text model, read once the calls are over.
@@ -58,7 +59,7 @@ func TestACallCountsEveryRequestItTook(t *testing.T) {
 	a := &Assistant{Model: "cloud/text", CloudChat: func(ctx context.Context, model string, _ []ChatMessage) (string, error) {
 		ctx, done := Asking(ctx, model)
 		defer done()
-		Record(ctx, db, store.ModelSample{Model: model, Provider: store.ProviderCloud, Kind: Job(ctx), Succeeded: fail == nil})
+		Record(ctx, db, store.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: Job(ctx), Succeeded: fail == nil})
 		return `{"text":"a"}`, fail
 	}}
 	write := func(refuseFirst bool) {

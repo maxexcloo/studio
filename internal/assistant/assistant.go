@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 var assistantInstructions = map[string]string{
@@ -100,7 +101,7 @@ type Draft struct {
 	// Variations are the prompts vary wrote, or ask-change for a request to vary.
 	Variations []string `json:"variations,omitempty"`
 	// VariationSteps are the steps each of vary's prompts took from its idea, for Prompt History.
-	VariationSteps []store.PromptHistory `json:"-"`
+	VariationSteps []provenance.PromptHistory `json:"-"`
 	// Writer is the text model that wrote the draft, and Guide the prompting guide a rewrite followed
 	// and what was lost on the way, for Prompt History.
 	Writer string `json:"writer,omitempty"`

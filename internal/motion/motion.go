@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Natural keeps a clip's movement believable and running from its first frame to its last, for every
@@ -488,7 +489,7 @@ func (b Brief) Source() string {
 			out["setNotes"] = item.SetNotes
 		}
 		// The composer's names a fault already repaired, which a clip mustn't bring back.
-		if item.OriginDetail != "" && item.Origin != store.OriginComposer {
+		if item.OriginDetail != "" && item.Origin != provenance.OriginComposer {
 			out["originDetail"] = item.OriginDetail
 		}
 		return out

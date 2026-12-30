@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type uploadResult struct {
@@ -76,7 +77,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 		if row.Error == "" {
 			row.Error = "Studio could not import this file"
 			if file, err := os.Open(staged.path); err == nil {
-				item, err := a.Media.Receive(r.Context(), file, account, staged.name, store.Origin{Kind: origin})
+				item, err := a.Media.Receive(r.Context(), file, account, staged.name, provenance.Origin{Kind: origin})
 				if err == nil {
 					row.Media, row.Error = &item, ""
 				} else if errors.Is(err, media.ErrMediaType) {

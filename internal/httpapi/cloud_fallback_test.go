@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // A cloud job the provider's limit refuses runs on the local model instead, whoever started it.
@@ -137,7 +138,7 @@ func TestCloudEditFallsBackOnlyToAnEditModel(t *testing.T) {
 		named := func(model string) bool { return tc.edits == (model == tc.model) && model != "grok-imagine-image-2.0" }
 		var done store.Job
 		if err := json.Unmarshal(apitest.EventOf(t, ev, "job.done").Data, &done); err != nil || !named(done.Model) ||
-			!slices.Equal(apitest.ReferencesOf(t, f, done.ID), []store.Reference{{ID: picture, Role: "reference"}}) || edits.Load() != 1 {
+			!slices.Equal(apitest.ReferencesOf(t, f, done.ID), []provenance.Reference{{ID: picture, Role: "reference"}}) || edits.Load() != 1 {
 			t.Fatalf("a refused edit should rerun on a local model that edits, with its picture: %+v %v", done, err)
 		}
 	}
@@ -163,15 +164,15 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 	}
 	ev := apitest.Stream(t, f, "")
 	picture := madeImage(t, f, ev)
-	refused := func(origin string, references []store.Reference) store.Job {
+	refused := func(origin string, references []provenance.Reference) store.Job {
 		t.Helper()
-		job, err := f.Queue.Admit(t.Context(), account, store.Job{Kind: "image", Provider: store.ProviderCloud, Model: "grok-imagine-image-2.0",
+		job, err := f.Queue.Admit(t.Context(), account, store.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0",
 			Request: json.RawMessage(`{"prompt":"A gum tree","size":"64x64"}`), References: references, Origin: origin, AccountID: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
 		var done store.Job
-		if err := json.Unmarshal(apitest.EventOf(t, ev, "job.done").Data, &done); err != nil || done.ID != job.ID || done.Provider != store.ProviderRadiance ||
+		if err := json.Unmarshal(apitest.EventOf(t, ev, "job.done").Data, &done); err != nil || done.ID != job.ID || done.Provider != provenance.ProviderRadiance ||
 			!strings.HasSuffix(done.Fallback, " after a refusal") || len(done.Results) != 1 {
 			t.Fatalf("a refused %q job did not rerun locally: %+v %v", origin, done, err)
 		}
@@ -184,18 +185,18 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 		}
 	}
 	// A comparison's side keeps its model, so it fails rather than compare another's results.
-	side, err := f.Queue.Admit(t.Context(), account, store.Job{Kind: "image", Provider: store.ProviderCloud, Model: "grok-imagine-image-2.0",
+	side, err := f.Queue.Admit(t.Context(), account, store.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0",
 		Request: json.RawMessage(`{"prompt":"A gum tree","size":"64x64"}`), Origin: "compare", AccountID: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var failed store.Job
-	if err := json.Unmarshal(apitest.EventOf(t, ev, "job.failed").Data, &failed); err != nil || failed.ID != side.ID || failed.Provider != store.ProviderCloud {
+	if err := json.Unmarshal(apitest.EventOf(t, ev, "job.failed").Data, &failed); err != nil || failed.ID != side.ID || failed.Provider != provenance.ProviderCloud {
 		t.Fatalf("a refused comparison side should fail on its own model: %+v %v", failed, err)
 	}
 	// A default that doesn't edit leaves an item's edit to the closest model that does.
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"imageModel":"`+radiancefake.ColdModel+`"}`, nil, 200).Body.Close()
-	references := []store.Reference{{ID: picture, Role: "reference"}}
+	references := []provenance.Reference{{ID: picture, Role: "reference"}}
 	if done := refused("", references); done.Model == radiancefake.ColdModel || !slices.Equal(apitest.ReferencesOf(t, f, done.ID), references) {
 		t.Fatalf("a refused edit should run on a local model that edits, with its picture: %+v", done)
 	}

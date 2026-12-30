@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Reuse describes a new run from gallery items: Run Again on any model, with the same seed or with
@@ -20,12 +21,12 @@ type Reuse struct {
 	Model   string   `json:"model,omitempty"`
 	Kind    string   `json:"kind,omitempty"`
 	// Settings change the item's, each one set replacing its own.
-	Settings store.Settings `json:"settings,omitzero"`
+	Settings provenance.Settings `json:"settings,omitzero"`
 	// LoRAs, when set, run in place of the item's, none when empty.
-	LoRAs     *[]store.LoRA `json:"loras,omitempty"`
-	Reference bool          `json:"reference,omitempty"`
-	SameSeed  bool          `json:"sameSeed,omitempty"`
-	Count     int           `json:"count,omitempty"`
+	LoRAs     *[]provenance.LoRA `json:"loras,omitempty"`
+	Reference bool               `json:"reference,omitempty"`
+	SameSeed  bool               `json:"sameSeed,omitempty"`
+	Count     int                `json:"count,omitempty"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
 	Enhance string `json:"enhance,omitempty"`
 	// EnhanceAddOns are the Enhance add-ons (see store.AddOnGuides); unset is Follow Guides alone.
@@ -36,7 +37,7 @@ type Reuse struct {
 	// Change, when set, turns each item's prompt into the one that runs.
 	Change func(prompt string) string `json:"-"`
 	// History, when set, is the steps that led to a run's prompt; else admission says where it began.
-	History func(prompt string) store.PromptHistory `json:"-"`
+	History func(prompt string) provenance.PromptHistory `json:"-"`
 }
 
 // MaxReuse caps the items one reuse request names.
@@ -46,10 +47,10 @@ const MaxReuse = 50
 // makes a kind of media with a model.
 type Reuser struct {
 	db         *store.Store
-	providerOf func(kind, model string) store.Provider
+	providerOf func(kind, model string) provenance.Provider
 }
 
-func NewReuser(db *store.Store, providerOf func(kind, model string) store.Provider) Reuser {
+func NewReuser(db *store.Store, providerOf func(kind, model string) provenance.Provider) Reuser {
 	return Reuser{db, providerOf}
 }
 
@@ -107,16 +108,16 @@ func (u Reuser) Job(ctx context.Context, item store.Media, r Reuse) (store.Job, 
 	}
 	// A clip edited on a video model is its reference clip; anything else takes the kind's default role.
 	if r.Reference && item.Kind == "video" && kind == "video" {
-		in.References = []store.Reference{{ID: item.ID, Role: "video"}}
+		in.References = []provenance.Reference{{ID: item.ID, Role: "video"}}
 	} else if r.Reference {
-		in.References = []store.Reference{{ID: item.ID}}
+		in.References = []provenance.Reference{{ID: item.ID}}
 	}
 	// The cloud makes one result a job, so Recreate repeats its job instead.
 	provider := u.providerOf(kind, model)
 	if r.Count > 0 {
 		count := int64(r.Count)
 		in.Count = &count
-		if provider == store.ProviderCloud {
+		if provider == provenance.ProviderCloud {
 			in.Count = nil
 		}
 	}
@@ -137,8 +138,8 @@ func (u Reuser) Job(ctx context.Context, item store.Media, r Reuse) (store.Job, 
 
 // moved are what an item's run on another model of its kind keeps of its settings, within what that
 // model makes.
-func (u Reuser) moved(ctx context.Context, was store.Settings, model string) (store.Settings, error) {
-	out := store.Settings{Negative: was.Negative, Seed: was.Seed, Size: was.Size, Aspect: was.Aspect, Seconds: was.Seconds, References: slices.Clone(was.References)}
+func (u Reuser) moved(ctx context.Context, was provenance.Settings, model string) (provenance.Settings, error) {
+	out := provenance.Settings{Negative: was.Negative, Seed: was.Seed, Size: was.Size, Aspect: was.Aspect, Seconds: was.Seconds, References: slices.Clone(was.References)}
 	card, _, err := KnownCard(ctx, u.db, model)
 	if err != nil {
 		return out, err

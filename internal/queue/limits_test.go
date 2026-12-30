@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -183,7 +184,7 @@ func dreamVideoYields(t *testing.T, untaken bool, progress int, yields bool) {
 		}
 		<-video.waiting
 		synctest.Wait()
-		own, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Origin: store.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
+		own, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +236,7 @@ func TestDreamWaitsOutTheQuietAfterOwnWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		own, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Origin: store.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
+		own, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}

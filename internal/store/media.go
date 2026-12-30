@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type Media struct {
@@ -34,14 +35,14 @@ type Media struct {
 	Model string `json:"model"`
 	// Settings are what made the item; SourceMetadata is what an item no job made, such as an
 	// import, arrived with, when it had any.
-	Settings       Settings        `json:"settings"`
-	SourceMetadata json.RawMessage `json:"sourceMetadata,omitempty"`
-	ParentID       *int64          `json:"parentId,omitempty"`
-	SetID          *int64          `json:"setId,omitempty"`
-	Title          string          `json:"title"`
-	Notes          string          `json:"notes"`
-	Verdict        string          `json:"verdict"`
-	CreatedAt      int64           `json:"createdAt"`
+	Settings       provenance.Settings `json:"settings"`
+	SourceMetadata json.RawMessage     `json:"sourceMetadata,omitempty"`
+	ParentID       *int64              `json:"parentId,omitempty"`
+	SetID          *int64              `json:"setId,omitempty"`
+	Title          string              `json:"title"`
+	Notes          string              `json:"notes"`
+	Verdict        string              `json:"verdict"`
+	CreatedAt      int64               `json:"createdAt"`
 	// JobID is the job that made the item, so a page that sent it knows its results before the job says it is done.
 	JobID *int64 `json:"jobId,omitempty"`
 	// SetTitle is the set's own title, when it has one.
@@ -78,7 +79,7 @@ type Media struct {
 	// Timing is set only on a single item that a job made.
 	Timing *Timing `json:"timing,omitempty"`
 	// History is the steps the prompt took, set only on a single item.
-	History PromptHistory `json:"history,omitempty"`
+	History provenance.PromptHistory `json:"history,omitempty"`
 	// RunTime is how long the job that made it ran, or that a legacy import recorded, in milliseconds.
 	RunTime int64 `json:"runTime,omitempty"`
 	// Stack is how many of its run's or chat's items a folded list's item stands for.
@@ -191,7 +192,7 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 	m.CreatedAt = time.Now().UnixMilli()
 	m.Tags = []string{}
 	m.Plain = h3.Shown(m.Prompt)
-	m.Origin = cmp.Or(m.Origin, OriginComposer)
+	m.Origin = cmp.Or(m.Origin, provenance.OriginComposer)
 	settings, err := json.Marshal(m.Settings)
 	if err != nil {
 		return err

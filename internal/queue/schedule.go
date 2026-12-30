@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // launch starts a job's run, or returns nil and leaves a queued Radiance job waiting while its
@@ -130,7 +131,7 @@ func ownWork(job store.Job) bool {
 
 // onRadiance reports whether a job runs on Radiance rather than the cloud.
 func onRadiance(job store.Job) bool {
-	return job.Provider == "" || job.Provider == store.ProviderRadiance
+	return job.Provider == "" || job.Provider == provenance.ProviderRadiance
 }
 
 // ownWorkInFlight reports whether anyone's own work on Radiance is in flight or deferred;
@@ -197,7 +198,7 @@ func (q *Queue) imagesWaitDB(video store.Job) bool {
 func (q *Queue) routeFull(job store.Job) bool {
 	limit := 0
 	switch {
-	case job.Provider == store.ProviderCloud:
+	case job.Provider == provenance.ProviderCloud:
 		limit = q.runLimits.Cloud
 	case job.Route() == "upscale":
 		limit = q.runLimits.Upscale

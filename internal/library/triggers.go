@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // expand adds its guide's and LoRAs' negatives to a job's negative prompt and leads its prompt
@@ -45,7 +46,7 @@ func (l library) expand(ctx context.Context, a store.Account, job *store.Job, pa
 	if len(parts) > 0 {
 		jobrequest.SetClipParts(params, parts)
 	}
-	prompthistory.Note(job, params, store.StepTriggers, "", strings.Join(used, ", "))
+	prompthistory.Note(job, params, provenance.StepTriggers, "", strings.Join(used, ", "))
 	return nil
 }
 
@@ -55,7 +56,7 @@ func (l library) expand(ctx context.Context, a store.Account, job *store.Job, pa
 // words it added.
 func (l library) triggers(ctx context.Context, chosen map[string][]string, params map[string]json.RawMessage) ([]string, error) {
 	var prompt string
-	loras := store.LoRAsOf(params)
+	loras := provenance.LoRAsOf(params)
 	if json.Unmarshal(params["prompt"], &prompt) != nil || len(loras) == 0 {
 		return nil, nil
 	}

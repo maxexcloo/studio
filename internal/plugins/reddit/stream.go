@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // Redlib's MP4 of a Reddit video has no sound. The video plays whole from its HLS stream, whose
@@ -68,7 +69,7 @@ func trackFile(playlist string) (string, bool) {
 }
 
 // openStream rebuilds a Reddit video from its HLS stream on Redlib.
-func (s *service) openStream(ctx context.Context, a store.Account, id string, from store.Origin) (media.Input, error) {
+func (s *service) openStream(ctx context.Context, a store.Account, id string, from provenance.Origin) (media.Input, error) {
 	base := s.client.Base.String() + "/hls/" + id + "/"
 	refused := media.ImportError{Status: 502, Message: "Reddit did not return supported media"}
 	playlist := func(file string) (string, error) {

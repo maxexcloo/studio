@@ -72,9 +72,13 @@ func (w *wire) typeScript(t reflect.Type, request bool) string {
 	return "JSONValue"
 }
 
-// typeName is a type's package's name and its own.
+// typeName is a type's package's name and its own. The store's parts all name theirs as the store's:
+// how it is divided is no concern of the browser's, so a type keeps its name in whichever part it is.
 func typeName(t reflect.Type) string {
 	pkg := t.PkgPath()[strings.LastIndex(t.PkgPath(), "/")+1:]
+	if strings.HasPrefix(t.PkgPath(), module+"internal/store/") {
+		pkg = "store"
+	}
 	return upperFirst(pkg) + upperFirst(t.Name())
 }
 

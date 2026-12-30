@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // unserved reports a request Radiance refused because it serves no such model or the model doesn't
@@ -241,7 +242,7 @@ func (q *Queue) Switched(job store.Job, from, why string) store.Job {
 		said = "Switched from " + q.modelName(from)
 	}
 	job.Fallback = strings.TrimSpace(said + " " + why)
-	job.History = job.History.With(store.PromptStep{Step: store.StepSwitched, Model: job.Model, Detail: job.Fallback})
+	job.History = job.History.With(provenance.PromptStep{Step: provenance.StepSwitched, Model: job.Model, Detail: job.Fallback})
 	return job
 }
 
