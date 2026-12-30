@@ -405,12 +405,12 @@ export function Messages(props: {
         )}
       </Show>
       <Confirm
-        open={!!deletingMessage()}
+        open={deletingMessage()}
         onOpenChange={(open) => !open && setDeletingMessage(undefined)}
         title="Delete Message"
         action="Delete"
         danger
-        onConfirm={() => remove.mutate({ id: props.id, messageId: deletingMessage()!.id })}
+        onConfirm={(m) => remove.mutate({ id: props.id, messageId: m.id })}
       >
         {deletingMessage()?.role === "user"
           ? "The message and its reply are deleted."

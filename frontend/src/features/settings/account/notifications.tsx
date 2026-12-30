@@ -123,12 +123,12 @@ export default function Notifications() {
         )}
       </Show>
       <Confirm
-        open={!!removing()}
+        open={removing()}
         onOpenChange={(open) => !open && setRemoving(undefined)}
         title="Remove Device"
         action="Remove"
         danger
-        onConfirm={() => remove.mutate(removing()!.id)}
+        onConfirm={(device) => remove.mutate(device.id)}
       >
         {removing()?.label} stops getting notifications.
       </Confirm>

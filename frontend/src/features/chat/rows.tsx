@@ -20,6 +20,7 @@ import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { ticked } from "../../lib/lists/ticked";
 import { desktop } from "../../lib/screen/viewport";
 import { dayLabel, timeLabel } from "../../lib/values/format";
+import { reportError } from "../../queries/client/client";
 import { Tick } from "../../ui/bars/selection-bar";
 import { Button } from "../../ui/buttons/button";
 import { askText } from "../../ui/dialogs/dialogs";
@@ -96,7 +97,7 @@ export function chatMenu(
           label: "Title",
           action: "Rename",
           initial: c.title,
-          run: (title) => void updateChat(c.id, { title }),
+          run: (title) => void updateChat(c.id, { title }).catch(reportError),
         }),
     },
   ];

@@ -107,12 +107,12 @@ export default function Groups() {
         </For>
       </Group>
       <Confirm
-        open={!!deleting()}
+        open={deleting()}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title="Delete Group"
         action="Delete"
         danger
-        onConfirm={() => change.mutate({ op: "deleteGroup", group: deleting()!.id })}
+        onConfirm={(group) => change.mutate({ op: "deleteGroup", group: group.id })}
       >
         {deleting()?.name} is deleted. This can't be undone.
       </Confirm>

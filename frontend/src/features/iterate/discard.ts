@@ -118,7 +118,7 @@ export function useDiscard(steps: () => Step[] = () => []) {
         action: "Delete",
         body: `${items ? `Delete this step's ${count(items, "item")}? ` : ""}This can't be undone.`,
         danger: true,
-        run: () => void removeStep(step),
+        run: () => void removeStep(step).catch(reportError),
       });
     },
     trail: (t: Trail) =>

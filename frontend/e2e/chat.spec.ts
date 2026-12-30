@@ -353,7 +353,7 @@ test("Selecting chats deletes them together, and chats with no messages aren't l
   await expect(page.getByRole("toolbar", { name: "Selection" })).toHaveCount(0);
 });
 
-test("Deleting chats shuts its dialog before Studio answers, and one refused comes back @shared", async ({
+test("Deleted chats leave the list before Studio answers, and one refused comes back @shared", async ({
   page,
   request,
 }) => {
@@ -394,6 +394,7 @@ test("Deleting chats shuts its dialog before Studio answers, and one refused com
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await confirm();
   await expect(dialog).toBeHidden();
+  for (const chat of pair) await expect(row(chat)).toBeHidden();
   answer.resolve();
   await expect(row(kept)).toBeVisible();
   for (const chat of [open, ...pair]) await expect(row(chat)).toBeHidden();

@@ -405,18 +405,12 @@ export function Files() {
         </BulkButton>
       </Selected>
       <Confirm
-        open={!!deleting()}
+        open={deleting()}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title="Delete File"
         action="Delete"
         danger
-        onConfirm={() =>
-          remove.mutate({
-            directory: deleting()!.directory,
-            modelDir: deleting()!.modelDir,
-            name: deleting()!.name,
-          })
-        }
+        onConfirm={({ directory, modelDir, name }) => remove.mutate({ directory, modelDir, name })}
       >
         <p>
           {deleting()?.orphaned

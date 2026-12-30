@@ -1,6 +1,7 @@
 // Chat on the data layer's keys and queries; its events keep conversations, threads and the streaming
 // drafts current.
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { flush } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { ChatConversation, ChatMessage, StudioRequest } from "../../../api/types.gen";
@@ -95,11 +96,17 @@ export const useDeleteChats = () => {
   }));
   return {
     mutate: async (list: ChatConversation[]) => {
-      const each = optimistic(remove, (c: ChatConversation) => {
-        relist(queryClient, c.id);
-        return () => relist(queryClient, c.id, c);
-      });
-      return Promise.allSettled(list.map(each));
+      // Every row goes before the first request, which would hold back those after it.
+      for (const c of list) relist(queryClient, c.id);
+      flush();
+      return Promise.allSettled(
+        list.map((c) =>
+          remove.mutate(c).catch((error: unknown) => {
+            relist(queryClient, c.id, c);
+            throw error;
+          }),
+        ),
+      );
     },
   };
 };

@@ -71,13 +71,12 @@ export function Duplicates(props: { open: boolean; onClose: () => void }) {
         </For>
       </div>
       <Confirm
-        open={!!merging()}
+        open={merging()}
         onOpenChange={(o) => !o && setMerging(undefined)}
         title="Merge Duplicates"
         action="Merge"
         danger
-        onConfirm={() => {
-          const [target, ...sources] = merging()!;
+        onConfirm={([target, ...sources]) => {
           merge.mutate({
             kind: "models",
             target: { id: target!.id, version: target!.version },
