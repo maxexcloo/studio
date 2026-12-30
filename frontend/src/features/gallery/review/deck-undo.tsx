@@ -6,7 +6,7 @@ import { RATING_KEYS } from "../../../lib/shortcuts";
 import { Button } from "../../../ui/button";
 import { Icon } from "../../../ui/icon";
 
-export type ReviewTop = { id: number; createdAt: number };
+type ReviewTop = { id: number; createdAt: number };
 
 /** What takes back each gallery's last Review verdict, while there is one. */
 export const [reviewUndo, setReviewUndo] = createSignal<Partial<Record<Page, () => void>>>({});

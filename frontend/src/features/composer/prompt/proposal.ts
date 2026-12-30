@@ -65,7 +65,7 @@ function summarise(before: string, after: string) {
   return added ? `+ ${clip(added)}` : removed ? `− ${clip(removed)}` : "No change";
 }
 
-export type ProposeOptions = {
+type ProposeOptions = {
   summary?: string;
   enhanced?: boolean;
   negative?: string;
