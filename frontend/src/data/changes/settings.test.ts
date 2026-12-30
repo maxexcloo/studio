@@ -1,8 +1,8 @@
 import { QueryClient } from "@tanstack/query-core";
 import { expect, test } from "vitest";
 
+import { settingsKeys } from "../cache/settings.ts";
 import { applyEvent } from "./events.ts";
-import { settingsKeys } from "./settings.ts";
 
 const send = applyEvent;
 

@@ -5,7 +5,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { LibraryFileListing, LibraryHubRepo } from "../../../api/types.gen";
-import { libraryQueries } from "../../../data/cache/library";
+import { libraryQueries } from "../../../data/library/library";
 import { bytes, compact } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import { gated } from "../../../queries/gate";

@@ -3,7 +3,7 @@ import { createSignal, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
-import { modelState } from "../../../data/models";
+import { modelState } from "../../../data/models/models";
 import { byName } from "../../../lib/lists/sort";
 import { noop } from "../../../queries/client";
 import { useCompareRun } from "../../../queries/composer";

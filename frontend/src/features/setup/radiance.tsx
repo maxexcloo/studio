@@ -5,7 +5,7 @@ import { createSignal, createUniqueId, Show } from "solid-js";
 import type { HttpapiRadianceTestResult } from "../../api/types.gen";
 import { lockReason } from "../../app/locked";
 import { confirmRestart, movesTo } from "../../app/restart";
-import { settingsQueries } from "../../data/core";
+import { settingsQueries } from "../../data/cache/settings";
 import { count } from "../../lib/values/format";
 import { noop } from "../../queries/client";
 import { useModels } from "../../queries/models";

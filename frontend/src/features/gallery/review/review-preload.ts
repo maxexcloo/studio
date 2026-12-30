@@ -1,6 +1,6 @@
 import { reviewChoices, type Kind } from "../../../app/gallery-state";
 import { Review } from "../../../app/slots";
-import { queries } from "../../../data/core";
+import { queries } from "../../../data/cache/queries";
 import { queryClient } from "../../../queries/client";
 import { filterOf } from "../filters/filters";
 

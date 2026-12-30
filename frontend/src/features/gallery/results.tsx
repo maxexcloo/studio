@@ -28,7 +28,7 @@ import {
 import { landed, page, TABS } from "../../app/pages";
 import { selecting } from "../../app/selected";
 import { Review } from "../../app/slots";
-import { queries } from "../../data/core";
+import { queries } from "../../data/cache/queries";
 import { useBack } from "../../lib/history/back";
 import { leftAt, onLeave } from "../../lib/history/left";
 import { desktop } from "../../lib/screen/viewport";

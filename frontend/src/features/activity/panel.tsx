@@ -12,7 +12,7 @@ import {
 } from "solid-js";
 
 import { lockReason } from "../../app/locked";
-import { settingsQueries } from "../../data/core";
+import { settingsQueries } from "../../data/cache/settings";
 import { useHoldDream } from "../../queries/admin";
 import {
   useClearFailed,

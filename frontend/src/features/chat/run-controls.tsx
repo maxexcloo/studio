@@ -2,7 +2,7 @@ import { ListOrdered, Pause, Play, RotateCw, Square, X } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
-import { queries } from "../../data/core";
+import { queries } from "../../data/cache/queries";
 import { shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";
 import {

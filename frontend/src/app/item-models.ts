@@ -1,4 +1,4 @@
-import { canRun, firstReady } from "../data/models";
+import { canRun, firstReady } from "../data/models/models";
 import type { MediaModel } from "../queries/models";
 
 /**

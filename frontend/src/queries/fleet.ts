@@ -6,7 +6,8 @@ import type {
   LibraryFleetConfigChangeInput,
   LibraryFolderFileInput,
 } from "../api/types.gen";
-import { libraryKeys, libraryQueries } from "../data/cache/library";
+import { libraryQueries } from "../data/library/library";
+import { libraryKeys } from "../data/library/library-keys";
 import { queryClient, ready } from "./client";
 import { gated } from "./gate";
 import { isAdmin, useDeployment, useMe } from "./settings";

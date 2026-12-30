@@ -3,7 +3,7 @@ import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import type { LibraryTemplateGroup } from "../../../api/types.gen";
 import { ROLES } from "../../../app/library-data";
 import { type RecordData } from "../../../app/library-data";
-import { loraStrength } from "../../../data/models";
+import { loraStrength } from "../../../data/models/models";
 import { useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Segmented } from "../../../ui/buttons/segmented";

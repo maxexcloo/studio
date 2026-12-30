@@ -1,7 +1,7 @@
 import { mediaLabel, shown } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { originName } from "../../../app/origins";
-import { named } from "../../../data/core";
+import { named } from "../../../data/models/models";
 import {
   bytes,
   dateTime,

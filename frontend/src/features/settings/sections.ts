@@ -32,7 +32,8 @@ import {
 } from "lucide";
 import { type Component, lazy } from "solid-js";
 
-import { keys, settingsKeys } from "../../data/core";
+import { keys } from "../../data/cache/queries";
+import { settingsKeys } from "../../data/cache/settings";
 
 export type Section = {
   id: string;

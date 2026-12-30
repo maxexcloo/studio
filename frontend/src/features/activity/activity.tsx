@@ -4,7 +4,7 @@ import { createSignal, Errored, lazy, Loading, Show } from "solid-js";
 
 import { Guard } from "../../app/guard";
 import { setWantedJob, stale, summary, UNHEALTHY } from "../../app/job-time";
-import { downloadsQuery, transferring } from "../../data/cache/library-keys";
+import { downloadsQuery, transferring } from "../../data/library/library-keys";
 import { ready } from "../../queries/client";
 import { connection } from "../../queries/events";
 import { gated } from "../../queries/gate";

@@ -1,28 +1,7 @@
 import { api } from "../../api/client.ts";
-import type {
-  AgentDownload,
-  AgentFile,
-  LibraryEntry,
-  LibraryEntryVersion,
-  LibraryFileListing,
-  LibraryFleetFile,
-  LibraryFleetModel,
-  StudioResponse,
-} from "../../api/types.gen.ts";
-import { downloadsQuery, libraryKeys, withDownload } from "./library-keys.ts";
-import { infiniteQueryOptions, queryOptions } from "./options.ts";
-
-export { libraryKeys, withDownload };
-
-export type {
-  AgentDownload,
-  AgentFile,
-  LibraryEntry,
-  LibraryEntryVersion,
-  LibraryFileListing,
-  LibraryFleetFile,
-  LibraryFleetModel,
-};
+import type { StudioResponse } from "../../api/types.gen.ts";
+import { infiniteQueryOptions, queryOptions } from "../cache/options.ts";
+import { downloadsQuery, libraryKeys } from "./library-keys.ts";
 
 type LibraryPage = StudioResponse<"GET /api/library/items/{kind}">;
 

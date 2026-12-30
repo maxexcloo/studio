@@ -11,13 +11,27 @@ import type {
   StudioEvent,
   StudioResponse,
 } from "../../api/types.gen.ts";
-import { assistantKeys } from "./assistant.ts";
-import { addPreview, cachedJob, queueDrifted, settleFailed, stepJob, upsertJob } from "./jobs.ts";
-import { invalidate, type Pages, patch, queriesUnder, refreshSoon, remove } from "./lists.ts";
-import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
-import { keys, type MediaFilter, queries, type SetFilter } from "./queries.ts";
-import { settingsKeys } from "./settings.ts";
-import { sameBut } from "./share.ts";
+import {
+  invalidate,
+  type Pages,
+  patch,
+  queriesUnder,
+  refreshSoon,
+  remove,
+} from "../cache/lists.ts";
+import { keys, type MediaFilter, queries, type SetFilter } from "../cache/queries.ts";
+import { settingsKeys } from "../cache/settings.ts";
+import { sameBut } from "../cache/share.ts";
+import {
+  addPreview,
+  cachedJob,
+  queueDrifted,
+  settleFailed,
+  stepJob,
+  upsertJob,
+} from "../items/jobs.ts";
+import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "../items/media.ts";
+import { assistantKeys } from "../prompts/assistant.ts";
 
 export function applyEvent(client: QueryClient, event: StudioEvent) {
   switch (event.type) {

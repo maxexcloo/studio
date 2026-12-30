@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { StudioResponse } from "../api/types.gen";
-import { keys } from "../data/core";
+import { keys } from "../data/cache/queries";
 import { queryClient } from "./client";
 
 /** Restarts Studio and waits until it runs with every saved setting. */

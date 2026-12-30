@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { StoreJob } from "../../api/types.gen";
-import { queueState } from "../../data/fixtures.ts";
+import { queueState } from "../../data/items/fixtures.ts";
 import {
   bucketOf,
   entries,

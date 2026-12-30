@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 
-import { queries } from "../../../data/core";
+import { queries } from "../../../data/cache/queries";
 import { collate } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client";
 import { gated } from "../../../queries/gate";

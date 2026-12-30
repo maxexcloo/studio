@@ -3,13 +3,13 @@ import { flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia, StorePreferences, StudioEvent } from "../../api/types.gen.ts";
-import { gallerySet, ids, job, media, pages, queueState } from "../fixtures.ts";
-import { assistantKeys } from "./assistant.ts";
+import type { Pages } from "../cache/lists.ts";
+import { keys, type MediaFilter } from "../cache/queries.ts";
+import { settingsKeys } from "../cache/settings.ts";
+import { gallerySet, ids, job, media, pages, queueState } from "../items/fixtures.ts";
+import { type Preview, cachedJob, settleFailed, upsertJob } from "../items/jobs.ts";
+import { assistantKeys } from "../prompts/assistant.ts";
 import { applyEvent } from "./events.ts";
-import { type Preview, cachedJob, settleFailed, upsertJob } from "./jobs.ts";
-import type { Pages } from "./lists.ts";
-import { keys, type MediaFilter } from "./queries.ts";
-import { settingsKeys } from "./settings.ts";
 
 const send = (client: QueryClient, event: StudioEvent) => applyEvent(client, event);
 

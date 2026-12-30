@@ -1,6 +1,6 @@
 import { api } from "../../api/client.ts";
 import type { AgentDownload } from "../../api/types.gen.ts";
-import { queryOptions } from "./options.ts";
+import { queryOptions } from "../cache/options.ts";
 
 /** A listing with `download` in place of the one it updates, or added first. */
 export const withDownload = <T extends { downloads: AgentDownload[] | null }>(

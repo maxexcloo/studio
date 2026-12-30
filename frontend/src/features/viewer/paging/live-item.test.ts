@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 
-import { keys } from "../../../data/core";
-import { job, media, pages } from "../../../data/fixtures";
+import { keys } from "../../../data/cache/queries";
+import { job, media, pages } from "../../../data/items/fixtures";
 
 vi.mock("../../../queries/events", () => ({ onEvent: () => {} }));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem() {}, removeItem() {} });

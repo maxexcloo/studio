@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, lazy, Loading, Show } from "solid-js";
 
-import { libraryKeys } from "../../data/cache/library-keys";
-import { keys } from "../../data/core";
+import { keys } from "../../data/cache/queries";
+import { libraryKeys } from "../../data/library/library-keys";
 import { desktop, inApp } from "../../lib/screen/viewport";
 import { queryClient } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";

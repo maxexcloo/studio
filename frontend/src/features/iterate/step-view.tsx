@@ -13,7 +13,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { modelWait } from "../../data/model-wait";
+import { modelWait } from "../../data/models/model-wait";
 import { desktop } from "../../lib/screen/viewport";
 import { duration } from "../../lib/values/format";
 import { usePreviews } from "../../queries/jobs";

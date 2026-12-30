@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { StudioEvent } from "../../api/types.gen.ts";
-import { media } from "../fixtures.ts";
+import { media } from "../items/fixtures.ts";
 import { watchAway } from "./away.ts";
 import type { Lifecycle } from "./stream.ts";
 

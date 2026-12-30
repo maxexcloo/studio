@@ -1,7 +1,7 @@
 import { Trash2 } from "lucide";
 import { Loading, onCleanup, Show } from "solid-js";
 
-import { assistantKeys } from "../../data/core";
+import { assistantKeys } from "../../data/prompts/assistant";
 import { useDismiss } from "../../lib/history/back";
 import { createSearch } from "../../lib/lists/search";
 import { persisted } from "../../lib/saved/persisted";

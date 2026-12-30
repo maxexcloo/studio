@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import { galleryPage, narrowedWithEntry, type Kind } from "../../../app/gallery-state";
-import { keys } from "../../../data/core";
+import { keys } from "../../../data/cache/queries";
 import { noop, queryClient } from "../../../queries/client";
 import { useBulk } from "../../../queries/media";
 import { Button } from "../../../ui/buttons/button";

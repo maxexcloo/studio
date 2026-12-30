@@ -8,10 +8,10 @@ import type {
   StudioEventMap,
   StudioEventName,
 } from "../../api/types.gen.ts";
-import { assistantKeys } from "./assistant.ts";
+import { invalidate, refreshSoon } from "../cache/lists.ts";
+import { keys } from "../cache/queries.ts";
+import { assistantKeys } from "../prompts/assistant.ts";
 import { libraryKeys, withDownload } from "./library-keys.ts";
-import { invalidate, refreshSoon } from "./lists.ts";
-import { keys } from "./queries.ts";
 
 const refresh = (_payload: unknown, client: QueryClient) =>
   invalidate(client, { queryKey: libraryKeys.all });

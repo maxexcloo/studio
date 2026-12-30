@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
 import type { StoreLoRA, StoreMedia } from "../api/types.gen";
-import { firstReady } from "../data/models";
+import { firstReady } from "../data/models/models";
 // What an item's Recreate, Edit and Animate menus act with, which the composer's upscale shares.
 import { onAccountReset } from "../lib/saved/account-reset";
 import { useUpscalers } from "../queries/edits";

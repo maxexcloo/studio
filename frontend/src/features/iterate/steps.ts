@@ -4,7 +4,7 @@ import { createMemo } from "solid-js";
 import { page } from "../../app/pages";
 import { trail, trails } from "../../app/trails";
 import { trailSteps } from "../../app/trails";
-import { queries } from "../../data/core";
+import { queries } from "../../data/cache/queries";
 import { useQueueJobs } from "../../queries/jobs";
 import { useItem } from "../../queries/media";
 import { pending, seedOf } from "../composer/prompt/trail";

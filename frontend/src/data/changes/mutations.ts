@@ -12,12 +12,12 @@ import type {
   StudioEvent,
   StudioRequest,
 } from "../../api/types.gen.ts";
+import { type Pages, patch, queriesUnder, refreshSoon } from "../cache/lists.ts";
+import { mutationOptions } from "../cache/options.ts";
+import { keys } from "../cache/queries.ts";
+import { cachedJob, upsertJob } from "../items/jobs.ts";
+import { cachedMedia, upsertMedia, upsertOwnMedia } from "../items/media.ts";
 import { applyEvent } from "./events.ts";
-import { cachedJob, upsertJob } from "./jobs.ts";
-import { type Pages, patch, queriesUnder, refreshSoon } from "./lists.ts";
-import { cachedMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
-import { mutationOptions } from "./options.ts";
-import { keys } from "./queries.ts";
 
 export type Verdict = "hide" | "neutral" | "star";
 type MediaChange = {

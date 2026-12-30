@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { ExternalLink } from "lucide";
 import { Show } from "solid-js";
 
-import { settingsQueries } from "../../../data/core";
+import { settingsQueries } from "../../../data/cache/settings";
 import { standalone } from "../../../lib/screen/viewport";
 import { update } from "../../../pwa/register";
 import { isAdmin, useDeployment, useMe } from "../../../queries/settings";

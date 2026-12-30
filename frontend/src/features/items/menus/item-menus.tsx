@@ -8,7 +8,7 @@ import { openReview, type Kind } from "../../../app/gallery-state";
 import { useItemChoices, type Menu } from "../../../app/item-choices";
 import { setMasking, useOpenComposer, useOverViewer } from "../../../app/over";
 import { useReviewFirst } from "../../../app/review-first";
-import { firstReady } from "../../../data/models";
+import { firstReady } from "../../../data/models/models";
 import { leave } from "../../../lib/history/back";
 import { persisted } from "../../../lib/saved/persisted";
 import { ready } from "../../../queries/client";

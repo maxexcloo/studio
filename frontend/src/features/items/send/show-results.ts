@@ -9,7 +9,7 @@ import {
   showFacet,
   showSimilar,
 } from "../../../app/gallery-state";
-import type { MediaFilter } from "../../../data/core";
+import type { MediaFilter } from "../../../data/cache/queries";
 import { toast } from "../../../ui/notices/toast";
 
 /** The newest item a filter keeps. */

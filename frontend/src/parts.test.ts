@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { inward, PARTS, placeOf } from "../scripts/parts.ts";
 
 const sources = Object.entries(
-  import.meta.glob<string>("./**/*.{ts,tsx}", {
+  import.meta.glob<string>(["./**/*.{ts,tsx}", "../test/*.ts"], {
     eager: true,
     query: "?raw",
     import: "default",
@@ -29,7 +29,7 @@ test("every folder of a divided area has its place, and every place its folder",
 test("a front door opens only what another area imports", () => {
   const imported = new Set(
     sources.flatMap(([path, text]) =>
-      [...text.matchAll(/(?:\bfrom|\bimport\(|\bimport)\s*"(\.[^"]+)"/g)].flatMap((m) => {
+      [...text.matchAll(/(?:\bfrom|\bimport\(|\bimport|\bmock\()\s*"(\.[^"]+)"/g)].flatMap((m) => {
         const to = new URL(m[1]!, new URL(path, "file:///frontend/src/")).pathname;
         const { area, folder, module } = placeOf(to);
         return area === areaOf(path) ? [] : [`${area}/${folder}/${module}`];

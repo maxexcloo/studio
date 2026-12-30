@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import { modelState } from "../../../data/models";
+import { modelState } from "../../../data/models/models";
 import { whole } from "../../../lib/values/format";
 import { useLibraryModels } from "../../../queries/library";
 import { KINDS, useModels, type Model } from "../../../queries/models";

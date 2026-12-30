@@ -6,7 +6,7 @@ const request = vi.fn(async (_route: string, _input: { body?: LibraryEntry }) =>
 // Test files share their modules, so the next one must not load these mocks.
 afterAll(() => void vi.resetModules());
 vi.mock("../../../api/client", () => ({ api: { request }, StudioError: class extends Error {} }));
-vi.mock("../../../data/cache/library", () => ({ libraryKeys: {} }));
+vi.mock("../../../data/library/library", () => ({ libraryKeys: {} }));
 vi.mock("../../../queries/client", () => ({
   queryClient: { invalidateQueries: vi.fn() },
   shared: (use: unknown) => use,

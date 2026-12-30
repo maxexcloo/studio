@@ -14,7 +14,7 @@ import {
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
 import { narrow, openNarrowed } from "../../app/gallery-state";
 import { useOpenComposer } from "../../app/over";
-import { canRun } from "../../data/models";
+import { canRun } from "../../data/models/models";
 import { noop, reportError } from "../../queries/client";
 import {
   comparisonTemplate,

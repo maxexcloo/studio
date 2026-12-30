@@ -1,6 +1,6 @@
 import type { StoreMedia } from "../../../api/types.gen";
 import { choices, pile, transient, type Kind } from "../../../app/gallery-state";
-import type { MediaFilter } from "../../../data/core";
+import type { MediaFilter } from "../../../data/cache/queries";
 import { cachedMedia, useTimeline } from "../../../queries/media";
 import { filterOf, pileFilter } from "../../gallery/filters/filters";
 import { comparisonOf, ofChats } from "../../items/facts/stands-for";

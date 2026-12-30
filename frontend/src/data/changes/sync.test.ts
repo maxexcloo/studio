@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { StudioEvent } from "../api/types.gen.ts";
-import { job } from "./fixtures.ts";
+import type { StudioEvent } from "../../api/types.gen.ts";
+import { job } from "../items/fixtures.ts";
 import { coalesceEvents } from "./sync.ts";
 
 test("coalesces chat deltas, thinking and job steps per frame and flushes before structural events", () => {

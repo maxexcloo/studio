@@ -6,7 +6,7 @@ import { createMemo } from "solid-js";
 import { api } from "../api/client";
 import type { CloudGenerationModel, CapabilitySet, StudioResponse } from "../api/types.gen";
 import { queryOptions } from "../data/cache/options";
-import { keys, queries } from "../data/core";
+import { keys, queries } from "../data/cache/queries";
 import { queryClient, shared } from "./client";
 import { gated } from "./gate";
 import { hasPlugin, useMe } from "./settings";

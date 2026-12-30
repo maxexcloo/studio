@@ -1,4 +1,4 @@
-// The features, and `src/lib` and `src/ui` beneath them, divided into folders, each with the one job it does. An
+// The features, and `src/lib`, `src/ui` and `src/data` beneath them, divided into folders, each with the one job it does. An
 // area's folders go from lowest to highest: each imports only from those before it, and `.`, the
 // files beside them, puts them together. `open` is a folder's front door, the modules the rest of
 // Studio may import, and `events` the plugin catalogue (`src/data/plugins/catalogue.ts`); all else
@@ -152,6 +152,36 @@ export const PARTS: Record<string, Record<string, Part>> = {
     deck: {
       job: "The swipe deck Dream, Review, Storyboard and Browse share: its cards, gestures, keys and bar.",
       open: ["deck-actions", "deck-card", "deck-clip", "deck-frame", "deck-stack", "deck-swipe"],
+    },
+  },
+  data: {
+    cache: {
+      job: "How Studio's answers are kept: their keys and reads, edits to paged lists, and sharing what a new answer leaves the same.",
+      open: ["client", "lists", "options", "queries", "settings"],
+    },
+    models: {
+      job: "A model as Studio reads it: its name and state, whether it can run, and how long a prompt waits for one to load.",
+      open: ["model-wait", "models"],
+    },
+    items: {
+      job: "Jobs and gallery items as the cache holds them, each change reaching every list that shows it.",
+      open: ["fixtures", "jobs", "media"],
+    },
+    prompts: {
+      job: "What the assistant and the composer read: text models, what is written in the background, recent prompts and work defaults.",
+      open: ["assistant", "composer"],
+    },
+    library: {
+      job: "The Library's records, files and downloads, and the events that change them.",
+      open: ["library", "library-keys"],
+    },
+    plugins: {
+      job: "What a web plugin gives Studio, and loading the events of those that run.",
+      open: ["catalogue", "define", "registry"],
+    },
+    changes: {
+      job: "What changes the cache: the account's event stream, what finished while away, and a person's own changes shown at once.",
+      open: ["away", "mutations", "stream", "sync"],
     },
   },
   models: {

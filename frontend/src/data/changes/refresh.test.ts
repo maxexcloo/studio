@@ -3,18 +3,18 @@ import { expect, test, vi } from "vitest";
 
 import { StudioError } from "../../api/client.ts";
 import type { StoreMedia } from "../../api/types.gen.ts";
-import { ids, job, media, pages, queueState } from "../fixtures.ts";
-import { assistantQueries } from "./assistant.ts";
-import { applyEvent } from "./events.ts";
 import {
   type Pages,
   queriesUnder,
   refetchVisible,
   refreshSoon,
   setQueryVisibility,
-} from "./lists.ts";
-import { keys, type MediaFilter, queries } from "./queries.ts";
-import { settingsKeys } from "./settings.ts";
+} from "../cache/lists.ts";
+import { keys, type MediaFilter, queries } from "../cache/queries.ts";
+import { settingsKeys } from "../cache/settings.ts";
+import { ids, job, media, pages, queueState } from "../items/fixtures.ts";
+import { assistantQueries } from "../prompts/assistant.ts";
+import { applyEvent } from "./events.ts";
 
 test("a gallery purge removes each item", () => {
   const client = new QueryClient();
