@@ -15,6 +15,7 @@ import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { choices, type Kind } from "../../app/gallery/gallery-state";
 import { listing, opening, useOpenViewer, viewerPath } from "../../app/viewer/viewer-link";
+import { keys } from "../../data/cache/queries";
 import { cachedJob } from "../../data/items/jobs";
 import { follow, ownControls } from "../../lib/history/link";
 import { eachFrame } from "../../lib/screen/each-frame";
@@ -68,7 +69,7 @@ function useBatchMedia(ids: () => number[]) {
   const batch = useObserved(() => {
     const initial = missing();
     return {
-      queryKey: ["media-batch", ...initial] as const,
+      queryKey: keys.mediaBatch(initial),
       enabled: initial.length > 0,
       queryFn: () => fetchMediaBatch(initial),
     };

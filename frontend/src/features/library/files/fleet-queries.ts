@@ -26,7 +26,7 @@ export const useFleetSuggestion = (path: () => string | undefined) =>
   useQuery(() =>
     gated(
       {
-        queryKey: [...libraryKeys.fleet, "suggest", path()],
+        queryKey: libraryKeys.fleetSuggestion(path()),
         queryFn: () => api.request("GET /api/library/fleet/suggest", { query: { path: path() } }),
       },
       !!path(),

@@ -41,11 +41,15 @@ export const civitaiKeys = {
   enums: ["plugin", "civitai", "enums"],
   creator: (name: string) => ["plugin", "civitai", "creator", name.toLowerCase()],
   media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
+  /** Every listing of images and videos. */
+  mediaLists: ["plugin", "civitai", "media"],
   metadata: (id: number) => ["plugin", "civitai", "metadata", id],
   model: (id: number) => ["plugin", "civitai", "model", id],
   /** Every model's own page. */
   modelPages: ["plugin", "civitai", "model"],
   models: (query: CivitaiModelQuery) => ["plugin", "civitai", "models", query],
+  /** A listing's first page alone, as New File's search shows it. */
+  modelsFirst: (query: CivitaiModelQuery) => ["plugin", "civitai", "models", query, "first"],
   places: ["plugin", "civitai", "places"],
   resources: (versions: string[], hashes: string[]) => [
     "plugin",
@@ -57,6 +61,8 @@ export const civitaiKeys = {
   /** Every recipe's models and LoRAs. */
   resourceLists: ["plugin", "civitai", "resources"],
   saved: (kind: "media" | "models", ids: number[]) => ["plugin", "civitai", "saved", kind, ids],
+  /** Every saved image and video on hand. */
+  savedMedia: ["plugin", "civitai", "saved", "media"],
   // Beside the saved media, so an import marks a post's items too.
   post: (id: number) => ["plugin", "civitai", "saved", "media", "post", id],
   runs: ["plugin", "civitai", "runs"],

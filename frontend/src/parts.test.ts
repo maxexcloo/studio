@@ -44,6 +44,14 @@ test("a front door opens only what another area imports", () => {
   expect(shut).toEqual([]);
 });
 
+test("a feature keeps its cache keys in one place", () => {
+  const homes = sources.flatMap(
+    ([path]) => /^\.\/features\/([^/]+)\/(?:[^/]+\/)?cache\.ts$/.exec(path)?.[1] ?? [],
+  );
+  expect(homes.length).toBeGreaterThan(3);
+  expect(homes).toEqual([...new Set(homes)]);
+});
+
 test("a folder imports one way, and another area only what is open", () => {
   const at = (path: string) => `/repo/frontend/src/features/${path}`.replace("features/../", "");
   const of = (from: string, to: string) => !inward(at(from), at(to));

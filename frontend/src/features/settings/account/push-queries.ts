@@ -4,11 +4,10 @@ import { useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../../../api/client";
 import type { PushPreferences, PushPreferencesReply } from "../../../api/types.gen";
 import { keys, queries } from "../../../data/cache/queries";
+import { settingsKeys } from "../../../data/cache/settings";
 import { disablePush, enablePush, pushStatus } from "../../../pwa/push";
 import { patchCached } from "../../../queries/account/settings";
 import { optimistic, queryClient } from "../../../queries/client/client";
-
-const pushStatusKey = ["push-status"];
 
 export const useNotifications = () => useQuery(() => queries.notifications());
 
@@ -36,11 +35,11 @@ export const useSaveNotifications = () => {
 };
 
 export const usePushStatus = () =>
-  useQuery(() => ({ queryKey: pushStatusKey, queryFn: pushStatus }));
+  useQuery(() => ({ queryKey: settingsKeys.pushStatus, queryFn: pushStatus }));
 
 const settle = () =>
   Promise.all([
-    queryClient.invalidateQueries({ queryKey: pushStatusKey }),
+    queryClient.invalidateQueries({ queryKey: settingsKeys.pushStatus }),
     queryClient.invalidateQueries({ queryKey: keys.pushDevices }),
   ]);
 

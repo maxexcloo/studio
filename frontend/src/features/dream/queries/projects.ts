@@ -31,7 +31,7 @@ const projectQueries = {
     queryOptions({
       queryFn: () =>
         api.request("GET /api/plugins/dream/projects", { query: { archived: "true" } }),
-      queryKey: [...dreamKeys.projects, "deleted"],
+      queryKey: dreamKeys.deletedProjects,
     }),
   results: (id: number) =>
     infiniteQueryOptions({

@@ -15,13 +15,19 @@ export type PromptField = "negative" | "prompt";
 export type PromptKind = "audio" | "image" | "video";
 
 export const composerKeys = {
+  /** How long a draft would take, given without its prompts, so typing asks for no other. */
+  estimate: (draft: object) => ["estimate", draft],
   prompts: (field: PromptField, kind: PromptKind, search: string) => [
     "prompts",
     field,
     kind,
     search,
   ],
-  promptLists: ["prompts"],
+  /** Every Recent list, or those of one field and kind. */
+  promptLists: (only: readonly [PromptField, PromptKind] | readonly [] = []) => [
+    "prompts",
+    ...only,
+  ],
   work: ["work"],
 } as const;
 
@@ -47,7 +53,7 @@ export function applyComposerEvent(client: QueryClient, event: StudioEvent) {
   switch (event.type) {
     case "prompt.changed":
     case "prompt.removed":
-      invalidate(client, { queryKey: composerKeys.promptLists });
+      invalidate(client, { queryKey: composerKeys.promptLists() });
       break;
     case "settings.work":
       client.setQueryData(composerKeys.work, event.payload.work);

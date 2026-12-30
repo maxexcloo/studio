@@ -63,6 +63,7 @@
     "solid/reactivity": "warn",
     "solid/self-closing-comp": "warn",
     "solid/style-prop": "warn",
+    "studio/cache-keys": "error",
     "studio/feature-layers": "error",
     "studio/feature-parts": "error",
     "studio/icon-button-name": "error",

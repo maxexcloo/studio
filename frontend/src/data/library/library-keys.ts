@@ -24,6 +24,8 @@ export const libraryKeys = {
   // Under files, so whatever refreshes the files listing refreshes this too.
   downloads: ["plugin", "library", "files", "downloads"],
   fleet: ["plugin", "library", "fleet"],
+  /** The fleet entry Studio works out for a model file. */
+  fleetSuggestion: (path?: string) => ["plugin", "library", "fleet", "suggest", path],
   fleetConfig: ["plugin", "library", "fleet", "config"],
   hub: (q: string, kind: string) => ["plugin", "library", "hub", q, kind],
   hubFiles: (repo: string, kind: string) => ["plugin", "library", "hub-files", repo, kind],

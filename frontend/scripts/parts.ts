@@ -159,14 +159,16 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "How Studio's answers are kept: their keys and reads, Settings' own among them, edits to paged lists, and sharing what a new answer leaves the same.",
       open: ["client", "lists", "options", "queries", "settings"],
     },
-    // The rule for cache keys and the reads that fill them. Each key has one home: here in
-    // `src/data`, or, for a plugin only its own feature reads, that feature's one `cache.ts`, in
-    // whichever of its folders. A read sits with its key, unless one feature alone makes it, which
-    // then keeps it beside its hooks. A home loads no more than query-core and Studio's API, so a
-    // plugin's event handlers use it too, and `src/queries` holds only hooks and changes. This
-    // folder is for plugins that more than one feature reads.
+    // The rule for cache keys and the reads that fill them. Each key has one home. Core ones are in
+    // `src/data`, and so are a plugin's, in this folder, once something that can't import its
+    // feature needs them: `src/queries`, another plugin or a feature below it. Any other plugin
+    // keeps its own in its feature's one `cache.ts`, in whichever of its folders, which features
+    // above it may read too, as the Library does Civitai's. A read sits with its key, unless one
+    // feature alone makes it, which then keeps it beside its hooks. A home loads no hooks and
+    // nothing from `src/queries`, so a plugin's event handlers use it too. `studio/cache-keys`
+    // (`lint.js`) keeps every key in its home.
     "plugin-cache": {
-      job: "The keys of the plugins more than one feature reads, and the reads those features share.",
+      job: "The keys of the plugins that `src/queries`, another plugin or a lower feature needs, and the reads they share.",
       open: ["cloud", "compare", "dream", "hides", "mcp", "shares", "taste"],
     },
     models: {

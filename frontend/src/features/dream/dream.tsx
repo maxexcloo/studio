@@ -3,6 +3,7 @@ import { Ellipsis, Lightbulb, Settings, Sunrise } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { page, resets, scrollers } from "../../app/pages/pages";
+import { dreamKeys } from "../../data/plugin-cache/dream";
 import { desktop } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
 import { count } from "../../lib/values/format";
@@ -91,7 +92,7 @@ export default function Dream() {
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
   const pull = usePullToRefresh(
     () => (desktop() ? scroller() : documentScroller()),
-    () => queryClient.invalidateQueries({ queryKey: ["plugin", "dream"] }),
+    () => queryClient.invalidateQueries({ queryKey: dreamKeys.all }),
   );
   // Dream may mount ahead while hidden, so a visit is each time it shows.
   createEffect(

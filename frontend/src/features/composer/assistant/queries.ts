@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
 import type { StorePromptStep } from "../../../api/types.gen";
+import { assistantKeys } from "../../../data/prompts/assistant";
 
 /** A change or prompt a menu offers, with the steps that led to a prompt for its Prompt History. */
 export type PromptChoice = {
@@ -19,7 +20,7 @@ export const useChoices = (
   enabled: () => boolean = () => true,
 ) =>
   useQuery(() => ({
-    queryKey: ["assistant", ...key()],
+    queryKey: assistantKeys.choices(key()),
     enabled: enabled(),
     queryFn: () =>
       load().then(

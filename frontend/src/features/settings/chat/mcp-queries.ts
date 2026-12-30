@@ -11,7 +11,7 @@ import { queryClient } from "../../../queries/client/client";
 const serverToolsQuery = (id: string) =>
   queryOptions({
     queryFn: () => api.request("GET /api/plugins/mcp/servers/{id}/tools", { params: { id } }),
-    queryKey: [...mcpKeys.servers, id, "tools"],
+    queryKey: mcpKeys.serverTools(id),
     retry: false,
     staleTime: 0,
   });

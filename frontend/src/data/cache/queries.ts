@@ -37,8 +37,11 @@ export const keys = {
   jobHistory: (id: number, at: number) => ["job-history", id, at],
   /** Each read of several jobs as they stand, by the first job of each. */
   jobBatches: ["jobs-batch"],
+  jobBatch: (ids: number[]) => ["jobs-batch", ...ids] as const,
   me: ["me"],
   media: (filter: MediaFilter) => ["media", filter],
+  /** Items a chat's card reads together. */
+  mediaBatch: (ids: number[]) => ["media-batch", ...ids] as const,
   mediaLists: ["media"],
   models: ["models"],
   modelTimes: ["model-times"],
@@ -53,6 +56,8 @@ export const keys = {
   pushDevices: ["push-devices"],
   services: ["services"],
   sets: ["sets"],
+  /** Every list of runs read whole rather than page by page. */
+  setsWhole: ["sets", "all"],
   timeline: (filter: TimelineFilter) => ["gallery-timeline", filter],
   timelines: ["gallery-timeline"],
   upscale: ["upscale"],
@@ -130,7 +135,7 @@ export const queries = {
         }
         return items;
       },
-      queryKey: [...keys.sets, "all", filter],
+      queryKey: [...keys.setsWhole, filter],
     }),
   collections: () =>
     queryOptions({

@@ -212,16 +212,15 @@ export const useDisconnectCivitai = () =>
 /** Changes an item in every listing on hand, so none asks Civitai again for it. */
 function patchItems(mark: (i: CivitaiItem) => CivitaiItem) {
   queryClient.setQueriesData<InfiniteData<CivitaiMediaPage>>(
-    { queryKey: [...civitaiKeys.all, "media"] },
+    { queryKey: civitaiKeys.mediaLists },
     (data) =>
       data && {
         ...data,
         pages: data.pages.map((p) => ({ ...p, items: (p.items ?? []).map(mark) })),
       },
   );
-  queryClient.setQueriesData<CivitaiItem[]>(
-    { queryKey: [...civitaiKeys.all, "saved", "media"] },
-    (items) => items?.map(mark),
+  queryClient.setQueriesData<CivitaiItem[]>({ queryKey: civitaiKeys.savedMedia }, (items) =>
+    items?.map(mark),
   );
 }
 const forget = (ids: number[]) =>

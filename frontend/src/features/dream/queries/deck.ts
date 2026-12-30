@@ -73,8 +73,7 @@ export const deckQueries = {
             seed: sort === "mixed" ? seed : undefined,
           },
         }),
-      queryKey: [
-        ...dreamKeys.cards,
+      queryKey: dreamKeys.deck([
         kind,
         aspect,
         family,
@@ -86,7 +85,7 @@ export const deckQueries = {
         project,
         sort,
         sort === "mixed" ? seed : "",
-      ],
+      ]),
     }),
   /**
    * Ready, pending and failed feed cards per kind, and ready comparisons; ready ones are the unseen.

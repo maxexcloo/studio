@@ -7,9 +7,12 @@ import { queryOptions } from "../cache/options.ts";
 export const dreamKeys = {
   all: ["plugin", "dream"],
   cards: ["plugin", "dream", "cards"],
+  /** One deck's cards, by what it is narrowed to and its order. */
+  deck: (view: readonly string[]) => ["plugin", "dream", "cards", ...view],
   chats: ["plugin", "dream", "chats"],
   changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
   count: ["plugin", "dream", "count"],
+  deletedProjects: ["plugin", "dream", "projects", "deleted"],
   estimate: (hours = "") => ["plugin", "dream", "estimate", hours] as const,
   inbox: ["plugin", "dream", "inbox"],
   likeRates: ["plugin", "dream", "like-rates"],

@@ -5,6 +5,7 @@ import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import { newTrailPath, trail, trailPath } from "../../app/openers/trails";
 import { TABS } from "../../app/pages/pages";
+import { keys } from "../../data/cache/queries";
 import { useDismiss } from "../../lib/history/back";
 import { collate } from "../../lib/lists/sort";
 import { ticked } from "../../lib/lists/ticked";
@@ -250,7 +251,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
     <SidebarList
       label="Iterate"
       place="iterate:list"
-      onRefresh={() => queryClient.invalidateQueries({ queryKey: ["sets"] })}
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: keys.sets })}
       search={
         <SearchField
           class="min-w-0 flex-1"

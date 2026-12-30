@@ -122,3 +122,39 @@ test("what sits beneath the features imports one way", () => {
   expect(of("ui/rows/fold.tsx", "queries/client/client", "/home/src/studio")).toBe(false);
   expect(of("main.tsx", "queries/client/client", "/home/src/studio")).toBe(true);
 });
+
+new RuleTester().run("cache-keys", plugin.rules["cache-keys"], {
+  valid: [
+    ["features/taste/events.ts", "invalidate(client, { queryKey: tasteKeys.all });"],
+    ["features/library/files/queries.ts", "use({ queryKey: libraryKeys.fleetSuggestion(path) });"],
+    ["features/chat/events.ts", 'queriesUnder(client, ["plugin"]);'],
+    ["features/reddit/cache.ts", 'const k = { feeds: ["plugin", "reddit", "feeds"] };'],
+    ["features/chat/conversation/cache.ts", 'const k = { all: ["plugin", "chat"] };'],
+    ["data/cache/queries.ts", 'const k = { sets: ["sets"] };'],
+    ["features/taste/queries.test.ts", 'client.setQueryData(["plugin", "taste"], 1);'],
+  ].map(([from, code]) => ({
+    name: `cache-keys: ${from}: ${code}`,
+    code: code!,
+    filename: `/studio/frontend/src/${from}`,
+  })),
+  invalid: [
+    ["features/taste/events.ts", 'invalidate(client, { queryKey: ["plugin", "taste"] });'],
+    ["features/compare/events.ts", 'const all = ["plugin", "compare"];'],
+    ["features/reddit/queries.ts", 'const k = { feeds: ["plugin", "reddit", "feeds"] };'],
+    ["queries/jobs/runs.ts", 'use({ queryKey: ["sets"] });'],
+    ["features/chat/results.tsx", 'use({ queryKey: ["media-batch", ...ids] as const });'],
+    ["app/pages/pages.ts", 'client.setQueryData(["queue"], next);'],
+    ["features/civitai/queries.ts", 'use({ queryKey: [...civitaiKeys.all, "media"] });'],
+    ["queries/jobs/job-batch.ts", "use({ queryKey: [...keys.jobBatches, ...ids] });"],
+    [
+      "features/library/files/source-search.tsx",
+      "use({ queryKey: [...civitaiKeys.models(q), 1] });",
+    ],
+  ].map(([from, code]) => ({
+    name: `cache-keys: ${from}: ${code}`,
+    code: code!,
+    filename: `/studio/frontend/src/${from}`,
+    languageOptions: { sourceType: "module" as const, parserOptions: { lang: "ts" as const } },
+    errors: 1,
+  })),
+});

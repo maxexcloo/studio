@@ -8,7 +8,7 @@ import type {
   TastePreferenceEditInput,
 } from "../../../api/types.gen";
 import { keys } from "../../../data/cache/queries";
-import { settingsQueries } from "../../../data/cache/settings";
+import { settingsKeys, settingsQueries } from "../../../data/cache/settings";
 import { queryClient } from "../../../queries/client/client";
 
 export const useOwners = () =>
@@ -20,7 +20,7 @@ export function useAccountPreferences(
   plugins: { taste: boolean; dream: boolean },
 ) {
   const params = () => ({ id: String(id()) });
-  const key = (name: string) => ["admin", "account", id(), name];
+  const key = (name: string) => settingsKeys.account(id(), name);
   const work = useQuery(() => ({
     queryKey: key("work"),
     queryFn: () => api.request("GET /api/admin/accounts/{id}/work", { params: params() }),

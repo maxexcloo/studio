@@ -5,6 +5,9 @@ import { api } from "../../api/client.ts";
 import { queryOptions } from "./options.ts";
 
 export const settingsKeys = {
+  all: ["settings"],
+  /** One person's own settings, as an administrator reads them from People. */
+  account: (id: number, part: string) => ["admin", "account", id, part],
   assistant: ["settings", "assistant"],
   benchmarks: ["settings", "benchmarks"],
   cards: ["settings", "cards"],
@@ -15,6 +18,8 @@ export const settingsKeys = {
   owners: ["settings", "owners"],
   pausedModels: ["settings", "pausedModels"],
   performance: ["settings", "performance"],
+  /** Whether this browser takes notifications, which it says itself. */
+  pushStatus: ["push-status"],
   radianceHistory: ["settings", "radianceHistory"],
   connections: ["settings", "connections"],
   connectionHealth: ["settings", "connectionHealth"],
