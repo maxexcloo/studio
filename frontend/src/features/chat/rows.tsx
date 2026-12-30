@@ -28,6 +28,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Menu, type MenuItem, MoreButton, newTab } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { Tick } from "../../ui/selection-bar";
 import { showResults } from "../gallery/show-results";
 import type { ChatView } from "./cache";
@@ -44,9 +45,9 @@ export const { selecting, setSelecting, selected, setSelected, exitSelecting, to
   ticked();
 
 /**
- * A conversation's menu, shared by its list row (which adds Select at the top and Pin) and the
- * thread header (which counts the chat's results): Select, its Dream Project row from `useProjectMenu`,
- * organising, its link, export, public link and gallery, then Delete. Rename and Delete wait while it replies.
+ * A conversation's menu, in the same sections on its list row and in the thread header (which counts
+ * the chat's results): opening it, on a row alone; organising it; copying, exporting, sharing and its
+ * results; then Revoke Link and Delete. Rename and Delete wait while it replies.
  */
 export function chatMenu(
   c: ChatConversation,
@@ -55,35 +56,29 @@ export function chatMenu(
   row = false,
   results?: number,
 ): MenuItem[] {
-  const project = projectMenu(c.id).map((item, i) => ({ ...item, divider: row && i === 0 }));
-  return [
-    ...(row
-      ? [
-          {
-            label: "Select",
-            icon: <Icon of={SquareCheck} />,
-            onSelect: () => {
-              setSelected(new Set([c.id]));
-              setSelecting(true);
-            },
+  const { share, revoke } = shareRows(c);
+  const open: MenuItem[] = row
+    ? [
+        {
+          label: "Select",
+          icon: <Icon of={SquareCheck} />,
+          onSelect: () => {
+            setSelected(new Set([c.id]));
+            setSelecting(true);
           },
-        ]
-      : []),
-    ...(row ? newTab(`/chat/${c.id}`) : []),
-    ...project,
-    ...(row
-      ? [
-          {
-            label: c.pinned ? "Unpin" : "Pin",
-            divider: true,
-            icon: <Icon of={c.pinned ? PinOff : Pin} />,
-            onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
-          },
-        ]
-      : []),
+        },
+        ...newTab(`/chat/${c.id}`),
+      ]
+    : [];
+  const organise: MenuItem[] = [
+    ...projectMenu(c.id),
+    {
+      label: c.pinned ? "Unpin" : "Pin",
+      icon: <Icon of={c.pinned ? PinOff : Pin} />,
+      onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
+    },
     {
       label: "Rename…",
-      divider: !row && project.length > 0,
       icon: <Icon of={Pencil} />,
       disabled: c.status === "running",
       onSelect: () =>
@@ -95,34 +90,41 @@ export function chatMenu(
           run: (title) => void updateChat(c.id, { title }),
         }),
     },
-    { ...copyLinks(c), divider: true },
-    {
-      label: "Export as Markdown",
-      icon: <Icon of={FileDown} />,
-      onSelect: () => void exportChat(c),
-    },
-    ...shareRows(c),
-    {
-      label: "Review Chat",
-      divider: true,
-      icon: <Icon of={Layers} />,
-      onSelect: () =>
-        void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }, true),
-    },
-    {
-      label: "Show in Gallery",
-      hint: results ? String(results) : undefined,
-      icon: <Icon of={Images} />,
-      onSelect: () => void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }),
-    },
-    {
-      label: "Delete",
-      icon: <Icon of={Trash2} />,
-      danger: true,
-      divider: true,
-      disabled: c.status === "running",
-      onSelect: () => setDeleting([c]),
-    },
+  ];
+  return [
+    ...open,
+    ...(open.length ? group(organise) : organise),
+    ...group([
+      copyLinks(c),
+      {
+        label: "Export as Markdown",
+        icon: <Icon of={FileDown} />,
+        onSelect: () => void exportChat(c),
+      },
+      ...share,
+      {
+        label: "Review Chat",
+        icon: <Icon of={Layers} />,
+        onSelect: () =>
+          void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }, true),
+      },
+      {
+        label: "Show in Gallery",
+        hint: results ? String(results) : undefined,
+        icon: <Icon of={Images} />,
+        onSelect: () => void showResults(navigate, { origin: "chat", ref: c.id, title: c.title }),
+      },
+    ]),
+    ...group([
+      ...revoke,
+      {
+        label: "Delete",
+        icon: <Icon of={Trash2} />,
+        danger: true,
+        disabled: c.status === "running",
+        onSelect: () => setDeleting([c]),
+      },
+    ]),
   ];
 }
 
