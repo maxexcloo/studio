@@ -7,8 +7,6 @@ const stored = new Map<string, string>();
 type Listener = (e: object) => void;
 /** Every tab's listeners, for its window and its document alike. */
 let tabs: Map<string, Listener[]>[] = [];
-/** What the tabs' timers set without a delay have yet to run. */
-let soon: (() => void)[] = [];
 let opening = new Map<string, Listener[]>();
 const listen = (name: string, on: Listener) =>
   void opening.set(name, [...(opening.get(name) ?? []), on]);
@@ -23,7 +21,7 @@ vi.stubGlobal("addEventListener", listen);
 vi.stubGlobal("window", {
   addEventListener: listen,
   removeEventListener() {},
-  setTimeout: (run: () => void, delay = 0) => (delay ? 0 : soon.push(run)),
+  setTimeout: () => 0,
 });
 const storage = {
   getItem: (key: string) => stored.get(key) ?? null,
@@ -69,11 +67,7 @@ async function openTab() {
   };
 }
 
-/** Lets the page's work after a change run, but no pause pass. */
-const settle = () => soon.splice(0).forEach((run) => run());
-
 beforeEach(() => {
-  soon = [];
   stored.clear();
   tabs = [];
 });
@@ -101,7 +95,7 @@ test("tabs writing for different outputs keep both, and an idle one follows", as
   a.write("image", "a harbour");
   b.write("video", "a slow pan");
   a.close();
-  // Saved elsewhere, the image prompt shows here while the video prompt stays unsaved.
+  // The image prompt saved elsewhere shows here beside this tab's video prompt.
   expect(b.prompt("image")).toBe("a harbour");
   expect(b.prompt("video")).toBe("a slow pan");
   b.close();
@@ -113,11 +107,9 @@ test("a prompt is saved as it's written, so another tab's after it stands", asyn
   const older = await openTab(),
     newer = await openTab();
   older.write("image", "a harbour");
-  settle();
   expect(newer.prompt("image")).toBe("a harbour");
   newer.write("image", "a jetty");
   newer.close();
-  settle();
   expect((await openTab()).prompt("image")).toBe("a jetty");
 });
 
@@ -126,13 +118,11 @@ test("a prompt stays while storage refuses it, and is saved once it takes it", a
   const refuse = vi.spyOn(storage, "setItem").mockImplementation(() => {
     throw new Error("The quota has been exceeded.");
   });
-  tab.write("image", "a harbour");
-  expect(settle).not.toThrow();
+  expect(() => tab.write("image", "a harbour")).not.toThrow();
   expect(() => tab.close()).not.toThrow();
   expect(tab.prompt("image")).toBe("a harbour");
   refuse.mockRestore();
   tab.write("image", "a harbour at dusk");
-  settle();
   expect((await openTab()).prompt("image")).toBe("a harbour at dusk");
 });
 

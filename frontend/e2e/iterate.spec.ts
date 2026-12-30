@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { chatRuns, expect, isPhone, open, test, unique } from "./fixtures";
 import { pick, shown, tab } from "./helpers";
@@ -32,6 +32,41 @@ test("A first step shows at once and fills in with its results", async ({ page }
   await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible({ timeout: 15_000 });
   await expect(step.getByLabel("Generating")).toHaveCount(0);
 });
+
+/** Holds the next run's request, as a slow Studio does, until the function returned lets it go. */
+async function holdRun(page: Page) {
+  const free = Promise.withResolvers<void>();
+  await page.route("**/api/jobs", async (route) => {
+    if (route.request().method() === "POST") await free.promise;
+    await route.continue();
+  });
+  return async () => {
+    const answered = page.waitForResponse(
+      (r) => r.url().endsWith("/api/jobs") && r.request().method() === "POST",
+    );
+    free.resolve();
+    await answered;
+  };
+}
+
+for (const typed of ["", "A red boat"])
+  test(`A second tab has ${typed ? "what was typed while a step was sent" : "no prompt already sent"}`, async ({
+    page,
+  }) => {
+    await freshTrail(page);
+    const release = await holdRun(page);
+    const asked = page.waitForRequest(
+      (r) => r.url().endsWith("/api/jobs") && r.method() === "POST",
+    );
+    await send(page, unique("Blue Apple"));
+    await asked;
+    if (typed) await prompt(page).fill(typed);
+    await release();
+    await expect(prompt(page)).toHaveValue(typed);
+    const second = await page.context().newPage();
+    await open(second, "/create");
+    await expect(prompt(second)).toHaveValue(typed);
+  });
 
 test("New Session starts an empty one @shared", async ({ page }) => {
   await freshTrail(page);

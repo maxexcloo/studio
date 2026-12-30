@@ -145,29 +145,17 @@ export const [composer, setComposer] = createStore<{ kind: Kind } & Record<Kind,
   video: filled("video", saved.video),
   audio: filled("audio", saved.audio),
 });
-const save = shareDrafts(composer, filled, (theirs) => {
+shareDrafts(composer, filled, (theirs) => {
   setComposer((c) => {
     Object.assign(c, theirs);
   });
   setRevision((r) => r + 1);
 });
-let timer = 0;
-/**
- * Saves as soon as the change has applied. A save left waiting would land in the middle of what is
- * typed in another tab since, or over it.
- */
-const saveSoon = () => {
-  clearTimeout(timer);
-  timer = window.setTimeout(save);
-};
 
 /** Bumps on every draft change, so Clear's Undo can tell when the draft moved on. */
 const [revision, setRevision] = createSignal(0);
 export { revision };
-const touch = () => {
-  setRevision((r) => r + 1);
-  saveSoon();
-};
+const touch = () => setRevision((r) => r + 1);
 
 /** The draft of the output being composed. */
 export const draft = () => composer[composer.kind];
