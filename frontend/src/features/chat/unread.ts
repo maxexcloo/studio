@@ -2,10 +2,10 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import { page } from "../../app/pages";
 import { onAccountReset } from "../../lib/account-reset";
-import { noop, queryClient } from "../../queries/client";
+import { queryClient } from "../../queries/client";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { loadBackTo, type Reads } from "./cache";
-import { type Thread, useReads, useSaveRead } from "./queries";
+import { type Thread, saveRead, useReads } from "./queries";
 import { isUnread, readSaver } from "./read-saver";
 import { isSending } from "./sending";
 
@@ -34,9 +34,8 @@ export function useUnread(id: () => string, thread: () => Thread | undefined) {
   const prefs = usePreferences();
   const save = useSavePreferences();
   const saved = useReads();
-  const saveRead = useSaveRead();
   const saver = readSaver((reads) => {
-    for (const [id, read] of Object.entries(reads)) void saveRead.mutate({ id, read }).catch(noop);
+    for (const [id, read] of Object.entries(reads)) saveRead(id, read);
     // The saved reads say so from here on, or as before if the save fails.
     setUnsaved((all) =>
       Object.fromEntries(Object.entries(all).filter(([chat, read]) => reads[chat] !== read)),
