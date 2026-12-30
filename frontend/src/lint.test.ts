@@ -23,6 +23,8 @@ const naming = (path: string) => [
   `vi.mock(import("${path}"));`,
   `vi.doMock(\`${path}\`);`,
   `void vi.importActual("${path}");`,
+  `import.meta.glob("${path}.ts");`,
+  `import.meta.glob(["./*.ts", "${path}.ts"], { eager: true });`,
 ];
 
 /** A file under `src`, one it may name and one it may not. */
@@ -48,5 +50,47 @@ for (const [rule, [from, may, not]] of Object.entries(cases)) {
     // One a template literal fills in may be any module, which a front door can't open.
     valid: named(may!).filter(({ code }) => rule !== "feature-parts" || !code.includes("${")),
     invalid: named(not!).map((c) => ({ ...c, errors: 1 })),
+  });
+}
+
+// A glob names the files it matches, so these are held to the real ones.
+const TEXT = '{ eager: true, query: "?raw", import: "default" }';
+const globs: Record<string, { valid: string[][]; invalid: string[][] }> = {
+  "feature-layers": {
+    valid: [
+      // The tests that read every file's source.
+      ["parts.test.ts", `import.meta.glob<string>("./features/**/*.{ts,tsx}", ${TEXT});`],
+      ["rules.test.ts", `import.meta.glob<string>("./**/*.{ts,tsx}", ${TEXT});`],
+      ["ui/menu-descriptions.test.ts", `import.meta.glob<string>("../**/*.{ts,tsx}", ${TEXT});`],
+      ["ui/fold.tsx", 'import.meta.glob(["../**/*.ts", "!../{app,features}/**"]);'],
+    ],
+    invalid: [
+      ["ui/fold.tsx", 'import.meta.glob("../**/*.{ts,tsx}");'],
+      ["ui/fold.tsx", 'import.meta.glob("/src/features/dream/*.ts");'],
+      ["features/gallery/toolbar.tsx", 'import.meta.glob("../*/viewer.tsx");'],
+    ],
+  },
+  "feature-parts": {
+    valid: [["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/draft.*");']],
+    invalid: [
+      ["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/*.ts");'],
+      ["features/chat/tool.tsx", 'import.meta.glob("../*/draft/*.ts");'],
+    ],
+  },
+  "plugin-imports": {
+    valid: [["features/chat/tool.tsx", 'import.meta.glob("./*.tsx");']],
+    invalid: [["features/chat/tool.tsx", 'import.meta.glob("../*/dream.tsx");']],
+  },
+};
+for (const [rule, { valid, invalid }] of Object.entries(globs)) {
+  const at = ([from, code]: string[]) => ({
+    name: `${rule}: ${from}: ${code}`,
+    code: code!,
+    filename: `${import.meta.dirname}/${from}`,
+    languageOptions: { sourceType: "module" as const, parserOptions: { lang: "ts" as const } },
+  });
+  new RuleTester().run(rule, plugin.rules[rule], {
+    valid: valid.map(at),
+    invalid: invalid.map((c) => ({ ...at(c), errors: 1 })),
   });
 }

@@ -1,5 +1,5 @@
 // Studio's own lint rules.
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 import { inward } from "./parts.ts";
@@ -86,9 +86,17 @@ const pathOf = (node) =>
       : undefined;
 /** Vitest's calls that name a module, as `vi.mock` does. */
 const MOCKS = ["doMock", "doUnmock", "importActual", "importMock", "mock", "unmock"];
+/** `frontend/`, where a glob's path from the root starts. */
+const ROOT = new URL("..", import.meta.url).pathname;
+/** Whether a call is Vite's `import.meta.glob`, but for one that reads files as text, which imports none. */
+const importsGlob = ({ arguments: [, options], callee }) =>
+  callee.object.type === "MetaProperty" &&
+  callee.property.name === "glob" &&
+  !options?.properties?.some((p) => p.key?.name === "query" && p.value.value === "?raw");
 /**
  * Runs `check` on every module of Studio's a file names, resolved: in an import or export, a
- * dynamic import, a type (`import("./a").T`, `typeof import("./a")`) or a test's mock.
+ * dynamic import, a type (`import("./a").T`, `typeof import("./a")`), a test's mock or a glob, which
+ * names each file it matches, or itself while it matches none.
  */
 const eachImport = (context, check) => {
   const visit = (node, named) => {
@@ -98,15 +106,27 @@ const eachImport = (context, check) => {
     if (message) context.report({ node, message });
   };
   const source = (node) => visit(node, node.source);
+  const glob = (node, named) => {
+    const cwd = dirname(context.filename);
+    const patterns = (named?.type === "ArrayExpression" ? named.elements : [named])
+      .map((n) => pathOf(n)?.replace(/^(!?)\//, `$1${ROOT}`))
+      .filter(Boolean);
+    const exclude = patterns.filter((p) => p.startsWith("!")).map((p) => p.slice(1));
+    for (const pattern of patterns.filter((p) => !p.startsWith("!"))) {
+      const files = globSync(pattern, { cwd, exclude });
+      const message = (files.length ? files : [pattern])
+        .map((file) => check(context.filename, resolve(cwd, file)))
+        .find(Boolean);
+      if (message) context.report({ node, message });
+    }
+  };
   return {
     CallExpression(node) {
       const { callee } = node;
-      if (
-        callee.type === "MemberExpression" &&
-        callee.object.name === "vi" &&
-        MOCKS.includes(callee.property.name)
-      )
+      if (callee.type !== "MemberExpression") return;
+      if (callee.object.name === "vi" && MOCKS.includes(callee.property.name))
         visit(node, node.arguments[0]);
+      else if (importsGlob(node)) glob(node, node.arguments[0]);
     },
     ExportAllDeclaration: source,
     ExportNamedDeclaration: source,
