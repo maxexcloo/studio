@@ -63,6 +63,9 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 	base := "/api/plugins/taste"
 	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"taste": taste.Plugin{}}, map[string]config.Plugin{
 		"taste": {Enabled: true},
+	}, func(services *plugin.Services) {
+		// With no model to group themes by, no work behind the test's own requests drops what Taste learnt.
+		services.Models.Embedding = ""
 	})
 	put := func(account int64, prompt string) store.Media {
 		t.Helper()
