@@ -1,3 +1,4 @@
+// Dream's projects, their changes, sources and past results, and deciding one it suggests.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../../api/client";
@@ -6,7 +7,6 @@ import { infiniteQueryOptions, queryOptions } from "../../../data/cache/options"
 import { optimistic } from "../../../queries/client/client";
 import { dreamKeys } from "../../../queries/plugins/dream";
 import { write } from "../../../queries/plugins/projects";
-// Dream's projects, suggestions and past results.
 import { hideProposals } from "../../../queries/plugins/suggestions";
 
 const pageOf = (page: { nextCursor?: string }) => page.nextCursor || undefined;
@@ -159,21 +159,6 @@ export const useDecide = (onSuccess: (p: DreamProposal) => void) => {
   }));
   return optimistic(decide, ({ id }: Decision) => hideProposals(id));
 };
-
-export const useAcceptDiscard = () =>
-  useMutation(() => ({
-    mutationFn: (mediaId: number) =>
-      api.request("POST /api/plugins/dream/discarded/{id}/accept", {
-        params: { id: String(mediaId) },
-      }),
-  }));
-export const useDeleteDiscards = () =>
-  useMutation(() => ({
-    mutationFn: (all?: boolean) =>
-      api.request("DELETE /api/plugins/dream/discarded", {
-        query: all ? { all: "true" } : {},
-      }),
-  }));
 
 /**
  * Writes or improves one text of a project's brief: the Brief from the name, the others from the

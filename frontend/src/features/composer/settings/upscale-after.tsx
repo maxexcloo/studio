@@ -1,10 +1,10 @@
+// Upscale after a run: the switch and the upscale's model, size and strength, kept on the draft.
 import { Show } from "solid-js";
 
 import { useItemChoices } from "../../../app/items/item-choices";
 import { edgeLabel } from "../../../app/items/upscale-sizes";
 import { byName } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client/client";
-// Upscale after a run: the switch and the upscale's model, size and strength, kept on the draft.
 import { useUpscalers } from "../../../queries/models/models";
 import { type Choice, Select } from "../../../ui/fields/select";
 import { Slider } from "../../../ui/fields/slider";

@@ -1,4 +1,5 @@
-// Dream's deck: its cards per kind, their counts, verdicts and Undo, and Dream's state and settings.
+// Dream's deck: its cards per kind, their counts, verdicts and Undo, and those it discarded; and
+// Dream's state and settings.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
 
@@ -346,3 +347,19 @@ export const sendReview = ({
           body: { verdict: undo ? "neutral" : action === "like" ? "star" : "hide" },
         }),
   );
+
+export const useAcceptDiscard = () =>
+  useMutation(() => ({
+    mutationFn: (mediaId: number) =>
+      api.request("POST /api/plugins/dream/discarded/{id}/accept", {
+        params: { id: String(mediaId) },
+      }),
+  }));
+
+export const useDeleteDiscards = () =>
+  useMutation(() => ({
+    mutationFn: (all?: boolean) =>
+      api.request("DELETE /api/plugins/dream/discarded", {
+        query: all ? { all: "true" } : {},
+      }),
+  }));

@@ -1,3 +1,4 @@
+// Copy, Download and Share: copies, links to a public page, files and the native share sheet.
 import { Image, Info, Link, Link2Off, Share, TextQuote } from "lucide";
 import { createSignal } from "solid-js";
 
@@ -5,7 +6,6 @@ import { api } from "../../../api/client";
 import { cleanFileUrl, fileUrl, shown } from "../../../api/media";
 import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../../api/types.gen";
 import { collate } from "../../../lib/lists/sort";
-// Copy, Download and Share: copies, links to a public page, files and the native share sheet.
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { desktop } from "../../../lib/screen/viewport";
 import { strengthFirst } from "../../../lib/values/format";

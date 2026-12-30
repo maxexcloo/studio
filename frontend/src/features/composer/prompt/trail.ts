@@ -1,3 +1,4 @@
+// Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
 import { QueryObserver } from "@tanstack/solid-query";
 import { createSignal, snapshot, untrack } from "solid-js";
 
@@ -13,7 +14,6 @@ import type { Pages } from "../../../data/cache/lists";
 import { keys } from "../../../data/cache/queries";
 import { cachedJob, finished } from "../../../data/items/jobs";
 import { assistantQueries } from "../../../data/prompts/assistant";
-// Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { desktop } from "../../../lib/screen/viewport";
 import { queryClient } from "../../../queries/client/client";

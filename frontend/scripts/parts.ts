@@ -427,7 +427,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
   },
   dream: {
     queries: {
-      job: "What Dream's pages ask of Studio: the deck's cards, counts and verdicts, Dream's state and settings, and its projects.",
+      job: "What Dream's pages ask of Studio: the deck's cards, counts, verdicts and discards, Dream's state and settings, and its projects.",
       open: ["deck", "projects"],
     },
     deck: {

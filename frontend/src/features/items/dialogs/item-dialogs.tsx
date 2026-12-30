@@ -1,7 +1,7 @@
+// The views of the item dialogs: mounted once, so they outlive the menu that opened them.
 import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-// The views of the item dialogs: mounted once, so they outlive the menu that opened them.
 import { noop } from "../../../queries/client/client";
 import { useRenameRun } from "../../../queries/jobs/runs";
 import { useRename } from "../../../queries/media/media";

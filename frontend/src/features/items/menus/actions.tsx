@@ -1,3 +1,6 @@
+// Item actions in one order with one label everywhere: tile context menus, the viewer and the
+// selection bar all build their menus here, A–Z within each group. Unavailable actions show
+// greyed rather than hidden.
 import {
   Check,
   Clapperboard,
@@ -18,9 +21,6 @@ import {
 import type { StoreMedia } from "../../../api/types.gen";
 import { chatAbout, useAskChat } from "../../../app/openers/handover";
 import { openReport } from "../../../app/openers/report";
-// Item actions in one order with one label everywhere: tile context menus, the viewer and the
-// selection bar all build their menus here, A–Z within each group. Unavailable actions show
-// greyed rather than hidden.
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
 import { hasPlugin, useMe } from "../../../queries/account/settings";
