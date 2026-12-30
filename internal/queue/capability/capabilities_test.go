@@ -1,17 +1,17 @@
-package queue_test
+package capability_test
 
 import (
 	"encoding/json"
 	"fmt"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 func TestPatchKeepsToWhatTheCardBounds(t *testing.T) {
 	t.Parallel()
-	video := queue.Capabilities{Kind: "video", Samplers: []string{"euler"}, Schedulers: []string{"normal", "beta_57"}}
+	video := capability.Set{Kind: "video", Samplers: []string{"euler"}, Schedulers: []string{"normal", "beta_57"}}
 	for reply, want := range map[string]string{
 		`{"seed":7,"sampler":"euler","prompt":"a gum tree"}`: `map[prompt:"a gum tree" sampler:"euler" seed:7] []`,
 		`{"scheduler":"beta_57"}`:                            `map[scheduler:"beta_57"] []`,
@@ -51,7 +51,7 @@ func TestVideoStartSlotFollowsTheCard(t *testing.T) {
 		if err := json.Unmarshal([]byte(card), &model.Capabilities); err != nil {
 			t.Fatal(err)
 		}
-		if got := queue.ModelCapabilities(model).References; got != want {
+		if got := capability.ModelCapabilities(model).References; got != want {
 			t.Errorf("%s: %d start slots, want %d", card, got, want)
 		}
 	}
@@ -70,12 +70,12 @@ func TestLoRAsFollowTheCardsAdapterBases(t *testing.T) {
 			t.Fatal(err)
 		}
 		model.Metadata.LoRABaseModels = []string{"Krea 2"}
-		if got := queue.ModelCapabilities(model).LoRAs; got != want {
+		if got := capability.ModelCapabilities(model).LoRAs; got != want {
 			t.Errorf("%s: LoRAs %v, want %v", card, got, want)
 		}
 		// A card that names no adapter bases takes none, whatever else it says.
 		model.Metadata.LoRABaseModels = nil
-		if queue.ModelCapabilities(model).LoRAs {
+		if capability.ModelCapabilities(model).LoRAs {
 			t.Errorf("%s without adapter bases offers LoRAs", card)
 		}
 	}
@@ -84,15 +84,15 @@ func TestLoRAsFollowTheCardsAdapterBases(t *testing.T) {
 func TestTierReadsTheCardUnlessLibrarySetsSteps(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		card  queue.Capabilities
+		card  capability.Set
 		steps int
 		want  string
 	}{
-		{queue.Capabilities{}, 0, "standard"},
-		{queue.Capabilities{FixedSteps: 4}, 0, "turbo"},
-		{queue.Capabilities{DefaultSteps: 8}, 0, "fast"},
-		{queue.Capabilities{DefaultSteps: 30}, 0, "quality"},
-		{queue.Capabilities{DefaultSteps: 30}, 4, "turbo"},
+		{capability.Set{}, 0, "standard"},
+		{capability.Set{FixedSteps: 4}, 0, "turbo"},
+		{capability.Set{DefaultSteps: 8}, 0, "fast"},
+		{capability.Set{DefaultSteps: 30}, 0, "quality"},
+		{capability.Set{DefaultSteps: 30}, 4, "turbo"},
 	} {
 		if got := c.card.Tier(c.steps); got != c.want {
 			t.Errorf("%+v with %d steps: %s, want %s", c.card, c.steps, got, c.want)
@@ -124,13 +124,13 @@ func TestSpeedIsTheRecordsThenTheCardsThenTheSteps(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.card), &m); err != nil {
 			t.Fatal(err)
 		}
-		got := queue.ModelCapabilities(m).WithLibrary(m, 0, c.steps, "", c.record)
+		got := capability.ModelCapabilities(m).WithLibrary(m, 0, c.steps, "", c.record)
 		if got.Speed != c.speed || got.Tier(0) != c.tier {
 			t.Errorf("%s: %q ranked %s, want %q ranked %s", name, got.Speed, got.Tier(0), c.speed, c.tier)
 		}
 	}
 	for tier, want := range map[string]string{"turbo": "fast", "fast": "fast", "standard": "quality", "quality": "quality", "rapid": "", "": ""} {
-		if got := queue.SpeedOf(tier); got != want {
+		if got := capability.SpeedOf(tier); got != want {
 			t.Errorf("%s is %q, want %q", tier, got, want)
 		}
 	}
@@ -146,14 +146,14 @@ func TestDefaultsAreWhatRadianceFillsIn(t *testing.T) {
 	if err := json.Unmarshal([]byte(card), &m); err != nil {
 		t.Fatal(err)
 	}
-	c := queue.ModelCapabilities(m)
+	c := capability.ModelCapabilities(m)
 	got := fmt.Sprintln(c.DefaultSteps, c.Guidance, c.StepRange, c.GuidanceRange, c.LoRARank, c.DefaultLoRAs, c.Tier(0))
 	if want := "8 1 [4 8] [1 1] 64 [four-step] fast\n"; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 	// Without request_defaults the card's own defaults stand.
 	m.RequestDefaults = nil
-	if c := queue.ModelCapabilities(m); c.DefaultSteps != 50 || c.Guidance != 3 {
+	if c := capability.ModelCapabilities(m); c.DefaultSteps != 50 || c.Guidance != 3 {
 		t.Errorf("without request_defaults: %d steps, guidance %g", c.DefaultSteps, c.Guidance)
 	}
 
@@ -164,7 +164,7 @@ func TestDefaultsAreWhatRadianceFillsIn(t *testing.T) {
 	if err := json.Unmarshal([]byte(videoCard), &v); err != nil {
 		t.Fatal(err)
 	}
-	if vc := queue.ModelCapabilities(v); vc.DefaultSteps != 28 || fmt.Sprint(vc.Samplers, vc.Schedulers) != "[res_multistep euler] [beta normal simple]" {
+	if vc := capability.ModelCapabilities(v); vc.DefaultSteps != 28 || fmt.Sprint(vc.Samplers, vc.Schedulers) != "[res_multistep euler] [beta normal simple]" {
 		t.Errorf("video defaults: steps=%d samplers=%v schedulers=%v", vc.DefaultSteps, vc.Samplers, vc.Schedulers)
 	}
 }
@@ -174,7 +174,7 @@ func TestALibrarySizeWinsOverTheCards(t *testing.T) {
 	var m radiance.Model
 	m.Capabilities.Image = true
 	m.Capabilities.ImageDefaultSize = "1536x1024"
-	card := queue.ModelCapabilities(m)
+	card := capability.ModelCapabilities(m)
 	if got := card.WithLibrary(m, 0, 0, "", "").DefaultSize; got != "1536x1024" {
 		t.Errorf("without a record, default size %q, want the card's", got)
 	}
@@ -195,7 +195,7 @@ func TestAVoiceTakesAnyNameUnlessTheCardListsThem(t *testing.T) {
 		if err := json.Unmarshal([]byte(`{"id":"voice","capabilities":`+card+`}`), &m); err != nil {
 			t.Fatal(err)
 		}
-		if got := queue.ModelCapabilities(m); got.Kind != "audio" || got.VoiceFree != want {
+		if got := capability.ModelCapabilities(m); got.Kind != "audio" || got.VoiceFree != want {
 			t.Errorf("%s: got %+v, want any name %v", card, got, want)
 		}
 	}
@@ -212,7 +212,7 @@ func TestAnAudioModelClonesAsManyVoicesAsItsCardSays(t *testing.T) {
 		if err := json.Unmarshal([]byte(`{"id":"voice","capabilities":`+card+`}`), &m); err != nil {
 			t.Fatal(err)
 		}
-		if got := queue.ModelCapabilities(m).AudioReferences; got != want {
+		if got := capability.ModelCapabilities(m).AudioReferences; got != want {
 			t.Errorf("%s: takes %d references, want %d", card, got, want)
 		}
 	}

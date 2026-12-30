@@ -9,7 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -59,7 +59,7 @@ func Describe(characters []store.Character) []string {
 
 // CastReferences are the characters' pictures a model takes as references: everyone's first, then
 // their second, up to the model's limit, and none on a model that takes none.
-func CastReferences(kind string, characters []store.Character, card queue.Capabilities) []store.Reference {
+func CastReferences(kind string, characters []store.Character, card capability.Set) []store.Reference {
 	limit := card.References
 	if kind == "video" {
 		limit = card.VideoReferences

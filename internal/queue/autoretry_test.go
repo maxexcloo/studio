@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -41,7 +42,7 @@ func TestFailedJobsRunAgainUnlessTheFailureWouldRecur(t *testing.T) {
 		"temporary":      {&radiance.HTTPError{Status: 503}, 2, true},
 		"failed":         {&radiance.HTTPError{Status: 500, Message: "the run failed"}, 2, true},
 		"refused":        {&radiance.HTTPError{Status: 400, Message: "bad size"}, 1, false},
-		"refused prompt": {queue.Permanent{Err: errors.New("the provider refused the prompt")}, 1, false},
+		"refused prompt": {failures.Permanent{Err: errors.New("the provider refused the prompt")}, 1, false},
 		"no memory":      {&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}, 2, true},
 	} {
 		t.Run(name, func(t *testing.T) {

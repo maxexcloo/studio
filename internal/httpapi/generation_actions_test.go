@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -883,7 +884,7 @@ func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 		if jobs, skipped := recreate(t, f, r, item, kept.ID); len(jobs) != 1 || *jobs[0].ParentID != kept.ID || !slices.Equal(skipped, []int64{item}) {
 			t.Errorf("%s: ran %+v and skipped %v", name, jobs, skipped)
 		}
-		if _, _, err := f.Queue.Recreate(t.Context(), a, []int64{item}, r); err == nil || plugin.ToolRefusal(err) != queue.ErrSourceGone.Error() {
+		if _, _, err := f.Queue.Recreate(t.Context(), a, []int64{item}, r); err == nil || plugin.ToolRefusal(err) != failures.ErrSourceGone.Error() {
 			t.Errorf("%s: alone it fails with %v", name, err)
 		}
 	}
@@ -898,7 +899,7 @@ func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 		"/api/plugins/compare/comparisons": fmt.Sprintf(`{"prompt":"a creek","sourceId":%d,"mediaIds":[%d],"variants":[{"kind":"image","model":%q,"settings":{"references":%s}}]}`,
 			item, item, radiancefake.ImageModel, refs),
 	} {
-		if got := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, f, "POST", path, body, nil, 400)); got.Error != queue.ErrSourceGone.Error() {
+		if got := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, f, "POST", path, body, nil, 400)); got.Error != failures.ErrSourceGone.Error() {
 			t.Errorf("%s answers %q", path, got.Error)
 		}
 	}

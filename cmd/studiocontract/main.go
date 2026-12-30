@@ -28,7 +28,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/push"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -215,11 +215,11 @@ var limits = []struct {
 	name  string
 	value any
 }{
-	{"IMAGE_ASPECTS", queue.ImageAspects},
-	{"VIDEO_ASPECTS", queue.VideoAspects},
-	{"IMAGE_TIERS", queue.ImageTiers},
-	{"STANDARD_PIXELS", queue.StandardPixels},
-	{"DRAFT_THRESHOLD", queue.DraftThreshold},
+	{"IMAGE_ASPECTS", capability.ImageAspects},
+	{"VIDEO_ASPECTS", capability.VideoAspects},
+	{"IMAGE_TIERS", capability.ImageTiers},
+	{"STANDARD_PIXELS", capability.StandardPixels},
+	{"DRAFT_THRESHOLD", capability.DraftThreshold},
 	{"IMPORTED_ORIGINS", store.ImportedOrigins},
 	{"UPLOADED_ORIGINS", store.UploadedOrigins},
 	{"GALLERY_LENGTHS", store.GalleryLengths},

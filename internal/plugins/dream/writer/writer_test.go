@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -374,7 +374,7 @@ func TestWriteClipWritesTheMotionPromptForTheModel(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cards := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+	cards := map[string]capability.Set{"h3": {Kind: "video", Audio: true, Length: &capability.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	c := wire.Card{Kind: "video", Source: "animate", Prompt: "photo of a woman running on a boardwalk", Inputs: json.RawMessage(`{"model":"h3"}`),
 		Clip: wire.ClipWriting{Opening: image, Theme: "Cut once to reveal."}}
 	s.WriteClip(ctx, a, &c, cards, 8, "sometimes")
@@ -629,7 +629,7 @@ func TestWritersPassFullLoRAMetadataAndGuidesAndDropUnchosenLoRAs(t *testing.T) 
 	c = wire.Card{Kind: "video", Source: "animate", Reason: "Animating an image you liked", Prompt: "a ferryman in reeds", Inputs: json.RawMessage(`{"model":"h3"}`),
 		Clip: wire.ClipWriting{Theme: "Cut once.", Offered: []wire.LoRA{{Name: "ink_wash", Weight: 0.7}, {Name: "slow_pan", Weight: 0.7}}}}
 	for _, want := range []string{" with the Ink Wash LoRA", " with the Ink Wash and Slow Pan LoRAs"} {
-		if err := s.WriteClip(ctx, a, &c, map[string]queue.Capabilities{"h3": {Kind: "video"}}, 8, "off"); err != nil || c.Reason != "Animating an image you liked"+want {
+		if err := s.WriteClip(ctx, a, &c, map[string]capability.Set{"h3": {Kind: "video"}}, 8, "off"); err != nil || c.Reason != "Animating an image you liked"+want {
 			t.Errorf("the reason is %q, want it to end %q: %v", c.Reason, want, err)
 		}
 	}
@@ -637,7 +637,7 @@ func TestWritersPassFullLoRAMetadataAndGuidesAndDropUnchosenLoRAs(t *testing.T) 
 	// WriteClip passes offered LoRA metadata + guides, attaches chosen LoRAs and drops unchosen ones.
 	replyWithLoRA, _ := json.Marshal(map[string]any{"prompt": dreamtest.H3Prompt, "loras": []string{"ink_wash"}})
 	replyNoLoRA, _ := json.Marshal(map[string]any{"prompt": dreamtest.H3Prompt, "loras": []string{}})
-	cards := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+	cards := map[string]capability.Set{"h3": {Kind: "video", Audio: true, Length: &capability.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	for _, tc := range []struct {
 		name  string
 		reply string
@@ -688,7 +688,7 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 	if err := library.Migrate(ctx, s.Store); err != nil {
 		t.Fatal(err)
 	}
-	cards := map[string]queue.Capabilities{"clip": {Kind: "video", Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+	cards := map[string]capability.Set{"clip": {Kind: "video", Length: &capability.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	c := wire.Card{Kind: "video", Source: "extend", Prompt: "A woman walks across a wet boardwalk at dawn.", Inputs: json.RawMessage(`{"model":"clip"}`)}
 	if s.WriteClip(ctx, a, &c, cards, 8, "off") == nil {
 		t.Fatal("extend writeClip must return false when the writer only repeats the source prompt")
@@ -702,7 +702,7 @@ func TestExtendRejectsVerbatimRepeatAndReturnsFalseOnFailure(t *testing.T) {
 // wording alone in a clip asked to be fast is tidied and used.
 func TestAClipWithADislikeFailsWhileASlowOneIsUsed(t *testing.T) {
 	t.Parallel()
-	cards := map[string]queue.Capabilities{"clip": {Kind: "video", Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+	cards := map[string]capability.Set{"clip": {Kind: "video", Length: &capability.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 	for reply, want := range map[string]string{
 		"A gull slowly lands beside a red umbrella.": "",
 		"A gull slowly lands beside a red bench.":    "A gull lands beside a red bench.",

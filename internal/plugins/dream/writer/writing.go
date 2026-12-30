@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -69,7 +69,7 @@ type Writing struct {
 	// Shape, card, lean and OnCloud let WriteIdea fit the writer's chosen aspect ratio to the model;
 	// sized is an idea that keeps its basis's size instead.
 	Shape   requests.Shape
-	Card    queue.Capabilities
+	Card    capability.Set
 	Lean    taste.Steering
 	OnCloud bool
 	Sized   bool

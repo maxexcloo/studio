@@ -13,6 +13,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -65,23 +67,23 @@ func userError(err error) error {
 	switch {
 	case radiance.IsBillingError(upstream.Status, upstream.Message, upstream.Detail):
 		slog.Warn("Cloud provider billing or account error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return queue.Reason{Text: radiance.BillingErrorMessage}
+		return failures.Reason{Text: radiance.BillingErrorMessage}
 	case upstream.Status == 502 || upstream.Status == 503 || upstream.Status == 504:
 		slog.Warn("Cloud provider gateway error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return queue.Reason{Text: radiance.GatewayErrorMessage}
+		return failures.Reason{Text: radiance.GatewayErrorMessage}
 	case upstream.Status == 401:
 		slog.Warn("Cloud provider authentication error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return queue.Reason{Text: "The cloud provider refused Studio's credentials"}
+		return failures.Reason{Text: "The cloud provider refused Studio's credentials"}
 	case upstream.Status >= 500:
 		slog.Warn("Cloud provider error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return queue.Reason{Text: "The cloud provider could not complete this request"}
+		return failures.Reason{Text: "The cloud provider could not complete this request"}
 	case upstream.Status >= 400 && upstream.Status < 500:
 		said := cmp.Or(radiance.Truncate(radiance.SafeMessage(upstream.Message), 240), "no reason given")
 		if refusal(err) == queue.FallbackRefused {
-			return fmt.Errorf("%w: %s", queue.ErrContent, said)
+			return fmt.Errorf("%w: %s", failures.ErrContent, said)
 		}
 		slog.Warn("Cloud provider refusal", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
-		return queue.Reason{Text: "The cloud provider refused this request — check its settings", Err: errors.New(said)}
+		return failures.Reason{Text: "The cloud provider refused this request — check its settings", Err: errors.New(said)}
 	}
 	return err
 }
@@ -92,7 +94,7 @@ func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err
 	if reason == "" {
 		// The sanitised error loses the status that says the request would be refused again.
 		if upstream, ok := errors.AsType[*remote.Error](err); ok && (upstream.Status == http.StatusBadRequest || upstream.Status == http.StatusUnprocessableEntity) {
-			return queue.Permanent{Err: userError(err)}
+			return failures.Permanent{Err: userError(err)}
 		}
 		return userError(err)
 	}
@@ -109,7 +111,7 @@ func (p provider) rerunReason(ctx context.Context, j store.Job, r *queue.Reporte
 	failure := errors.Join(userError(err), fallback)
 	if reason == queue.FallbackRefused {
 		// The provider would refuse the prompt again.
-		failure = queue.Permanent{Err: failure}
+		failure = failures.Permanent{Err: failure}
 	}
 	return failure
 }
@@ -131,7 +133,7 @@ func localRequest(j store.Job) (json.RawMessage, error) {
 	var aspect, size string
 	_ = json.Unmarshal(in["aspect_ratio"], &aspect)
 	_ = json.Unmarshal(in["size"], &size)
-	ratio, shaped := queue.Ratio(aspect)
+	ratio, shaped := capability.Ratio(aspect)
 	if strings.HasSuffix(j.Kind, "video") {
 		if width, height := radiance.Size(size); !shaped && width > 0 && height > 0 {
 			aspect, shaped = radiance.Aspect(width, height), true
@@ -141,7 +143,7 @@ func localRequest(j store.Job) (json.RawMessage, error) {
 			out["target"], _ = json.Marshal(map[string]string{"aspect_ratio": aspect})
 		}
 	} else if size == "" && shaped {
-		out["size"], _ = json.Marshal(queue.Capabilities{}.Fit(ratio, queue.StandardPixels))
+		out["size"], _ = json.Marshal(capability.Set{}.Fit(ratio, capability.StandardPixels))
 	}
 	var seconds float64
 	if json.Unmarshal(in["duration"], &seconds) == nil && seconds > 0 && strings.HasSuffix(j.Kind, "video") {

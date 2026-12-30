@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -654,7 +655,7 @@ func TestAdmissionRefusalWithdrawsWhileTransientErrorsRetry(t *testing.T) {
 
 	// Permanent admission refusals withdraw immediately without retrying or failing the card.
 	refusedCard := addPending()
-	refusal := queue.FieldError{Field: "request.prompt", Err: errors.Join(queue.ErrInvalidJob, errors.New("refused by admission guard"))}
+	refusal := failures.FieldError{Field: "request.prompt", Err: errors.Join(failures.ErrInvalidJob, errors.New("refused by admission guard"))}
 	if err := s.admissionFailed(ctx, a.ID, refusedCard, refusal); err != nil {
 		t.Fatalf("permanent admission refusal returned error %v, want nil", err)
 	}

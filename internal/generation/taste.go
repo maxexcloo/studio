@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -91,14 +92,14 @@ func (s Service) wantedReuse(ctx context.Context, a store.Account, ids []int64, 
 	}
 	if len(ids) == 0 {
 		if model != "" || len(overrides.LoRAs) > 0 || overrides.Size != "" {
-			return s.WantedSettings(ctx, a, model, overrides, queue.Capabilities{})
+			return s.WantedSettings(ctx, a, model, overrides, capability.Set{})
 		}
 		return nil
 	}
-	var cards map[string]queue.Capabilities
-	cardOf := func(m string) queue.Capabilities {
+	var cards map[string]capability.Set
+	cardOf := func(m string) capability.Set {
 		if cards == nil {
-			cards = map[string]queue.Capabilities{}
+			cards = map[string]capability.Set{}
 			if entries, err := s.catalogue(ctx, a, ""); err == nil {
 				for _, e := range entries {
 					cards[e.ID] = e.Capabilities
@@ -159,7 +160,7 @@ func neverModel(never taste.Side, facts taste.Facts, model string) bool {
 
 // WantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
 // account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
-func (s Service) WantedSettings(ctx context.Context, a store.Account, model string, settings store.Settings, card queue.Capabilities) error {
+func (s Service) WantedSettings(ctx context.Context, a store.Account, model string, settings store.Settings, card capability.Set) error {
 	never, facts, err := s.never(ctx, a)
 	if err != nil || len(never.Refs) == 0 {
 		return err

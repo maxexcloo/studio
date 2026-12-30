@@ -197,7 +197,7 @@ export const normaliseMenu = (items: MenuItem[]): MenuItem[] => {
   ];
 };
 
-/** How long an image or video model takes, as the server classes it (queue.SpeedOf), by name. */
+/** How long an image or video model takes, as the server classes it (capability.SpeedOf), by name. */
 export const SPEEDS: Record<string, string> = { fast: "Fast", quality: "Quality" };
 /** A model as lists head it: by class and family, which is Cloud for the cloud's. */
 type Headed = { name: string; family: string; caps?: { speed?: string } };

@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -56,13 +56,13 @@ type offered struct {
 	account    store.Account
 	restricted map[string]bool // LoRAs
 	models     *store.Restricted
-	cards      map[string]queue.Capabilities
+	cards      map[string]capability.Set
 	unread     map[store.Provider]bool
 	loras      map[string][]string
 }
 
 func newOffered(ctx context.Context, s plugin.Services, a store.Account) (*offered, error) {
-	o := &offered{Services: s, account: a, cards: map[string]queue.Capabilities{}, unread: map[store.Provider]bool{}, loras: map[string][]string{}}
+	o := &offered{Services: s, account: a, cards: map[string]capability.Set{}, unread: map[store.Provider]bool{}, loras: map[string][]string{}}
 	var err error
 	if o.restricted, err = RestrictedLoRAs(ctx, s.Store, a); err != nil {
 		return nil, err
@@ -239,7 +239,7 @@ func (o *offered) nearest(ctx context.Context, r store.Recipe) string {
 
 // onModel is a recipe's settings on another model: its shape and length within the model's card,
 // without what was tuned for the old one.
-func (o *offered) onModel(r store.Recipe, card queue.Capabilities, model string) store.Settings {
+func (o *offered) onModel(r store.Recipe, card capability.Set, model string) store.Settings {
 	old := r.Settings
 	s := store.Settings{Seconds: old.Seconds, Sound: old.Sound, LoRAs: old.LoRAs}
 	if card.Transparent {
@@ -249,7 +249,7 @@ func (o *offered) onModel(r store.Recipe, card queue.Capabilities, model string)
 		s.Aspect, s.Resolution = old.Aspect, old.Resolution
 	} else if width, height := radiance.Size(old.Size); width > 0 && height > 0 {
 		s.Size = card.Fit(float64(width)/float64(height), width*height)
-	} else if ratio, ok := queue.Ratio(old.Aspect); ok {
+	} else if ratio, ok := capability.Ratio(old.Aspect); ok {
 		s.Size = card.Fit(ratio, card.Area())
 	}
 	most := card.MaxSeconds

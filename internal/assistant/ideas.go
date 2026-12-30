@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -104,7 +104,7 @@ func (s *Service) ideasTool(ctx context.Context, a store.Account, raw json.RawMe
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if args.Count < 0 || args.Count > maxIdeas || len(args.Prompt) > 4000 || len(args.References) > queue.MaxReferences || !slices.Contains([]string{"", "image", "video"}, args.Kind) {
+	if args.Count < 0 || args.Count > maxIdeas || len(args.Prompt) > 4000 || len(args.References) > capability.MaxReferences || !slices.Contains([]string{"", "image", "video"}, args.Kind) {
 		return nil, plugin.ErrToolArguments
 	}
 	if !a.Access.Features["promptAssistant"] {

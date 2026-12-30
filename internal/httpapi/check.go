@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -46,15 +46,15 @@ func (a API) checkJob(ctx context.Context, account store.Account, job store.Job)
 	}
 	field := ""
 	err = a.Queue.Check(ctx, account, job)
-	if refused, ok := errors.AsType[queue.FieldError](err); ok {
+	if refused, ok := errors.AsType[failures.FieldError](err); ok {
 		field = refused.Field
 	} else {
 		switch {
 		case err == nil:
 			return jobCheck{[]submitProblem{}}, nil
-		case errors.Is(err, queue.ErrUnknownKind):
+		case errors.Is(err, failures.ErrUnknownKind):
 			field = "kind"
-		case queue.Refusal(err):
+		case failures.Refusal(err):
 			field = "request"
 		default:
 			return jobCheck{}, err

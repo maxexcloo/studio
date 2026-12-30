@@ -19,12 +19,12 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // MakeJobs builds a card's jobs, keeping a project card within its project's limits.
-func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, models []string, families map[string]string, cards map[string]queue.Capabilities,
+func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, models []string, families map[string]string, cards map[string]capability.Set,
 	seconds int, lean learn.Leaning) ([]store.Job, error) {
 	var in wire.Inputs
 	if len(c.Inputs) > 0 {
@@ -291,7 +291,7 @@ func (s *Service) CardSet(ctx context.Context, account, card int64) (int64, erro
 }
 
 // constrain keeps a project card's request within the project's limits.
-func (s *Service) constrain(ctx context.Context, a store.Account, job store.Job, p wire.Project, index int, card queue.Capabilities) (store.Job, error) {
+func (s *Service) constrain(ctx context.Context, a store.Account, job store.Job, p wire.Project, index int, card capability.Set) (store.Job, error) {
 	prepared, err := s.Queue.Prepare(ctx, a, job)
 	if err != nil {
 		return job, err

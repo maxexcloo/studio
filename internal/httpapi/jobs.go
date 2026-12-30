@@ -17,6 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -27,10 +29,10 @@ type modelEntry struct {
 	Name string `json:"name"`
 	// State is the model's place in Radiance's router: cold, loading, resident, closing,
 	// failed or parked.
-	State        string             `json:"state"`
-	Capabilities queue.Capabilities `json:"capabilities"`
-	Family       string             `json:"family,omitempty"`
-	FamilyName   string             `json:"familyName,omitempty"`
+	State        string         `json:"state"`
+	Capabilities capability.Set `json:"capabilities"`
+	Family       string         `json:"family,omitempty"`
+	FamilyName   string         `json:"familyName,omitempty"`
 	// Civitai is the model page of a fine-tune, from its card.
 	Civitai string `json:"civitai,omitempty"`
 	// LoRABases are the base models whose LoRAs it takes, from its card.
@@ -295,7 +297,7 @@ func (a API) jobSettings(ctx context.Context, account store.Account, in jobID) (
 
 func (a API) cancelJob(ctx context.Context, account store.Account, in jobID) (store.Job, error) {
 	job, err := a.Queue.Cancel(ctx, account.ID, in.ID)
-	if errors.Is(err, queue.ErrFinishing) {
+	if errors.Is(err, failures.ErrFinishing) {
 		err = plugin.ConflictError("Job results are being saved")
 	}
 	return job, itemError(err)

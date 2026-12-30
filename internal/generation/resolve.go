@@ -8,7 +8,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -135,7 +135,7 @@ func (s Service) SpeedModels(ctx context.Context, a store.Account) (map[string]m
 	for _, role := range []Role{RoleImage, RoleEdit, RoleVideo} {
 		kind := string(role)
 		out[kind] = map[string]string{}
-		for _, speed := range queue.Speeds {
+		for _, speed := range capability.Speeds {
 			model, _, err := s.pickClass(ctx, a, kind, speed, defaults)
 			if _, none := errors.AsType[Unavailable](err); none {
 				continue
@@ -170,7 +170,7 @@ func (s Service) BestModels(ctx context.Context, a store.Account) map[string]str
 	}
 	out := map[string]string{}
 	for _, kind := range []string{"image", "video"} {
-		for _, speed := range queue.Speeds {
+		for _, speed := range capability.Speeds {
 			out["models."+kind+"-"+speed], _ = s.pickSpeed(ctx, entries, kind, speed)
 		}
 	}
@@ -194,7 +194,7 @@ func (s Service) pickDefault(ctx context.Context, a store.Account, kind, chosen 
 	if !store.IsSpeed(chosen) {
 		return s.pickFrom(ctx, a, kind, chosen)
 	}
-	for _, speed := range slices.Concat([]string{chosen}, queue.Speeds) {
+	for _, speed := range slices.Concat([]string{chosen}, capability.Speeds) {
 		if model, switched, err := s.pickClass(ctx, a, kind, speed, defaults); err == nil {
 			return model, switched, nil
 		}
@@ -205,7 +205,7 @@ func (s Service) pickDefault(ctx context.Context, a store.Account, kind, chosen 
 // resolveTier is resolveMedia where a call names a class it won't have another stand in for.
 func (s Service) resolveTier(ctx context.Context, a store.Account, kind, tier string) (string, bool, error) {
 	s = s.Once(ctx, a)
-	speed := queue.SpeedOf(tier)
+	speed := capability.SpeedOf(tier)
 	if speed == "" {
 		r, err := s.resolveMedia(ctx, a, Role(kind), "")
 		return r.Model, r.Switched, err
@@ -319,7 +319,7 @@ func (d defaultModels) roles(output, model string) (roles []string) {
 			roles = append(roles, kind)
 		}
 	}
-	for _, speed := range queue.Speeds {
+	for _, speed := range capability.Speeds {
 		if d.OfSpeed(output, speed) == model {
 			roles = append(roles, speed)
 		}

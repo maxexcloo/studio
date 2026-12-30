@@ -10,7 +10,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -26,7 +27,7 @@ func Resolutions() []string { return slices.Concat(clipResolutions, imageTiers) 
 
 // requestSettings turns the tool's named controls, over its other settings, into one model's,
 // leaving out and naming those its card says it doesn't take.
-func (s Service) requestSettings(ctx context.Context, args Request, model string, card queue.Capabilities) (store.Settings, []string, error) {
+func (s Service) requestSettings(ctx context.Context, args Request, model string, card capability.Set) (store.Settings, []string, error) {
 	settings := args.Settings
 	if args.NegativePrompt != "" {
 		settings.Negative = args.NegativePrompt
@@ -116,7 +117,7 @@ func (s Service) requestSettings(ctx context.Context, args Request, model string
 			return settings, nil, invalid("give size as WIDTHxHEIGHT")
 		}
 		if err := card.CheckLeast(w, h); err != nil {
-			return settings, nil, invalid(strings.TrimPrefix(err.Error(), queue.ErrInvalidJob.Error()+": "))
+			return settings, nil, invalid(strings.TrimPrefix(err.Error(), failures.ErrInvalidJob.Error()+": "))
 		}
 		settings.Size, settings.Aspect = args.Size, ""
 	case args.Aspect != "" || args.Resolution != "":
@@ -155,11 +156,11 @@ func (s Service) requestSettings(ctx context.Context, args Request, model string
 
 // withPictures adds characters' pictures after a request's own references, as many as the model's
 // card leaves room for; a video takes them only as reference pictures, never as a frame.
-func withPictures(kind string, references []store.Reference, pictures []int64, card queue.Capabilities) []store.Reference {
+func withPictures(kind string, references []store.Reference, pictures []int64, card capability.Set) []store.Reference {
 	most, role := 0, ""
 	switch {
 	case kind == "image" && card.Kind == "":
-		most = queue.MaxReferences
+		most = capability.MaxReferences
 	case kind == "image":
 		most = card.References
 	case kind == "video":
@@ -196,14 +197,14 @@ func shapeOf(aspect string) string {
 
 // sizeFor is the requested aspect, else the shape of the model's default size, at a video's named
 // resolution, else the model's canvas (Area), within its card.
-func sizeFor(args Request, card queue.Capabilities) (string, error) {
+func sizeFor(args Request, card capability.Set) (string, error) {
 	width, height := radiance.Size(card.DefaultSize)
 	shaped := width > 0 && height > 0
 	ratio := 1.0
 	switch {
 	case args.Aspect != "":
 		var ok bool
-		if ratio, ok = queue.Ratio(shapeOf(args.Aspect)); !ok {
+		if ratio, ok = capability.Ratio(shapeOf(args.Aspect)); !ok {
 			return "", invalid("give the aspect as width:height, such as 16:9")
 		}
 	case args.Kind == "video":
@@ -248,13 +249,13 @@ func imageTier(resolution string) int {
 
 // draftSize is the size a draft runs at on a model: about 1K where it is Fast and the call sizes nothing
 // itself. An edit in no named shape keeps its picture's.
-func draftSize(args Request, settings store.Settings, card queue.Capabilities) string {
+func draftSize(args Request, settings store.Settings, card capability.Set) string {
 	if card.Speed != store.SpeedFast || args.Size != "" || args.Resolution != "" || args.Settings.Size != "" || args.Settings.Resolution != "" {
 		return settings.Size
 	}
 	if args.Aspect != "" {
 		// requestSettings has refused one that doesn't read.
-		ratio, _ := queue.Ratio(shapeOf(args.Aspect))
+		ratio, _ := capability.Ratio(shapeOf(args.Aspect))
 		return card.Draft(ratio)
 	}
 	if len(settings.References) > 0 || settings.Aspect != "" {

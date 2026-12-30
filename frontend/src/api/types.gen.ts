@@ -3589,6 +3589,10 @@ export type BenchmarkRequestInput = { "model": string; "quick": boolean; "suite"
 
 export type BenchmarkStatus = { "installed": Array<StoreSuite> | null; "runs": Array<BenchmarkEntry> | null; };
 
+export type CapabilitySet = { "audio"?: boolean; "audioKind"?: string; "audioReferences"?: number; "batch"?: number; "builtInVoices"?: Array<string>; "cuts"?: boolean; "defaultLoras"?: Array<string>; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "feather"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: CapabilityVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "minPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "schedulers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "speed"?: string; "startFrame"?: boolean; "stepRange"?: Array<number>; "strength"?: boolean; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceFree"?: boolean; "voiceLibrary"?: boolean; };
+
+export type CapabilityVideoLength = { "fps": number; "frameStep": number; "maxFrames": number; "maxLongFrames"?: number; "minFrames": number; };
+
 export type ChatAllowRequestInput = { "always": boolean; };
 
 export type ChatConversation = { "characters"?: Array<number>; "contextFrom"?: number; "cover"?: number; "error"?: string; "fallbackModel"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "temperature"?: number; "thinking"?: string; "title": string; "topP"?: number; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
@@ -3739,7 +3743,7 @@ export type CloudEmbeddingModel = { "id": string; "name": string; };
 
 export type CloudEmbeddingModels = { "data": Array<CloudEmbeddingModel> | null; };
 
-export type CloudGenerationModel = { "aspects"?: Array<string>; "capabilities": QueueCapabilities; "disabled"?: boolean; "family": string; "familyName"?: string; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; "resolutions"?: Array<string>; "unreviewed"?: boolean; };
+export type CloudGenerationModel = { "aspects"?: Array<string>; "capabilities": CapabilitySet; "disabled"?: boolean; "family": string; "familyName"?: string; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; "resolutions"?: Array<string>; "unreviewed"?: boolean; };
 
 export type CloudGenerationModels = { "data": Array<CloudGenerationModel> | null; };
 
@@ -4003,7 +4007,7 @@ export type HttpapiMe = { "access": StoreAccess; "enabledPlugins": Array<string>
 
 export type HttpapiMediaPage = { "close"?: Array<number>; "ids"?: Array<number>; "items": Array<StoreMedia> | null; "nextCursor"?: string; "pending"?: boolean; "ranked"?: boolean; };
 
-export type HttpapiModelEntry = { "capabilities": QueueCapabilities; "civitai"?: string; "disabled"?: boolean; "family"?: string; "familyName"?: string; "id": string; "loraBases"?: Array<string>; "name": string; "state": string; "twoWays"?: boolean; "unreviewed"?: boolean; };
+export type HttpapiModelEntry = { "capabilities": CapabilitySet; "civitai"?: string; "disabled"?: boolean; "family"?: string; "familyName"?: string; "id": string; "loraBases"?: Array<string>; "name": string; "state": string; "twoWays"?: boolean; "unreviewed"?: boolean; };
 
 export type HttpapiModelFormInput = { "model": string; };
 
@@ -4261,8 +4265,6 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "audioReferences"?: number; "batch"?: number; "builtInVoices"?: Array<string>; "cuts"?: boolean; "defaultLoras"?: Array<string>; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "feather"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "minPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "schedulers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "speed"?: string; "startFrame"?: boolean; "stepRange"?: Array<number>; "strength"?: boolean; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceFree"?: boolean; "voiceLibrary"?: boolean; };
-
 export type QueuePartial = { "index": number; "step": number; "url": string; };
 
 export type QueuePausedModel = { "failures": number; "model": string; "until": number; };
@@ -4276,8 +4278,6 @@ export type QueueStep = { "id": number; "phase"?: string; "progress": number; };
 export type QueueUpscaleEngine = { "id": string; "maxVideoSide": number; "name": string; "scales": Array<number> | null; "strength": boolean; "targets": Array<number> | null; "videoMultiple": number; "videos": boolean; };
 
 export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
-
-export type QueueVideoLength = { "fps": number; "frameStep": number; "maxFrames": number; "maxLongFrames"?: number; "minFrames": number; };
 
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 

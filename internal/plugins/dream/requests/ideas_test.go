@@ -3,7 +3,7 @@ package requests
 import (
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 )
 
 func TestAspectRatioReadsAShapeAsRadianceDoes(t *testing.T) {
@@ -17,7 +17,7 @@ func TestAspectRatioReadsAShapeAsRadianceDoes(t *testing.T) {
 
 func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	t.Parallel()
-	card := queue.Capabilities{Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 193, FrameStep: 8, FPS: 24}, DefaultSteps: 30, MaxSteps: 50}
+	card := capability.Set{Length: &capability.VideoLength{MinFrames: 49, MaxFrames: 193, FrameStep: 8, FPS: 24}, DefaultSteps: 30, MaxSteps: 50}
 	seen := map[any]bool{}
 	for range 1000 {
 		params := map[string]any{}

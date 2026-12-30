@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -313,7 +313,7 @@ func Combination(ctx context.Context, db *store.Store, client *radiance.Client, 
 }
 
 // Capabilities are what Studio can send to each model, by model ID, adjusted for the Library.
-func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model) (map[string]queue.Capabilities, error) {
+func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model) (map[string]capability.Set, error) {
 	defaults, err := ModelDefaults(ctx, db)
 	if err != nil {
 		return nil, err
@@ -322,9 +322,9 @@ func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]queue.Capabilities, len(models))
+	out := make(map[string]capability.Set, len(models))
 	for _, m := range models {
-		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps, defaults[m.ID].Size, defaults[m.ID].Speed)
+		out[m.ID] = capability.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps, defaults[m.ID].Size, defaults[m.ID].Speed)
 		if c := out[m.ID]; c.Kind == "video" {
 			c.Cuts = promptings.Of(radiance.Kin(models, m.ID)).Cuts
 			out[m.ID] = c
@@ -335,10 +335,10 @@ func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model)
 
 // Generation is what Studio can send to a generation model, local or cloud, and whether id names
 // one among models and the Cloud plugin's.
-func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, models []radiance.Model, id string) (queue.Capabilities, bool, error) {
+func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, models []radiance.Model, id string) (capability.Set, bool, error) {
 	cards, err := Capabilities(ctx, db, models)
 	if err != nil {
-		return queue.Capabilities{}, false, err
+		return capability.Set{}, false, err
 	}
 	if c := cards[id]; c.Generates() {
 		return c, true, nil
@@ -350,7 +350,7 @@ func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, model
 			return c, true, err
 		}
 	}
-	return queue.Capabilities{}, false, nil
+	return capability.Set{}, false, nil
 }
 
 // ModelName names a Radiance model whose card is in hand as radiance.NameOfModel names it from its

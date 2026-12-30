@@ -17,7 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -152,7 +153,7 @@ func (s *Service) recreation(ctx context.Context, media int64, model string) (st
 func (s *Service) backgroundRecreation(a store.Account, item store.Media, model, key string) {
 	ctx, cancel := context.WithTimeout(radiance.WithTrace(s.Context), recreateBudget)
 	defer cancel()
-	ctx = queue.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
+	ctx = fleet.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
 	out, err := s.writeRecreation(ctx, a, item, model)
 	s.mu.Lock()
 	delete(s.recreating, key)
@@ -262,7 +263,7 @@ func (s *Service) describe(ctx context.Context, a store.Account, item store.Medi
 
 // writePrompt has the assistant model write the prompt, negative prompt and LoRAs that recreate a
 // described image or video on a model, in the style its prompting guides ask for.
-func (s *Service) writePrompt(ctx context.Context, a store.Account, models []radiance.Model, item store.Media, description, model string, c queue.Capabilities) (recreation, error) {
+func (s *Service) writePrompt(ctx context.Context, a store.Account, models []radiance.Model, item store.Media, description, model string, c capability.Set) (recreation, error) {
 	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "recreate"))
 	defer done()
 	guides, err := s.Guides(ctx, a, models, model)
@@ -375,7 +376,7 @@ func (s *Service) writePrompt(ctx context.Context, a store.Account, models []rad
 }
 
 // recreateSize is an image's shape at the model's canvas (Area), within its card.
-func recreateSize(width, height int, c queue.Capabilities) string {
+func recreateSize(width, height int, c capability.Set) string {
 	if width < 1 || height < 1 {
 		return ""
 	}
@@ -383,7 +384,7 @@ func recreateSize(width, height int, c queue.Capabilities) string {
 }
 
 // recreateSeconds clamps a clip's length to what the video model makes, rounded to whole seconds.
-func recreateSeconds(duration float64, c queue.Capabilities) float64 {
+func recreateSeconds(duration float64, c capability.Set) float64 {
 	if duration <= 0 {
 		return 0
 	}

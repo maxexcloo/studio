@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -54,7 +54,7 @@ func TestCloudBillingErrorSanitisedAndCancelSuppressed(t *testing.T) {
 	}
 
 	for status, want := range map[int]bool{400: true, 422: true, 401: false, 500: false} {
-		var permanent queue.Permanent
+		var permanent failures.Permanent
 		if err := (provider{}).rerun(t.Context(), store.Job{}, nil, &remote.Error{Status: status, Message: "bad length"}); errors.As(err, &permanent) != want {
 			t.Errorf("a cloud %d never runs again: %v, want %v", status, !want, want)
 		}

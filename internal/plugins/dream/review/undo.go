@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -114,7 +114,7 @@ func (s *Service) Undo(ctx context.Context, a store.Account, in wire.Named) (plu
 	}
 	for _, job := range cancelled {
 		// A job already saving its results can't stop; they are deleted once it finishes.
-		if _, err := s.Queue.Cancel(s.Context, a.ID, job); err != nil && !errors.Is(err, queue.ErrFinishing) {
+		if _, err := s.Queue.Cancel(s.Context, a.ID, job); err != nil && !errors.Is(err, failures.ErrFinishing) {
 			slog.Warn("Dream could not cancel a withdrawn card's job", "job", job, "error", err)
 		}
 	}

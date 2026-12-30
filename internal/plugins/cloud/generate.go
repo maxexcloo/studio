@@ -23,6 +23,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -140,7 +142,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 		if _, refused := errors.AsType[*remote.Error](err); refused {
 			r.OrderRefused()
 		} else if sent.Load() {
-			return queue.OrderLost(p.kind, err)
+			return failures.OrderLost(p.kind, err)
 		}
 		return p.rerun(ctx, j, r, err)
 	}
@@ -162,7 +164,7 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 			if err != nil && err != io.EOF {
 				return err
 			}
-			return queue.Reason{Text: "The cloud provider returned no image — try again"}
+			return failures.Reason{Text: "The cloud provider returned no image — try again"}
 		}
 		return r.Save(ctx, media.Input{Record: m, Body: struct {
 			io.Reader
@@ -191,7 +193,7 @@ func (p provider) fetch(ctx context.Context, asset, model string, save func(open
 			if errors.Is(err, context.Canceled) {
 				return nil, err
 			}
-			return nil, queue.Reason{Text: failed, Err: err}
+			return nil, failures.Reason{Text: failed, Err: err}
 		}
 		return download{content, cancel}, nil
 	}
@@ -202,9 +204,9 @@ func (p provider) fetch(ctx context.Context, asset, model string, save func(open
 	if radiance.Lost(err) || errors.Is(err, context.DeadlineExceeded) {
 		slog.Warn("Cloud result download failed", "model", model, "error", err)
 		// Its error names the result's signed address, which jobs don't keep.
-		err = queue.Reason{Text: failed}
+		err = failures.Reason{Text: failed}
 	}
-	return queue.Permanent{Err: err}
+	return failures.Permanent{Err: err}
 }
 
 // download is a result being read, whose time ends as it closes.
@@ -249,10 +251,10 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 			_, lost := errors.AsType[*url.Error](err)
 			if !refused && !lost {
 				// The provider took the video, but its ID couldn't be read or saved.
-				return queue.Permanent{Err: queue.Reason{Text: "The cloud provider took this video, but Studio could not follow it", Err: err}}
+				return failures.Permanent{Err: failures.Reason{Text: "The cloud provider took this video, but Studio could not follow it", Err: err}}
 			}
 			if lost && sent.Load() {
-				return queue.OrderLost(p.kind, err)
+				return failures.OrderLost(p.kind, err)
 			}
 			if refused {
 				r.OrderRefused()
@@ -281,7 +283,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				if refusal(err) == queue.FallbackRefused {
 					return p.rerunReason(ctx, j, r, queue.FallbackRefused, err)
 				}
-				return queue.Permanent{Err: userError(err)}
+				return failures.Permanent{Err: userError(err)}
 			}
 		} else {
 			switch response.Status {
@@ -308,16 +310,16 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				}
 				if response.Status != "failed" && response.Status != "error" {
 					// One that expired or was cancelled may have been made and charged for.
-					return queue.Permanent{Err: failure}
+					return failures.Permanent{Err: failure}
 				}
 				// A video the provider says failed is the queue's to retry, then to move to a local model.
 				return failure
 			case "pending", "queued", "running", "in_progress", "processing":
 				if err := r.Progress(response.Progress); err != nil {
-					return queue.Permanent{Err: err}
+					return failures.Permanent{Err: err}
 				}
 			default:
-				return queue.Permanent{Err: queue.Reason{Text: "The cloud provider sent a video status Studio doesn't know",
+				return failures.Permanent{Err: failures.Reason{Text: "The cloud provider sent a video status Studio doesn't know",
 					Err: fmt.Errorf("unknown cloud video status %q", response.Status)}}
 			}
 		}
@@ -326,7 +328,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			return queue.Permanent{Err: queue.Reason{Text: "The cloud provider took too long to finish this video"}}
+			return failures.Permanent{Err: failures.Reason{Text: "The cloud provider took too long to finish this video"}}
 		case <-ticker.C:
 		}
 	}
@@ -366,7 +368,7 @@ func jpegPicture(url string) (*picture, error) {
 	}
 	img, err := png.Decode(base64.NewDecoder(base64.StdEncoding, strings.NewReader(data)))
 	if err != nil {
-		return nil, queue.Reason{Text: "Studio could not read a reference", Err: err}
+		return nil, failures.Reason{Text: "Studio could not read a reference", Err: err}
 	}
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 90}); err != nil {
@@ -378,7 +380,7 @@ func jpegPicture(url string) (*picture, error) {
 // shape is the listed aspect ratio nearest the one asked for, else nearest a size's, which Studio
 // rounds to the pixels a model takes. It is empty where neither says, leaving the model to choose.
 func shape(shapes []string, aspect, size string) string {
-	ratio, ok := queue.Ratio(aspect)
+	ratio, ok := capability.Ratio(aspect)
 	if !ok {
 		width, height := radiance.Size(size)
 		if width <= 0 || height <= 0 {
@@ -387,7 +389,7 @@ func shape(shapes []string, aspect, size string) string {
 		ratio = float64(width) / float64(height)
 	}
 	off := func(listed string) float64 {
-		r, _ := queue.Ratio(listed)
+		r, _ := capability.Ratio(listed)
 		return math.Abs(math.Log(r / ratio))
 	}
 	return slices.MinFunc(shapes, func(a, b string) int { return cmp.Compare(off(a), off(b)) })
@@ -426,11 +428,11 @@ func pollError(status string, raw json.RawMessage) error {
 	}
 	switch {
 	case radiance.IsBillingError(0, msg, string(raw)):
-		return queue.Reason{Text: radiance.BillingErrorMessage}
+		return failures.Reason{Text: radiance.BillingErrorMessage}
 	case radiance.RefusesContent(string(raw)):
-		return fmt.Errorf("%w: %w", queue.ErrContent, detail)
+		return fmt.Errorf("%w: %w", failures.ErrContent, detail)
 	case status == "expired":
-		return queue.Reason{Text: "The cloud provider ran out of time on this video — try again", Err: detail}
+		return failures.Reason{Text: "The cloud provider ran out of time on this video — try again", Err: detail}
 	}
-	return queue.Reason{Text: "The cloud provider could not finish this video — try again or switch models", Err: detail}
+	return failures.Reason{Text: "The cloud provider could not finish this video — try again or switch models", Err: detail}
 }

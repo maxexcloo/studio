@@ -8,7 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -17,7 +17,7 @@ import (
 // them or both; with neither it makes someone up. A text model that can't read pictures works from a description of the first.
 func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Input) (Draft, error) {
 	words := strings.TrimSpace(input.Prompt)
-	ids := input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]
+	ids := input.ReferenceIDs[:min(capability.MaxReferences, len(input.ReferenceIDs))]
 	if len(words) > 4000 {
 		return Draft{}, plugin.ErrToolArguments
 	}

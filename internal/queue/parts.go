@@ -7,11 +7,12 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -38,7 +39,7 @@ func SetClipParts(params map[string]json.RawMessage, parts []ClipPart) {
 	params[partsField], _ = json.Marshal(parts)
 }
 
-var errUnwrittenParts = Reason{Text: "Studio couldn't write what happens in each part of this clip — try again, or choose a shorter length"}
+var errUnwrittenParts = failures.Reason{Text: "Studio couldn't write what happens in each part of this clip — try again, or choose a shorter length"}
 
 // hasSong reports a job set to a song, which Radiance plays through a long clip itself.
 func hasSong(job store.Job) bool {
@@ -57,7 +58,7 @@ func (q *Queue) splitClip(ctx context.Context, job store.Job, params map[string]
 	if err != nil {
 		return err
 	}
-	lengths := partLengths(videoLength(card), seconds)
+	lengths := capability.PartLengths(capability.LengthOf(card), seconds)
 	if len(lengths) < 2 {
 		return nil
 	}
@@ -75,28 +76,6 @@ func (q *Queue) splitClip(ctx context.Context, job store.Job, params map[string]
 	}
 	SetClipParts(params, parts)
 	return nil
-}
-
-// partLengths splits seconds into as few even parts as the model makes, in lengths it makes, each
-// after the first repeating a frame; nil for a length it makes in one go.
-func partLengths(l *VideoLength, seconds float64) []float64 {
-	if l == nil || l.MaxLongFrames == 0 {
-		return nil
-	}
-	frames := int(math.Ceil(seconds*l.FPS - 1e-9))
-	if frames <= l.MaxFrames {
-		return nil
-	}
-	longest := l.MinFrames + (l.MaxFrames-l.MinFrames)/l.FrameStep*l.FrameStep
-	left := frames - 1
-	n := (left + longest - 2) / (longest - 1)
-	lengths := make([]float64, n)
-	for i := range lengths {
-		part := l.madeFrames((left+n-i-1)/(n-i) + 1)
-		lengths[i] = float64(part) / l.FPS
-		left = max(left-(part-1), 1)
-	}
-	return lengths
 }
 
 // runParts makes a long clip part by part under one job, going on from the parts an earlier run
@@ -168,7 +147,7 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 	return keep(func() error {
 		input, err := files.JoinParts(ctx, made, media.Input{Record: record})
 		if errors.Is(err, media.ErrParts) {
-			return Permanent{err}
+			return failures.Permanent{Err: err}
 		} else if err != nil {
 			return err
 		}
@@ -238,7 +217,7 @@ func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, reques
 			return job, nil, err
 		}
 		url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(picture)
-		if videoInputsOf(card).keyframes {
+		if capability.VideoInputsOf(card).Keyframes {
 			sent["first_frame"], _ = json.Marshal(url)
 		} else {
 			sent["input_reference"], _ = json.Marshal(map[string]string{"image_url": url})

@@ -7,7 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -35,7 +35,7 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 		hatted = `{"prompt":"a sailor in a wide hat at dusk"}`
 		plain  = `{"prompt":"a sailor at dusk"}`
 	)
-	image := queue.Capabilities{Kind: "image"}
+	image := capability.Set{Kind: "image"}
 	change := func(mode ChangeAction) func(*Service, store.Account, Input) (string, error) {
 		return func(s *Service, a store.Account, input Input) (string, error) {
 			input.Mode = mode
@@ -80,7 +80,7 @@ func TestIdeasKeepToNever(t *testing.T) {
 	t.Parallel()
 	iterate := func(change string) func(*testing.T, *Service, store.Account, string) (string, error) {
 		return func(t *testing.T, s *Service, a store.Account, prompt string) (string, error) {
-			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: prompt, Change: change, Variants: 2}, nil, queue.Capabilities{Kind: "image"}, nil)
+			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: prompt, Change: change, Variants: 2}, nil, capability.Set{Kind: "image"}, nil)
 			return strings.Join(draft.Variations, " "), err
 		}
 	}

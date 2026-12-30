@@ -14,7 +14,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -28,34 +29,34 @@ func isInvalid(err error) bool {
 func TestSizeForKeepsWithinTheCard(t *testing.T) {
 	for _, c := range []struct {
 		args Request
-		card queue.Capabilities
+		card capability.Set
 		want string
 	}{
-		{Request{Kind: "video", Aspect: "16:9", Resolution: "720p"}, queue.Capabilities{}, "1280x720"},
+		{Request{Kind: "video", Aspect: "16:9", Resolution: "720p"}, capability.Set{}, "1280x720"},
 		// A card's pixel limit caps a video's named resolution, and its multiple divides each side.
-		{Request{Kind: "video", Resolution: "1080p"}, queue.Capabilities{MaxPixels: 1280 * 720, SizeMultiple: 64}, "1280x704"},
+		{Request{Kind: "video", Resolution: "1080p"}, capability.Set{MaxPixels: 1280 * 720, SizeMultiple: 64}, "1280x704"},
 		// An aspect takes the card's default canvas, as a model made for 2048x2048 breaks well
 		// below it, else about a megapixel.
-		{Request{Kind: "image", Aspect: "1:1"}, queue.Capabilities{DefaultSize: "2048x2048"}, "2048x2048"},
-		{Request{Kind: "image", Aspect: "16:9"}, queue.Capabilities{DefaultSize: "1408x1408"}, "1872x1056"},
+		{Request{Kind: "image", Aspect: "1:1"}, capability.Set{DefaultSize: "2048x2048"}, "2048x2048"},
+		{Request{Kind: "image", Aspect: "16:9"}, capability.Set{DefaultSize: "1408x1408"}, "1872x1056"},
 		// Assistants also write an aspect as a word or a fraction.
-		{Request{Kind: "image", Aspect: "16/9"}, queue.Capabilities{}, "1360x768"},
-		{Request{Kind: "image", Aspect: "Portrait"}, queue.Capabilities{}, "832x1248"},
-		{Request{Kind: "image", Aspect: "wide"}, queue.Capabilities{}, "1248x832"},
-		{Request{Kind: "image", Aspect: "square"}, queue.Capabilities{DefaultSize: "1728x1152"}, "1408x1408"},
+		{Request{Kind: "image", Aspect: "16/9"}, capability.Set{}, "1360x768"},
+		{Request{Kind: "image", Aspect: "Portrait"}, capability.Set{}, "832x1248"},
+		{Request{Kind: "image", Aspect: "wide"}, capability.Set{}, "1248x832"},
+		{Request{Kind: "image", Aspect: "square"}, capability.Set{DefaultSize: "1728x1152"}, "1408x1408"},
 		// An image tier is the canvas the model makes natively.
-		{Request{Kind: "image", Resolution: "1K"}, queue.Capabilities{}, "1024x1024"},
-		{Request{Kind: "image", Aspect: "16:9", Resolution: "2k"}, queue.Capabilities{MaxPixels: 2048 * 2048}, "2720x1536"},
+		{Request{Kind: "image", Resolution: "1K"}, capability.Set{}, "1024x1024"},
+		{Request{Kind: "image", Aspect: "16:9", Resolution: "2k"}, capability.Set{MaxPixels: 2048 * 2048}, "2720x1536"},
 	} {
 		got, err := sizeFor(c.args, c.card)
 		if err != nil || got != c.want {
 			t.Errorf("sizeFor(%+v, %+v) = %s, %v; want %s", c.args, c.card, got, err, c.want)
 		}
 	}
-	if _, err := sizeFor(Request{Kind: "image", Resolution: "4K"}, queue.Capabilities{}); err == nil {
+	if _, err := sizeFor(Request{Kind: "image", Resolution: "4K"}, capability.Set{}); err == nil {
 		t.Error("an image resolution beyond the card's canvas was accepted")
 	}
-	if _, err := sizeFor(Request{Kind: "image", Resolution: "2K"}, queue.Capabilities{MaxPixels: 1536 * 1536}); err == nil || !strings.Contains(err.Error(), "choose 1K") {
+	if _, err := sizeFor(Request{Kind: "image", Resolution: "2K"}, capability.Set{MaxPixels: 1536 * 1536}); err == nil || !strings.Contains(err.Error(), "choose 1K") {
 		t.Errorf("a tier the model doesn't make natively: %v", err)
 	}
 }
@@ -63,7 +64,7 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 // TestSizesKeepToTheModelsFewestPixels checks a model that makes only about four megapixels: every
 // shape takes them, and a resolution or size under them is refused with what to ask for instead.
 func TestSizesKeepToTheModelsFewestPixels(t *testing.T) {
-	card := queue.Capabilities{Kind: "image", Speed: store.SpeedFast, DefaultSize: "2048x2048", MinPixels: 2048 * 2048, MaxPixels: 2048 * 2048, SizeMultiple: 32}
+	card := capability.Set{Kind: "image", Speed: store.SpeedFast, DefaultSize: "2048x2048", MinPixels: 2048 * 2048, MaxPixels: 2048 * 2048, SizeMultiple: 32}
 	for _, c := range []struct {
 		args Request
 		want string
@@ -96,10 +97,10 @@ func TestSizesKeepToTheModelsFewestPixels(t *testing.T) {
 		}
 	}
 	// One whose card states a default under its fewest pixels, and one no tier fits between its limits.
-	if got, err := sizeFor(Request{Kind: "image", Aspect: "2:3"}, queue.Capabilities{DefaultSize: "1024x1024", MinPixels: 1536 * 1536}); err != nil || got != "1264x1872" {
+	if got, err := sizeFor(Request{Kind: "image", Aspect: "2:3"}, capability.Set{DefaultSize: "1024x1024", MinPixels: 1536 * 1536}); err != nil || got != "1264x1872" {
 		t.Errorf("a small default gave %s, %v", got, err)
 	}
-	if _, err := sizeFor(Request{Kind: "image", Resolution: "2K"}, queue.Capabilities{MinPixels: 1_500_000, MaxPixels: 2_000_000}); err == nil || !strings.Contains(err.Error(), "natively; leave resolution out") {
+	if _, err := sizeFor(Request{Kind: "image", Resolution: "2K"}, capability.Set{MinPixels: 1_500_000, MaxPixels: 2_000_000}); err == nil || !strings.Contains(err.Error(), "natively; leave resolution out") {
 		t.Errorf("a model between tiers: %v", err)
 	}
 }
@@ -122,13 +123,13 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 	s := Service{Services: plugin.Services{Store: db}}
 	zero, half, over, far := 0.0, 0.5, 1.5, 2.5
 	args := Request{Kind: "video", LoRAs: []AskedLoRA{{"off", &zero}, {"soft", &half}, {"full", nil}, {"slider", nil}}}
-	settings, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{})
+	settings, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, capability.Set{})
 	if want := []store.LoRA{{Name: "soft", Strength: 0.5}, {Name: "full", Strength: 1}, {Name: "slider", Strength: 0.6}}; err != nil || !reflect.DeepEqual(settings.LoRAs, want) {
 		t.Fatalf("LoRAs %+v, %v; want %+v", settings.LoRAs, err, want)
 	}
 	// One refusal names every LoRA out of range.
 	args.LoRAs = []AskedLoRA{{"slider", &over}, {"full", &far}}
-	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil || !strings.Contains(err.Error(), "use a strength from -1 to 1 for slider, from -2 to 2 for full") {
+	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, capability.Set{}); err == nil || !strings.Contains(err.Error(), "use a strength from -1 to 1 for slider, from -2 to 2 for full") {
 		t.Fatalf("strengths outside their ranges: %v", err)
 	}
 	// Reuse's settings name LoRAs the same way, over the item's other settings.
@@ -142,7 +143,7 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 	}
 	over = 3
 	args = Request{Kind: "video", Settings: store.Settings{LoRAs: []store.LoRA{{Name: "soft", Strength: over}}}}
-	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil {
+	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, capability.Set{}); err == nil {
 		t.Fatal("a strength past 2 was accepted")
 	}
 }
@@ -160,7 +161,7 @@ func TestModelIDReadsAnUnambiguousName(t *testing.T) {
 
 func TestUnknownModelsSuggestsListedOnes(t *testing.T) {
 	entries := []ModelEntry{{ID: "kromafine-iq8r", name: "Kromafine"}, {ID: "kromafine-turbo", name: "Kromafine"}, {ID: "flux-3", name: "Flux 3"}}
-	err := unknownModels(queue.ErrUnknownModel, entries, "image", []string{"kromafine", "flux-3"})
+	err := unknownModels(failures.ErrUnknownModel, entries, "image", []string{"kromafine", "flux-3"})
 	if !strings.Contains(err.Error(), `"kromafine"; did you mean kromafine-iq8r or kromafine-turbo?`) || strings.Contains(err.Error(), `"flux-3"`) {
 		t.Fatalf("unknown model error: %v", err)
 	}
@@ -236,12 +237,12 @@ func TestPromptProblemSpotsInstructionsAndLists(t *testing.T) {
 
 func TestRequestSettingsDropsWhatTheCardDoesNotTake(t *testing.T) {
 	args := Request{Kind: "image", NegativePrompt: "fog", Steps: 30}
-	settings, dropped, err := Service{}.requestSettings(t.Context(), args, "turbo", queue.Capabilities{Kind: "image", FixedSteps: 8})
+	settings, dropped, err := Service{}.requestSettings(t.Context(), args, "turbo", capability.Set{Kind: "image", FixedSteps: 8})
 	if err != nil || settings.Negative != "" || settings.Steps != nil || len(dropped) != 2 || !strings.Contains(dropped[1], "always runs 8") {
 		t.Fatalf("settings %+v, dropped %v, %v", settings, dropped, err)
 	}
 	// A card Studio hasn't read drops nothing.
-	if settings, dropped, _ := (Service{}).requestSettings(t.Context(), args, "new", queue.Capabilities{}); settings.Negative != "fog" || len(dropped) != 0 {
+	if settings, dropped, _ := (Service{}).requestSettings(t.Context(), args, "new", capability.Set{}); settings.Negative != "fog" || len(dropped) != 0 {
 		t.Fatalf("settings %+v, dropped %v", settings, dropped)
 	}
 }
@@ -257,22 +258,22 @@ func TestCharacterCardsRunAsWritten(t *testing.T) {
 
 // Characters' pictures fill the room a model's card leaves after the request's own references.
 func TestCharacterPicturesFitTheModel(t *testing.T) {
-	video := queue.Capabilities{Kind: "video", StartFrame: true, VideoReferences: 2}
+	video := capability.Set{Kind: "video", StartFrame: true, VideoReferences: 2}
 	both := video
 	both.KeyframesWithRefs = true
 	for name, test := range map[string]struct {
 		kind string
 		own  []store.Reference
-		card queue.Capabilities
+		card capability.Set
 		want []store.Reference
 	}{
-		"editor":              {"image", []store.Reference{{ID: 9}}, queue.Capabilities{Kind: "image", Edit: true, References: 2}, []store.Reference{{ID: 9}, {ID: 1}}},
-		"no editor":           {"image", nil, queue.Capabilities{Kind: "image"}, nil},
-		"own picture":         {"image", []store.Reference{{ID: 1}}, queue.Capabilities{Kind: "image", References: 4}, []store.Reference{{ID: 1}, {ID: 2}, {ID: 3}}},
+		"editor":              {"image", []store.Reference{{ID: 9}}, capability.Set{Kind: "image", Edit: true, References: 2}, []store.Reference{{ID: 9}, {ID: 1}}},
+		"no editor":           {"image", nil, capability.Set{Kind: "image"}, nil},
+		"own picture":         {"image", []store.Reference{{ID: 1}}, capability.Set{Kind: "image", References: 4}, []store.Reference{{ID: 1}, {ID: 2}, {ID: 3}}},
 		"video":               {"video", nil, video, []store.Reference{{ID: 1, Role: "reference"}, {ID: 2, Role: "reference"}}},
 		"video from a frame":  {"video", []store.Reference{{ID: 9}}, video, []store.Reference{{ID: 9}}},
 		"frame & references":  {"video", []store.Reference{{ID: 9, Role: "start"}}, both, []store.Reference{{ID: 9, Role: "start"}, {ID: 1, Role: "reference"}, {ID: 2, Role: "reference"}}},
-		"video, frames alone": {"video", nil, queue.Capabilities{Kind: "video", StartFrame: true}, nil},
+		"video, frames alone": {"video", nil, capability.Set{Kind: "video", StartFrame: true}, nil},
 	} {
 		if got := withPictures(test.kind, test.own, []int64{1, 2, 3}, test.card); !slices.Equal(got, test.want) {
 			t.Errorf("%s: %+v, want %+v", name, got, test.want)

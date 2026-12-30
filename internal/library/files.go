@@ -15,7 +15,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -190,7 +190,7 @@ func (l library) files(ctx context.Context, a store.Account, _ plugin.None) (fil
 		} else if card := known[id]; r.kind == "" && card != nil {
 			var m radiance.Model
 			if json.Unmarshal(card, &m.Capabilities) == nil {
-				if kind := queue.ModelCapabilities(m).Kind; kind != "unknown" {
+				if kind := capability.ModelCapabilities(m).Kind; kind != "unknown" {
 					r.kind = kind
 				}
 			}

@@ -8,7 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 )
 
 // A clip opening on a chat's item is a next moment of that chat.
@@ -24,7 +24,7 @@ func TestAChatLeadsItsClips(t *testing.T) {
 		g := dreamtest.Shelf{T: t, DB: s.Store, A: a}
 		first := g.Image("a lantern", map[string]any{"origin": origin, "origin_ref": "c"})
 		c := wire.WithInputs(wire.Card{Kind: "video", Source: "animate", Prompt: "a lantern", Clip: wire.ClipWriting{Opening: first}}, wire.Inputs{Model: "h3"})
-		cards := map[string]queue.Capabilities{"h3": {Kind: "video", Audio: true, Length: &queue.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
+		cards := map[string]capability.Set{"h3": {Kind: "video", Audio: true, Length: &capability.VideoLength{MinFrames: 1, MaxFrames: 241, FrameStep: 8, FPS: 24}}}
 		if err := s.WriteClip(t.Context(), a, &c, cards, 8, "off"); err != nil {
 			t.Fatal(name, err)
 		}
@@ -46,7 +46,7 @@ func TestAJoinedClipReadsTheChatUpToItsEnd(t *testing.T) {
 	g := dreamtest.Shelf{T: t, DB: s.Store, A: a}
 	first, second := g.Image("the stair", dreamtest.InChat("c", nil)), g.Image("the lamp", dreamtest.InChat("c", nil))
 	c := wire.WithInputs(wire.Card{Kind: "video", Source: "animate", Prompt: "the lamp", Clip: wire.ClipWriting{Opening: first, Closing: second}}, wire.Inputs{Model: "h3"})
-	_ = s.WriteClip(t.Context(), a, &c, map[string]queue.Capabilities{"h3": {Kind: "video"}}, 5, "off")
+	_ = s.WriteClip(t.Context(), a, &c, map[string]capability.Set{"h3": {Kind: "video"}}, 5, "off")
 	if len(*sent) == 0 || !strings.Contains((*sent)[0], "breaks over the lamp") {
 		t.Fatalf("the writer wasn't given the chat that led to the closing image: %v", *sent)
 	}

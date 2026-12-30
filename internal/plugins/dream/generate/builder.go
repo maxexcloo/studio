@@ -23,7 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -65,7 +65,7 @@ type builder struct {
 	// cloud are the cloud models a Radiance kind's new ideas may take a turn on.
 	cloud []string
 	// cards are the Radiance models' capabilities, and names what a card's reason calls each model.
-	cards     map[string]queue.Capabilities
+	cards     map[string]capability.Set
 	names     map[string]string
 	available int
 	prompts   []taste.Liked

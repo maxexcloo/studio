@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 )
 
 func TestProjectLimits(t *testing.T) {
@@ -36,7 +36,7 @@ func TestProjectLimits(t *testing.T) {
 		{"allowed loras", wire.Constraints{LoRAs: []string{"b"}}, "image", map[string]any{"loras": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}}, "loras",
 			[]any{map[string]any{"name": "b"}}},
 	} {
-		ApplyLimits(test.params, wire.Project{Constraints: test.c}, test.kind, true, 0, queue.Capabilities{})
+		ApplyLimits(test.params, wire.Project{Constraints: test.c}, test.kind, true, 0, capability.Set{})
 		got, _ := json.Marshal(test.params[test.key])
 		want, _ := json.Marshal(test.want)
 		if string(got) != string(want) {
@@ -44,7 +44,7 @@ func TestProjectLimits(t *testing.T) {
 		}
 	}
 	params := map[string]any{}
-	ApplyLimits(params, wire.Project{Brief: wire.Brief{LoRAs: []string{"fav"}}}, "image", true, 0, queue.Capabilities{})
+	ApplyLimits(params, wire.Project{Brief: wire.Brief{LoRAs: []string{"fav"}}}, "image", true, 0, capability.Set{})
 	if got, _ := json.Marshal(params["loras"]); string(got) != `[{"name":"fav","weight":1}]` {
 		t.Errorf("a favourite LoRA should join a request without one: %s", got)
 	}

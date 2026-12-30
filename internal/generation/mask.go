@@ -10,7 +10,7 @@ import (
 	"image/png"
 	"io"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -27,7 +27,7 @@ func checkMask(args Request) error {
 func (s Service) paintMask(ctx context.Context, a store.Account, args Request) (string, error) {
 	item, err := s.Store.Media(ctx, a.ID, args.References[0])
 	if err != nil || item.Kind != "image" {
-		return "", queue.ErrReference
+		return "", failures.ErrReference
 	}
 	file, err := s.Media.Open(item, false)
 	if err != nil {

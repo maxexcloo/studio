@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -31,9 +32,9 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 		sent            int32
 		want, waits     string
 	}{
-		{"refused then loads", 500, 2, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, 3, "", WaitingForMemory},
-		{"refused throughout", 500, 99, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, refusalTries + 1, radiance.LoadRefusal, WaitingForMemory},
-		{"out of memory throughout", 503, 99, `{"error":{"message":"startup failed with out of memory","type":"server_error","code":"insufficient_memory"}}`, refusalTries + 1, "Not enough memory right now", WaitingForCard},
+		{"refused then loads", 500, 2, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, 3, "", fleet.WaitingForMemory},
+		{"refused throughout", 500, 99, `{"error":{"message":"model 'image' could not be loaded","type":"server_error","code":"unsupported"}}`, refusalTries + 1, radiance.LoadRefusal, fleet.WaitingForMemory},
+		{"out of memory throughout", 503, 99, `{"error":{"message":"startup failed with out of memory","type":"server_error","code":"insufficient_memory"}}`, refusalTries + 1, "Not enough memory right now", fleet.WaitingForCard},
 		{"invalid", 400, 99, `{"error":{"message":"size: must be one of 1024x1024","type":"invalid_request_error"}}`, 1, "This model doesn't make that size — try another size", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

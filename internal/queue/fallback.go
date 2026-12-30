@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -129,7 +130,7 @@ func (q *Queue) fits(ctx context.Context, a store.Account, job store.Job) (store
 	// where the model's defaults guide it.
 	if params := requestParams(moved.Request); moved.Kind == "video" && params["negative_prompt"] != nil {
 		var guidance float64
-		if _ = json.Unmarshal(params["guidance_scale"], &guidance); !guided(radiance.Model{}, guidance) {
+		if _ = json.Unmarshal(params["guidance_scale"], &guidance); !capability.Guided(radiance.Model{}, guidance) {
 			delete(params, "negative_prompt")
 			moved.Request, _ = json.Marshal(params)
 		}

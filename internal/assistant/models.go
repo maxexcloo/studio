@@ -11,7 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -128,17 +128,17 @@ func (s *Service) TextModel(ctx context.Context, a store.Account, model string) 
 	return r.Model, err
 }
 
-func (s *Service) ModelCard(ctx context.Context, a store.Account, model string) queue.Capabilities {
+func (s *Service) ModelCard(ctx context.Context, a store.Account, model string) capability.Set {
 	if model == "" || s.Radiance == nil {
-		return queue.Capabilities{}
+		return capability.Set{}
 	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
-		return queue.Capabilities{}
+		return capability.Set{}
 	}
 	card, err := s.Generation(ctx, models, model)
 	if err != nil {
-		return queue.Capabilities{}
+		return capability.Set{}
 	}
 	return card
 }

@@ -11,13 +11,13 @@ import (
 	"time"
 
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // holdPoll and holdLimit are the queue's: how often a reply that hasn't started asks Radiance why,
 // and how long it may wait before it fails with that reason.
-var holdPoll, holdLimit = queue.HoldPoll, queue.HoldLimit
+var holdPoll, holdLimit = fleet.HoldPoll, fleet.HoldLimit
 
 // waitingForModel is a reply Radiance holds for no reason its fleet gives.
 const waitingForModel = "Waiting for the model"
@@ -81,7 +81,7 @@ func (s *service) localReply(ctx context.Context, account int64, c wire.Conversa
 		default:
 		}
 	})
-	reason := queue.HoldReason(s.Radiance, s.Store, c.Model)
+	reason := fleet.HoldReason(s.Radiance, s.Store, c.Model)
 	for {
 		s.conversations.Wait(account, c.ID, opening)
 		attempt, stop := context.WithCancelCause(ctx)
@@ -114,7 +114,7 @@ func (s *service) localReply(ctx context.Context, account int64, c wire.Conversa
 				}
 				next := holdPoll
 				if held {
-					next = min(next, queue.LoadPoll)
+					next = min(next, fleet.LoadPoll)
 				}
 				select {
 				case <-done:
@@ -127,7 +127,7 @@ func (s *service) localReply(ctx context.Context, account int64, c wire.Conversa
 		reply, err := s.Radiance.Chat(attempt, c.Model, messages, tools, delta)
 		close(done)
 		watch.Wait()
-		if held, ok := errors.AsType[queue.HeldError](context.Cause(attempt)); ok {
+		if held, ok := errors.AsType[fleet.HeldError](context.Cause(attempt)); ok {
 			stop(nil)
 			return reply, held
 		}
@@ -150,7 +150,7 @@ func (s *service) waitForMemory(ctx context.Context, account int64, c wire.Conve
 	if !ok || !is || refused.Code != "insufficient_memory" || time.Since(start)+again >= holdLimit {
 		return err
 	}
-	s.conversations.Wait(account, c.ID, queue.WaitingForCard)
+	s.conversations.Wait(account, c.ID, fleet.WaitingForCard)
 	slog.Info("Chat waits for Radiance", "conversation", c.ID, "model", c.Model, "for", again, "trace", radiance.Trace(ctx), "error", err)
 	select {
 	case <-ctx.Done():
@@ -161,9 +161,9 @@ func (s *service) waitForMemory(ctx context.Context, account int64, c wire.Conve
 }
 
 // held is the reply's failure once it has waited holdLimit, named for what the conversation shows.
-func (s *service) held(id string) queue.HeldError {
+func (s *service) held(id string) fleet.HeldError {
 	why, _, _ := strings.Cut(s.conversations.WaitsFor(id), " · ")
-	return queue.HeldError{Why: cmp.Or(why, waitingForModel)}
+	return fleet.HeldError{Why: cmp.Or(why, waitingForModel)}
 }
 
 // inputTokens counts a prompt's tokens on a Radiance model. Radiance answers only once the model
@@ -203,7 +203,7 @@ func (s *service) countWhileHeld(ctx context.Context, account int64, c wire.Conv
 	defer stop()
 	follow.Go(func() {
 		name := s.ModelName(following, c.Model)
-		queue.FollowLoad(following, queue.HoldReason(s.Radiance, s.Store, c.Model), func(why string) {
+		fleet.FollowLoad(following, fleet.HoldReason(s.Radiance, s.Store, c.Model), func(why string) {
 			if why != "" {
 				s.conversations.Wait(account, c.ID, named(why, name))
 			}
@@ -257,5 +257,5 @@ func named(why, name string) string {
 // restored, perhaps with how far that is.
 func (s *service) showsLoad(id, name string) bool {
 	why := s.conversations.WaitsFor(id)
-	return why != "" && why == named(why, name) && why != queue.WaitingForCard && why != queue.WaitingForMemory
+	return why != "" && why == named(why, name) && why != fleet.WaitingForCard && why != fleet.WaitingForMemory
 }

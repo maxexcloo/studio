@@ -1,11 +1,7 @@
 import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
 import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
-import type {
-  AssistantInputInput,
-  LibraryTemplate,
-  QueueCapabilities,
-} from "../../../api/types.gen";
+import type { AssistantInputInput, LibraryTemplate, CapabilitySet } from "../../../api/types.gen";
 import { allows, looseTemplates, templateFolders, templateLine } from "../../../app/template-menu";
 import { reportError } from "../../../queries/client";
 import {
@@ -28,7 +24,7 @@ import { composer, draft } from "../draft/draft";
 import { setBusy, stoppable } from "../prompt/proposal";
 
 /** What else shapes the draft's generation, for a writer: its enabled LoRAs, the pictures its model takes and the item it came from. */
-export const draftContext = (caps: QueueCapabilities | undefined) => ({
+export const draftContext = (caps: CapabilitySet | undefined) => ({
   loras: draft()
     .loras.filter((l) => l.enabled)
     .map((l) => l.name),

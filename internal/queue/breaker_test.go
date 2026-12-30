@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -90,7 +91,7 @@ func TestPermanentFailuresDoNotPauseModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := &failing{err: queue.Permanent{Err: errors.New("prompt refused")}}
+	provider := &failing{err: failures.Permanent{Err: errors.New("prompt refused")}}
 	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
 	q.SetBreaker(queue.Breaker{After: 2, For: time.Hour})
 	t.Cleanup(func() {
@@ -137,7 +138,7 @@ func TestAnUnwrittenPromptSaysNothingOfItsModel(t *testing.T) {
 	q.SetBreaker(queue.Breaker{After: 1, For: time.Hour})
 	q.AutoRetry(10*time.Millisecond, 1)
 	q.SetExpand(func(context.Context, store.Account, *store.Job, map[string]json.RawMessage) error {
-		return queue.Unwritten{Text: "No text model", Err: &radiance.HTTPError{Status: 503, Code: "insufficient_memory"}}
+		return failures.Unwritten{Text: "No text model", Err: &radiance.HTTPError{Status: 503, Code: "insufficient_memory"}}
 	})
 	t.Cleanup(func() {
 		cancel()

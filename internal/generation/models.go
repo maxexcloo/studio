@@ -12,6 +12,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -30,10 +32,10 @@ type ModelEntry struct {
 	// Family is the family whose LoRAs and prompting guide the model shares, empty when none is known.
 	Family string `json:"family,omitempty"`
 	// Tier is the model's class, fast or quality (Capabilities.Speed), as generate's tier takes it.
-	Tier         string             `json:"tier,omitempty"`
-	Capabilities queue.Capabilities `json:"capabilities"`
-	Edits        bool               `json:"editsImages,omitempty"`
-	Chat         bool               `json:"chat,omitempty"`
+	Tier         string         `json:"tier,omitempty"`
+	Capabilities capability.Set `json:"capabilities"`
+	Edits        bool           `json:"editsImages,omitempty"`
+	Chat         bool           `json:"chat,omitempty"`
 	// Used is how many of the account's gallery items the model made, and LastUsedAt when it made
 	// the newest (Unix milliseconds), which models adds.
 	Used       int   `json:"used"`
@@ -53,7 +55,7 @@ type ModelEntry struct {
 	state string
 	// name is the model as Studio's pickers show it.
 	name string
-	// rank is its finer tier within its class (queue.Tiers), which Studio's own pick orders by.
+	// rank is its finer tier within its class (capability.Tiers), which Studio's own pick orders by.
 	rank string
 }
 
@@ -141,7 +143,7 @@ func (s Service) served(ctx context.Context, a store.Account, entries []ModelEnt
 	if unknown = slices.DeleteFunc(unknown, listed(all, true)); len(unknown) == 0 {
 		return nil
 	}
-	return unknownModels(queue.ErrUnknownModel, entries, cmp.Or(kind, "generation"), unknown)
+	return unknownModels(failures.ErrUnknownModel, entries, cmp.Or(kind, "generation"), unknown)
 }
 
 // unknownModels names the models the catalogue doesn't list and the listed ones they resemble, so
@@ -206,7 +208,7 @@ func (s Service) catalogue(ctx context.Context, a store.Account, kind string) ([
 type Offered struct {
 	Model        radiance.Model
 	Name         string
-	Capabilities queue.Capabilities
+	Capabilities capability.Set
 }
 
 // offer is Radiance's list as the account is offered it.
@@ -261,7 +263,7 @@ func listEntries(list func() ([]radiance.Model, error), offer func() ([]Offered,
 }
 
 // cardOf is what a model of the entries, or of the cloud's, can do.
-func (s Service) cardOf(entries []ModelEntry, model string) queue.Capabilities {
+func (s Service) cardOf(entries []ModelEntry, model string) capability.Set {
 	if i := slices.IndexFunc(entries, func(e ModelEntry) bool { return e.ID == model }); i >= 0 {
 		return entries[i].Capabilities
 	}
@@ -269,7 +271,7 @@ func (s Service) cardOf(entries []ModelEntry, model string) queue.Capabilities {
 		card, _ := s.Cloud.Generation(model)
 		return card
 	}
-	return queue.Capabilities{}
+	return capability.Set{}
 }
 
 // cloudModels are the cloud generation models of kind, or every kind when empty, that the account

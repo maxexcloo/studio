@@ -18,6 +18,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -203,7 +204,7 @@ func TestAFailedVideoRecoversByItsCause(t *testing.T) {
 		results int
 	}{
 		"an invalid request stops": {&videoFleet{fail: only("", `{"code":"invalid_request","message":"the clip is too short"}`)},
-			[]string{"first"}, refusedRun, 0},
+			[]string{"first"}, "The generator refused this run — check its settings", 0},
 		"a refused request stops": {&videoFleet{refuse: refuses(400, `{"error":{"message":"size: not a size this model makes"}}`)},
 			[]string{"first"}, "This model doesn't make that size — try another size", 0},
 		"a failed run retries, then switches": {&videoFleet{fail: only("first", broke)},
@@ -323,7 +324,7 @@ func TestAnUnloadedVideoOnlyItsModelTakesRetriesThere(t *testing.T) {
 	q.AutoRetry(10*time.Millisecond, 1)
 	q.SetPrepare(func(_ context.Context, _ store.Account, job *store.Job, _ map[string]json.RawMessage) error {
 		if job.Model != "first" {
-			return ErrInvalidJob
+			return failures.ErrInvalidJob
 		}
 		return nil
 	})

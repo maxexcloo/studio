@@ -15,6 +15,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
@@ -220,12 +223,12 @@ func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
 	defer server.Close()
 	client := radiance.New(server.URL, "")
 	client.Fits = f.q.db
-	cards, err := cards(t.Context(), client)
+	cards, err := fleet.Cards(t.Context(), client)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ModelCapabilities(cards["cold"]).Kind != "image" || ModelCapabilities(cards["new"]).Kind != "unknown" {
-		t.Fatalf("cold reads %q and new %q", ModelCapabilities(cards["cold"]).Kind, ModelCapabilities(cards["new"]).Kind)
+	if capability.ModelCapabilities(cards["cold"]).Kind != "image" || capability.ModelCapabilities(cards["new"]).Kind != "unknown" {
+		t.Fatalf("cold reads %q and new %q", capability.ModelCapabilities(cards["cold"]).Kind, capability.ModelCapabilities(cards["new"]).Kind)
 	}
 	request := map[string]json.RawMessage{"guidance_scale": json.RawMessage("3")}
 	if nameNegative(request, cards["cold"]); request["negative_prompt"] != nil {
@@ -236,7 +239,7 @@ func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
 // An invalid request never runs again, whether Radiance or the cloud refused it.
 func TestAnInvalidCloudRequestNeverRetries(t *testing.T) {
 	t.Parallel()
-	if !permanent(fmt.Errorf("cloud: %w", &remote.Error{Status: 422})) || permanent(&remote.Error{Status: 503}) {
+	if !failures.Recurs(fmt.Errorf("cloud: %w", &remote.Error{Status: 422})) || failures.Recurs(&remote.Error{Status: 503}) {
 		t.Fatal("a cloud 422 should be permanent and a 503 temporary")
 	}
 }
@@ -327,7 +330,7 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 		t.Errorf("the edits are no longer held: %+v %v", state.HeldModels, err)
 	}
 	// Nothing more can move, and asking again changes nothing.
-	if _, err := f.q.RetryHeld(ctx, f.account, group, true); !Refusal(err) {
+	if _, err := f.q.RetryHeld(ctx, f.account, group, true); !failures.Refusal(err) {
 		t.Errorf("switched what no other model can make: %v", err)
 	}
 }

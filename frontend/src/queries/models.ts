@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { createMemo } from "solid-js";
 
 import { api } from "../api/client";
-import type { CloudGenerationModel, QueueCapabilities, StudioResponse } from "../api/types.gen";
+import type { CloudGenerationModel, CapabilitySet, StudioResponse } from "../api/types.gen";
 import { queryOptions } from "../data/cache/options";
 import { keys, queries } from "../data/core";
 import { queryClient, shared } from "./client";
@@ -230,7 +230,7 @@ export type MediaModel = {
   state: string;
   cloud: boolean;
   family: string;
-  caps: QueueCapabilities;
+  caps: CapabilitySet;
   /** The only shapes it takes, where it lists them. */
   aspects?: string[];
   qualities?: string[];

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -234,7 +234,7 @@ func validate(e *Entry) error {
 	case modelKind:
 		var settings modelData
 		if json.Unmarshal(e.Data, &settings) != nil || !validModelKind(settings.Kind) ||
-			settings.Speed != "" && !slices.Contains(queue.Speeds, settings.Speed) ||
+			settings.Speed != "" && !slices.Contains(capability.Speeds, settings.Speed) ||
 			len(settings.UncensoredVersion) > MaxEntryID || strings.TrimSpace(settings.UncensoredVersion) != settings.UncensoredVersion || settings.UncensoredVersion == e.ID && e.ID != "" {
 			return errInvalid
 		}
@@ -272,7 +272,7 @@ func validate(e *Entry) error {
 		case style.Pick && (style.Group == "" || style.Modifier):
 			return plugin.InputError("Only a template in a folder can pick from it")
 		}
-		if _, ok := queue.Ratio(style.Aspect); style.Aspect != "" && !ok {
+		if _, ok := capability.Ratio(style.Aspect); style.Aspect != "" && !ok {
 			return plugin.InputError("Give the shape as width:height, such as 9:16")
 		}
 	case "guides":
@@ -298,7 +298,7 @@ func validCloud(says json.RawMessage) error {
 	if err := decoder.Decode(&takes); err != nil {
 		return plugin.InputError("A model's cloud settings are edit, references, startFrame, endFrame, audio, length, aspects, qualities, resolutions and endResolutions")
 	}
-	badShape := slices.ContainsFunc(takes.Aspects, func(a string) bool { _, ok := queue.Ratio(a); return !ok })
+	badShape := slices.ContainsFunc(takes.Aspects, func(a string) bool { _, ok := capability.Ratio(a); return !ok })
 	l := takes.Length
 	if badShape || takes.References < 0 || takes.References > 16 || l != nil && (l.MinFrames < 1 || l.MaxFrames < l.MinFrames || l.FrameStep < 1 || l.FPS <= 0) {
 		return plugin.InputError("Check the cloud settings: shapes are width:height, at most 16 references, and a length runs from its fewest frames to its most")

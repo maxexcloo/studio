@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -131,7 +132,7 @@ func modelFailed(err error) bool {
 	if _, ok := errors.AsType[*remote.Error](err); ok {
 		return true
 	}
-	if _, ok := errors.AsType[queue.HeldError](err); ok {
+	if _, ok := errors.AsType[fleet.HeldError](err); ok {
 		return true
 	}
 	return errors.Is(err, radiance.ErrRefused) || errors.Is(err, radiance.ErrEnded) || errors.Is(err, radiance.ErrUnusable) || errors.Is(err, errBlank) ||

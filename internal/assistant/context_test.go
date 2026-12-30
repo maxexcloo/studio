@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -58,11 +58,11 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 			return err
 		},
 		"change": func(s *Service, a store.Account, item store.Media) error {
-			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", MediaID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, queue.Capabilities{Kind: "image"})
+			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", MediaID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, capability.Set{Kind: "image"})
 			return err
 		},
 		"change in the composer": func(s *Service, a store.Account, item store.Media) error {
-			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", SourceID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, queue.Capabilities{Kind: "image"})
+			_, err := s.askChange(t.Context(), a, Input{Model: "cloud/talker", SourceID: item.ID, Prompt: item.Prompt, Change: "at dusk"}, nil, capability.Set{Kind: "image"})
 			return err
 		},
 		"more like this": func(s *Service, a store.Account, item store.Media) error {
@@ -80,7 +80,7 @@ func TestEveryWriterReadsTheWholeContext(t *testing.T) {
 			return err
 		},
 		"vary": func(s *Service, a store.Account, item store.Media) error {
-			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, Input{ReferenceIDs: []int64{item.ID}})}, nil, queue.Capabilities{Kind: "image"}, nil)
+			_, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: item.Prompt, Context: s.sourceContext(t.Context(), a.ID, Input{ReferenceIDs: []int64{item.ID}})}, nil, capability.Set{Kind: "image"}, nil)
 			return err
 		},
 	} {

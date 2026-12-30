@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -147,7 +148,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a store.Account, job *stor
 	if style != "" && style != store.EnhanceGuides {
 		if _, err := s.style(ctx, a, "improve", style); err != nil {
 			if chosen || !errors.Is(err, library.ErrTemplate) {
-				return queue.FieldError{Field: "request.enhance", Err: err}
+				return failures.FieldError{Field: "request.enhance", Err: err}
 			}
 			style = ""
 		}
@@ -160,7 +161,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a store.Account, job *stor
 		if id != store.AddOnGuides && id != store.AddOnNegative {
 			if _, err := s.style(ctx, a, "improve", id); err != nil {
 				if chosenAddOns || !errors.Is(err, library.ErrTemplate) {
-					return queue.FieldError{Field: "request.enhanceAddOns", Err: err}
+					return failures.FieldError{Field: "request.enhanceAddOns", Err: err}
 				}
 				continue
 			}
@@ -397,11 +398,11 @@ func (in Input) guideOf(kind string, texts []string) string {
 // version has refused too where one may be asked; anything else runs again.
 func unenhanced(err error) error {
 	const instead = "or turn Enhance off to run it as written"
-	failed := func(why string) error { return queue.Unwritten{Text: why + ", " + instead, Err: err} }
+	failed := func(why string) error { return failures.Unwritten{Text: why + ", " + instead, Err: err} }
 	_, none := errors.AsType[plugin.ToolError](err)
 	switch {
 	case errors.Is(err, radiance.ErrRefused):
-		return queue.Permanent{Err: failed("The text model declined to enhance this prompt — edit it")}
+		return failures.Permanent{Err: failed("The text model declined to enhance this prompt — edit it")}
 	case none, errors.Is(err, ErrModel), errors.Is(err, ErrUnavailable), errors.Is(err, radiance.ErrNoModel):
 		return failed("Enhance has no text model to write with — try again later")
 	case radiance.Busy(err):

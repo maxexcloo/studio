@@ -4,9 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"sync/atomic"
@@ -15,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -385,7 +383,7 @@ func TestWatchHoldCancelsAndWaitsBeforeMutating(t *testing.T) {
 			<-wctx.Done()
 			return "Loading Model", "load failed"
 		}, false)
-		time.Sleep(HoldPoll)
+		time.Sleep(fleet.HoldPoll)
 		<-inReason
 		cleanup()
 		if r.run.job.Waiting != "" || r.failedLoads != 0 {
@@ -404,14 +402,18 @@ type stubPreloader struct {
 }
 
 func (s *stubPreloader) Run(context.Context, store.Job, *Reporter) error { return nil }
-func (s *stubPreloader) Cancel(context.Context, store.Job) error         { return nil }
+
+func (s *stubPreloader) Cancel(context.Context, store.Job) error { return nil }
+
 func (s *stubPreloader) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
 	return s.fleetVal, s.cardsVal, nil
 }
+
 func (s *stubPreloader) preload(_ context.Context, model string) error {
 	s.loaded <- model
 	return nil
 }
+
 func (s *stubPreloader) invalidateFleet() {}
 
 func TestPreloadResolvesPoolAndSkipsBusyServer(t *testing.T) {
@@ -511,39 +513,6 @@ func TestAFailedMemberGivesWayToAWorkingOne(t *testing.T) {
 	}
 }
 
-// Only a load that found the cards or the machine's memory held by others waits for it; on idle ones
-// it failed for a reason of its own.
-func TestHoldReasonTellsABrokenLoadFromACrowdedOne(t *testing.T) {
-	t.Parallel()
-	const short = "Not enough memory right now"
-	row := func(code string, tp int) string {
-		return fmt.Sprintf(`{"id":"krea","state":"failed","error_code":%q,"tp":%d}`, code, tp)
-	}
-	for name, c := range map[string]struct{ models, why, failure string }{
-		"alone":                       {row("insufficient_memory", 2), loadFailed, loadFailed},
-		"beside a parked model":       {row("insufficient_memory", 2) + `,{"id":"o","state":"parked","vram_bytes_by_card":{"0":9}}`, loadFailed, loadFailed},
-		"beside one on a card":        {row("insufficient_memory", 2) + `,{"id":"o","state":"resident","vram_bytes_by_card":{"0":9}}`, WaitingForCard, short},
-		"with a card to itself":       {row("insufficient_memory", 1) + `,{"id":"o","state":"resident","vram_bytes_by_card":{"0":9}}`, loadFailed, loadFailed},
-		"beside one on cards unnamed": {row("insufficient_memory", 1) + `,{"id":"o","state":"resident"}`, WaitingForCard, short},
-		"refused beside a parked one": {row("unsupported", 1) + `,{"id":"o","state":"parked"}`, WaitingForMemory, radiance.LoadRefusal},
-		"refused alone":               {row("unsupported", 1), "Not supported on this machine", "Not supported on this machine"},
-		"files missing":               {row("weights_unavailable", 1), "Model files missing", "Model files missing"},
-	} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/admin/fleet" {
-				fmt.Fprintf(w, `{"cards":[{"card":0},{"card":1}],"models":[%s]}`, c.models)
-				return
-			}
-			fmt.Fprint(w, `{"data":[{"id":"krea"}]}`)
-		}))
-		why, failure := HoldReason(radiance.New(server.URL, ""), nil, "krea")(t.Context())
-		server.Close()
-		if why != c.why || failure != c.failure {
-			t.Errorf("%s: held for %q (%q), want %q (%q)", name, why, failure, c.why, c.failure)
-		}
-	}
-}
-
 // A named member's failures pause it alone while another works, and the pool once none does.
 func TestFailuresCountAgainstThePoolOnlyOnceNoMemberWorks(t *testing.T) {
 	t.Parallel()
@@ -568,7 +537,7 @@ func TestFailuresCountAgainstThePoolOnlyOnceNoMemberWorks(t *testing.T) {
 	if got := paused(); !slices.Equal(got, []string{"krea-fast"}) {
 		t.Fatalf("a crashing member paused %v", got)
 	}
-	f.q.failed(single, HeldError{Why: loadFailed, Failed: true})
+	f.q.failed(single, fleet.HeldError{Why: radiance.LoadFailure("load_failed"), Failed: true})
 	if got := paused(); !slices.Contains(got, "krea") {
 		t.Fatalf("with no member working, paused %v", got)
 	}

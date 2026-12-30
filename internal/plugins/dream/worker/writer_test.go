@@ -15,7 +15,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -59,7 +59,7 @@ func TestEveryDreamPromptFollowsItsAccountsAccess(t *testing.T) {
 		},
 		"clip": func(s *Service, a store.Account) {
 			c := wire.Card{Kind: "video", Source: "explore", Prompt: "Waves at a pier.", Inputs: json.RawMessage(`{"model":"h3"}`)}
-			s.writer.WriteClip(t.Context(), a, &c, map[string]queue.Capabilities{}, 5, "off")
+			s.writer.WriteClip(t.Context(), a, &c, map[string]capability.Set{}, 5, "off")
 		},
 		"character": func(s *Service, a store.Account) {
 			listed, _ := s.Radiance.Catalogue(t.Context(), s.Store, a)

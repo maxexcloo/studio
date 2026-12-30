@@ -9,7 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -265,7 +265,7 @@ func Written(a store.Account, instruction, text string) []radiance.ChatMessage {
 }
 
 // Generation returns what Studio can send to a Radiance generation model the account may use.
-func (s *Service) Generation(ctx context.Context, models []radiance.Model, id string) (queue.Capabilities, error) {
+func (s *Service) Generation(ctx context.Context, models []radiance.Model, id string) (capability.Set, error) {
 	c, ok, err := library.Generation(ctx, s.Store, s.Cloud, models, id)
 	if err == nil && !ok {
 		err = ErrGeneration

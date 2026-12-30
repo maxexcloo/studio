@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -32,7 +32,7 @@ type RadianceModels struct {
 	Account    store.Account
 	OthersBusy bool
 	Listed     []radiance.Model
-	Cards      map[string]queue.Capabilities
+	Cards      map[string]capability.Set
 	named      map[string]string
 	withheld   map[string]bool
 	// Resting are the chosen kind's models Dream sets aside, until when.

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -85,7 +87,7 @@ func (q *Queue) ReuseJob(ctx context.Context, item store.Media, r Reuse) (store.
 		prompt = r.Change(prompt)
 	}
 	if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 || model == "" {
-		return store.Job{}, ErrInvalidJob
+		return store.Job{}, failures.ErrInvalidJob
 	}
 	in := store.JobInput{Prompt: prompt, Enhance: r.Enhance, EnhanceAddOns: r.EnhanceAddOns}
 	switch {
@@ -108,7 +110,7 @@ func (q *Queue) ReuseJob(ctx context.Context, item store.Media, r Reuse) (store.
 	// The changes hold only the settings they set, so decoding them over the item's replaces those.
 	changes, err := json.Marshal(r.Settings)
 	if err != nil || json.Unmarshal(changes, &in.Settings) != nil {
-		return store.Job{}, ErrInvalidJob
+		return store.Job{}, failures.ErrInvalidJob
 	}
 	if r.LoRAs != nil {
 		in.LoRAs = slices.Clone(*r.LoRAs)
@@ -162,7 +164,7 @@ func (q *Queue) moved(ctx context.Context, was store.Settings, model string) (st
 		out.Size = ""
 		_ = json.Unmarshal(params["size"], &out.Size)
 	}
-	if l := videoLength(card); l != nil && out.Seconds != nil {
+	if l := capability.LengthOf(card); l != nil && out.Seconds != nil {
 		if frames := *out.Seconds * l.FPS; frames < float64(l.MinFrames)-1 || frames > float64(l.MaxFrames) {
 			out.Seconds = nil
 		}
@@ -175,16 +177,16 @@ func (q *Queue) moved(ctx context.Context, was store.Settings, model string) (st
 // makes one result per job, so a count repeats the job.
 func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
 	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > store.MaxImageCount || len(r.Prompts) > store.MaxImageCount {
-		return nil, nil, ErrInvalidJob
+		return nil, nil, failures.ErrInvalidJob
 	}
-	jobs, skipped, none := []store.Job{}, []int64{}, ErrInvalidJob
+	jobs, skipped, none := []store.Job{}, []int64{}, failures.ErrInvalidJob
 	for _, id := range ids {
 		item, err := q.db.Media(ctx, a.ID, id)
 		if err != nil {
 			return nil, nil, err
 		}
 		if !r.Reference && (r.Kind == "" || r.Kind == item.Kind) && len(r.Settings.References) == 0 {
-			if err := q.SourceKept(ctx, a.ID, item); errors.Is(err, ErrSourceGone) {
+			if err := q.SourceKept(ctx, a.ID, item); errors.Is(err, failures.ErrSourceGone) {
 				skipped, none = append(skipped, id), err
 				continue
 			} else if err != nil {
@@ -206,7 +208,7 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 		before := len(jobs)
 		for _, run := range runs {
 			job, err := q.ReuseJob(ctx, item, run)
-			if errors.Is(err, ErrInvalidJob) {
+			if errors.Is(err, failures.ErrInvalidJob) {
 				continue
 			}
 			if err != nil {

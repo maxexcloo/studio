@@ -14,7 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -196,7 +196,7 @@ func asText(text string) json.RawMessage {
 func (s *Service) backgroundTrailStep(a store.Account, input TrailStepInput) {
 	ctx, cancel := context.WithTimeout(radiance.WithTrace(s.Context), trailStepBudget)
 	defer cancel()
-	ctx = queue.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
+	ctx = fleet.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
 	out, err := s.writeTrailStep(ctx, a, input)
 	if err != nil {
 		if s.Context.Err() != nil {

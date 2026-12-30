@@ -12,6 +12,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -202,8 +204,8 @@ func (r *Reporter) Yield() bool {
 // member of its pool can make it instead: once Studio has withdrawn the request for its load failing,
 // or, with spent, for any failed load it won't ask for again. The failure counts against the member.
 func (r *Reporter) sidestep(err error, spent bool) bool {
-	held, _ := errors.AsType[HeldError](err)
-	if !held.Failed && !(spent && unloaded(err)) {
+	held, _ := errors.AsType[fleet.HeldError](err)
+	if !held.Failed && !(spent && failures.Unloaded(err)) {
 		return false
 	}
 	q := r.queue
@@ -264,7 +266,7 @@ func (r *Reporter) Ordering() error {
 	id := r.run.job.ID
 	r.run.mu.Unlock()
 	if err := r.queue.db.MarkOrdered(context.WithoutCancel(r.queue.ctx), id); err != nil {
-		return Reason{Text: "Studio could not save this order, so it was not sent — try again", Err: err}
+		return failures.Reason{Text: "Studio could not save this order, so it was not sent — try again", Err: err}
 	}
 	return nil
 }
@@ -277,17 +279,6 @@ func (r *Reporter) OrderRefused() {
 	if err := r.queue.db.ClearOrdered(context.WithoutCancel(r.queue.ctx), id); err != nil {
 		slog.Warn("clear a refused order", "id", id, "error", err)
 	}
-}
-
-// orderLost words an order for kind, an image or video, that was sent but never answered.
-func orderLost(kind string) string {
-	return "Studio lost the connection while ordering this " + kind + ", so it may have been bought — check before trying again"
-}
-
-// OrderLost is the failure of a kind's order that was sent but never answered, which only a person
-// runs again.
-func OrderLost(kind string, err error) error {
-	return Permanent{Reason{Text: orderLost(kind), Err: err}}
 }
 
 // Resubmit reports whether the job may be sent again after Radiance lost it, which it may once.
@@ -350,7 +341,7 @@ func (r *Reporter) stage(ctx context.Context, input media.Input) error {
 		var err error
 		if input, err = r.queue.files.JoinExtension(ctx, *job.ParentID, input); errors.Is(err, media.ErrJoin) {
 			// Another run would make an extension only to fail the same way.
-			return Permanent{err}
+			return failures.Permanent{Err: err}
 		} else if err != nil {
 			return err
 		}
@@ -373,47 +364,11 @@ func (r *Reporter) stage(ctx context.Context, input media.Input) error {
 	return nil
 }
 
-// HoldPoll is how often Studio asks Radiance why it holds a request it hasn't started, and LoadPoll
-// how often once there is a reason, as a load moves on in seconds; HoldLimit is how long a request
-// may be held for a reason, such as its model loading, before it fails with it.
-const (
-	HoldPoll  = 15 * time.Second
-	LoadPoll  = 2 * time.Second
-	HoldLimit = 15 * time.Minute
-)
-
-// WaitingForCard and WaitingForMemory are a request held while its model waits for room to load, on
-// a graphics card or in the machine's memory.
-const (
-	WaitingForCard   = "Waiting for a Graphics Card"
-	WaitingForMemory = "Waiting for Memory"
-)
-
-// LoadFailLimit is how many times in one hold Studio may find the model's load failed before the
-// run fails with it: Radiance tries a failed load again every 15 seconds while a request waits,
-// unloading the other models each time, so the request is withdrawn rather than left to wait. One
-// withdrawn for memory is sent again later (rest), then withdrawn at the first failed load.
-const LoadFailLimit = 4
-
-// HeldError is a run Studio stopped once Radiance had held it HoldLimit for why, or, with Failed,
-// once the model's load had kept failing with why.
-type HeldError struct {
-	Why    string
-	Failed bool
-}
-
-func (e HeldError) Error() string {
-	if e.Failed {
-		return e.Why
-	}
-	return fmt.Sprintf("%s for %.0f minutes, so Studio stopped waiting", e.Why, HoldLimit.Minutes())
-}
-
 // hold shows on the job why Radiance holds it before starting it, or clears that when why is
-// empty, and returns HeldError once the run has been held HoldLimit without a break. Waiting for
+// empty, and returns fleet.HeldError once the run has been held fleet.HoldLimit without a break. Waiting for
 // memory while another of Studio's requests runs doesn't count, as that request frees it.
 func (r *Reporter) hold(why string) error {
-	counts := why != "" && (why != WaitingForCard && why != WaitingForMemory || !r.queue.otherModelBusy(store.Job{Model: r.run.model}))
+	counts := why != "" && (why != fleet.WaitingForCard && why != fleet.WaitingForMemory || !r.queue.otherModelBusy(store.Job{Model: r.run.model}))
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
 	switch {
@@ -429,10 +384,10 @@ func (r *Reporter) hold(why string) error {
 			return err
 		}
 	}
-	if counts && time.Since(r.heldSince) > HoldLimit {
+	if counts && time.Since(r.heldSince) > fleet.HoldLimit {
 		// The error names what held the run, without the load progress last seen.
 		what, _, _ := strings.Cut(why, " · ")
-		return HeldError{Why: what}
+		return fleet.HeldError{Why: what}
 	}
 	return nil
 }
@@ -453,7 +408,7 @@ func (r *Reporter) loads(why string) {
 }
 
 // holdFor holds the run for why, as hold does, and counts a load found failed, returning
-// HeldError with failure once that has happened LoadFailLimit times since the hold began, counted
+// fleet.HeldError with failure once that has happened fleet.LoadFailLimit times since the hold began, counted
 // afresh once a load that found others holding the memory fails with it free.
 func (r *Reporter) holdFor(why, failure string) error {
 	if err := r.hold(why); err != nil {
@@ -465,15 +420,15 @@ func (r *Reporter) holdFor(why, failure string) error {
 	case why == "":
 		r.failedLoads = 0
 	case failure != "":
-		crowded := memoryWait(HeldError{Why: failure, Failed: true})
+		crowded := fleet.MemoryWait(fleet.HeldError{Why: failure, Failed: true})
 		if r.crowdedLoad && !crowded {
 			r.failedLoads = 0
 		}
 		r.crowdedLoad = crowded
 		r.failedLoads++
 	}
-	if failure != "" && r.failedLoads >= LoadFailLimit {
-		return HeldError{Why: failure, Failed: true}
+	if failure != "" && r.failedLoads >= fleet.LoadFailLimit {
+		return fleet.HeldError{Why: failure, Failed: true}
 	}
 	return nil
 }
@@ -482,9 +437,9 @@ func (r *Reporter) holdFor(why, failure string) error {
 // on its job. Other models' waiting work may start meanwhile, but no more of this model's, which
 // would only fail the same load.
 func (r *Reporter) rest(ctx context.Context, cause error, delay time.Duration) error {
-	why := WaitingForCard
-	if hostMemory(cause) {
-		why = WaitingForMemory
+	why := fleet.WaitingForCard
+	if fleet.HostMemory(cause) {
+		why = fleet.WaitingForMemory
 	}
 	_ = r.hold(why)
 	q := r.queue
@@ -499,12 +454,12 @@ func (r *Reporter) rest(ctx context.Context, cause error, delay time.Duration) e
 	return wait(ctx, delay)
 }
 
-// checkHold asks reason why Radiance holds the run at most every HoldPoll, then holds it for that.
+// checkHold asks reason why Radiance holds the run at most every fleet.HoldPoll, then holds it for that.
 func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) (string, string)) error {
 	if r.checked.IsZero() {
 		r.checked = time.Now()
 	}
-	if time.Since(r.checked) < HoldPoll {
+	if time.Since(r.checked) < fleet.HoldPoll {
 		return nil
 	}
 	r.checked = time.Now()
@@ -512,8 +467,8 @@ func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) (
 }
 
 // watchHold holds a request for what reason says while Radiance hasn't started it, first after
-// LoadPoll, then every HoldPoll, or LoadPoll while there is a reason, stopping the request with
-// HeldError past HoldLimit or once its model's load keeps failing, counted once a HoldPoll; the
+// fleet.LoadPoll, then every fleet.HoldPoll, or fleet.LoadPoll while there is a reason, stopping the request with
+// fleet.HeldError past fleet.HoldLimit or once its model's load keeps failing, counted once a fleet.HoldPoll; the
 // returned func ends the watch. The watch of a run with previews (queued) ends once its job starts.
 // One without starts as Radiance accepts it, which is before its model loads, so its watch goes on.
 func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, reason func(context.Context) (string, string), queued bool) func() {
@@ -526,7 +481,7 @@ func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, 
 			defer r.run.mu.Unlock()
 			return queued && r.run.job.Status != "queued"
 		}
-		timer := time.NewTimer(LoadPoll)
+		timer := time.NewTimer(fleet.LoadPoll)
 		defer timer.Stop()
 		counted := time.Now()
 		for {
@@ -545,12 +500,12 @@ func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, 
 				return
 			}
 			if why != "" && failure == "" {
-				timer.Reset(LoadPoll)
+				timer.Reset(fleet.LoadPoll)
 			} else {
-				timer.Reset(HoldPoll)
+				timer.Reset(fleet.HoldPoll)
 			}
 			if failure != "" {
-				if time.Since(counted) < HoldPoll {
+				if time.Since(counted) < fleet.HoldPoll {
 					failure = ""
 				} else {
 					counted = time.Now()

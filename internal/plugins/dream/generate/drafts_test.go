@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -25,9 +25,9 @@ func TestDraftFirstRemakesALikedDraftOnce(t *testing.T) {
 		names: map[string]string{"full": "Full"}, settings: wire.Personal{DraftFirst: true}, kindCount: 1,
 		shapes: map[string]requests.Shape{"quick": {Rank: 0, Width: 832, Height: 480, Quick: true}, "full": {Rank: 2, Width: 832, Height: 480},
 			"words": {Rank: 2, Width: 832, Height: 480}}}
-	b.cards = map[string]queue.Capabilities{}
+	b.cards = map[string]capability.Set{}
 	for _, model := range []string{"quick", "full"} {
-		card := queue.Capabilities{}
+		card := capability.Set{}
 		card.StartFrame = true
 		b.cards[model] = card
 	}
@@ -106,10 +106,10 @@ func TestDraftFirstContinuesTheClipsItWontRemake(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			db, a := dreamtest.DreamStore(t)
-			var start queue.Capabilities
+			var start capability.Set
 			start.StartFrame = true
 			b := builder{ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"quick", "full"}, kindCount: 1,
-				settings: wire.Personal{DraftFirst: true, TargetLength: core.AutoLength}, cards: map[string]queue.Capabilities{"quick": start, "full": start},
+				settings: wire.Personal{DraftFirst: true, TargetLength: core.AutoLength}, cards: map[string]capability.Set{"quick": start, "full": start},
 				shapes: map[string]requests.Shape{"quick": {Width: 832, Height: 480, Quick: true}, "full": {Rank: 2, Width: 832, Height: 480}}}
 			exec := func(query string, args ...any) {
 				t.Helper()

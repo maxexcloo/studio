@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 )
@@ -37,7 +37,7 @@ func transientChatError(ctx context.Context, err error) (time.Duration, bool) {
 	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, errStopped) {
 		return 0, false
 	}
-	if _, held := errors.AsType[queue.HeldError](err); held {
+	if _, held := errors.AsType[fleet.HeldError](err); held {
 		return 0, false
 	}
 	if radiance.MadeWay(err) {

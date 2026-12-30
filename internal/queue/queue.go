@@ -15,11 +15,15 @@
 // on the other card alone, at once, rather than push that model out, and the next one after it
 // leaves gets both again. Background work runs on one card. Videos, and images the one-card model can't make,
 // always get both, and a chosen Speed or GPU Use wins.
+//
+// The Queue, its lock and the Reporter a run answers to are this package. What stands without them is
+// under it, each part importing only those before it (boundaries_test.go): fleet, what Radiance has
+// loaded and why it holds a request; failures, why a job is refused or a run fails; and capability,
+// what a model's card lets a request set.
 package queue
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -29,6 +33,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -36,10 +41,6 @@ type Provider interface {
 	Run(context.Context, store.Job, *Reporter) error
 	Cancel(context.Context, store.Job) error
 }
-
-var ErrUnknownKind = errors.New("Unknown job kind")
-
-var ErrFinishing = errors.New("Job results are being saved")
 
 type Preview struct {
 	MIME string
@@ -196,7 +197,7 @@ func (q *Queue) Resume() error {
 			if ordered, err = q.db.Ordered(q.ctx, job.ID); err != nil {
 				return err
 			} else if ordered {
-				job.Status, job.Error, job.Temporary = "failed", orderLost(job.Kind), false
+				job.Status, job.Error, job.Temporary = "failed", failures.OrderLostText(job.Kind), false
 				err = q.update(&run{job: job}, job, store.JobFailed)
 				break
 			}

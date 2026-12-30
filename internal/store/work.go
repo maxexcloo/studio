@@ -20,7 +20,7 @@ func (Provider) Choices() []Provider {
 }
 
 // SpeedFast and SpeedQuality are the classes people choose image and video models by
-// (queue.Capabilities.Speed). An account's image, edit or video model may name one in place of a model.
+// (capability.Set.Speed). An account's image, edit or video model may name one in place of a model.
 const (
 	SpeedFast    = "fast"
 	SpeedQuality = "quality"

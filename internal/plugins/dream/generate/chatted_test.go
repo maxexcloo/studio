@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 )
 
 const (
@@ -37,7 +37,7 @@ func drafting(g dreamtest.Shelf, studio *domains.Core, draft func(b builder) (wi
 	g.T.Helper()
 	g.Read(func(ctx context.Context, tx *sql.Tx) (err error) {
 		c, err = draft(builder{s: New(&core.Service{Store: g.DB, Core: studio}), tx: tx, ctx: ctx, account: g.A, kind: "video", models: []string{"keys"},
-			cards: map[string]queue.Capabilities{"keys": {StartFrame: true, EndFrame: true}}, steering: taste.Steering{On: true}, rng: dreamtest.Seeded()})
+			cards: map[string]capability.Set{"keys": {StartFrame: true, EndFrame: true}}, steering: taste.Steering{On: true}, rng: dreamtest.Seeded()})
 		return err
 	})
 	_ = json.Unmarshal(c.Inputs, &in)

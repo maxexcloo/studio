@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -41,7 +41,7 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	change := func(models []string, cards map[string]queue.Capabilities) (wire.Card, wire.Inputs, writer.Writing) {
+	change := func(models []string, cards map[string]capability.Set) (wire.Card, wire.Inputs, writer.Writing) {
 		t.Helper()
 		var c wire.Card
 		var draft writer.Writing
@@ -59,7 +59,7 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 		_ = json.Unmarshal(c.Inputs, &in)
 		return c, in, draft
 	}
-	c, in, draft := change([]string{"maker", "editor"}, map[string]queue.Capabilities{"editor": {Edit: true}})
+	c, in, draft := change([]string{"maker", "editor"}, map[string]capability.Set{"editor": {Edit: true}})
 	if c.Source != "change" || in.Mode != "edit" || in.Model != "editor" || !slices.Equal(in.References, []int64{source}) ||
 		in.Params["size"] != "832x1216" || draft.Change == "" || draft.Source != "a lantern in fog" {
 		t.Fatalf("a change should edit the kept image on the editing model: %+v %+v %+v", c, in, draft)
@@ -90,7 +90,7 @@ func TestARecreationIsWrittenForItsTemplatesShape(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cards := map[string]queue.Capabilities{"maker": {Kind: "image"}}
+	cards := map[string]capability.Set{"maker": {Kind: "image"}}
 	var c wire.Card
 	var draft writer.Writing
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -233,7 +233,7 @@ func TestNewIdeasTakeTheResolutionTasteLeansTo(t *testing.T) {
 			}
 		}
 		b := builder{kind: kind, rng: dreamtest.Seeded(), shapes: map[string]requests.Shape{"m": own},
-			cards:    map[string]queue.Capabilities{"m": {MaxPixels: limit}},
+			cards:    map[string]capability.Set{"m": {MaxPixels: limit}},
 			steering: taste.Steering{On: true, Likes: likes, Never: never}}
 		out := map[int]int{}
 		for range 100 {
@@ -287,7 +287,7 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 		err := db.Read(ctx, func(tx *sql.Tx) error {
 			b := builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
 				models: []string{"plain", "editor"}, cloud: []string{"grok-imagine-image"}, count: count, draft: &draft, rng: dreamtest.Seeded(), steering: steering,
-				cards: map[string]queue.Capabilities{"editor": {Edit: true, References: 2}}}
+				cards: map[string]capability.Set{"editor": {Edit: true, References: 2}}}
 			var err error
 			c, err = b.idea()
 			b.finish(&c)
@@ -390,7 +390,7 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bridge := func(cards map[string]queue.Capabilities) (wire.Card, wire.Inputs) {
+	bridge := func(cards map[string]capability.Set) (wire.Card, wire.Inputs) {
 		t.Helper()
 		var c wire.Card
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
@@ -405,10 +405,10 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 		_ = json.Unmarshal(c.Inputs, &in)
 		return c, in
 	}
-	if c, _ := bridge(map[string]queue.Capabilities{"clip": {StartFrame: true}}); c.Prompt != "" {
+	if c, _ := bridge(map[string]capability.Set{"clip": {StartFrame: true}}); c.Prompt != "" {
 		t.Fatalf("without a keyframe model there is nothing to bridge: %+v", c)
 	}
-	c, in := bridge(map[string]queue.Capabilities{"keys": {StartFrame: true, EndFrame: true}})
+	c, in := bridge(map[string]capability.Set{"keys": {StartFrame: true, EndFrame: true}})
 	if c.Source != "animate" || *c.SourceID != source || in.SourceID != source || c.Clip.Opening != source || c.Clip.Closing != edit || in.Model != "keys" || !slices.Equal(in.References, []int64{source, edit}) ||
 		!slices.Equal(in.Roles, []string{"start", "end"}) {
 		t.Fatalf("a liked edit should animate from its source to itself on a keyframe model: %+v %+v", c, in)
@@ -423,7 +423,7 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 		if err := db.Write(ctx, func(tx *sql.Tx) error { _, err := tx.ExecContext(ctx, animate, a.ID, source, edit); return err }); err != nil {
 			t.Fatal(err)
 		}
-		if c, _ := bridge(map[string]queue.Capabilities{"keys": {StartFrame: true, EndFrame: true}}); c.Prompt != "" {
+		if c, _ := bridge(map[string]capability.Set{"keys": {StartFrame: true, EndFrame: true}}); c.Prompt != "" {
 			t.Errorf("%s: an animated picture was used again: %+v", name, c)
 		}
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
@@ -459,7 +459,7 @@ func TestClipsTakeTheirModelsFavouredLoRAs(t *testing.T) {
 	for i := range 20 {
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
 			b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
-				cards: map[string]queue.Capabilities{"clip": {StartFrame: true}}, rng: rand.New(rand.NewPCG(uint64(i), 3)),
+				cards: map[string]capability.Set{"clip": {StartFrame: true}}, rng: rand.New(rand.NewPCG(uint64(i), 3)),
 				catalogue: learn.Suited(map[string][]string{"clip": {"motion", "widen"}}, k)}
 			b.learnt.LoRAs, b.learnt.Scores = k, map[string]float64{"lora:motion": 1, "lora:widen": .5}
 			c, err := b.animate()
@@ -501,7 +501,7 @@ func TestClipsTryUnjudgedAndJudgedVideoLoRAs(t *testing.T) {
 	// Untried LoRA is offered to the motion writer.
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
-			cards: map[string]queue.Capabilities{"clip": {StartFrame: true}}, rng: dreamtest.Seeded(),
+			cards: map[string]capability.Set{"clip": {StartFrame: true}}, rng: dreamtest.Seeded(),
 			catalogue: map[string][]string{"clip": {"motion"}}}
 		b.learnt.Scores = map[string]float64{"lora:still_ink": 3}
 		c, err := b.animate()
@@ -535,7 +535,7 @@ func TestClipsTryUnjudgedAndJudgedVideoLoRAs(t *testing.T) {
 	}
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		b := builder{tx: tx, ctx: ctx, account: a, kind: "video", models: []string{"clip"}, steering: taste.Steering{On: true},
-			cards: map[string]queue.Capabilities{"clip": {StartFrame: true}}, rng: dreamtest.Seeded(), mix: m,
+			cards: map[string]capability.Set{"clip": {StartFrame: true}}, rng: dreamtest.Seeded(), mix: m,
 			catalogue: map[string][]string{"clip": {"good", "poor", "avoided"}}}
 		c, err := b.animate()
 		if err != nil {
@@ -576,7 +576,7 @@ func TestKeptClipsAreComparedOnTheirLoRAs(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	compare := func(catalogue map[string][]string, cards map[string]queue.Capabilities) (wire.Card, wire.Inputs) {
+	compare := func(catalogue map[string][]string, cards map[string]capability.Set) (wire.Card, wire.Inputs) {
 		t.Helper()
 		var c wire.Card
 		if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -612,7 +612,7 @@ func TestKeptClipsAreComparedOnTheirLoRAs(t *testing.T) {
 	if c, _ := compare(others, nil); c.Prompt != "" {
 		t.Fatalf("a model that can't start from the clip's picture can't remake it: %+v", c)
 	}
-	if _, in := compare(others, map[string]queue.Capabilities{"other": {StartFrame: true}}); len(in.Sides) != 2 || in.Sides[0].Model != "other" || len(in.Params) != 0 {
+	if _, in := compare(others, map[string]capability.Set{"other": {StartFrame: true}}); len(in.Sides) != 2 || in.Sides[0].Model != "other" || len(in.Params) != 0 {
 		t.Fatalf("a clip on a model without LoRAs should be remade on one with them: %+v", in)
 	}
 }
@@ -634,7 +634,7 @@ func TestMakeJobsFiltersTextOnlyVideoModelsForStartFrameCards(t *testing.T) {
 	}
 	c := wire.Card{ID: cardID, Kind: "video", Provider: store.ProviderRadiance, Members: 1, Source: "animate", Prompt: "a lantern sways",
 		Inputs: json.RawMessage(`{"model":"t2v-only","referenceIds":[1]}`)}
-	cards := map[string]queue.Capabilities{
+	cards := map[string]capability.Set{
 		"t2v-only": {Kind: "video", StartFrame: false},
 		"i2v":      {Kind: "video", StartFrame: true},
 	}
@@ -672,7 +672,7 @@ func TestAnimateReachesPastImagesTasteRulesOut(t *testing.T) {
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		var err error
 		c, err = builder{s: New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)}), tx: tx, ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"h3"},
-			cards: map[string]queue.Capabilities{"h3": {StartFrame: true}}, rng: dreamtest.Seeded(),
+			cards: map[string]capability.Set{"h3": {StartFrame: true}}, rng: dreamtest.Seeded(),
 			steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "clown", Never: true}}}}}.idea()
 		return err
 	}); err != nil {
@@ -716,7 +716,7 @@ func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
 	}
 	c := wire.Card{ID: cardID, Kind: "video", Provider: store.ProviderRadiance, Format: "pair", Members: 2, Source: "love", SourceID: &clip,
 		Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
-	cards := map[string]queue.Capabilities{"t2v-only": {Kind: "video"}, "i2v": {Kind: "video", StartFrame: true}}
+	cards := map[string]capability.Set{"t2v-only": {Kind: "video"}, "i2v": {Kind: "video", StartFrame: true}}
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)})
 	if err := s.WriteLoveClip(ctx, a, &c, []string{"t2v-only", "i2v"}, cards, 5, "sometimes", learn.Leaning{}); err != nil {
 		t.Fatal(err)

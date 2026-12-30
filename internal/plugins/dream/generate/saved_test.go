@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -89,7 +90,7 @@ func TestARecreationFollowsTheSavedPromptWithItsLoRA(t *testing.T) {
 		`{"prompt":"Ink wash painting of a heron.","title":"Ink Heron","loras":["ink"]}`)
 	c := w.card("image", true, nil)
 	in, err := w.write(&c, SavedModels{Models: []string{"plain", "inked"}, Catalogue: map[string][]string{"inked": {"ink"}},
-		Cards: map[string]queue.Capabilities{"inked": {DefaultSize: "1024x1024", SizeMultiple: 16}}})
+		Cards: map[string]capability.Set{"inked": {DefaultSize: "1024x1024", SizeMultiple: 16}}})
 	if err != nil {
 		t.Fatal(err)
 	}

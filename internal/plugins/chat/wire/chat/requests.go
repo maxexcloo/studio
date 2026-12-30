@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -128,7 +128,7 @@ func (c *ConversationSettings) Valid() bool {
 		(c.Thinking == nil || slices.Contains(store.Thinkings, *c.Thinking)) &&
 		(c.Variety == nil || slices.Contains(store.Varieties, *c.Variety)) &&
 		(c.Servers == nil || len(*c.Servers) <= maxServers) &&
-		(c.Characters == nil || len(*c.Characters) <= queue.MaxReferences) &&
+		(c.Characters == nil || len(*c.Characters) <= capability.MaxReferences) &&
 		store.PresetsValid([]store.ChatPreset{{Name: "chat", Temperature: c.Temperature, TopP: c.TopP, FallbackModel: *cmp.Or(c.FallbackModel, new(""))}})
 }
 

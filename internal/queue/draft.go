@@ -13,16 +13,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
-)
-
-// DraftThreshold is the pixel ceiling for a ~1K draft image (StandardPixels with a 5% rounding margin),
-// and remakeFallbackPixels (1.5K) is the native remake target for models whose default is 1K but
-// whose card allows larger output.
-const (
-	DraftThreshold       = StandardPixels * 105 / 100
-	remakeFallbackPixels = 1456 * 1456
 )
 
 // batchImageCount returns the total number of images admitted together in jobs, excluding a
@@ -87,8 +81,8 @@ func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job *store.
 		}
 		var size string
 		if json.Unmarshal(params["size"], &size) == nil {
-			if w, h := radiance.Size(size); w > 0 && h > 0 && w*h > DraftThreshold {
-				draft := Capabilities{Kind: "image", SizeMultiple: 16}.Fit(float64(w)/float64(h), StandardPixels)
+			if w, h := radiance.Size(size); w > 0 && h > 0 && w*h > capability.DraftThreshold {
+				draft := capability.Set{Kind: "image", SizeMultiple: 16}.Fit(float64(w)/float64(h), capability.StandardPixels)
 				if dw, dh := radiance.Size(draft); dw > 0 && dh > 0 && dw*dh < w*h {
 					params["size"], _ = json.Marshal(draft)
 				}
@@ -104,10 +98,10 @@ func (q *Queue) applyDraftSize(ctx context.Context, a store.Account, job *store.
 	_ = json.Unmarshal(params["size"], &size)
 	intended := cmp.Or(size, card.Capabilities.ImageDefaultSize)
 	w, h := radiance.Size(intended)
-	if w <= 0 || h <= 0 || w*h <= DraftThreshold {
+	if w <= 0 || h <= 0 || w*h <= capability.DraftThreshold {
 		return nil
 	}
-	c := ModelCapabilities(card)
+	c := capability.ModelCapabilities(card)
 	draft := c.Draft(float64(w) / float64(h))
 	if dw, dh := radiance.Size(draft); dw > 0 && dh > 0 && dw*dh < w*h {
 		params["size"], _ = json.Marshal(draft)
@@ -234,7 +228,7 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 	if here, err := q.lastHere(ctx); err != nil || here > quiet {
 		return err
 	}
-	owed, err := q.db.OwedUpgrades(ctx, now.Add(-upgradesSince), DraftThreshold)
+	owed, err := q.db.OwedUpgrades(ctx, now.Add(-upgradesSince), capability.DraftThreshold)
 	if err != nil {
 		return err
 	}
@@ -273,7 +267,7 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 			if started {
 				break
 			}
-			if errors.Is(err, ErrUpscaleUnavailable) {
+			if errors.Is(err, failures.ErrUpscaleUnavailable) {
 				slog.Warn("upgrade a liked bulk draft", "media", draft.Media, "error", err)
 				break
 			}
@@ -316,7 +310,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if masked, err := q.db.MaskedImage(ctx, a.ID, item.ID); err != nil || masked {
 		return false, err
 	}
-	if err := q.SourceKept(ctx, a.ID, item); errors.Is(err, ErrSourceGone) {
+	if err := q.SourceKept(ctx, a.ID, item); errors.Is(err, failures.ErrSourceGone) {
 		return false, nil
 	} else if err != nil {
 		return false, err
@@ -358,12 +352,12 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if err != nil {
 		return false, err
 	}
-	caps := ModelCapabilities(card)
+	caps := capability.ModelCapabilities(card)
 	targetArea := caps.Area()
-	if targetArea <= DraftThreshold && caps.MaxPixels > DraftThreshold {
-		targetArea = min(caps.MaxPixels, remakeFallbackPixels)
+	if targetArea <= capability.DraftThreshold && caps.MaxPixels > capability.DraftThreshold {
+		targetArea = min(caps.MaxPixels, capability.RemakePixels)
 	}
-	if targetArea <= DraftThreshold {
+	if targetArea <= capability.DraftThreshold {
 		return false, nil
 	}
 	targetSize := caps.Fit(float64(item.Width)/float64(item.Height), targetArea)

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -44,7 +44,7 @@ func (s Service) loraModel(ctx context.Context, a store.Account, kind, tier, cho
 		return "", err
 	}
 	entries = slices.DeleteFunc(entries, func(e ModelEntry) bool {
-		return e.ID == chosen || withheld[e.ID] || !e.Capabilities.LoRAs || edit && !e.Edits || tier != "" && e.Tier != queue.SpeedOf(tier) || !takes(e.ID)
+		return e.ID == chosen || withheld[e.ID] || !e.Capabilities.LoRAs || edit && !e.Edits || tier != "" && e.Tier != capability.SpeedOf(tier) || !takes(e.ID)
 	})
 	proven, err := s.Store.Proven(ctx, kind)
 	if err != nil {

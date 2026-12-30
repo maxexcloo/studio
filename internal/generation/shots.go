@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/domains"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -42,7 +42,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 	type pick struct {
 		model    string
 		switched bool
-		card     queue.Capabilities
+		card     capability.Set
 	}
 	picked := map[string]pick{}
 	type take struct {
@@ -151,7 +151,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 
 // ClipLength is the lengths made by the model Shots makes clips on: the one named, or without one the
 // account's default. It is nil while that isn't known, as when Radiance doesn't answer.
-func (s Service) ClipLength(ctx context.Context, a store.Account, model string) *queue.VideoLength {
+func (s Service) ClipLength(ctx context.Context, a store.Account, model string) *capability.VideoLength {
 	entries, err := s.catalogue(ctx, a, "video")
 	if err != nil {
 		return nil

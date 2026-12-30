@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -160,7 +160,7 @@ const noLoRAs = "does not support LoRAs"
 // is never asked about one that doesn't.
 type loraTakers struct {
 	models []radiance.Model
-	cards  map[string]queue.Capabilities
+	cards  map[string]capability.Set
 	cloud  func(model string) bool
 }
 

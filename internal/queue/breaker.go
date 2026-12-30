@@ -5,13 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"net/http"
 	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -96,15 +95,15 @@ func (q *Queue) succeeded(model, member string) {
 // member works, so a broken member doesn't stop the rest. A load that kept failing on idle cards
 // would only do so again, so it pauses such a member at once and a model after half as many.
 func (q *Queue) failed(job store.Job, cause error) {
-	if !breaks(cause) {
+	if !failures.Breaks(cause) {
 		return
 	}
-	held, _ := errors.AsType[HeldError](cause)
-	broken := held.Failed && !memoryWait(cause)
+	held, _ := errors.AsType[fleet.HeldError](cause)
+	broken := held.Failed && !fleet.MemoryWait(cause)
 	q.mu.Lock()
 	limit := q.breaker.After
 	if job.Member != "" && job.Member != job.Model {
-		if unloaded(cause) {
+		if failures.Unloaded(cause) {
 			q.markFailed(job.Member)
 		}
 		// Whether the pool still works doesn't go by what this job asked.
@@ -192,37 +191,4 @@ func (q *Queue) announcePauses(ctx context.Context, tripped string) {
 	for _, account := range admins {
 		ModelsPaused.Publish(q.hub.Publish, account, state)
 	}
-}
-
-// refusedAsAsked reports a request the generator refused for how it was asked, which the rest of its
-// run on that model would likely meet too; a prompt refused for its content says nothing of theirs.
-func refusedAsAsked(err error) bool {
-	status, message := 0, ""
-	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
-		status, message = response.Status, response.Message
-	} else if upstream, ok := errors.AsType[*remote.Error](err); ok {
-		status, message = upstream.Status, upstream.Message+" "+upstream.Detail
-	}
-	return status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusTooManyRequests &&
-		!hasErr[Permanent](err) && !radiance.ContentError(status, message)
-}
-
-// breaks reports whether a run's failure counts against its model: not a cancel, a request the
-// person or Studio refused, one the generator rejected as asked, a prompt left Unwritten or a result Studio couldn't keep. A load the machine was too
-// crowded for (`radiance.Crowded`) counts, as its tries are spent by then, and so does a run that
-// went silent (nil).
-func breaks(err error) bool {
-	if err == nil {
-		return true
-	}
-	status := 0
-	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
-		status = response.Status
-	} else if upstream, ok := errors.AsType[*remote.Error](err); ok {
-		status = upstream.Status
-	}
-	if errors.Is(err, context.Canceled) || Refusal(err) || hasErr[Permanent](err) || hasErr[Unwritten](err) || storageFault(err) {
-		return false
-	}
-	return status == 0 || status >= http.StatusInternalServerError
 }

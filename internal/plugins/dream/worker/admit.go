@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
@@ -114,7 +114,7 @@ const admissionAttempts = 3
 // transient store, network, model-availability or provider error.
 func admissionRefused(err error) bool {
 	_, feature := errors.AsType[store.FeatureError](err)
-	return errors.Is(err, queue.ErrInvalidJob) || errors.Is(err, queue.ErrReference) ||
+	return errors.Is(err, failures.ErrInvalidJob) || errors.Is(err, failures.ErrReference) ||
 		errors.Is(err, store.ErrModelAccess) || errors.Is(err, store.ErrForbidden) ||
 		errors.Is(err, radiance.ErrRefused) || errors.Is(err, safety.ErrRefused) || feature
 }

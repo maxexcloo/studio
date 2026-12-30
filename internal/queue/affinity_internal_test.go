@@ -4,9 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +13,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -769,17 +768,17 @@ func TestHoldEndsOnceTheLoadKeepsFailing(t *testing.T) {
 	job := f.admit("cold", "")
 	r := &Reporter{queue: f.q, run: &run{model: job.Model, job: job}}
 	const failure = "Not enough memory right now"
-	for range LoadFailLimit - 1 {
+	for range fleet.LoadFailLimit - 1 {
 		if err := r.holdFor(failure, failure); err != nil {
 			t.Fatalf("hold = %v before the limit", err)
 		}
 		// Between tries Radiance shows the model waiting for room.
-		if err := r.holdFor(WaitingForMemory, ""); err != nil {
+		if err := r.holdFor(fleet.WaitingForMemory, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	err := r.holdFor(failure, failure)
-	if held, ok := errors.AsType[HeldError](err); !ok || !held.Failed || err.Error() != failure || !unloaded(err) {
+	if held, ok := errors.AsType[fleet.HeldError](err); !ok || !held.Failed || err.Error() != failure || !failures.Unloaded(err) {
 		t.Fatalf("hold = %v, want the load's failure", err)
 	}
 	if err := r.holdFor("", ""); err != nil {
@@ -795,13 +794,13 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 	job := f.admit("cold", "")
 	active := &run{model: job.Model, job: job}
 	r := &Reporter{queue: f.q, run: active}
-	long := func() { r.heldSince = time.Now().Add(-HoldLimit - time.Minute) }
+	long := func() { r.heldSince = time.Now().Add(-fleet.HoldLimit - time.Minute) }
 	if err := r.hold("Loading Cold"); err != nil || active.job.Waiting != "Loading Cold" {
 		t.Fatalf("hold = %v, waiting %q", err, active.job.Waiting)
 	}
 	long()
 	// Its error names what held it, without the progress last seen.
-	if held, ok := errors.AsType[HeldError](r.hold("Loading Cold · 40% Read")); !ok || held.Why != "Loading Cold" {
+	if held, ok := errors.AsType[fleet.HeldError](r.hold("Loading Cold · 40% Read")); !ok || held.Why != "Loading Cold" {
 		t.Fatalf("hold past the limit = %v, want HeldError for Loading Cold", held)
 	}
 	long()
@@ -816,7 +815,7 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 	f.q.active[-1] = &run{paced: true, model: "warm", done: make(chan struct{})}
 	f.q.mu.Unlock()
 	long()
-	if err := r.hold(WaitingForMemory); err != nil {
+	if err := r.hold(fleet.WaitingForMemory); err != nil {
 		t.Fatalf("waiting for memory behind another run = %v, want no failure", err)
 	}
 	f.q.mu.Lock()
@@ -824,62 +823,10 @@ func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 	f.q.mu.Unlock()
 }
 
-// A loading model's wait says how far Radiance has got: its phase, or the share of weights read.
-func TestLoadDetailFollowsRadiance(t *testing.T) {
-	for _, c := range []struct {
-		progress *radiance.LoadProgress
-		want     string
-	}{
-		{nil, ""},
-		{&radiance.LoadProgress{Phase: "preparing"}, " · Preparing"},
-		{&radiance.LoadProgress{Phase: "reading", ReadBytes: 2, TotalBytes: 5}, " · 40% Read"},
-		{&radiance.LoadProgress{Phase: "reading"}, ""},
-		{&radiance.LoadProgress{Phase: "starting", ReadBytes: 5, TotalBytes: 5}, " · Starting"},
-	} {
-		if got := loadDetail(c.progress); got != c.want {
-			t.Errorf("loadDetail(%+v) = %q, want %q", c.progress, got, c.want)
-		}
-	}
-}
-
-// A held request says what Radiance's fleet does with its model, in the words of Radiance 2.14: a
-// model being restored has the state loading, and one waiting for room says for which.
-func TestHoldReasonFollowsRadiancesFleet(t *testing.T) {
-	t.Parallel()
-	f := newAffinityFixture(t)
-	for row, want := range map[string]string{
-		`"state":"cold"`:                        "",
-		`"state":"resident","doing":"yielding"`: "",
-		`"state":"closing","doing":"leaving"`:   "",
-		`"state":"loading","doing":"loading"`:   "Loading Krea 2",
-		`"state":"loading","doing":"loading","load_seconds":12.4,"restore_seconds":2`:                                                 "Loading Krea 2 · Usually 12 s",
-		`"state":"loading","doing":"loading","load_seconds":12.4,"load_progress":{"phase":"reading","read_bytes":2,"total_bytes":5}`:  "Loading Krea 2 · 40% Read",
-		`"state":"loading","doing":"loading","load_seconds":12.4,"load_progress":{"phase":"starting","read_bytes":5,"total_bytes":5}`: "Loading Krea 2 · Starting",
-		`"state":"loading","doing":"restoring","load_seconds":59.6}, {"id":"other","state":"resident"`:                                "Restoring Krea 2",
-		`"state":"loading","doing":"restoring","load_seconds":90,"restore_seconds":0.3`:                                               "Restoring Krea 2 · Usually 1 s",
-		`"state":"loading","doing":"restoring","restore_seconds":59.6`:                                                                "Restoring Krea 2 · Usually 1 min",
-		`"state":"waiting","doing":"loading","waiting_for":"accelerator","load_progress":{"phase":"preparing"}`:                       WaitingForCard,
-		`"state":"waiting","doing":"restoring","waiting_for":"host memory"`:                                                           WaitingForMemory,
-	} {
-		radianceStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/admin/fleet" {
-				fmt.Fprintf(w, `{"models":[{"id":"krea",%s}]}`, row)
-				return
-			}
-			fmt.Fprint(w, `{"data":[{"id":"krea","metadata":{"display_name":"Krea 2"}}]}`)
-		}))
-		why, failure := HoldReason(radiance.New(radianceStub.URL, ""), f.q.db, "krea")(t.Context())
-		radianceStub.Close()
-		if why != want || failure != "" {
-			t.Errorf("with %s, held for %q (%q), want %q", row, why, failure, want)
-		}
-	}
-}
-
 func TestAdmitRefusesAModelRadianceDoesNotList(t *testing.T) {
 	f := newAffinityFixture(t)
 	_, err := f.q.Admit(t.Context(), f.account, store.Job{Kind: "image", Model: "war", Request: []byte(`{"prompt":"a gum tree"}`)})
-	if !errors.Is(err, ErrUnknownModel) {
+	if !errors.Is(err, failures.ErrUnknownModel) {
 		t.Fatalf("admit an unlisted model: %v", err)
 	}
 	f.admit("cold", "")
