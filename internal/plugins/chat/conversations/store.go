@@ -72,7 +72,7 @@ type listing struct {
 	// Media keeps chats that made an item, Pinned only pinned ones and Model those on that model.
 	Media, Pinned bool
 	Model         string
-	// found is what the index finds of Query, which list reads where it isn't given.
+	// found is what the index finds of Query, which page reads where it isn't given.
 	found foundIn
 }
 

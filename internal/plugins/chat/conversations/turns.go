@@ -112,7 +112,7 @@ func (s *Service) Create(ctx context.Context, account int64, c wire.Conversation
 			return cmp.Or(err, ErrMade)
 		}
 		if preset != nil {
-			if err = SetUp(ctx, tx, c.ID, preset.ChatPreset); err != nil {
+			if err = setUp(ctx, tx, c.ID, preset.ChatPreset); err != nil {
 				return err
 			}
 		}
@@ -160,7 +160,7 @@ func (s *Service) StartTurn(ctx context.Context, a store.Account, c wire.Convers
 			return err
 		}
 		if chosen.Preset != nil {
-			if err = SetUp(ctx, tx, c.ID, chosen.Preset.ChatPreset); err != nil {
+			if err = setUp(ctx, tx, c.ID, chosen.Preset.ChatPreset); err != nil {
 				return err
 			}
 			if c, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM chat_conversations WHERE id=?", c.ID)); err != nil {

@@ -10,10 +10,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 // A chat set up by a preset turns to the preset's fallback after an outage and after a refusal, with
@@ -76,7 +74,9 @@ func TestChatFallsBackWithItsSetup(t *testing.T) {
 			s.Cloud.Models = func(context.Context) ([]radiance.Model, error) { return listed, nil }
 			temperature, topP := 0.4, 0.7
 			if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
-				return conversations.SetUp(t.Context(), tx, "c", store.ChatPreset{Model: "cloud/talker", FallbackModel: c.fallback, Thinking: "high", Instructions: "Answer kindly.", Variety: "high", Temperature: &temperature, TopP: &topP})
+				_, err := tx.ExecContext(t.Context(), `UPDATE chat_conversations SET fallback_model=?,thinking='high',instructions='Answer kindly.',variety='high',temperature=?,top_p=? WHERE id='c'`,
+					c.fallback, temperature, topP)
+				return err
 			}); err != nil {
 				t.Fatal(err)
 			}

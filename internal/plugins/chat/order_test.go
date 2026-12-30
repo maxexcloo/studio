@@ -12,7 +12,8 @@ import (
 )
 
 // parts are Chat's packages in the order they may import one another, each only those before it. The
-// root, which wires them, may import any, and test helpers what they need.
+// root, which wires them, may import any, and test helpers what they need, though no shipped code
+// imports those.
 var parts = []string{"wire/chat", "migrations", "files", "conversations"}
 
 func TestPartsImportOnlyThoseBefore(t *testing.T) {
@@ -21,14 +22,16 @@ func TestPartsImportOnlyThoseBefore(t *testing.T) {
 	seen := map[string]bool{}
 	if err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		dir := filepath.ToSlash(filepath.Dir(path))
-		if err != nil || d.IsDir() || dir == "." || dir == "chattest" || !strings.HasSuffix(path, ".go") {
+		if err != nil || d.IsDir() || strings.HasPrefix(dir, "chattest") || !strings.HasSuffix(path, ".go") {
 			return err
 		}
-		seen[dir] = true
-		at := slices.Index(parts, dir)
-		if at < 0 {
-			t.Errorf("%s is in no part listed here", path)
-			return nil
+		at := len(parts)
+		if dir != "." {
+			seen[dir] = true
+			if at = slices.Index(parts, dir); at < 0 {
+				t.Errorf("%s is in no part listed here", path)
+				return nil
+			}
 		}
 		if strings.HasSuffix(path, "_test.go") {
 			return nil
@@ -42,7 +45,7 @@ func TestPartsImportOnlyThoseBefore(t *testing.T) {
 			if name == root {
 				t.Errorf("%s imports the root", path)
 			} else if part, ok := strings.CutPrefix(name, root+"/"); ok && !slices.Contains(parts[:at], part) {
-				t.Errorf("%s imports %s, which comes after it", path, part)
+				t.Errorf("%s imports %s, which is no part before it", path, part)
 			}
 		}
 		return nil

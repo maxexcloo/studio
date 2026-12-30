@@ -139,7 +139,7 @@ func (s *Service) Edit(ctx context.Context, a store.Account, in wire.Conversatio
 			if running {
 				return ErrRunning
 			}
-			if err := SetUp(ctx, tx, in.ID, preset.ChatPreset); err != nil {
+			if err := setUp(ctx, tx, in.ID, preset.ChatPreset); err != nil {
 				return err
 			}
 			in.Model = nil

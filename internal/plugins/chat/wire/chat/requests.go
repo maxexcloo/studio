@@ -58,8 +58,8 @@ type ListedTool struct {
 	Rerun bool   `json:"rerun,omitempty"`
 }
 
-// MaxServers bounds how many outside MCP servers one chat may call.
-const MaxServers = 50
+// maxServers bounds how many outside MCP servers one chat may call.
+const maxServers = 50
 
 // SavedPreset is a route's preset, by the name it is saved under.
 type SavedPreset struct {
@@ -127,7 +127,7 @@ func (c *ConversationSettings) Valid() bool {
 	return (c.Instructions == nil || len(*c.Instructions) <= store.MaxChatInstructions) &&
 		(c.Thinking == nil || slices.Contains(store.Thinkings, *c.Thinking)) &&
 		(c.Variety == nil || slices.Contains(store.Varieties, *c.Variety)) &&
-		(c.Servers == nil || len(*c.Servers) <= MaxServers) &&
+		(c.Servers == nil || len(*c.Servers) <= maxServers) &&
 		(c.Characters == nil || len(*c.Characters) <= queue.MaxReferences) &&
 		store.PresetsValid([]store.ChatPreset{{Name: "chat", Temperature: c.Temperature, TopP: c.TopP, FallbackModel: *cmp.Or(c.FallbackModel, new(""))}})
 }

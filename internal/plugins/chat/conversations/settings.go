@@ -91,8 +91,8 @@ func (s *Service) ChangeCharacters(ctx context.Context, account int64, id string
 	return nil
 }
 
-// SetUp sets a chat up as a preset does.
-func SetUp(ctx context.Context, tx *sql.Tx, conversation string, p store.ChatPreset) error {
+// setUp sets a chat up as a preset does.
+func setUp(ctx context.Context, tx *sql.Tx, conversation string, p store.ChatPreset) error {
 	servers, err := json.Marshal(append([]string{}, p.Servers...))
 	if err != nil {
 		return err

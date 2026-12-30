@@ -46,7 +46,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 	if err != nil {
 		return c, err
 	}
-	// s.mu is held here, and a turn starting waits for nothing yet.
+	// A turn starting waits for nothing yet.
 	conversations.ConversationChanged.Publish(s.Publish, a.ID, c)
 	if after != nil {
 		conversations.MessagesRemoved.Publish(s.Publish, a.ID, wire.RemovedAfter{After: *after, ConversationID: c.ID})
