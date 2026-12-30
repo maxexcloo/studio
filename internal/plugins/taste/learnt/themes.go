@@ -1,4 +1,4 @@
-package taste
+package learnt
 
 import (
 	"cmp"
@@ -17,7 +17,9 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
+	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
+	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -39,11 +41,8 @@ const (
 	themeTexts = 10
 	// themeSame is the share of prompts a new group has in common with an old theme to keep its name.
 	themeSame = 0.5
-	// themeRunes is how much of a caption is read, themeShown how many a theme is named from and
-	// themeName how long its name may be.
+	// themeRunes is how much of a caption is read.
 	themeRunes = 1000
-	themeShown = 6
-	themeName  = 60
 )
 
 // A theme is one group of an account's work and how far its verdicts lean from their usual.
@@ -71,9 +70,9 @@ type grouping struct {
 // noEmbedding is what the profile says without an embedding model.
 const noEmbedding = "Studio learns from single words, as no embedding model is set to group your work by theme."
 
-// themesNext groups the work of the account whose look is due, or reports when the next is due.
-func (s *service) themesNext(ctx context.Context) (bool, time.Time, error) {
-	if s.embedder == nil {
+// ThemesNext groups the work of the account whose look is due, or reports when the next is due.
+func (s *Service) ThemesNext(ctx context.Context) (bool, time.Time, error) {
+	if s.Embedder == nil {
 		return false, time.Time{}, nil
 	}
 	var account, due int64
@@ -96,7 +95,7 @@ func (s *service) themesNext(ctx context.Context) (bool, time.Time, error) {
 
 // regroup makes an account's themes again where its work changed, keeping the old ones when the
 // embedding model doesn't answer.
-func (s *service) regroup(ctx context.Context, account int64) error {
+func (s *Service) regroup(ctx context.Context, account int64) error {
 	old, _, err := s.grouping(ctx, account)
 	if err != nil {
 		return err
@@ -130,14 +129,14 @@ func (s *service) regroup(ctx context.Context, account int64) error {
 	}); err != nil {
 		return err
 	}
-	s.stale(account)
+	s.Stale(account)
 	refreshing.Publish(s.Publish, account, struct{}{})
 	return nil
 }
 
 // grouping reads an account's themes, and whether they were ever made with the present model.
-func (s *service) grouping(ctx context.Context, account int64) (out grouping, known bool, err error) {
-	if s.embedder == nil {
+func (s *Service) grouping(ctx context.Context, account int64) (out grouping, known bool, err error) {
+	if s.Embedder == nil {
 		return grouping{Lost: noEmbedding}, false, nil
 	}
 	var raw string
@@ -193,7 +192,7 @@ func digest(works []work) string {
 }
 
 // group makes themes of works, naming those old has no name for.
-func (s *service) group(ctx context.Context, account int64, works []work, old grouping) (grouping, error) {
+func (s *Service) group(ctx context.Context, account int64, works []work, old grouping) (grouping, error) {
 	if len(works) < themeTexts {
 		return grouping{Lost: fmt.Sprintf("Studio learns from single words until you have made or rated %d different prompts.", themeTexts)}, nil
 	}
@@ -201,7 +200,7 @@ func (s *service) group(ctx context.Context, account int64, works []work, old gr
 	for i, w := range works {
 		texts[i] = w.text
 	}
-	byText, lost, err := s.phraseVectors(ctx, account, texts)
+	byText, lost, err := s.PhraseVectors(ctx, account, texts)
 	if err != nil {
 		return grouping{}, err
 	}
@@ -309,7 +308,7 @@ func central(members []int, near func(i, j int) float64) []int {
 
 // name gives each theme the name of the old one it continues, else one from the text model, else its
 // own most telling words, which the next look tries to better.
-func (s *service) name(ctx context.Context, account int64, out *grouping, groups [][]int, texts []string, old grouping) {
+func (s *Service) name(ctx context.Context, account int64, out *grouping, groups [][]int, texts []string, old grouping) {
 	taken := map[string]bool{}
 	var unnamed []int
 	for i := range out.Themes {
@@ -354,51 +353,28 @@ func shared(a, b []string) float64 {
 }
 
 // themeNames asks the text model for a short name for each of the unnamed groups.
-func (s *service) themeNames(ctx context.Context, account int64, unnamed []int, groups [][]int, texts []string, taken map[string]bool) ([]string, error) {
-	if s.write == nil && (s.Assistant == nil || s.Radiance == nil) {
+func (s *Service) themeNames(ctx context.Context, account int64, unnamed []int, groups [][]int, texts []string, taken map[string]bool) ([]string, error) {
+	if !s.writer.Ready() {
 		return nil, radiance.ErrNoModel
 	}
 	a, err := s.Store.EnabledAccount(ctx, account)
 	if err != nil {
 		return nil, err
 	}
-	var list strings.Builder
+	shown := make([][]string, len(unnamed))
 	for n, i := range unnamed {
-		fmt.Fprintf(&list, "Group %d:\n", n+1)
-		for _, m := range groups[i][:min(themeShown, len(groups[i]))] {
-			fmt.Fprintf(&list, "- %s\n", radiance.Line(texts[m], 300))
+		for _, m := range groups[i] {
+			shown[n] = append(shown[n], texts[m])
 		}
 	}
-	instruction := prompts.Lines(
-		"Each numbered group below holds descriptions of pictures or clips that are alike. Name what the descriptions of each group share and those of the others don't, in a phrase of two to six plain words that would tell someone what to make more of: what is shown, where, or how it looks. Use no commas, and never name a person, a medium they all have or the group's number.",
-		prompts.Content(a.Access.Features["uncensoredModels"]), prompts.AmericanEnglish, prompts.Data("the groups"),
-		prompts.JSON(`{"names": ["<the name of group 1>", "<the name of group 2>"]}`)) + "\n" + list.String()
-	reply, err := askWriter(ctx, s, a, "taste-themes", instruction, func(r *struct{ Names []string }) string {
-		if len(r.Names) != len(unnamed) {
-			return fmt.Sprintf(`"names" needs exactly %d names, one for each group in order.`, len(unnamed))
-		}
-		seen := map[string]bool{}
-		for i, name := range r.Names {
-			name = strings.Trim(strings.Join(strings.Fields(name), " "), " .\"")
-			key := strings.ToLower(name)
-			if name == "" || len([]rune(name)) > themeName || strings.ContainsAny(name, ",;") {
-				return fmt.Sprintf("Name %d is empty, too long or has a comma; give a phrase of two to six words.", i+1)
-			}
-			if taken[key] || seen[key] {
-				return fmt.Sprintf("Name %d is another group's already; name what sets this one apart.", i+1)
-			}
-			r.Names[i], seen[key] = name, true
-		}
-		return ""
-	})
-	return reply.Names, err
+	return s.writer.ThemeNames(ctx, a, shown, taken)
 }
 
 // telling names a group by the two words most of it has and the rest of the texts don't.
 func telling(members []int, texts []string) string {
 	in, all := map[string]float64{}, map[string]float64{}
 	for i, text := range texts {
-		words := wordsIn(text)
+		words := phrases.WordsIn(text)
 		for word := range words {
 			all[word]++
 			if slices.Contains(members, i) {
@@ -412,18 +388,18 @@ func telling(members []int, texts []string) string {
 		words = append(words, word)
 	}
 	slices.SortFunc(words, func(a, b string) int { return cmp.Or(cmp.Compare(score(b), score(a)), cmp.Compare(a, b)) })
-	return radiance.Line(cmp.Or(strings.Join(words[:min(2, len(words))], " & "), "alike"), themeName)
+	return radiance.Line(cmp.Or(strings.Join(words[:min(2, len(words))], " & "), "alike"), writer.MaxThemeName)
 }
 
 // learned is what an account's samples teach: its themes in place of words and tags where it has any,
 // and otherwise why not.
-func (s *service) learned(ctx context.Context, account int64, samples []sample, p Preferences, limits map[string]int) (liked, disliked []trait, lost string, err error) {
+func (s *Service) learned(ctx context.Context, account int64, samples []sample, p preferences.Preferences, limits map[string]int) (liked, disliked []trait, lost string, err error) {
 	g, known, err := s.grouping(ctx, account)
 	if err != nil {
 		return nil, nil, "", err
 	}
 	lost = g.Lost
-	if s.embedder != nil && !known && len(samples) > 0 {
+	if s.Embedder != nil && !known && len(samples) > 0 {
 		lost = "Studio learns from single words until it has grouped your work by theme, which it does in the background."
 	}
 	if len(g.Themes) > 0 {

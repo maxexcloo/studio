@@ -1,6 +1,8 @@
-package taste
+package learnt
 
-import "testing"
+import (
+	"testing"
+)
 
 // An import often says what it shows only in its caption.
 func TestDreamBuildsOnLikesWithOnlyACaption(t *testing.T) {

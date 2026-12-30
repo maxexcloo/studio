@@ -1,63 +1,27 @@
-package taste
+package learnt
 
 import (
 	"cmp"
-	"encoding/json"
 	"maps"
 	"math"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
+	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-// setTags reads the caption tags the gallery describer wrote.
-func (s *sample) setTags(raw string) {
-	if json.Unmarshal([]byte(raw), &s.tagList) == nil {
-		s.tags = strings.Join(s.tagList, " ")
-	}
-}
-
-// excluded reports whether a sample names a word or tag the person never wants, or had anything
-// else they never want.
-func (s sample) excluded(p Preferences, f taste.Facts) bool {
-	text := s.prompt + " " + s.title + " " + s.tags + " " + s.caption
-	values := s.values(f)
-	return slices.ContainsFunc(p.Dislikes.Refs, func(r taste.Ref) bool {
-		return r.Never && (r.Kind == "words" && taste.Mentions(text, r.ID) || taste.HasFold(values[r.Kind], r.ID))
-	})
-}
-
-// values lists what a sample had of each reference kind but words: its model and that model's
-// family, its LoRAs and their roles, its shape, resolution, traits and tags.
-func (s sample) values(f taste.Facts) map[string][]string {
-	out := map[string][]string{"loras": s.loras, "roles": f.Roles(s.loras), "tags": s.tagList}
-	if s.model != "" {
-		out["models"] = []string{s.model}
-	}
-	if family := f.Family(s.model); family != "" {
-		out["families"] = []string{family}
-	}
-	if s.shape != "" {
-		out["shapes"] = []string{s.shape}
-	}
-	if s.resolution != "" {
-		out["resolutions"] = []string{s.resolution}
-	}
-	if s.model != "" {
-		out["traits"] = f.ResultTraits(s.model, s.loras)
-	}
-	return out
-}
+// How many of each kind of learnt trait show.
+var traitLimits = map[string]int{"words": 12, "models": 8, "loras": 8, "shapes": 6, "tags": 12}
 
 // steer applies the person's preferences to training samples: a subject they never want teaches
 // no liking; a liked result with a liked model, LoRA, shape or tag counts at least as much as the
 // best liked result plus one more, and one only made doubles; with a disliked one it keeps a quarter. Words and text steer
 // only the text writers.
-func steer(samples []sample, p Preferences, f taste.Facts) {
+func steer(samples []sample, p preferences.Preferences, f taste.Facts) {
 	top := 1.0
 	for _, item := range samples {
 		top = max(top, item.weight)
@@ -132,25 +96,12 @@ func lifted(weights, size map[[2]string]float64, seen map[[2]string]int, samples
 	}
 }
 
-var ignoredWords = " about after again background before could from have into just made make more only over same some than that their them then there these they this through under very what when where which while will with would "
-
 // traits scores what the samples had, steered by the person's references: a liked model, LoRA,
 // shape or tag scores at least as well as the best of its kind plus that again, and a disliked one keeps a
 // quarter of what it earned. Liked lists each kind's best within its limit; disliked the eight
 // that most lean away. Words and tags score their lift.
-func traits(samples []sample, p Preferences) (liked, disliked []trait) {
+func traits(samples []sample, p preferences.Preferences) (liked, disliked []trait) {
 	return traitsWithin(samples, p, traitLimits)
-}
-
-// wordsIn are the words of a text that can teach something, in lower case.
-func wordsIn(text string) map[string]bool {
-	out := map[string]bool{}
-	for _, word := range strings.FieldsFunc(strings.ToLower(text), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }) {
-		if len(word) >= 4 && !strings.Contains(ignoredWords, " "+word+" ") && !noise[word] {
-			out[word] = true
-		}
-	}
-	return out
 }
 
 // withoutWords are limits that teach no words or tags, which themes stand in for.
@@ -163,7 +114,7 @@ func withoutWords(limits map[string]int) map[string]int {
 
 // traitsWithin is traits with its own limits on how many of each kind are liked; a kind without one
 // isn't learnt.
-func traitsWithin(samples []sample, p Preferences, limits map[string]int) (liked, disliked []trait) {
+func traitsWithin(samples []sample, p preferences.Preferences, limits map[string]int) (liked, disliked []trait) {
 	weights, size, seen := map[[2]string]float64{}, map[[2]string]float64{}, map[[2]string]int{}
 	for _, item := range samples {
 		names := map[[2]string]bool{}
@@ -177,7 +128,7 @@ func traitsWithin(samples []sample, p Preferences, limits map[string]int) (liked
 			}
 		}
 		// Words come from what a prompt describes, not the format Studio writes around it.
-		for word := range wordsIn(radiance.Truncate(h3.Descriptive(item.prompt)+" "+item.title+" "+item.tags, 1600)) {
+		for word := range phrases.WordsIn(radiance.Truncate(h3.Descriptive(item.prompt)+" "+item.title+" "+item.tags, 1600)) {
 			names[[2]string{word, "words"}] = true
 		}
 		for name := range names {
@@ -239,7 +190,7 @@ func traitsWithin(samples []sample, p Preferences, limits map[string]int) (liked
 
 // owned reports whether the person already likes, dislikes or never wants a learnt trait, which
 // then shows as theirs rather than as learnt.
-func owned(p Preferences, t trait) bool {
+func owned(p preferences.Preferences, t trait) bool {
 	// Naming a shape they like answers which shapes they like.
 	if t.Kind == "shapes" && len(p.Likes.IDs("shapes")) > 0 {
 		return true

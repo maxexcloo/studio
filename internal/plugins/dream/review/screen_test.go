@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
 )
 
 func TestVerdictFollowsDreamTasteArea(t *testing.T) {
@@ -69,7 +69,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	liked, err := taste.Inspiration(ctx, db, plugintaste.Facts{}, a.ID, "dream")
+	liked, err := learnt.Inspiration(ctx, db, plugintaste.Facts{}, a.ID, "dream")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package taste
+package learnt
 
 import (
 	"cmp"
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -20,12 +21,12 @@ import (
 func Inspiration(ctx context.Context, db *store.Store, f taste.Facts, account int64, area string) ([]taste.Liked, error) {
 	var on bool
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
-		on, err = Applies(ctx, tx, account, area)
+		on, err = preferences.Applies(ctx, tx, account, area)
 		return err
 	}); err != nil || !on {
 		return nil, err
 	}
-	s := service{Store: db}
+	s := Service{Store: db}
 	samples, p, err := s.rated(ctx, account, inspirationReading)
 	if err != nil {
 		return nil, err
@@ -76,14 +77,8 @@ func bestLiked(samples []sample) []sample {
 	return best
 }
 
-// Applies reports whether an account's taste is on for an area, reading only its preferences.
-func Applies(ctx context.Context, tx *sql.Tx, account int64, area string) (bool, error) {
-	p, err := readPreferences(ctx, tx, account)
-	return slices.Contains(p.Areas, area), err
-}
-
-// unrate takes back an account's ratings.
-func unrate(ctx context.Context, tx *sql.Tx, account int64, ratings []int64, media ...int64) error {
+// Unrate takes back an account's ratings.
+func Unrate(ctx context.Context, tx *sql.Tx, account int64, ratings []int64, media ...int64) error {
 	for _, id := range ratings {
 		for _, item := range media {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM taste_choices WHERE media_id=? AND rating_id IN

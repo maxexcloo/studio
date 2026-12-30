@@ -1,4 +1,4 @@
-package taste
+package preferences
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 
 // An account keeps its latest maxNotes notes, each up to maxNote characters.
 const (
-	maxNotes = 50
+	MaxNotes = 50
 	maxNote  = 500
 )
 
@@ -44,7 +44,7 @@ type noteForm struct {
 	Text string `json:"text"`
 }
 
-func (s *service) addNote(ctx context.Context, a store.Account, in noteForm) (taste.Note, error) {
+func (s *Service) AddNote(ctx context.Context, a store.Account, in noteForm) (taste.Note, error) {
 	n := taste.Note{CreatedAt: time.Now().UnixMilli()}
 	var err error
 	if n.Text, err = noteText(in.Text); err != nil {
@@ -56,7 +56,7 @@ func (s *service) addNote(ctx context.Context, a store.Account, in noteForm) (ta
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM taste_notes WHERE account_id=?1 AND id NOT IN
-			(SELECT id FROM taste_notes WHERE account_id=?1 ORDER BY id DESC LIMIT ?2)`, a.ID, maxNotes)
+			(SELECT id FROM taste_notes WHERE account_id=?1 ORDER BY id DESC LIMIT ?2)`, a.ID, MaxNotes)
 		return err
 	})
 	if err == nil {
@@ -69,14 +69,14 @@ type noteNamed struct {
 	ID int64 `json:"-" path:"id" label:"note"`
 }
 
-func (s *service) removeNote(ctx context.Context, a store.Account, in noteNamed) (plugin.None, error) {
+func (s *Service) RemoveNote(ctx context.Context, a store.Account, in noteNamed) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return inserted(tx.ExecContext(ctx, "DELETE FROM taste_notes WHERE id=? AND account_id=?", in.ID, a.ID))
 	})
 	if err == nil {
 		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "notes"})
 	}
-	return plugin.None{}, plugin.Missing(err, notFound)
+	return plugin.None{}, plugin.Missing(err, NotFound)
 }
 
 type noteEdit struct {
@@ -84,7 +84,7 @@ type noteEdit struct {
 	noteForm
 }
 
-func (s *service) editNote(ctx context.Context, a store.Account, in noteEdit) (taste.Note, error) {
+func (s *Service) EditNote(ctx context.Context, a store.Account, in noteEdit) (taste.Note, error) {
 	n := taste.Note{ID: in.ID}
 	var err error
 	if n.Text, err = noteText(in.Text); err != nil {
@@ -97,13 +97,13 @@ func (s *service) editNote(ctx context.Context, a store.Account, in noteEdit) (t
 	if err == nil {
 		plugin.TasteChanged.Publish(s.Publish, a.ID, plugin.TasteChange{Action: "notes"})
 	}
-	return n, plugin.Missing(err, notFound)
+	return n, plugin.Missing(err, NotFound)
 }
 
 // noteActions are what the note argument does.
 var noteActions = []string{"add", "list", "edit", "delete"}
 
-func noteSchema(dream bool) string {
+func NoteSchema(dream bool) string {
 	dreamNote := ""
 	if dream {
 		dreamNote = ", which Dream draws on"
@@ -112,27 +112,27 @@ func noteSchema(dream bool) string {
 "action":{"type":"string",` + plugin.Enum(noteActions...) + `},"text":{"type":"string","description":"For add and edit: the note, in one sentence."},"id":{"type":"integer","description":"For edit and delete: the note's ID."}}}`
 }
 
-type noteAction struct {
+type NoteAction struct {
 	Action string `json:"action"`
 	Text   string `json:"text"`
 	ID     int64  `json:"id"`
 }
 
-func (s *service) noteTool(ctx context.Context, a store.Account, n noteAction) (any, error) {
+func (s *Service) NoteTool(ctx context.Context, a store.Account, n NoteAction) (any, error) {
 	switch n.Action {
 	case "add":
-		return s.addNote(ctx, a, noteForm{n.Text})
+		return s.AddNote(ctx, a, noteForm{n.Text})
 	case "edit":
-		return s.editNote(ctx, a, noteEdit{noteNamed{n.ID}, noteForm{n.Text}})
+		return s.EditNote(ctx, a, noteEdit{noteNamed{n.ID}, noteForm{n.Text}})
 	case "delete":
-		if _, err := s.removeNote(ctx, a, noteNamed{n.ID}); err != nil {
+		if _, err := s.RemoveNote(ctx, a, noteNamed{n.ID}); err != nil {
 			return nil, err
 		}
 		return map[string]int64{"deleted": n.ID}, nil
 	case "list":
 		var notes []taste.Note
 		err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-			notes, err = Notes(ctx, tx, a.ID, maxNotes)
+			notes, err = Notes(ctx, tx, a.ID, MaxNotes)
 			return err
 		})
 		return notes, err

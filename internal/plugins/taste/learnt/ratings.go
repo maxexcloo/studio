@@ -1,27 +1,17 @@
-package taste
+package learnt
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
-
-func inserted(result sql.Result, err error) error {
-	if err != nil {
-		return err
-	}
-	n, err := result.RowsAffected()
-	if err == nil && n == 0 {
-		return sql.ErrNoRows
-	}
-	return err
-}
-
-const notFound = "Taste item not found"
 
 // scanSample reads a sample's columns in the order both its queries list them.
 func scanSample(rows *sql.Rows) (sample, error) {
@@ -58,15 +48,15 @@ var (
 	inspirationReading = reading{recent: 1500, older: 500}
 )
 
-func (s *service) samples(ctx context.Context, account int64) ([]sample, Preferences, error) {
+func (s *Service) samples(ctx context.Context, account int64) ([]sample, preferences.Preferences, error) {
 	return s.rated(ctx, account, profileReading)
 }
 
 // rated reads the account's rated media (Dream's deleted discards too) as reading picks them, as
 // rated, and what it made as creations weigh it, with its effective preferences.
-func (s *service) rated(ctx context.Context, account int64, read reading) ([]sample, Preferences, error) {
+func (s *Service) rated(ctx context.Context, account int64, read reading) ([]sample, preferences.Preferences, error) {
 	var samples []sample
-	var p Preferences
+	var p preferences.Preferences
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		// Ratings are picked first, so only they read their LoRAs. Ordering by a hash of the media
 		// ID samples evenly and stays put as ratings come and go.
@@ -75,7 +65,7 @@ func (s *service) rated(ctx context.Context, account int64, read reading) ([]sam
 			rated(id,at,weight) AS (
 			  SELECT m.id,coalesce(nullif((SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),
 			         CASE m.verdict WHEN 'star' THEN 1.0 ELSE -1.0 END
-			    FROM media m WHERE m.account_id=?1 AND m.verdict != 'neutral' AND `+verdictTeaches+` AND (NOT EXISTS(SELECT 1 FROM state)
+			    FROM media m WHERE m.account_id=?1 AND m.verdict != 'neutral' AND `+VerdictTeaches+` AND (NOT EXISTS(SELECT 1 FROM state)
 			    OR EXISTS(SELECT 1 FROM media_verdicts WHERE media_id=m.id AND id>(SELECT verdict_cursor FROM state)))
 			  UNION ALL
 			  SELECT c.media_id,r.created_at,c.weight FROM taste_choices c JOIN taste_ratings r ON r.id=c.rating_id
@@ -104,8 +94,63 @@ func (s *service) rated(ctx context.Context, account int64, read reading) ([]sam
 		}
 		bound(made, samples)
 		samples = append(samples, made...)
-		p, _, err = effective(ctx, tx, account)
+		p, _, err = preferences.Effective(ctx, tx, account)
 		return err
 	})
 	return samples, p, err
 }
+
+// setTags reads the caption tags the gallery describer wrote.
+func (s *sample) setTags(raw string) {
+	if json.Unmarshal([]byte(raw), &s.tagList) == nil {
+		s.tags = strings.Join(s.tagList, " ")
+	}
+}
+
+// excluded reports whether a sample names a word or tag the person never wants, or had anything
+// else they never want.
+func (s sample) excluded(p preferences.Preferences, f taste.Facts) bool {
+	text := s.prompt + " " + s.title + " " + s.tags + " " + s.caption
+	values := s.values(f)
+	return slices.ContainsFunc(p.Dislikes.Refs, func(r taste.Ref) bool {
+		return r.Never && (r.Kind == "words" && taste.Mentions(text, r.ID) || taste.HasFold(values[r.Kind], r.ID))
+	})
+}
+
+// values lists what a sample had of each reference kind but words: its model and that model's
+// family, its LoRAs and their roles, its shape, resolution, traits and tags.
+func (s sample) values(f taste.Facts) map[string][]string {
+	out := map[string][]string{"loras": s.loras, "roles": f.Roles(s.loras), "tags": s.tagList}
+	if s.model != "" {
+		out["models"] = []string{s.model}
+	}
+	if family := f.Family(s.model); family != "" {
+		out["families"] = []string{family}
+	}
+	if s.shape != "" {
+		out["shapes"] = []string{s.shape}
+	}
+	if s.resolution != "" {
+		out["resolutions"] = []string{s.resolution}
+	}
+	if s.model != "" {
+		out["traits"] = f.ResultTraits(s.model, s.loras)
+	}
+	return out
+}
+
+type sample struct {
+	id                         int64
+	prompt, title, model, tags string
+	kind, path, shape, caption string
+	origin                     string
+	resolution                 string
+	tagList, loras             []string
+	weight                     float64
+	// made is an unrated result the person made, rather than one they rated.
+	made bool
+}
+
+// VerdictTeaches excludes media whose latest verdict was recorded with Taste off (such as a Dream
+// like while Dream taste is off or in a local-taste project).
+const VerdictTeaches = "coalesce((SELECT teaches FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1), 1) != 0"

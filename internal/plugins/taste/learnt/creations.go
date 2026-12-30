@@ -1,4 +1,4 @@
-package taste
+package learnt
 
 import (
 	"cmp"
