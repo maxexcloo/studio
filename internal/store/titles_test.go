@@ -73,7 +73,7 @@ func TestEveryItemHasATitle(t *testing.T) {
 		t.Fatalf("a dreamt item: %q then %q, %v", dreamt.Title, saved.Title, err)
 	}
 	// Items saved before titles were given get one when Studio starts.
-	if _, err := db.write.ExecContext(ctx, "UPDATE media SET title = '', title_auto = 1 WHERE id = ?", imported.ID); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE media SET title = '', title_auto = 1 WHERE id = ?", imported.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.titleUntitled(ctx); err != nil {

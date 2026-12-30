@@ -14,6 +14,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func (s *Service) Deck(ctx context.Context, tx *sql.Tx, account int64) (wire.DeckCounts, error) {
@@ -136,7 +137,7 @@ func (s *Service) LikeRates(ctx context.Context, a store.Account, _ plugin.None)
 		if err != nil {
 			return err
 		}
-		if out.Tags, err = store.Collect(rated, func(rows *sql.Rows) (item wire.LikeRate, err error) {
+		if out.Tags, err = database.Collect(rated, func(rows *sql.Rows) (item wire.LikeRate, err error) {
 			return item, rows.Scan(&item.Name, &item.Liked, &item.Decided)
 		}); err != nil {
 			return err
@@ -163,7 +164,7 @@ func (s *Service) WithdrawFailed(ctx context.Context, a store.Account, _ plugin.
 		if err != nil {
 			return err
 		}
-		ids, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		ids, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		return err
 	})
 	if err == nil {

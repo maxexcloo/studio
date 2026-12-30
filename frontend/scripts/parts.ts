@@ -115,6 +115,43 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["gallery"],
     },
   },
+  viewer: {
+    stage: {
+      job: "What media shows on, in the viewer and Browse's alike: the slides, their zoom, an audio clip's panel, and the bars and Details panel around them.",
+      open: ["audio", "layout", "shell", "slides", "zoom"],
+    },
+    paging: {
+      job: "What an open viewer pages through, its place in that list, and the open item as Studio holds it now.",
+      open: [],
+    },
+    details: {
+      job: "Details: an item's facts, prompt and its history, LoRAs, where it came from and what it was made from.",
+      open: [
+        "detail-parts",
+        "details",
+        "lora-section",
+        "origin",
+        "prompt-history",
+        "review-details",
+      ],
+    },
+    bars: {
+      job: "What the bars hold for an item: its heading, actions, thumbnail strip and Upscales.",
+      open: ["strip"],
+    },
+    compare: {
+      job: "A comparison's sides: what each is called, and showing them side by side or split.",
+      open: ["compare-sides", "compare-split"],
+    },
+    dialogs: {
+      job: "What an item's menus open over any page: Report, and an upscale against its original.",
+      open: ["report"],
+    },
+    ".": {
+      job: "The viewer itself: its route, keys and paging, and its bars around the item shown.",
+      open: ["viewer"],
+    },
+  },
   library: {
     list: {
       job: "What every Library list shares: ticking rows and the bar that acts on them, what waits for review, and boxes by type and family.",

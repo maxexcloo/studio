@@ -15,9 +15,9 @@ import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { divide, useItemActions } from "../items/menus/actions";
-import type { Side as SideOf } from "../viewer/compare-sides";
-import { Fitted, LABEL, SideFacts } from "../viewer/compare-split";
-import { Details } from "../viewer/details";
+import type { Side as SideOf } from "../viewer/compare/compare-sides";
+import { Fitted, LABEL, SideFacts } from "../viewer/compare/compare-split";
+import { Details } from "../viewer/details/details";
 
 /** Marks the selected side, tight around its media. */
 const RING = "ring-2 ring-accent ring-offset-2 ring-offset-background";

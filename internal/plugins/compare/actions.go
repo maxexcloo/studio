@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type titleForm struct {
@@ -78,7 +79,7 @@ func (s *service) pick(ctx context.Context, a store.Account, in pickForm) (plugi
 		if err != nil {
 			return err
 		}
-		results, err := store.Collect(rows, func(rows *sql.Rows) (store.Media, error) {
+		results, err := database.Collect(rows, func(rows *sql.Rows) (store.Media, error) {
 			var m store.Media
 			return m, rows.Scan(&m.ID, &m.Verdict)
 		})

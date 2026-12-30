@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // drafts are the proposals the account's text model writes, checked against its projects (overlaps),
@@ -148,7 +149,7 @@ func (s *Service) writeDrafts(ctx context.Context, a store.Account) ([]wire.Prop
 			if err != nil {
 				return err
 			}
-			candidates, err := store.Collect(rows, func(rows *sql.Rows) (id string, err error) { return id, rows.Scan(&id) })
+			candidates, err := database.Collect(rows, func(rows *sql.Rows) (id string, err error) { return id, rows.Scan(&id) })
 			if err != nil {
 				return err
 			}

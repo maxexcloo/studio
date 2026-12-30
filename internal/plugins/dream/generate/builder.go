@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // theme finds a project's Animate theme, stored by its ID or its writer instruction; an unknown
@@ -225,7 +226,7 @@ func (b builder) basis() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	all, err := store.Collect(rows, func(rows *sql.Rows) (u use, err error) { return u, rows.Scan(&u.prompt, &u.times, &u.last) })
+	all, err := database.Collect(rows, func(rows *sql.Rows) (u use, err error) { return u, rows.Scan(&u.prompt, &u.times, &u.last) })
 	if err != nil {
 		return "", err
 	}

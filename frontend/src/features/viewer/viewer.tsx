@@ -39,14 +39,24 @@ import { followNow, followTile, revealTile } from "../gallery/tile/reveal";
 import { useItemActions } from "../items/menus/actions";
 import { keptSeed } from "../items/menus/recreate-menu";
 import { useUpscaleVersions } from "../items/menus/upscales";
+import { useCompared, useComparing } from "./bars/strip";
 import { ViewerChrome } from "./chrome";
-import { sideShortcuts } from "./compare";
-import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
-import { useListed } from "./listed";
-import { useLiveItem } from "./live-item";
-import { drop, earlier, extend, later, loaded, loadNear, prepend, type Source } from "./paging";
-import { usePosition, viewerFilter } from "./position";
-import { PANEL, placeArrow, useViewerLayout } from "./shell";
+import { sideShortcuts } from "./compare/compare";
+import { useListed } from "./paging/listed";
+import { useLiveItem } from "./paging/live-item";
+import {
+  drop,
+  earlier,
+  extend,
+  later,
+  loaded,
+  loadNear,
+  prepend,
+  type Source,
+} from "./paging/paging";
+import { usePosition, viewerFilter } from "./paging/position";
+import { bars, stripShown, togglePanel, toggleStrip, wide } from "./stage/layout";
+import { PANEL, placeArrow, useViewerLayout } from "./stage/shell";
 import {
   bindViewerGestures,
   modal,
@@ -55,9 +65,8 @@ import {
   slideContent,
   viewerOptions,
   zoomShortcuts,
-} from "./slides";
-import { useCompared, useComparing } from "./strip";
-import { onShown, swipeToPage, zoomAtOnce } from "./zoom";
+} from "./stage/slides";
+import { onShown, swipeToPage, zoomAtOnce } from "./stage/zoom";
 
 /** Moves off a deleted item: to the next, else the previous, else closes. */
 function stepAway(viewer: PhotoSwipe, count: number) {

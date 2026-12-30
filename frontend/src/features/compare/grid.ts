@@ -1,5 +1,5 @@
 import type { CompareComparison } from "../../api/types.gen";
-import type { Side } from "../viewer/compare-sides";
+import type { Side } from "../viewer/compare/compare-sides";
 
 /** A comparison's prompts and seeds down the side, its models across and the sides each pair made. */
 export type Matrix = {

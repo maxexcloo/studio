@@ -49,7 +49,7 @@ func TestModelSettingsBecomeRoles(t *testing.T) {
 		3: `{"imageModel":"quality","preferUncensored":true}`,
 	} {
 		var raw string
-		if err := db.read.QueryRowContext(ctx, "SELECT value FROM account_preferences WHERE account_id=?", id).Scan(&raw); err != nil {
+		if err := db.ReadDB.QueryRowContext(ctx, "SELECT value FROM account_preferences WHERE account_id=?", id).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
 		var got, wanted map[string]any
@@ -74,7 +74,7 @@ func TestNoModelSettingsStayUnset(t *testing.T) {
 	}
 	defer db.Close()
 	var settings, prefs int
-	if err := db.read.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM studio_settings WHERE key GLOB 'model*'), (SELECT count(*) FROM account_preferences WHERE value<>'{}')`).Scan(&settings, &prefs); err != nil || settings != 0 || prefs != 0 {
+	if err := db.ReadDB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM studio_settings WHERE key GLOB 'model*'), (SELECT count(*) FROM account_preferences WHERE value<>'{}')`).Scan(&settings, &prefs); err != nil || settings != 0 || prefs != 0 {
 		t.Errorf("%d settings and %d preferences: %v", settings, prefs, err)
 	}
 }

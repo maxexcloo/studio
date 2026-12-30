@@ -28,6 +28,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Plugin is Shares, on unless studio.yaml turns it off.
@@ -183,7 +184,7 @@ func (s *service) list(ctx context.Context, a store.Account, in itemRef) ([]list
 		if err != nil {
 			return err
 		}
-		links, err = store.Collect(rows, func(rows *sql.Rows) (listed, error) {
+		links, err = database.Collect(rows, func(rows *sql.Rows) (listed, error) {
 			var link listed
 			err := rows.Scan(&link.ID, &link.CreatedAt, &link.salt, &link.hash)
 			link.URL = s.signed(link.share)

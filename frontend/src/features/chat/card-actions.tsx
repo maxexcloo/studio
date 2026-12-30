@@ -12,7 +12,7 @@ import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import type { useItemActions } from "../items/menus/actions";
 import { animateDefault, animateItems } from "../items/menus/selection-menus";
 import type { Mode } from "../items/runs/suggestions";
-import { showVersions } from "../viewer/strip";
+import { showVersions } from "../viewer/bars/strip";
 import type { menuOpen } from "./menu-open";
 
 type Actions = ReturnType<typeof useItemActions>;

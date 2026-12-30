@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // runLife is how long a run's link opens its page.
@@ -65,7 +66,7 @@ func (s *service) run(ctx context.Context, token string, only int64) (items []st
 		if err != nil {
 			return err
 		}
-		ids, err := store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+		ids, err := database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 			var id int64
 			return id, rows.Scan(&id)
 		})

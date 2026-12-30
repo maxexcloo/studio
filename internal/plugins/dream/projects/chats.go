@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // ListChats lists the account's attached chats, newest chat first; none while Chat is off.
@@ -25,7 +26,7 @@ func (s *Service) ListChats(ctx context.Context, a store.Account, _ plugin.None)
 			if err != nil {
 				return err
 			}
-			attached, err := store.Collect(rows, func(rows *sql.Rows) (c wire.AttachedChat, err error) {
+			attached, err := database.Collect(rows, func(rows *sql.Rows) (c wire.AttachedChat, err error) {
 				return c, rows.Scan(&c.ChatID, &c.ProjectID)
 			})
 			if err != nil {
@@ -148,7 +149,7 @@ func ChatLikes(ctx context.Context, tx *sql.Tx, account, project int64) ([]taste
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (l taste.Liked, err error) { return l, rows.Scan(&l.ID, &l.Prompt, &l.Caption) })
+	return database.Collect(rows, func(rows *sql.Rows) (l taste.Liked, err error) { return l, rows.Scan(&l.ID, &l.Prompt, &l.Caption) })
 }
 
 // Origin is what Dream knows of an item it made (why it was shown and its question) and of the

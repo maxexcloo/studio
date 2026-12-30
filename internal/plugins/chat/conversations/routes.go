@@ -15,6 +15,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func (s *Service) List(ctx context.Context, a store.Account, in wire.ConversationQuery) (wire.ConversationPage, error) {
@@ -266,7 +267,7 @@ func (s *Service) Fork(ctx context.Context, a store.Account, in wire.ForkRequest
 			return err
 		}
 		type copied struct{ turn, role, content, value string }
-		items, err := store.Collect(rows, func(rows *sql.Rows) (copied, error) {
+		items, err := database.Collect(rows, func(rows *sql.Rows) (copied, error) {
 			var m copied
 			return m, rows.Scan(&m.turn, &m.role, &m.content, &m.value)
 		})

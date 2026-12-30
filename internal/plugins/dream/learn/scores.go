@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/domains"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // halfLife is how long a comparison answer takes to count half as much.
@@ -40,7 +40,7 @@ func AxisScores(ctx context.Context, tx *sql.Tx, account int64, compare domains.
 	if err != nil {
 		return nil, err
 	}
-	answers, err := store.Collect(rows, func(rows *sql.Rows) (a answer, err error) {
+	answers, err := database.Collect(rows, func(rows *sql.Rows) (a answer, err error) {
 		var members, kept, jobs []byte
 		if err := rows.Scan(&a.decided, &members, &kept, &jobs); err != nil {
 			return a, err

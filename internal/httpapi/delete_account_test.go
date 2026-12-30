@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // rowsOf counts what each table holds of an account, but for the vectors and themes Taste may make meanwhile.
@@ -38,7 +39,7 @@ func rowsOf(t *testing.T, f apitest.Fixture, account int64) map[string]int {
 		if err != nil {
 			return err
 		}
-		columns, err := store.Collect(rows, func(rows *sql.Rows) (c [2]string, err error) { return c, rows.Scan(&c[0], &c[1]) })
+		columns, err := database.Collect(rows, func(rows *sql.Rows) (c [2]string, err error) { return c, rows.Scan(&c[0], &c[1]) })
 		if err != nil {
 			return err
 		}

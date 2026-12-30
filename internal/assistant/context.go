@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // trailSteps is how many of a trail's latest steps writers read.
@@ -33,7 +33,7 @@ func (s *Service) TrailContext(ctx context.Context, account int64, trail string,
 		if err != nil {
 			return err
 		}
-		steps, err = store.Collect(rows, func(rows *sql.Rows) (step string, err error) {
+		steps, err = database.Collect(rows, func(rows *sql.Rows) (step string, err error) {
 			err = rows.Scan(&step)
 			return "Trail step: " + strings.Join(strings.Fields(step), " "), err
 		})

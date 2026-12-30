@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // shared are the tables that aren't one account's, so stay when an account is deleted.
@@ -46,7 +48,7 @@ func TestEveryTableIsErasedOrShared(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		kept, err = Collect(rows, func(rows *sql.Rows) (name string, err error) { return name, rows.Scan(&name) })
+		kept, err = database.Collect(rows, func(rows *sql.Rows) (name string, err error) { return name, rows.Scan(&name) })
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -74,7 +76,7 @@ func TestOnlyANewlyDeletedAccountIsErased(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.write.ExecContext(ctx, "UPDATE accounts SET deleted=1,disabled=1 WHERE id=?", earlier.ID); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, "UPDATE accounts SET deleted=1,disabled=1 WHERE id=?", earlier.ID); err != nil {
 		t.Fatal(err)
 	}
 	if found, err := db.ErasingAccounts(ctx); err != nil || len(found) != 0 {

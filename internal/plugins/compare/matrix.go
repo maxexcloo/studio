@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // scouts is how many images each model makes before the person chooses which continue.
@@ -117,7 +118,7 @@ func (s *service) resume(ctx context.Context, a store.Account, in resumeForm) (s
 		if err != nil {
 			return err
 		}
-		all, err := store.Collect(rows, func(rows *sql.Rows) (matrixVariant, error) {
+		all, err := database.Collect(rows, func(rows *sql.Rows) (matrixVariant, error) {
 			var v matrixVariant
 			var kind, model string
 			var provider store.Provider

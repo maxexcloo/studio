@@ -6,7 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Waiting cards made on a broken MOSS record before its fix, or at 8 steps on a MOSS model trained
@@ -17,7 +17,7 @@ func TestBrokenMossCardsRetireAsGlitches(t *testing.T) {
 	db, a := dreamtest.DreamStore(t)
 	const fixed = 1797408000000
 	cards := map[string]int64{}
-	steps, err := store.Migrations(migrations.Files)
+	steps, err := database.Migrations(migrations.Files)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 var ErrNotImage = errors.New("choose an image as a reference")
@@ -19,7 +21,7 @@ func (s *Store) AddReference(ctx context.Context, account, id int64) (Media, err
 		return Media{}, ErrNotImage
 	}
 	var saved int64
-	err = s.write.QueryRowContext(ctx, `INSERT INTO reference_assets(account_id,media_id,created_at)
+	err = s.WriteDB.QueryRowContext(ctx, `INSERT INTO reference_assets(account_id,media_id,created_at)
 		SELECT ?1,id,?3 FROM media WHERE account_id=?1 AND id=?2 AND deleted_at IS NULL AND kind='image'
 		ON CONFLICT(account_id,media_id) DO UPDATE SET created_at=reference_assets.created_at
 		RETURNING media_id`, account, id, time.Now().UnixMilli()).Scan(&saved)
@@ -36,14 +38,14 @@ func (s *Store) AddReferences(ctx context.Context, account int64, ids []int64) (
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.write.QueryContext(ctx, `INSERT INTO reference_assets(account_id,media_id,created_at)
+	rows, err := s.WriteDB.QueryContext(ctx, `INSERT INTO reference_assets(account_id,media_id,created_at)
 		SELECT ?1,id,?3 FROM media WHERE account_id=?1 AND id IN (SELECT value FROM json_each(?2)) AND deleted_at IS NULL AND kind='image'
 		ON CONFLICT(account_id,media_id) DO UPDATE SET created_at=reference_assets.created_at
 		RETURNING media_id`, account, jsonIDs(ids), time.Now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}
-	saved, err := Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	saved, err := database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 	out := make(map[int64]Media, len(saved))
 	for _, id := range saved {
 		if item, ok := items[id]; ok {

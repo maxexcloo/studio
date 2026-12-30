@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -47,7 +47,7 @@ func TestVersionsKeepFlatChats(t *testing.T) {
 	err = db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT "+messageFields+" FROM chat_messages WHERE conversation_id='c' ORDER BY id")
 		if err == nil {
-			before, err = store.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) })
+			before, err = database.Collect(rows, func(rows *sql.Rows) (wire.Message, error) { return scanMessage(rows) })
 		}
 		return err
 	})

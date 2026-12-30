@@ -17,6 +17,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const (
@@ -67,7 +68,7 @@ func (s *Service) Direction(ctx context.Context, account int64, chat string, ite
 		if err != nil {
 			return err
 		}
-		refused, err = store.Collect(rows, func(rows *sql.Rows) (string, error) {
+		refused, err = database.Collect(rows, func(rows *sql.Rows) (string, error) {
 			var prompt, issue string
 			err := rows.Scan(&prompt, &issue)
 			line := "- " + radiance.Line(h3.Descriptive(prompt), 160)
@@ -180,7 +181,7 @@ func (s *Service) Made(ctx context.Context, account int64, chat string) ([]strin
 		if err != nil {
 			return err
 		}
-		titles, err = store.Collect(rows, func(rows *sql.Rows) (title string, err error) { return title, rows.Scan(&title) })
+		titles, err = database.Collect(rows, func(rows *sql.Rows) (title string, err error) { return title, rows.Scan(&title) })
 		return err
 	})
 	return titles, err

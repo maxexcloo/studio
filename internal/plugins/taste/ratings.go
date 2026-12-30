@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func inserted(result sql.Result, err error) error {
@@ -95,7 +95,7 @@ func (s *service) rated(ctx context.Context, account int64, read reading) ([]sam
 		if err != nil {
 			return err
 		}
-		if samples, err = store.Collect(rows, scanSample); err != nil {
+		if samples, err = database.Collect(rows, scanSample); err != nil {
 			return err
 		}
 		made, err := creations(ctx, tx, account)

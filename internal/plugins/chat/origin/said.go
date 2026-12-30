@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Thread reads a chat's title and the messages on the branch it shows, for domains.Chats.
@@ -95,7 +95,7 @@ func madeBy(ctx context.Context, tx *sql.Tx, account int64, result string) ([]in
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	return database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
 // Conversations reads the account's chats ids name for domains.Chats, most recently updated first.

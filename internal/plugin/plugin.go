@@ -48,6 +48,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type Plugin interface {
@@ -351,7 +352,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		return nil, err
 	}
 	services.Tools = core(services)
-	var migrations []store.PluginMigrations
+	var migrations []database.PluginMigrations
 	for _, id := range ids {
 		cfg := configs[id]
 		deps := services
@@ -381,7 +382,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			services.Saves[id] = part.Saved
 		}
 		if part.Migrations != nil {
-			migrations = append(migrations, store.PluginMigrations{Plugin: id, Source: part.Migrations})
+			migrations = append(migrations, database.PluginMigrations{Plugin: id, Source: part.Migrations})
 		}
 		for name, tool := range part.Tools {
 			if _, exists := services.Tools[name]; exists {
@@ -466,14 +467,14 @@ func Migrate(ctx context.Context, db *store.Store, registered map[string]Plugin,
 		return err
 	}
 	services.Publish = func(int64, string, any) error { return nil }
-	var migrations []store.PluginMigrations
+	var migrations []database.PluginMigrations
 	for _, id := range ids {
 		part, err := configure(registered, id, configs[id], services)
 		if err != nil {
 			return err
 		}
 		if part.Migrations != nil {
-			migrations = append(migrations, store.PluginMigrations{Plugin: id, Source: part.Migrations})
+			migrations = append(migrations, database.PluginMigrations{Plugin: id, Source: part.Migrations})
 		}
 	}
 	return db.MigratePlugins(ctx, migrations)

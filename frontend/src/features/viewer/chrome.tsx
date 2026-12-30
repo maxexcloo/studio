@@ -12,15 +12,15 @@ import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import type { useItemActions } from "../items/menus/actions";
-import { AudioPanel } from "./audio";
-import { ViewerBar } from "./bar";
-import { CompareSides } from "./compare";
-import { Details } from "./details";
-import { Heading } from "./heading";
-import { ViewerShell } from "./shell";
-import { loadState, sharpening, zoomed, type zoomShortcuts } from "./slides";
-import { Strip, useComparing, useRunPosition } from "./strip";
-import { Upscales } from "./upscales";
+import { ViewerBar } from "./bars/bar";
+import { Heading } from "./bars/heading";
+import { Strip, useComparing, useRunPosition } from "./bars/strip";
+import { Upscales } from "./bars/upscales";
+import { CompareSides } from "./compare/compare";
+import { Details } from "./details/details";
+import { AudioPanel } from "./stage/audio";
+import { ViewerShell } from "./stage/shell";
+import { loadState, sharpening, zoomed, type zoomShortcuts } from "./stage/slides";
 
 /**
  * The viewer's solid bars, which the media sits between: the header on top and, at the bottom, the

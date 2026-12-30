@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // variantLetter names a 0-based variant position as A..Z, AA..AZ, BA...
@@ -456,7 +457,7 @@ func (s *service) template(ctx context.Context, account, id int64) (runInput, er
 		if err != nil {
 			return err
 		}
-		input.Variants, err = store.Collect(rows, func(rows *sql.Rows) (variantInput, error) {
+		input.Variants, err = database.Collect(rows, func(rows *sql.Rows) (variantInput, error) {
 			var variant variantInput
 			var request string
 			if err := rows.Scan(&variant.Label, &variant.Kind, &variant.Provider, &variant.Model, &request); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // FixtureItem is a gallery item for AddItems.
@@ -73,7 +74,7 @@ func References(t *testing.T, f Fixture) (ids []int64) {
 		if err != nil {
 			return err
 		}
-		ids, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		ids, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		return err
 	}); err != nil {
 		t.Fatal(err)

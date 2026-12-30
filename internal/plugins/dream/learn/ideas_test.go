@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Liked work from long ago starts new work as readily as the newest.
@@ -126,7 +126,7 @@ func TestAReferencedImageWasAnimated(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			got, err := store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+			got, err := database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 			if err != nil {
 				return err
 			}
