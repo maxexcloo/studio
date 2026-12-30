@@ -18,14 +18,12 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
+	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
-
-// maxPrompts is how many prompts one generate call queues.
-const maxPrompts = 100
 
 // errSteered ends a batch whose prompts are still being written when the person sends a message
 // into the reply.
@@ -43,7 +41,7 @@ type batch struct {
 	// parent is the turn's context; ctx also ends when a steer cuts the batch short.
 	parent, ctx context.Context
 	cancel      context.CancelCauseFunc
-	written     *writings
+	written     *writer.Writings
 	// shared is what the tool keeps between the prompts' calls.
 	shared *tools.Batch
 	// sceneGuides are the prompting guides the call's scenes are written to, which a call for scenes sets
@@ -112,9 +110,9 @@ type batchCall struct {
 
 func (s *service) newBatch(ctx context.Context, a store.Account, c wire.Conversation, call batchCall) *batch {
 	b := &batch{service: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(assistant.MenuText(call.asked, 60), c.Title),
-		ready: make(chan int, maxPrompts), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
-	if b.written, _ = ctx.Value(writingsKey{}).(*writings); b.written == nil {
-		ctx, b.written = withWritings(ctx, c.Model)
+		ready: make(chan int, writer.MaxPrompts), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
+	if b.written = writer.WritingsOf(ctx); b.written == nil {
+		ctx, b.written = writer.WithWritings(ctx, c.Model)
 	}
 	b.ctx, b.cancel = context.WithCancelCause(ctx)
 	b.shared = &tools.Batch{Record: b.record}
@@ -158,9 +156,9 @@ func (b *batch) steered() bool { return errors.Is(context.Cause(b.ctx), errSteer
 // what the model hears of the call. It fails only when a stop ends the turn.
 func (b *batch) run(scenes int) (any, error) {
 	defer b.close()
-	list := generatePrompts(string(b.args))
+	list := writer.GeneratePrompts(string(b.args))
 	b.total = len(list)
-	var brief sceneBrief
+	var brief writer.SceneBrief
 	if scenes > 0 {
 		b.total = scenes
 		// Titles name prompts the call gave, which scenes replace.
@@ -170,13 +168,13 @@ func (b *batch) run(scenes int) (any, error) {
 			b.args, _ = json.Marshal(args)
 		}
 		var err error
-		if brief, err = b.sceneBrief(b.ctx, b.a, b.c, b.args, scenes); err != nil {
+		if brief, err = b.writer.SceneBrief(b.ctx, b.a, b.c, b.args, scenes); err != nil {
 			if b.parent.Err() != nil {
 				return nil, context.Cause(b.parent)
 			}
 			return map[string]string{"error": err.Error()}, nil
 		}
-		b.sceneGuides, b.scened = brief.guides, true
+		b.sceneGuides, b.scened = brief.Guides, true
 	}
 	if refusal := b.check(b.total); refusal != "" {
 		if b.parent.Err() != nil {
@@ -190,7 +188,7 @@ func (b *batch) run(scenes int) (any, error) {
 		}
 		return b.finish(nil)
 	}
-	return b.finish(b.eachScene(b.ctx, b.a, b.c, brief, scenes, func(_ int, prompt string) { b.add(prompt) }))
+	return b.finish(b.writer.EachScene(b.ctx, b.a, b.c, brief, scenes, func(_ int, prompt string) { b.add(prompt) }))
 }
 
 // check has the tool check the call's settings for a number of prompts, and returns why it refuses
@@ -217,7 +215,7 @@ func (b *batch) arguments(prompts, titles []string) json.RawMessage {
 	if slices.ContainsFunc(titles, func(t string) bool { return t != "" }) {
 		args["titles"], _ = json.Marshal(titles)
 	}
-	out, _ := withPrompts(args, prompts)
+	out, _ := writer.WithPrompts(args, prompts)
 	return out
 }
 
@@ -238,9 +236,9 @@ func (b *batch) add(prompt string) {
 	i := len(b.given)
 	b.given, b.final = append(b.given, prompt), append(b.final, prompt)
 	switch {
-	case i >= maxPrompts:
-		b.rejected[i] = fmt.Sprintf("one call queues at most %d prompts; queue the rest in further calls", maxPrompts)
-	case len(repeats(b.c.Variety, b.cut, []string{prompt}, allAsked(b.c, b.said))) > 0:
+	case i >= writer.MaxPrompts:
+		b.rejected[i] = fmt.Sprintf("one call queues at most %d prompts; queue the rest in further calls", writer.MaxPrompts)
+	case len(writer.Repeats(b.c.Variety, b.cut, []string{prompt}, writer.AllAsked(b.c, b.said))) > 0:
 		b.rejected[i] = "already queued by the call that was cut short"
 	}
 	_, rejected := b.rejected[i]
@@ -249,13 +247,13 @@ func (b *batch) add(prompt string) {
 	if rejected {
 		return
 	}
-	check := promptCheck{before: b.before, said: b.said, repeat: b.repeat, from: i}
-	if !check.flawed(b.c, string(so)) {
+	check := writer.PromptCheck{Before: b.before, Said: b.said, Repeat: b.repeat, From: i}
+	if !check.Flawed(b.c, string(so)) {
 		b.ready <- i
 		return
 	}
 	b.checking.Go(func() {
-		fixed := generatePrompts(string(b.checked(b.ctx, b.a, b.c, so, check)))[i]
+		fixed := writer.GeneratePrompts(string(b.writer.Checked(b.ctx, b.a, b.c, so, check)))[i]
 		b.mu.Lock()
 		b.final[i] = fixed
 		b.mu.Unlock()
@@ -333,7 +331,7 @@ func (b *batch) record(ctx context.Context, tx *sql.Tx, jobs []store.Job) error 
 	}
 	m := b.result
 	m.ChatMessage = radiance.ChatMessage{Role: "tool", ToolCallID: b.id, Content: b.tell(b.unfinished(append(b.shared.Jobs(), jobs...), cutShort))}
-	m.Writers = b.written.models("generate", string(b.arguments(b.queuedAsGiven(), nil)))
+	m.Writers = b.written.Models(string(b.arguments(b.queuedAsGiven(), nil)))
 	saved, err := conversations.PutMessage(ctx, tx, b.c, m)
 	if err == nil {
 		b.pending = append(pending, saved)
@@ -450,7 +448,7 @@ func (b *batch) finish(wrote error) (any, error) {
 	case steered:
 		return map[string]string{"error": noneCutSteer}, nil
 	case wrote != nil:
-		return map[string]string{"error": errScenes.Error()}, nil
+		return map[string]string{"error": writer.ErrScenes.Error()}, nil
 	case b.refused != "":
 		return map[string]string{"error": b.refused}, nil
 	case len(turnedDown) == 1:

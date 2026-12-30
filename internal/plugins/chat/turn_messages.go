@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -155,7 +156,7 @@ func (s *service) stop(ctx context.Context, a store.Account, in wire.Conversatio
 	if !ok {
 		return plugin.None{}, conversations.ErrIdle
 	}
-	cancel(errStopped)
+	cancel(answering.ErrStopped)
 	return plugin.None{}, nil
 }
 

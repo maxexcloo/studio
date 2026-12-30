@@ -55,7 +55,7 @@ func TestChatLeavesTasteAloneWhereOff(t *testing.T) {
 		if strings.Contains(deferred, "taste") == on {
 			t.Errorf("on %t: to be found are %q", on, deferred)
 		}
-		if strings.Contains(system, tasteOff) == on || strings.Contains(system, "Lean toward what they like") != on || !strings.Contains(system, "linen") {
+		if strings.Contains(system, "The user has Taste turned off for Chats") == on || strings.Contains(system, "Lean toward what they like") != on || !strings.Contains(system, "linen") {
 			t.Errorf("on %t: told %s", on, system)
 		}
 	}

@@ -1,4 +1,4 @@
-package chat
+package briefing
 
 import (
 	"cmp"
@@ -19,7 +19,7 @@ const madeWindow = 200
 // work says where the work this chat queued stands now, by group in the order it was asked for,
 // so a reply can follow "the second one" or "all of these" and notice what finished or failed
 // since it queued it. A chat that queued nothing has none.
-func (s *service) work(ctx context.Context, account int64, c wire.Conversation) (string, error) {
+func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) (string, error) {
 	jobs, err := s.Store.JobsFrom(ctx, account, store.Origin{Kind: "chat", Ref: c.ID}, madeWindow)
 	if err != nil || len(jobs) == 0 {
 		return "", err

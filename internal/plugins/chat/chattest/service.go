@@ -44,3 +44,13 @@ func Assistant() *radiance.Assistant {
 		return `{"next":["Make it night","Animate it"]}`, nil
 	}}
 }
+
+// Replying is what Chat's parts share where the text model gives each reply in turn, and the messages it was asked with.
+func Replying(t *testing.T, replies ...string) (*assistant.Service, store.Account, *[][]radiance.ChatMessage) {
+	asked := &[][]radiance.ChatMessage{}
+	s, a := New(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		*asked = append(*asked, messages)
+		return radiance.ChatMessage{Role: "assistant", Content: replies[len(*asked)-1]}, nil
+	}, func(string, any) {})
+	return s, a, asked
+}

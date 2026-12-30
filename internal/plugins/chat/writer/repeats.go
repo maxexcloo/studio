@@ -1,4 +1,4 @@
-package chat
+package writer
 
 import (
 	"context"
@@ -52,7 +52,7 @@ var standaloneInstruction = prompts.Lines(`Some of the person's visual generatio
 // or an earlier turn.
 func refersBack(arguments string) []int {
 	var out []int
-	for i, prompt := range generatePrompts(arguments) {
+	for i, prompt := range GeneratePrompts(arguments) {
 		if prompts.RefersBack(prompt) != "" {
 			out = append(out, i)
 		}
@@ -60,8 +60,8 @@ func refersBack(arguments string) []int {
 	return out
 }
 
-// generatePrompts are the prompts a generate call's arguments queue.
-func generatePrompts(arguments string) []string {
+// GeneratePrompts are the prompts a generate call's arguments queue.
+func GeneratePrompts(arguments string) []string {
 	var args struct {
 		Prompt  string   `json:"prompt"`
 		Prompts []string `json:"prompts"`
@@ -75,12 +75,12 @@ func generatePrompts(arguments string) []string {
 	return args.Prompts
 }
 
-// earlierPrompts are the prompts of the generate calls among earlier ones.
-func earlierPrompts(earlier []radiance.ChatCall) []string {
+// EarlierPrompts are the prompts of the generate calls among earlier ones.
+func EarlierPrompts(earlier []radiance.ChatCall) []string {
 	var out []string
 	for _, call := range earlier {
 		if call.Function.Name == "generate" {
-			out = append(out, generatePrompts(call.Function.Arguments)...)
+			out = append(out, GeneratePrompts(call.Function.Arguments)...)
 		}
 	}
 	return out
@@ -123,10 +123,10 @@ func rewords(prompt, other, asked map[string]bool, look map[string]int) bool {
 	return fresh <= fewNew && float64(shared) >= samePrompt*float64(shared+apart)
 }
 
-// repeats are the 0-based positions of the prompts of list that repeat one of before or an earlier one
+// Repeats are the 0-based positions of the prompts of list that repeat one of before or an earlier one
 // of list. asked is what the person asked for in the thread. A chat at low Variety asks for prompts
 // close to one another, so only the same words repeat one there.
-func repeats(variety string, before, list []string, asked string) []int {
+func Repeats(variety string, before, list []string, asked string) []int {
 	own, look := scene(asked), map[string]int{}
 	seen := make([]map[string]bool, 0, len(before)+len(list))
 	add := func(words map[string]bool, scenes bool) {
@@ -179,12 +179,12 @@ func theirWords(said []string, standing string) string {
 // them open, or with a detail changed at low Variety. The writer is told all the person asked for, but
 // not the earlier prompts, as one shown them copies them, and asked once more where a prompt still
 // repeats one.
-func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model string, c wire.Conversation, args json.RawMessage, positions []int, check promptCheck) (json.RawMessage, error) {
-	list, instruction := generatePrompts(string(args)), rewriteInstruction
+func (s *Service) rewriteRepeats(ctx context.Context, a store.Account, model string, c wire.Conversation, args json.RawMessage, positions []int, check PromptCheck) (json.RawMessage, error) {
+	list, instruction := GeneratePrompts(string(args)), rewriteInstruction
 	if c.Variety == "low" {
 		instruction = closeInstruction
 	}
-	return s.rewritePrompts(ctx, a, model, instruction+theirWords(check.said, c.Instructions), args, positions, func(fresh []string) string {
+	return s.rewritePrompts(ctx, a, model, instruction+theirWords(check.Said, c.Instructions), args, positions, func(fresh []string) string {
 		for i, p := range positions {
 			list[p] = fresh[i]
 		}
@@ -206,9 +206,9 @@ func (r rewrites) Usable() bool { return r.usable }
 // rewritePrompts has the chat's model rewrite the prompts at positions of a generate call's
 // arguments as instruction says. flawed is why its first reply should be written again, though it
 // could be used, or "".
-func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, instruction string, arguments json.RawMessage, positions []int, flawed func(fresh []string) string) (json.RawMessage, error) {
+func (s *Service) rewritePrompts(ctx context.Context, a store.Account, model, instruction string, arguments json.RawMessage, positions []int, flawed func(fresh []string) string) (json.RawMessage, error) {
 	ctx = radiance.WithJob(ctx, "chat-prompts")
-	prompts := generatePrompts(string(arguments))
+	prompts := GeneratePrompts(string(arguments))
 	repeating := make([]string, len(positions))
 	for i, p := range positions {
 		repeating[i] = prompts[p]
@@ -238,7 +238,7 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 	}
 	for i, p := range positions {
 		if prompt := strings.TrimSpace(rewritten.Prompts[i]); prompt != "" {
-			wrote(ctx, prompts[p], prompt, store.PromptStep{Step: store.StepReworded, Model: writers.Last()})
+			Wrote(ctx, prompts[p], prompt, store.PromptStep{Step: store.StepReworded, Model: writers.Last()})
 			prompts[p] = completed(ctx, always, prompt)
 		}
 	}
@@ -246,5 +246,5 @@ func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, in
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return nil, err
 	}
-	return withPrompts(args, prompts)
+	return WithPrompts(args, prompts)
 }

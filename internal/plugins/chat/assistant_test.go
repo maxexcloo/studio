@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest/story"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -15,13 +16,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// replying is a chat service whose writer gives each reply in turn, and the messages it was asked with.
+// replying is a chat service as chattest.Replying makes one.
 func replying(t *testing.T, replies ...string) (*service, store.Account, *[][]radiance.ChatMessage) {
-	asked := &[][]radiance.ChatMessage{}
-	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		*asked = append(*asked, messages)
-		return radiance.ChatMessage{Role: "assistant", Content: replies[len(*asked)-1]}, nil
-	}, func(string, any) {})
+	shared, a, asked := chattest.Replying(t, replies...)
+	s := newService(shared)
+	t.Cleanup(s.wg.Wait)
 	return s, a, asked
 }
 

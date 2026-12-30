@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -17,9 +18,9 @@ import (
 // A reply dropped while it reasons, or left blank, is written again, and an open thread shows only
 // the newest attempt.
 func TestARetriedReplyShowsOnlyItsNewestAttempt(t *testing.T) {
-	saved := RetryDelays
-	RetryDelays = []time.Duration{time.Millisecond}
-	t.Cleanup(func() { RetryDelays = saved })
+	saved := answering.RetryDelays
+	answering.RetryDelays = []time.Duration{time.Millisecond}
+	t.Cleanup(func() { answering.RetryDelays = saved })
 	for name, first := range map[string]func(http.ResponseWriter){
 		"dropped": func(w http.ResponseWriter) {
 			// Past the deltas' batching, so the first attempt's reasoning has been published.

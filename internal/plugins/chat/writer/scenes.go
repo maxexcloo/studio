@@ -1,4 +1,4 @@
-package chat
+package writer
 
 import (
 	"context"
@@ -25,14 +25,17 @@ import (
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
+// MaxPrompts is how many prompts one generate call queues.
+const MaxPrompts = 100
+
 // promptWriters is how many of a call's prompts are written at once, each by its own writer call.
 const promptWriters = 12
 
-// errScenes tells the model Studio could not write a batch's scenes, so it writes them itself.
-var errScenes = errors.New("Studio could not write these scenes; write each prompt yourself in prompts")
+// ErrScenes tells the model Studio could not write a batch's scenes, so it writes them itself.
+var ErrScenes = errors.New("Studio could not write these scenes; write each prompt yourself in prompts")
 
 // sceneInstruction is the same for every picture of a call, so providers cache it. What is one
-// picture's own goes last in the user message (sceneBrief.ask), as writers answering without
+// picture's own goes last in the user message (SceneBrief.ask), as writers answering without
 // reasoning follow that message and pass over an idea set among instructions.
 var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that, changing none of it: name its subject, action, place and things in the first sentence. Open on this picture's own most telling subject, action or detail, never on a stock mention of the camera or medium that would open any other picture as well, unless the model's prompting guide asks for another opening. Keep to the chat's standing instructions wherever they say who or what is shown, the style, the place or what to leave out. Make anything general particular, but give nobody a job or trade unless what is asked for is about work. A number of pictures asked for is the whole series', never what one shows, and so are people named in the plural or by several looks or nationalities, as in "varied A, B and C women": show one of them, alone, unless a couple or group is asked for or what this picture shows has more.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
@@ -59,7 +62,7 @@ func (p scenePrompt) Usable() bool { return p.fit }
 // it, as generation refuses it otherwise, which its Prompt History shows.
 func completed(ctx context.Context, always taste.Steering, prompt string) string {
 	whole := always.Complete(prompt)
-	wrote(ctx, prompt, whole, store.PromptStep{Step: store.StepTaste})
+	Wrote(ctx, prompt, whole, store.PromptStep{Step: store.StepTaste})
 	return whole
 }
 
@@ -67,7 +70,7 @@ func completed(ctx context.Context, always taste.Steering, prompt string) string
 // others and none takes on their sentence skeleton. missed is why the prompt at i should be written
 // again, once, though it could be used, or "". wrote takes each as it comes, with the model that wrote it, from several calls at once. One that
 // can't be written keeps those not begun from being asked for.
-func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, missed func(i int, prompt string) string, wrote func(i int, prompt, model string)) error {
+func (s *Service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, missed func(i int, prompt string) string, wrote func(i int, prompt, model string)) error {
 	ctx = radiance.WithPrompts(radiance.WithJob(ctx, "chat-prompts"), 1)
 	_, unwanted, err := s.Writing(ctx, a.ID, "chats")
 	if err != nil {
@@ -132,21 +135,21 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 
 // progress shows on the conversation that total prompts are being written, and returns what to call
 // as each is.
-func (s *service) progress(a store.Account, c wire.Conversation, total int) func() {
+func (s *Service) progress(a store.Account, c wire.Conversation, total int) func() {
 	var mu sync.Mutex
 	done := 0
-	s.conversations.Wait(a.ID, c.ID, writingPrompts(done, total))
+	s.shows.Wait(a.ID, c.ID, WritingPrompts(done, total))
 	return func() {
 		mu.Lock()
 		defer mu.Unlock()
 		done++
-		s.conversations.Wait(a.ID, c.ID, writingPrompts(done, total))
+		s.shows.Wait(a.ID, c.ID, WritingPrompts(done, total))
 	}
 }
 
 // ideas chooses what each of n pictures of a brief shows, all in one call so no two are alike. Where
 // fewer can be used it asks once more, apart from those it has.
-func (s *service) ideas(ctx context.Context, a store.Account, model string, brief sceneBrief, n int) (ideas.Plan, error) {
+func (s *Service) ideas(ctx context.Context, a store.Account, model string, brief SceneBrief, n int) (ideas.Plan, error) {
 	compiler := s.IdeasBy(ctx, a, model)
 	plan, err := compiler.Choose(ctx, brief.wanted, n)
 	if short := n - len(plan.Ideas); err == nil && short > 0 && !plan.Listed {
@@ -160,12 +163,12 @@ func (s *service) ideas(ctx context.Context, a store.Account, model string, brie
 	return plan, err
 }
 
-// eachScene has a prompt written for each of a brief's pictures (eachPrompt), from an idea of its own
+// EachScene has a prompt written for each of a brief's pictures (eachPrompt), from an idea of its own
 // unless the chat is at low Variety, and shows on the conversation how many are. Pictures beyond the
 // ideas, as of a request that lists fewer things, are other takes of them. One whose prompt plainly
 // passes over its idea is asked for once more. The steps from the request to each prompt are kept for
 // its Prompt History.
-func (s *service) eachScene(ctx context.Context, a store.Account, c wire.Conversation, brief sceneBrief, scenes int, add func(i int, prompt string)) error {
+func (s *Service) EachScene(ctx context.Context, a store.Account, c wire.Conversation, brief SceneBrief, scenes int, add func(i int, prompt string)) error {
 	progressed := s.progress(a, c, scenes)
 	ctx, model := s.writerModel(ctx, a, c.Model)
 	alike, plan := strings.TrimSpace(radiance.Variety["low"]), ideas.Plan{}
@@ -195,10 +198,10 @@ func (s *service) eachScene(ctx context.Context, a store.Account, c wire.Convers
 	}, func(i int, prompt, model string) {
 		from := brief.request
 		if idea := shown[i]; idea != "" {
-			wrote(ctx, from, idea, store.PromptStep{Step: store.StepIdea, Model: plan.Writer, Detail: plan.Detail()})
+			Wrote(ctx, from, idea, store.PromptStep{Step: store.StepIdea, Model: plan.Writer, Detail: plan.Detail()})
 			from = idea
 		}
-		wrote(ctx, from, prompt, store.PromptStep{Step: store.StepWritten, Model: model, Detail: brief.guideName})
+		Wrote(ctx, from, prompt, store.PromptStep{Step: store.StepWritten, Model: model, Detail: brief.guideName})
 		progressed()
 		add(i, completed(ctx, brief.always, prompt))
 	})
@@ -208,17 +211,17 @@ func (s *service) eachScene(ctx context.Context, a store.Account, c wire.Convers
 
 // writeScenes replaces the shared prompt of a generate call asking for scenes with a prompt for
 // each scene.
-func (s *service) writeScenes(ctx context.Context, a store.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
+func (s *Service) writeScenes(ctx context.Context, a store.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
 	if scenes < 1 {
 		return arguments, nil
 	}
-	brief, err := s.sceneBrief(ctx, a, c, arguments, scenes)
+	brief, err := s.SceneBrief(ctx, a, c, arguments, scenes)
 	if err != nil {
 		return nil, err
 	}
 	list := make([]string, scenes)
-	if err := s.eachScene(ctx, a, c, brief, scenes, func(i int, prompt string) { list[i] = prompt }); err != nil {
-		return nil, fmt.Errorf("%w: %w", errScenes, err)
+	if err := s.EachScene(ctx, a, c, brief, scenes, func(i int, prompt string) { list[i] = prompt }); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrScenes, err)
 	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(arguments, &raw); err != nil {
@@ -226,16 +229,16 @@ func (s *service) writeScenes(ctx context.Context, a store.Account, c wire.Conve
 	}
 	// Titles name prompts the call gave, which scenes replace.
 	delete(raw, "titles")
-	return withPrompts(raw, list)
+	return WithPrompts(raw, list)
 }
 
-// A sceneBrief is what the writers of a generate call's scenes are told.
-type sceneBrief struct {
+// A SceneBrief is what the writers of a generate call's scenes are told.
+type SceneBrief struct {
 	// request is what every scene shares, and guide, steering and people the blocks each writer reads.
 	request, guide, steering, people string
 	// guides are guide's own texts, which the pictures' prompts are written to, and guideName its name
 	// and version.
-	guides    []string
+	Guides    []string
 	guideName string
 	// standing is the chat's standing instructions, which settle what the request leaves out.
 	standing string
@@ -249,7 +252,7 @@ type sceneBrief struct {
 
 // asked is what the person asks for: the request, then the chat's standing instructions. Both go in the
 // user message, which writers follow over their instructions.
-func (b sceneBrief) asked() string {
+func (b SceneBrief) asked() string {
 	if b.standing == "" {
 		return b.request
 	}
@@ -259,7 +262,7 @@ func (b sceneBrief) asked() string {
 
 // ask is the user message a picture's writer answers: what the person asks for, then the idea it shows
 // last. take counts the pictures already made of that idea.
-func (b sceneBrief) ask(idea string, take int) string {
+func (b SceneBrief) ask(idea string, take int) string {
 	if idea == "" {
 		return b.asked()
 	}
@@ -270,9 +273,9 @@ func (b sceneBrief) ask(idea string, take int) string {
 	return strings.Join(append(parts, "What this picture shows, which the prompt is written from: "+idea), "\n")
 }
 
-// sceneBrief gathers what the writers of a generate call's scenes are told, each writing one alone,
+// SceneBrief gathers what the writers of a generate call's scenes are told, each writing one alone,
 // and what their ideas are asked for with.
-func (s *service) sceneBrief(ctx context.Context, a store.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (brief sceneBrief, err error) {
+func (s *Service) SceneBrief(ctx context.Context, a store.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (brief SceneBrief, err error) {
 	var args struct {
 		Prompt     string
 		Characters []string
@@ -280,7 +283,7 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c wire.Conver
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return brief, err
 	}
-	if scenes > maxPrompts {
+	if scenes > MaxPrompts {
 		return brief, errors.New("Ask for at most 100 scenes at a time")
 	}
 	if strings.TrimSpace(args.Prompt) == "" {
@@ -298,10 +301,10 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c wire.Conver
 		return brief, plugin.ToolError{Message: plugin.ToolRefusal(err)}
 	}
 	if catalogue, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
-		if brief.guides, err = s.Guides(ctx, a, catalogue, model); err != nil {
+		if brief.Guides, err = s.Guides(ctx, a, catalogue, model); err != nil {
 			return brief, err
 		}
-		brief.guide = prompts.Guide(model, brief.guides)
+		brief.guide = prompts.Guide(model, brief.Guides)
 		if brief.guideName, err = library.GuideName(ctx, s.Store, a, radiance.Kin(catalogue, model)); err != nil {
 			return brief, err
 		}
@@ -332,12 +335,12 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c wire.Conver
 	return brief, nil
 }
 
-// sharing gives a generate call for scenes that came without a prompt the person's own latest words
+// Sharing gives a generate call for scenes that came without a prompt the person's own latest words
 // as what every scene shares, as some models leave it empty.
-func sharing(arguments json.RawMessage, scenes int, latest string) json.RawMessage {
+func Sharing(arguments json.RawMessage, scenes int, latest string) json.RawMessage {
 	var args map[string]json.RawMessage
 	if scenes < 1 || strings.TrimSpace(latest) == "" || json.Unmarshal(arguments, &args) != nil ||
-		strings.TrimSpace(strings.Join(generatePrompts(string(arguments)), "")) != "" {
+		strings.TrimSpace(strings.Join(GeneratePrompts(string(arguments)), "")) != "" {
 		return arguments
 	}
 	args["prompt"], _ = json.Marshal(latest)
@@ -349,9 +352,21 @@ func sharing(arguments json.RawMessage, scenes int, latest string) json.RawMessa
 	return out
 }
 
-// withPrompts are a generate call's arguments queueing these prompts.
-func withPrompts(args map[string]json.RawMessage, list []string) (json.RawMessage, error) {
+// WithPrompts are a generate call's arguments queueing these prompts.
+func WithPrompts(args map[string]json.RawMessage, list []string) (json.RawMessage, error) {
 	delete(args, "prompt")
 	args["prompts"], _ = json.Marshal(list)
 	return json.Marshal(args)
+}
+
+// WritingPrompts says a generate call's prompts are being written, with how many are done, of total
+// where that is known.
+func WritingPrompts(done, total int) string {
+	switch {
+	case total > 1:
+		return fmt.Sprintf("Writing prompts · %d of %d", done, total)
+	case done > 0 && total == 0:
+		return fmt.Sprintf("Writing prompts · %d done", done)
+	}
+	return "Writing prompts"
 }

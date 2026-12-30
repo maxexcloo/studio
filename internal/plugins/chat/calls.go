@@ -12,9 +12,12 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
+	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
+	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
@@ -26,8 +29,8 @@ import (
 // tool refused. It fails only when a stop ends the turn. asked is the message the call answers.
 func (s *service) callTool(ctx context.Context, a store.Account, c wire.Conversation, asked, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	started := time.Now()
-	if ctx.Value(writingsKey{}) == nil {
-		ctx, _ = withWritings(ctx, c.Model)
+	if writer.WritingsOf(ctx) == nil {
+		ctx, _ = writer.WithWritings(ctx, c.Model)
 	}
 	ctx = jobrequest.WithAsked(ctx, asked)
 	result, err := tool.Call(jobrequest.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
@@ -35,7 +38,7 @@ func (s *service) callTool(ctx context.Context, a store.Account, c wire.Conversa
 	switch {
 	case err == nil:
 		return result, nil
-	case errors.Is(err, context.Canceled) || errors.Is(err, errStopped) || errors.Is(context.Cause(ctx), errStopped):
+	case errors.Is(err, context.Canceled) || errors.Is(err, answering.ErrStopped) || errors.Is(context.Cause(ctx), answering.ErrStopped):
 		slog.Info("Chat tool call cancelled", "conversation", c.ID, "tool", name, "error", cmp.Or(context.Cause(ctx), err))
 		if ctx.Err() != nil {
 			return nil, err
@@ -99,16 +102,16 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 	s.running[c.ID] = cancel
 	s.wg.Go(func() {
 		given := args
-		work, written := withWritings(work, model)
+		work, written := writer.WithWritings(work, model)
 		// Prompts the person wrote over the call's are theirs.
-		was := generatePrompts(call.Function.Arguments)
-		for i, prompt := range generatePrompts(string(given)) {
+		was := writer.GeneratePrompts(call.Function.Arguments)
+		for i, prompt := range writer.GeneratePrompts(string(given)) {
 			if i < len(was) {
-				wrote(work, was[i], prompt, store.PromptStep{Step: store.StepEdited})
+				writer.Wrote(work, was[i], prompt, store.PromptStep{Step: store.StepEdited})
 			}
 		}
 		// The call's prompts were written to the guides the chat is given.
-		_, guides, err := s.generationModels(work, a.ID, aboutVideo(c, records))
+		_, guides, err := s.briefing.GenerationModels(work, a.ID, briefing.AboutVideo(c, records))
 		if err == nil {
 			work = tools.WithGuides(work, guides...)
 			args, err = s.calls.WithCharacters(work, a.ID, c.ID, name, calls.Tidied(name, args))
@@ -123,17 +126,17 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 				DryRun bool `json:"dry_run"`
 			}
 			_ = json.Unmarshal(given, &own)
-			args = sharing(args, own.Scenes, asked)
+			args = writer.Sharing(args, own.Scenes, asked)
 			var earlier []radiance.ChatCall
 			for _, m := range records {
 				earlier = append(earlier, m.Calls...)
 			}
 			if own.Scenes > 0 && !own.DryRun {
 				b := s.newBatch(jobrequest.WithRequest(work), a, c, batchCall{id: again.ID, tool: tool, args: args, asked: asked,
-					before: earlierPrompts(earlier), repeat: true, rerun: true, tell: func(result any) string { return calls.RanByPerson(result, changed) }})
+					before: writer.EarlierPrompts(earlier), repeat: true, rerun: true, tell: func(result any) string { return calls.RanByPerson(result, changed) }})
 				result, err = b.run(own.Scenes)
 				ran = b.result.ID
-			} else if args, err = s.drafted(work, a, c, args, own.Scenes, promptCheck{before: earlierPrompts(earlier), repeat: true}); err != nil && work.Err() == nil {
+			} else if args, err = s.writer.Drafted(work, a, c, args, own.Scenes, writer.PromptCheck{Before: writer.EarlierPrompts(earlier), Repeat: true}); err != nil && work.Err() == nil {
 				slog.Warn("Chat could not write a rerun's scenes", "conversation", c.ID, "error", err)
 				result, err = map[string]string{"error": err.Error()}, nil
 			}
@@ -142,13 +145,13 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 			result, err = s.runTool(tools.WithTyped(work), a, c, asked, name, tool, args)
 		}
 		if err == nil {
-			err = s.conversations.Save(work, a.ID, c, &saved, wire.Message{ID: ran, Writers: written.models(name, string(given)), ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: calls.RanByPerson(result, changed)}})
+			err = s.conversations.Save(work, a.ID, c, &saved, wire.Message{ID: ran, Writers: written.Models(string(given)), ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: calls.RanByPerson(result, changed)}})
 		}
 		s.mu.Lock()
 		delete(s.running, c.ID)
 		s.mu.Unlock()
 		s.finish(work, a, c, nil, err)
-		if err == nil || errors.Is(context.Cause(work), errStopped) {
+		if err == nil || errors.Is(context.Cause(work), answering.ErrStopped) {
 			s.next(a.ID, c.ID, nil)
 		}
 		cancel(nil)

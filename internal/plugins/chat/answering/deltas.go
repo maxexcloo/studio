@@ -1,4 +1,4 @@
-package chat
+package answering
 
 import (
 	"strings"
@@ -19,7 +19,7 @@ type deltaBatch struct {
 	stop, done chan struct{}
 }
 
-func batchDeltas(publish func(string)) *deltaBatch {
+func BatchDeltas(publish func(string)) *deltaBatch {
 	b := &deltaBatch{publish: publish, stop: make(chan struct{}), done: make(chan struct{})}
 	tick := time.NewTicker(deltaInterval)
 	go func() {
@@ -39,7 +39,7 @@ func batchDeltas(publish func(string)) *deltaBatch {
 	return b
 }
 
-func (b *deltaBatch) add(text string) {
+func (b *deltaBatch) Add(text string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.text.WriteString(text)
@@ -58,7 +58,7 @@ func (b *deltaBatch) flush() {
 	b.count = 0
 }
 
-func (b *deltaBatch) close() {
+func (b *deltaBatch) Close() {
 	close(b.stop)
 	<-b.done
 	b.mu.Lock()

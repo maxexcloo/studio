@@ -1,4 +1,4 @@
-package chat
+package briefing
 
 import (
 	"database/sql"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -18,7 +19,8 @@ import (
 // Chat is told the name the Library gives its default model, beside what tools take.
 func TestChatIsToldLibraryNames(t *testing.T) {
 	t.Parallel()
-	s, a, _ := replying(t)
+	shared, a := chattest.New(t, nil, func(string, any) {})
+	s := New(shared)
 	offerLoRA(t, s)
 	if err := s.Store.ReplaceLibraryNames(t.Context(), []store.LibraryName{
 		{Kind: "model", Alias: radiancefake.ImageModel, ID: radiancefake.ImageModel, Name: "Quiet Moss v1.0"},
@@ -26,7 +28,7 @@ func TestChatIsToldLibraryNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Store.SetModels(store.Models{ImageFast: radiancefake.ImageModel})
-	told, _, err := s.generationModels(t.Context(), a.ID, false)
+	told, _, err := s.GenerationModels(t.Context(), a.ID, false)
 	if want := "Images run on Quiet Moss v1.0 (model ID " + radiancefake.ImageModel + ")"; err != nil || !strings.Contains(told, want) {
 		t.Fatalf("instructions %q %v, want %q", told, err, want)
 	}
@@ -36,7 +38,8 @@ func TestChatIsToldLibraryNames(t *testing.T) {
 // prompting guide, and which guides it was given.
 func TestChatIsToldWhatItStartsOnWithNoDefault(t *testing.T) {
 	t.Parallel()
-	s, a, _ := replying(t)
+	shared, a := chattest.New(t, nil, func(string, any) {})
+	s := New(shared)
 	offerLoRA(t, s)
 	s.Queue = queue.New(t.Context(), s.Store, nil, events.New(), nil)
 	if err := library.Import(t.Context(), s.Store, []library.Entry{
@@ -55,18 +58,18 @@ func TestChatIsToldWhatItStartsOnWithNoDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	told, given, err := s.generationModels(t.Context(), a.ID, false)
+	told, given, err := s.GenerationModels(t.Context(), a.ID, false)
 	if err != nil || !strings.Contains(told, "(model ID "+image+")") || !strings.Contains(told, "Prompting guide for "+image) ||
 		!strings.Contains(told, "Videos run on") || strings.Contains(told, "Write beats.") || len(given) != 1 {
 		t.Fatalf("told %q, given %q, %v", told, given, err)
 	}
-	if told, given, err = s.generationModels(t.Context(), a.ID, true); err != nil || !strings.Contains(told, "Write beats.") || len(given) != 2 {
+	if told, given, err = s.GenerationModels(t.Context(), a.ID, true); err != nil || !strings.Contains(told, "Write beats.") || len(given) != 2 {
 		t.Fatalf("a chat about video is told %q, given %q, %v", told, given, err)
 	}
 }
 
 // offerLoRA connects s to a fake Radiance and gives its adapter a reviewed Library record.
-func offerLoRA(t *testing.T, s *service) {
+func offerLoRA(t *testing.T, s *Service) {
 	t.Helper()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)

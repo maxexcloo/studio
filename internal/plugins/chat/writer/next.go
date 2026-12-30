@@ -1,9 +1,7 @@
-package chat
+package writer
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -12,7 +10,6 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -21,42 +18,9 @@ var nextInstruction = prompts.Lines("Suggest two to four short messages the pers
 	"Make each fit the whole chat: its direction, characters and what the person has settled on. Never suggest what the chat already did or made, something the person already asked for, or anything they said no to or turned down.",
 	prompts.Data("the supplied text"), prompts.JSON(`{"next": ["<message>", …]}`))
 
-// offerNext offers the person short next messages under a chat's newest reply, unless a later turn,
-// such as a queued message's, has begun. A failure leaves none.
-func (s *service) offerNext(ctx context.Context, a store.Account, c wire.Conversation, reply string) {
-	if now, err := s.conversations.Lookup(ctx, a.ID, c.ID); err != nil || now.Turn != c.Turn || now.Status == "running" {
-		return
-	}
-	records, err := s.conversations.Records(ctx, a.ID, c.ID, 0, true)
-	if err != nil {
-		slog.Warn("Read a chat to suggest next messages", "conversation", c.ID, "error", err)
-		return
-	}
-	var request string
-	var tools []string
-	for _, m := range slices.Backward(records) {
-		if m.Role == "user" && m.Content != "" {
-			request = m.Content
-			break
-		}
-		for _, call := range m.Calls {
-			tools = append(tools, call.Function.Name)
-		}
-	}
-	if safety.Refused(request) {
-		return
-	}
-	origin, err := s.origin.Direction(ctx, a.ID, c.ID, 0, 0)
-	if err != nil {
-		slog.Warn("Read a chat's direction to suggest next messages", "conversation", c.ID, "error", err)
-	}
-	made, err := s.origin.Made(ctx, a.ID, c.ID)
-	if err != nil {
-		slog.Warn("Read what a chat made to suggest next messages", "conversation", c.ID, "error", err)
-	}
-	if len(made) > 0 {
-		origin = append(origin, "Already made in the chat, newest first: "+strings.Join(made, "; "))
-	}
+// Next is two to four short messages the person might send next under a chat's newest reply, from what
+// they asked for, the tools it called, where the chat has got to and the titles of what it made.
+func (s *Service) Next(ctx context.Context, a store.Account, c wire.Conversation, request, reply string, tools, origin, made []string, h Hold) (next []string, err error) {
 	steering, err := s.TasteLines(ctx, a.ID, "suggestions")
 	if err != nil {
 		slog.Warn("Read taste to suggest next messages", "conversation", c.ID, "error", err)
@@ -65,8 +29,10 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c wire.Convers
 	if len(tools) > 0 {
 		text += "\nTools the reply called: " + strings.Join(tools, ", ")
 	}
+	if len(made) > 0 {
+		origin = append(origin, "Already made in the chat, newest first: "+strings.Join(made, "; "))
+	}
 	text += "\n\nThe chat this exchange ends:\n" + strings.Join(origin, "\n")
-	var next []string
 	check := func(reply *struct{ Next []string }) string {
 		next = next[:0]
 		for _, line := range reply.Next {
@@ -81,14 +47,6 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c wire.Convers
 		return ""
 	}
 	messages := []radiance.ChatMessage{{Role: "system", Content: nextInstruction + steering}, {Role: "user", Content: text}}
-	if err = afterTurn(ctx, s, a, c, messages, check); err != nil {
-		slog.Warn("Suggest next chat messages", "conversation", c.ID, "error", err)
-		return
-	}
-	updated, err := s.conversations.SetNext(ctx, a.ID, c, next)
-	if err == nil {
-		s.conversations.Changed(a.ID, updated)
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		slog.Warn("Save next chat messages", "conversation", c.ID, "error", err)
-	}
+	err = afterTurn(ctx, s, a, c, messages, check, h)
+	return next, err
 }

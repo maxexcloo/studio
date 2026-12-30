@@ -1,21 +1,19 @@
-package chat
+package briefing
 
 import (
-	"context"
 	"database/sql"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // A chat's work note counts each job once, by its newest run, and says why one failed.
 func TestChatWorkNote(t *testing.T) {
 	t.Parallel()
-	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
-		return radiance.ChatMessage{}, nil
-	}, func(string, any) {})
+	shared, a := chattest.New(t, nil, func(string, any) {})
+	s := New(shared)
 	c := wire.Conversation{ID: "c"}
 	if note, err := s.work(t.Context(), a.ID, c); err != nil || note != "" {
 		t.Fatalf("a chat that queued nothing got %q, %v", note, err)

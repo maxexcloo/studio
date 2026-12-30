@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
+	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -36,9 +38,9 @@ const ample = time.Minute
 func localChat(t *testing.T, limit time.Duration, card string, count func(http.ResponseWriter, *http.Request, *service),
 	reply http.HandlerFunc) (end plugin.ChatTurn, waited []string, content string) {
 	t.Helper()
-	poll, kept := holdPoll, holdLimit
-	holdPoll, holdLimit = 10*time.Millisecond, limit
-	t.Cleanup(func() { holdPoll, holdLimit = poll, kept })
+	poll, kept := answering.HoldPoll, answering.HoldLimit
+	answering.HoldPoll, answering.HoldLimit = 10*time.Millisecond, limit
+	t.Cleanup(func() { answering.HoldPoll, answering.HoldLimit = poll, kept })
 	radianceStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
@@ -143,7 +145,7 @@ func TestLocalReplyKeepsShowingItsPrompts(t *testing.T) {
 		streamed(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"one","function":{"name":"generate"}}]}}]}`, piece(`{"prompts":["A heron",`))
 		awaitWaiting(t, "Writing prompts · 1 done")
 		// A check that still ran past the limit would end the reply, and has ten polls to do so.
-		time.Sleep(limit + 10*holdPoll)
+		time.Sleep(limit + 10*answering.HoldPoll)
 		// The second prompt opens but isn't finished, so the line reads as it did.
 		streamed(w, piece(`"An`))
 		streamed(w, piece(` egret"]}`), `data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`, "data: [DONE]")
@@ -269,7 +271,7 @@ func TestLocalReplyStopsWhileCounting(t *testing.T) {
 		s.mu.Lock()
 		stop := s.running["c"]
 		s.mu.Unlock()
-		stop(errStopped)
+		stop(answering.ErrStopped)
 		select {
 		case <-r.Context().Done():
 		case <-time.After(5 * time.Second):
@@ -342,9 +344,9 @@ func TestLocalReplyCountWaitsForMemory(t *testing.T) {
 
 // A title refused for memory waits its Retry-After and asks again, rather than keeping the prompt.
 func TestTitleWaitsForMemory(t *testing.T) {
-	kept := holdLimit
-	holdLimit = ample
-	t.Cleanup(func() { holdLimit = kept })
+	kept := answering.HoldLimit
+	answering.HoldLimit = ample
+	t.Cleanup(func() { answering.HoldLimit = kept })
 	var calls atomic.Int32
 	radianceStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
@@ -392,9 +394,9 @@ var leaves = []string{`data: {"choices":[{"delta":{},"finish_reason":"error"}]}`
 // A reply cut short because its model made way for another keeps its words and carries on once,
 // saying why it waits; cut again, it ends with a plain reason.
 func TestLocalReplyContinuesOnceAfterMakingWay(t *testing.T) {
-	saved := RetryDelays
-	RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
-	t.Cleanup(func() { RetryDelays = saved })
+	saved := answering.RetryDelays
+	answering.RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { answering.RetryDelays = saved })
 	text := `data: {"choices":[{"delta":{"content":"Herons stand"}}]}`
 	thought := `data: {"choices":[{"delta":{"reasoning_content":"Which heron?"}}]}`
 	for name, test := range map[string]struct {
@@ -426,10 +428,10 @@ func TestLocalReplyContinuesOnceAfterMakingWay(t *testing.T) {
 			if content != test.content && test.content != "" {
 				t.Errorf("the thread ends %q", content)
 			}
-			if !strings.Contains(fmt.Sprint(waited), "Loading Qwen Local "+pausedLine) || strings.Contains(fmt.Sprint(waited), "Retrying") {
+			if !strings.Contains(fmt.Sprint(waited), "Loading Qwen Local "+answering.PausedLine) || strings.Contains(fmt.Sprint(waited), "Retrying") {
 				t.Errorf("the chat waited for %q", waited)
 			}
-			if nudged := strings.Contains(last, continueNudge) && strings.Contains(last, "Herons stand"); nudged != test.nudged {
+			if nudged := strings.Contains(last, briefing.ContinueNudge) && strings.Contains(last, "Herons stand"); nudged != test.nudged {
 				t.Errorf("the model was last sent %s", last)
 			}
 		})
