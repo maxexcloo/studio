@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -131,11 +132,11 @@ func (s Service) inSet(ctx context.Context, a accounts.Account, args *ReuseReque
 	if len(args.IDs) > 0 || args.Only != "" && args.Only != "disliked" {
 		return invalid("give ids or a set, and only disliked or nothing")
 	}
-	filter := store.GalleryFilter{Set: args.Set}
+	filter := listing.GalleryFilter{Set: args.Set}
 	if args.Only == "disliked" {
 		filter.Verdict = "hide"
 	}
-	items, err := s.Store.Gallery(ctx, a.ID, filter, nil, jobrequest.MaxReuse+1)
+	items, err := s.Store.Listing.Gallery(ctx, a.ID, filter, nil, jobrequest.MaxReuse+1)
 	if err != nil {
 		return err
 	}

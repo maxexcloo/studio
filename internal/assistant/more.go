@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -156,7 +157,7 @@ func (s *Service) earlierMorePrompts(ctx context.Context, account int64, item it
 		if scope == "set" {
 			limit = 40
 		}
-		members, err := s.Store.Gallery(ctx, account, store.GalleryFilter{Set: *item.SetID}, nil, limit)
+		members, err := s.Store.Listing.Gallery(ctx, account, listing.GalleryFilter{Set: *item.SetID}, nil, limit)
 		if err != nil {
 			return nil, err
 		}

@@ -112,7 +112,7 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 		}
 	}
 	if embedding != "" {
-		db.RankBest = s.best
+		db.Listing.RankBest = s.best
 		items.MediaDeleted.Observe(hub, func(account int64, deleted events.RemovedID) { s.vectors.remove(account, deleted.ID) })
 		items.GalleryPurged.Observe(hub, func(account int64, purged events.IDs) { s.vectors.remove(account, purged.IDs...) })
 	}

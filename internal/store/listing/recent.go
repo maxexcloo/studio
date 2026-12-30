@@ -1,4 +1,4 @@
-package store
+package listing
 
 import (
 	"container/list"
@@ -45,4 +45,10 @@ func (r *recent[V]) put(key string, value V) {
 		r.use.Remove(oldest)
 		delete(r.items, oldest.Value.(entry[V]).key)
 	}
+}
+
+// revised is a value computed from an account's media at a media revision.
+type revised[V any] struct {
+	revision int64
+	value    V
 }

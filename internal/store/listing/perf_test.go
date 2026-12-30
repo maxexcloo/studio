@@ -1,24 +1,24 @@
-package store
+package listing_test
 
 import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"math"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
-	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/listing"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-func perfStore(t *testing.T) (*Store, accounts.Account) {
+func perfStore(t *testing.T) (*store.Store, accounts.Account) {
 	t.Helper()
-	s, err := openTest(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	s, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,69 +30,13 @@ func perfStore(t *testing.T) (*Store, accounts.Account) {
 	return s, account
 }
 
-func planOf(t *testing.T, s *Store, query string, args ...any) string {
-	t.Helper()
-	rows, err := s.ReadDB.Query("EXPLAIN QUERY PLAN "+query, args...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	steps, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
-		var id, parent, unused int
-		var step string
-		err := rows.Scan(&id, &parent, &unused, &step)
-		return step, err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.Join(steps, "; ")
-}
-
-func TestHotReadsUseTheirIndexes(t *testing.T) {
+func TestOriginRefPrefixReadsARange(t *testing.T) {
 	t.Parallel()
-	s, account := perfStore(t)
-	// Of many failed jobs, few are to be tried again.
-	if err := s.Write(t.Context(), func(tx *sql.Tx) error {
-		for i := range 500 {
-			retry := 0
-			if i%100 == 0 {
-				retry = i + 1
-			}
-			if _, err := tx.Exec(`INSERT INTO jobs(account_id,kind,status,model,request,created_at,updated_at,retry_at)
-				VALUES (?,'image','failed','m','{}',1,1,?)`, account.ID, retry); err != nil {
-				return err
-			}
-		}
-		_, err := tx.Exec("ANALYZE")
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		query string
-		args  []any
-		index string
-	}{
-		{"SELECT id FROM jobs " + fromOrigin(provenance.Origin{Kind: "chat", Ref: "a"}) + " ORDER BY id DESC", []any{1, "chat", "a"}, "jobs_origin_ref"},
-		{"SELECT id FROM jobs " + retrying, nil, "jobs_retrying"},
-		{"SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", []any{"image"}, "model_samples_kind"},
-		{"SELECT media_id, vector FROM media_vectors WHERE account_id = ? ORDER BY media_id", []any{1}, "media_vectors_account_media"},
-	} {
-		if plan := planOf(t, s, c.query, c.args...); !strings.Contains(plan, c.index) || strings.Contains(plan, "TEMP B-TREE") {
-			t.Errorf("%s plans %q, want %s", c.query, plan, c.index)
-		}
-	}
-	where, args := filterWhere(account.ID, GalleryFilter{OriginRefPrefix: "trail:"})
+	s, account := testsqlite.OpenOwned(t)
+	where, args := listing.FilterWhere(account, listing.GalleryFilter{OriginRefPrefix: "trail:"})
 	query := "SELECT count(*) FROM media INDEXED BY media_origin_ref WHERE " + strings.Join(where, " AND ")
-	if plan := planOf(t, s, query, args...); !strings.Contains(plan, "origin_ref>? AND origin_ref<?") {
+	if plan := testsqlite.Plan(t, s, query, args...); !strings.Contains(plan, "origin_ref>? AND origin_ref<?") {
 		t.Errorf("a reference's prefix plans %q, want a range of media_origin_ref", plan)
-	}
-	if err := s.Optimise(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	var pages int
-	if err := s.ReadDB.QueryRow("PRAGMA cache_size").Scan(&pages); err != nil || pages != -16000 {
-		t.Errorf("cache_size is %d: %v", pages, err)
 	}
 }
 
@@ -106,7 +50,7 @@ func TestOriginRefPrefixKeepsWholeThreads(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	items, err := s.Gallery(t.Context(), account.ID, GalleryFilter{OriginRefPrefix: "trail:"}, nil, 20)
+	items, err := s.Listing.Gallery(t.Context(), account.ID, listing.GalleryFilter{OriginRefPrefix: "trail:"}, nil, 20)
 	if err != nil || len(items) != 3 {
 		t.Fatalf("listed %d items: %v", len(items), err)
 	}
@@ -114,33 +58,6 @@ func TestOriginRefPrefixKeepsWholeThreads(t *testing.T) {
 		if !want[m.OriginRef] {
 			t.Errorf("listed %q", m.OriginRef)
 		}
-	}
-}
-
-// A search holds only what it finds, whatever the IDs.
-func TestFoundIsSparse(t *testing.T) {
-	t.Parallel()
-	s, account := perfStore(t)
-	const far = int64(1) << 40
-	for id, prompt := range map[int64]string{3: "red dress", far: "a red dress", far + 5: "a dress, red", far + 9: "blue coat"} {
-		if _, err := s.WriteDB.Exec(`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
-			VALUES (?,?,'image',?,1,1,0,'image/png',?,'',1)`, id, account.ID, fmt.Sprint(id), prompt); err != nil {
-			t.Fatal(err)
-		}
-	}
-	filter := GalleryFilter{Search: "red dress"}
-	if err := s.find(t.Context(), account.ID, &filter); err != nil {
-		t.Fatal(err)
-	}
-	f := filter.found
-	if !slices.Equal(f.ids, []int64{3, far, far + 5}) || !slices.Equal(f.tiers, []uint8{tierPhrase, tierPhrase, tierWhole}) {
-		t.Fatalf("found %v in tiers %v", f.ids, f.tiers)
-	}
-	if f.tier(far+9) != 0 || f.tier(-1) != 0 || (*found)(nil).tier(3) != 0 {
-		t.Error("an item not found has a tier")
-	}
-	if got := f.within(tierWhole, math.MaxUint8); got != fmt.Sprintf("[%d]", far+5) {
-		t.Errorf("found whole: %s", got)
 	}
 }
 
@@ -173,7 +90,7 @@ func TestAPageReadsItemsWhole(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	page, err := s.Gallery(ctx, account.ID, GalleryFilter{}, nil, 10)
+	page, err := s.Listing.Gallery(ctx, account.ID, listing.GalleryFilter{}, nil, 10)
 	if err != nil || len(page) != 2 {
 		t.Fatalf("page %+v: %v", page, err)
 	}

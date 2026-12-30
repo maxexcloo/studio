@@ -15,7 +15,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // A prompt repeating an earlier one is rewritten before it queues, unless the person
@@ -88,7 +88,7 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	}
 	turn(false)
 	// The run carries the title and notes Chat's call gave it.
-	if sets, err := f.DB.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5); err != nil || len(sets) != 1 || sets[0].Title != "Lighthouse Rides" || sets[0].Notes != "Trying bicycles by the sea." {
+	if sets, err := f.DB.Listing.Sets(t.Context(), 1, listing.GalleryFilter{}, 0, 5); err != nil || len(sets) != 1 || sets[0].Title != "Lighthouse Rides" || sets[0].Notes != "Trying bicycles by the sea." {
 		t.Fatalf("the run's title and notes: %+v %v", sets, err)
 	}
 	// Asking for the same again in the next turn queues it again, even with the same arguments.
@@ -97,7 +97,7 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	// Each turn's call that names no run has Studio name it once it has queued.
 	named := 0
 	for deadline := time.Now().Add(20 * time.Second); named != 2; time.Sleep(10 * time.Millisecond) {
-		sets, err := f.DB.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5)
+		sets, err := f.DB.Listing.Sets(t.Context(), 1, listing.GalleryFilter{}, 0, 5)
 		if err != nil || time.Now().After(deadline) {
 			t.Fatalf("the unnamed runs' titles and notes: %+v %v", sets, err)
 		}

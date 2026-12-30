@@ -5,9 +5,9 @@ import (
 	"database/sql"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // pastResult is one decided result: a member of one of Studio's decided cards.
@@ -69,7 +69,7 @@ func (s *Service) Past(ctx context.Context, a accounts.Account, in PastQuery) (p
 }
 
 // Discarded narrows a gallery filter to the discards still held, those decided last first.
-func (s *Service) Discarded(ctx context.Context, account int64, f *store.GalleryFilter) error {
+func (s *Service) Discarded(ctx context.Context, account int64, f *listing.GalleryFilter) error {
 	f.IDs, f.Chosen, f.Discards = nil, true, map[int64]string{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT x.id,iif(c.decided_by='dream',c.pass_reason,'') FROM dream_cards c

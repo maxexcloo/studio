@@ -12,9 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/promptlist"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // runTool runs a call as callTool does. A generate call whose model named no run queues at once
@@ -96,7 +96,7 @@ func (s *Service) applyName(ctx context.Context, a accounts.Account, jobs []int6
 	}
 	for _, set := range sets {
 		// A run with nothing made yet isn't listed.
-		listed, err := s.Store.Sets(ctx, a.ID, store.GalleryFilter{Set: set.ID}, 0, 1)
+		listed, err := s.Store.Listing.Sets(ctx, a.ID, listing.GalleryFilter{Set: set.ID}, 0, 1)
 		if err != nil {
 			return err
 		}

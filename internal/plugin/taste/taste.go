@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // A Ref is something the person likes or dislikes, named as learnt traits name it: kind is "words",
@@ -539,7 +539,7 @@ func Resolution(width, height float64) string {
 		return ""
 	}
 	edge := int(max(width, height))
-	for _, band := range store.GallerySizes {
+	for _, band := range listing.GallerySizes {
 		if edge <= band.Max {
 			return band.ID
 		}
@@ -549,7 +549,7 @@ func Resolution(width, height float64) string {
 
 // ResolutionName is a band's name as the gallery's Size filter reads, "" for an ID that is none.
 func ResolutionName(id string) string {
-	for _, band := range store.GallerySizes {
+	for _, band := range listing.GallerySizes {
 		if band.ID == id {
 			return band.Label
 		}

@@ -11,9 +11,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 func TestGalleryFiltersAndLineage(t *testing.T) {
@@ -81,20 +81,20 @@ func TestGalleryFiltersAndLineage(t *testing.T) {
 	if len(versions) != 2 || versions[0].ID != ids[0] || versions[1].ID != ids[2] {
 		t.Fatal("wrong lineage")
 	}
-	mid := apitest.ReadJSON[store.View](t, apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Mid","filters":{"minDuration":5,"maxDuration":10}}`, nil, 201))
-	if views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
+	mid := apitest.ReadJSON[listing.View](t, apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Mid","filters":{"minDuration":5,"maxDuration":10}}`, nil, 201))
+	if views := apitest.ReadJSON[[]listing.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
 		t.Fatalf("view ignores duration: %+v", views)
 	}
 	apitest.Request(t, f, "DELETE", "/api/gallery/views/"+mid.ID, "", nil, 204).Body.Close()
 	// The fixtures are decades old, so a view of the past week counts only what is made now.
-	week := apitest.ReadJSON[store.View](t, apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Week","filters":{"days":7}}`, nil, 201))
+	week := apitest.ReadJSON[listing.View](t, apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Week","filters":{"days":7}}`, nil, 201))
 	if week.Count != 0 {
 		t.Fatalf("view ignores its days: %+v", week)
 	}
 	apitest.Request(t, f, "DELETE", "/api/gallery/views/"+week.ID, "", nil, 204).Body.Close()
-	view := apitest.ReadJSON[store.View](t, apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Creek","filters":{"q":"Bottlebrush"}}`, nil, 201))
+	view := apitest.ReadJSON[listing.View](t, apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Creek","filters":{"q":"Bottlebrush"}}`, nil, 201))
 	apitest.Request(t, f, "PUT", "/api/gallery/views/"+view.ID, `{"name":"Streams","filters":{"kind":"video"}}`, nil, 200).Body.Close()
-	views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
+	views := apitest.ReadJSON[[]listing.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
 	if len(views) != 1 || views[0].Name != "Streams" {
 		t.Fatal("view was not updated")
 	}

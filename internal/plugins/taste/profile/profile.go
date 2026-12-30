@@ -13,8 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/phrases"
 	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/plugins/taste/tidy"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // Service reads and edits what Taste holds of an account.
@@ -76,7 +76,7 @@ func (s *Service) profile(ctx context.Context, account int64) (profile, error) {
 	}
 	allowed := s.enabledAreas()
 	out.Preferences.Areas = slices.DeleteFunc(slices.Clone(out.Preferences.Areas), func(a string) bool { return !slices.Contains(allowed, a) })
-	for _, band := range store.GallerySizes {
+	for _, band := range listing.GallerySizes {
 		out.Resolutions = append(out.Resolutions, resolution{band.ID, band.Label})
 	}
 	out.Asks = slices.DeleteFunc(out.Asks, func(a preferences.Ask) bool { return !phrases.Visual(a.Phrase) })

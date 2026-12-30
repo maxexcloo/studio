@@ -2,9 +2,11 @@ package testsqlite
 
 import (
 	"context"
+	"database/sql"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -174,4 +176,23 @@ func DatabaseBefore(t testing.TB, before string, statements ...string) string {
 		}
 	}
 	return path
+}
+
+// Plan is how SQLite would run query, one step after another.
+func Plan(t testing.TB, s *store.Store, query string, args ...any) string {
+	t.Helper()
+	rows, err := s.ReadDB.Query("EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
+		var id, parent, unused int
+		var step string
+		err := rows.Scan(&id, &parent, &unused, &step)
+		return step, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(steps, "; ")
 }

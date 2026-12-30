@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -29,14 +30,14 @@ type Actions struct {
 	// Families reads the model families known now.
 	Families func(context.Context) Families
 	// Discarded narrows a filter to what Dream's deck discarded; nil while Dream is off.
-	Discarded func(ctx context.Context, account int64, f *store.GalleryFilter) error
+	Discarded func(ctx context.Context, account int64, f *listing.GalleryFilter) error
 	// Compare reports whether the Compare plugin, which comparison filters need, is on.
 	Compare bool
 }
 
 // Families are the model families a filter names and Facets counts, as Library reads them.
 type Families interface {
-	Apply(*store.GalleryFilter)
+	Apply(*listing.GalleryFilter)
 	Distinct(families, chosen []string) []string
 	Family(model string) string
 	Label(family string) string
@@ -128,13 +129,13 @@ func (a Actions) Shown(ctx context.Context, account, id int64, show string) (ite
 
 // Names are the records an account's items are named by.
 type Names struct {
-	Collections []store.Collection
+	Collections []listing.Collection
 	Characters  []characters.Character
 }
 
 // Names reads what Detail names an item's places by.
 func (a Actions) Names(ctx context.Context, account int64) (names Names, err error) {
-	if names.Collections, err = a.DB.Collections(ctx, account); err != nil {
+	if names.Collections, err = a.DB.Listing.Collections(ctx, account); err != nil {
 		return names, err
 	}
 	names.Characters, err = a.DB.Characters.All(ctx, account)
@@ -157,7 +158,7 @@ func (a Actions) Detail(ctx context.Context, account int64, names Names, id int6
 	if d.Media, err = a.Shown(ctx, account, id, show); err != nil {
 		return d, err
 	}
-	held, err := a.DB.CollectionsHolding(ctx, account, []int64{d.Media.ID})
+	held, err := a.DB.Listing.CollectionsHolding(ctx, account, []int64{d.Media.ID})
 	if err != nil {
 		return d, err
 	}

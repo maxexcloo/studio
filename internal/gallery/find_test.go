@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -18,29 +18,29 @@ import (
 func TestFilterAddsToItsView(t *testing.T) {
 	t.Parallel()
 	no, yes := false, true
-	raw, err := json.Marshal(store.GalleryFilter{Kind: "image", Tags: []string{"sea"}, Originals: true, Viewed: &yes, Collection: "coast"})
+	raw, err := json.Marshal(listing.GalleryFilter{Kind: "image", Tags: []string{"sea"}, Originals: true, Viewed: &yes, Collection: "coast"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := []store.View{{Name: "Shore", Filters: raw}}
-	collections := []store.Collection{{ID: "coast", Name: "Coast"}, {ID: "gums", Name: "Gums"}}
+	views := []listing.View{{Name: "Shore", Filters: raw}}
+	collections := []listing.Collection{{ID: "coast", Name: "Coast"}, {ID: "gums", Name: "Gums"}}
 	f, err := Actions{}.Filter(Search{View: "shore", Collection: "GUMS", Zone: time.UTC,
-		Filter: store.GalleryFilter{Kind: "video", Tags: []string{}, Viewed: &no}}, views, collections)
+		Filter: listing.GalleryFilter{Kind: "video", Tags: []string{}, Viewed: &no}}, views, collections)
 	if err != nil || f.Kind != "video" || !slices.Equal(f.Tags, []string{"sea"}) || !f.Originals || f.Viewed == nil || *f.Viewed || f.Collection != "gums" {
 		t.Fatalf("got %+v, %v", f, err)
 	}
 	for _, test := range []struct {
 		name        string
 		search      Search
-		collections []store.Collection
+		collections []listing.Collection
 		want        error
 	}{
 		{"an unknown view", Search{View: "Odd"}, collections, NameError{"saved view", "Odd"}},
 		{"an unknown collection", Search{Collection: "Odd"}, collections, NameError{"collection", "Odd"}},
 		{"a view of a deleted collection", Search{View: "Shore"}, nil, ViewError{"Shore"}},
 		{"an odd day", Search{From: "yesterday", Zone: time.UTC}, nil, ErrDay},
-		{"an odd kind", Search{Filter: store.GalleryFilter{Kind: "odd"}}, nil, ErrFilter},
-		{"comparisons without Compare", Search{Filter: store.GalleryFilter{Comparison: "compared"}}, nil, ErrFilter},
+		{"an odd kind", Search{Filter: listing.GalleryFilter{Kind: "odd"}}, nil, ErrFilter},
+		{"comparisons without Compare", Search{Filter: listing.GalleryFilter{Comparison: "compared"}}, nil, ErrFilter},
 	} {
 		if _, err := (Actions{}).Filter(test.search, views, test.collections); !errors.Is(err, test.want) {
 			t.Errorf("%s: got %v, want %v", test.name, err, test.want)
@@ -113,10 +113,10 @@ func TestFindingByNameStaysWithinTheAccount(t *testing.T) {
 	if err != nil || saved.Count != 2 {
 		t.Fatalf("saving a search: %+v %v", saved, err)
 	}
-	if again, err := a.SaveSearch(ctx, mine.ID, "shore", Search{Filter: store.GalleryFilter{Kind: "image"}}); err != nil || again.ID != saved.ID {
+	if again, err := a.SaveSearch(ctx, mine.ID, "shore", Search{Filter: listing.GalleryFilter{Kind: "image"}}); err != nil || again.ID != saved.ID {
 		t.Errorf("saving over a view: %+v %v", again, err)
 	}
-	if _, err := a.SaveSearch(ctx, mine.ID, "Set", Search{Filter: store.GalleryFilter{Set: 1}}); !errors.Is(err, ErrOpens) {
+	if _, err := a.SaveSearch(ctx, mine.ID, "Set", Search{Filter: listing.GalleryFilter{Set: 1}}); !errors.Is(err, ErrOpens) {
 		t.Errorf("saving what the gallery can't open: %v", err)
 	}
 	if _, err := a.FindView(ctx, other.ID, "Shore"); !errors.Is(err, NameError{"saved view", "Shore"}) {
@@ -127,7 +127,7 @@ func TestFindingByNameStaysWithinTheAccount(t *testing.T) {
 func TestListingAndSelect(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	a := Actions{Discarded: func(_ context.Context, _ int64, f *store.GalleryFilter) error {
+	a := Actions{Discarded: func(_ context.Context, _ int64, f *listing.GalleryFilter) error {
 		f.IDs, f.Chosen = []int64{7}, true
 		return nil
 	}}
@@ -137,9 +137,9 @@ func TestListingAndSelect(t *testing.T) {
 		ids            []int64
 		chosen, ranked bool
 	}{
-		{"one word", Query{Filter: store.GalleryFilter{Search: "sea"}}, nil, false, false},
-		{"several words", Query{Filter: store.GalleryFilter{Search: "rainy street"}}, nil, false, true},
-		{"items by ID keep their order", Query{Filter: store.GalleryFilter{Search: "rainy street"}, IDs: []int64{3, 1}}, []int64{3, 1}, true, false},
+		{"one word", Query{Filter: listing.GalleryFilter{Search: "sea"}}, nil, false, false},
+		{"several words", Query{Filter: listing.GalleryFilter{Search: "rainy street"}}, nil, false, true},
+		{"items by ID keep their order", Query{Filter: listing.GalleryFilter{Search: "rainy street"}, IDs: []int64{3, 1}}, []int64{3, 1}, true, false},
 		{"discards", Query{Discards: true}, []int64{7}, true, false},
 	} {
 		l, err := a.Listing(ctx, 1, test.query)

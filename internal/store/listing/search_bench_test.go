@@ -1,4 +1,4 @@
-package store_test
+package listing_test
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -86,22 +87,22 @@ func BenchmarkSearch(b *testing.B) {
 	db, account := searchBench(b, 60_000)
 	for _, search := range []string{"lighthouse", "woman", "rainy street", "a rainy street at night", "a woman in a red dress walking on a beach at sunset",
 		"lighthuse", "golden woman standing in soft neon light by a wet window at night in the rain, red umbrella, blue forest street, sunset portrait of a man dancing"} {
-		filter := store.GalleryFilter{Kind: "image", Search: search, Ranked: store.Ranks(search)}
-		n, err := db.CountGallery(b.Context(), account, filter)
+		filter := listing.GalleryFilter{Kind: "image", Search: search, Ranked: listing.Ranks(search)}
+		n, err := db.Listing.CountGallery(b.Context(), account, filter)
 		if err != nil {
 			b.Fatal(err)
 		}
 		for name, read := range map[string]func(context.Context) error{
 			"Page": func(ctx context.Context) error {
-				_, err := db.Gallery(ctx, account, filter, nil, 101)
+				_, err := db.Listing.Gallery(ctx, account, filter, nil, 101)
 				return err
 			},
 			"Timeline": func(ctx context.Context) error {
-				_, err := db.Timeline(ctx, account, filter, time.UTC, "day")
+				_, err := db.Listing.Timeline(ctx, account, filter, time.UTC, "day")
 				return err
 			},
 			"Facets": func(ctx context.Context) error {
-				_, err := db.Facets(ctx, account, filter)
+				_, err := db.Listing.Facets(ctx, account, filter)
 				return err
 			},
 		} {

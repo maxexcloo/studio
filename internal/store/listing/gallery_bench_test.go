@@ -1,4 +1,4 @@
-package store_test
+package listing_test
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -84,22 +85,22 @@ func galleryBench(b testing.TB, n int) (*store.Store, int64) {
 // BenchmarkGallery times the requests the gallery makes on each refetch, on 100,000 items.
 func BenchmarkGallery(b *testing.B) {
 	db, account := galleryBench(b, 100_000)
-	image := store.GalleryFilter{Kind: "image"}
+	image := listing.GalleryFilter{Kind: "image"}
 	for name, read := range map[string]func(context.Context) error{
 		"Page": func(ctx context.Context) error {
-			_, err := db.Gallery(ctx, account, image, nil, 60)
+			_, err := db.Listing.Gallery(ctx, account, image, nil, 60)
 			return err
 		},
 		"Counts": func(ctx context.Context) error {
-			_, err := db.CountPages(ctx, account, "image")
+			_, err := db.Listing.CountPages(ctx, account, "image")
 			return err
 		},
 		"Timeline": func(ctx context.Context) error {
-			_, err := db.Timeline(ctx, account, image, time.UTC, "month")
+			_, err := db.Listing.Timeline(ctx, account, image, time.UTC, "month")
 			return err
 		},
 		"Facets": func(ctx context.Context) error {
-			_, err := db.Facets(ctx, account, store.GalleryFilter{Kind: "image", Review: "reviewed"})
+			_, err := db.Listing.Facets(ctx, account, listing.GalleryFilter{Kind: "image", Review: "reviewed"})
 			return err
 		},
 	} {
@@ -117,7 +118,7 @@ func BenchmarkGallery(b *testing.B) {
 func TestPageCountsMatchTheirPages(t *testing.T) {
 	t.Parallel()
 	db, account := galleryBench(t, 400)
-	got, err := db.CountPages(t.Context(), account, "image")
+	got, err := db.Listing.CountPages(t.Context(), account, "image")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +126,7 @@ func TestPageCountsMatchTheirPages(t *testing.T) {
 		t.Fatalf("the fixture leaves a page empty: %+v", got)
 	}
 	unviewed := false
-	for page, filter := range map[*int]store.GalleryFilter{
+	for page, filter := range map[*int]listing.GalleryFilter{
 		&got.All:         {},
 		&got.Archived:    {Review: "archived"},
 		&got.Chats:       {Chats: true},
@@ -142,7 +143,7 @@ func TestPageCountsMatchTheirPages(t *testing.T) {
 		&got.Uploads:     {Uploads: true},
 	} {
 		filter.Kind = "image"
-		if want, err := db.CountGallery(t.Context(), account, filter); err != nil || *page != want {
+		if want, err := db.Listing.CountGallery(t.Context(), account, filter); err != nil || *page != want {
 			t.Errorf("%+v: counted %d, its page keeps %d (%v)", filter, *page, want, err)
 		}
 	}

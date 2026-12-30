@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -58,7 +59,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	call("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &struct{}{})
 	made := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data).Results[0]
 
-	var collection store.Collection
+	var collection listing.Collection
 	call("gallery", fmt.Sprintf(`{"action":"collect","ids":[%d],"collection":"Gum Trees"}`, made.ID), &collection)
 	if collection.Name != "Gum Trees" || collection.Count != 1 {
 		t.Fatalf("collect should make the collection: %+v", collection)
@@ -77,7 +78,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		t.Fatalf("rename and uncollect: %+v", collection)
 	}
 	call("gallery", `{"action":"delete_collection","collection":"Eucalypts"}`, &struct{}{})
-	if rows, err := f.DB.Collections(t.Context(), 1); err != nil || len(rows) != 0 {
+	if rows, err := f.DB.Listing.Collections(t.Context(), 1); err != nil || len(rows) != 0 {
 		t.Fatalf("delete_collection left %+v %v", rows, err)
 	}
 
@@ -107,7 +108,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		t.Fatalf("rename_view lost the view's filters: %+v %+v", view, found)
 	}
 	call("gallery", `{"action":"delete_view","view":"Pictures"}`, &struct{}{})
-	if views, err := f.DB.Views(t.Context(), 1); err != nil || len(views) != 0 {
+	if views, err := f.DB.Listing.Views(t.Context(), 1); err != nil || len(views) != 0 {
 		t.Fatalf("delete_view left %+v %v", views, err)
 	}
 

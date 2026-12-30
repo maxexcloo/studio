@@ -32,6 +32,8 @@ func (s *Store) PurgeGalleryBatch(ctx context.Context, actor, account int64, lim
 	return out, err
 }
 
+// Purge is PurgeGalleryBatch within tx. It asks nothing of who is asking, so its caller must first have
+// checked for an administrator (accounts.RequireAdmin) or an account marked for erasing (accounts.Erasing).
 func Purge(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]PurgedMedia, error) {
 	rows, err := tx.QueryContext(ctx, `DELETE FROM media WHERE id IN (SELECT id FROM media WHERE account_id=? LIMIT ?)
 		RETURNING id,path`, account, limit)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -106,7 +107,7 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 	multiAnim := addSet("video", "animate", "", 2)
 	singleTrail := addSet("image", "edit", "trail:1", 1)
 
-	got, err := db.Sets(ctx, owner.ID, GalleryFilter{}, 0, 20)
+	got, err := db.Listing.Sets(ctx, owner.ID, listing.GalleryFilter{}, 0, 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +121,7 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 	if ids[singleEdit] || ids[singleAnim] {
 		t.Fatalf("single edit/animate should not count as a run: %+v", ids)
 	}
-	trails, err := db.Sets(ctx, owner.ID, GalleryFilter{OriginRefPrefix: "trail:"}, 0, 20)
+	trails, err := db.Listing.Sets(ctx, owner.ID, listing.GalleryFilter{OriginRefPrefix: "trail:"}, 0, 20)
 	if err != nil || len(trails) != 1 || trails[0].ID != singleTrail {
 		t.Fatalf("trails should keep single-item sets: %+v %v", trails, err)
 	}
@@ -133,7 +134,7 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 	if _, _, err := db.Items.Rate(ctx, owner.ID, disliked, &hide); err != nil {
 		t.Fatal(err)
 	}
-	got, err = db.Sets(ctx, owner.ID, GalleryFilter{Kind: "image"}, 0, 20)
+	got, err = db.Listing.Sets(ctx, owner.ID, listing.GalleryFilter{Kind: "image"}, 0, 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,16 +283,16 @@ func TestAnUpscaledCopyStandsForItsItem(t *testing.T) {
 	if _, err := db.Items.VisibleMedia(ctx, owner, []int64{item, discard}); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("a hidden item was selected: %v", err)
 	}
-	if c, err := db.SaveCollection(ctx, owner, Collection{ID: "c", Name: "Kept"}, &[]int64{copied}); err != nil || c.Count != 1 {
+	if c, err := db.Listing.SaveCollection(ctx, owner, listing.Collection{ID: "c", Name: "Kept"}, &[]int64{copied}); err != nil || c.Count != 1 {
 		t.Fatalf("saved %+v: %v", c, err)
 	}
-	if c, err := db.ChangeCollectionMedia(ctx, owner, "c", []int64{copied, item, other}, true); err != nil || c.Count != 2 {
+	if c, err := db.Listing.ChangeCollectionMedia(ctx, owner, "c", []int64{copied, item, other}, true); err != nil || c.Count != 2 {
 		t.Fatalf("collected %+v: %v", c, err)
 	}
-	if held, err := db.CollectionsHolding(ctx, owner, []int64{copied, item, other}); err != nil || len(held) != 1 {
+	if held, err := db.Listing.CollectionsHolding(ctx, owner, []int64{copied, item, other}); err != nil || len(held) != 1 {
 		t.Fatalf("the copy's collections: %v, %v", held, err)
 	}
-	if c, err := db.ChangeCollectionMedia(ctx, owner, "c", []int64{copied}, false); err != nil || c.Count != 1 {
+	if c, err := db.Listing.ChangeCollectionMedia(ctx, owner, "c", []int64{copied}, false); err != nil || c.Count != 1 {
 		t.Fatalf("taken out %+v: %v", c, err)
 	}
 }
