@@ -17,10 +17,12 @@ import (
 var parts = []string{"migrations", "phrases", "writer", "preferences", "learnt", "tidy", "promptideas", "profile"}
 
 // models are the parts a text model's work is in, with all of Taste each may import. barred is what none of
-// them may, so they know nothing of storage, routes or jobs and can be lifted out of Taste whole.
+// them may, nor anything below it, so they know nothing of storage, routes or jobs and can be lifted out of
+// Taste whole. spared is what they may of it: the words and rules of taste, which read text alone.
 var (
 	models = map[string][]string{"phrases": {}, "writer": {"phrases"}}
 	barred = []string{"database/sql", "net/http", module + "/internal/plugin", module + "/internal/queue", module + "/internal/store/database"}
+	spared = []string{module + "/internal/plugin/taste"}
 )
 
 const module = "github.com/maxexcloo/studio"
@@ -51,7 +53,7 @@ func TestPartsImportOnlyThoseBefore(t *testing.T) {
 		}
 		for _, spec := range f.Imports {
 			name, _ := strconv.Unquote(spec.Path.Value)
-			if _, apart := models[dir]; apart && slices.Contains(barred, name) {
+			if _, apart := models[dir]; apart && !slices.Contains(spared, name) && slices.ContainsFunc(barred, func(path string) bool { return name == path || strings.HasPrefix(name, path+"/") }) {
 				t.Errorf("%s imports %s, which a text model's work goes without", path, name)
 			}
 			if name == root {

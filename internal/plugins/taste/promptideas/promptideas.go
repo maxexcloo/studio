@@ -70,6 +70,8 @@ type promptIdeas struct {
 	Ideas []promptIdea `json:"ideas"`
 }
 
+// Write has the model a person chose write four prompt ideas, from their taste and the draft they have open, and
+// refuses one they may not use.
 func (s *Service) Write(ctx context.Context, a store.Account, in promptsForm) (promptIdeas, error) {
 	if in.Model == "" || len(in.Prompt) > 4000 {
 		return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model and keep the optional prompt under 4,000 bytes"}

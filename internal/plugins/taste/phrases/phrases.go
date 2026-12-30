@@ -259,9 +259,8 @@ func Visual(phrase string) bool {
 		slices.ContainsFunc(list, func(w string) bool { return !noise[w] && !slices.Contains(Variety, w) })
 }
 
-const (
-	MaxPhrase = 80
-)
+// MaxPhrase is how many characters a word, tag or phrase of a person's taste may hold.
+const MaxPhrase = 80
 
 // Variety are words asking for something new each time.
 var Variety = []string{"adventurous", "different", "diverse", "eclectic", "experimental", "novel", "surprising", "unexpected", "unique", "varied", "variety"}
