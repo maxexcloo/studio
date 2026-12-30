@@ -1,6 +1,9 @@
 // Package turn answers a chat's messages: a turn runs from the person's message, sent, edited or queued, through
 // its model's rounds and the tool calls they make, to the saved reply and what is written after it. It also
 // steers, stops and resumes turns, and runs a call again as the person's own.
+//
+// It makes new chats too, even one no message comes with. Most are made with their first message, whose turn starts
+// at once and without which the chat goes as if never made, and every chat settles its model and instructions alike.
 package turn
 
 import (
