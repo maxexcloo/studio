@@ -120,7 +120,7 @@ func TestTasteLearnsFromVerdictsAndResets(t *testing.T) {
 	}
 
 	// What Studio learnt is kept until an event says the account's taste changed.
-	if _, err := f.DB.Verdict(t.Context(), 1, city.ID, new("star")); err != nil {
+	if _, _, err := f.DB.Rate(t.Context(), 1, city.ID, new("star")); err != nil {
 		t.Fatal(err)
 	}
 	if e := explain(); e.Samples != 0 {
@@ -161,7 +161,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.DB.Verdict(t.Context(), account, item.ID, new("star")); err != nil {
+		if _, _, err := f.DB.Rate(t.Context(), account, item.ID, new("star")); err != nil {
 			t.Fatal(err)
 		}
 	}

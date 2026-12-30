@@ -84,7 +84,7 @@ func TestUndoKeepsALaterVerdict(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Verdict(ctx, a.ID, ids[0], new("hide")); err != nil {
+	if _, _, err := db.Rate(ctx, a.ID, ids[0], new("hide")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Undo(ctx, a, wire.Named{ID: card}); err != nil {
