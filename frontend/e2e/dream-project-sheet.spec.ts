@@ -26,9 +26,10 @@ test("A project's sheet retries results that fail to load and keeps its making a
     await held;
     await route.continue();
   });
+  // A refusal, which shows at once: Studio reads a server error twice more, seconds apart, before it says so.
   let fail = true;
   await page.route("**/api/plugins/dream/projects/*/results*", (route) =>
-    fail ? route.fulfill({ status: 500, json: { error: "Unavailable" } }) : route.continue(),
+    fail ? route.fulfill({ status: 400, json: { error: "Unavailable" } }) : route.continue(),
   );
   await open(page, `/dream-settings/projects?project=${project.id}`);
   const sheet = page.getByRole("dialog", { name, exact: true });

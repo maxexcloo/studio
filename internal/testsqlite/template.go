@@ -33,7 +33,7 @@ var (
 // Template migrates one database once and returns an opener that copies its bytes into each test's
 // temporary directory instead of replaying every migration per test.
 func Template(migrate func(context.Context, *store.Store) error) func(testing.TB) *store.Store {
-	bytes := templateBytes(migrate)
+	bytes := templateBytes(baseBytes, migrate)
 	return func(t testing.TB) *store.Store {
 		t.Helper()
 		db, err := openFrom(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"), bytes)
@@ -68,22 +68,33 @@ func OpenAt(ctx context.Context, path string) (*store.Store, error) {
 	return openFrom(ctx, path, baseBytes)
 }
 
-// OpenKeyed opens a store at path, copying a cached template keyed by key (migrated once with
-// migrate) when path does not exist yet.
-func OpenKeyed(ctx context.Context, path, key string, migrate func(context.Context, *store.Store) error) (*store.Store, error) {
+// Layer is one step of a database's template: what Migrate adds to the layers under it, made once for its Key.
+type Layer struct {
+	Key     string
+	Migrate func(context.Context, *store.Store) error
+}
+
+// OpenLayered opens a store at path, copying a cached template of the layers when path does not exist
+// yet. Templates that begin with the same layers share them, so each is migrated once.
+func OpenLayered(ctx context.Context, path string, layers ...Layer) (*store.Store, error) {
 	if _, err := os.Stat(path); err == nil {
 		return store.Open(ctx, path)
 	}
-	load, ok := keyed.Load(key)
-	if !ok {
-		load, _ = keyed.LoadOrStore(key, templateBytes(migrate))
+	bytes, key := baseBytes, ""
+	for _, layer := range layers {
+		key += "/" + layer.Key
+		load, ok := keyed.Load(key)
+		if !ok {
+			load, _ = keyed.LoadOrStore(key, templateBytes(bytes, layer.Migrate))
+		}
+		bytes = load.(func() ([]byte, error))
 	}
-	return openFrom(ctx, path, load.(func() ([]byte, error)))
+	return openFrom(ctx, path, bytes)
 }
 
-func templateBytes(migrate func(context.Context, *store.Store) error) func() ([]byte, error) {
+func templateBytes(under func() ([]byte, error), migrate func(context.Context, *store.Store) error) func() ([]byte, error) {
 	if migrate == nil {
-		return baseBytes
+		return under
 	}
 	return sync.OnceValues(func() ([]byte, error) {
 		dir, err := os.MkdirTemp("", "studio-template")
@@ -92,8 +103,8 @@ func templateBytes(migrate func(context.Context, *store.Store) error) func() ([]
 		}
 		defer os.RemoveAll(dir)
 		path := filepath.Join(dir, "studio.sqlite")
-		// Start from the already-migrated base store so each plugin template skips core migrations.
-		db, err := openFrom(context.Background(), path, baseBytes)
+		// Start from what is already migrated so each template adds only its own.
+		db, err := openFrom(context.Background(), path, under)
 		if err != nil {
 			return nil, err
 		}

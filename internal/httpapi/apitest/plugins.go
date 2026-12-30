@@ -69,15 +69,12 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 		}
 	}
 	key := strings.Join(enabledIDs, ",")
-	db, err := testsqlite.OpenKeyed(ctx, filepath.Join(dir, "studio.sqlite"), key, func(ctx context.Context, db *store.Store) error {
-		if err := library.Migrate(ctx, db); err != nil {
-			return err
-		}
+	db, err := testsqlite.OpenLayered(ctx, filepath.Join(dir, "studio.sqlite"), libraryLayer, testsqlite.Layer{Key: key, Migrate: func(ctx context.Context, db *store.Store) error {
 		if err := library.Seed(ctx, db); err != nil {
 			return err
 		}
 		return plugin.Migrate(ctx, db, registered, flags, plugin.Services{Store: db, Models: config.Models{Embedding: radiancefake.EmbedModel}})
-	})
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}

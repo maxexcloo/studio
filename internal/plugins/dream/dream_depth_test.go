@@ -133,19 +133,24 @@ func likedImage(t *testing.T, f apitest.Fixture) int64 {
 	return result.Results[0].ID
 }
 
+// waitState waits for Dream to say it is in a status, reading its state now and at each change it announces.
 func waitState(t *testing.T, f apitest.Fixture, status, text string) {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for {
-		state := apitest.ReadJSON[struct{ Status, Error string }](t, apitest.Request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
-		if state.Status == status && strings.Contains(state.Error, text) {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("Dream stayed %s (%s), want %s (%s)", state.Status, state.Error, status, text)
-		}
-		time.Sleep(20 * time.Millisecond)
+	var state struct{ Status, Error string }
+	reached := func() bool {
+		state = apitest.ReadJSON[struct{ Status, Error string }](t, apitest.Request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
+		return state.Status == status && strings.Contains(state.Error, text)
 	}
+	events := apitest.Stream(t, f, "")
+	if reached() {
+		return
+	}
+	defer func() {
+		if t.Failed() {
+			t.Logf("Dream stayed %s (%s), want %s (%s)", state.Status, state.Error, status, text)
+		}
+	}()
+	apitest.Until(t, events, func(e apitest.Event) bool { return e.Kind == "dream.state" && reached() })
 }
 
 func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
@@ -292,6 +297,7 @@ func TestUndoWithdrawsWhatTheLikeStarted(t *testing.T) {
 func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	t.Parallel()
 	url := dreamUpstream(t, "")
+	// Each Studio stops once checked, so only one works at a time.
 	f := depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1, "idle-minutes": 120})
 	state := apitest.ReadJSON[struct {
 		Settings struct {
@@ -331,6 +337,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	}
 
 	// Another account's Dream job does not hold Dream's idle delay.
+	f.Stop()
 	f = depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1, "idle-minutes": 120})
 	other, err = f.DB.Account(t.Context(), "other", "Other")
 	if err != nil {
@@ -345,6 +352,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 		t.Fatalf("another account's Dream job should not hold Dream: %+v", cards)
 	}
 
+	f.Stop()
 	f = depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1})
 	ownJob(f, 1, "composer", "queued")
 	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":null,"videoLimit":0}`, nil, 200).Body.Close()
@@ -363,6 +371,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 		t.Fatalf("Dream should stop at the unseen limit: %+v", cards)
 	}
 
+	f.Stop()
 	f = depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1, "override": "off"})
 	locked := apitest.ReadJSON[struct {
 		Paused              bool
@@ -378,6 +387,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitState(t, f, "off", "")
 
+	f.Stop()
 	f = depthFixture(t, url, 4, "", map[string]any{"override": "on"})
 	apitest.Request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
 	waitState(t, f, "paused", "")
