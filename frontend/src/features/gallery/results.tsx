@@ -320,7 +320,7 @@ export function Results(props: {
   );
   const skeleton = () => (
     <Skeleton
-      columns={columnsOf(c())}
+      columns={columnsOf(props.kind)}
       days={days()}
       scrubber={days()}
       compactDays={prefs.data?.compactDays === true}
@@ -426,7 +426,7 @@ export function Results(props: {
               kind={props.kind}
               cells={cells()}
               days={days()}
-              columns={columnsOf(c())}
+              columns={columnsOf(props.kind)}
               layout={c().layout}
               show={galleryShow(prefs.data)}
               compactDays={prefs.data?.compactDays === true}

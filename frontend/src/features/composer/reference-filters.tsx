@@ -1,7 +1,7 @@
 import { Upload } from "lucide";
 import { Show } from "solid-js";
 
-import { SORTS, type Sort } from "../../app/gallery-state";
+import { type Sort, sortsWhere } from "../../app/gallery-state";
 import { useFacets } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { type FilterFacet, FilterFacets } from "../../ui/filter-facets";
@@ -20,7 +20,7 @@ export type PickerFilter = {
   seed: string;
 };
 // Best First is for looking through results, not finding one to use.
-const PICKER_SORTS = SORTS.map((g) => g.filter((s) => s.value !== "best"));
+const PICKER_SORTS = sortsWhere((sort) => sort !== "best");
 export const fresh: PickerFilter = {
   source: "gallery",
   kind: "image",

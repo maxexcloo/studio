@@ -5,7 +5,9 @@ test("Choosing a version in Details marks it in place without moving the panel @
   page,
   request,
 }) => {
-  const prompt = unique("A versioned lighthouse");
+  // Short enough that every version's prompt takes one line, whatever its random part's width: one
+  // that wrapped would move what is under it.
+  const prompt = unique("A lighthouse");
   const [root] = (await generate(request, { prompt })).results;
   const versions: number[] = [];
   for (const words of ["at dusk", "in fog", "under stars", "in rain", "at dawn"])

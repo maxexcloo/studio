@@ -52,18 +52,10 @@ void queryClient.fetchQuery(meQuery).then(
 export const [connection, setConnection] = createSignal<"live" | "reconnecting" | "offline">(
   "live",
 );
-// Set once the stream drops or fails to open, so its return is told; a first connection isn't.
-let lost = false;
 sync.stream.subscribe(() => {
   const state = sync.stream.state();
   const { status } = state;
   if (status === "signed-out") toSignIn(state.proxy);
-  if (status === "offline" || status === "waiting" || (status === "connecting" && state.retrying))
-    lost = true;
-  else if (status === "open" && lost) {
-    lost = false;
-    toast("Connected");
-  }
   setConnection(
     status === "open" || status === "paused"
       ? "live"

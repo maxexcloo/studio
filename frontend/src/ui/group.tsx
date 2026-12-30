@@ -159,6 +159,8 @@ export function RecordRow(props: {
   compact?: boolean;
   /** The name stays on one line, cutting off, rather than taking two. */
   oneLine?: boolean;
+  /** The name is the record's own words, such as a prompt, so a phone's takes up to five lines. */
+  longName?: boolean;
 }) {
   // Beside controls a phone leaves a wrapping line too little room, so it runs the row's width below,
   // but for a row led by a picture, which it lines up beside.
@@ -217,7 +219,12 @@ export function RecordRow(props: {
             <span
               class={[
                 "text-base md:text-sm",
-                props.oneLine ? "min-w-0 truncate" : "line-clamp-2 wrap-break-word",
+                props.oneLine
+                  ? "min-w-0 truncate"
+                  : [
+                      "wrap-break-word",
+                      props.longName ? "line-clamp-5 md:line-clamp-2" : "line-clamp-2",
+                    ],
               ]}
             >
               {props.name}

@@ -19,6 +19,9 @@ import type { Side as SideOf } from "../viewer/compare-sides";
 import { Fitted, LABEL, SideFacts } from "../viewer/compare-split";
 import { Details } from "../viewer/details";
 
+/** Marks the selected side, tight around its media. */
+const RING = "ring-2 ring-accent ring-offset-2 ring-offset-background";
+
 /** One side: the result or its progress or failure, named above it. A tap selects it; a tap on the selected side opens it. */
 export function Side(props: {
   side: SideOf;
@@ -46,9 +49,11 @@ export function Side(props: {
   const job = () => ready(jobs);
   const status = () => job()?.status ?? v().status;
   const progress = () => Math.round(job()?.progress ?? v().progress);
+  const shape = (m: StoreMedia) => m.width / m.height || props.aspect;
   const previews = usePreviews(() => v().jobId ?? 0);
   return (
-    <section aria-label={props.side.label} class="flex min-w-0 flex-col">
+    // Media ends its row's cells, so a name that takes more lines never moves its picture off the others' line.
+    <section aria-label={props.side.label} class="flex min-w-0 flex-col justify-between">
       <div class={[LABEL, { "font-semibold": props.selected }]}>
         {/* Its facts follow its name where the line has room, else take their own. */}
         <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
@@ -71,12 +76,9 @@ export function Side(props: {
       </div>
       <div
         class={[
-          "relative overflow-hidden",
-          {
-            // Only a side still to come is a box; a result stands on the page.
-            "bg-shade": !props.item,
-            "ring-2 ring-accent ring-offset-2 ring-offset-background": props.selected,
-          },
+          "relative",
+          // Only a side still to come is a box; a result stands on the page.
+          !props.item && ["overflow-hidden bg-shade", props.selected && RING],
         ]}
         style={{ "aspect-ratio": props.aspect }}
       >
@@ -139,7 +141,12 @@ export function Side(props: {
               aria-label={
                 props.selected ? `Open ${props.side.label}` : `Select ${props.side.label}`
               }
-              class="absolute inset-0"
+              // As large as fits the box in its own shape, from the box's top, so the ring hugs the picture.
+              class={["absolute inset-x-0 top-0 mx-auto", props.selected && RING]}
+              style={{
+                "aspect-ratio": shape(m()),
+                width: `${Math.min(1, shape(m()) / props.aspect) * 100}%`,
+              }}
               onClick={() => (props.selected ? openViewer(m(), props.ids) : props.onSelect())}
             >
               <Fitted item={m()} play sound={props.heard} />

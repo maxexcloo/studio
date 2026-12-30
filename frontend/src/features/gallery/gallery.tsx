@@ -212,7 +212,7 @@ export function Gallery(props: {
                   fallback={<LoadingState label="Loading Review" />}
                 >
                   <Skeleton
-                    columns={columnsOf(c())}
+                    columns={columnsOf(props.kind)}
                     days={byDay(c())}
                     // Until the timeline says how many days there are, a gallery is taken to
                     // be long enough for the scrubber.

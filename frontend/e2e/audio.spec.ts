@@ -1,5 +1,3 @@
-import type { Locator } from "@playwright/test";
-
 import { expect, generate, open, test, unique } from "./fixtures";
 import { action, pick, tile, viewerReady } from "./helpers";
 
@@ -26,14 +24,21 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
   await expect(t).toHaveAccessibleName(lyrics);
   await expect(t.getByText("0:01", { exact: true })).toBeVisible();
   await expect(t).toContainText("Music");
-  // Play stands before its two lines, centred on them.
-  const box = async (l: Locator) => (await l.boundingBox())!;
-  const play = await box(t.getByRole("button", { name: "Play", exact: true }));
-  const title = await box(t.getByText(lyrics, { exact: true })),
-    kind = await box(t.getByText("Music", { exact: true }));
-  expect(play.x + play.width).toBeLessThanOrEqual(title.x);
+  // Play stands before its two lines, centred on them. All are read at once, as the tile moves up
+  // when the search takes the day's heading away.
+  const [play, title, kind] = await t
+    .getByRole("button", { name: "Play", exact: true })
+    .or(t.getByText(lyrics, { exact: true }))
+    .or(t.getByText("Music", { exact: true }))
+    .evaluateAll((found) =>
+      found.map((el) => {
+        const { height, width, x, y } = el.getBoundingClientRect();
+        return { height, width, x, y };
+      }),
+    );
+  expect(play!.x + play!.width).toBeLessThanOrEqual(title!.x);
   expect(
-    Math.abs(play.y + play.height / 2 - (title.y + kind.y + kind.height) / 2),
+    Math.abs(play!.y + play!.height / 2 - (title!.y + kind!.y + kind!.height) / 2),
   ).toBeLessThanOrEqual(1);
   await t.getByRole("button", { name: "Play", exact: true }).click();
   await expect(t.getByRole("button", { name: "Pause", exact: true })).toBeVisible();

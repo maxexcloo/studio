@@ -3,14 +3,7 @@ import { createSignal } from "solid-js";
 
 import { displayUrl, shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import {
-  choices,
-  columnsOf,
-  type Kind,
-  pile,
-  setColumns,
-  type Scope,
-} from "../../app/gallery-state";
+import { columnsOf, type Kind, pile, setColumns, type Scope } from "../../app/gallery-state";
 import {
   selecting,
   selection,
@@ -85,7 +78,7 @@ export function useGridInput(
       document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-id]")?.dataset.id,
     );
     if (id) pin(id);
-    setColumns(kind(), columnsOf(choices(kind())) + (bigger ? -1 : 1));
+    setColumns(kind(), columnsOf(kind()) + (bigger ? -1 : 1));
   };
   // Two fingers, or Ctrl (a trackpad pinch) or Cmd with the wheel, step the tile size.
   const zoom = pinch(step);

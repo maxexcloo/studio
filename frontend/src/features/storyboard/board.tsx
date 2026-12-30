@@ -315,16 +315,18 @@ function Row(props: {
       <div class="min-w-0 flex-1">
         <RecordRow
           name={s().prompt}
+          longName
           flags={[desktop() && standing(s())]}
           meta={
-            // A phone's name takes two lines, so its flag shares the line under them.
-            <span class="flex items-center gap-2">
+            // A phone's flag shares the line under the name, and the detail wraps rather than cutting off.
+            <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <Show when={!desktop() && standing(s())}>
                 {(flag) => <Chip size="sm">{flag()}</Chip>}
               </Show>
-              <span class="min-w-0 truncate">{line()}</span>
+              <span class={["min-w-0", desktop() && "truncate"]}>{line()}</span>
             </span>
           }
+          wrapMeta={!desktop()}
           onOpen={props.onEdit}
           trailing={
             <div class="flex shrink-0 items-center">

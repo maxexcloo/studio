@@ -169,3 +169,13 @@ test("Discards list one kind or both through the gallery's search and filters", 
     model: ["moss"],
   });
 });
+
+test("Only Shuffle stands alone in the gallery's Sort, whichever sorts apply", () => {
+  const groups = (...without: string[]) =>
+    s.sortsWhere((sort) => !without.includes(sort)).map((g) => g.map((o) => o.value));
+  const time = ["newest", "oldest"];
+  expect(groups()).toEqual([time, ["best", "starred"], ["shuffle"]]);
+  expect(groups("best")).toEqual([[...time, "starred"], ["shuffle"]]);
+  expect(groups("starred")).toEqual([[...time, "best"], ["shuffle"]]);
+  expect(groups("best", "starred")).toEqual([time, ["shuffle"]]);
+});

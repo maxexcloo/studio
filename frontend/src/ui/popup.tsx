@@ -107,12 +107,13 @@ export function Popup(props: PopupProps) {
                 props.fill ? "max-w-(--kb-popper-anchor-width)" : "max-w-[calc(100vw-1rem)]",
                 props.class ?? "w-80",
                 {
-                  "min-h-[min(max(20rem,var(--held,0px)),70vh,42rem,var(--kb-popper-content-available-height,100vh))]":
+                  "min-h-[min(max(20rem,var(--held,0px)),var(--kb-popper-content-available-height,100vh))]":
                     props.tall,
                 },
                 props.fill
                   ? "h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]"
-                  : "max-h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]",
+                  : // As a menu does, it takes the room there is before it scrolls.
+                    "max-h-(--kb-popper-content-available-height,100vh)",
               ]}
             >
               <Show

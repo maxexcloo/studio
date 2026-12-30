@@ -26,6 +26,7 @@ import { freshTrail, pictures, send } from "./helpers-iterate";
 import {
   cleanTourMedia,
   dropGone,
+  galleryBehind,
   isolateTourScreen,
   routeFiles,
   runningJob,
@@ -508,9 +509,20 @@ const SCREENS: Screen[] = [
     "administration-loras-listed",
     async (c) => (await withLoras(c.page, c.seeded), administration("loras")(c)),
   ],
-  ..."loras models templates about connections dream generation performance plugins quality radiance upkeep usage workers"
+  ..."loras models templates about connections dream generation plugins quality radiance upkeep usage workers"
     .split(" ")
     .map((id): Screen => [`administration-${id}`, administration(id)]),
+  [
+    "administration-performance",
+    async (c) => {
+      // As it was seeded, whichever screens have added to it since.
+      await c.page.route(/\/api\/admin\/performance\?days=30$/, (route) =>
+        route.fulfill({ json: c.tour.performance }),
+      );
+      await administration("performance")(c);
+      await expect(c.page.getByText("Ideas Prompt", { exact: true })).toBeVisible();
+    },
+  ],
   [
     "administration-files",
     async (c) => {
@@ -563,6 +575,8 @@ for (const scheme of ["light", "dark"] as const)
           // Settings and Administration run past a phone's screen, which scrolls the page.
           const fullPage = /^(settings|dream-settings|administration)-/.test(name);
           if (fullPage) await showWhole(page);
+          // A phone's fill the screen.
+          if (fullPage && layout !== "phone") await galleryBehind(page);
           await page.screenshot({
             animations: "disabled",
             caret: "hide",

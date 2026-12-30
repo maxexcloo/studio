@@ -23,9 +23,17 @@ export interface TourSeed {
   image: number;
   /** The highest seeded media ID; screens that don't generate filter out later temporary items. */
   lastMedia: number;
+  /** Performance's figures once every seeded job has run, which later screens' work would change. */
+  performance: unknown;
   storyboard: number;
   video: number;
 }
+
+/**
+ * The one session every screen opens with. Without it each would start its own, and past the most an
+ * account keeps Studio ends the oldest, dropping the event stream of a page still open.
+ */
+export const TOUR_SESSION = `${TOUR_DIR}/session.json`;
 
 export const tourSeed = () => JSON.parse(readFileSync(`${TOUR_DIR}/seed.json`, "utf8")) as TourSeed;
 
@@ -74,6 +82,29 @@ export async function isolateTourScreen(page: Page, name: string, lastMedia: num
         ? Math.max(0, json.total - (json.items.length - items.length))
         : json.total;
     await route.fulfill({ response, json: { ...json, items, total } });
+  });
+}
+
+/** Waits for the gallery behind a desktop dialog to list its tiles and show the pictures of those in view. */
+export async function galleryBehind(page: Page) {
+  await page.waitForFunction(() => {
+    const tiles = [...document.querySelectorAll("a[data-id]")].filter((tile) => {
+      const box = tile.getBoundingClientRect();
+      return (
+        !tile.closest("[role=dialog]") &&
+        tile.checkVisibility({ visibilityProperty: true }) &&
+        box.bottom > 0 &&
+        box.top < innerHeight
+      );
+    });
+    // A tile's picture stays clear until it has loaded.
+    return (
+      tiles.length > 0 &&
+      tiles.every((tile) => {
+        const image = tile.querySelector("img");
+        return !!image?.naturalWidth && !image.classList.contains("opacity-0");
+      })
+    );
   });
 }
 

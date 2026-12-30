@@ -1,22 +1,17 @@
 import { useQuery } from "@tanstack/solid-query";
 
-import { count } from "../../../lib/format";
 import { dreamQueries } from "../../../queries/dream";
+import { useQueueState } from "../../../queries/jobs";
+import { outcome } from "./dream-hours";
 
-/** A figure as an estimate gives it: to the nearest five once past twenty. */
-const near = (n: number) => (n > 20 ? Math.round(n / 5) * 5 : n);
-
-/** About how much Dream makes in a day's hours, or `hint` until that is known. */
+/**
+ * What Hours sets (`hint`), then what comes of it once that is known: an administrator's pause, no
+ * account with Dream on, or about how much Dream makes in a day's hours.
+ */
 export function DreamEstimate(props: { hours?: string; hint: string }) {
   const estimate = useQuery(() => dreamQueries.estimate(props.hours));
-  const line = () => {
-    const e = estimate.data;
-    if (!e) return props.hint;
-    return !e.accounts
-      ? "Paused for everyone."
-      : e.known
-        ? `About ${count(near(e.images), "image")} and ${count(near(e.videos), "video")} a day.`
-        : "An estimate shows once Dream has made more.";
-  };
-  return <>{line()}</>;
+  const queue = useQueueState();
+  return (
+    <>{[props.hint, outcome(estimate.data, !!queue.data?.dreamHeld)].filter(Boolean).join(" ")}</>
+  );
 }
