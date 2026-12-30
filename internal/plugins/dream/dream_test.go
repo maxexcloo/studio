@@ -372,7 +372,7 @@ func TestDreamShowsAFinishedCardWhileItWritesTheNext(t *testing.T) {
 	t.Parallel()
 	var db atomic.Pointer[store.Store]
 	var once sync.Once
-	writing, release := make(chan struct{}), make(chan struct{})
+	writing, release, gaveUp := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /admin/fleet":
@@ -392,8 +392,14 @@ func TestDreamShowsAFinishedCardWhileItWritesTheNext(t *testing.T) {
 				t.Error(err)
 			}
 			if ahead && dreamWrites(body) {
-				once.Do(func() { close(writing) })
-				<-release
+				once.Do(func() {
+					close(writing)
+					select {
+					case <-release:
+					case <-r.Context().Done():
+						close(gaveUp)
+					}
+				})
 			}
 			dreamWriter(w, r)
 		case "POST /v1/embeddings":
@@ -411,6 +417,12 @@ func TestDreamShowsAFinishedCardWhileItWritesTheNext(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
+	// Dream gives up on a writer that stays silent, which ends its step.
+	select {
+	case <-gaveUp:
+		t.Fatal("the finished card was ready only once Dream had given up on its writer")
+	default:
+	}
 	if cards := dreamCards(t, f); len(cards) != 1 || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].Media) != 1 || len(unfinishedCards(t, f)) != 0 {
 		t.Fatalf("the finished card should be ready with its image while the writer is held: %+v", cards)
 	}
