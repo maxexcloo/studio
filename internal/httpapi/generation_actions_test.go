@@ -30,8 +30,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -63,7 +63,7 @@ func generated(t *testing.T, f apitest.Fixture, prompt string) items.Media {
 }
 
 // recreate runs Recreate as account 1, as Chat and MCP do.
-func recreate(t *testing.T, f apitest.Fixture, r jobrequest.Reuse, ids ...int64) ([]store.Job, []int64) {
+func recreate(t *testing.T, f apitest.Fixture, r jobrequest.Reuse, ids ...int64) ([]jobs.Job, []int64) {
 	t.Helper()
 	a, err := f.DB.Accounts.EnabledAccount(t.Context(), 1)
 	if err != nil {
@@ -80,7 +80,7 @@ func TestARunWithoutACountMakesTheDefaultCount(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"imageCount":3}`, nil, 200).Body.Close()
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
 	if n := string(apitest.RequestOf(t, f, job.ID)["n"]); n != "3" {
 		t.Fatalf("a run without a count should make the Settings › Models count: n=%q", n)
@@ -132,7 +132,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	// Without a chosen length a clip runs 8 seconds, and each of several gets a prompt of its own.
 	several := apitest.ReadJSON[struct {
 		Prompts []struct{ Prompt string }
-		Jobs    []store.Job
+		Jobs    []jobs.Job
 	}](t, apitest.Request(t, f, "POST", animate, strings.Replace(body(`,"count":2`), `"seconds":5,`, "", 1), nil, 202))
 	if len(several.Prompts) != 2 || len(several.Jobs) != 2 || string(apitest.RequestOf(t, f, several.Jobs[1].ID)["seconds"]) != `"8"` {
 		t.Fatalf("two clips of one picture: %+v", several)
@@ -140,12 +140,12 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	// A large count shares a few prompts and still makes every clip asked for.
 	many := apitest.ReadJSON[struct {
 		Prompts []struct{ Prompt string }
-		Jobs    []store.Job
+		Jobs    []jobs.Job
 	}](t, apitest.Request(t, f, "POST", animate, body(`,"count":19`), nil, 202))
 	if len(many.Prompts) != 8 || len(many.Jobs) != 19 {
 		t.Fatalf("19 clips of one picture made %d jobs from %d prompts", len(many.Jobs), len(many.Prompts))
 	}
-	queued := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", animate, body(`,"prompt":"the branches sway"`), nil, 202))
+	queued := apitest.ReadJSON[struct{ Jobs []jobs.Job }](t, apitest.Request(t, f, "POST", animate, body(`,"prompt":"the branches sway"`), nil, 202))
 	params := apitest.RequestOf(t, f, queued.Jobs[0].ID)
 	if len(queued.Jobs) != 1 || queued.Jobs[0].Kind != "video" || string(params["prompt"]) != `"the branches sway"` ||
 		string(params["seconds"]) != `"5"` || !slices.Equal(apitest.ReferencesOf(t, f, queued.Jobs[0].ID), []provenance.Reference{{ID: item.ID, Role: "start"}}) {
@@ -175,15 +175,15 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	edit("change:reframe", "edit", 400)
 	edit("animate:action", "edit", 400)
 
-	jobs := func() int {
+	count := func() int {
 		t.Helper()
-		listed, err := f.DB.ListJobs(t.Context(), 1, 0, 0, 100)
+		listed, err := f.DB.Jobs.ListJobs(t.Context(), 1, 0, 0, 100)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return len(listed)
 	}
-	before := jobs()
+	before := count()
 	const change = "/api/assistant/edit"
 	changed := func(fields string, status int) map[string]string {
 		return apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat",%s}`, item.ID, fields), nil, status))
@@ -197,10 +197,10 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if refused := changed(`"mode":"edit","generationModel":"`+radiancefake.FramesVideoModel+`","change":"relight"`, 400); refused["error"] != "Choose a model that edits images" {
 		t.Fatalf("an edit on a model that doesn't edit: %+v", refused)
 	}
-	if after := jobs(); after != before {
+	if after := count(); after != before {
 		t.Fatalf("a failed edit queued %d jobs", after-before)
 	}
-	edited := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", change,
+	edited := apitest.ReadJSON[struct{ Jobs []jobs.Job }](t, apitest.Request(t, f, "POST", change,
 		fmt.Sprintf(`{"id":%d,"model":"fixture-chat","change":"fixture:reply {\"prompt\":\"a gum tree in golden light\"}"}`, item.ID), nil, 202))
 	if params := apitest.RequestOf(t, f, edited.Jobs[0].ID); len(edited.Jobs) != 1 || string(params["prompt"]) != `"a gum tree in golden light"` ||
 		!slices.Equal(apitest.ReferencesOf(t, f, edited.Jobs[0].ID), []provenance.Reference{{ID: item.ID, Role: "reference"}}) {
@@ -216,7 +216,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if refused := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat","generationModel":%q,"change":"snow"}`, clip, radiancefake.VideoModel), nil, 400)); refused["error"] != "Choose a video model that takes a clip" {
 		t.Fatalf("a clip's edit on a model that takes none: %+v", refused)
 	}
-	clipEdit := apitest.ReadJSON[struct{ Jobs []store.Job }](t, apitest.Request(t, f, "POST", change,
+	clipEdit := apitest.ReadJSON[struct{ Jobs []jobs.Job }](t, apitest.Request(t, f, "POST", change,
 		fmt.Sprintf(`{"id":%d,"model":"fixture-chat","generationModel":%q,"change":"fixture:reply {\"prompt\":\"a creek in snow\"}"}`, clip, radiancefake.FramesVideoModel), nil, 202))
 	if len(clipEdit.Jobs) != 1 || clipEdit.Jobs[0].Kind != "video" || clipEdit.Jobs[0].Action != "edit" ||
 		!slices.Equal(apitest.ReferencesOf(t, f, clipEdit.Jobs[0].ID), []provenance.Reference{{ID: clip, Role: "video"}}) {
@@ -224,13 +224,13 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	}
 
 	varied := generated(t, f, "a gum tree at dawn")
-	more := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/assistant/more",
+	more := apitest.ReadJSON[[]jobs.Job](t, apitest.Request(t, f, "POST", "/api/assistant/more",
 		fmt.Sprintf(`{"id":%d,"count":2,"model":"fixture-chat"}`, varied.ID), nil, 202))
 	if len(more) != 2 || more[0].Prompt != "a gum tree at dawn in red" || more[1].Prompt != "a gum tree at dawn in blue" || *more[0].ParentID != varied.ID {
 		t.Fatalf("More Like This queued the wrong prompts: %+v", more)
 	}
 	// Another model of the item's kind stands in for one no longer offered.
-	moved := apitest.ReadJSON[[]store.Job](t, apitest.Request(t, f, "POST", "/api/assistant/more",
+	moved := apitest.ReadJSON[[]jobs.Job](t, apitest.Request(t, f, "POST", "/api/assistant/more",
 		fmt.Sprintf(`{"id":%d,"count":1,"model":"fixture-chat","generationModel":%q}`, varied.ID, radiancefake.InpaintModel), nil, 202))
 	if len(moved) != 1 || moved[0].Model != radiancefake.InpaintModel {
 		t.Fatalf("More Like This ignored the model asked for: %+v", moved)
@@ -330,7 +330,7 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T)
 		})
 	}
 	for _, id := range run.JobIDs {
-		done, err := f.DB.Job(t.Context(), 1, id)
+		done, err := f.DB.Jobs.Job(t.Context(), 1, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -872,7 +872,7 @@ func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 	edited, _ := recreate(t, f, jobrequest.Reuse{Settings: provenance.Settings{References: []provenance.Reference{{ID: source.ID, Role: "reference"}}}}, kept.ID)
 	var item int64
 	for deadline := time.Now().Add(20 * time.Second); item == 0; time.Sleep(20 * time.Millisecond) {
-		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", edited[0].ID), "", nil, 200))
+		job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", edited[0].ID), "", nil, 200))
 		if len(job.Results) > 0 {
 			item = job.Results[0].ID
 		} else if time.Now().After(deadline) {

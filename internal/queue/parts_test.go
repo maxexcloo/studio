@@ -12,8 +12,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // A clip longer than its model makes in one go is made in parts, each with its own prompt and from
@@ -27,15 +27,15 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		`{"video_generation":true,"video_min_frames":1,"video_max_frames":8,"video_max_long_frames":40,"video_frame_step":1,"video_fps_num":8,"video_fps_den":1}`)}); err != nil {
 		t.Fatal(err)
 	}
-	job := store.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a boat leaves, crosses and lands","seconds":2.5,"seed":7}`)}
+	job := jobs.Job{Kind: "video", Model: "first", Request: []byte(`{"prompt":"a boat leaves, crosses and lands","seconds":2.5,"seed":7}`)}
 	if _, err := q.Admit(t.Context(), a, job); err == nil || !strings.Contains(err.Error(), "up to 1.00 seconds") {
 		t.Fatalf("a long clip with nothing to write its parts: %v", err)
 	}
-	q.SetPrepare(func(_ context.Context, _ accounts.Account, job *store.Job, _ map[string]json.RawMessage) error {
+	q.SetPrepare(func(_ context.Context, _ accounts.Account, job *jobs.Job, _ map[string]json.RawMessage) error {
 		job.InParts = true
 		return nil
 	})
-	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *jobs.Job, params map[string]json.RawMessage) error {
 		parts := jobrequest.ClipParts(params)
 		for i := range parts {
 			parts[i].Prompt = []string{"leaves", "crosses", "lands"}[i]
@@ -43,7 +43,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 		jobrequest.SetClipParts(params, parts)
 		return nil
 	})
-	check := func(job store.Job, sent ...string) {
+	check := func(job jobs.Job, sent ...string) {
 		t.Helper()
 		done, _ := last(t, q, a, job)
 		if done.Status != "done" || len(done.Results) != 1 {
@@ -105,7 +105,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	check(admitted, "crosses", "lands")
 
 	// The word check reads every part's prompt together, before any part is sent.
-	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *jobs.Job, params map[string]json.RawMessage) error {
 		parts := jobrequest.ClipParts(params)
 		for i := range parts {
 			parts[i].Prompt = []string{"leaves", "a teen crosses", "wearing lingerie"}[i]
@@ -125,7 +125,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	}
 
 	// Parts nobody could write fail the job, in Studio's own words.
-	q.SetExpand(func(context.Context, accounts.Account, *store.Job, map[string]json.RawMessage) error { return nil })
+	q.SetExpand(func(context.Context, accounts.Account, *jobs.Job, map[string]json.RawMessage) error { return nil })
 	if admitted, err = q.Admit(t.Context(), a, job); err != nil {
 		t.Fatal(err)
 	}

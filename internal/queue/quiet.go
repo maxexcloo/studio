@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // SetQuiet sets how long after anyone's own work last changed Dream's waiting work stays waiting,
@@ -37,14 +37,14 @@ func (q *Queue) Attended() int64 {
 
 // lastHere is when anyone's own work last changed or they were last here, in Unix milliseconds.
 func (q *Queue) lastHere(ctx context.Context) (int64, error) {
-	changed, err := q.db.OwnWorkChanged(ctx)
+	changed, err := q.db.Jobs.OwnWorkChanged(ctx)
 	return max(changed, q.attended.Load()), err
 }
 
 // Unattended reports whether nobody is here: nothing but Dream runs or waits, and nobody's own
 // work changed, nor were they here, within the quiet time. Background writers use Radiance's models only then.
 func (q *Queue) Unattended(ctx context.Context) bool {
-	away, err := q.db.Away(ctx)
+	away, err := q.db.Jobs.Away(ctx)
 	if err != nil || !away {
 		return false
 	}
@@ -57,7 +57,7 @@ func (q *Queue) Unattended(ctx context.Context) bool {
 
 // quietHolds reports whether anyone's own work changed or they were here within the quiet time,
 // and looks again once it has passed. Callers must not hold q.mu. When the queue can't be read, Dream's work waits.
-func (q *Queue) quietHolds(job store.Job) bool {
+func (q *Queue) quietHolds(job jobs.Job) bool {
 	if q.quiet <= 0 {
 		return false
 	}
@@ -131,13 +131,13 @@ func (q *Queue) yieldDream() {
 
 // nearlyDone reports whether a running job's progress since it was sent says it ends within
 // dreamFinishing.
-func nearlyDone(job store.Job, sent time.Time) bool {
+func nearlyDone(job jobs.Job, sent time.Time) bool {
 	left, ok := remaining(job, sent)
 	return ok && job.Status == "running" && left < dreamFinishing
 }
 
 // remaining is how long a job sent at sent has left at its pace so far, false while that can't be told.
-func remaining(job store.Job, sent time.Time) (time.Duration, bool) {
+func remaining(job jobs.Job, sent time.Time) (time.Duration, bool) {
 	if job.Progress <= 0 || sent.IsZero() {
 		return 0, false
 	}

@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/storyboard"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestMain(m *testing.M) { apitest.Main(m) }
@@ -51,7 +51,7 @@ func TestTheAssistantWorksWithChatOff(t *testing.T) {
 	}
 
 	// A job's Enhance is written before it runs.
-	queued := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
+	queued := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:reply {\"text\":\"a tall gum tree\"}","enhance":"improve:tidy"}}`, nil, 202))
 	apitest.EventOf(t, events, "job.done")
 	var sent string

@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -30,7 +31,7 @@ func Words(params map[string]json.RawMessage) (prompt, negative string) {
 
 // Note records on a running job the step an expand hook has just made to its request's words, which
 // one that changed none isn't. A job from before steps were kept gets none.
-func Note(job *store.Job, params map[string]json.RawMessage, kind provenance.PromptStepKind, model, detail string) {
+func Note(job *jobs.Job, params map[string]json.RawMessage, kind provenance.PromptStepKind, model, detail string) {
 	if !job.History.Began() {
 		return
 	}
@@ -80,7 +81,7 @@ func ledBy(ctx context.Context, prompt, negative string) provenance.PromptHistor
 // Begin says where a new job's words began, from who asked for it, unless whoever made the job has:
 // the steps of the item it runs again, or that item's prompt and what became of it, or the words alone.
 // A prompt that isn't the one its steps led to was changed by whoever sent it.
-func Begin(ctx context.Context, db *store.Store, account int64, job *store.Job, params map[string]json.RawMessage) error {
+func Begin(ctx context.Context, db *store.Store, account int64, job *jobs.Job, params map[string]json.RawMessage) error {
 	prompt, negative := Words(params)
 	if job.Kind == "upscale" || strings.TrimSpace(prompt) == "" {
 		return nil
@@ -125,7 +126,7 @@ func Begin(ctx context.Context, db *store.Store, account int64, job *store.Job, 
 
 // recall puts the steps that led to the prompt a history starts from in its place, where the item it
 // was asked for with is the job's parent or on its Iterate trail.
-func recall(ctx context.Context, db *store.Store, account int64, job *store.Job) error {
+func recall(ctx context.Context, db *store.Store, account int64, job *jobs.Job) error {
 	if len(job.History) == 0 || job.History[0].Step != provenance.StepAsked {
 		return nil
 	}
@@ -154,7 +155,7 @@ func recall(ctx context.Context, db *store.Store, account int64, job *store.Job)
 
 // parentSteps are where a run of an item's own prompt starts: the steps that led to it, or, for that
 // item made again with another prompt, the prompt it had.
-func parentSteps(ctx context.Context, db *store.Store, account int64, job store.Job, prompt, negative string) (provenance.PromptHistory, error) {
+func parentSteps(ctx context.Context, db *store.Store, account int64, job jobs.Job, prompt, negative string) (provenance.PromptHistory, error) {
 	parent, err := db.Items.Media(ctx, account, *job.ParentID)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && strings.TrimSpace(parent.Prompt) == "" {
 		return nil, nil

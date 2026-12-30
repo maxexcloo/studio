@@ -16,7 +16,7 @@ import (
 
 // The store's parts import only those before them here, so each is read and tested without the rest;
 // "." is the store itself, which opens them. A new part takes its place in this list.
-var parts = []string{"database", "provenance", "models", "accounts", "characters", "settings", "items", "listing", "."}
+var parts = []string{"database", "provenance", "models", "accounts", "characters", "settings", "items", "listing", "jobs", "."}
 
 func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 	t.Parallel()
@@ -72,12 +72,12 @@ var shared = map[string][]string{
 	// Who an item shows is part of it, so changing a character counts as changing the gallery.
 	"media_revisions": {"characters", "."},
 	// Dream's hold is kept as a runtime setting, and the queue both sets it and reads it in its line.
-	"studio_settings": {"settings", "."},
+	"studio_settings": {"settings", "jobs"},
 	// A job's results, the run they join and their files are recorded with its end, in one transaction.
-	"media": {"items", "."},
-	"sets":  {"items", "."},
+	"media": {"items", "jobs"},
+	"sets":  {"items", "jobs"},
 	// The same goes for those files. Erasing an account adds those of what a job finished after its gallery went.
-	"media_garbage": {"items", "."},
+	"media_garbage": {"items", "jobs", "."},
 }
 
 // unnamed is a write whose table is joined on, so the statement doesn't say which it is.

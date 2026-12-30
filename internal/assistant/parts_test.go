@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // partsService is a service on a fake Radiance, whose account may use the prompt assistant.
@@ -36,7 +36,7 @@ func TestLongClipPartsAreWrittenInTurn(t *testing.T) {
 		asked = append(asked, messages[0].Content+messages[1].Content)
 		return radiance.ChatMessage{Role: "assistant", Content: `{"prompt":"` + replies[len(asked)-1] + `"}`}, nil
 	}
-	job := store.Job{Kind: "video", Model: radiancefake.VideoModel}
+	job := jobs.Job{Kind: "video", Model: radiancefake.VideoModel}
 	params := map[string]json.RawMessage{"prompt": json.RawMessage(`"a boat leaves, crosses and lands"`)}
 	jobrequest.SetClipParts(params, []jobrequest.ClipPart{{Seconds: 8}, {Seconds: 8}, {Seconds: 7}})
 	if err := s.expand(t.Context(), a, &job, params); err != nil {
@@ -59,18 +59,18 @@ func TestAMovedClipIsWrittenAgainForItsNewFamily(t *testing.T) {
 	t.Parallel()
 	const h3 = "integrated_multimodal_description: [Shot 1] A gull lands.\n\noverall_soundscape: Waves.\n\nnon_diegetic_music: N/A"
 	for name, c := range map[string]struct {
-		job           store.Job
+		job           jobs.Job
 		prompt, reply string
 		want          string
 		asked         bool
 	}{
-		"from H3":            {store.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
-		"from the cloud":     {store.Job{Action: "animate", Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
-		"Dream's":            {store.Job{Origin: "dream", Fallback: "Switched from Grok Imagine Video 1.5 at the cloud limit"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
-		"unwritten":          {store.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, h3, "A gull lands. Waves.", true},
-		"same model":         {store.Job{Action: "animate"}, "A gull lands.", "", "A gull lands.", false},
-		"new default":        {store.Job{Action: "animate", Fallback: "Switched to Fixture Video"}, "A gull lands.", "", "A gull lands.", false},
-		"a prompt as it was": {store.Job{Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "", "A gull lands.", false},
+		"from H3":            {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, "A gull lands as waves hiss.", "A gull lands as waves hiss.", true},
+		"from the cloud":     {jobs.Job{Action: "animate", Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
+		"Dream's":            {jobs.Job{Origin: "dream", Fallback: "Switched from Grok Imagine Video 1.5 at the cloud limit"}, "A gull lands.", "The gull lands.", "The gull lands.", true},
+		"unwritten":          {jobs.Job{Action: "animate", Fallback: "Switched from Fixture Video Frames after a failure"}, h3, h3, "A gull lands. Waves.", true},
+		"same model":         {jobs.Job{Action: "animate"}, "A gull lands.", "", "A gull lands.", false},
+		"new default":        {jobs.Job{Action: "animate", Fallback: "Switched to Fixture Video"}, "A gull lands.", "", "A gull lands.", false},
+		"a prompt as it was": {jobs.Job{Fallback: "Switched from Grok Imagine Video 1.5 after a refusal"}, "A gull lands.", "", "A gull lands.", false},
 	} {
 		s, a := partsService(t)
 		asked := 0

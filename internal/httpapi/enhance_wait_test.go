@@ -98,7 +98,7 @@ func TestEnhanceLeavesARadianceModelThatNeverLoads(t *testing.T) {
 			job := apitest.ReadJSON[struct{ ID int64 }](t, apitest.Request(t, f, "POST", "/api/jobs",
 				`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
 			for deadline := time.Now().Add(6 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-				got, err := f.DB.Job(t.Context(), 1, job.ID)
+				got, err := f.DB.Jobs.Job(t.Context(), 1, job.ID)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -129,7 +129,7 @@ func TestEnhanceWaitsOutALoadWithoutACloud(t *testing.T) {
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"improve:enhance"}}`, nil, 202))
 	var said []string
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		got, err := f.DB.Job(t.Context(), 1, job.ID)
+		got, err := f.DB.Jobs.Job(t.Context(), 1, job.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

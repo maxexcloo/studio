@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
@@ -30,10 +30,10 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 		{"video", radiancefake.VideoModel, "video/mp4"},
 	} {
 		body := fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":"Recorded fixture","seed":42,"size":"64x48","sampler":"private-sampler"}}`, fixture.kind, fixture.model)
-		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
+		job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
 		assertSummary := func(data []byte) {
 			t.Helper()
-			var brief store.Job
+			var brief jobs.Job
 			if err := json.Unmarshal(data, &brief); err != nil || brief.Prompt != "Recorded fixture" ||
 				brief.RequestSummary == nil || brief.RequestSummary.Seed == nil || *brief.RequestSummary.Seed != "42" ||
 				brief.RequestSummary.Size == nil || *brief.RequestSummary.Size != "64x48" ||
@@ -49,7 +49,7 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 		done := apitest.EventOf(t, events, "job.done")
 		assertSummary(done.Data)
 		assertSummary(apitest.ReadJSON[json.RawMessage](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200)))
-		var result store.Job
+		var result jobs.Job
 		if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
 			t.Fatalf("job result: %s %v", done.Data, err)
 		}

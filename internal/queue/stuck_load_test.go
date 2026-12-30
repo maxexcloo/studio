@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -118,13 +119,13 @@ func TestARunWhoseModelCannotLoadIsWithdrawnWithOrWithoutPreviews(t *testing.T) 
 		t.Run(origin, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				q, db, account := pipedQueue(t, http.HandlerFunc(failingLoad))
-				job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "m", Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
+				job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "image", Model: "m", Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
 				if err != nil {
 					t.Fatal(err)
 				}
 				time.Sleep((fleet.LoadFailLimit + 1) * fleet.HoldPoll)
 				synctest.Wait()
-				got, err := db.Job(t.Context(), account.ID, job.ID)
+				got, err := db.Jobs.Job(t.Context(), account.ID, job.ID)
 				if err != nil || got.Status != "failed" || got.Error != "The model failed to load" {
 					t.Fatalf("the run is %s, %q: %v", got.Status, got.Error, err)
 				}
@@ -169,8 +170,8 @@ func TestARunWaitsForAGraphicsCardToFree(t *testing.T) {
 					}
 				}))
 				q.AutoRetry(time.Second, 1)
-				admit := func(model string) store.Job {
-					job, err := q.Admit(t.Context(), account, store.Job{Kind: kind, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
+				admit := func(model string) jobs.Job {
+					job, err := q.Admit(t.Context(), account, jobs.Job{Kind: kind, Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -181,7 +182,7 @@ func TestARunWaitsForAGraphicsCardToFree(t *testing.T) {
 				admit("other")
 				time.Sleep(5 * time.Minute)
 				synctest.Wait()
-				got, err := db.Job(t.Context(), account.ID, job.ID)
+				got, err := db.Jobs.Job(t.Context(), account.ID, job.ID)
 				if err != nil || got.Status == "failed" || got.Waiting != fleet.WaitingForCard {
 					t.Fatalf("after five minutes the run is %s, %q: %v", got.Status, got.Waiting, err)
 				}
@@ -194,7 +195,7 @@ func TestARunWaitsForAGraphicsCardToFree(t *testing.T) {
 				synctest.Wait()
 				mu.Lock()
 				defer mu.Unlock()
-				if got, err = db.Job(t.Context(), account.ID, job.ID); err != nil || got.Status == "failed" || !took["m"] {
+				if got, err = db.Jobs.Job(t.Context(), account.ID, job.ID); err != nil || got.Status == "failed" || !took["m"] {
 					t.Errorf("once the card is free the run is %s, sent on: %v: %v", got.Status, took["m"], err)
 				}
 				if failures := q.Streak("m"); failures != 0 {
@@ -249,13 +250,13 @@ func TestALoadThatFailsOnIdleCardsIsNotSentAgain(t *testing.T) {
 						_, _ = io.WriteString(w, `{}`)
 					}
 				}))
-				job, err := q.Admit(t.Context(), account, store.Job{Kind: kind, Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)})
+				job, err := q.Admit(t.Context(), account, jobs.Job{Kind: kind, Model: "m", Request: []byte(`{"prompt":"a gum tree"}`)})
 				if err != nil {
 					t.Fatal(err)
 				}
 				time.Sleep((fleet.LoadFailLimit + 1) * fleet.HoldPoll)
 				synctest.Wait()
-				got, err := db.Job(t.Context(), account.ID, job.ID)
+				got, err := db.Jobs.Job(t.Context(), account.ID, job.ID)
 				if err != nil || got.Status != "failed" || got.Error != radiance.LoadFailure("load_failed") || sent.Load() != 1 {
 					t.Fatalf("the run is %s, %q, sent %d times: %v", got.Status, got.Error, sent.Load(), err)
 				}
@@ -278,8 +279,8 @@ func TestAJobLeavesAPoolMemberThatCannotLoad(t *testing.T) {
 		q.SetBreaker(queue.Breaker{After: 5, For: time.Hour})
 		// The member was found failed long enough ago to be tried again.
 		q.RestMember("krea-fast")
-		admit := func() store.Job {
-			job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "krea", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
+		admit := func() jobs.Job {
+			job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "image", Model: "krea", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -288,7 +289,7 @@ func TestAJobLeavesAPoolMemberThatCannotLoad(t *testing.T) {
 		job := admit()
 		time.Sleep((fleet.LoadFailLimit + 1) * fleet.HoldPoll)
 		synctest.Wait()
-		got, err := db.Job(t.Context(), account.ID, job.ID)
+		got, err := db.Jobs.Job(t.Context(), account.ID, job.ID)
 		if err != nil || got.Status == "failed" {
 			t.Fatalf("the job is %s, %q: %v", got.Status, got.Error, err)
 		}

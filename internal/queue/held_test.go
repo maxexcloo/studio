@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -21,14 +21,14 @@ type refusing struct {
 	runs map[string]int
 }
 
-func (r *refusing) Run(_ context.Context, job store.Job, _ *queue.Reporter) error {
+func (r *refusing) Run(_ context.Context, job jobs.Job, _ *queue.Reporter) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.runs[job.Model]++
 	return &radiance.HTTPError{Status: 400, Message: "num_inference_steps: must be 8 or less"}
 }
 
-func (*refusing) Cancel(context.Context, store.Job) error { return nil }
+func (*refusing) Cancel(context.Context, jobs.Job) error { return nil }
 
 func TestALargeRunHoldsAModelThatRefusesItsFirstJobs(t *testing.T) {
 	t.Parallel()
@@ -54,22 +54,22 @@ func TestALargeRunHoldsAModelThatRefusesItsFirstJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := func(n int) []store.Job {
+	run := func(n int) []jobs.Job {
 		t.Helper()
-		jobs := make([]store.Job, n)
-		for i := range jobs {
-			jobs[i] = store.Job{Kind: "image", Model: "picky", Request: []byte(`{"prompt":"a gum tree"}`)}
+		batch := make([]jobs.Job, n)
+		for i := range batch {
+			batch[i] = jobs.Job{Kind: "image", Model: "picky", Request: []byte(`{"prompt":"a gum tree"}`)}
 		}
-		if err := q.AdmitBatch(ctx, account, jobs, nil); err != nil {
+		if err := q.AdmitBatch(ctx, account, batch, nil); err != nil {
 			t.Fatal(err)
 		}
-		return jobs
+		return batch
 	}
-	settled := func(queued, failed int) store.QueueState {
+	settled := func(queued, failed int) jobs.QueueState {
 		t.Helper()
-		var state store.QueueState
+		var state jobs.QueueState
 		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-			if state, err = db.QueueState(ctx, account.ID); err != nil {
+			if state, err = db.Jobs.QueueState(ctx, account.ID); err != nil {
 				t.Fatal(err)
 			}
 			if state.Queued == queued && state.Failed == failed && state.Running == 0 {
@@ -81,17 +81,17 @@ func TestALargeRunHoldsAModelThatRefusesItsFirstJobs(t *testing.T) {
 	}
 	run(9)
 	settled(0, 9)
-	if _, err := db.ArchiveFailed(ctx, account.ID, 0); err != nil {
+	if _, err := db.Jobs.ArchiveFailed(ctx, account.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 
 	group := run(12)[0].GroupID
-	var state store.QueueState
+	var state jobs.QueueState
 	for deadline := time.Now().Add(5 * time.Second); len(state.HeldModels) == 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the run was not held: %+v", state)
 		}
-		if state, err = db.QueueState(ctx, account.ID); err != nil {
+		if state, err = db.Jobs.QueueState(ctx, account.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -99,14 +99,14 @@ func TestALargeRunHoldsAModelThatRefusesItsFirstJobs(t *testing.T) {
 		t.Fatalf("held %+v", held)
 	}
 	q.Wait()
-	if state, err = db.QueueState(ctx, account.ID); err != nil || state.Queued < 8 {
+	if state, err = db.Jobs.QueueState(ctx, account.ID); err != nil || state.Queued < 8 {
 		t.Fatalf("most of the run should wait: %+v %v", state, err)
 	}
 	// With no other model to switch to, the waiting jobs stay.
 	if _, err := q.RetryHeld(ctx, account, group, true); err == nil {
 		t.Fatal("switched to no model")
 	}
-	if after, err := db.QueueState(ctx, account.ID); err != nil || after.Queued != state.Queued || len(after.HeldModels) != 1 {
+	if after, err := db.Jobs.QueueState(ctx, account.ID); err != nil || after.Queued != state.Queued || len(after.HeldModels) != 1 {
 		t.Fatalf("a refused switch changed the run: %+v %v", after, err)
 	}
 	outcomes, err := q.RetryHeld(ctx, account, group, false)

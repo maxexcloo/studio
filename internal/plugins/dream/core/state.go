@@ -14,8 +14,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -88,7 +88,7 @@ func (s *Service) ReadState(ctx context.Context, tx *sql.Tx, account accounts.Ac
 	if err != nil && !fresh {
 		return a, err
 	}
-	if err := tx.QueryRowContext(ctx, "SELECT "+store.DreamHeldSQL).Scan(&a.Held); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT "+jobs.DreamHeldSQL).Scan(&a.Held); err != nil {
 		return a, err
 	}
 	// Settings › Models are read outside tx, so only once its snapshot has started; they are then

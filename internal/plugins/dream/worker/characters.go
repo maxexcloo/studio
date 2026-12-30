@@ -25,10 +25,10 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -286,14 +286,14 @@ func (s *Service) makePictures(ctx context.Context, a accounts.Account, version 
 	if err != nil {
 		return false, err
 	}
-	jobs := make([]store.Job, len(roles))
+	batch := make([]jobs.Job, len(roles))
 	for i, role := range roles {
 		job, _ := jobrequest.CharacterPicture(*c.Character, role, 0, provenance.ProviderRadiance, m.model, m.Cards[m.model])
 		job.SetID, job.SetTitle, job.ResultTitle, job.Origin = &set, c.Character.Name, c.Character.Name, "dream"
-		jobs[i] = job
+		batch[i] = job
 	}
 	resident := m.Resident()
-	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	err = s.Queue.AdmitBatch(ctx, a, batch, func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 		state, err := s.ReadState(ctx, tx, a)
 		if err != nil {
 			return err

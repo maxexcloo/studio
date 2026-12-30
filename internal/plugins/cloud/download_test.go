@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -63,7 +64,7 @@ func TestADroppedCloudDownloadNeverBuysTheVideoAgain(t *testing.T) {
 			}))
 			defer gateway.Close()
 			q, db, account, _ := cloudVideos(t, t.TempDir(), gateway.URL, time.Minute)
-			job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+			job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -116,10 +117,10 @@ func cloudVideos(t *testing.T, dir, gateway string, timeout time.Duration) (*que
 }
 
 // settle waits for a job to finish or fail.
-func settle(t *testing.T, db *store.Store, job store.Job) store.Job {
+func settle(t *testing.T, db *store.Store, job jobs.Job) jobs.Job {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		now, err := db.Job(t.Context(), job.AccountID, job.ID)
+		now, err := db.Jobs.Job(t.Context(), job.AccountID, job.ID)
 		if err != nil || time.Now().After(deadline) {
 			t.Fatalf("the job never settled: %+v %v", now, err)
 		}

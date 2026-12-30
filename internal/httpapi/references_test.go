@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -46,7 +46,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	run := func(kind, model string, references ...string) int64 {
 		t.Helper()
-		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 			`{"kind":%q,"model":%q,"request":{"prompt":"x","references":[%s]}}`, kind, model, strings.Join(references, ",")), nil, 202))
 		apitest.Until(t, events, func(ev apitest.Event) bool {
 			if ev.Kind == "job.failed" {
@@ -72,7 +72,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 	if len(images) != 1 || !dataURL(images[0]) || leaked {
 		t.Fatalf("an image reference did not reach Radiance's edit pictures alone: %s", images)
 	}
-	done, err := f.DB.Job(t.Context(), 1, edit)
+	done, err := f.DB.Jobs.Job(t.Context(), 1, edit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestReferenceRolesReachRadianceOrAreRefused(t *testing.T) {
 		}
 	}
 	// A stored job keeps the roles it was given, so a retry sends the same parts.
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[%s]}}`, radiancefake.FramesVideoModel, reference(street.ID, "end")), nil, 202))
 	if stored := apitest.ReferencesOf(t, f, job.ID); !slices.Equal(stored, []provenance.Reference{{ID: street.ID, Role: "end"}}) {
 		t.Fatalf("the job stored its references as %+v", stored)
@@ -153,7 +153,7 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 	}
 	clip, sound := video("clip fixture soundtrack"), video("voice fixture soundtrack")
 	events := apitest.Stream(t, f, "")
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"video"},{"id":%d,"role":"audio"}]}}`,
 		radiancefake.FramesVideoModel, clip.ID, sound.ID), nil, 202))
 	apitest.Until(t, events, func(ev apitest.Event) bool {
@@ -172,7 +172,7 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 			t.Fatalf("file part %s carried %q, not %q", name, parts[name], data)
 		}
 	}
-	done, err := f.DB.Job(t.Context(), 1, job.ID)
+	done, err := f.DB.Jobs.Job(t.Context(), 1, job.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 	}
 
 	// Muted, the clip goes alone, and the result records it so.
-	job = apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	job = apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"video","muted":true}]}}`,
 		radiancefake.FramesVideoModel, clip.ID), nil, 202))
 	apitest.Until(t, events, func(ev apitest.Event) bool {
@@ -195,7 +195,7 @@ func TestVideoClipAndSoundReferencesReachRadiance(t *testing.T) {
 	if len(parts) != 1 || string(parts["ref_video_1"]) != "clip fixture soundtrack" || string(fields["task"]) != `"ref2va"` {
 		t.Fatalf("a muted clip reached Radiance as file parts %v and fields %v", parts, fields)
 	}
-	if done, err = f.DB.Job(t.Context(), 1, job.ID); err != nil {
+	if done, err = f.DB.Jobs.Job(t.Context(), 1, job.ID); err != nil {
 		t.Fatal(err)
 	}
 	result, err = f.DB.Items.Media(t.Context(), 1, done.Results[0].ID)
@@ -221,7 +221,7 @@ func TestASongReachesRadianceAsTheGuideAudio(t *testing.T) {
 		t.Fatalf("a song for a model that takes none was not refused on its field: %v", problem)
 	}
 	events := apitest.Stream(t, f, "")
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","references":[{"id":%d,"role":"song"}]}}`, radiancefake.FramesVideoModel, song.ID), nil, 202))
 	apitest.Until(t, events, func(ev apitest.Event) bool {
 		if ev.Kind == "job.failed" {
@@ -239,7 +239,7 @@ func TestASongReachesRadianceAsTheGuideAudio(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job = apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	job = apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":%q,"request":{"prompt":"x","guideFrame":48,"references":[{"id":%d,"role":"song"}]}}`, radiancefake.FramesVideoModel, clip.ID), nil, 202))
 	apitest.Until(t, events, func(ev apitest.Event) bool {
 		if ev.Kind == "job.failed" {
@@ -285,7 +285,7 @@ func TestPoolReferencesGoToTheMemberRadianceFits(t *testing.T) {
 		want  string
 	}{{2, radiancefake.PoolOneCard}, {4, radiancefake.PoolRefs}} {
 		references := strings.TrimSuffix(strings.Repeat(fmt.Sprintf(`{"id":%d},`, item.ID), test.count), ",")
-		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 			`{"kind":"image","model":%q,"request":{"prompt":"x","references":[%s]}}`, radiancefake.PoolModel, references), nil, 202))
 		apitest.Until(t, events, func(ev apitest.Event) bool {
 			if ev.Kind == "job.failed" {
@@ -299,7 +299,7 @@ func TestPoolReferencesGoToTheMemberRadianceFits(t *testing.T) {
 		if sent != radiancefake.PoolModel {
 			t.Fatalf("%d references were sent to %q, want the pool", test.count, sent)
 		}
-		done, err := f.DB.Job(t.Context(), 1, job.ID)
+		done, err := f.DB.Jobs.Job(t.Context(), 1, job.ID)
 		if err != nil || done.Model != radiancefake.PoolModel || len(done.ResultIDs) == 0 {
 			t.Fatalf("the job should keep the pool as its model and save a result: %v %+v", err, done)
 		}
@@ -426,7 +426,7 @@ func TestKeyframesWithReferencesReachRadiance(t *testing.T) {
 	}
 
 	events := apitest.Stream(t, f, "")
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"video","model":"h3-long","request":{"prompt":"walk through town","seconds":14,"references":[{"id":%d,"role":"start"},{"id":%d,"role":"reference"}]}}`,
 		face.ID, ref.ID), nil, 202))
 	apitest.Until(t, events, func(ev apitest.Event) bool {

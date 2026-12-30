@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -24,7 +24,7 @@ const onePixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8
 // streamer streams an image as Radiance does, with no upstream ID, or holds the stream open.
 type streamer struct{ hold atomic.Bool }
 
-func (s *streamer) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (s *streamer) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	reporter.Submitted()
 	if s.hold.Load() {
 		<-ctx.Done()
@@ -35,7 +35,7 @@ func (s *streamer) Run(ctx context.Context, job store.Job, reporter *queue.Repor
 		AccountID: job.AccountID, Kind: "image", MIME: "image/png", Width: 1, Height: 1}})
 }
 
-func (*streamer) Cancel(context.Context, store.Job) error { return nil }
+func (*streamer) Cancel(context.Context, jobs.Job) error { return nil }
 
 // A run a stop of Studio cuts goes back to wait and starts again each time; one cut without a
 // stop, as by a crash, starts again once and fails when cut again.
@@ -71,10 +71,10 @@ func TestInterruptedRunStartsAgain(t *testing.T) {
 		}
 		return q, func() { cancel(); q.Wait() }
 	}
-	status := func(id int64) store.Job {
+	status := func(id int64) jobs.Job {
 		t.Helper()
 		for range 200 {
-			job, err := db.Job(t.Context(), account.ID, id)
+			job, err := db.Jobs.Job(t.Context(), account.ID, id)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -84,7 +84,7 @@ func TestInterruptedRunStartsAgain(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 		t.Fatalf("job %d didn't settle", id)
-		return store.Job{}
+		return jobs.Job{}
 	}
 	interrupt := func(id int64) *queue.Queue {
 		t.Helper()
@@ -97,7 +97,7 @@ func TestInterruptedRunStartsAgain(t *testing.T) {
 	}
 
 	q, stop := start()
-	job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "flux", Request: []byte(`{"prompt":"a gum tree"}`)})
+	job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "image", Model: "flux", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestInterruptedRunStartsAgain(t *testing.T) {
 
 	provider.hold.Store(true)
 	q, stop = start()
-	again, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Model: "flux", Request: []byte(`{"prompt":"a gum tree"}`)})
+	again, err := q.Admit(t.Context(), account, jobs.Job{Kind: "image", Model: "flux", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestInterruptedRunStartsAgain(t *testing.T) {
 		if err := interrupt(again.ID).Requeue(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if waiting, err := db.Job(t.Context(), account.ID, again.ID); err != nil || waiting.StartedAt != 0 {
+		if waiting, err := db.Jobs.Job(t.Context(), account.ID, again.ID); err != nil || waiting.StartedAt != 0 {
 			t.Fatalf("a run sent back to wait started at %d: %v", waiting.StartedAt, err)
 		}
 	}

@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -45,11 +45,11 @@ func TestAnItemKeepsTheStepsItsPromptTook(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	made := func(body string) items.Media {
 		t.Helper()
-		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
+		job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
 		if ev := apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "job.done" || ev.Kind == "job.failed" }); ev.Kind != "job.done" {
 			t.Fatalf("job failed: %s", ev.Data)
 		}
-		done, err := f.DB.Job(t.Context(), 1, job.ID)
+		done, err := f.DB.Jobs.Job(t.Context(), 1, job.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,7 +125,7 @@ func TestASwitchedPromptNamesBothModels(t *testing.T) {
 	localFallback(t, f, "grok-imagine-image", radiancefake.ImageModel)
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 202).Body.Close()
-	var done store.Job
+	var done jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &done); err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestAFailedJobKeepsItsSteps(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)
 	events := apitest.Stream(t, f, "")
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:cut a gum tree","enhance":"improve:tidy","history":[{"step":"typed","prompt":"a gum tree"},{"step":"changed","detail":"cut it","prompt":"fixture:cut a gum tree"}]}}`, nil, 202))
 	apitest.EventOf(t, events, "job.failed")
 	url := fmt.Sprintf("/api/jobs/%d/history", job.ID)

@@ -21,9 +21,9 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -80,7 +80,7 @@ type motionDraft struct {
 
 type animateResult struct {
 	Prompts []motionDraft `json:"prompts"`
-	Jobs    []store.Job   `json:"jobs"`
+	Jobs    []jobs.Job    `json:"jobs"`
 }
 
 // maxTakes is the most different prompts one item's clips get; more clips than that share them.
@@ -125,7 +125,7 @@ func (s *Service) clipSeconds(ctx context.Context, a accounts.Account, video cap
 
 // defaultSeconds is the clip length a video model makes when a request names none, 0 when unknown.
 func (s *Service) defaultSeconds(ctx context.Context, a accounts.Account, model string) (float64, error) {
-	prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Provider: s.Queue.ProviderOf("video", model), Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
+	prepared, err := s.Queue.Prepare(ctx, a, jobs.Job{Kind: "video", Provider: s.Queue.ProviderOf("video", model), Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
 	if err != nil {
 		return 0, err
 	}
@@ -409,7 +409,7 @@ func (s *Service) wantedMotion(ctx context.Context, a accounts.Account, prompt s
 // Animate writes a motion prompt for each item, unless one was reviewed, and queues the videos
 // in one batch. With run false it only writes the prompts for review.
 func (s *Service) Animate(ctx context.Context, a accounts.Account, input AnimateInput, run bool) (animateResult, error) {
-	result := animateResult{Prompts: []motionDraft{}, Jobs: []store.Job{}}
+	result := animateResult{Prompts: []motionDraft{}, Jobs: []jobs.Job{}}
 	if !items.ValidSelection(input.IDs) || len(input.IDs) > jobrequest.MaxReuse || len(input.Prompt) > 16384 || len(input.Trail) > 64 ||
 		input.Prompt != "" && len(input.IDs) != 1 || input.Count < 0 || input.Count > settings.MaxImageCount {
 		return result, ErrInput
@@ -564,7 +564,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 		}
 		clips := max(1, input.Count)
 		for i, draft := range written {
-			in := store.JobInput{Prompt: draft.Prompt, Enhance: enhanceOff}
+			in := jobs.JobInput{Prompt: draft.Prompt, Enhance: enhanceOff}
 			if brief.Seconds > 0 {
 				in.Seconds = &brief.Seconds
 			}

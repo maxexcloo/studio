@@ -20,16 +20,16 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // MakeJobs builds a card's jobs, keeping a project card within its project's limits.
 func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card, models []string, families map[string]string, cards map[string]capability.Set,
-	seconds int, lean learn.Leaning) ([]store.Job, error) {
+	seconds int, lean learn.Leaning) ([]jobs.Job, error) {
 	var in wire.Inputs
 	if len(c.Inputs) > 0 {
 		if err := json.Unmarshal(c.Inputs, &in); err != nil {
@@ -113,7 +113,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 	}
 	if c.Source == "extend" {
 		// Every member continues the clip from the one last frame.
-		start := store.Job{Kind: "video", References: []provenance.Reference{{ID: in.SourceID}}}
+		start := jobs.Job{Kind: "video", References: []provenance.Reference{{ID: in.SourceID}}}
 		if err := s.Media.Extend(ctx, a.ID, &start); err != nil || start.Action != "extend" {
 			return nil, ErrSource
 		}
@@ -137,7 +137,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 	if p != nil {
 		project = p.Name
 	}
-	jobs := make([]store.Job, 0, c.Members)
+	batch := make([]jobs.Job, 0, c.Members)
 	seed := rand.Uint32()
 	// A new idea's model was drawn with it; other cards without one draw theirs now.
 	model := in.Model
@@ -200,7 +200,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 		if err != nil {
 			return nil, fmt.Errorf("encode Dream input: %w", err)
 		}
-		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, SetID: &set, Origin: "dream",
+		job := jobs.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, SetID: &set, Origin: "dream",
 			Action: cmp.Or(in.Mode, cardActions[c.Source]), ResultTitle: title}
 		for i, id := range in.References {
 			ref := provenance.Reference{ID: id, Muted: slices.Contains(in.Muted, id)}
@@ -239,19 +239,19 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 			return nil, ErrLoRAs
 		}
 		// Nor is one whose sides would run the same request, which shows the same result on each.
-		if c.Source == "comparison" && slices.ContainsFunc(jobs, func(other store.Job) bool {
+		if c.Source == "comparison" && slices.ContainsFunc(batch, func(other jobs.Job) bool {
 			return other.Model == job.Model && bytes.Equal(other.Request, job.Request)
 		}) {
 			return nil, ErrSame
 		}
-		jobs = append(jobs, job)
+		batch = append(batch, job)
 	}
-	return jobs, nil
+	return batch, nil
 }
 
 // steerNegative adds what the account's Taste never includes to an image job's negative prompt,
 // after the model's own default (or DefaultNegative when none is configured).
-func (s *Service) steerNegative(ctx context.Context, a accounts.Account, job *store.Job, never []string) {
+func (s *Service) steerNegative(ctx context.Context, a accounts.Account, job *jobs.Job, never []string) {
 	var params map[string]any
 	if json.Unmarshal(job.Request, &params) != nil {
 		return
@@ -295,7 +295,7 @@ func (s *Service) CardSet(ctx context.Context, account, card int64) (int64, erro
 }
 
 // constrain keeps a project card's request within the project's limits.
-func (s *Service) constrain(ctx context.Context, a accounts.Account, job store.Job, p wire.Project, index int, card capability.Set) (store.Job, error) {
+func (s *Service) constrain(ctx context.Context, a accounts.Account, job jobs.Job, p wire.Project, index int, card capability.Set) (jobs.Job, error) {
 	prepared, err := s.Queue.Prepare(ctx, a, job)
 	if err != nil {
 		return job, err

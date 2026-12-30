@@ -10,8 +10,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -76,7 +76,7 @@ func TestStepsFollowTheCard(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.request), &params); err != nil {
 			t.Fatal(err)
 		}
-		if err := l.prepare(ctx, accounts.Account{Access: accounts.Access{AllModels: true}}, &store.Job{Kind: kindOf(c.model), Model: c.model}, params); err != nil {
+		if err := l.prepare(ctx, accounts.Account{Access: accounts.Access{AllModels: true}}, &jobs.Job{Kind: kindOf(c.model), Model: c.model}, params); err != nil {
 			t.Fatal(err)
 		}
 		if got := string(params["num_inference_steps"]); got != c.want {

@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 var installActions = []string{"install", "check_updates", "run", "runs", "cancel_run"}
@@ -51,7 +51,7 @@ func (s *Service) installTool(ctx context.Context, a accounts.Account, raw json.
 	case "cancel_run":
 		return s.CancelRun(ctx, a, runRef{args.ID})
 	case "run":
-		form := runForm{Media: args.Media, Kind: cmp.Or(args.Kind, "image"), Model: args.Model, Request: store.JobInput{Prompt: args.Prompt}}
+		form := runForm{Media: args.Media, Kind: cmp.Or(args.Kind, "image"), Model: args.Model, Request: jobs.JobInput{Prompt: args.Prompt}}
 		for _, lora := range args.Loras {
 			strength := 1.0
 			if lora.Strength != nil {

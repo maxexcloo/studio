@@ -247,7 +247,7 @@ func (s *Service) tasks(ctx context.Context, counts items.DescriptionStatus) ([]
 	if err != nil {
 		return nil, err
 	}
-	away, err := s.db.Away(ctx)
+	away, err := s.db.Jobs.Away(ctx)
 	if err != nil {
 		return nil, err
 	}

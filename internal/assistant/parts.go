@@ -14,15 +14,15 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // prepare settles a job's enhancement, and says whether a text model can write a long clip's parts.
-func (s *Service) prepare(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (s *Service) prepare(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	if job.Kind == "video" && a.Access.Features["promptAssistant"] {
 		_, err := s.Writer(ctx, a, "")
 		job.InParts = err == nil
@@ -32,7 +32,7 @@ func (s *Service) prepare(ctx context.Context, a accounts.Account, job *store.Jo
 
 // expand enhances a job's prompt, then writes the prompts of a long clip's parts from it. A part
 // left unwritten fails the job, as its clip would play the same events again.
-func (s *Service) expand(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (s *Service) expand(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	adapted, err := s.Enhance(ctx, a, job, params)
 	if err != nil {
 		return err
@@ -64,7 +64,7 @@ func (s *Service) expand(ctx context.Context, a accounts.Account, job *store.Job
 // when that is of another family than the one it was written for: each family reads its own form. The
 // job keeps the prompt it was written with, so a later move adapts that one. A failed rewrite sends
 // the prompt without the other family's labels.
-func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	if job.Kind != "video" || job.Fallback == "" || job.Action != "animate" && job.Action != "extend" && job.Origin != "dream" || json.Unmarshal(params["prompt"], &prompt) != nil || strings.TrimSpace(prompt) == "" {
 		return nil
@@ -77,7 +77,7 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *stor
 	target := family(job.Model)
 	from := []string{s.movedFrom(ctx, models, *job)}
 	if job.RetryOf != 0 {
-		if first, err := s.Store.Job(ctx, a.ID, job.RetryOf); err == nil {
+		if first, err := s.Store.Jobs.Job(ctx, a.ID, job.RetryOf); err == nil {
 			from = append(from, family(first.Model))
 		}
 	}
@@ -110,7 +110,7 @@ func (s *Service) adaptMotion(ctx context.Context, a accounts.Account, job *stor
 
 // movedFrom is the family of the model a job last switched from, by the name its Fallback gives it: that
 // name itself, as a cloud model's is, where Radiance lists none so named, and the job's own where a default changed.
-func (s *Service) movedFrom(ctx context.Context, models []radiance.Model, job store.Job) string {
+func (s *Service) movedFrom(ctx context.Context, models []radiance.Model, job jobs.Job) string {
 	name, switched := strings.CutPrefix(job.Fallback, "Switched from ")
 	if !switched {
 		return radiance.Kin(models, job.Model)[0]
@@ -123,7 +123,7 @@ func (s *Service) movedFrom(ctx context.Context, models []radiance.Model, job st
 	return name
 }
 
-func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radiance.Model, job store.Job, prompting models.Prompting, params map[string]json.RawMessage, prompt string) (string, error) {
+func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radiance.Model, job jobs.Job, prompting models.Prompting, params map[string]json.RawMessage, prompt string) (string, error) {
 	writer, err := s.Writer(ctx, a, "")
 	if err != nil {
 		return "", err
@@ -150,7 +150,7 @@ func (s *Service) adapted(ctx context.Context, a accounts.Account, models []radi
 
 // writeParts shares a long clip's prompt out between its parts, in turn, so each carries on from
 // what the one before showed.
-func (s *Service) writeParts(ctx context.Context, a accounts.Account, job store.Job, params map[string]json.RawMessage, parts []jobrequest.ClipPart) error {
+func (s *Service) writeParts(ctx context.Context, a accounts.Account, job jobs.Job, params map[string]json.RawMessage, parts []jobrequest.ClipPart) error {
 	var whole string
 	if err := json.Unmarshal(params["prompt"], &whole); err != nil {
 		return err
@@ -219,7 +219,7 @@ func partTheme(whole string, i, n int) string {
 
 // partFrames are what a long clip opens and ends on: the clip it extends or its start picture, and
 // its end picture. One with reference pictures opens on its words, as its prompt numbers those.
-func (s *Service) partFrames(ctx context.Context, account int64, job store.Job) (opening, closing *items.Media, err error) {
+func (s *Service) partFrames(ctx context.Context, account int64, job jobs.Job) (opening, closing *items.Media, err error) {
 	numbered := false
 	for _, ref := range job.References {
 		id, frame := ref.ID, &opening

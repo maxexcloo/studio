@@ -11,9 +11,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -223,7 +223,7 @@ func (s *service) withShareLink(ctx context.Context, a accounts.Account, out sub
 	if len(out.JobIDs) == 0 || jobrequest.From(ctx).Kind != "mcp" || !s.On("shares") {
 		return out, nil
 	}
-	job, err := s.Store.Job(ctx, a.ID, out.JobIDs[0])
+	job, err := s.Store.Jobs.Job(ctx, a.ID, out.JobIDs[0])
 	if err != nil {
 		return nil, err
 	}
@@ -292,7 +292,7 @@ func inherit(variant *variantInput, item items.Media, provider func(kind, model 
 	if variant.Kind != item.Kind || variant.Model != item.Model {
 		return
 	}
-	merged := store.JobInput{Settings: item.Settings}
+	merged := jobs.JobInput{Settings: item.Settings}
 	merged.Served, merged.Sent, merged.SentNegative, merged.Count = "", "", "", nil
 	merged.LoRAs, merged.References = slices.Clone(item.Settings.LoRAs), slices.Clone(item.Settings.References)
 	// The variant holds only the settings it set, so decoding them over the item's replaces those.

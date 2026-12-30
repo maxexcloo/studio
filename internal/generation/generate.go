@@ -16,10 +16,10 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -127,7 +127,7 @@ type call struct {
 	mask    string
 	enhance map[string]string
 
-	jobs    []store.Job
+	jobs    []jobs.Job
 	results int
 	plan    []Planned
 	dropped []string
@@ -156,7 +156,7 @@ func (s Service) Generate(ctx context.Context, a accounts.Account, req Request, 
 // read takes the call's prompts, refusing ones that wouldn't run as meant.
 func (c *call) read(ctx context.Context) error {
 	var ok bool
-	if c.speed, ok = store.SpeedOf(c.req.Speed); !ok {
+	if c.speed, ok = jobs.SpeedOf(c.req.Speed); !ok {
 		return invalid("choose a speed of automatic, full-speed or side-by-side")
 	}
 	c.prompts = slices.Clone(c.req.Prompts)
@@ -422,7 +422,7 @@ func (c *call) modelJobs(ctx context.Context, model string, made provenance.Sett
 		if badPrompt(prompt) {
 			return invalid(promptLimit)
 		}
-		in := store.JobInput{Settings: made, Prompt: prompt, Enhance: cmp.Or(c.req.Enhance, c.enhance[model]), EnhanceAddOns: c.req.EnhanceAddOns, Mask: c.mask, Speed: c.speed}
+		in := jobs.JobInput{Settings: made, Prompt: prompt, Enhance: cmp.Or(c.req.Enhance, c.enhance[model]), EnhanceAddOns: c.req.EnhanceAddOns, Mask: c.mask, Speed: c.speed}
 		switch c.req.Upscale {
 		case 0:
 		case 2, 4:
@@ -469,7 +469,7 @@ func (c *call) check(ctx context.Context) error {
 		images = max(jobrequest.Total(ctx, c.results), c.req.Total)
 	}
 	for _, model := range c.models {
-		at := slices.IndexFunc(c.jobs, func(j store.Job) bool { return j.Model == model })
+		at := slices.IndexFunc(c.jobs, func(j jobs.Job) bool { return j.Model == model })
 		if err := c.Queue.CheckBatch(ctx, c.a, c.jobs[at], images); err != nil {
 			return c.unlisted(err)
 		}

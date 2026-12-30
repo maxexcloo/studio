@@ -26,8 +26,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -75,10 +75,10 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:tidy"}`, nil, 200).Body.Close()
 	var plain struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &plain)
-	if queued, err := f.DB.JobRequest(t.Context(), 1, plain.Jobs[0].ID); err != nil || queued.Enhance != "" {
+	if queued, err := f.DB.Jobs.JobRequest(t.Context(), 1, plain.Jobs[0].ID); err != nil || queued.Enhance != "" {
 		t.Fatalf("an MCP prompt should skip the default Enhance: %q %v", queued.Enhance, err)
 	}
-	done := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data)
+	done := apitest.ReadJSONBytes[jobs.Job](t, apitest.EventOf(t, events, "job.done").Data)
 	made, err := f.DB.Items.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" ||
 		made.OriginRef != "lc1" || apitest.SetName(t, f, made.SetID) != "mcp:lc1:m1" {
@@ -111,7 +111,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("a masked generate queued the mask %.40s", mask)
 	}
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"references":[%d,%[2]d],"roles":["start","end"]}`, radiancefake.FramesVideoModel, made.ID), &framed)
-	if job, err := f.DB.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 2 || job.References[1].Role != "end" {
+	if job, err := f.DB.Jobs.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 2 || job.References[1].Role != "end" {
 		t.Fatalf("a video's last frame: %+v %v", job.References, err)
 	}
 	clip, err := f.Files.Ingest(t.Context(), "clip", media.Input{Record: items.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
@@ -120,7 +120,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatal(err)
 	}
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"references":[%d],"roles":["video"],"muted":[%[2]d]}`, radiancefake.FramesVideoModel, clip.ID), &framed)
-	if job, err := f.DB.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 1 || !job.References[0].Muted {
+	if job, err := f.DB.Jobs.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 1 || !job.References[0].Muted {
 		t.Fatalf("a muted clip: %+v %v", job.References, err)
 	}
 	var upscaled struct{ Jobs []struct{ ID int64 } }
@@ -190,7 +190,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if loras := string(apitest.RequestOf(t, f, queued.Jobs[0].ID)["loras"]); loras != fmt.Sprintf(`["%s:0.7"]`, radiancefake.Adapter) {
 		t.Fatalf("a LoRA without a strength ran at %s", loras)
 	}
-	if job, err := f.DB.JobRequest(t.Context(), 1, queued.Jobs[0].ID); err != nil || job.UpscaleAfter == nil || job.UpscaleAfter.Size != "4x" {
+	if job, err := f.DB.Jobs.JobRequest(t.Context(), 1, queued.Jobs[0].ID); err != nil || job.UpscaleAfter == nil || job.UpscaleAfter.Size != "4x" {
 		t.Fatalf("generate dropped its upscale: %+v, %v", job.UpscaleAfter, err)
 	}
 	var picked struct{ Jobs []struct{ Model string } }
@@ -216,7 +216,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var sung struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"la la la","kind":"audio","models":[%q],"seconds":30,"settings":{"instructions":"folk"}}`, radiancefake.MusicModel), &sung)
-	if job, err := f.DB.JobRequest(t.Context(), 1, sung.Jobs[0].ID); err != nil || job.Kind != "audio" || !strings.Contains(string(job.Request), `"instructions":"folk"`) {
+	if job, err := f.DB.Jobs.JobRequest(t.Context(), 1, sung.Jobs[0].ID); err != nil || job.Kind != "audio" || !strings.Contains(string(job.Request), `"instructions":"folk"`) {
 		t.Fatalf("generate did not queue the song with its style: %+v, %v", job, err)
 	}
 	// A song goes only to a video model whose card takes one.
@@ -275,7 +275,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
 
 	var listed struct {
-		Jobs     []store.Job
+		Jobs     []jobs.Job
 		Services []struct{ ID, State string }
 	}
 	ok("queue", `{"status":["queued","running","done","failed"]}`, &listed)
@@ -285,7 +285,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(listed.Jobs) < 5 {
 		t.Fatalf("queue list: %+v", listed)
 	}
-	var one struct{ Job store.Job }
+	var one struct{ Job jobs.Job }
 	ok("queue", fmt.Sprintf(`{"id":%d}`, listed.Jobs[0].ID), &one)
 	if one.Job.ID != listed.Jobs[0].ID {
 		t.Fatalf("queue should read one job by its ID: %+v", one)

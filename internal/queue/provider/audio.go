@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // audioProvider makes speech or music on Radiance's /v1/audio/speech, one request a clip.
@@ -25,7 +26,7 @@ type audioProvider struct {
 // Check reads an audio request against its model's card: text, the instructions it requires, a
 // length it can make and a voice only where it names one. The catalogue keeps the capabilities
 // Radiance last listed, as a cold model's card states none after Radiance restarts.
-func (p *audioProvider) Check(ctx context.Context, a accounts.Account, job store.Job, params map[string]json.RawMessage) error {
+func (p *audioProvider) Check(ctx context.Context, a accounts.Account, job jobs.Job, params map[string]json.RawMessage) error {
 	models, err := p.client.Catalogue(ctx, p.db, a)
 	if err != nil {
 		return err
@@ -62,7 +63,7 @@ func (p *audioProvider) Check(ctx context.Context, a accounts.Account, job store
 }
 
 // Run sends the request whole and saves the audio Radiance returns.
-func (p *audioProvider) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (p *audioProvider) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	request, err := jobrequest.RadianceParams(job)
 	if err != nil {
 		return err
@@ -86,4 +87,4 @@ func (p *audioProvider) Run(ctx context.Context, job store.Job, reporter *queue.
 	return reporter.Save(ctx, media.Input{Record: record, Body: body})
 }
 
-func (*audioProvider) Cancel(context.Context, store.Job) error { return nil }
+func (*audioProvider) Cancel(context.Context, jobs.Job) error { return nil }

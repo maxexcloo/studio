@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -73,55 +72,4 @@ func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, erro
 		out[i].Recent = recent[out[i].AccountID]
 	}
 	return out, nil
-}
-
-// FailedCounts counts each account's failed and cancelled jobs still listed.
-func (s *Store) FailedCounts(ctx context.Context, actor int64) (map[int64]int64, error) {
-	counts := map[int64]int64{}
-	err := s.Read(ctx, func(tx *sql.Tx) error {
-		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, `SELECT account_id,count(*) FROM jobs
-			WHERE status IN ('failed','cancelled') AND archived_at IS NULL GROUP BY account_id`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id, n int64
-			if err := rows.Scan(&id, &n); err != nil {
-				return err
-			}
-			counts[id] = n
-		}
-		return rows.Err()
-	})
-	return counts, err
-}
-
-// ClearFailed archives failed and cancelled jobs of one account, or of every account when owner
-// is nil, and returns what it cleared by account.
-func (s *Store) ClearFailed(ctx context.Context, actor int64, owner *int64) (map[int64]int64, error) {
-	cleared := map[int64]int64{}
-	err := s.Write(ctx, func(tx *sql.Tx) error {
-		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, `UPDATE jobs SET archived_at=?1 WHERE status IN ('failed','cancelled')
-			AND archived_at IS NULL AND (?2 IS NULL OR account_id=?2) RETURNING account_id`, time.Now().UnixMilli(), owner)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			cleared[id]++
-		}
-		return rows.Err()
-	})
-	return cleared, err
 }

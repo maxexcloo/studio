@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // settleFixture is Dream with one generating card whose only job has ended, and no step running.
@@ -30,7 +30,7 @@ type settleFixture struct {
 	told    []string
 }
 
-func newSettleFixture(t *testing.T, job store.Job, reruns, paused int) *settleFixture {
+func newSettleFixture(t *testing.T, job jobs.Job, reruns, paused int) *settleFixture {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
 	db, a := dreamtest.ScreenStore(t)
@@ -55,7 +55,7 @@ func newSettleFixture(t *testing.T, job store.Job, reruns, paused int) *settleFi
 		t.Fatal(err)
 	}
 	// The account's queue is paused, so a job run again stays queued.
-	if err := db.SetQueuePaused(ctx, a.ID, true); err != nil {
+	if err := db.Jobs.SetQueuePaused(ctx, a.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	upstream := httptest.NewServer(radiancefake.New())
@@ -92,17 +92,17 @@ func (f *settleFixture) card(t *testing.T) (status string, jobs, active int) {
 func TestAJobsEndSettlesItsCardWithoutAStep(t *testing.T) {
 	t.Parallel()
 	for name, end := range map[string]struct {
-		job            store.Job
+		job            jobs.Job
 		reruns, paused int
 		want           string
 		jobs           int
 	}{
-		"done":                     {job: store.Job{Status: "done"}, want: "ready", jobs: 1},
-		"failed for good":          {job: store.Job{Status: "failed"}, want: "failed", jobs: 1},
-		"cancelled":                {job: store.Job{Status: "cancelled"}, want: "failed", jobs: 1},
-		"failed again":             {job: store.Job{Status: "failed", Temporary: true}, reruns: 2, want: "failed", jobs: 1},
-		"failed, Dream paused":     {job: store.Job{Status: "failed", Temporary: true}, paused: 1, want: "failed", jobs: 1},
-		"failed, to run once more": {job: store.Job{Status: "failed", Temporary: true}, want: "generating", jobs: 2},
+		"done":                     {job: jobs.Job{Status: "done"}, want: "ready", jobs: 1},
+		"failed for good":          {job: jobs.Job{Status: "failed"}, want: "failed", jobs: 1},
+		"cancelled":                {job: jobs.Job{Status: "cancelled"}, want: "failed", jobs: 1},
+		"failed again":             {job: jobs.Job{Status: "failed", Temporary: true}, reruns: 2, want: "failed", jobs: 1},
+		"failed, Dream paused":     {job: jobs.Job{Status: "failed", Temporary: true}, paused: 1, want: "failed", jobs: 1},
+		"failed, to run once more": {job: jobs.Job{Status: "failed", Temporary: true}, want: "generating", jobs: 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -135,7 +135,7 @@ func TestAJobsEndSettlesItsCardWithoutAStep(t *testing.T) {
 // already ready from the deck.
 func TestASettledCardIsNotCalledGenerating(t *testing.T) {
 	t.Parallel()
-	f := newSettleFixture(t, store.Job{Status: "done"}, 0, 0)
+	f := newSettleFixture(t, jobs.Job{Status: "done"}, 0, 0)
 	for range 2 {
 		if err := f.tellGenerating(t.Context(), f.account.ID, 1); err != nil {
 			t.Fatal(err)

@@ -1,4 +1,6 @@
-package store
+// Package jobs holds what Studio was asked to make: each job from when it is asked for to its results, its
+// place in the line and what holds it there, how long such work takes, and the prompts people used lately.
+package jobs
 
 import (
 	"cmp"
@@ -19,6 +21,15 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
+
+// Store is what the database holds of jobs.
+type Store struct {
+	db    *database.DB
+	items *items.Store
+}
+
+// New is the jobs of db, whose results join items.
+func New(db *database.DB, items *items.Store) *Store { return &Store{db, items} }
 
 // UpscaleAfter is the upscale a job queues of each image it makes: its model and size ("2x", "4x"
 // or a long side such as "2048"), each blank for the account's defaults at 2×, and its strength, nil
@@ -483,7 +494,7 @@ func (s *Store) CreateRecordedJobs(ctx context.Context, jobs []Job, admit func(c
 func (s *Store) createJobs(ctx context.Context, jobs []Job, admit func(context.Context, *sql.Tx, int, Job) (Job, error),
 	record func(context.Context, *sql.Tx, []Job) error, linked bool) ([]Job, error) {
 	saved := make([]Job, 0, len(jobs))
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
 		for i, job := range jobs {
 			job.CreatedAt = now
@@ -629,19 +640,19 @@ func jobSet(ctx context.Context, tx *sql.Tx, account, job int64) (int64, bool, e
 }
 
 func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
-	return scanJob(s.ReadDB.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+" FROM jobs WHERE account_id = ? AND id = ?", account, id))
+	return scanJob(s.db.ReadDB.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+" FROM jobs WHERE account_id = ? AND id = ?", account, id))
 }
 
 // LatestJob reads a job as it stands now: its newest retry, or the job itself when it never ran again.
 func (s *Store) LatestJob(ctx context.Context, account, id int64) (Job, error) {
-	return scanJob(s.ReadDB.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+` FROM jobs WHERE account_id = ?1
+	return scanJob(s.db.ReadDB.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+` FROM jobs WHERE account_id = ?1
 		AND (id = ?2 OR retry_of = ?2) ORDER BY id DESC LIMIT 1`, account, id))
 }
 
 // AnyJob reads any account's job, for an administrator.
 func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 	var job Job
-	err := s.Read(ctx, func(tx *sql.Tx) error {
+	err := s.db.Read(ctx, func(tx *sql.Tx) error {
 		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
@@ -743,13 +754,13 @@ func (s *Store) jobs(ctx context.Context, columns, filter string, args ...any) (
 	if err != nil {
 		return nil, err
 	}
-	return jobs, lineUp(ctx, s.ReadDB, jobs)
+	return jobs, lineUp(ctx, s.db.ReadDB, jobs)
 }
 
 // unlined is jobs without their places in line, for what doesn't read them, such as releasing, or
 // numbers the line itself, as Waiting does.
 func (s *Store) unlined(ctx context.Context, columns, filter string, args ...any) ([]Job, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT "+columns+" FROM jobs"+jobSets+filter, args...)
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT "+columns+" FROM jobs"+jobSets+filter, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -759,7 +770,7 @@ func (s *Store) unlined(ctx context.Context, columns, filter string, args ...any
 // ClaimResubmit reports whether a job may be sent again after a restart, marking that it was:
 // each job is sent again at most once.
 func (s *Store) ClaimResubmit(ctx context.Context, id int64) (bool, error) {
-	result, err := s.WriteDB.ExecContext(ctx, "UPDATE jobs SET resubmitted = 1 WHERE id = ? AND resubmitted = 0", id)
+	result, err := s.db.WriteDB.ExecContext(ctx, "UPDATE jobs SET resubmitted = 1 WHERE id = ? AND resubmitted = 0", id)
 	if err != nil {
 		return false, err
 	}
@@ -774,7 +785,7 @@ const ordered = "2"
 // MarkOrdered records that a running job's order is about to leave, before it does. It fails for a
 // job no longer running, whose order must not leave.
 func (s *Store) MarkOrdered(ctx context.Context, id int64) error {
-	result, err := s.WriteDB.ExecContext(ctx, "UPDATE jobs SET resubmitted = "+ordered+" WHERE id = ? AND status = 'running'", id)
+	result, err := s.db.WriteDB.ExecContext(ctx, "UPDATE jobs SET resubmitted = "+ordered+" WHERE id = ? AND status = 'running'", id)
 	if err != nil {
 		return err
 	}
@@ -786,14 +797,14 @@ func (s *Store) MarkOrdered(ctx context.Context, id int64) error {
 
 // ClearOrdered records that a job's provider refused its order, so it may be sent again.
 func (s *Store) ClearOrdered(ctx context.Context, id int64) error {
-	_, err := s.WriteDB.ExecContext(ctx, "UPDATE jobs SET resubmitted = 0 WHERE id = ? AND resubmitted = "+ordered, id)
+	_, err := s.db.WriteDB.ExecContext(ctx, "UPDATE jobs SET resubmitted = 0 WHERE id = ? AND resubmitted = "+ordered, id)
 	return err
 }
 
 // Ordered reports whether a job's order may have reached its provider (MarkOrdered).
 func (s *Store) Ordered(ctx context.Context, id int64) (bool, error) {
 	var sent bool
-	err := s.ReadDB.QueryRowContext(ctx, "SELECT resubmitted = "+ordered+" FROM jobs WHERE id = ?", id).Scan(&sent)
+	err := s.db.ReadDB.QueryRowContext(ctx, "SELECT resubmitted = "+ordered+" FROM jobs WHERE id = ?", id).Scan(&sent)
 	return sent, err
 }
 
@@ -805,7 +816,7 @@ func (s *Store) RequeueUnsent(ctx context.Context, inParts []int64) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.WriteDB.ExecContext(ctx, `UPDATE jobs SET status = 'queued', progress = 0, waiting = '',
+	_, err = s.db.WriteDB.ExecContext(ctx, `UPDATE jobs SET status = 'queued', progress = 0, waiting = '',
 		started_at = CASE WHEN id IN (SELECT value FROM json_each(?)) THEN started_at END WHERE status = 'running' AND radiance_id = '' AND resubmitted <> `+ordered, string(kept))
 	return err
 }
@@ -813,13 +824,13 @@ func (s *Store) RequeueUnsent(ctx context.Context, inParts []int64) error {
 // ForgetStart clears when a job going back to wait started, so its run time leaves out the wait. A
 // long clip that has made parts keeps it, as the next run goes on from them.
 func (s *Store) ForgetStart(ctx context.Context, id int64) error {
-	_, err := s.WriteDB.ExecContext(ctx, "UPDATE jobs SET started_at = NULL WHERE id = ?", id)
+	_, err := s.db.WriteDB.ExecContext(ctx, "UPDATE jobs SET started_at = NULL WHERE id = ?", id)
 	return err
 }
 
 // StartJob records when the provider took the job, the start of its run time.
 func (s *Store) StartJob(ctx context.Context, id int64) error {
-	_, err := s.WriteDB.ExecContext(ctx, "UPDATE jobs SET started_at = ? WHERE id = ? AND started_at IS NULL", time.Now().UnixMilli(), id)
+	_, err := s.db.WriteDB.ExecContext(ctx, "UPDATE jobs SET started_at = ? WHERE id = ? AND started_at IS NULL", time.Now().UnixMilli(), id)
 	return err
 }
 
@@ -842,7 +853,7 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 	if j.Status != "queued" && j.Status != "running" {
 		j.Waiting = ""
 	}
-	updated, err := scanJob(s.WriteDB.QueryRowContext(ctx, `
+	updated, err := scanJob(s.db.WriteDB.QueryRowContext(ctx, `
 		UPDATE jobs SET status = ?, progress = ?, error = ?, error_code = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, updated_at = ?
 		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
 		j.Status, j.Progress, j.Error, j.ErrorCode, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, time.Now().UnixMilli(), j.ID, j.AccountID))
@@ -854,7 +865,7 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 // SetRetry records a job's automatic retries: when it runs again, if it waits to, and how many its
 // lineage has had.
 func (s *Store) SetRetry(ctx context.Context, id, at int64, attempts int) error {
-	_, err := s.WriteDB.ExecContext(ctx, "UPDATE jobs SET retry_at = ?, retry_attempts = ? WHERE id = ?", at, attempts, id)
+	_, err := s.db.WriteDB.ExecContext(ctx, "UPDATE jobs SET retry_at = ?, retry_attempts = ? WHERE id = ?", at, attempts, id)
 	return err
 }
 
@@ -867,7 +878,7 @@ func (s *Store) RetryingJobs(ctx context.Context) ([]Job, error) {
 // fallback, clearing its remote ID, its order and when it started.
 func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
 	l := listedOf(j.Request)
-	return scanJob(s.WriteDB.QueryRowContext(ctx, `
+	return scanJob(s.db.WriteDB.QueryRowContext(ctx, `
 		UPDATE jobs SET kind = ?, provider = ?, model = ?, request = ?, enhance = ?, enhance_add_ons = ?, fallback = ?, prompt = ?, negative_prompt = ?, size = ?, aspect_ratio = ?,
 			seconds = ?, seed = ?, steps = ?, count = ?, loras = ?, prompt_history = ?, radiance_id = '', started_at = NULL,
 			resubmitted = iif(resubmitted = `+ordered+`, 0, resubmitted), updated_at = ?
@@ -878,7 +889,7 @@ func (s *Store) RetargetJob(ctx context.Context, j Job) (Job, error) {
 
 func (s *Store) CompleteJob(ctx context.Context, j Job, results []items.Media) (Job, error) {
 	var completed Job
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		var parent *int64
 		var from provenance.Origin
 		var action, typed, negative, named, characters string
@@ -1009,7 +1020,7 @@ func (s *Store) ShownCharacters(ctx context.Context, j Job) (ids []int64, err er
 			items = append(items, ref.ID)
 		}
 	}
-	err = s.Read(ctx, func(tx *sql.Tx) error {
+	err = s.db.Read(ctx, func(tx *sql.Tx) error {
 		ids, err = characters.Shown(ctx, tx, j.AccountID, j.Characters, items)
 		return err
 	})

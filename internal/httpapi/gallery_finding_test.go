@@ -33,6 +33,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
@@ -325,7 +326,7 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 		t.Fatalf("worked beside a running job: %+v", status)
 	}
 	apitest.Exec(t, f, "UPDATE jobs SET status = 'done'")
-	store.JobDone.Publish(d.hub.Publish, 1, store.Job{})
+	jobs.JobDone.Publish(d.hub.Publish, 1, jobs.Job{})
 	for range shown[:3] {
 		apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "media.updated" })
 	}

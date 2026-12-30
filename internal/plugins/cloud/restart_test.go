@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -53,7 +54,7 @@ func TestARestartNeverOrdersACloudVideoTwice(t *testing.T) {
 					}
 					_, _ = io.Copy(io.Discard, r.Body)
 					// The order is saved as sent before any provider can act on it.
-					if saved, err := db.Load().Ordered(r.Context(), 1); err != nil || !saved {
+					if saved, err := db.Load().Jobs.Ordered(r.Context(), 1); err != nil || !saved {
 						unsaved.Store(true)
 					}
 					orders.Add(1)
@@ -88,7 +89,7 @@ func TestARestartNeverOrdersACloudVideoTwice(t *testing.T) {
 				dir := t.TempDir()
 				q, first, account, stop := cloudVideos(t, dir, address, time.Minute)
 				db.Store(first)
-				job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
+				job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "video", Provider: provenance.ProviderCloud, Model: "grok-imagine-video-1.5", Request: []byte(`{"prompt":"a gum tree"}`)})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -106,11 +107,11 @@ func TestARestartNeverOrdersACloudVideoTwice(t *testing.T) {
 						t.Fatal("the order never got as far as the restart")
 					}
 				}
-				before, err := first.Job(t.Context(), account.ID, job.ID)
+				before, err := first.Jobs.Job(t.Context(), account.ID, job.ID)
 				if err != nil {
 					t.Fatal(err)
 				}
-				ordered, err := first.Ordered(t.Context(), job.ID)
+				ordered, err := first.Jobs.Ordered(t.Context(), job.ID)
 				if err != nil || ordered != test.ordered || before.Status != "running" || before.RadianceID != test.id {
 					t.Fatalf("as Studio stops the job is %s with ID %q, ordered %v (%v), want running, %q and %v",
 						before.Status, before.RadianceID, ordered, err, test.id, test.ordered)
@@ -132,7 +133,7 @@ func TestARestartNeverOrdersACloudVideoTwice(t *testing.T) {
 				after := settle(t, second, job)
 				// A retry would start within a millisecond.
 				time.Sleep(200 * time.Millisecond)
-				jobs, err := second.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 5)
+				jobs, err := second.Jobs.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 5)
 				if err != nil || len(jobs) != 1 || jobs[0].ID != job.ID {
 					t.Fatalf("the job ran again by itself: %+v %v", jobs, err)
 				}
@@ -157,7 +158,7 @@ func TestARestartNeverOrdersACloudImageTwice(t *testing.T) {
 			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.Copy(io.Discard, r.Body)
 				// The order is saved as sent before any provider can act on it.
-				if saved, err := db.Load().Ordered(r.Context(), 1); err != nil || !saved {
+				if saved, err := db.Load().Jobs.Ordered(r.Context(), 1); err != nil || !saved {
 					unsaved.Store(true)
 				}
 				orders.Add(1)
@@ -167,7 +168,7 @@ func TestARestartNeverOrdersACloudImageTwice(t *testing.T) {
 			dir := t.TempDir()
 			q, first, account, stop := cloudVideos(t, dir, gateway.URL, time.Minute)
 			db.Store(first)
-			job, err := q.Admit(t.Context(), account, store.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0", Request: []byte(`{"prompt":"a gum tree"}`)})
+			job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0", Request: []byte(`{"prompt":"a gum tree"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -191,7 +192,7 @@ func TestARestartNeverOrdersACloudImageTwice(t *testing.T) {
 			after := settle(t, second, job)
 			// A retry would start within a millisecond.
 			time.Sleep(200 * time.Millisecond)
-			jobs, err := second.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 5)
+			jobs, err := second.Jobs.ListJobs(t.Context(), account.ID, 0, math.MaxInt64, 5)
 			if err != nil || len(jobs) != 1 || jobs[0].ID != job.ID {
 				t.Fatalf("the job ran again by itself: %+v %v", jobs, err)
 			}

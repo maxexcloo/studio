@@ -23,8 +23,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -381,7 +381,7 @@ func TestQueueSimulation(t *testing.T) {
 	}
 }
 
-func simulate(t *testing.T, layout simLayout, jobs []simJob, watch string) (first, total, idle float64) {
+func simulate(t *testing.T, layout simLayout, listed []simJob, watch string) (first, total, idle float64) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	sim := &simRadiance{cards: layout.cards, load: 8, engines: map[string]*simEngine{}, pools: map[string]*simPool{}, results: map[string][]float64{}}
@@ -411,7 +411,7 @@ func simulate(t *testing.T, layout simLayout, jobs []simJob, watch string) (firs
 	defer q.Wait()
 	defer cancel()
 	accounts := map[string]accounts.Account{}
-	for _, job := range jobs {
+	for _, job := range listed {
 		if job.account == "dream" {
 			job.account = "a"
 		}
@@ -424,23 +424,23 @@ func simulate(t *testing.T, layout simLayout, jobs []simJob, watch string) (firs
 	sim.start = time.Now()
 	sim.last = 0
 	go sim.run(ctx)
-	admitted := []store.Job{}
-	for i := 0; i < len(jobs); {
-		batch := []store.Job{}
-		owner := jobs[i].account
+	admitted := []jobs.Job{}
+	for i := 0; i < len(listed); {
+		batch := []jobs.Job{}
+		owner := listed[i].account
 		if owner == "dream" {
 			owner = "a"
 		}
-		if wait := time.Duration(jobs[i].at*float64(simSecond)) - time.Since(sim.start); wait > 0 {
+		if wait := time.Duration(listed[i].at*float64(simSecond)) - time.Since(sim.start); wait > 0 {
 			time.Sleep(wait)
 		}
-		for j, start := i, i; j < len(jobs) && (j == start || jobs[j].batch); j++ {
+		for j, start := i, i; j < len(listed) && (j == start || listed[j].batch); j++ {
 			origin := ""
-			if jobs[j].dream {
+			if listed[j].dream {
 				origin = "dream"
 			}
-			batch = append(batch, store.Job{Kind: "image", Model: jobs[j].model, Origin: origin,
-				Request: fmt.Appendf(nil, `{"prompt":%q}`, jobs[j].account)})
+			batch = append(batch, jobs.Job{Kind: "image", Model: listed[j].model, Origin: origin,
+				Request: fmt.Appendf(nil, `{"prompt":%q}`, listed[j].account)})
 			i = j + 1
 		}
 		if err := q.AdmitBatch(ctx, accounts[owner], batch, nil); err != nil {
@@ -451,7 +451,7 @@ func simulate(t *testing.T, layout simLayout, jobs []simJob, watch string) (firs
 	deadline := time.Now().Add(time.Minute)
 	for _, job := range admitted {
 		for {
-			done, err := db.Job(ctx, job.AccountID, job.ID)
+			done, err := db.Jobs.Job(ctx, job.AccountID, job.ID)
 			if err != nil {
 				t.Fatal(err)
 			}

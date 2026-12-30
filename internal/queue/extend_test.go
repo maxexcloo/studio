@@ -13,8 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -22,13 +22,13 @@ import (
 // clipProvider returns a file as a video job's result.
 type clipProvider struct{ clip []byte }
 
-func (p *clipProvider) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (p *clipProvider) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	reporter.Submitted()
 	return reporter.Save(ctx, media.Input{Body: io.NopCloser(bytes.NewReader(p.clip)), Record: items.Media{
 		AccountID: job.AccountID, Kind: "video", MIME: "video/mp4", Width: 32, Height: 18, Duration: 1}})
 }
 
-func (*clipProvider) Cancel(context.Context, store.Job) error { return nil }
+func (*clipProvider) Cancel(context.Context, jobs.Job) error { return nil }
 
 // An extension is saved as one video with the clip it continues, less the frame they share; one
 // that can't be joined fails its job and saves nothing.
@@ -61,15 +61,15 @@ func TestExtensionJoinsItsClip(t *testing.T) {
 	provider := &clipProvider{clip: clip}
 	q := queue.New(t.Context(), db, files, hub, map[string]queue.Provider{"video": provider})
 	defer q.Wait()
-	extend := func() store.Job {
+	extend := func() jobs.Job {
 		t.Helper()
-		job, err := q.Admit(t.Context(), account, store.Job{Kind: "video", Model: "fixture-video", Request: []byte(`{"prompt":"the water runs on"}`),
+		job, err := q.Admit(t.Context(), account, jobs.Job{Kind: "video", Model: "fixture-video", Request: []byte(`{"prompt":"the water runs on"}`),
 			ParentID: &source.ID, Action: "extend"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for range 1000 {
-			if job, err = db.Job(t.Context(), account.ID, job.ID); err != nil {
+			if job, err = db.Jobs.Job(t.Context(), account.ID, job.ID); err != nil {
 				t.Fatal(err)
 			}
 			if job.Status == "done" || job.Status == "failed" {

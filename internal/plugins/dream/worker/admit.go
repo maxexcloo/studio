@@ -14,20 +14,20 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // admit queues a card's jobs and marks it generating, unless Dream's state changed, people asked
 // for work on a model Dream would load, today's allowance or the card's lane is full meanwhile.
 // Lane is the unseen limit of the card's kind, which a comparison replaces with its own.
-func (s *Service) admit(ctx context.Context, a accounts.Account, version int64, pending wire.Card, jobs []store.Job, lane int, resident map[string]bool) error {
+func (s *Service) admit(ctx context.Context, a accounts.Account, version int64, pending wire.Card, batch []jobs.Job, lane int, resident map[string]bool) error {
 	id := a.ID
 	comparison := pending.Source == "comparison"
 	if comparison {
 		lane = core.ComparisonUnseen
 	}
-	err := s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	err := s.Queue.AdmitBatch(ctx, a, batch, func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 		stateNow, err := s.ReadState(ctx, tx, a)
 		if err != nil {
 			return err

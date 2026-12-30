@@ -12,9 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -61,7 +61,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return nil
 		},
 		Migrations: migrations.Files, Tasks: tasks,
-		Observe: map[string]func(int64, any){plugin.ChatDeleted.Name(): s.projects.ChatDeleted, store.JobDone.Name(): s.worker.JobFinished, store.JobFailed.Name(): s.worker.JobFinished, store.JobCancelled.Name(): s.worker.JobFinished,
+		Observe: map[string]func(int64, any){plugin.ChatDeleted.Name(): s.projects.ChatDeleted, jobs.JobDone.Name(): s.worker.JobFinished, jobs.JobFailed.Name(): s.worker.JobFinished, jobs.JobCancelled.Name(): s.worker.JobFinished,
 			plugin.SavesChanged.Name(): s.worker.SavesChanged,
 			items.MediaDeleted.Name():  func(account int64, _ any) { s.Signal(account) }, items.MediaVerdict.Name(): func(account int64, _ any) { s.Signal(account) },
 			items.MediaMarked.Name(): s.proposals.ObserveMark, items.MediaEmbedded.Name(): func(account int64, _ any) { s.Signal(account) }, settings.WorkSaved.Name(): func(account int64, _ any) {

@@ -47,7 +47,7 @@ func (s Service) loraModel(ctx context.Context, a accounts.Account, kind, tier, 
 	entries = slices.DeleteFunc(entries, func(e ModelEntry) bool {
 		return e.ID == chosen || withheld[e.ID] || !e.Capabilities.LoRAs || edit && !e.Edits || tier != "" && e.Tier != capability.SpeedOf(tier) || !takes(e.ID)
 	})
-	proven, err := s.Store.Proven(ctx, kind)
+	proven, err := s.Store.Jobs.Proven(ctx, kind)
 	if err != nil {
 		return "", err
 	}

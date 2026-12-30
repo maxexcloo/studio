@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -23,7 +23,7 @@ type gatedProvider struct {
 	peak     atomic.Int32
 }
 
-func (g *gatedProvider) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (g *gatedProvider) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	reporter.Submitted()
 	n := g.inFlight.Add(1)
 	defer g.inFlight.Add(-1)
@@ -38,7 +38,7 @@ func (g *gatedProvider) Run(ctx context.Context, job store.Job, reporter *queue.
 	}
 }
 
-func (g *gatedProvider) Cancel(context.Context, store.Job) error { return nil }
+func (g *gatedProvider) Cancel(context.Context, jobs.Job) error { return nil }
 
 func TestLimitRunsCapsInFlightPerRoute(t *testing.T) {
 	t.Parallel()
@@ -67,15 +67,15 @@ func TestLimitRunsCapsInFlightPerRoute(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		u1, err := q.Admit(ctx, account, store.Job{Kind: "upscale", Model: "up", Request: []byte(`{}`)})
+		u1, err := q.Admit(ctx, account, jobs.Job{Kind: "upscale", Model: "up", Request: []byte(`{}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		u2, err := q.Admit(ctx, account, store.Job{Kind: "upscale", Model: "up", Request: []byte(`{}`)})
+		u2, err := q.Admit(ctx, account, jobs.Job{Kind: "upscale", Model: "up", Request: []byte(`{}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		a1, err := q.Admit(ctx, account, store.Job{Kind: "audio", Model: "music", Request: []byte(`{"prompt":"rain"}`)})
+		a1, err := q.Admit(ctx, account, jobs.Job{Kind: "audio", Model: "music", Request: []byte(`{"prompt":"rain"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +89,7 @@ func TestLimitRunsCapsInFlightPerRoute(t *testing.T) {
 		if upscale.inFlight.Load() != 1 || upscale.peak.Load() != 1 {
 			t.Fatalf("upscale cap exceeded: inFlight=%d peak=%d", upscale.inFlight.Load(), upscale.peak.Load())
 		}
-		if got, _ := db.Job(ctx, account.ID, u2.ID); got.Status != "queued" {
+		if got, _ := db.Jobs.Job(ctx, account.ID, u2.ID); got.Status != "queued" {
 			t.Fatalf("second upscale should wait queued, got %s", got.Status)
 		}
 		// Releasing the first upscale starts the second in queue order.
@@ -113,7 +113,7 @@ type queuedDreamVideo struct {
 	cancelled atomic.Bool
 }
 
-func (v *queuedDreamVideo) Run(ctx context.Context, _ store.Job, reporter *queue.Reporter) error {
+func (v *queuedDreamVideo) Run(ctx context.Context, _ jobs.Job, reporter *queue.Reporter) error {
 	if !v.untaken {
 		if _, err := reporter.Submit(func(context.Context) (string, error) { return "vid-1", nil }); err != nil {
 			return err
@@ -135,7 +135,7 @@ func (v *queuedDreamVideo) Run(ctx context.Context, _ store.Job, reporter *queue
 	return ctx.Err()
 }
 
-func (v *queuedDreamVideo) Cancel(context.Context, store.Job) error {
+func (v *queuedDreamVideo) Cancel(context.Context, jobs.Job) error {
 	v.cancelled.Store(true)
 	return nil
 }
@@ -178,19 +178,19 @@ func dreamVideoYields(t *testing.T, untaken bool, progress int, yields bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		dream, err := q.Admit(ctx, account, store.Job{Kind: "video", Model: "clip", Origin: "dream", Request: []byte(`{"prompt":"a creek"}`)})
+		dream, err := q.Admit(ctx, account, jobs.Job{Kind: "video", Model: "clip", Origin: "dream", Request: []byte(`{"prompt":"a creek"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		<-video.waiting
 		synctest.Wait()
-		own, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
+		own, err := q.Admit(ctx, account, jobs.Job{Kind: "image", Model: "flux", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
 		if !yields {
-			if got, _ := db.Job(ctx, account.ID, dream.ID); got.Status != "running" || video.cancelled.Load() {
+			if got, _ := db.Jobs.Job(ctx, account.ID, dream.ID); got.Status != "running" || video.cancelled.Load() {
 				t.Fatalf("Dream's nearly finished video should run on: %+v", got)
 			}
 			return
@@ -201,7 +201,7 @@ func dreamVideoYields(t *testing.T, untaken bool, progress int, yields bool) {
 		if !untaken && !video.cancelled.Load() {
 			t.Fatal("Dream's queued video should have cancelled at Radiance to yield")
 		}
-		if got, _ := db.Job(ctx, account.ID, dream.ID); got.Status != "queued" || got.RadianceID != "" {
+		if got, _ := db.Jobs.Job(ctx, account.ID, dream.ID); got.Status != "queued" || got.RadianceID != "" {
 			t.Fatalf("Dream's yielded video should be back in Studio's queue: %+v", got)
 		}
 	}
@@ -236,14 +236,14 @@ func TestDreamWaitsOutTheQuietAfterOwnWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		own, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
+		own, err := q.Admit(ctx, account, jobs.Job{Kind: "image", Model: "flux", Origin: provenance.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := <-image.started; got != own.ID {
 			t.Fatalf("own job = %d, want %d", got, own.ID)
 		}
-		dream, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Origin: "dream", Request: []byte(`{"prompt":"a creek"}`)})
+		dream, err := q.Admit(ctx, account, jobs.Job{Kind: "image", Model: "flux", Origin: "dream", Request: []byte(`{"prompt":"a creek"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,14 +253,14 @@ func TestDreamWaitsOutTheQuietAfterOwnWork(t *testing.T) {
 		if q.Unattended(ctx) {
 			t.Fatal("someone is still here within the quiet")
 		}
-		if got, _ := db.Job(ctx, account.ID, dream.ID); got.Status != "queued" || len(image.started) != 0 {
+		if got, _ := db.Jobs.Job(ctx, account.ID, dream.ID); got.Status != "queued" || len(image.started) != 0 {
 			t.Fatalf("Dream's job should wait out the quiet: %+v", got)
 		}
 		// Someone writing in the composer or Chat is still here, with no job to show for it.
 		q.Attend()
 		time.Sleep(2 * time.Minute)
 		synctest.Wait()
-		if got, _ := db.Job(ctx, account.ID, dream.ID); q.Unattended(ctx) || got.Status != "queued" || len(image.started) != 0 {
+		if got, _ := db.Jobs.Job(ctx, account.ID, dream.ID); q.Unattended(ctx) || got.Status != "queued" || len(image.started) != 0 {
 			t.Fatalf("Dream's job should wait while someone writes: %+v", got)
 		}
 		time.Sleep(4 * time.Minute)

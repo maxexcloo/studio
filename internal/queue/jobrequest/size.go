@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -19,7 +19,7 @@ import (
 // when the batch meets the account's Images Bulk Draft threshold. One already about 1K is a draft as
 // it is; one its model can't make smaller runs at full size and isn't, as there is nothing to upgrade.
 // A draft run again stays one. Dream's own work keeps the size Dream chose.
-func (f Fitter) applyDraftSize(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage, batchImages int) error {
+func (f Fitter) applyDraftSize(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage, batchImages int) error {
 	if job.Route() != "image" || job.Action == "upscale" {
 		return nil
 	}
@@ -81,7 +81,7 @@ func (f Fitter) applyDraftSize(ctx context.Context, a accounts.Account, job *sto
 
 // fitSize rounds an image job's "WxH" size down to its model's multiple, as Radiance does, and
 // refuses one larger than the model makes, once the model's card states its limits.
-func (f Fitter) fitSize(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) fitSize(ctx context.Context, job jobs.Job, params map[string]json.RawMessage) error {
 	var size string
 	if job.Route() != "image" || json.Unmarshal(params["size"], &size) != nil {
 		return nil
@@ -111,7 +111,7 @@ func (f Fitter) fitSize(ctx context.Context, job store.Job, params map[string]js
 // liftSize keeps an image job from running under the fewest pixels its model draws well at. A size
 // someone asked for is refused, naming the smallest that shape takes. One Studio chose, or that comes
 // with a run made again or moved from another model, is lifted, as is a default too small for the model.
-func (f Fitter) liftSize(ctx context.Context, job store.Job, params map[string]json.RawMessage, asked bool) error {
+func (f Fitter) liftSize(ctx context.Context, job jobs.Job, params map[string]json.RawMessage, asked bool) error {
 	if job.Route() != "image" {
 		return nil
 	}
@@ -160,7 +160,7 @@ func Resize(card radiance.Model, params map[string]json.RawMessage) {
 // FrameVideo asks Radiance for a video framed like its first picture, on the model's own canvas, when
 // the job names no size or target; otherwise Radiance stretches the picture to the default canvas. An
 // extension keeps the resolution its clip was asked for, where the same model made it.
-func (f Fitter) FrameVideo(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) {
+func (f Fitter) FrameVideo(ctx context.Context, account int64, job jobs.Job, params map[string]json.RawMessage) {
 	if job.Kind != "video" || params["size"] != nil || params["target"] != nil {
 		return
 	}
@@ -185,7 +185,7 @@ func (f Fitter) FrameVideo(ctx context.Context, account int64, job store.Job, pa
 
 // FrameEdit reshapes the default size a hook gave an image edit to its last picture, as Radiance
 // frames an edit that names no size.
-func (f Fitter) FrameEdit(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) {
+func (f Fitter) FrameEdit(ctx context.Context, account int64, job jobs.Job, params map[string]json.RawMessage) {
 	var size string
 	if job.Route() != "image" || len(job.References) == 0 || json.Unmarshal(params["size"], &size) != nil {
 		return

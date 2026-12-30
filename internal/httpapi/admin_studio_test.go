@@ -132,7 +132,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	for name, call := range map[string]func() error{
 		"owners":  func() error { _, err := f.DB.OwnerStats(t.Context(), other.ID); return err },
 		"delete":  func() error { _, err := f.DB.Items.PurgeGalleryBatch(t.Context(), other.ID, 1, 10); return err },
-		"failed":  func() error { _, err := f.DB.ClearFailed(t.Context(), other.ID, nil); return err },
+		"failed":  func() error { _, err := f.DB.Jobs.ClearFailed(t.Context(), other.ID, nil); return err },
 		"setting": func() error { return f.DB.Settings.SaveSetting(t.Context(), other.ID, "work", saved, nil) },
 	} {
 		if err := call(); !errors.Is(err, accounts.ErrForbidden) {

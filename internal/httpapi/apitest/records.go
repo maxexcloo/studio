@@ -108,7 +108,7 @@ func IDs(t *testing.T, f Fixture, path string) []int64 {
 // RequestOf reads a job's request parameters.
 func RequestOf(t *testing.T, f Fixture, id int64) map[string]json.RawMessage {
 	t.Helper()
-	job, err := f.DB.JobRequest(t.Context(), 1, id)
+	job, err := f.DB.Jobs.JobRequest(t.Context(), 1, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func RequestOf(t *testing.T, f Fixture, id int64) map[string]json.RawMessage {
 // ReferencesOf reads the gallery images a job sends with its request.
 func ReferencesOf(t *testing.T, f Fixture, id int64) []provenance.Reference {
 	t.Helper()
-	job, err := f.DB.JobRequest(t.Context(), 1, id)
+	job, err := f.DB.Jobs.JobRequest(t.Context(), 1, id)
 	if err != nil {
 		t.Fatal(err)
 	}

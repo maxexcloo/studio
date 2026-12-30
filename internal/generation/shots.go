@@ -11,9 +11,9 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -34,7 +34,7 @@ const clipWriters = 4
 // Shots are the jobs that make each shot in the aspect, unqueued: all stills or all clips, on the
 // model, or without one on the account's default, an edit model where a still's characters have
 // pictures to follow. A clip's prompt is put in the format its model takes (domains.Writer.Clip). For Chat and MCP they keep to Taste's Always and Never rules, as generate does.
-func (s Service) Shots(ctx context.Context, a accounts.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
+func (s Service) Shots(ctx context.Context, a accounts.Account, model, aspect string, shots []Shot) ([]jobs.Job, error) {
 	kind := "image"
 	if len(shots) > 0 && shots[0].Still != 0 {
 		kind = "video"
@@ -138,10 +138,10 @@ func (s Service) Shots(ctx context.Context, a accounts.Account, model, aspect st
 			return nil, err
 		}
 	}
-	jobs := make([]store.Job, len(takes))
+	batch := make([]jobs.Job, len(takes))
 	for i, t := range takes {
 		provider := s.Queue.ProviderOf(kind, t.on.model)
-		job := store.JobInput{Settings: t.settings, Prompt: t.prompt, Enhance: "off"}.Job(kind, provider)
+		job := jobs.JobInput{Settings: t.settings, Prompt: t.prompt, Enhance: "off"}.Job(kind, provider)
 		job.Model, job.History, job.Characters = t.on.model, t.history, characters.CharacterIDs(shots[i].Characters)
 		if kind == "video" {
 			job.ParentID, job.Action = &shots[i].Still, "animate"
@@ -149,9 +149,9 @@ func (s Service) Shots(ctx context.Context, a accounts.Account, model, aspect st
 		if t.on.switched {
 			job = s.Queue.Switched(job, "", "")
 		}
-		jobs[i] = job
+		batch[i] = job
 	}
-	return jobs, nil
+	return batch, nil
 }
 
 // ClipLength is the lengths made by the model Shots makes clips on: the one named, or without one the

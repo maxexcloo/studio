@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -59,7 +60,7 @@ type Service struct {
 	// finished holds jobs whose results wait to be outlined, oldest first, up to maxFinished; ready
 	// wakes the outline pass.
 	finishedMu sync.Mutex
-	finished   []store.Job
+	finished   []jobs.Job
 	ready      chan struct{}
 	vectors    *vectorCache
 	// reported is when a pass last told administrators what is left; unreported marks work since.
@@ -107,7 +108,7 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 	if switches.Captions || embedding != "" {
 		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue, or
 		// Studio's models changing.
-		for _, event := range []string{settings.WorkSaved.Name(), items.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
+		for _, event := range []string{settings.WorkSaved.Name(), items.MediaCreated.Name(), "dream.card", jobs.JobDone.Name(), jobs.JobFailed.Name(), jobs.JobCancelled.Name()} {
 			hub.Observe(event, func(int64, any) { s.signal() })
 		}
 	}
@@ -117,11 +118,11 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 		items.GalleryPurged.Observe(hub, func(account int64, purged events.IDs) { s.vectors.remove(account, purged.IDs...) })
 	}
 	if switches.Titles && assistant != nil {
-		store.JobDone.Observe(hub, func(_ int64, job store.Job) { s.queueOutline(job) })
+		jobs.JobDone.Observe(hub, func(_ int64, job jobs.Job) { s.queueOutline(job) })
 		// A file brought in with its prompt, as Civitai's are, is outlined as a job's results are.
 		items.MediaCreated.Observe(hub, func(_ int64, item items.Media) {
 			if item.Prompt != "" && item.ParentID == nil && imported[item.Origin] {
-				s.queueOutline(store.Job{AccountID: item.AccountID, ResultIDs: []int64{item.ID}})
+				s.queueOutline(jobs.Job{AccountID: item.AccountID, ResultIDs: []int64{item.ID}})
 			}
 		})
 	}
@@ -135,10 +136,10 @@ var imported = map[string]bool{"upload": true, "share": true, "import": true, "c
 const maxFinished = 10000
 
 // queueOutline keeps a finished job's results for the outline pass.
-func (s *Service) queueOutline(job store.Job) {
+func (s *Service) queueOutline(job jobs.Job) {
 	s.finishedMu.Lock()
 	if len(s.finished) < maxFinished {
-		s.finished = append(s.finished, store.Job{AccountID: job.AccountID, ResultIDs: job.ResultIDs})
+		s.finished = append(s.finished, jobs.Job{AccountID: job.AccountID, ResultIDs: job.ResultIDs})
 	} else {
 		slog.Warn("Gallery outlines are behind; the vision pass describes this job's results", "job", job.ID)
 	}
@@ -149,11 +150,11 @@ func (s *Service) queueOutline(job store.Job) {
 	}
 }
 
-func (s *Service) nextOutline() (store.Job, bool) {
+func (s *Service) nextOutline() (jobs.Job, bool) {
 	s.finishedMu.Lock()
 	defer s.finishedMu.Unlock()
 	if len(s.finished) == 0 {
-		return store.Job{}, false
+		return jobs.Job{}, false
 	}
 	job := s.finished[0]
 	s.finished = s.finished[1:]
@@ -314,9 +315,9 @@ func (s *Service) caption(ctx context.Context) (bool, error) {
 	if s.vision() == "" {
 		return false, nil
 	}
-	free := s.db.QueueIdle
+	free := s.db.Jobs.QueueIdle
 	if s.background.Due(radiance.Captions) {
-		free = s.db.Away
+		free = s.db.Jobs.Away
 	}
 	if ok, err := free(ctx); err != nil || !ok {
 		return false, err
@@ -407,7 +408,7 @@ func (s *Service) describe(ctx context.Context, item items.Media) error {
 // outline gives a finished job's visible results, or an imported item, a title, caption and tags from their prompt with
 // the assistant model or a chat model already open on Radiance, never the vision model. Without
 // one they wait for the vision pass.
-func (s *Service) outline(ctx context.Context, job store.Job) error {
+func (s *Service) outline(ctx context.Context, job jobs.Job) error {
 	ctx = radiance.WithJob(ctx, "gallery-title")
 	if !s.titles || s.assistant == nil {
 		return nil

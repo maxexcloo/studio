@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // A failed run says what went wrong and what to do, without the server's internals.
@@ -76,11 +76,11 @@ func TestAFailedRunCarriesItsCode(t *testing.T) {
 		err  error
 		want string
 	}{
-		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}, store.ErrorMemory},
-		{&radiance.HTTPError{Status: 500, Code: "unsupported", Message: "model 'fixture-model' could not be loaded"}, store.ErrorMemory},
-		{&radiance.HTTPError{Status: 500, Message: "CUDA out of memory"}, store.ErrorMemory},
-		{fleet.HeldError{Why: fleet.WaitingForMemory}, store.ErrorMemory},
-		{Permanent{fmt.Errorf("%w: the provider's own words", ErrContent)}, store.ErrorContent},
+		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}, jobs.ErrorMemory},
+		{&radiance.HTTPError{Status: 500, Code: "unsupported", Message: "model 'fixture-model' could not be loaded"}, jobs.ErrorMemory},
+		{&radiance.HTTPError{Status: 500, Message: "CUDA out of memory"}, jobs.ErrorMemory},
+		{fleet.HeldError{Why: fleet.WaitingForMemory}, jobs.ErrorMemory},
+		{Permanent{fmt.Errorf("%w: the provider's own words", ErrContent)}, jobs.ErrorContent},
 		{&radiance.HTTPError{Status: 400, Message: "size: must be one of 1024x1024"}, ""},
 		{fleet.HeldError{Why: "Loading Fixture"}, ""},
 	} {

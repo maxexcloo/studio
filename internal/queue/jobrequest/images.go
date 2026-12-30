@@ -6,12 +6,12 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // batchImageCount returns the total number of images admitted together in jobs, excluding a
 // comparison whose variants deliberately vary size.
-func batchImageCount(jobs []store.Job) int {
+func batchImageCount(jobs []jobs.Job) int {
 	images := 0
 	allCompare := true
 	sizes := map[string]bool{}
@@ -75,13 +75,13 @@ func Total(ctx context.Context, more int) int {
 // CountImages adds a batch to the request under ctx and returns how many images the request makes
 // so far, or in all where that is known, with an undo for a batch that is refused. A comparison
 // counts alone, with those of its jobs held for later (WithBatch), so that its sides stay one size.
-func CountImages(ctx context.Context, jobs []store.Job) (int, func()) {
-	if whole, ok := ctx.Value(batchKey{}).([]store.Job); ok {
-		jobs = whole
+func CountImages(ctx context.Context, listed []jobs.Job) (int, func()) {
+	if whole, ok := ctx.Value(batchKey{}).([]jobs.Job); ok {
+		listed = whole
 	}
-	batch := batchImageCount(jobs)
+	batch := batchImageCount(listed)
 	r, ok := ctx.Value(requestKey{}).(*request)
-	if !ok || batch == 0 || slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Origin == "compare" }) {
+	if !ok || batch == 0 || slices.ContainsFunc(listed, func(j jobs.Job) bool { return j.Origin == "compare" }) {
 		return batch, func() {}
 	}
 	made := r.made.Add(int64(batch))

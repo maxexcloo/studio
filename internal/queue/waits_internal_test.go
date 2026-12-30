@@ -7,30 +7,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // longQueue is 500 jobs waiting across two models. Its change puts a run on a model in flight, so
 // every job's reason changes, and events counts what the web hears of it.
 func longQueue(f affinityFixture) (change func(model string), events *atomic.Int64) {
 	t := f.t
-	jobs := make([]store.Job, 500)
-	for i := range jobs {
-		jobs[i] = store.Job{AccountID: f.account.ID, Kind: "image", Model: []string{"cold", "cool"}[i%2], Request: []byte(`{"prompt":"a gum tree"}`)}
+	batch := make([]jobs.Job, 500)
+	for i := range batch {
+		batch[i] = jobs.Job{AccountID: f.account.ID, Kind: "image", Model: []string{"cold", "cool"}[i%2], Request: []byte(`{"prompt":"a gum tree"}`)}
 	}
-	if _, err := f.q.db.CreateJobBatch(t.Context(), jobs, nil, nil); err != nil {
+	if _, err := f.q.db.Jobs.CreateJobBatch(t.Context(), batch, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	events = &atomic.Int64{}
-	for _, kind := range []string{store.JobProgress.Name(), store.QueueMoved.Name()} {
+	for _, kind := range []string{jobs.JobProgress.Name(), jobs.QueueMoved.Name()} {
 		f.q.hub.Observe(kind, func(int64, any) { events.Add(1) })
 	}
 	return func(model string) {
 		f.q.mu.Lock()
 		f.q.active[-1] = &run{paced: true, own: true, model: model}
 		f.q.mu.Unlock()
-		if err := f.q.releaseJobs(t.Context(), 0, f.q.db.ReleasableAll); err != nil {
+		if err := f.q.releaseJobs(t.Context(), 0, f.q.db.Jobs.ReleasableAll); err != nil {
 			t.Fatal(err)
 		}
 	}, events
@@ -44,8 +44,8 @@ func TestAReasonChangesForALongQueueAtOnce(t *testing.T) {
 	change("cold")
 	events.Store(0)
 	lines := map[int64]int{}
-	f.q.hub.Observe(store.QueueMoved.Name(), func(_ int64, jobs any) {
-		for _, job := range jobs.([]store.Job) {
+	f.q.hub.Observe(jobs.QueueMoved.Name(), func(_ int64, batch any) {
+		for _, job := range batch.([]jobs.Job) {
 			lines[job.ID] = job.Line
 		}
 	})
@@ -53,7 +53,7 @@ func TestAReasonChangesForALongQueueAtOnce(t *testing.T) {
 	if got := events.Load(); got > 3 {
 		t.Errorf("one reason change sent %d events", got)
 	}
-	waiting, err := f.q.db.Waiting(t.Context(), f.account.ID)
+	waiting, err := f.q.db.Jobs.Waiting(t.Context(), f.account.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,11 +69,11 @@ func TestAReasonChangesForALongQueueAtOnce(t *testing.T) {
 func TestAReleasePassTriesALongLineOfUpscalesOnce(t *testing.T) {
 	f := newAffinityFixture(t)
 	f.q.providers["upscale"] = f.provider
-	jobs := make([]store.Job, 100)
-	for i := range jobs {
-		jobs[i] = store.Job{AccountID: f.account.ID, Kind: "upscale", Model: "up", Request: []byte(`{}`)}
+	batch := make([]jobs.Job, 100)
+	for i := range batch {
+		batch[i] = jobs.Job{AccountID: f.account.ID, Kind: "upscale", Model: "up", Request: []byte(`{}`)}
 	}
-	if _, err := f.q.db.CreateJobBatch(t.Context(), jobs, nil, nil); err != nil {
+	if _, err := f.q.db.Jobs.CreateJobBatch(t.Context(), batch, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.q.LimitRuns(RunLimits{Upscale: 1})
@@ -81,15 +81,15 @@ func TestAReleasePassTriesALongLineOfUpscalesOnce(t *testing.T) {
 	f.q.active[-1] = &run{route: "upscale", model: "up"}
 	f.q.mu.Unlock()
 	var events atomic.Int64
-	f.q.hub.Observe(store.QueueMoved.Name(), func(int64, any) { events.Add(1) })
+	f.q.hub.Observe(jobs.QueueMoved.Name(), func(int64, any) { events.Add(1) })
 	if _, err := f.q.release(t.Context(), f.account.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := events.Load(); got > 2 {
 		t.Errorf("the pass wrote why jobs wait %d times", got)
 	}
-	waiting, err := f.q.db.Waiting(t.Context(), f.account.ID)
-	if err != nil || len(waiting) != len(jobs) {
+	waiting, err := f.q.db.Jobs.Waiting(t.Context(), f.account.ID)
+	if err != nil || len(waiting) != len(batch) {
 		t.Fatalf("%d jobs wait: %v", len(waiting), err)
 	}
 	for _, job := range waiting {
@@ -106,8 +106,8 @@ func TestTimeLeftStaysOutOfTheDatabase(t *testing.T) {
 	running := f.next()
 	job := f.admit("cold", "")
 	var shown atomic.Value
-	f.q.hub.Observe(store.QueueMoved.Name(), func(_ int64, jobs any) {
-		for _, moved := range jobs.([]store.Job) {
+	f.q.hub.Observe(jobs.QueueMoved.Name(), func(_ int64, batch any) {
+		for _, moved := range batch.([]jobs.Job) {
 			if moved.ID == job.ID {
 				shown.Store(moved.Waiting)
 			}
@@ -126,12 +126,12 @@ func TestTimeLeftStaysOutOfTheDatabase(t *testing.T) {
 		if got := shown.Load(); got != c.want {
 			t.Fatalf("at %d%% the job was sent %q, want %q", c.progress, got, c.want)
 		}
-		kept, err := f.q.db.Job(t.Context(), f.account.ID, job.ID)
+		kept, err := f.q.db.Jobs.Job(t.Context(), f.account.ID, job.ID)
 		if err != nil || kept.Waiting != "Waiting for Warm to finish" || i > 0 && kept.UpdatedAt != updated {
 			t.Fatalf("the database keeps %q, updated at %d after %d: %v", kept.Waiting, kept.UpdatedAt, updated, err)
 		}
 		updated = kept.UpdatedAt
-		listed := []store.Job{kept}
+		listed := []jobs.Job{kept}
 		if f.q.Annotate(t.Context(), listed); listed[0].Waiting != c.want {
 			t.Fatalf("listed as %q, want %q", listed[0].Waiting, c.want)
 		}
@@ -174,7 +174,7 @@ func TestAWaitingJobNamesOnlyAModelItsAccountMayUse(t *testing.T) {
 			if account.ID == other.ID {
 				want = others
 			}
-			jobs, err := f.q.db.Waiting(t.Context(), account.ID)
+			jobs, err := f.q.db.Jobs.Waiting(t.Context(), account.ID)
 			if err != nil || len(jobs) != 2 {
 				t.Fatalf("%s, %d jobs wait: %v", when, len(jobs), err)
 			}

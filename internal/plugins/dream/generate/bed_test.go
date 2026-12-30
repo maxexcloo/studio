@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -220,7 +220,7 @@ func TestLoveClipsSayWhatDiffers(t *testing.T) {
 	}
 }
 
-func seedOf(job store.Job) string {
+func seedOf(job jobs.Job) string {
 	var request struct{ Seed json.Number }
 	_ = json.Unmarshal(job.Request, &request)
 	return request.Seed.String()

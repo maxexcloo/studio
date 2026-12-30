@@ -15,9 +15,9 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -40,11 +40,11 @@ type runLora struct {
 // runForm is a run on a Radiance model with LoRAs from Civitai that may still need installing.
 type runForm struct {
 	// Media is the Civitai image or video it recreates, 0 for none.
-	Media   int64          `json:"media,omitempty"`
-	Kind    string         `json:"kind"`
-	Model   string         `json:"model"`
-	Request store.JobInput `json:"request"`
-	Loras   []runLora      `json:"loras"`
+	Media   int64         `json:"media,omitempty"`
+	Kind    string        `json:"kind"`
+	Model   string        `json:"model"`
+	Request jobs.JobInput `json:"request"`
+	Loras   []runLora     `json:"loras"`
 }
 
 // waitingRun is a run that waits for its LoRAs.
@@ -234,7 +234,7 @@ func (s *Service) QueueRuns(ctx context.Context) {
 type heldRun struct {
 	id, account int64
 	kind, model string
-	request     store.JobInput
+	request     jobs.JobInput
 	loras       []provenance.LoRA
 }
 
@@ -319,7 +319,7 @@ func (s *Service) queueRun(ctx context.Context, r heldRun) error {
 	return err
 }
 
-func runJob(kind, model string, request store.JobInput) store.Job {
+func runJob(kind, model string, request jobs.JobInput) jobs.Job {
 	job := request.Job(kind, provenance.ProviderRadiance)
 	job.Model = model
 	return job

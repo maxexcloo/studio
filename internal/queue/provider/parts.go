@@ -16,14 +16,14 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // runParts makes a long clip part by part under one job, going on from the parts an earlier run
 // made, then joins them.
-func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart,
+func (p videoProvider) runParts(ctx context.Context, job jobs.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart,
 	reporter *queue.Reporter, reason func(context.Context) (string, string)) error {
 	plan, err := json.Marshal(parts)
 	if err != nil {
@@ -42,7 +42,7 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 	}
 	noted := false
 	for i := len(made); i < len(parts); i++ {
-		var part store.Job
+		var part jobs.Job
 		var sent map[string]json.RawMessage
 		if err := reporter.Keep(ctx, func() (err error) {
 			part, sent, err = p.part(ctx, job, request, parts, made)
@@ -98,7 +98,7 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 
 // partsPrompt is the prompts a long clip's parts are sent with (alignFrames), in turn, those an
 // earlier run made included.
-func (p videoProvider) partsPrompt(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart) (string, error) {
+func (p videoProvider) partsPrompt(ctx context.Context, job jobs.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart) (string, error) {
 	aligned := slices.Clone(parts)
 	for i, part := range parts {
 		one, sent := job, maps.Clone(request)
@@ -133,7 +133,7 @@ func partReferences(refs []provenance.Reference, i, n int) []provenance.Referenc
 
 // part is the job and request of the part after those made: the first starts as the clip does, and
 // each later one only from the last frame before it. The last ends as the clip does.
-func (p videoProvider) part(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart, made []media.Part) (store.Job, map[string]json.RawMessage, error) {
+func (p videoProvider) part(ctx context.Context, job jobs.Job, request map[string]json.RawMessage, parts []jobrequest.ClipPart, made []media.Part) (jobs.Job, map[string]json.RawMessage, error) {
 	i := len(made)
 	sent := maps.Clone(request)
 	sent["prompt"], _ = json.Marshal(parts[i].Prompt)

@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // A queued run's reply to an MCP client says how much work is ahead, links a page that needs no
@@ -62,7 +62,7 @@ func TestMCPGenerateReplyLinksAPageWithoutSignIn(t *testing.T) {
 		first.Guides[radiancefake.ImageModel] != "Lead with the subject." {
 		t.Fatalf("unexpected queued reply: %+v", first)
 	}
-	done := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data)
+	done := apitest.ReadJSONBytes[jobs.Job](t, apitest.EventOf(t, events, "job.done").Data)
 	path := strings.TrimPrefix(first.Link, f.URL)
 	response := apitest.Request(t, f.Guest(), "GET", path, "", nil, 200)
 	page, _ := io.ReadAll(response.Body)

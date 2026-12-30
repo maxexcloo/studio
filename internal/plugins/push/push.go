@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 type Notification struct {
@@ -153,8 +154,8 @@ func (s *Service) init(context.Context) error {
 // observers turn the events Push tells of into notifications.
 func (s *Service) observers(chatOn, dreamOn bool) map[string]func(int64, any) {
 	out := map[string]func(int64, any){
-		store.JobDone.Name():   func(account int64, value any) { s.job(account, "job.done", value) },
-		store.JobFailed.Name(): func(account int64, value any) { s.job(account, "job.failed", value) },
+		jobs.JobDone.Name():   func(account int64, value any) { s.job(account, "job.done", value) },
+		jobs.JobFailed.Name(): func(account int64, value any) { s.job(account, "job.failed", value) },
 		// Only administrators hear of a model paused after repeated failures.
 		queue.ModelsPaused.Name(): s.paused,
 	}
@@ -189,7 +190,7 @@ func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender 
 }
 
 func (s *Service) job(account int64, kind string, value any) {
-	job, ok := value.(store.Job)
+	job, ok := value.(jobs.Job)
 	// Dream's background work reports through its own notices, and a failure Studio retries by
 	// itself reports only if the retry fails too.
 	if !ok || job.Background() || job.RetryAt != 0 {

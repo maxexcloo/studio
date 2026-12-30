@@ -29,8 +29,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
@@ -160,7 +160,7 @@ func TestCloudGatewayJobs(t *testing.T) {
 	ev := apitest.Stream(t, f, "")
 	// A cloud model makes one image a request, so a count is that many jobs of one run.
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","size":"512x512","count":2}}`, nil, 202).Body.Close()
-	var done [2]store.Job
+	var done [2]jobs.Job
 	for i := range done {
 		if err := json.Unmarshal([]byte(apitest.EventOf(t, ev, "job.done").Data), &done[i]); err != nil {
 			t.Fatal(err)

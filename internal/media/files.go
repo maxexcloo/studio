@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -305,7 +306,7 @@ func (b *Batch) Close() { os.RemoveAll(b.dir) }
 
 // Commit moves a batch's items into storage and the gallery as job's results. One that fails leaves the
 // batch as it was, to commit again.
-func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.Job, error) {
+func (f *Files) Commit(ctx context.Context, job jobs.Job, batch *Batch) (jobs.Job, error) {
 	if len(batch.items) == 0 {
 		return job, ErrNoMedia
 	}
@@ -321,7 +322,7 @@ func (f *Files) Commit(ctx context.Context, job store.Job, batch *Batch) (store.
 		f.mu.Unlock()
 		return job, err
 	}
-	updated, err := f.db.CompleteJob(ctx, job, records)
+	updated, err := f.db.Jobs.CompleteJob(ctx, job, records)
 	if err != nil {
 		f.removeUnused(ctx, records)
 		f.mu.Unlock()

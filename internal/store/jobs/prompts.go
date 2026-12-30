@@ -1,4 +1,4 @@
-package store
+package jobs
 
 import (
 	"context"
@@ -30,7 +30,7 @@ func scanPrompt(row interface{ Scan(...any) error }) (PromptRecord, error) {
 }
 
 func (s *Store) Prompts(ctx context.Context, account int64, field, kind, q string) ([]PromptRecord, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
 		WHERE account_id=? AND field=? AND kind=? AND instr(lower(prompt),lower(?))>0 ORDER BY pinned DESC,updated_at DESC,id DESC LIMIT 100`, account, field, kind, q)
 	if err != nil {
 		return nil, err
@@ -40,27 +40,27 @@ func (s *Store) Prompts(ctx context.Context, account int64, field, kind, q strin
 
 // RecordedPrompt reads the history row a submitted job's prompt left, if the account keeps one.
 func (s *Store) RecordedPrompt(ctx context.Context, account int64, kind, prompt string) (PromptRecord, error) {
-	return scanPrompt(s.ReadDB.QueryRowContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
+	return scanPrompt(s.db.ReadDB.QueryRowContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
 		WHERE account_id=? AND field='prompt' AND kind=? AND lower(trim(prompt))=lower(trim(?))`, account, kind, prompt))
 }
 
 // LikePrompt likes a prompt in a kind's Recent, recording it first if no run of that kind has used it yet.
 func (s *Store) LikePrompt(ctx context.Context, account int64, field, kind, prompt string) (PromptRecord, error) {
-	return scanPrompt(s.WriteDB.QueryRowContext(ctx, `INSERT INTO prompt_history(account_id,field,prompt,model,kind,updated_at,pinned)
+	return scanPrompt(s.db.WriteDB.QueryRowContext(ctx, `INSERT INTO prompt_history(account_id,field,prompt,model,kind,updated_at,pinned)
 		VALUES(?,?,trim(?),'',?,?,1) ON CONFLICT(account_id,field,kind,lower(trim(prompt))) DO UPDATE SET pinned=1
 		RETURNING `+promptColumns, account, field, prompt, kind, time.Now().UnixMilli()))
 }
 
 func (s *Store) PinPrompt(ctx context.Context, account, id int64, pinned bool) (PromptRecord, error) {
-	return scanPrompt(s.WriteDB.QueryRowContext(ctx, `UPDATE prompt_history SET pinned=? WHERE account_id=? AND id=?
+	return scanPrompt(s.db.WriteDB.QueryRowContext(ctx, `UPDATE prompt_history SET pinned=? WHERE account_id=? AND id=?
 		RETURNING `+promptColumns, pinned, account, id))
 }
 
 func (s *Store) ForgetPrompt(ctx context.Context, account, id int64) error {
-	return s.WriteDB.QueryRowContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
+	return s.db.WriteDB.QueryRowContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
 func (s *Store) ClearPrompts(ctx context.Context, account int64, field, kind string) error {
-	_, err := s.WriteDB.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND field=? AND kind=? AND pinned=0`, account, field, kind)
+	_, err := s.db.WriteDB.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND field=? AND kind=? AND pinned=0`, account, field, kind)
 	return err
 }

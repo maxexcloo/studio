@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -302,7 +302,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	if input.Action == "rewrite" && !limited {
 		brief := ideas.Brief{Account: a.ID}
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-			brief.Recent, err = store.RecentPrompts(ctx, tx, a.ID)
+			brief.Recent, err = jobs.RecentPrompts(ctx, tx, a.ID)
 			return err
 		}); err != nil {
 			return Draft{}, err

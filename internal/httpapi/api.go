@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/updater"
 )
 
@@ -104,7 +105,7 @@ func (a API) Routes() []Route {
 		{Pattern: "PATCH /api/me", Handler: plugin.Handle(a.updateMe)},
 		{Pattern: "GET /api/models", Handler: plugin.Handle(a.models)},
 		{Pattern: "GET /api/models/times", Handler: plugin.Handle(a.modelTimes)},
-		{Pattern: "POST /api/jobs", Handler: plugin.Raw[jobForm, store.Job]("json", a.createJob)},
+		{Pattern: "POST /api/jobs", Handler: plugin.Raw[jobForm, jobs.Job]("json", a.createJob)},
 		{Pattern: "POST /api/jobs/check", Handler: withJob(a.checkJob)},
 		{Pattern: "GET /api/jobs", Handler: plugin.Handle(a.listJobs)},
 		{Pattern: "GET /api/jobs/{id}", Handler: plugin.Handle(a.job)},

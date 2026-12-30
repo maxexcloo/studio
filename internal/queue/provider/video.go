@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -34,7 +35,7 @@ type videoProvider struct {
 	interval time.Duration
 }
 
-func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (p videoProvider) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	request, err := jobrequest.RadianceParams(job)
 	if err != nil {
 		return err
@@ -66,7 +67,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *queue.R
 // start sends a video request, once sending has recorded it. A model's card states its fixed schedule
 // only once the model has opened, so a job admitted before then may name a step count, which it goes
 // again without.
-func (p videoProvider) start(ctx context.Context, job store.Job, request map[string]json.RawMessage, sending func(sent map[string]json.RawMessage) error) (radiance.Video, error) {
+func (p videoProvider) start(ctx context.Context, job jobs.Job, request map[string]json.RawMessage, sending func(sent map[string]json.RawMessage) error) (radiance.Video, error) {
 	sent, err := p.alignFrames(ctx, job, request)
 	if err != nil {
 		return radiance.Video{}, err
@@ -87,7 +88,7 @@ func (p videoProvider) start(ctx context.Context, job store.Job, request map[str
 // alignFrames is the request sent for a clip with a start or end picture on a model that takes its
 // prompts in sections: its prompt led by the line for those pictures (h3.Aligned). The job and
 // its result keep the prompt as written; Prompt History says what was sent.
-func (p videoProvider) alignFrames(ctx context.Context, job store.Job, request map[string]json.RawMessage) (map[string]json.RawMessage, error) {
+func (p videoProvider) alignFrames(ctx context.Context, job jobs.Job, request map[string]json.RawMessage) (map[string]json.RawMessage, error) {
 	var start, end bool
 	var refImages int
 	for _, ref := range job.References {
@@ -262,6 +263,6 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 	}
 }
 
-func (p videoProvider) Cancel(ctx context.Context, job store.Job) error {
+func (p videoProvider) Cancel(ctx context.Context, job jobs.Job) error {
 	return p.client.CancelVideo(ctx, job.RadianceID)
 }

@@ -134,7 +134,7 @@ func TestAPicturesIdeaIsAStepOfItsPromptHistory(t *testing.T) {
 		t.Fatalf("jobs %v: %v", ids, err)
 	}
 	for _, id := range ids {
-		h, err := f.DB.JobPromptHistory(t.Context(), 1, id)
+		h, err := f.DB.Jobs.JobPromptHistory(t.Context(), 1, id)
 		if err != nil {
 			t.Fatal(err)
 		}

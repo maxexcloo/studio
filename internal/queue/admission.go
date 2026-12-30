@@ -12,32 +12,32 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type AccountProvider interface {
 	Authorize(context.Context, accounts.Account, string) error
-	Admit(context.Context, *sql.Tx, store.Job) error
+	Admit(context.Context, *sql.Tx, jobs.Job) error
 }
 
 // CheckProvider is a provider that reads a request against its model before the job is admitted.
 type CheckProvider interface {
-	Check(ctx context.Context, a accounts.Account, job store.Job, params map[string]json.RawMessage) error
+	Check(ctx context.Context, a accounts.Account, job jobs.Job, params map[string]json.RawMessage) error
 }
 
 // Prepare completes a job's request before admission, as Library fills in the model's defaults
 // beneath the supplied settings.
-type Prepare func(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) error
+type Prepare func(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error
 
 func (q *Queue) SetPrepare(hooks ...Prepare) { q.prepareHook = chain(hooks) }
 
 // chain runs the hooks that are set in order, stopping at the first error.
 func chain(hooks []Prepare) Prepare {
-	return func(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
+	return func(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 		for _, hook := range hooks {
 			if hook != nil {
 				if err := hook(ctx, a, job, params); err != nil {
@@ -49,24 +49,24 @@ func chain(hooks []Prepare) Prepare {
 	}
 }
 
-func (q *Queue) Admit(ctx context.Context, a accounts.Account, job store.Job) (store.Job, error) {
-	jobs := []store.Job{job}
-	err := q.admit(ctx, a, jobs, func(jobs []store.Job) ([]store.Job, error) {
-		return q.db.CreateJobBatch(ctx, jobs, q.admitJob, nil)
+func (q *Queue) Admit(ctx context.Context, a accounts.Account, job jobs.Job) (jobs.Job, error) {
+	batch := []jobs.Job{job}
+	err := q.admit(ctx, a, batch, func(jobs []jobs.Job) ([]jobs.Job, error) {
+		return q.db.Jobs.CreateJobBatch(ctx, jobs, q.admitJob, nil)
 	})
-	return jobs[0], err
+	return batch[0], err
 }
 
 // AdmitBatch commits a card's jobs and links before any provider can start.
-func (q *Queue) AdmitBatch(ctx context.Context, a accounts.Account, jobs []store.Job, link func(context.Context, *sql.Tx, []store.Job) error) error {
-	return q.admit(ctx, a, jobs, func(jobs []store.Job) ([]store.Job, error) {
-		return q.db.CreateJobBatch(ctx, jobs, q.admitJob, link)
+func (q *Queue) AdmitBatch(ctx context.Context, a accounts.Account, batch []jobs.Job, link func(context.Context, *sql.Tx, []jobs.Job) error) error {
+	return q.admit(ctx, a, batch, func(jobs []jobs.Job) ([]jobs.Job, error) {
+		return q.db.Jobs.CreateJobBatch(ctx, jobs, q.admitJob, link)
 	})
 }
 
 // Recreate queues reuse runs of the account's items in one batch (jobrequest.Reuser.Jobs), answering
 // them and the items it skipped.
-func (q *Queue) Recreate(ctx context.Context, a accounts.Account, ids []int64, r jobrequest.Reuse) ([]store.Job, []int64, error) {
+func (q *Queue) Recreate(ctx context.Context, a accounts.Account, ids []int64, r jobrequest.Reuse) ([]jobs.Job, []int64, error) {
 	jobs, skipped, err := q.reuser.Jobs(ctx, a, ids, r)
 	if err != nil {
 		return nil, nil, err
@@ -76,14 +76,14 @@ func (q *Queue) Recreate(ctx context.Context, a accounts.Account, ids []int64, r
 
 // AdmitRecorded admits jobs as AdmitBatch does, with record noting them in the transaction that
 // saves them. It returns an error only when none was saved.
-func (q *Queue) AdmitRecorded(ctx context.Context, a accounts.Account, jobs []store.Job, record func(context.Context, *sql.Tx, []store.Job) error) error {
-	return q.admit(ctx, a, jobs, func(jobs []store.Job) ([]store.Job, error) {
-		return q.db.CreateRecordedJobs(ctx, jobs, q.admitJob, record)
+func (q *Queue) AdmitRecorded(ctx context.Context, a accounts.Account, batch []jobs.Job, record func(context.Context, *sql.Tx, []jobs.Job) error) error {
+	return q.admit(ctx, a, batch, func(jobs []jobs.Job) ([]jobs.Job, error) {
+		return q.db.Jobs.CreateRecordedJobs(ctx, jobs, q.admitJob, record)
 	})
 }
 
 // admit prepares the jobs, then checks and saves them in create's one transaction.
-func (q *Queue) admit(ctx context.Context, a accounts.Account, jobs []store.Job, create func([]store.Job) ([]store.Job, error)) error {
+func (q *Queue) admit(ctx context.Context, a accounts.Account, jobs []jobs.Job, create func([]jobs.Job) ([]jobs.Job, error)) error {
 	refs, err := q.save(ctx, a, jobs, create)
 	if err != nil {
 		return err
@@ -93,37 +93,37 @@ func (q *Queue) admit(ctx context.Context, a accounts.Account, jobs []store.Job,
 }
 
 // save admits the jobs and starts them, returning the references each was asked with.
-func (q *Queue) save(ctx context.Context, a accounts.Account, jobs []store.Job, create func([]store.Job) ([]store.Job, error)) (refs [][]provenance.Reference, err error) {
+func (q *Queue) save(ctx context.Context, a accounts.Account, batch []jobs.Job, create func([]jobs.Job) ([]jobs.Job, error)) (refs [][]provenance.Reference, err error) {
 	if err := q.ctx.Err(); err != nil {
 		return nil, err
 	}
-	if slices.ContainsFunc(jobs, paced) {
+	if slices.ContainsFunc(batch, paced) {
 		q.ensureFleet(ctx)
 	}
-	batchImages, refused := jobrequest.CountImages(ctx, jobs)
+	batchImages, refused := jobrequest.CountImages(ctx, batch)
 	defer func() {
 		if err != nil {
 			refused()
 		}
 	}()
-	for i, job := range jobs {
+	for i, job := range batch {
 		prepared, err := q.checked(ctx, a, job, batchImages)
 		if err != nil {
 			return nil, err
 		}
-		jobs[i] = prepared
+		batch[i] = prepared
 	}
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	saved, err := create(jobs)
+	saved, err := create(batch)
 	if err != nil {
 		return nil, err
 	}
-	refs = make([][]provenance.Reference, len(jobs))
-	for i, job := range jobs {
+	refs = make([][]provenance.Reference, len(batch))
+	for i, job := range batch {
 		refs[i] = job.References
 	}
-	copy(jobs, saved)
+	copy(batch, saved)
 	if slices.ContainsFunc(saved, paced) {
 		q.ensureFleet(ctx)
 	}
@@ -135,7 +135,7 @@ func (q *Queue) save(ctx context.Context, a accounts.Account, jobs []store.Job, 
 	}
 	for _, job := range saved {
 		if job.Fallback != "" {
-			store.JobFallback.Publish(q.hub.Publish, job.AccountID, job)
+			jobs.JobFallback.Publish(q.hub.Publish, job.AccountID, job)
 		}
 		q.publishPrompt(ctx, job)
 	}
@@ -146,7 +146,7 @@ func (q *Queue) save(ctx context.Context, a accounts.Account, jobs []store.Job, 
 // job again likes nothing, as the picture may have been disliked since.
 // Dream's own background video jobs are excluded so Dream never manufactures user verdicts, and so is
 // the hidden last frame an extended clip continues from, which nobody sees or chose.
-func (q *Queue) likeAnimated(ctx context.Context, a accounts.Account, jobs []store.Job, refs [][]provenance.Reference) {
+func (q *Queue) likeAnimated(ctx context.Context, a accounts.Account, jobs []jobs.Job, refs [][]provenance.Reference) {
 	seen := map[int64]bool{}
 	star := "star"
 	for i, job := range jobs {
@@ -179,18 +179,18 @@ func (q *Queue) likeAnimated(ctx context.Context, a accounts.Account, jobs []sto
 }
 
 // publishPrompt tells the account's clients about the Recent prompt a job's insert recorded.
-func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
+func (q *Queue) publishPrompt(ctx context.Context, job jobs.Job) {
 	var request struct{ Prompt string }
 	if job.Staged || json.Unmarshal(job.Request, &request) != nil || request.Prompt == "" {
 		return
 	}
-	if record, err := q.db.RecordedPrompt(ctx, job.AccountID, job.Kind, request.Prompt); err == nil {
-		store.PromptChanged.Publish(q.hub.Publish, job.AccountID, record)
+	if record, err := q.db.Jobs.RecordedPrompt(ctx, job.AccountID, job.Kind, request.Prompt); err == nil {
+		jobs.PromptChanged.Publish(q.hub.Publish, job.AccountID, record)
 	}
 }
 
 // checked prepares a job for a provider Studio has.
-func (q *Queue) checked(ctx context.Context, a accounts.Account, job store.Job, batchImages int) (store.Job, error) {
+func (q *Queue) checked(ctx context.Context, a accounts.Account, job jobs.Job, batchImages int) (jobs.Job, error) {
 	prepared, err := q.prepare(ctx, a, job, batchImages)
 	if err != nil {
 		return job, err
@@ -202,7 +202,7 @@ func (q *Queue) checked(ctx context.Context, a accounts.Account, job store.Job, 
 }
 
 // admitJob runs a job's provider's own checks inside the saving transaction.
-func (q *Queue) admitJob(ctx context.Context, tx *sql.Tx, _ int, job store.Job) (store.Job, error) {
+func (q *Queue) admitJob(ctx context.Context, tx *sql.Tx, _ int, job jobs.Job) (jobs.Job, error) {
 	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
 		return job, provider.Admit(ctx, tx, job)
 	}
@@ -210,12 +210,12 @@ func (q *Queue) admitJob(ctx context.Context, tx *sql.Tx, _ int, job store.Job) 
 }
 
 // Check runs every admission check Admit does without queueing, in a transaction it then rolls back.
-func (q *Queue) Check(ctx context.Context, a accounts.Account, job store.Job) error {
+func (q *Queue) Check(ctx context.Context, a accounts.Account, job jobs.Job) error {
 	return q.CheckBatch(ctx, a, job, 0)
 }
 
 // CheckBatch runs Check on one job of a request making a number of images, which may draft it.
-func (q *Queue) CheckBatch(ctx context.Context, a accounts.Account, job store.Job, images int) error {
+func (q *Queue) CheckBatch(ctx context.Context, a accounts.Account, job jobs.Job, images int) error {
 	prepared, err := q.checked(ctx, a, job, images)
 	if err != nil {
 		return err
@@ -228,14 +228,14 @@ func (q *Queue) CheckBatch(ctx context.Context, a accounts.Account, job store.Jo
 }
 
 // Prepare checks a job as Admit does and fills in the model's defaults without queueing it.
-func (q *Queue) Prepare(ctx context.Context, a accounts.Account, job store.Job) (store.Job, error) {
+func (q *Queue) Prepare(ctx context.Context, a accounts.Account, job jobs.Job) (jobs.Job, error) {
 	if q.providers[job.Route()] == nil {
 		return job, failures.ErrUnknownKind
 	}
 	return q.prepare(ctx, a, job, 0)
 }
 
-func (q *Queue) prepare(ctx context.Context, a accounts.Account, job store.Job, batchImages int) (store.Job, error) {
+func (q *Queue) prepare(ctx context.Context, a accounts.Account, job jobs.Job, batchImages int) (jobs.Job, error) {
 	if provider, ok := q.providers[job.Route()].(AccountProvider); ok {
 		if err := provider.Authorize(ctx, a, job.Model); err != nil {
 			return job, failures.FieldError{Field: "model", Err: err}
@@ -288,7 +288,7 @@ func (q *Queue) prepare(ctx context.Context, a accounts.Account, job store.Job, 
 	jobrequest.Attribute(ctx, &job)
 	job.AccountID = a.ID
 	var err error
-	if job.Characters, err = q.db.ShownCharacters(ctx, job); err != nil {
+	if job.Characters, err = q.db.Jobs.ShownCharacters(ctx, job); err != nil {
 		return job, err
 	}
 	if err := prompthistory.Begin(ctx, q.db, a.ID, &job, params); err != nil {

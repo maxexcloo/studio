@@ -14,7 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // An image job's mask is a data URL of a picture the size of its first reference, painted white
@@ -42,7 +42,7 @@ func decodeMask(raw json.RawMessage) (image.Image, error) {
 }
 
 // validateMask checks a job's mask against its model's card and its first reference's size.
-func (f Fitter) validateMask(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) validateMask(ctx context.Context, account int64, job jobs.Job, params map[string]json.RawMessage) error {
 	raw, ok := params["mask"]
 	if !ok {
 		return nil

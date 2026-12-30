@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // Why a job waits when no one model is the reason.
@@ -30,7 +30,7 @@ type hold struct {
 }
 
 // runs reports whether h is another model's run, whose time left a waiting job shows (showWait).
-func (h hold) runs(job store.Job) bool { return h.model != "" && h.model != job.Model && !h.loads }
+func (h hold) runs(job jobs.Job) bool { return h.model != "" && h.model != job.Model && !h.loads }
 
 // company is the waiting work the database holds that a job gives way to: people's, a video's
 // images and that of the model holding its turn; quiet is whether people were here too recently,
@@ -38,13 +38,13 @@ func (h hold) runs(job store.Job) bool { return h.model != "" && h.model != job.
 // for no image (freeVideos).
 type company struct {
 	own, images, quiet, turn bool
-	models                   []store.WaitingModel
+	models                   []jobs.WaitingModel
 	videos                   []int64
 }
 
 // companyOf reads the waiting work that job gives way to even once sent, a video to images however
 // overdue its load was. Callers must not hold q.mu.
-func (q *Queue) companyOf(job store.Job) company {
+func (q *Queue) companyOf(job jobs.Job) company {
 	return company{own: job.Background() && q.ownWorkWaitsDB(), images: job.Untaken() && q.imagesWaitDB(job)}
 }
 
@@ -53,7 +53,7 @@ func (q *Queue) companyOf(job store.Job) company {
 type companies struct {
 	arrived int64
 	own     *bool
-	models  []store.WaitingModel
+	models  []jobs.WaitingModel
 	videos  []int64
 	turns   map[turnWait]bool
 }
@@ -65,7 +65,7 @@ type turnWait struct {
 
 // company reads the waiting work that job gives way to, reusing what kept already read. Callers must
 // not hold q.mu.
-func (q *Queue) company(job store.Job, kept *companies) company {
+func (q *Queue) company(job jobs.Job, kept *companies) company {
 	if arrived := q.arrived.Load(); kept.turns == nil || kept.arrived != arrived {
 		*kept = companies{arrived: arrived, turns: map[turnWait]bool{}}
 	}
@@ -102,7 +102,7 @@ func (q *Queue) company(job store.Job, kept *companies) company {
 
 // givesWay is the work job lets go first, waiting or sent but not started: Dream's lets people's
 // and a video the images it starts after. q.mu is held.
-func (q *Queue) givesWay(job store.Job, others company) *hold {
+func (q *Queue) givesWay(job jobs.Job, others company) *hold {
 	switch {
 	case job.Background() && (others.own || q.ownWorkInFlight()):
 		return &hold{why: WaitingForWork}
@@ -115,7 +115,7 @@ func (q *Queue) givesWay(job store.Job, others company) *hold {
 // waitsAlone is why a waiting job can't be sent now whatever else waits, nil when only that is left to
 // ask: Studio's storage; its model's pause; then, for a cloud, upscale or audio job, its route's
 // limit; and for an image or video, its rewrite, begun here. q.mu is held.
-func (q *Queue) waitsAlone(job store.Job) *hold {
+func (q *Queue) waitsAlone(job jobs.Job) *hold {
 	if q.storage != nil {
 		return &hold{why: WaitingForStorage}
 	}
@@ -147,7 +147,7 @@ func (q *Queue) waitsAlone(job store.Job) *hold {
 // waitsFor is why a waiting job can't be sent now, nil when it can: what waitsAlone says, then for an
 // image or video the jobs ahead of it, its model's run, the work it gives way to, another model's
 // turn and last its own model's load. q.mu is held.
-func (q *Queue) waitsFor(job store.Job, others company, ahead []int64) *hold {
+func (q *Queue) waitsFor(job jobs.Job, others company, ahead []int64) *hold {
 	if h := q.waitsAlone(job); h != nil || !paced(job) {
 		return h
 	}
@@ -211,7 +211,7 @@ func (q *Queue) mayUse(account int64, model string) bool {
 // showWaits shows on each of jobs that waits unsent what holds it, or clears that for an empty hold,
 // in one write for each wording and one event an account, as a stream holds few and a queue may be
 // long. Callers hold q.creating, so none is sent meanwhile, and not q.mu.
-func (q *Queue) showWaits(jobs []store.Job, h hold) {
+func (q *Queue) showWaits(jobs []jobs.Job, h hold) {
 	said := map[int64]string{}
 	ids := map[string][]int64{}
 	for _, job := range jobs {
@@ -231,21 +231,21 @@ func (q *Queue) showWaits(jobs []store.Job, h hold) {
 
 // setWaits writes why the jobs ids wait and tells their accounts.
 func (q *Queue) setWaits(ids []int64, why string) {
-	changed, err := q.db.SetWaiting(q.ctx, ids, why)
+	changed, err := q.db.Jobs.SetWaiting(q.ctx, ids, why)
 	if err != nil {
 		if q.ctx.Err() == nil {
 			slog.Warn("show why jobs wait", "jobs", len(ids), "error", err)
 		}
 		return
 	}
-	changed = slices.DeleteFunc(changed, store.Job.Unseen)
+	changed = slices.DeleteFunc(changed, jobs.Job.Unseen)
 	q.Annotate(q.ctx, changed)
-	accounts := map[int64][]store.Job{}
+	accounts := map[int64][]jobs.Job{}
 	for _, job := range changed {
 		accounts[job.AccountID] = append(accounts[job.AccountID], job)
 	}
-	for account, jobs := range accounts {
-		store.QueueMoved.Publish(q.hub.Publish, account, jobs)
+	for account, waiting := range accounts {
+		jobs.QueueMoved.Publish(q.hub.Publish, account, waiting)
 	}
 }
 
@@ -259,10 +259,10 @@ type runWait struct {
 // showWait shows that job waits for the run on h's model, and about how long that has left where it
 // may name the model. Only the reason is written, so a new estimate is sent without touching the
 // database. Callers hold q.creating and not q.mu.
-func (q *Queue) showWait(job store.Job, h hold) {
+func (q *Queue) showWait(job jobs.Job, h hold) {
 	why := q.says(h, job.AccountID)
 	if why == WaitingForWork {
-		q.showWaits([]store.Job{job}, h)
+		q.showWaits([]jobs.Job{job}, h)
 		return
 	}
 	left := q.finishesIn(h.model)
@@ -271,13 +271,13 @@ func (q *Queue) showWait(job store.Job, h hold) {
 	q.runWaits[job.ID] = runWait{job.AccountID, h.model, why, left}
 	q.mu.Unlock()
 	if job.Waiting != why {
-		q.showWaits([]store.Job{job}, h)
+		q.showWaits([]jobs.Job{job}, h)
 		return
 	}
 	if was.left == left {
 		return
 	}
-	shown, err := q.db.Job(q.ctx, job.AccountID, job.ID)
+	shown, err := q.db.Jobs.Job(q.ctx, job.AccountID, job.ID)
 	if err != nil {
 		if q.ctx.Err() == nil {
 			slog.Warn("show how long a job waits", "job", job.ID, "error", err)
@@ -287,14 +287,14 @@ func (q *Queue) showWait(job store.Job, h hold) {
 	if shown.Unseen() {
 		return
 	}
-	jobs := []store.Job{shown}
-	q.Annotate(q.ctx, jobs)
-	store.QueueMoved.Publish(q.hub.Publish, job.AccountID, jobs)
+	waiting := []jobs.Job{shown}
+	q.Annotate(q.ctx, waiting)
+	jobs.QueueMoved.Publish(q.hub.Publish, job.AccountID, waiting)
 }
 
 // waitLeft is about how long the run a waiting job shows it waits for has left, as finishesIn says
 // it. Callers must not hold q.mu.
-func (q *Queue) waitLeft(job store.Job) string {
+func (q *Queue) waitLeft(job jobs.Job) string {
 	q.mu.Lock()
 	w, ok := q.runWaits[job.ID]
 	q.mu.Unlock()

@@ -3,16 +3,16 @@ package jobrequest
 import (
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // A request's calls count together, a refused one not at all, and a comparison alone.
 func TestARequestsCallsCountTogether(t *testing.T) {
 	t.Parallel()
-	four := []store.Job{{Kind: "image", Request: []byte(`{"n":4}`)}}
-	sides := []store.Job{{Kind: "image", Origin: "compare", Request: []byte(`{"n":1}`)}, {Kind: "image", Origin: "compare", Request: []byte(`{"n":1}`)}}
+	four := []jobs.Job{{Kind: "image", Request: []byte(`{"n":4}`)}}
+	sides := []jobs.Job{{Kind: "image", Origin: "compare", Request: []byte(`{"n":1}`)}, {Kind: "image", Origin: "compare", Request: []byte(`{"n":1}`)}}
 	ctx := WithRequest(t.Context())
-	images := func(want int, jobs []store.Job) func() {
+	images := func(want int, jobs []jobs.Job) func() {
 		t.Helper()
 		got, refused := CountImages(ctx, jobs)
 		if got != want {

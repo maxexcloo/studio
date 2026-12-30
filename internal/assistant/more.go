@@ -11,10 +11,10 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -37,7 +37,7 @@ const (
 )
 
 // More queues new results like an item or its set from written prompt variations.
-func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput) ([]store.Job, error) {
+func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput) ([]jobs.Job, error) {
 	ctx = radiance.WithJob(ctx, "more")
 	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if input.Count == 0 {
@@ -101,7 +101,7 @@ func (s *Service) More(ctx context.Context, a accounts.Account, input MoreInput)
 	if err != nil {
 		return nil, err
 	}
-	jobs := []store.Job{}
+	jobs := []jobs.Job{}
 	for _, idea := range variations {
 		job, err := jobrequest.NewReuser(s.Store, s.Queue.ProviderOf).Job(ctx, item, jobrequest.Reuse{Prompt: &idea.Prompt, Model: input.GenerationModel, Enhance: enhanceOff,
 			History: func(prompt string) provenance.PromptHistory {

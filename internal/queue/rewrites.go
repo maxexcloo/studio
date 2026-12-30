@@ -12,8 +12,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -22,7 +22,7 @@ import (
 // text model takes (SetRewriters).
 const rewriteLimit = 6
 
-// rewriteRun is the jobs whose requests are rewritten in turn: a run's (store.Job.RewriteRun), those a
+// rewriteRun is the jobs whose requests are rewritten in turn: a run's (jobs.Job.RewriteRun), those a
 // text model writes apart from those only the Library completes, which never wait for one.
 type rewriteRun struct {
 	run    int64
@@ -52,7 +52,7 @@ func (q *Queue) SetExpand(hooks ...Prepare) { q.expandHook = chain(hooks) }
 
 // expanded is a job as it runs, its request rewritten by the expand hooks and its history up to what
 // is sent.
-func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
+func (q *Queue) expanded(ctx context.Context, job jobs.Job) (jobs.Job, error) {
 	job.History = job.History.Before()
 	params := map[string]json.RawMessage{}
 	if err := json.Unmarshal(job.Request, &params); err != nil {
@@ -88,7 +88,7 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	return job, err
 }
 
-func rewriteOf(job store.Job) (rewriteRun, rewriteKey) {
+func rewriteOf(job jobs.Job) (rewriteRun, rewriteKey) {
 	var params struct {
 		Prompt   string `json:"prompt"`
 		Negative string `json:"negative_prompt"`
@@ -168,7 +168,7 @@ type expansion struct {
 	done  chan struct{}
 	run   rewriteRun
 	key   rewriteKey
-	job   store.Job
+	job   jobs.Job
 	err   error
 	// loading is the text model the rewrite waits on Radiance to load, until its reply begins; q.mu guards it.
 	loading string
@@ -182,7 +182,7 @@ type expansion struct {
 // it takes its model, so the model never waits on the rewrite. A run's prompts are rewritten side by
 // side, as many as its text model takes, and copies in turn, so each reuses the first one's rewrite.
 // The job starts in queue order once its model is free. q.mu is held.
-func (q *Queue) expandAhead(job store.Job) {
+func (q *Queue) expandAhead(job jobs.Job) {
 	e := &expansion{start: make(chan struct{}), done: make(chan struct{}), trace: radiance.WithTrace(q.ctx)}
 	e.run, e.key = rewriteOf(job)
 	q.expansions[job.ID] = e

@@ -67,7 +67,7 @@ func TestTextCallsAreCountedFromTheirFirstRequest(t *testing.T) {
 		jobs != `1failed{"prompt":"a pier"}12,2done{"prompt":"a reef"}34` {
 		t.Errorf("jobs kept %s: %v", jobs, err)
 	}
-	if job, err := db.Job(t.Context(), 1, 1); err != nil || job.Status != "failed" {
+	if job, err := db.Jobs.Job(t.Context(), 1, 1); err != nil || job.Status != "failed" {
 		t.Errorf("job 1 reads %+v: %v", job, err)
 	}
 	for _, s := range []ModelSample{

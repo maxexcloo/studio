@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // Frame reads the frame a video shows `seconds` in as WebP. Negative seconds, or a time past the
@@ -118,7 +118,7 @@ func (f *Files) saveFrame(ctx context.Context, item items.Media, seconds float64
 
 // StartClip finds the clip a video job starts from: the index of a start reference that is one of
 // the account's videos, and the video, or -1 when the job starts from a picture or nothing.
-func (f *Files) StartClip(ctx context.Context, account int64, job store.Job) (int, items.Media, error) {
+func (f *Files) StartClip(ctx context.Context, account int64, job jobs.Job) (int, items.Media, error) {
 	if job.Kind != "video" {
 		return -1, items.Media{}, nil
 	}
@@ -139,7 +139,7 @@ func (f *Files) StartClip(ctx context.Context, account int64, job store.Job) (in
 // Extend continues a clip: a video job that starts from a clip starts instead from its last frame,
 // kept out of the gallery as the extension's lineage, and becomes the clip's extension, which the
 // queue joins onto the clip when it arrives.
-func (f *Files) Extend(ctx context.Context, account int64, job *store.Job) error {
+func (f *Files) Extend(ctx context.Context, account int64, job *jobs.Job) error {
 	i, clip, err := f.StartClip(ctx, account, *job)
 	if err != nil || i < 0 {
 		return err

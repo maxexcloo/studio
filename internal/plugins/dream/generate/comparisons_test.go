@@ -16,7 +16,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -33,7 +33,7 @@ func TestComparisonSidesKeepTheLoRAsTheyName(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture")})
 	families := map[string]string{radiancefake.ImageModel: "fixture"}
-	made := func(inputs string) ([]store.Job, error) {
+	made := func(inputs string) ([]jobs.Job, error) {
 		c := wire.Card{Kind: "image", Provider: provenance.ProviderRadiance, Members: 2, Source: "comparison", Prompt: "a gum tree", Inputs: json.RawMessage(inputs)}
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,inputs)
@@ -43,7 +43,7 @@ func TestComparisonSidesKeepTheLoRAsTheyName(t *testing.T) {
 		}
 		return s.MakeJobs(ctx, a, c, []string{radiancefake.ImageModel}, families, nil, 0, learn.Leaning{})
 	}
-	jobsFor := func(name string) ([]store.Job, error) {
+	jobsFor := func(name string) ([]jobs.Job, error) {
 		return made(fmt.Sprintf(`{"sides":[{"label":"With","model":%q,"params":{"loras":[{"name":%q,"weight":0.8}]}},{"label":"Without","model":%[1]q,"params":{}}]}`,
 			radiancefake.ImageModel, name))
 	}

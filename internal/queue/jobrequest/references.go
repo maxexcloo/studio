@@ -17,12 +17,13 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // fitSpoken fills in what each of an audio job's references says, as Radiance needs a transcript with
 // each clip: the one given, else the words the clip was made from.
-func (f Fitter) fitSpoken(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) fitSpoken(ctx context.Context, account int64, job jobs.Job, params map[string]json.RawMessage) error {
 	if job.Kind != "audio" {
 		return nil
 	}
@@ -54,7 +55,7 @@ func (f Fitter) fitSpoken(ctx context.Context, account int64, job store.Job, par
 
 // withSpoken adds an audio job's clips to its request, each beside its transcript. Radiance reads
 // any format, so each goes as it is.
-func (f Fitter) withSpoken(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) withSpoken(ctx context.Context, job jobs.Job, params map[string]json.RawMessage) error {
 	spoken := provenance.SpokenOf(params)
 	if len(spoken) != len(job.References) {
 		return failures.ErrReference
@@ -81,7 +82,7 @@ var defaultRoles = map[string]string{"audio": "reference", "image": "reference",
 
 // RoleReferences checks the job's references name media and gives each without a role the
 // kind's default.
-func RoleReferences(job *store.Job) error {
+func RoleReferences(job *jobs.Job) error {
 	fallback, known := defaultRoles[job.Kind]
 	for i, ref := range job.References {
 		if !known || ref.ID <= 0 {
@@ -94,7 +95,7 @@ func RoleReferences(job *store.Job) error {
 
 // referenceFieldsFor checks a job's references against its model's card and names the field each
 // fills. A video model whose card Studio has not seen takes a start picture only.
-func (f Fitter) referenceFieldsFor(ctx context.Context, job store.Job) ([]string, error) {
+func (f Fitter) referenceFieldsFor(ctx context.Context, job jobs.Job) ([]string, error) {
 	if len(job.References) == 0 {
 		return nil, nil
 	}
@@ -125,7 +126,7 @@ func (f Fitter) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 	return capability.ReferenceFields(job.Kind, roles, inputs)
 }
 
-func (f Fitter) validateReferences(ctx context.Context, account int64, job store.Job) error {
+func (f Fitter) validateReferences(ctx context.Context, account int64, job jobs.Job) error {
 	if _, err := f.referenceFieldsFor(ctx, job); err != nil {
 		return err
 	}
@@ -139,7 +140,7 @@ func (f Fitter) validateReferences(ctx context.Context, account int64, job store
 
 // lost is why a job can't have a reference: a run of an earlier item took it from that item, so a
 // deleted one is that item's source.
-func (f Fitter) lost(ctx context.Context, account int64, job store.Job, ref provenance.Reference) error {
+func (f Fitter) lost(ctx context.Context, account int64, job jobs.Job, ref provenance.Reference) error {
 	if job.ParentID != nil && *job.ParentID != ref.ID {
 		if _, err := f.db.Items.Media(ctx, account, ref.ID); errors.Is(err, sql.ErrNoRows) {
 			return failures.ErrSourceGone
@@ -176,7 +177,7 @@ func (f Fitter) reference(ctx context.Context, account int64, kind string, ref p
 	return item, err == nil && item.Kind == want
 }
 
-func (f Fitter) WithReferences(ctx context.Context, job store.Job) (store.Job, error) {
+func (f Fitter) WithReferences(ctx context.Context, job jobs.Job) (jobs.Job, error) {
 	if len(job.References) == 0 {
 		return job, nil
 	}
