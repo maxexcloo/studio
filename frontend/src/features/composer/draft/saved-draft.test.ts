@@ -95,10 +95,38 @@ test("tabs writing for different outputs keep both, and an idle one follows", as
   a.write("image", "a harbour");
   b.write("video", "a slow pan");
   a.close();
-  // Saved elsewhere, the image prompt shows here while the video prompt stays unsaved.
+  // The image prompt saved elsewhere shows here beside this tab's video prompt.
   expect(b.prompt("image")).toBe("a harbour");
   expect(b.prompt("video")).toBe("a slow pan");
   b.close();
   expect(idle.prompt("image")).toBe("a harbour");
   expect(idle.prompt("video")).toBe("a slow pan");
+});
+
+test("a prompt is saved as it's written, so another tab's after it stands", async () => {
+  const older = await openTab(),
+    newer = await openTab();
+  older.write("image", "a harbour");
+  expect(newer.prompt("image")).toBe("a harbour");
+  newer.write("image", "a jetty");
+  newer.close();
+  expect((await openTab()).prompt("image")).toBe("a jetty");
+});
+
+test("a prompt stays while storage refuses it, and is saved once it takes it", async () => {
+  const tab = await openTab();
+  const refuse = vi.spyOn(storage, "setItem").mockImplementation(() => {
+    throw new Error("The quota has been exceeded.");
+  });
+  expect(() => tab.write("image", "a harbour")).not.toThrow();
+  expect(() => tab.close()).not.toThrow();
+  expect(tab.prompt("image")).toBe("a harbour");
+  refuse.mockRestore();
+  tab.write("image", "a harbour at dusk");
+  expect((await openTab()).prompt("image")).toBe("a harbour at dusk");
+});
+
+test("a malformed saved draft opens as a fresh one", async () => {
+  stored.set("studio::draft", "{");
+  expect((await openTab()).prompt("image")).toBe("");
 });

@@ -2,7 +2,8 @@ import { createStore, getOwner, onCleanup } from "solid-js";
 
 import { accountKey } from "./account";
 
-const parse = (raw: string | null) => {
+/** What is saved, or nothing when it is missing or malformed. */
+export const parse = (raw: string | null) => {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);

@@ -407,6 +407,20 @@ test("A prompt written in one tab outlives closing an older one @shared", async 
   await expect(field(newer)).toHaveValue(written);
 });
 
+test("A prompt written straight after another tab's stands once its tab closes @shared", async ({
+  page,
+}) => {
+  const written = unique("A long harbour");
+  const field = (on: Page) => on.getByRole("textbox", { name: "Prompt", exact: true });
+  await open(page, "/create");
+  const newer = await page.context().newPage();
+  await open(newer, "/create");
+  await field(page).fill(unique("An older harbour"));
+  await field(newer).fill(written);
+  await newer.goto("about:blank");
+  await expect(field(page)).toHaveValue(written);
+});
+
 test("On a phone, a tap outside a picker over the composer closes only the picker", async ({
   page,
 }) => {
