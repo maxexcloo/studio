@@ -3,7 +3,8 @@
 import type { Query, QueryClient } from "@tanstack/query-core";
 
 import { invalidate } from "../../data/cache/lists.ts";
-import { keys, shareKeys } from "../../data/cache/queries.ts";
+import { keys } from "../../data/cache/queries.ts";
+import { shareKeys } from "../../data/plugin-cache/shares.ts";
 import type { StudioPlugin } from "../../data/plugins/define.ts";
 
 const links = (id: number) => ({ queryKey: keys.shares(id) });

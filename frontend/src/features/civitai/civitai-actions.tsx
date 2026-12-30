@@ -33,11 +33,12 @@ import { useLoraInComposer, useLoraKind } from "../composer/draft/library-record
 import { useAddToProject, type ToAdd } from "../items/send/add-to-project";
 import { useIterateRow } from "../items/send/iterate-row";
 import { loraBase } from "../models/lora-base";
+import { civitaiQueries } from "./cache";
 import type { Mine } from "./civitai-mine";
 import { installable } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 import { cloneLoras } from "./clone-plan";
-import { civitaiQueries, importCivitaiMedia } from "./queries";
+import { importCivitaiMedia } from "./queries";
 
 /** The image or video the Clone sheet makes again while open. */
 export const [cloning, setCloning] = createSignal<CivitaiItem>();

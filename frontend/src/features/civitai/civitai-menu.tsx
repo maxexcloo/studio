@@ -21,13 +21,13 @@ import type { ExternalAction } from "../browse/external-viewer";
 import type { Hides } from "../browse/hides";
 import { actionRow, type Hideable, type Offer } from "../browse/offer";
 import { USES, type Use } from "../browse/use";
+import { civitaiKeys, civitaiQueries } from "./cache";
 import type { Handoff } from "./civitai-actions";
 import type { Ref, Saved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, mature, showOnly, type Tab } from "./civitai-options";
 import { isSaved, toggleSaved } from "./civitai-saved-places";
 import { mediaName } from "./civitai-tiles";
-import { civitaiKeys, civitaiQueries } from "./queries";
 
 /** Prompt and Civitai tags combined so Taste learns even when a post omits its prompt. */
 export const civitaiPromptOf = (item: CivitaiItem) => {

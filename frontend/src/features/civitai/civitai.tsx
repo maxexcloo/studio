@@ -22,6 +22,7 @@ import { BackButton, Frame, Pending, Step } from "../browse/frame";
 import { useHides } from "../browse/hides";
 import { hideItem, menuOf } from "../browse/offer";
 import { PlaceMenu } from "../browse/place-menu";
+import { type CivitaiModelQuery, civitaiQueries } from "./cache";
 import { useHandoff, useInstalls } from "./civitai-actions";
 import { ActiveChips, Filters, ListingSort, viewItems } from "./civitai-bar";
 import { CloneHost } from "./civitai-clone";
@@ -74,8 +75,6 @@ import { FeedCard, MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
 import { inOrder, MODEL_ORDER } from "./following";
 import {
-  type CivitaiModelQuery,
-  civitaiQueries,
   useCivitaiCreator,
   useCivitaiInstall,
   useCivitaiMedia,

@@ -159,6 +159,16 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "How Studio's answers are kept: their keys and reads, Settings' own among them, edits to paged lists, and sharing what a new answer leaves the same.",
       open: ["client", "lists", "options", "queries", "settings"],
     },
+    // The rule for cache keys and the reads that fill them. Each key has one home: here in
+    // `src/data`, or, for a plugin only its own feature reads, that feature's one `cache.ts`, in
+    // whichever of its folders. A read sits with its key, unless one feature alone makes it, which
+    // then keeps it beside its hooks. A home loads no more than query-core and Studio's API, so a
+    // plugin's event handlers use it too, and `src/queries` holds only hooks and changes. This
+    // folder is for plugins that more than one feature reads.
+    "plugin-cache": {
+      job: "The keys of the plugins more than one feature reads, and the reads those features share.",
+      open: ["cloud", "compare", "dream", "hides", "mcp", "shares", "taste"],
+    },
     models: {
       job: "A model as Studio reads it: its name and state, whether it can run, and how long a prompt waits for one to load.",
       open: ["model-wait", "models"],
@@ -210,7 +220,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     plugins: {
       job: "What more than one feature needs of Dream, Taste and Compare; the rest is each plugin's own.",
-      open: ["compare", "dream", "projects", "suggestions", "taste"],
+      open: ["compare", "projects", "suggestions", "taste"],
     },
     library: {
       job: "The Library's records, files and downloads.",

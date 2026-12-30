@@ -9,23 +9,10 @@ import type {
   TasteSide,
   TasteSuggestion,
 } from "../../api/types.gen";
-import { queryOptions } from "../../data/cache/options";
+import { tasteKeys, tasteQueries } from "../../data/plugin-cache/taste";
 import { hasPlugin, useMe } from "../account/settings";
 import { optimistic, queryClient } from "../client/client";
 import { gated } from "../client/gate";
-
-export const tasteKeys = {
-  all: ["plugin", "taste"],
-  profile: ["plugin", "taste", "profile"],
-} as const;
-
-const tasteQueries = {
-  profile: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/plugins/taste/profile"),
-      queryKey: tasteKeys.profile,
-    }),
-};
 
 const key = tasteKeys.profile;
 

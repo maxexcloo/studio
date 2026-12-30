@@ -16,7 +16,7 @@ import { ErrorMessage } from "../../../ui/marks/error-message";
 import { Icon } from "../../../ui/marks/icon";
 import { Group, RecordRow } from "../../../ui/rows/group";
 import { Stats } from "../../../ui/rows/stat-table";
-import { civitaiKeys } from "../../civitai/queries";
+import { civitaiKeys } from "../../civitai/cache";
 
 /** A result's picture, or its kind's icon where it has none or it fails to load. */
 const Picture = (props: { src?: string; icon: IconNode }) => (

@@ -4,8 +4,8 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { api } from "../../../api/client";
 import type { DreamProject, DreamProjectInputInput, DreamProposal } from "../../../api/types.gen";
 import { infiniteQueryOptions, queryOptions } from "../../../data/cache/options";
+import { dreamKeys } from "../../../data/plugin-cache/dream";
 import { optimistic } from "../../../queries/client/client";
-import { dreamKeys } from "../../../queries/plugins/dream";
 import { write } from "../../../queries/plugins/projects";
 import { hideProposals } from "../../../queries/plugins/suggestions";
 

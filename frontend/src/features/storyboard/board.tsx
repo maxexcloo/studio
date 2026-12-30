@@ -32,11 +32,12 @@ import {
 } from "../../ui/rows/reorder";
 import { LongText } from "../../ui/text/long-text";
 import { ratio } from "../models/profile";
+import { storyboardKeys } from "./cache";
 import { type StoryboardDraft, StoryboardForm } from "./form";
 import { Header, lengthOf } from "./header";
 import { nameOf, useDeleteItem, useShotItems } from "./menu";
 import { Next } from "./next";
-import { storyboardKeys, useOrderShots, useWriteShots } from "./queries";
+import { useOrderShots, useWriteShots } from "./queries";
 import { ShotForm } from "./shot-form";
 import { approvedOf, filmed, filming, making, nextStep, unseen } from "./stills";
 import { WriteShots } from "./write";

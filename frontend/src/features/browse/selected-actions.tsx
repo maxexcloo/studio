@@ -1,13 +1,13 @@
 import { Download } from "lucide";
 import { Show } from "solid-js";
 
+import type { Source } from "../../data/plugin-cache/hides";
 import { desktop } from "../../lib/screen/viewport";
 import { BarDivider } from "../../ui/bars/action-bar";
 import type { MenuItem } from "../../ui/menus/menu";
 import { menuSection } from "../../ui/menus/menu-items";
 import { BarAction } from "./bar-action";
 import type { ExternalAction } from "./external-viewer";
-import type { Source } from "./hides";
 import { actionRow, collectionRow, toggleHidden, type Hideable } from "./offer";
 import { DislikeButton, LikeButton, MoreMenu } from "./offer-bar";
 

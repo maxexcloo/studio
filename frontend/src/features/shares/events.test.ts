@@ -1,7 +1,8 @@
 import { QueryClient } from "@tanstack/query-core";
 import { expect, test } from "vitest";
 
-import { keys, shareKeys } from "../../data/cache/queries.ts";
+import { keys } from "../../data/cache/queries.ts";
+import { shareKeys } from "../../data/plugin-cache/shares.ts";
 import shares from "./events.ts";
 
 test("revoking every link empties each list of links held, and nothing else", () => {

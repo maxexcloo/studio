@@ -6,8 +6,9 @@ import { queryClient, ready } from "../../queries/client/client";
 import { Icon } from "../../ui/marks/icon";
 import type { MenuItem } from "../../ui/menus/menu";
 import { toast } from "../../ui/notices/toast";
+import { civitaiKeys } from "./cache";
 import { view } from "./civitai-options";
-import { civitaiKeys, type CivitaiSavedPlace, useCivitaiPlaces } from "./queries";
+import { type CivitaiSavedPlace, useCivitaiPlaces } from "./queries";
 
 /** What can be saved: a creator, which is to follow them, a model or a search. */
 type Kind = "creator" | "model" | "search";

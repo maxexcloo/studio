@@ -18,9 +18,9 @@ import { Icon } from "../../../ui/marks/icon";
 import { toast } from "../../../ui/notices/toast";
 import { Labelled } from "../../../ui/rows/group";
 import { fileTitle, FOLDERS } from "../../activity/transfers";
+import { civitaiQueries } from "../../civitai/cache";
 import { useMine } from "../../civitai/civitai-mine";
 import { installable } from "../../civitai/civitai-options";
-import { civitaiQueries } from "../../civitai/queries";
 import { useInstall, useUploadFile } from "./queries";
 import { diskOf, SourceSearch } from "./source-search";
 

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { keys } from "../../data/cache/queries";
-import { dreamKeys } from "../../queries/plugins/dream";
+import { dreamKeys } from "../../data/plugin-cache/dream";
 import { readBy } from "./shown-queries";
 
 test("Dream's projects refresh behind every page, as their menus list them", () => {

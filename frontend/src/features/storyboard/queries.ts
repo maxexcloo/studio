@@ -7,30 +7,8 @@ import type {
   StoryboardShotInputInput,
   StoryboardStoryboard,
 } from "../../api/types.gen";
-import { queryOptions } from "../../data/cache/options";
 import { queryClient } from "../../queries/client/client";
-
-export const storyboardKeys = {
-  all: ["plugin", "storyboard"],
-  list: ["plugin", "storyboard", "list"],
-  storyboard: (id: number) => ["plugin", "storyboard", "storyboard", id],
-} as const;
-
-export const storyboardQueries = {
-  list: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/plugins/storyboard/storyboards"),
-      queryKey: storyboardKeys.list,
-    }),
-  storyboard: (id: number) =>
-    queryOptions({
-      queryFn: () =>
-        api.request("GET /api/plugins/storyboard/storyboards/{id}", {
-          params: { id: String(id) },
-        }),
-      queryKey: storyboardKeys.storyboard(id),
-    }),
-};
+import { storyboardKeys, storyboardQueries } from "./cache";
 
 const param = (id: number) => ({ id: String(id) });
 /** Shows a storyboard as a change's answer has it, ahead of its event. */

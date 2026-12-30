@@ -1,7 +1,7 @@
-// What the rest of Studio reads of Dream, and its cache keys: Chat and the item menus its projects,
-// every LoRA list its like rates, and Taste, beside which its suggestions show, its inbox.
-import { api } from "../../api/client";
-import { queryOptions } from "../../data/cache/options";
+// Dream's cache keys, and the reads more than Dream's pages make: its projects for Chat and the item
+// menus, its like rates for every LoRA list, and its inbox beside Taste's suggestions.
+import { api } from "../../api/client.ts";
+import { queryOptions } from "../cache/options.ts";
 
 // Every key starts with ["plugin", "dream"], so one invalidation of `all` refreshes Dream.
 export const dreamKeys = {
