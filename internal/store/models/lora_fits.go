@@ -1,4 +1,4 @@
-package store
+package models
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 // LoRAFit is what Radiance said of adapters (joined by NUL) on a model under stamp; known is false
 // when it hasn't said under that stamp.
 func (s *Store) LoRAFit(ctx context.Context, model, loras, stamp string) (fits, known bool, err error) {
-	err = s.ReadDB.QueryRowContext(ctx, "SELECT fits FROM lora_fits WHERE model=? AND loras=? AND stamp=?", model, loras, stamp).Scan(&fits)
+	err = s.db.ReadDB.QueryRowContext(ctx, "SELECT fits FROM lora_fits WHERE model=? AND loras=? AND stamp=?", model, loras, stamp).Scan(&fits)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
@@ -21,7 +21,7 @@ func (s *Store) LoRAFit(ctx context.Context, model, loras, stamp string) (fits, 
 // SaveLoRAFit records what Radiance said of adapters on a model under stamp, dropping what it said
 // of the model under any other.
 func (s *Store) SaveLoRAFit(ctx context.Context, model, loras, stamp string, fits bool) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM lora_fits WHERE model=? AND stamp!=?", model, stamp); err != nil {
 			return err
 		}
@@ -33,7 +33,7 @@ func (s *Store) SaveLoRAFit(ctx context.Context, model, loras, stamp string, fit
 
 // FittingLoRAs are the adapters Radiance said a model applies alone under stamp.
 func (s *Store) FittingLoRAs(ctx context.Context, model, stamp string) ([]string, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT loras FROM lora_fits WHERE model=? AND stamp=? AND fits=1 AND instr(loras,char(0))=0 ORDER BY loras", model, stamp)
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT loras FROM lora_fits WHERE model=? AND stamp=? AND fits=1 AND instr(loras,char(0))=0 ORDER BY loras", model, stamp)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ type KeptLoRAFit struct {
 
 // KeptLoRAFits are every answer Radiance gave of adapters on models, under any stamp.
 func (s *Store) KeptLoRAFits(ctx context.Context) ([]KeptLoRAFit, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT model,loras,stamp,fits FROM lora_fits")
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT model,loras,stamp,fits FROM lora_fits")
 	if err != nil {
 		return nil, err
 	}

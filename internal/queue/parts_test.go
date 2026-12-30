@@ -22,7 +22,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	t.Parallel()
 	fleet := &videoFleet{}
 	q, a := newVideoQueue(t, fleet)
-	if err := q.Store().SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"first": json.RawMessage(
+	if err := q.Store().Models.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"first": json.RawMessage(
 		`{"video_generation":true,"video_min_frames":1,"video_max_frames":8,"video_max_long_frames":40,"video_frame_step":1,"video_fps_num":8,"video_fps_den":1}`)}); err != nil {
 		t.Fatal(err)
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -67,7 +68,7 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		return nil, nil, fmt.Errorf("chat.url: %w", err)
 	}
 	listed := &gatewayModels{client: client}
-	models := func(ctx context.Context) ([]radiance.Model, error) {
+	listModels := func(ctx context.Context) ([]radiance.Model, error) {
 		all, err := listed.list(ctx)
 		if err != nil {
 			return nil, err
@@ -140,10 +141,10 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 	// uncensored is the uncensored version of a censored model, which a refused request may retry
 	// on once; "" when ctx doesn't allow it, a preset has its own fallback or the gateway has none.
 	uncensored := func(ctx context.Context, model string) string {
-		if !radiance.MayUncensor(ctx) || radiance.FallsBack(ctx, model) || store.NamedUncensored(model) {
+		if !radiance.MayUncensor(ctx) || radiance.FallsBack(ctx, model) || models.NamedUncensored(model) {
 			return ""
 		}
-		all, err := models(ctx)
+		all, err := listModels(ctx)
 		if i := slices.IndexFunc(all, func(m radiance.Model) bool { return m.ID == model+"-uncensored" }); err == nil && i >= 0 {
 			return all[i].ID
 		}
@@ -213,7 +214,7 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context
 		}
 		return reply, err
 	}
-	shared := &plugin.Cloud{Chat: chat, Converse: converse, Models: models, Gateway: gateway, Embedders: embedders}
+	shared := &plugin.Cloud{Chat: chat, Converse: converse, Models: listModels, Gateway: gateway, Embedders: embedders}
 	metrics, err := g.metrics()
 	if err != nil {
 		return nil, nil, err

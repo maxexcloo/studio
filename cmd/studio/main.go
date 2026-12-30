@@ -21,6 +21,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
 	// The scratch image has no zoneinfo; the gallery timeline reads the reader's time zone.
 	_ "time/tzdata"
 
@@ -42,6 +43,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
 )
@@ -179,7 +181,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		}
 		settings.Running = settings.File.Values(settings.List, stored)
 	}
-	db.SetModels(store.Models(cfg.Models))
+	db.Models.SetRoles(models.Roles(cfg.Models))
 	words, err := safety.Read(cfg.Safety.WordsFile)
 	if err != nil {
 		return err
@@ -272,7 +274,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Models.Text, Away: cfg.Models.BackgroundText, Vision: cfg.Models.Vision,
 			Presets: db.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended,
 			Restricted: func(ctx context.Context, model string) bool {
-				restricted, err := db.RestrictedModel(ctx, model)
+				restricted, err := db.Models.RestrictedModel(ctx, model)
 				return err != nil || restricted
 			},
 			LocalModels: func(ctx context.Context, a store.Account) ([]radiance.Model, error) {
@@ -327,7 +329,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	cfg = without(cfg, waiting)
 	useModels := func(m config.Models) {
-		db.SetModels(store.Models(m))
+		db.Models.SetRoles(models.Roles(m))
 		services.Assistant.SetModels(m.Text, m.BackgroundText, m.Vision)
 		client.SetMaskModel(m.Mask)
 	}

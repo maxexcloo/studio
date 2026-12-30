@@ -220,7 +220,7 @@ func (s *Store) CheckModel(ctx context.Context, a Account, model string) error {
 	if a.Access.Features["uncensoredModels"] {
 		return nil
 	}
-	restricted, err := s.RestrictedModel(ctx, model)
+	restricted, err := s.Models.RestrictedModel(ctx, model)
 	if err != nil {
 		return err
 	}

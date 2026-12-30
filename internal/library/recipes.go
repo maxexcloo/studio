@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -57,7 +58,7 @@ type offered struct {
 	plugin.Services
 	account    store.Account
 	restricted map[string]bool // LoRAs
-	models     *store.Restricted
+	models     *models.Restricted
 	cards      map[string]capability.Set
 	unread     map[provenance.Provider]bool
 	loras      map[string][]string
@@ -70,7 +71,7 @@ func newOffered(ctx context.Context, s plugin.Services, a store.Account) (*offer
 		return nil, err
 	}
 	if !a.Access.Features["uncensoredModels"] {
-		if o.models, err = s.Store.RestrictedModels(ctx); err != nil {
+		if o.models, err = s.Store.Models.RestrictedModels(ctx); err != nil {
 			return nil, err
 		}
 	}

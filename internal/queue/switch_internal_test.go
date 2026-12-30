@@ -209,7 +209,7 @@ func TestSwitchingAHeldRunKeepsTheJobsNoOtherModelCanMake(t *testing.T) {
 	f := newSwitchFixture(t, 400)
 	ctx, db := t.Context(), f.q.db
 	for id, raw := range map[string]string{"first": `{"image_generation":true,"image_edit":true}`, "another": `{"image_generation":true}`, "sibling": `{"image_generation":true}`} {
-		if err := db.SaveModelCapabilities(ctx, map[string]json.RawMessage{id: json.RawMessage(raw)}); err != nil {
+		if err := db.Models.SaveModelCapabilities(ctx, map[string]json.RawMessage{id: json.RawMessage(raw)}); err != nil {
 			t.Fatal(err)
 		}
 	}

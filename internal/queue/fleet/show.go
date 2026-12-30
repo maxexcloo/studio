@@ -6,11 +6,12 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // ShowLoads has text written with the returned ctx tell the account's screens when Radiance says it
-// loads its model (store.ModelLoads) and, from asking until the model begins its reply or work ends,
-// what holds it (store.ModelWaits), naming only a model the account may use. Work already ended, as
+// loads its model (models.ModelLoads) and, from asking until the model begins its reply or work ends,
+// what holds it (models.ModelWaits), naming only a model the account may use. Work already ended, as
 // a request a chat's reply outlives, tells only that it loads.
 func ShowLoads(work context.Context, publish func(int64, string, any) error, client *radiance.Client, db *store.Store, account store.Account) context.Context {
 	var mu sync.Mutex
@@ -29,7 +30,7 @@ func ShowLoads(work context.Context, publish func(int64, string, any) error, cli
 			told := false
 			tell := func(why string) {
 				if why != "" || told {
-					store.ModelWaits.Publish(publish, account.ID, store.ModelWaiting{Model: model, Waiting: why})
+					models.ModelWaits.Publish(publish, account.ID, models.ModelWaiting{Model: model, Waiting: why})
 				}
 				told = why != ""
 			}
@@ -46,7 +47,7 @@ func ShowLoads(work context.Context, publish func(int64, string, any) error, cli
 	}
 	ctx := radiance.WithAsked(work, follow)
 	ctx = radiance.WithLoading(ctx, func(model string) {
-		store.ModelLoads.Publish(publish, account.ID, store.ModelLoading{Model: model})
+		models.ModelLoads.Publish(publish, account.ID, models.ModelLoading{Model: model})
 		// The first look may have come before the load began, so this looks again.
 		mu.Lock()
 		if !shown {

@@ -209,7 +209,7 @@ func (l library) loraChooser(ctx context.Context) (loraChooser, error) {
 	if err != nil {
 		return loraChooser{}, err
 	}
-	unreviewed, err := l.Store.Unreviewed(ctx, "loras")
+	unreviewed, err := l.Store.Models.Unreviewed(ctx, "loras")
 	return loraChooser{l, known, unreviewed}, err
 }
 

@@ -51,7 +51,7 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 			present[name] = true
 		}
 	}
-	known, err := l.Store.ModelCapabilities(ctx)
+	known, err := l.Store.Models.ModelCapabilities(ctx)
 	if err != nil {
 		slog.Error("Studio could not read the models Radiance listed", "error", err)
 		return

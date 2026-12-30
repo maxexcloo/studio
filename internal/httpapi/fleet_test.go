@@ -57,7 +57,7 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	}
 	// Reading the fleet drops the record of a Radiance model gone from it, but not one Radiance
 	// still lists nor one Radiance never listed, such as a Cloud model's.
-	if err := f.DB.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"gone-model": json.RawMessage(`{"image_generation":true}`)}); err != nil {
+	if err := f.DB.Models.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"gone-model": json.RawMessage(`{"image_generation":true}`)}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"gone-model", "fixture-parked", "grok-imagine-image"} {

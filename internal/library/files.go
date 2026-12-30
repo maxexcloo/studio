@@ -139,7 +139,7 @@ func (l library) files(ctx context.Context, a store.Account, _ plugin.None) (fil
 		slog.Warn("Studio could not read Radiance's fleet file to find orphaned model files", "error", err)
 		loaded = nil
 	}
-	known, err := l.Store.ModelCapabilities(ctx)
+	known, err := l.Store.Models.ModelCapabilities(ctx)
 	if err != nil {
 		return fileListing{}, err
 	}

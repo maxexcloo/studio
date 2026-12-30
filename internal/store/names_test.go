@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -26,7 +27,7 @@ func TestMediaNamesResolveEveryLegacySpelling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.ReplaceLibraryNames(ctx, []store.LibraryName{
+	if err := db.Models.ReplaceLibraryNames(ctx, []models.LibraryName{
 		{Kind: "model", Alias: "lighthouse", ID: "lighthouse", Name: "Lighthouse"},
 		{Kind: "model", Alias: "image-lighthouse-fast", ID: "lighthouse", Name: "Lighthouse"},
 		{Kind: "model", Alias: "lighthouse-1card", ID: "lighthouse", Name: "Lighthouse"},

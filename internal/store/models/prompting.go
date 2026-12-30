@@ -1,4 +1,4 @@
-package store
+package models
 
 import (
 	"cmp"
@@ -68,7 +68,7 @@ func (p Promptings) Of(kin []string) Prompting {
 // Promptings reads what every Library guide says of its models' prompts. An uncensored guide's counts
 // for every account, as it says how the model works.
 func (s *Store) Promptings(ctx context.Context) (Promptings, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT id,data FROM library_items WHERE owner_id=0 AND kind='guides'")
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT id,data FROM library_items WHERE owner_id=0 AND kind='guides'")
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func (s *Store) Prompting(ctx context.Context, kin []string) (Prompting, error) 
 // nil where it says nothing.
 func (s *Store) CloudSettings(ctx context.Context, model string) (json.RawMessage, error) {
 	var says sql.NullString
-	err := s.ReadDB.QueryRowContext(ctx, "SELECT data->'$.cloud' FROM library_items WHERE owner_id=0 AND kind='models' AND id=?", model).Scan(&says)
+	err := s.db.ReadDB.QueryRowContext(ctx, "SELECT data->'$.cloud' FROM library_items WHERE owner_id=0 AND kind='models' AND id=?", model).Scan(&says)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !says.Valid {
 		return nil, nil
 	}
