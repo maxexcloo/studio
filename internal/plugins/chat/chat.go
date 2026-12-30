@@ -5,9 +5,25 @@
 // Taste. Chat has no image model selector.
 //
 // Its parts are packages of their own, which this one makes and gives their routes, tools and tasks. Each
-// imports only those before it, which TestPartsImportOnlyThoseBefore checks: wire, migrations, files,
-// conversations, presets, calls, origin, writer, briefing, answering, runner and turn. What a text model is
-// told and asked for is writer's, briefing's and answering's, apart from storage, tools and turns.
+// imports only those before it, which TestPartsImportOnlyThoseBefore checks:
+//
+//   - wire: what the routes and events send and take.
+//   - migrations: Chat's schema changes.
+//   - files: the files messages attach, and how a model reads them.
+//   - conversations: what is stored of conversations and messages, and what a running reply shows on one.
+//   - presets: what a chat can start from, and the tool that changes it.
+//   - calls: the tools a model is offered, those only Chat has, and what is checked in a call before it runs.
+//   - origin: what Chat tells the rest of Studio, and what a chat asked for and made.
+//   - writer: all that text models write but a reply, such as scenes, titles, next messages and summaries.
+//   - briefing: a reply's instructions and what goes with them, and how much of the thread fits.
+//   - answering: getting a reply out of a model, waiting for it and trying again.
+//   - runner: running tool calls, queueing a generate call's prompts one by one and naming its run.
+//   - turn: a turn from the person's message to its saved reply: starting, steering, stopping and resuming.
+//
+// Most of what a text model is told is writer's, briefing's and answering's, which know none of Chat's storage,
+// tools or turns. The rest sits with what it speaks of: tools' descriptions and Chat's own calls' results in calls,
+// what a call that was cut short or had prompts turned down hears in runner, a message Studio withheld in turn
+// (prompt.go), an attached file's text in files, and the direction other writers are given in origin.
 package chat
 
 import (
