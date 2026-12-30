@@ -14,8 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -111,7 +111,7 @@ type promptSearch struct {
 	Text string `json:"-" query:"q"`
 }
 
-func (a API) prompts(ctx context.Context, account accounts.Account, in promptSearch) ([]store.PromptRecord, error) {
+func (a API) prompts(ctx context.Context, account accounts.Account, in promptSearch) ([]jobs.PromptRecord, error) {
 	field, kind, err := in.list()
 	if err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ func (a API) prompts(ctx context.Context, account accounts.Account, in promptSea
 	if len(in.Text) > 512 {
 		return nil, plugin.ToolError{Message: "Prompt search is too long"}
 	}
-	return a.DB.Prompts(ctx, account.ID, field, kind, in.Text)
+	return a.DB.Jobs.Prompts(ctx, account.ID, field, kind, in.Text)
 }
 
 type promptLike struct {
@@ -127,15 +127,15 @@ type promptLike struct {
 	Prompt string `json:"prompt"`
 }
 
-func (a API) likePrompt(ctx context.Context, account accounts.Account, in promptLike) (store.PromptRecord, error) {
+func (a API) likePrompt(ctx context.Context, account accounts.Account, in promptLike) (jobs.PromptRecord, error) {
 	field, kind, err := in.list()
 	if err != nil {
-		return store.PromptRecord{}, err
+		return jobs.PromptRecord{}, err
 	}
 	if prompt := strings.TrimSpace(in.Prompt); prompt == "" || len(prompt) > 16384 {
-		return store.PromptRecord{}, plugin.ToolError{Message: "Write a prompt to like"}
+		return jobs.PromptRecord{}, plugin.ToolError{Message: "Write a prompt to like"}
 	}
-	record, err := a.DB.LikePrompt(ctx, account.ID, field, kind, in.Prompt)
+	record, err := a.DB.Jobs.LikePrompt(ctx, account.ID, field, kind, in.Prompt)
 	return a.promptSaved(account, record, err)
 }
 
@@ -148,24 +148,24 @@ type promptPin struct {
 	Pinned bool `json:"pinned"`
 }
 
-func (a API) pinPrompt(ctx context.Context, account accounts.Account, in promptPin) (store.PromptRecord, error) {
-	record, err := a.DB.PinPrompt(ctx, account.ID, in.ID, in.Pinned)
+func (a API) pinPrompt(ctx context.Context, account accounts.Account, in promptPin) (jobs.PromptRecord, error) {
+	record, err := a.DB.Jobs.PinPrompt(ctx, account.ID, in.ID, in.Pinned)
 	return a.promptSaved(account, record, err)
 }
 
-func (a API) promptSaved(account accounts.Account, record store.PromptRecord, err error) (store.PromptRecord, error) {
+func (a API) promptSaved(account accounts.Account, record jobs.PromptRecord, err error) (jobs.PromptRecord, error) {
 	if err != nil {
-		return store.PromptRecord{}, itemError(err)
+		return jobs.PromptRecord{}, itemError(err)
 	}
-	store.PromptChanged.Publish(a.Events.Publish, account.ID, record)
+	jobs.PromptChanged.Publish(a.Events.Publish, account.ID, record)
 	return record, nil
 }
 
 func (a API) forgetPrompt(ctx context.Context, account accounts.Account, in promptID) (plugin.None, error) {
-	if err := a.DB.ForgetPrompt(ctx, account.ID, in.ID); err != nil {
+	if err := a.DB.Jobs.ForgetPrompt(ctx, account.ID, in.ID); err != nil {
 		return plugin.None{}, itemError(err)
 	}
-	store.PromptsRemoved.Publish(a.Events.Publish, account.ID, store.PromptRemoved{ID: strconv.FormatInt(in.ID, 10)})
+	jobs.PromptsRemoved.Publish(a.Events.Publish, account.ID, jobs.PromptRemoved{ID: strconv.FormatInt(in.ID, 10)})
 	return plugin.None{}, nil
 }
 
@@ -174,10 +174,10 @@ func (a API) clearPrompts(ctx context.Context, account accounts.Account, in rece
 	if err != nil {
 		return plugin.None{}, err
 	}
-	if err := a.DB.ClearPrompts(ctx, account.ID, field, kind); err != nil {
+	if err := a.DB.Jobs.ClearPrompts(ctx, account.ID, field, kind); err != nil {
 		return plugin.None{}, err
 	}
-	store.PromptsRemoved.Publish(a.Events.Publish, account.ID, store.PromptRemoved{})
+	jobs.PromptsRemoved.Publish(a.Events.Publish, account.ID, jobs.PromptRemoved{})
 	return plugin.None{}, nil
 }
 

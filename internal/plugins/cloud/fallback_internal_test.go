@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // A cloud clip moving to a local model takes its shape alone, as asked for by name where it was; the
@@ -18,7 +18,7 @@ func TestACloudClipMovesByItsShape(t *testing.T) {
 		{"image", `{"aspect_ratio":"1:1"}`, `{"size":"1024x1024"}`},
 		{"image", `{"aspect_ratio":"16:9","size":"1360x768"}`, `{"size":"1360x768"}`},
 	} {
-		got, err := localRequest(store.Job{Kind: c.kind, Request: json.RawMessage(c.give)})
+		got, err := localRequest(jobs.Job{Kind: c.kind, Request: json.RawMessage(c.give)})
 		if err != nil || string(got) != c.want {
 			t.Errorf("a cloud %s of %s moved as %s, want %s: %v", c.kind, c.give, got, c.want, err)
 		}

@@ -9,8 +9,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -74,7 +74,7 @@ func TestATrailsRunTakesItsTitleAsItIsQueued(t *testing.T) {
 		return `{"kind":"image","model":"` + radiancefake.ImageModel + `","request":{"prompt":"a blue apple"},"trail":"trail:t1",` + extra + `}`
 	}
 
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body(`"run":"step:r1","title":" Add wings "`), nil, 202))
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body(`"run":"step:r1","title":" Add wings "`), nil, 202))
 	if job.SetID == nil {
 		t.Fatalf("the job has no set yet: %+v", job)
 	}
@@ -145,7 +145,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 		var prompts []string
 		var set int64
 		for _, id := range step.JobIDs {
-			job, err := f.DB.Job(t.Context(), 1, id)
+			job, err := f.DB.Jobs.Job(t.Context(), 1, id)
 			if err != nil || job.OriginRef != step.Trail || job.SetID == nil || set != 0 && *job.SetID != set {
 				t.Fatalf("the step's job: %+v %v", job, err)
 			}
@@ -175,14 +175,14 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 	if prompts := queued(step, change); !slices.Equal(prompts, []string{step.Prompt}) {
 		t.Fatalf("a change queued %q", prompts)
 	}
-	job, err := f.DB.Job(t.Context(), 1, step.JobIDs[0])
+	job, err := f.DB.Jobs.Job(t.Context(), 1, step.JobIDs[0])
 	if err != nil || *job.RequestSummary.Count != 2 || job.RequestSummary.Seed == nil || *job.RequestSummary.Seed != "7" {
 		t.Fatalf("the change's settings: %+v %v", job.RequestSummary, err)
 	}
 	// Each step keeps the path to its prompt, one that changes an earlier step's going on from there.
 	led := func(step trailStep) []string {
 		t.Helper()
-		h, err := f.DB.JobPromptHistory(t.Context(), 1, step.JobIDs[0])
+		h, err := f.DB.Jobs.JobPromptHistory(t.Context(), 1, step.JobIDs[0])
 		if err != nil {
 			t.Fatal(err)
 		}

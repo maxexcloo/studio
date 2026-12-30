@@ -1,4 +1,4 @@
-package store
+package jobs
 
 import (
 	"context"
@@ -57,7 +57,7 @@ const heldJob = HeldJobSQL
 func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, error) {
 	var state QueueState
 	var groups, models, done string
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT coalesce((SELECT paused FROM queue_controls WHERE account_id=?1),0),
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT coalesce((SELECT paused FROM queue_controls WHERE account_id=?1),0),
 	  EXISTS (SELECT 1 FROM queue_hold),`+DreamHeldSQL+`,
 	  (SELECT json_group_array(group_id) FROM (SELECT group_id FROM queue_group_holds WHERE account_id=?1 ORDER BY group_id)),
 	  (SELECT json_group_array(json_object('group',h.group_id,'model',h.model,'error',h.error)) FROM queue_model_holds h WHERE h.account_id=?1
@@ -78,7 +78,7 @@ func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, erro
 // JobHeld reports whether a waiting job must stay queued rather than reach its provider.
 func (s *Store) JobHeld(ctx context.Context, job Job) (bool, error) {
 	var held bool
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT `+heldJob+` FROM jobs WHERE id=?`, job.ID).Scan(&held)
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT `+heldJob+` FROM jobs WHERE id=?`, job.ID).Scan(&held)
 	return held, err
 }
 
@@ -87,7 +87,7 @@ func (s *Store) JobHeld(ctx context.Context, job Job) (bool, error) {
 // nothing back.
 func (s *Store) OwnWorkWaits(ctx context.Context, paused string) (bool, error) {
 	var waits bool
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND origin<>'dream'
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND origin<>'dream'
 		AND provider='radiance' AND kind IN ('image','video') AND model NOT IN (SELECT value FROM json_each(?1))
 		AND NOT `+heldJob+`)`, paused).Scan(&waits)
 	return waits, err
@@ -96,7 +96,7 @@ func (s *Store) OwnWorkWaits(ctx context.Context, paused string) (bool, error) {
 // OwnWorkChanged is when anyone's own work last changed, in Unix milliseconds; 0 with none.
 func (s *Store) OwnWorkChanged(ctx context.Context) (int64, error) {
 	var at int64
-	err := s.ReadDB.QueryRowContext(ctx, "SELECT coalesce(max(updated_at),0) FROM jobs WHERE origin<>'dream'").Scan(&at)
+	err := s.db.ReadDB.QueryRowContext(ctx, "SELECT coalesce(max(updated_at),0) FROM jobs WHERE origin<>'dream'").Scan(&at)
 	return at, err
 }
 
@@ -105,7 +105,7 @@ func (s *Store) OwnWorkChanged(ctx context.Context) (int64, error) {
 // start, so no video waits for it.
 func (s *Store) ImagesWait(ctx context.Context, video Job, paused string) (bool, error) {
 	var waits bool
-	err := s.ReadDB.QueryRowContext(ctx, `WITH v AS (SELECT `+lineColumns+` FROM jobs WHERE id=?2)
+	err := s.db.ReadDB.QueryRowContext(ctx, `WITH v AS (SELECT `+lineColumns+` FROM jobs WHERE id=?2)
 		SELECT EXISTS (SELECT 1 FROM v WHERE `+imageFirst+`)`, paused, video.ID).Scan(&waits)
 	return waits, err
 }
@@ -126,7 +126,7 @@ func (s *Store) VideosFree(ctx context.Context, ids []int64, paused string) ([]i
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.ReadDB.QueryContext(ctx, `WITH v AS (SELECT `+lineColumns+` FROM jobs WHERE id IN (SELECT value FROM json_each(?2)))
+	rows, err := s.db.ReadDB.QueryContext(ctx, `WITH v AS (SELECT `+lineColumns+` FROM jobs WHERE id IN (SELECT value FROM json_each(?2)))
 		SELECT id FROM v WHERE NOT `+imageFirst, paused, string(wanted))
 	if err != nil {
 		return nil, err
@@ -143,7 +143,7 @@ func (s *Store) VideosFree(ctx context.Context, ids []int64, paused string) ([]i
 // ownOnly.
 func (s *Store) ModelWaits(ctx context.Context, model string, ownOnly bool, paused string) (bool, error) {
 	var waits bool
-	err := s.ReadDB.QueryRowContext(ctx, `WITH v AS (SELECT `+lineColumns+` FROM jobs WHERE status='queued' AND model=?2
+	err := s.db.ReadDB.QueryRowContext(ctx, `WITH v AS (SELECT `+lineColumns+` FROM jobs WHERE status='queued' AND model=?2
 			AND (NOT ?3 OR origin<>'dream') AND provider='radiance' AND NOT `+heldJob+`)
 		SELECT EXISTS (SELECT 1 FROM v WHERE kind<>'video' OR NOT `+imageFirst+`)`, paused, model, ownOnly).Scan(&waits)
 	return waits, err
@@ -159,7 +159,7 @@ type WaitingModel struct {
 // WaitingModels lists the models each account's unheld work waits for but those in paused, a JSON
 // array, which can't start.
 func (s *Store) WaitingModels(ctx context.Context, paused string) ([]WaitingModel, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT DISTINCT account_id, model, origin<>'dream' FROM jobs WHERE status='queued'
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT DISTINCT account_id, model, origin<>'dream' FROM jobs WHERE status='queued'
 		AND provider='radiance' AND kind IN ('image','video') AND model NOT IN (SELECT value FROM json_each(?1)) AND NOT `+heldJob, paused)
 	if err != nil {
 		return nil, err
@@ -172,7 +172,7 @@ func (s *Store) WaitingModels(ctx context.Context, paused string) ([]WaitingMode
 }
 
 func (s *Store) SetQueuePaused(ctx context.Context, account int64, paused bool) error {
-	_, err := s.WriteDB.ExecContext(ctx, `INSERT INTO queue_controls VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused`, account, paused)
+	_, err := s.db.WriteDB.ExecContext(ctx, `INSERT INTO queue_controls VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused`, account, paused)
 	return err
 }
 
@@ -185,7 +185,7 @@ const (
 // HoldGroupModel holds the waiting jobs of a failed job's model in its run when the run is large and
 // that model has made nothing in it but the same error, reporting whether it did.
 func (s *Store) HoldGroupModel(ctx context.Context, job Job) (bool, error) {
-	result, err := s.WriteDB.ExecContext(ctx, `WITH run AS MATERIALIZED (SELECT model,status,error,retry_of,archived_at FROM jobs
+	result, err := s.db.WriteDB.ExecContext(ctx, `WITH run AS MATERIALIZED (SELECT model,status,error,retry_of,archived_at FROM jobs
 			WHERE account_id=?1 AND coalesce(group_id,id)=?2)
 		INSERT OR IGNORE INTO queue_model_holds SELECT ?1,?2,?3,?4
 		WHERE (SELECT count(*) FROM run WHERE retry_of IS NULL) >= ?5
@@ -201,14 +201,14 @@ func (s *Store) HoldGroupModel(ctx context.Context, job Job) (bool, error) {
 
 // ReleaseGroupModels lets go of the waiting jobs of a run's held models, or of only model.
 func (s *Store) ReleaseGroupModels(ctx context.Context, account, group int64, model string) error {
-	_, err := s.WriteDB.ExecContext(ctx, `DELETE FROM queue_model_holds WHERE account_id=?1 AND group_id=?2 AND (?3='' OR model=?3)`, account, group, model)
+	_, err := s.db.WriteDB.ExecContext(ctx, `DELETE FROM queue_model_holds WHERE account_id=?1 AND group_id=?2 AND (?3='' OR model=?3)`, account, group, model)
 	return err
 }
 
 // SetGroupPaused holds or releases one of the account's job groups, failing when the group has no
 // jobs. Releasing it releases its held models too.
 func (s *Store) SetGroupPaused(ctx context.Context, account, group int64, paused bool) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		var exists bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE account_id=? AND coalesce(group_id,id)=?)`,
 			account, group).Scan(&exists); err != nil {
@@ -235,7 +235,7 @@ func (s *Store) SetQueueHold(ctx context.Context, held bool) error {
 	if held {
 		query = `INSERT OR IGNORE INTO queue_hold VALUES (1)`
 	}
-	_, err := s.WriteDB.ExecContext(ctx, query)
+	_, err := s.db.WriteDB.ExecContext(ctx, query)
 	return err
 }
 
@@ -245,13 +245,13 @@ func (s *Store) SetDreamHold(ctx context.Context, held bool) error {
 	if held {
 		query = `INSERT OR IGNORE INTO studio_settings(key,value) VALUES (?,'true')`
 	}
-	_, err := s.WriteDB.ExecContext(ctx, query, dreamHoldKey)
+	_, err := s.db.WriteDB.ExecContext(ctx, query, dreamHoldKey)
 	return err
 }
 
 // ServiceHolds lists the job kinds whose Radiance service an administrator paused.
 func (s *Store) ServiceHolds(ctx context.Context) ([]string, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT kind FROM service_holds ORDER BY kind`)
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT kind FROM service_holds ORDER BY kind`)
 	if err != nil {
 		return nil, err
 	}
@@ -268,13 +268,13 @@ func (s *Store) SetServiceHold(ctx context.Context, kind string, held bool) erro
 	if held {
 		query = `INSERT OR IGNORE INTO service_holds VALUES (?)`
 	}
-	_, err := s.WriteDB.ExecContext(ctx, query, kind)
+	_, err := s.db.WriteDB.ExecContext(ctx, query, kind)
 	return err
 }
 
 // WaitingAccounts lists accounts with queued jobs.
 func (s *Store) WaitingAccounts(ctx context.Context) ([]int64, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT DISTINCT account_id FROM jobs WHERE status='queued' ORDER BY account_id`)
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT DISTINCT account_id FROM jobs WHERE status='queued' ORDER BY account_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +324,7 @@ func (s *Store) SetWaiting(ctx context.Context, ids []int64, why string) ([]Job,
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.WriteDB.QueryContext(ctx, `UPDATE jobs SET waiting=?1,updated_at=?2 WHERE id IN (SELECT value FROM json_each(?3))
+	rows, err := s.db.WriteDB.QueryContext(ctx, `UPDATE jobs SET waiting=?1,updated_at=?2 WHERE id IN (SELECT value FROM json_each(?3))
 		AND status='queued' AND radiance_id='' AND waiting<>?1 RETURNING `+unlinedColumns,
 		why, time.Now().UnixMilli(), string(wanted))
 	if err != nil {
@@ -334,7 +334,7 @@ func (s *Store) SetWaiting(ctx context.Context, ids []int64, why string) ([]Job,
 	if err != nil || len(jobs) == 0 {
 		return nil, err
 	}
-	return jobs, lineUp(ctx, s.ReadDB, jobs)
+	return jobs, lineUp(ctx, s.db.ReadDB, jobs)
 }
 
 // GroupJobs lists one group's jobs with the given statuses, oldest first.
@@ -358,7 +358,7 @@ func (s *Store) FailedJobs(ctx context.Context, account int64) ([]Job, error) {
 // stays ahead of Dream's. Every waiting job keeps its new place against work sent later.
 func (s *Store) MoveWaiting(ctx context.Context, account int64, ids []int64, position int) ([]Job, error) {
 	var moved []Job
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		type waiting struct {
 			id    int64
 			lane  int
@@ -430,7 +430,7 @@ func (s *Store) GroupWaiting(ctx context.Context, account int64, groups []int64)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT coalesce(group_id,id), sum(max(coalesce(count,1),1)) FROM jobs
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT coalesce(group_id,id), sum(max(coalesce(count,1),1)) FROM jobs
 		WHERE account_id=? AND coalesce(group_id,id) IN (SELECT value FROM json_each(?)) AND kind='image' AND status='queued'
 		GROUP BY coalesce(group_id,id)`, account, string(wanted))
 	if err != nil {
@@ -451,7 +451,7 @@ func (s *Store) GroupWaiting(ctx context.Context, account int64, groups []int64)
 // SetGroupSpeed sets the Speed of one group's jobs that wait unsent, returning them.
 func (s *Store) SetGroupSpeed(ctx context.Context, account, group int64, speed string) ([]Job, error) {
 	var jobs []Job
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `UPDATE jobs SET speed=?,updated_at=? WHERE account_id=? AND coalesce(group_id,id)=?
 			AND status='queued' AND radiance_id='' AND archived_at IS NULL RETURNING `+unlinedColumns, speed, time.Now().UnixMilli(), account, group)
 		if err != nil {
@@ -467,13 +467,13 @@ func (s *Store) SetGroupSpeed(ctx context.Context, account, group int64, speed s
 
 // JobRequest reads an unarchived job with its request.
 func (s *Store) JobRequest(ctx context.Context, account, id int64) (Job, error) {
-	return scanJob(s.ReadDB.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE account_id=? AND id=? AND archived_at IS NULL`, account, id))
+	return scanJob(s.db.ReadDB.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE account_id=? AND id=? AND archived_at IS NULL`, account, id))
 }
 
 // ClaimRetry archives a failed or cancelled job for its retry, reporting false when another retry
 // already claimed it.
 func (s *Store) ClaimRetry(ctx context.Context, account, id int64) (bool, error) {
-	result, err := s.WriteDB.ExecContext(ctx, `UPDATE jobs SET archived_at=? WHERE id=? AND account_id=? AND archived_at IS NULL
+	result, err := s.db.WriteDB.ExecContext(ctx, `UPDATE jobs SET archived_at=? WHERE id=? AND account_id=? AND archived_at IS NULL
 		AND status IN ('failed','cancelled')`, time.Now().UnixMilli(), id, account)
 	if err != nil {
 		return false, err
@@ -484,7 +484,7 @@ func (s *Store) ClaimRetry(ctx context.Context, account, id int64) (bool, error)
 
 // Unarchive returns a claimed job to the failed list when its retry could not be admitted.
 func (s *Store) Unarchive(ctx context.Context, account, id int64) error {
-	_, err := s.WriteDB.ExecContext(ctx, `UPDATE jobs SET archived_at=NULL WHERE id=? AND account_id=?`, id, account)
+	_, err := s.db.WriteDB.ExecContext(ctx, `UPDATE jobs SET archived_at=NULL WHERE id=? AND account_id=?`, id, account)
 	return err
 }
 
@@ -495,7 +495,7 @@ func (s *Store) CancelWaiting(ctx context.Context, account int64, ids []int64) (
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.WriteDB.QueryContext(ctx, `UPDATE jobs SET status='cancelled',waiting='',updated_at=? WHERE account_id=?
+	rows, err := s.db.WriteDB.QueryContext(ctx, `UPDATE jobs SET status='cancelled',waiting='',updated_at=? WHERE account_id=?
 		AND status='queued' AND id IN (SELECT value FROM json_each(?)) RETURNING `+unlinedColumns, time.Now().UnixMilli(), account, string(wanted))
 	if err != nil {
 		return nil, err
@@ -507,7 +507,7 @@ func (s *Store) CancelWaiting(ctx context.Context, account int64, ids []int64) (
 // the group doesn't inherit it.
 func (s *Store) ClearGroupHold(ctx context.Context, account, group int64) error {
 	for _, table := range []string{"queue_group_holds", "queue_model_holds"} {
-		if _, err := s.WriteDB.ExecContext(ctx, `DELETE FROM `+table+` WHERE account_id=?1 AND group_id=?2 AND NOT EXISTS (
+		if _, err := s.db.WriteDB.ExecContext(ctx, `DELETE FROM `+table+` WHERE account_id=?1 AND group_id=?2 AND NOT EXISTS (
 			SELECT 1 FROM jobs WHERE account_id=?1 AND coalesce(group_id,id)=?2 AND status IN ('queued','running','cancelling'))`, account, group); err != nil {
 			return err
 		}
@@ -517,7 +517,7 @@ func (s *Store) ClearGroupHold(ctx context.Context, account, group int64) error 
 
 // ArchiveFailed archives the account's failed jobs, or one group's when group is positive.
 func (s *Store) ArchiveFailed(ctx context.Context, account, group int64) (int64, error) {
-	result, err := s.WriteDB.ExecContext(ctx, `UPDATE jobs SET archived_at=? WHERE account_id=? AND status='failed' AND archived_at IS NULL
+	result, err := s.db.WriteDB.ExecContext(ctx, `UPDATE jobs SET archived_at=? WHERE account_id=? AND status='failed' AND archived_at IS NULL
 		AND (?=0 OR coalesce(group_id,id)=?)`, time.Now().UnixMilli(), account, group, group)
 	if err != nil {
 		return 0, err
@@ -533,7 +533,7 @@ type KindLoad struct {
 
 // QueueLoad counts the account's unfinished jobs by route, the kind prefixed by any provider but Radiance.
 func (s *Store) QueueLoad(ctx context.Context, account int64) (map[string]KindLoad, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT CASE provider WHEN 'radiance' THEN kind ELSE provider || '.' || kind END, sum(status='queued'), sum(status IN ('running','cancelling'))
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT CASE provider WHEN 'radiance' THEN kind ELSE provider || '.' || kind END, sum(status='queued'), sum(status IN ('running','cancelling'))
 		FROM jobs WHERE account_id=? AND status IN ('queued','running','cancelling') AND NOT `+provenance.UpgradeJobSQL+` GROUP BY 1`, account)
 	if err != nil {
 		return nil, err
@@ -554,7 +554,7 @@ func (s *Store) QueueLoad(ctx context.Context, account int64) (map[string]KindLo
 // QueueIdle reports whether no job is running or waiting to run unheld, so background work leaves the GPU to people.
 func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 	var busy bool
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status IN ('running', 'cancelling')
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status IN ('running', 'cancelling')
 		OR (status = 'queued' AND NOT `+heldJob+`))`).Scan(&busy)
 	return !busy, err
 }
@@ -562,7 +562,7 @@ func (s *Store) QueueIdle(ctx context.Context) (bool, error) {
 // Away reports whether nothing but Dream is running or queued, so nobody waits on Studio.
 func (s *Store) Away(ctx context.Context) (bool, error) {
 	var busy bool
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE origin != 'dream' AND (status IN ('running', 'cancelling')
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE origin != 'dream' AND (status IN ('running', 'cancelling')
 		OR (status = 'queued' AND NOT `+heldJob+`)))`).Scan(&busy)
 	return !busy, err
 }

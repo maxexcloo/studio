@@ -21,8 +21,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -415,7 +415,7 @@ func (s *Service) modifiers(ctx context.Context, a accounts.Account) ([]library.
 func (s *Service) Shapes(ctx context.Context, a accounts.Account, kind string, provider provenance.Provider, models []string, cards map[string]capability.Set) map[string]requests.Shape {
 	out := map[string]requests.Shape{}
 	for _, model := range models {
-		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Provider: provider, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
+		prepared, err := s.Queue.Prepare(ctx, a, jobs.Job{Kind: kind, Provider: provider, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
 		if err != nil {
 			continue
 		}

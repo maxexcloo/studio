@@ -22,9 +22,9 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -63,14 +63,14 @@ func (examplePlugin) Configure(s plugin.Services, settings map[string]any) (plug
 
 type exampleJob struct{}
 
-func (exampleJob) Run(ctx context.Context, _ store.Job, r *queue.Reporter) error {
+func (exampleJob) Run(ctx context.Context, _ jobs.Job, r *queue.Reporter) error {
 	return r.Save(ctx, media.Input{
 		Record: items.Media{Kind: "image", Width: 1, Height: 1, MIME: "image/png"},
 		Body:   io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG))),
 	})
 }
 
-func (exampleJob) Cancel(context.Context, store.Job) error { return nil }
+func (exampleJob) Cancel(context.Context, jobs.Job) error { return nil }
 
 func TestPluginContributions(t *testing.T) {
 	t.Parallel()
@@ -106,12 +106,12 @@ func TestPluginContributions(t *testing.T) {
 	}
 	providers := make(map[string]queue.Provider)
 	plugin.AddProviders(providers, enabled)
-	jobs := queue.New(ctx, db, files, hub, providers)
+	work := queue.New(ctx, db, files, hub, providers)
 	defer func() {
 		cancel()
-		jobs.Wait()
+		work.Wait()
 	}()
-	api := httpapi.API{Auth: services, DB: db, Events: hub, Media: files, Queue: jobs, Plugins: enabled}
+	api := httpapi.API{Auth: services, DB: db, Events: hub, Media: files, Queue: work, Plugins: enabled}
 	server := httptest.NewServer(api.Handler())
 	defer server.Close()
 	defer server.CloseClientConnections()
@@ -131,9 +131,9 @@ func TestPluginContributions(t *testing.T) {
 	}()
 	defer func() { cancel(); <-taskDone }()
 	apitest.EventOf(t, stream, "cloud.ready")
-	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"fixture","request":{"prompt":"a gum tree"}}`, nil, 202))
+	job := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"fixture","request":{"prompt":"a gum tree"}}`, nil, 202))
 	done := apitest.EventOf(t, stream, "job.done")
-	var result store.Job
+	var result jobs.Job
 	if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
 		t.Fatalf("unexpected plugin job: %s", done.Data)
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -40,7 +40,7 @@ func TestAChatsModelsShareTheirGuidesAdaptation(t *testing.T) {
 		var wg sync.WaitGroup
 		for i, model := range models {
 			wg.Go(func() {
-				job := store.Job{ID: set*10 + int64(i), GroupID: set*10 + int64(i), SetID: &set, Origin: "chat", Kind: "image", Model: model, Enhance: settings.EnhanceGuides}
+				job := jobs.Job{ID: set*10 + int64(i), GroupID: set*10 + int64(i), SetID: &set, Origin: "chat", Kind: "image", Model: model, Enhance: settings.EnhanceGuides}
 				params := map[string]json.RawMessage{"prompt": json.RawMessage(`"a gum tree at dusk"`)}
 				if adapted, err := s.Enhance(t.Context(), a, &job, params); err != nil || !adapted || string(params["prompt"]) != `"gum tree, dusk"` {
 					t.Errorf("%s adapted %t to %s: %v", model, adapted, params["prompt"], err)
@@ -120,7 +120,7 @@ func TestAComparisonsLoRAsShareARewriteUnlessTheyGuideIt(t *testing.T) {
 			systems = nil
 			sent := map[string]bool{}
 			for i, loras := range c.sides {
-				job := store.Job{ID: group*10 + int64(i), GroupID: group, Origin: "compare", Kind: "image", Model: radiancefake.ImageModel, Enhance: style}
+				job := jobs.Job{ID: group*10 + int64(i), GroupID: group, Origin: "compare", Kind: "image", Model: radiancefake.ImageModel, Enhance: style}
 				params := map[string]json.RawMessage{"prompt": json.RawMessage(`"a gum tree at dusk"`), "loras": json.RawMessage(loras)}
 				if _, err := s.Enhance(t.Context(), a, &job, params); err != nil {
 					t.Fatalf("%s, %s: %v", style, name, err)

@@ -6,8 +6,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -19,10 +19,10 @@ const characterSources = 2
 // model with these capabilities: an edit of the pictures there are of them where the model takes
 // any, else a picture from their appearance alone. Source is the picture they started from, 0 for
 // none. It is false for an unknown role.
-func CharacterPicture(c characters.Character, role string, source int64, provider provenance.Provider, model string, caps capability.Set) (store.Job, bool) {
+func CharacterPicture(c characters.Character, role string, source int64, provider provenance.Provider, model string, caps capability.Set) (jobs.Job, bool) {
 	i := slices.IndexFunc(prompts.Cards.Cards, func(card prompts.Card) bool { return card.Role == role })
 	if i < 0 {
-		return store.Job{}, false
+		return jobs.Job{}, false
 	}
 	card := prompts.Cards.Cards[i]
 	parts := []string{strings.TrimSpace(c.Appearance)}
@@ -39,7 +39,7 @@ func CharacterPicture(c characters.Character, role string, source int64, provide
 	}
 	parts = append(parts, card.Prompt)
 	ratio, _ := capability.Ratio(card.Aspect)
-	job := store.JobInput{
+	job := jobs.JobInput{
 		Settings: provenance.Settings{Size: caps.Fit(ratio, caps.Area()), References: references},
 		Prompt:   strings.TrimSpace(strings.Join(parts, "\n\n")),
 		// Its prompt runs as written.

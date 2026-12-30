@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 type perfProgress struct {
-	store.Job
+	jobs.Job
 	Sequence int   `json:"sequence"`
 	Sent     int64 `json:"sent"`
 }

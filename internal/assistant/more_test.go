@@ -13,8 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -132,9 +132,9 @@ func TestMoreRunsWhatTheWriterGetsRight(t *testing.T) {
 // endless is a provider whose runs last until they are stopped.
 type endless struct{}
 
-func (endless) Run(ctx context.Context, _ store.Job, _ *queue.Reporter) error {
+func (endless) Run(ctx context.Context, _ jobs.Job, _ *queue.Reporter) error {
 	<-ctx.Done()
 	return ctx.Err()
 }
 
-func (endless) Cancel(context.Context, store.Job) error { return nil }
+func (endless) Cancel(context.Context, jobs.Job) error { return nil }

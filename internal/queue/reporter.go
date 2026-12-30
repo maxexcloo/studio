@@ -16,8 +16,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -47,7 +47,7 @@ func (r *Reporter) started() error {
 		return nil
 	}
 	job.Status, job.Waiting = "running", ""
-	return r.queue.update(r.run, job, store.JobProgress)
+	return r.queue.update(r.run, job, jobs.JobProgress)
 }
 
 // Started marks an EventProvider's job as running once its provider accepts the stream, even when no
@@ -96,7 +96,7 @@ func (r *Reporter) Progress(progress int) error {
 		return nil
 	}
 	r.run.saved = time.Now()
-	return q.update(r.run, job, store.JobProgress)
+	return q.update(r.run, job, jobs.JobProgress)
 }
 
 // step is a running job's progress between saves, and its phase.
@@ -118,7 +118,7 @@ var (
 	jobStep    = events.Of[step]("job.step")
 )
 
-// Phase tells the account's screens what a running video is doing (store.Job's Phase) as soon
+// Phase tells the account's screens what a running video is doing (jobs.Job's Phase) as soon
 // as it changes.
 func (r *Reporter) Phase(phase string) {
 	r.run.mu.Lock()
@@ -176,7 +176,7 @@ func (r *Reporter) Submitted() {
 		r.run.mu.Lock()
 		id := r.run.job.ID
 		r.run.mu.Unlock()
-		if err := r.queue.db.StartJob(context.WithoutCancel(r.queue.ctx), id); err != nil {
+		if err := r.queue.db.Jobs.StartJob(context.WithoutCancel(r.queue.ctx), id); err != nil {
 			slog.Error("record generation job start", "id", id, "error", err)
 		}
 		close(r.run.submitted)
@@ -269,7 +269,7 @@ func (r *Reporter) Ordering() error {
 	r.run.mu.Lock()
 	id := r.run.job.ID
 	r.run.mu.Unlock()
-	if err := r.queue.db.MarkOrdered(context.WithoutCancel(r.queue.ctx), id); err != nil {
+	if err := r.queue.db.Jobs.MarkOrdered(context.WithoutCancel(r.queue.ctx), id); err != nil {
 		return failures.Reason{Text: "Studio could not save this order, so it was not sent — try again", Err: err}
 	}
 	return nil
@@ -280,7 +280,7 @@ func (r *Reporter) OrderRefused() {
 	r.run.mu.Lock()
 	id := r.run.job.ID
 	r.run.mu.Unlock()
-	if err := r.queue.db.ClearOrdered(context.WithoutCancel(r.queue.ctx), id); err != nil {
+	if err := r.queue.db.Jobs.ClearOrdered(context.WithoutCancel(r.queue.ctx), id); err != nil {
 		slog.Warn("clear a refused order", "id", id, "error", err)
 	}
 }
@@ -290,7 +290,7 @@ func (r *Reporter) Resubmit() (bool, error) {
 	r.run.mu.Lock()
 	id := r.run.job.ID
 	r.run.mu.Unlock()
-	return r.queue.db.ClaimResubmit(context.WithoutCancel(r.queue.ctx), id)
+	return r.queue.db.Jobs.ClaimResubmit(context.WithoutCancel(r.queue.ctx), id)
 }
 
 // Save stores a result that has arrived; one still to download goes through SaveFrom.
@@ -379,7 +379,7 @@ func (r *Reporter) Stage(ctx context.Context, input media.Input) error {
 
 // Sending records the prompt job's request is about to go with, where its provider changed it since
 // the step noting what is sent was made.
-func (r *Reporter) Sending(ctx context.Context, job store.Job, prompt string) error {
+func (r *Reporter) Sending(ctx context.Context, job jobs.Job, prompt string) error {
 	last := len(job.History) - 1
 	prompt = strings.TrimSpace(prompt)
 	if last < 0 || job.History[last].Step != provenance.StepSent || job.History[last].Prompt == prompt {
@@ -387,14 +387,14 @@ func (r *Reporter) Sending(ctx context.Context, job store.Job, prompt string) er
 	}
 	history := slices.Clone(job.History)
 	history[last].Prompt = prompt
-	return r.queue.db.SavePromptHistory(ctx, job.ID, history)
+	return r.queue.db.Jobs.SavePromptHistory(ctx, job.ID, history)
 }
 
 // Hold shows on the job why Radiance holds it before starting it, or clears that when why is
 // empty, and returns fleet.HeldError once the run has been held fleet.HoldLimit without a break. Waiting for
 // memory while another of Studio's requests runs doesn't count, as that request frees it.
 func (r *Reporter) Hold(why string) error {
-	counts := why != "" && (why != fleet.WaitingForCard && why != fleet.WaitingForMemory || !r.queue.otherModelBusy(store.Job{Model: r.run.model}))
+	counts := why != "" && (why != fleet.WaitingForCard && why != fleet.WaitingForMemory || !r.queue.otherModelBusy(jobs.Job{Model: r.run.model}))
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
 	switch {
@@ -406,7 +406,7 @@ func (r *Reporter) Hold(why string) error {
 	job := r.run.job
 	if job.Waiting != why && !r.run.finishing && (job.Status == "queued" || job.Status == "running") {
 		job.Waiting = why
-		if err := r.queue.update(r.run, job, store.JobProgress); err != nil {
+		if err := r.queue.update(r.run, job, jobs.JobProgress); err != nil {
 			return err
 		}
 	}

@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -44,8 +44,8 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 	localFallback(t, f, "grok-imagine-image", radiancefake.ImageModel)
 	ev := apitest.Stream(t, f, "")
 	body := `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect":"1:1"}}`
-	own := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
-	var moved store.Job
+	own := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
+	var moved jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, ev, "job.done").Data, &moved); err != nil || moved.ID != own.ID ||
 		moved.Model != radiancefake.ImageModel || moved.Fallback != "Switched from Grok Imagine Image at the cloud limit" {
 		t.Fatalf("a person's cloud job the provider's limit refused did not rerun locally: %+v %v", moved, err)
@@ -76,7 +76,7 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 		return jobs[0].ID
 	}
 	refused := generate()
-	var done store.Job
+	var done jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, ev, "job.done").Data, &done); err != nil || done.ID != refused ||
 		done.Kind != "image" || done.Model != radiancefake.ImageModel || len(done.Results) != 1 {
 		t.Fatalf("an agent's refused cloud job did not rerun locally: %+v %v", done, err)
@@ -137,7 +137,7 @@ func TestCloudEditFallsBackOnlyToAnEditModel(t *testing.T) {
 			t.Fatalf("edit was not queued: %+v", reply)
 		}
 		named := func(model string) bool { return tc.edits == (model == tc.model) && model != "grok-imagine-image-2.0" }
-		var done store.Job
+		var done jobs.Job
 		if err := json.Unmarshal(apitest.EventOf(t, ev, "job.done").Data, &done); err != nil || !named(done.Model) ||
 			!slices.Equal(apitest.ReferencesOf(t, f, done.ID), []provenance.Reference{{ID: picture, Role: "reference"}}) || edits.Load() != 1 {
 			t.Fatalf("a refused edit should rerun on a local model that edits, with its picture: %+v %v", done, err)
@@ -165,14 +165,14 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 	}
 	ev := apitest.Stream(t, f, "")
 	picture := madeImage(t, f, ev)
-	refused := func(origin string, references []provenance.Reference) store.Job {
+	refused := func(origin string, references []provenance.Reference) jobs.Job {
 		t.Helper()
-		job, err := f.Queue.Admit(t.Context(), account, store.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0",
+		job, err := f.Queue.Admit(t.Context(), account, jobs.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0",
 			Request: json.RawMessage(`{"prompt":"A gum tree","size":"64x64"}`), References: references, Origin: origin, AccountID: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		var done store.Job
+		var done jobs.Job
 		if err := json.Unmarshal(apitest.EventOf(t, ev, "job.done").Data, &done); err != nil || done.ID != job.ID || done.Provider != provenance.ProviderRadiance ||
 			!strings.HasSuffix(done.Fallback, " after a refusal") || len(done.Results) != 1 {
 			t.Fatalf("a refused %q job did not rerun locally: %+v %v", origin, done, err)
@@ -186,12 +186,12 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 		}
 	}
 	// A comparison's side keeps its model, so it fails rather than compare another's results.
-	side, err := f.Queue.Admit(t.Context(), account, store.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0",
+	side, err := f.Queue.Admit(t.Context(), account, jobs.Job{Kind: "image", Provider: provenance.ProviderCloud, Model: "grok-imagine-image-2.0",
 		Request: json.RawMessage(`{"prompt":"A gum tree","size":"64x64"}`), Origin: "compare", AccountID: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var failed store.Job
+	var failed jobs.Job
 	if err := json.Unmarshal(apitest.EventOf(t, ev, "job.failed").Data, &failed); err != nil || failed.ID != side.ID || failed.Provider != provenance.ProviderCloud {
 		t.Fatalf("a refused comparison side should fail on its own model: %+v %v", failed, err)
 	}

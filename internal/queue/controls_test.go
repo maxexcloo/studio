@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -23,7 +23,7 @@ type recorder struct {
 	models []string
 }
 
-func (r *recorder) Run(_ context.Context, job store.Job, reporter *queue.Reporter) error {
+func (r *recorder) Run(_ context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	_, err := reporter.Submit(func(context.Context) (string, error) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -33,7 +33,7 @@ func (r *recorder) Run(_ context.Context, job store.Job, reporter *queue.Reporte
 	return err
 }
 
-func (*recorder) Cancel(context.Context, store.Job) error { return nil }
+func (*recorder) Cancel(context.Context, jobs.Job) error { return nil }
 
 func TestUnpauseSubmitsInQueueOrder(t *testing.T) {
 	t.Parallel()
@@ -62,9 +62,9 @@ func TestUnpauseSubmitsInQueueOrder(t *testing.T) {
 	if _, err := q.Pause(ctx, account.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	var last store.Job
+	var last jobs.Job
 	for _, model := range []string{"first", "second", "third", "fourth"} {
-		last, err = q.Admit(ctx, account, store.Job{Kind: "image", Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
+		last, err = q.Admit(ctx, account, jobs.Job{Kind: "image", Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,11 +117,11 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 	if err := q.Hold(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	batch := []store.Job{{Kind: "image", Model: "batch-a", Request: []byte(`{"prompt":"a gum tree"}`)}, {Kind: "image", Model: "batch-b", Request: []byte(`{"prompt":"a gum tree"}`)}}
+	batch := []jobs.Job{{Kind: "image", Model: "batch-a", Request: []byte(`{"prompt":"a gum tree"}`)}, {Kind: "image", Model: "batch-b", Request: []byte(`{"prompt":"a gum tree"}`)}}
 	if err := q.AdmitBatch(ctx, account, batch, nil); err != nil {
 		t.Fatal(err)
 	}
-	lone, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "lone", Request: []byte(`{"prompt":"a gum tree"}`)})
+	lone, err := q.Admit(ctx, account, jobs.Job{Kind: "image", Model: "lone", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 		t.Fatalf("group not released: %+v %v", state, err)
 	}
 	recorded("lone", "batch-a", "batch-b")
-	if state, err := db.QueueState(ctx, other.ID); err != nil || !state.Paused {
+	if state, err := db.Jobs.QueueState(ctx, other.ID); err != nil || !state.Paused {
 		t.Fatalf("releasing the hold unpaused an account: %+v %v", state, err)
 	}
 	q.Wait()
@@ -161,7 +161,7 @@ func TestGroupsHoldAndRetryFailed(t *testing.T) {
 		t.Fatalf("group retry failed: %+v %v", outcomes, err)
 	}
 	q.Wait()
-	failed, err := db.ListJobs(ctx, account.ID, 0, 1<<62, 10, "failed")
+	failed, err := db.Jobs.ListJobs(ctx, account.ID, 0, 1<<62, 10, "failed")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,11 +217,11 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	if err := q.Hold(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	a, err := q.Admit(ctx, first, store.Job{Kind: "image", Model: "a", Request: []byte(`{"prompt":"a gum tree"}`)})
+	a, err := q.Admit(ctx, first, jobs.Job{Kind: "image", Model: "a", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := q.Admit(ctx, second, store.Job{Kind: "image", Model: "b", Request: []byte(`{"prompt":"a gum tree"}`)})
+	b, err := q.Admit(ctx, second, jobs.Job{Kind: "image", Model: "b", Request: []byte(`{"prompt":"a gum tree"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	if _, err := refusing.Retry(ctx, second, b.ID); err == nil {
 		t.Fatal("a job without a provider was retried")
 	}
-	if failed, err := db.ListJobs(ctx, second.ID, 0, 1<<62, 10, "failed"); err != nil || len(failed) != 1 || failed[0].ID != b.ID {
+	if failed, err := db.Jobs.ListJobs(ctx, second.ID, 0, 1<<62, 10, "failed"); err != nil || len(failed) != 1 || failed[0].ID != b.ID {
 		t.Fatalf("refused retry archived the original: %+v %v", failed, err)
 	}
 
@@ -277,10 +277,10 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	if again.RetryOf != b.ID {
 		t.Fatalf("the retry runs job %d again, want %d", again.RetryOf, b.ID)
 	}
-	if latest, err := db.LatestJob(ctx, second.ID, b.ID); err != nil || latest.ID != again.ID {
+	if latest, err := db.Jobs.LatestJob(ctx, second.ID, b.ID); err != nil || latest.ID != again.ID {
 		t.Fatalf("job %d stands as job %d (%v), want its retry %d", b.ID, latest.ID, err, again.ID)
 	}
-	if both, err := db.JobsByID(ctx, second.ID, []int64{b.ID}); err != nil || len(both) != 2 {
+	if both, err := db.Jobs.JobsByID(ctx, second.ID, []int64{b.ID}); err != nil || len(both) != 2 {
 		t.Fatalf("asking for job %d found %d jobs (%v), want it and its retry", b.ID, len(both), err)
 	}
 	// Only the queue's counts tell the app the original left the failed list.
@@ -330,7 +330,7 @@ func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
 	if err := q.Resume(); err != nil {
 		t.Fatal(err)
 	}
-	job, err := db.Job(ctx, account.ID, id)
+	job, err := db.Jobs.Job(ctx, account.ID, id)
 	if err != nil || job.Status != "failed" || job.Error != "Studio no longer runs this kind of work" {
 		t.Fatalf("job of a plugin that is off: %+v %v", job, err)
 	}
@@ -363,7 +363,7 @@ func TestWaitingJobsLineUpImagesBeforeVideosThenByOrigin(t *testing.T) {
 	if _, err := q.Pause(ctx, account.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, job := range []store.Job{
+	for _, job := range []jobs.Job{
 		{Kind: "video", Model: "dream-video", Origin: "dream"},
 		{Kind: "image", Model: "dream-image", Origin: "dream"},
 		{Kind: "image", Model: "chat-image", Origin: "chat"},
@@ -376,7 +376,7 @@ func TestWaitingJobsLineUpImagesBeforeVideosThenByOrigin(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	waiting, err := db.Waiting(ctx, account.ID)
+	waiting, err := db.Jobs.Waiting(ctx, account.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +435,7 @@ func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
 			t.Fatal("an idle account wasn't told Dream is paused")
 		}
 	}
-	for _, job := range []store.Job{{Model: "dream", Origin: "dream"}, {Model: "own"}, {Model: "upgrade", Origin: provenance.UpgradeOrigin.Kind, OriginRef: provenance.UpgradeOrigin.Ref}} {
+	for _, job := range []jobs.Job{{Model: "dream", Origin: "dream"}, {Model: "own"}, {Model: "upgrade", Origin: provenance.UpgradeOrigin.Kind, OriginRef: provenance.UpgradeOrigin.Ref}} {
 		job.Kind, job.Request = "image", []byte(`{"prompt":"a gum tree"}`)
 		if _, err := q.Admit(ctx, account, job); err != nil {
 			t.Fatal(err)
@@ -451,7 +451,7 @@ func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
 		}
 	}
 	recorded("own", "upgrade")
-	if state, err := db.QueueState(ctx, account.ID); err != nil || !state.DreamHeld || state.Held || state.Paused || state.Queued != 1 {
+	if state, err := db.Jobs.QueueState(ctx, account.ID); err != nil || !state.DreamHeld || state.Held || state.Paused || state.Queued != 1 {
 		t.Fatalf("Dream's pause isn't told apart: %+v %v", state, err)
 	}
 	// A new queue over the same database, as after a restart, still holds it.
@@ -466,7 +466,7 @@ func TestHoldDreamKeepsOnlyDreamsWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	recorded("dream", "own", "upgrade")
-	if state, err := db.QueueState(ctx, account.ID); err != nil || state.DreamHeld || woken != 1 {
+	if state, err := db.Jobs.QueueState(ctx, account.ID); err != nil || state.DreamHeld || woken != 1 {
 		t.Fatalf("Dream didn't resume: %+v, woken %d times, %v", state, woken, err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // Fitter fits a job's request to its model, reading the media it names and the last card Radiance
@@ -26,7 +27,7 @@ func NewFitter(db *store.Store, files *media.Files) Fitter { return Fitter{db, f
 // Fit checks a job's references, mask, size and length against its model's card, and settles what the
 // card decides: sized says whether the request named its size, and batchImages how many images it is
 // admitted with, which may draft it.
-func (f Fitter) Fit(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage, sized bool, batchImages int) error {
+func (f Fitter) Fit(ctx context.Context, a accounts.Account, job *jobs.Job, params map[string]json.RawMessage, sized bool, batchImages int) error {
 	ctx, err := withKnownCard(ctx, f.db, job.Model)
 	if err != nil {
 		return err
@@ -97,7 +98,7 @@ func KnownCard(ctx context.Context, db *store.Store, model string) (radiance.Mod
 
 // fitBackground drops a transparent background from an image job whose model's card doesn't say
 // it makes one, since Radiance refuses it on an opaque model.
-func (f Fitter) fitBackground(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) fitBackground(ctx context.Context, job jobs.Job, params map[string]json.RawMessage) error {
 	var background string
 	if job.Route() != "image" || json.Unmarshal(params["background"], &background) != nil || background != "transparent" {
 		return nil
@@ -111,7 +112,7 @@ func (f Fitter) fitBackground(ctx context.Context, job store.Job, params map[str
 
 // dropLoRAs leaves out the LoRAs of a job whose model's card says it applies none, which Radiance
 // would refuse; the composer shows them as unavailable on it.
-func (f Fitter) dropLoRAs(ctx context.Context, job *store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) dropLoRAs(ctx context.Context, job *jobs.Job, params map[string]json.RawMessage) error {
 	if params["lora"] == nil && params["loras"] == nil {
 		return nil
 	}

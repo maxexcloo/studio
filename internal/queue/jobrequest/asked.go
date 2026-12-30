@@ -3,7 +3,7 @@ package jobrequest
 import (
 	"context"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -11,7 +11,7 @@ type batchKey struct{}
 
 // WithBatch names all the jobs those admitted under ctx run beside, such as the images a comparison
 // holds for later, so that they draft alike.
-func WithBatch(ctx context.Context, jobs []store.Job) context.Context {
+func WithBatch(ctx context.Context, jobs []jobs.Job) context.Context {
 	return context.WithValue(ctx, batchKey{}, jobs)
 }
 
@@ -41,7 +41,7 @@ func Run(ctx context.Context) string {
 }
 
 // Attribute gives a job that says nothing of who asked for it what WithOrigin said under ctx.
-func Attribute(ctx context.Context, job *store.Job) {
+func Attribute(ctx context.Context, job *jobs.Job) {
 	if from, ok := ctx.Value(originKey{}).(jobOrigin); ok && job.Origin == "" {
 		job.Origin, job.OriginRef, job.OriginDetail = from.Kind, from.Ref, from.Detail
 		if job.SetID == nil && job.Run == "" {

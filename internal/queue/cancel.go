@@ -7,21 +7,21 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
-func (q *Queue) Cancel(ctx context.Context, account, id int64) (store.Job, error) {
+func (q *Queue) Cancel(ctx context.Context, account, id int64) (jobs.Job, error) {
 	return q.cancel(ctx, account, id, false)
 }
 
-func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool) (store.Job, error) {
+func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool) (jobs.Job, error) {
 	active := q.activeRun(id)
 	if active == nil {
 		// A list request can see the queued row while Create is still registering it.
 		q.creating.Lock()
 		active = q.activeRun(id)
 		if active == nil {
-			job, err := q.db.Job(ctx, account, id)
+			job, err := q.db.Jobs.Job(ctx, account, id)
 			if err == nil && !waitingOnly {
 				q.clearSettled(ctx, job)
 			}
@@ -32,7 +32,7 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 				q.mu.Unlock()
 				job.Status = "cancelled"
 				held := &run{job: job}
-				err = q.update(held, job, store.JobCancelled)
+				err = q.update(held, job, jobs.JobCancelled)
 				job = held.job
 			}
 			q.creating.Unlock()
@@ -45,7 +45,7 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 	defer active.mu.Unlock()
 	job := active.job
 	if job.AccountID != account {
-		return store.Job{}, sql.ErrNoRows
+		return jobs.Job{}, sql.ErrNoRows
 	}
 	if waitingOnly && job.Status != "queued" {
 		return job, nil
@@ -61,7 +61,7 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 	switch job.Status {
 	case "queued", "running":
 		job.Status = "cancelling"
-		if err := q.update(active, job, store.JobCancelling); err != nil {
+		if err := q.update(active, job, jobs.JobCancelling); err != nil {
 			return job, err
 		}
 		active.previews = nil
@@ -71,16 +71,16 @@ func (q *Queue) cancel(ctx context.Context, account, id int64, waitingOnly bool)
 }
 
 // clearSettled clears a failed or cancelled job from the queue, as stopping a finished job does.
-func (q *Queue) clearSettled(ctx context.Context, job store.Job) {
+func (q *Queue) clearSettled(ctx context.Context, job jobs.Job) {
 	if job.Status != "failed" && job.Status != "cancelled" {
 		return
 	}
-	if n, err := q.db.ArchiveJobs(ctx, job.AccountID, []int64{job.ID}); err == nil && n > 0 {
-		store.QueueCleared.Publish(q.hub.Publish, job.AccountID, store.Cleared{Cleared: n})
+	if n, err := q.db.Jobs.ArchiveJobs(ctx, job.AccountID, []int64{job.ID}); err == nil && n > 0 {
+		jobs.QueueCleared.Publish(q.hub.Publish, job.AccountID, jobs.Cleared{Cleared: n})
 	}
 }
 
-func (q *Queue) cancelRemote(provider Provider, job store.Job) error {
+func (q *Queue) cancelRemote(provider Provider, job jobs.Job) error {
 	if job.RadianceID == "" {
 		return nil
 	}

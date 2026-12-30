@@ -12,8 +12,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // More keeps a single card's result (or names a kept member of a decided card) and steers the
@@ -72,11 +72,11 @@ const steerCount = 2
 
 // Variations keeps a result and queues new seeds of it as the account's own job, which joins the
 // gallery as it finishes.
-func (s *Service) Variations(ctx context.Context, a accounts.Account, in wire.VariationsForm) (store.Job, error) {
+func (s *Service) Variations(ctx context.Context, a accounts.Account, in wire.VariationsForm) (jobs.Job, error) {
 	if in.Count < 1 || in.Count > 8 {
-		return store.Job{}, plugin.ToolError{Message: "Choose 1 to 8 variations"}
+		return jobs.Job{}, plugin.ToolError{Message: "Choose 1 to 8 variations"}
 	}
-	var source store.Job
+	var source jobs.Job
 	var ready bool
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		c, err := readCard(ctx, tx, a.ID, in.ID)
@@ -122,22 +122,22 @@ func (s *Service) Variations(ctx context.Context, a accounts.Account, in wire.Va
 		return errors.Join(json.Unmarshal(references, &source.References), json.Unmarshal(triggers, &source.LoRATriggers))
 	})
 	if errors.Is(err, errVerdict) {
-		return store.Job{}, plugin.Refuse(http.StatusConflict, "Variations are for a single image card or a kept image")
+		return jobs.Job{}, plugin.Refuse(http.StatusConflict, "Variations are for a single image card or a kept image")
 	}
 	if err != nil {
-		return store.Job{}, err
+		return jobs.Job{}, err
 	}
 	var params map[string]json.RawMessage
 	if err := json.Unmarshal(source.Request, &params); err != nil {
-		return store.Job{}, err
+		return jobs.Job{}, err
 	}
 	delete(params, "seed")
 	params["n"], _ = json.Marshal(in.Count)
 	body, _ := json.Marshal(params)
-	job, err := s.Queue.Admit(ctx, a, store.Job{Kind: source.Kind, Provider: source.Provider, Model: source.Model, Request: body,
+	job, err := s.Queue.Admit(ctx, a, jobs.Job{Kind: source.Kind, Provider: source.Provider, Model: source.Model, Request: body,
 		References: source.References, LoRATriggers: source.LoRATriggers, Enhance: source.Enhance, ParentID: &in.MediaID, Action: "recreate"})
 	if err != nil {
-		return store.Job{}, err
+		return jobs.Job{}, err
 	}
 	if ready {
 		var outcome Decision
@@ -149,7 +149,7 @@ func (s *Service) Variations(ctx context.Context, a accounts.Account, in wire.Va
 		if err == nil {
 			s.Decided(a.ID, in.ID, "keep", outcome)
 		} else if !errors.Is(err, core.ErrConflict) {
-			return store.Job{}, err
+			return jobs.Job{}, err
 		}
 	}
 	return job, nil

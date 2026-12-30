@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func libraryStudio(t *testing.T, url string) apitest.Fixture {
@@ -239,7 +239,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	}
 	// Replay from before generation so a fast job completion is visible even if it arrived first.
 	replay := apitest.Stream(t, f, checkpoint)
-	done := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, replay, "job.done").Data)
+	done := apitest.ReadJSONBytes[jobs.Job](t, apitest.EventOf(t, replay, "job.done").Data)
 	if done.Model != "qwen-image-2.1-iq8r" {
 		t.Fatalf("the model the assistant named didn't run: %s", done.Model)
 	}

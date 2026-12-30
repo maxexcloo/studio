@@ -10,7 +10,7 @@ import (
 
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -21,13 +21,13 @@ const madeWindow = 200
 // so a reply can follow "the second one" or "all of these" and notice what finished or failed
 // since it queued it. A chat that queued nothing has none.
 func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) (string, error) {
-	jobs, err := s.Store.JobsFrom(ctx, account, provenance.Origin{Kind: "chat", Ref: c.ID}, madeWindow)
-	if err != nil || len(jobs) == 0 {
+	listed, err := s.Store.Jobs.JobsFrom(ctx, account, provenance.Origin{Kind: "chat", Ref: c.ID}, madeWindow)
+	if err != nil || len(listed) == 0 {
 		return "", err
 	}
 	// A job run again stands in for the run before it.
-	newest := map[int64]store.Job{}
-	for _, j := range jobs {
+	newest := map[int64]jobs.Job{}
+	for _, j := range listed {
 		lineage := j.ID
 		if j.RetryOf != 0 {
 			lineage = j.RetryOf
@@ -94,7 +94,7 @@ func (s *Service) work(ctx context.Context, account int64, c wire.Conversation) 
 }
 
 // untitled names a job with no group title by what it does.
-func untitled(j store.Job) string {
+func untitled(j jobs.Job) string {
 	if j.Action != "" {
 		return strings.ToUpper(j.Action[:1]) + j.Action[1:]
 	}

@@ -1,11 +1,11 @@
-package store_test
+package jobs_test
 
 import (
 	"database/sql"
 	"strings"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -35,8 +35,8 @@ func TestHotReadsUseTheirIndexes(t *testing.T) {
 		args  []any
 		index string
 	}{
-		{"SELECT id FROM jobs " + store.FromOrigin(provenance.Origin{Kind: "chat", Ref: "a"}) + " ORDER BY id DESC", []any{1, "chat", "a"}, "jobs_origin_ref"},
-		{"SELECT id FROM jobs " + store.Retrying, nil, "jobs_retrying"},
+		{"SELECT id FROM jobs " + jobs.FromOrigin(provenance.Origin{Kind: "chat", Ref: "a"}) + " ORDER BY id DESC", []any{1, "chat", "a"}, "jobs_origin_ref"},
+		{"SELECT id FROM jobs " + jobs.Retrying, nil, "jobs_retrying"},
 		{"SELECT max(created_at) FROM model_samples WHERE kind = ? AND succeeded", []any{"image"}, "model_samples_kind"},
 		{"SELECT media_id, vector FROM media_vectors WHERE account_id = ? ORDER BY media_id", []any{1}, "media_vectors_account_media"},
 	} {

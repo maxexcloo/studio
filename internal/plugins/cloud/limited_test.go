@@ -13,17 +13,17 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 func TestOnlyAgentsWorkIsLimited(t *testing.T) {
 	for origin, want := range map[string]bool{"": false, provenance.OriginComposer: false, "compare": false, "chat": true, "mcp": true, "dream": true} {
-		if got := limited(store.Job{Origin: origin}); got != want {
+		if got := limited(jobs.Job{Origin: origin}); got != want {
 			t.Errorf("origin %q limited %v, want %v", origin, got, want)
 		}
 	}
-	if limited(store.Job{Origin: provenance.UpgradeOrigin.Kind, OriginRef: provenance.UpgradeOrigin.Ref}) {
+	if limited(jobs.Job{Origin: provenance.UpgradeOrigin.Kind, OriginRef: provenance.UpgradeOrigin.Ref}) {
 		t.Error("a liked draft's upgrade left its model")
 	}
 }
@@ -56,7 +56,7 @@ func TestCloudBillingErrorSanitisedAndCancelSuppressed(t *testing.T) {
 
 	for status, want := range map[int]bool{400: true, 422: true, 401: false, 500: false} {
 		var permanent failures.Permanent
-		if err := (provider{}).rerun(t.Context(), store.Job{}, nil, &remote.Error{Status: status, Message: "bad length"}); errors.As(err, &permanent) != want {
+		if err := (provider{}).rerun(t.Context(), jobs.Job{}, nil, &remote.Error{Status: status, Message: "bad length"}); errors.As(err, &permanent) != want {
 			t.Errorf("a cloud %d never runs again: %v, want %v", status, !want, want)
 		}
 	}
@@ -73,7 +73,7 @@ func TestCloudBillingErrorSanitisedAndCancelSuppressed(t *testing.T) {
 	}
 	c := &cloud{client: rc}
 	p := provider{cloud: c, kind: "video"}
-	if err := p.Cancel(t.Context(), store.Job{RadianceID: "vid-other"}); err != nil || deletes.Load() != 1 {
+	if err := p.Cancel(t.Context(), jobs.Job{RadianceID: "vid-other"}); err != nil || deletes.Load() != 1 {
 		t.Fatalf("404 DELETE should be suppressed: err=%v deletes=%d", err, deletes.Load())
 	}
 }

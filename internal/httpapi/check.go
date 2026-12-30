@@ -8,12 +8,12 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // withJob serves a call on the job a request describes, which can be larger than plugin.Handle reads.
-func withJob[Out any](call plugin.Call[store.Job, Out]) plugin.Handler {
+func withJob[Out any](call plugin.Call[jobs.Job, Out]) plugin.Handler {
 	return plugin.Raw[jobForm, Out]("json", func(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 		job, _, ok := jobInput(w, r)
 		if !ok {
@@ -36,7 +36,7 @@ type submitProblem struct {
 
 // checkJob runs the same admission checks as submitting and
 // names the request field each problem concerns, so the composer can block Generate inline.
-func (a API) checkJob(ctx context.Context, account accounts.Account, job store.Job) (jobCheck, error) {
+func (a API) checkJob(ctx context.Context, account accounts.Account, job jobs.Job) (jobCheck, error) {
 	// Submitting swaps a starting clip for its last frame, which the check doesn't save.
 	clip, _, err := a.Media.StartClip(ctx, account.ID, job)
 	if err != nil {

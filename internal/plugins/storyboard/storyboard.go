@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 //go:embed migrations/*.sql
@@ -63,7 +63,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "DELETE", Path: "/storyboards/{id}/shots/{shot}", Handler: plugin.Handle(s.removeShot)},
 		},
 		Tools:   s.tools(),
-		Observe: map[string]func(int64, any){store.JobDone.Name(): s.jobDone},
+		Observe: map[string]func(int64, any){jobs.JobDone.Name(): s.jobDone},
 		Tasks:   []func(context.Context){s.joiner},
 	}, nil
 }

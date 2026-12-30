@@ -16,8 +16,8 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -42,16 +42,16 @@ func TestAudioModelsTakeTheirCardsDisplayName(t *testing.T) {
 func TestMusicNeedsItsStyleAndSavesTheSong(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)
-	job := func(fields string, status int) store.Job {
+	job := func(fields string, status int) jobs.Job {
 		body := fmt.Sprintf(`{"kind":"audio","model":%q,"request":%s}`, radiancefake.MusicModel, fields)
-		return apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, status))
+		return apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, status))
 	}
 	job(`{"prompt":"la la la"}`, 400)
 	job(`{"prompt":"la la la","instructions":"folk","seconds":400}`, 400)
 	events := apitest.Stream(t, f, "")
 	queued := job(`{"prompt":"la la la","instructions":"folk","seconds":30}`, 202)
 	done := apitest.EventOf(t, events, "job.done")
-	var result store.Job
+	var result jobs.Job
 	if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != queued.ID || len(result.Results) != 1 {
 		t.Fatalf("the song wasn't saved: %s", done.Data)
 	}
@@ -119,9 +119,9 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	theirs := clip(other.ID, "audio", "theirs", "Not yours.")
-	post := func(model, references string, status int) store.Job {
+	post := func(model, references string, status int) jobs.Job {
 		t.Helper()
-		return apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		return apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 			`{"kind":"audio","model":%q,"request":{"prompt":"New words.","instructions":"warm","references":[%s]}}`, model, references), nil, status))
 	}
 	ref := func(id int64, text string) string { return fmt.Sprintf(`{"id":%d,"text":%q}`, id, text) }
@@ -142,7 +142,7 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 			}
 			return ev.Kind == "job.done" && strings.Contains(string(ev.Data), fmt.Sprintf(`"id":%d,`, id))
 		})
-		done, err := f.DB.Job(t.Context(), 1, id)
+		done, err := f.DB.Jobs.Job(t.Context(), 1, id)
 		if err != nil {
 			t.Fatal(err)
 		}

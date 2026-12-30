@@ -8,9 +8,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -31,7 +31,7 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a accounts.Account) (jobrequ
 // upscaleAfter queues an upscale of each image a finished job made, the second half of a draft
 // then upscale: with the model, size and strength the job chose, else
 // the account's first upscaler at 2× and its strength.
-func (q *Queue) upscaleAfter(job store.Job) {
+func (q *Queue) upscaleAfter(job jobs.Job) {
 	if job.Route() != "image" {
 		return
 	}
@@ -65,7 +65,7 @@ func (q *Queue) upscaleAfter(job store.Job) {
 	}
 	request, _ := json.Marshal(size)
 	for _, id := range job.ResultIDs {
-		_, err := q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &id})
+		_, err := q.Admit(ctx, a, jobs.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &id})
 		if err != nil {
 			slog.Error("upscale after a draft", "job", job.ID, "media", id, "error", err)
 		}
@@ -97,6 +97,6 @@ func (q *Queue) UpscaleIdle(ctx context.Context, a accounts.Account, item items.
 	}
 	request.Strength = options.StrengthOn(engine, nil)
 	body, _ := json.Marshal(request)
-	_, err = q.Admit(ctx, a, store.Job{Kind: "upscale", Model: engine.ID, Request: body, ParentID: &item.ID, Origin: provenance.UpgradeOrigin.Kind, OriginRef: ref})
+	_, err = q.Admit(ctx, a, jobs.Job{Kind: "upscale", Model: engine.ID, Request: body, ParentID: &item.ID, Origin: provenance.UpgradeOrigin.Kind, OriginRef: ref})
 	return err == nil, err
 }

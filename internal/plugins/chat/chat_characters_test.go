@@ -10,8 +10,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -107,14 +107,14 @@ func TestChatGeneratesWithItsCharacters(t *testing.T) {
 	newest := func() (string, []provenance.Reference, []int64) {
 		t.Helper()
 		var id int64
-		for _, j := range apitest.ReadJSON[struct{ Items []store.Job }](t, apitest.Request(t, f, "GET", "/api/jobs", "", nil, 200)).Items {
+		for _, j := range apitest.ReadJSON[struct{ Items []jobs.Job }](t, apitest.Request(t, f, "GET", "/api/jobs", "", nil, 200)).Items {
 			id = max(id, j.ID)
 		}
 		var prompt string
 		if err := json.Unmarshal(apitest.RequestOf(t, f, id)["prompt"], &prompt); err != nil {
 			t.Fatal(err)
 		}
-		job, err := f.DB.JobRequest(t.Context(), 1, id)
+		job, err := f.DB.Jobs.JobRequest(t.Context(), 1, id)
 		if err != nil {
 			t.Fatal(err)
 		}

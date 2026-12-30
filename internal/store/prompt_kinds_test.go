@@ -60,10 +60,10 @@ func TestMigrationSplitsRecentPromptsByKind(t *testing.T) {
 	if _, err := db.WriteDB.ExecContext(ctx, fmt.Sprintf(job, "'video','motion','a chime',''", 70)); err != nil {
 		t.Fatal(err)
 	}
-	if audio, err := db.Prompts(ctx, 1, "prompt", "audio", ""); err != nil || len(audio) != 1 || audio[0].Uses != 1 {
+	if audio, err := db.Jobs.Prompts(ctx, 1, "prompt", "audio", ""); err != nil || len(audio) != 1 || audio[0].Uses != 1 {
 		t.Fatalf("a video run changed the audio's Recent: %+v %v", audio, err)
 	}
-	if video, err := db.Prompts(ctx, 1, "prompt", "video", "chime"); err != nil || len(video) != 1 || video[0].Kind != "video" {
+	if video, err := db.Jobs.Prompts(ctx, 1, "prompt", "video", "chime"); err != nil || len(video) != 1 || video[0].Kind != "video" {
 		t.Fatalf("a video run should join the videos' Recent: %+v %v", video, err)
 	}
 }

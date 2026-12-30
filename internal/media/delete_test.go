@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -38,13 +38,13 @@ func TestDeleteRemovesItemAndFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs, err := db.CreateJobBatch(ctx, []store.Job{{AccountID: a.ID, Kind: "image", Model: "fixture", Request: []byte("{}")}}, nil, nil)
+	jobs, err := db.Jobs.CreateJobBatch(ctx, []jobs.Job{{AccountID: a.ID, Kind: "image", Model: "fixture", Request: []byte("{}")}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	j := jobs[0]
 	j.Status = "running"
-	if j, err = db.UpdateJob(ctx, j); err != nil {
+	if j, err = db.Jobs.UpdateJob(ctx, j); err != nil {
 		t.Fatal(err)
 	}
 	batch, err := files.NewBatch()

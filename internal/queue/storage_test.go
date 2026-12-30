@@ -12,7 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 // While Studio's storage can't be written a finished result is kept, waiting jobs wait for it and
@@ -41,19 +41,19 @@ func TestAFinishedResultSurvivesAStorageFailure(t *testing.T) {
 	t.Cleanup(func() { chmod(0o700) })
 	q.AutoRetry(time.Millisecond, 1)
 	q.SetStoragePoll(5 * time.Millisecond)
-	admit := func(model string) store.Job {
-		job, err := q.Admit(t.Context(), a, store.Job{Kind: "video", Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
+	admit := func(model string) jobs.Job {
+		job, err := q.Admit(t.Context(), a, jobs.Job{Kind: "video", Model: model, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return job
 	}
-	until := func(id int64, what string, met func(store.Job) bool) store.Job {
+	until := func(id int64, what string, met func(jobs.Job) bool) jobs.Job {
 		t.Helper()
-		var job store.Job
+		var job jobs.Job
 		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 			var err error
-			if job, err = q.Store().Job(t.Context(), a.ID, id); err != nil {
+			if job, err = q.Store().Jobs.Job(t.Context(), a.ID, id); err != nil {
 				t.Fatal(err)
 			}
 			if met(job) {
@@ -63,8 +63,8 @@ func TestAFinishedResultSurvivesAStorageFailure(t *testing.T) {
 		t.Fatalf("job %d never %s: %+v", id, what, job)
 		return job
 	}
-	waits := func(status string) func(store.Job) bool {
-		return func(job store.Job) bool { return job.Status == status && job.Waiting == queue.WaitingForStorage }
+	waits := func(status string) func(jobs.Job) bool {
+		return func(job jobs.Job) bool { return job.Status == status && job.Waiting == queue.WaitingForStorage }
 	}
 	first := admit("first")
 	until(first.ID, "waited for storage with its result", waits("running"))
@@ -77,7 +77,7 @@ func TestAFinishedResultSurvivesAStorageFailure(t *testing.T) {
 		t.Fatalf("with storage failing, %d videos were sent and %d deleted from Radiance, want 1 and 0", sent, deletes)
 	}
 	chmod(0o700)
-	done := func(job store.Job) bool { return job.Status == "done" }
+	done := func(job jobs.Job) bool { return job.Status == "done" }
 	first = until(first.ID, "finished", done)
 	until(second.ID, "finished", done)
 	if got := fleet.models(); len(got) != 2 || len(q.Paused()) != 0 {

@@ -10,10 +10,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -113,7 +113,7 @@ func (s *service) wake() {
 }
 
 func (s *service) jobDone(_ int64, value any) {
-	if job, ok := value.(store.Job); ok && job.Kind == "video" {
+	if job, ok := value.(jobs.Job); ok && job.Kind == "video" {
 		s.wake()
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -56,13 +56,13 @@ func TestRetryingAVideoKeepsItsPicturesRating(t *testing.T) {
 			t.Fatalf("the picture is rated %q, want %q: %v", item.Verdict, want, err)
 		}
 	}
-	job, err := q.Admit(ctx, account, store.Job{Kind: "video", Model: "picky", Request: []byte(`{"prompt":"wind"}`), ParentID: &picture.ID, Action: "animate"})
+	job, err := q.Admit(ctx, account, jobs.Job{Kind: "video", Model: "picky", Request: []byte(`{"prompt":"wind"}`), ParentID: &picture.ID, Action: "animate"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	rated("star")
 	for deadline := time.Now().Add(5 * time.Second); job.Status != "failed"; time.Sleep(10 * time.Millisecond) {
-		if job, err = db.Job(ctx, account.ID, job.ID); err != nil || time.Now().After(deadline) {
+		if job, err = db.Jobs.Job(ctx, account.ID, job.ID); err != nil || time.Now().After(deadline) {
 			t.Fatalf("the video is %s: %v", job.Status, err)
 		}
 	}

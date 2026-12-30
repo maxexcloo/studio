@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -28,7 +28,7 @@ func TestResizeLiftsASizeUnderTheModelsFloor(t *testing.T) {
 // Dream chooses its own sizes, however many images its card makes.
 func TestDreamsRunsAreNotBulkDrafts(t *testing.T) {
 	t.Parallel()
-	job := store.Job{Kind: "image", Origin: "dream"}
+	job := jobs.Job{Kind: "image", Origin: "dream"}
 	params := map[string]json.RawMessage{"size": json.RawMessage(`"2048x2048"`)}
 	if err := (Fitter{}).applyDraftSize(t.Context(), accounts.Account{}, &job, params, 100); err != nil || job.Draft || string(params["size"]) != `"2048x2048"` {
 		t.Errorf("Dream's run became %s, draft %v: %v", params["size"], job.Draft, err)
@@ -67,7 +67,7 @@ func TestAClipIsFramedByItsPicture(t *testing.T) {
 		{"extend", "other", small, `{}`, `{"target":{"aspect_ratio":"26:15"}}`},
 	} {
 		params := Params([]byte(c.request))
-		NewFitter(db, nil).FrameVideo(ctx, account.ID, store.Job{Kind: "video", Model: c.model, Action: c.action, ParentID: &c.parent,
+		NewFitter(db, nil).FrameVideo(ctx, account.ID, jobs.Job{Kind: "video", Model: c.model, Action: c.action, ParentID: &c.parent,
 			References: []provenance.Reference{{ID: frame, Role: "start"}}}, params)
 		if got, _ := json.Marshal(params); string(got) != c.want {
 			t.Errorf("%s of %d on %s with %s was framed %s, want %s", c.action, c.parent, c.model, c.request, got, c.want)

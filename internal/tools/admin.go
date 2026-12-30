@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -195,11 +196,11 @@ func (s services) maintenance(ctx context.Context, a accounts.Account, raw json.
 	if err != nil {
 		return nil, err
 	}
-	unfinished, err := s.Store.UnfinishedCount(ctx)
+	unfinished, err := s.Store.Jobs.UnfinishedCount(ctx)
 	if err != nil {
 		return nil, err
 	}
-	failed, err := s.Store.FailedCounts(ctx, a.ID)
+	failed, err := s.Store.Jobs.FailedCounts(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -238,11 +239,11 @@ func (s services) unfinishedItems(ctx context.Context, a accounts.Account, raw j
 	}
 	switch {
 	case args.Action == "" || args.Action == "list":
-		return s.Store.OpenJobs(ctx, a.ID)
+		return s.Store.Jobs.OpenJobs(ctx, a.ID)
 	case args.Action == "clear" && len(args.IDs) == 0:
-		cleared, err := s.Store.ClearFailed(ctx, a.ID, args.Account)
+		cleared, err := s.Store.Jobs.ClearFailed(ctx, a.ID, args.Account)
 		for account, n := range cleared {
-			store.QueueCleared.Publish(s.Publish, account, store.Cleared{Cleared: n})
+			jobs.QueueCleared.Publish(s.Publish, account, jobs.Cleared{Cleared: n})
 		}
 		return map[string]any{"clearedByAccount": cleared}, err
 	}

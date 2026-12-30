@@ -12,10 +12,10 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -87,20 +87,20 @@ type pictureForm struct {
 	Run      string              `json:"run,omitempty"`
 }
 
-func (a API) createCharacterPicture(ctx context.Context, account accounts.Account, in pictureForm) (store.Job, error) {
+func (a API) createCharacterPicture(ctx context.Context, account accounts.Account, in pictureForm) (jobs.Job, error) {
 	models, err := a.Radiance.Catalogue(ctx, a.DB, account)
 	if err != nil {
-		return store.Job{}, plugin.UpstreamError(err)
+		return jobs.Job{}, plugin.UpstreamError(err)
 	}
 	caps, ok, err := library.Generation(ctx, a.DB, a.Plugins["cloud"].Cloud, models, in.Model)
 	if err != nil {
-		return store.Job{}, itemError(err)
+		return jobs.Job{}, itemError(err)
 	}
 	character := characters.Character{ID: in.ID, Appearance: in.Appearance, Face: in.Face, Body: in.Body}
 	job, known := jobrequest.CharacterPicture(character, in.Role, in.Source, in.Provider, in.Model, caps)
 	if !ok || !known || caps.Kind != "image" || len(in.Run) > 64 || len(in.Name) > items.MaxTitle ||
 		!slices.Contains([]provenance.Provider{"", provenance.ProviderRadiance, provenance.ProviderCloud}, in.Provider) {
-		return store.Job{}, plugin.ToolError{Message: "Choose one of a character's pictures and an image model"}
+		return jobs.Job{}, plugin.ToolError{Message: "Choose one of a character's pictures and an image model"}
 	}
 	if job.Run = in.Run; job.Run != "" {
 		job.SetTitle = cmp.Or(strings.TrimSpace(in.Name), "New Character")

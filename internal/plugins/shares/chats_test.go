@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 type chatLink struct{ ChatID, Title, URL string }
@@ -83,8 +83,8 @@ func TestSharedChatShowsWhatItsMessagesShowAndNothingElse(t *testing.T) {
 	other := start("Another Chat")
 	say(other, `{"content":"fixture:reply Somewhere else"}`)
 	id := start("Garden <Plans>")
-	jobs := func() []store.Job {
-		return apitest.ReadJSON[struct{ Items []store.Job }](t, apitest.Request(t, f, "GET", "/api/jobs", "", nil, 200)).Items
+	jobs := func() []jobs.Job {
+		return apitest.ReadJSON[struct{ Items []jobs.Job }](t, apitest.Request(t, f, "GET", "/api/jobs", "", nil, 200)).Items
 	}
 	say(id, `{"content":"fixture:tool generate {\"prompt\":\"a gum tree\",\"models\":[\"fixture-image\"]}"}`)
 	made := finished(t, jobs)
@@ -154,7 +154,7 @@ func TestSharedChatShowsWhatItsMessagesShowAndNothingElse(t *testing.T) {
 }
 
 // finished waits for the only job to make its item.
-func finished(t *testing.T, jobs func() []store.Job) int64 {
+func finished(t *testing.T, jobs func() []jobs.Job) int64 {
 	t.Helper()
 	for t.Context().Err() == nil {
 		if list := jobs(); len(list) > 0 && len(list[0].Results) > 0 {
@@ -245,8 +245,8 @@ func TestSharedChatServesTheItemsItHadWhenSharedAndNothingOnceTheyGo(t *testing.
 	t.Parallel()
 	f, start, say := chatStudio(t)
 	guest := f.Guest()
-	jobs := func() []store.Job {
-		return apitest.ReadJSON[struct{ Items []store.Job }](t, apitest.Request(t, f, "GET", "/api/jobs", "", nil, 200)).Items
+	jobs := func() []jobs.Job {
+		return apitest.ReadJSON[struct{ Items []jobs.Job }](t, apitest.Request(t, f, "GET", "/api/jobs", "", nil, 200)).Items
 	}
 	id := start("Later Pictures")
 	say(id, `{"content":"fixture:tool generate {\"prompt\":\"a gum tree\",\"models\":[\"fixture-image\"]}"}`)

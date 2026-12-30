@@ -15,18 +15,18 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // held sends each job, then runs it until the test finishes its model's run, reporting each start.
 type held struct {
-	started chan store.Job
+	started chan jobs.Job
 	finish  map[string]chan struct{}
 }
 
-func (h held) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (h held) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	// Recorded before the queue hears of the submit, so the next job's start can't overtake it.
 	h.started <- job
 	reporter.Submitted()
@@ -37,7 +37,7 @@ func (h held) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) 
 	return errors.New("finished")
 }
 
-func (held) Cancel(context.Context, store.Job) error { return nil }
+func (held) Cancel(context.Context, jobs.Job) error { return nil }
 
 func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
 	t.Parallel()
@@ -52,7 +52,7 @@ func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := held{started: make(chan store.Job, 8), finish: map[string]chan struct{}{"shared": make(chan struct{}), "other": make(chan struct{})}}
+	provider := held{started: make(chan jobs.Job, 8), finish: map[string]chan struct{}{"shared": make(chan struct{}), "other": make(chan struct{})}}
 	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
 	t.Cleanup(func() {
 		cancel()
@@ -63,20 +63,20 @@ func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admit := func(model, origin string) store.Job {
-		job, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
+	admit := func(model, origin string) jobs.Job {
+		job, err := q.Admit(ctx, account, jobs.Job{Kind: "image", Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return job
 	}
-	next := func() store.Job {
+	next := func() jobs.Job {
 		select {
 		case job := <-provider.started:
 			return job
 		case <-time.After(10 * time.Second):
 			t.Fatal("no job started")
-			return store.Job{}
+			return jobs.Job{}
 		}
 	}
 	idle := func() {
@@ -134,7 +134,7 @@ func TestWaitingVideoStartsAfterWaitingImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := held{started: make(chan store.Job, 8), finish: map[string]chan struct{}{"image": make(chan struct{}), "video": make(chan struct{})}}
+	provider := held{started: make(chan jobs.Job, 8), finish: map[string]chan struct{}{"image": make(chan struct{}), "video": make(chan struct{})}}
 	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider, "video": provider})
 	t.Cleanup(func() {
 		cancel()
@@ -145,20 +145,20 @@ func TestWaitingVideoStartsAfterWaitingImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admit := func(kind, origin string) store.Job {
-		job, err := q.Admit(ctx, account, store.Job{Kind: kind, Model: kind, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
+	admit := func(kind, origin string) jobs.Job {
+		job, err := q.Admit(ctx, account, jobs.Job{Kind: kind, Model: kind, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return job
 	}
-	next := func() store.Job {
+	next := func() jobs.Job {
 		select {
 		case job := <-provider.started:
 			return job
 		case <-time.After(10 * time.Second):
 			t.Fatal("no job started")
-			return store.Job{}
+			return jobs.Job{}
 		}
 	}
 	first := admit("image", "")
@@ -189,7 +189,7 @@ type yielding struct {
 	cancelled chan string
 }
 
-func (y yielding) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (y yielding) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	if job.Kind != "video" {
 		return y.held.Run(ctx, job, reporter)
 	}
@@ -201,7 +201,7 @@ func (y yielding) Run(ctx context.Context, job store.Job, reporter *queue.Report
 	return ctx.Err()
 }
 
-func (y yielding) Cancel(_ context.Context, job store.Job) error {
+func (y yielding) Cancel(_ context.Context, job jobs.Job) error {
 	y.cancelled <- job.RadianceID
 	return nil
 }
@@ -230,7 +230,7 @@ func stopDreamsVideo(t *testing.T, parts bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := yielding{held{started: make(chan store.Job, 8), finish: map[string]chan struct{}{"own": make(chan struct{}), "dream-image": make(chan struct{})}},
+	provider := yielding{held{started: make(chan jobs.Job, 8), finish: map[string]chan struct{}{"own": make(chan struct{}), "dream-image": make(chan struct{})}},
 		make(chan string, 8)}
 	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider, "video": provider})
 	t.Cleanup(func() {
@@ -242,20 +242,20 @@ func stopDreamsVideo(t *testing.T, parts bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admit := func(kind, model, origin string) store.Job {
-		job, err := q.Admit(ctx, account, store.Job{Kind: kind, Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
+	admit := func(kind, model, origin string) jobs.Job {
+		job, err := q.Admit(ctx, account, jobs.Job{Kind: kind, Model: model, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return job
 	}
-	next := func() store.Job {
+	next := func() jobs.Job {
 		select {
 		case job := <-provider.started:
 			return job
 		case <-time.After(10 * time.Second):
 			t.Fatal("no job started")
-			return store.Job{}
+			return jobs.Job{}
 		}
 	}
 	video := admit("video", "dream-video", "dream")
@@ -285,7 +285,7 @@ func stopDreamsVideo(t *testing.T, parts bool) {
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		waiting, err := db.Job(ctx, account.ID, video.ID)
+		waiting, err := db.Jobs.Job(ctx, account.ID, video.ID)
 		if err == nil && waiting.Status == "queued" && waiting.RadianceID == "" && waiting.Error == "" {
 			if (waiting.StartedAt != 0) != parts {
 				t.Fatalf("the stopped video started at %d", waiting.StartedAt)
@@ -312,7 +312,7 @@ func TestSlowRewriteLeavesTheModelToReadyWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := held{started: make(chan store.Job, 8), finish: map[string]chan struct{}{"shared": make(chan struct{})}}
+	provider := held{started: make(chan jobs.Job, 8), finish: map[string]chan struct{}{"shared": make(chan struct{})}}
 	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
 	t.Cleanup(func() {
 		cancel()
@@ -320,7 +320,7 @@ func TestSlowRewriteLeavesTheModelToReadyWork(t *testing.T) {
 		db.Close()
 	})
 	rewritten := make(chan struct{})
-	q.SetExpand(func(ctx context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	q.SetExpand(func(ctx context.Context, _ accounts.Account, _ *jobs.Job, params map[string]json.RawMessage) error {
 		if string(params["prompt"]) != `"a slow gum tree"` {
 			return nil
 		}
@@ -335,20 +335,20 @@ func TestSlowRewriteLeavesTheModelToReadyWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admit := func(prompt string) store.Job {
-		job, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "shared", Request: []byte(`{"prompt":"` + prompt + `"}`)})
+	admit := func(prompt string) jobs.Job {
+		job, err := q.Admit(ctx, account, jobs.Job{Kind: "image", Model: "shared", Request: []byte(`{"prompt":"` + prompt + `"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return job
 	}
-	next := func() store.Job {
+	next := func() jobs.Job {
 		select {
 		case job := <-provider.started:
 			return job
 		case <-time.After(10 * time.Second):
 			t.Fatal("no job started")
-			return store.Job{}
+			return jobs.Job{}
 		}
 	}
 	slow := admit("a slow gum tree")
@@ -372,7 +372,7 @@ func TestSlowRewriteLeavesTheModelToReadyWork(t *testing.T) {
 // submitting is held that records each job's start with Radiance, as the Radiance providers do.
 type submitting struct{ held }
 
-func (s submitting) Run(ctx context.Context, job store.Job, reporter *queue.Reporter) error {
+func (s submitting) Run(ctx context.Context, job jobs.Job, reporter *queue.Reporter) error {
 	reporter.Submitted()
 	return s.held.Run(ctx, job, reporter)
 }
@@ -390,7 +390,7 @@ func TestAccountsTakeTurnsOnAModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := held{started: make(chan store.Job, 8), finish: map[string]chan struct{}{"shared": make(chan struct{})}}
+	provider := held{started: make(chan jobs.Job, 8), finish: map[string]chan struct{}{"shared": make(chan struct{})}}
 	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": submitting{provider}})
 	t.Cleanup(func() {
 		cancel()
@@ -405,23 +405,23 @@ func TestAccountsTakeTurnsOnAModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admit := func(account accounts.Account) store.Job {
-		job, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "shared", Request: []byte(`{"prompt":"a gum tree"}`)})
+	admit := func(account accounts.Account) jobs.Job {
+		job, err := q.Admit(ctx, account, jobs.Job{Kind: "image", Model: "shared", Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return job
 	}
-	next := func() store.Job {
+	next := func() jobs.Job {
 		select {
 		case job := <-provider.started:
 			return job
 		case <-time.After(10 * time.Second):
 			t.Fatal("no job started")
-			return store.Job{}
+			return jobs.Job{}
 		}
 	}
-	backlog := []store.Job{admit(busy), admit(busy), admit(busy)}
+	backlog := []jobs.Job{admit(busy), admit(busy), admit(busy)}
 	if next().ID != backlog[0].ID {
 		t.Fatal("the first job should start at once")
 	}
@@ -449,14 +449,14 @@ func TestRewrittenJobsStartInQueueOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	finish := make(chan struct{})
-	provider := held{started: make(chan store.Job, 64), finish: map[string]chan struct{}{"shared": finish}}
+	provider := held{started: make(chan jobs.Job, 64), finish: map[string]chan struct{}{"shared": finish}}
 	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
 	t.Cleanup(func() {
 		cancel()
 		q.Wait()
 		db.Close()
 	})
-	q.SetExpand(func(context.Context, accounts.Account, *store.Job, map[string]json.RawMessage) error {
+	q.SetExpand(func(context.Context, accounts.Account, *jobs.Job, map[string]json.RawMessage) error {
 		time.Sleep(time.Millisecond)
 		return nil
 	})
@@ -467,7 +467,7 @@ func TestRewrittenJobsStartInQueueOrder(t *testing.T) {
 	close(finish)
 	var group int64
 	for range 12 {
-		job, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "shared", GroupID: group, Request: []byte(`{"prompt":"a gum tree"}`)})
+		job, err := q.Admit(ctx, account, jobs.Job{Kind: "image", Model: "shared", GroupID: group, Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -22,8 +22,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -333,7 +333,7 @@ func (b *Batch) queue(i int) {
 
 // record saves the thread's result for the call as it stands once jobs are queued, for a reply cut
 // short after them, and the reply itself while its model still writes it.
-func (b *Batch) record(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+func (b *Batch) record(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 	b.pending = nil
 	var pending []wire.Message
 	if b.answer != nil && !b.whole {
@@ -391,7 +391,7 @@ const (
 
 // unfinished is the call's result while only these jobs of it have queued, why it has no more and
 // which of its prompts they are, as the call gave them.
-func (b *Batch) unfinished(jobs []store.Job, why string) map[string]any {
+func (b *Batch) unfinished(jobs []jobs.Job, why string) map[string]any {
 	type job struct {
 		ID     int64  `json:"id"`
 		Kind   string `json:"kind"`
@@ -476,7 +476,7 @@ func (b *Batch) Finish(wrote error) (any, error) {
 }
 
 // name titles the run its call left unnamed, as runTool does.
-func (b *Batch) name(jobs []store.Job) {
+func (b *Batch) name(jobs []jobs.Job) {
 	ids := make([]int64, len(jobs))
 	for i, j := range jobs {
 		ids[i] = j.ID

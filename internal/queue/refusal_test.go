@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -64,7 +64,7 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 				if r.URL.Path == "/v1/images/generations" {
 					// The job is the database's first.
 					if n := sent.Add(1); n > 1 {
-						held, _ := db.Job(ctx, account.ID, 1)
+						held, _ := db.Jobs.Job(ctx, account.ID, 1)
 						waiting.Store(held.Waiting)
 					}
 					if int(sent.Load()) <= c.refuses {
@@ -80,12 +80,12 @@ func TestARefusedLoadWaitsForMemory(t *testing.T) {
 			q := queue.New(ctx, db, files, hub, provider.Radiance(db, files, radiance.New(server.URL, ""), time.Millisecond))
 			defer q.Wait()
 			defer cancel()
-			batch := []store.Job{{Kind: "image", Model: radiancefake.ImageModel, Request: []byte(`{"prompt":"a gum tree"}`)}}
+			batch := []jobs.Job{{Kind: "image", Model: radiancefake.ImageModel, Request: []byte(`{"prompt":"a gum tree"}`)}}
 			if err := q.AdmitBatch(ctx, account, batch, nil); err != nil {
 				t.Fatal(err)
 			}
 			for {
-				done, err := db.Job(ctx, account.ID, batch[0].ID)
+				done, err := db.Jobs.Job(ctx, account.ID, batch[0].ID)
 				if err != nil {
 					t.Fatal(err)
 				}

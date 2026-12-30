@@ -18,9 +18,9 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -62,7 +62,7 @@ var generateSchema = `"kind":{` + plugin.Enum(provenance.Kinds...) + `,"descript
 "mask":{"enum":["subject","background"],"description":"Edit only the first reference's subject or background (where supported)."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when finished."},
 "upscale_strength":{"type":"number","minimum":0,"maximum":1,"description":"With upscale: lower blends the original back in, softening over-sharpened detail, on an upscaler that takes it; omit for the account's own, else 1."},
-"speed":{` + plugin.Enum(store.Speeds...) + `,"description":"Scheduling priority: full-speed (exclusive), side-by-side (background beside local text), or automatic."},
+"speed":{` + plugin.Enum(jobs.Speeds...) + `,"description":"Scheduling priority: full-speed (exclusive), side-by-side (background beside local text), or automatic."},
 "song":{"type":"integer","description":"Gallery audio or video ID used as soundtrack (where supported)."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when asked.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"LoRA name from loras."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Override strength (0 omits it; omit for LoRA default)."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Aspect ratio such as 16:9."},

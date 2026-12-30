@@ -27,8 +27,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -54,7 +54,7 @@ type picture struct {
 }
 
 // Run makes a job's result.
-func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error {
+func (p provider) Run(ctx context.Context, j jobs.Job, r *queue.Reporter) error {
 	// The queue sends references as Radiance takes them: an edit's images and a video's first and
 	// last frames, as PNG data URLs.
 	var in struct {
@@ -222,7 +222,7 @@ func (d download) Close() error {
 	return d.ReadCloser.Close()
 }
 
-func (p provider) video(ctx context.Context, j store.Job, args request, m items.Media, r *queue.Reporter) error {
+func (p provider) video(ctx context.Context, j jobs.Job, args request, m items.Media, r *queue.Reporter) error {
 	id := j.RadianceID
 	if id == "" {
 		body, err := json.Marshal(args)
@@ -343,7 +343,7 @@ var (
 	videoPoll = 2 * time.Second
 )
 
-func (p provider) Cancel(ctx context.Context, j store.Job) error {
+func (p provider) Cancel(ctx context.Context, j jobs.Job) error {
 	if p.kind != "video" || j.RadianceID == "" {
 		return nil
 	}

@@ -13,8 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
@@ -162,7 +162,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	hold, closed = make(chan struct{}), make(chan struct{})
 	held, done := hold, closed
 	mu.Unlock()
-	running := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202))
+	running := apitest.ReadJSON[jobs.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202))
 	<-held
 	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/jobs/", running.ID), "", nil, 202).Body.Close()
 	apitest.EventOf(t, events, "job.cancelled")

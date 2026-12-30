@@ -35,9 +35,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste/tidy"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 )
 
 type Plugin struct{}
@@ -92,7 +92,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			s.learnt.Stale(account)
 			s.signal()
 		},
-		store.JobQueued.Name(): func(int64, any) { s.signal() },
+		jobs.JobQueued.Name(): func(int64, any) { s.signal() },
 	}
 	if deps.Enabled("dream") {
 		observe[plugin.DreamCardChanged.Name()] = s.dreamChanged

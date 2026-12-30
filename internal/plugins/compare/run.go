@@ -16,10 +16,10 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -61,7 +61,7 @@ type variantInput struct {
 	Kind     string              `json:"kind"`
 	Provider provenance.Provider `json:"provider,omitempty"`
 	Model    string              `json:"model"`
-	Settings store.JobInput      `json:"settings,omitzero"`
+	Settings jobs.JobInput       `json:"settings,omitzero"`
 }
 
 type runInput struct {
@@ -193,7 +193,7 @@ func (s *service) insertMedia(ctx context.Context, tx *sql.Tx, id int64, items [
 
 // mediaRequest is what a variant of existing media records as its request: its settings and prompt.
 func mediaRequest(item items.Media) string {
-	in := store.JobInput{Settings: item.Settings, Prompt: item.Prompt}
+	in := jobs.JobInput{Settings: item.Settings, Prompt: item.Prompt}
 	in.Served, in.Sent, in.SentNegative = "", "", ""
 	request, _ := json.Marshal(in)
 	return string(request)
@@ -232,7 +232,7 @@ func (s *service) create(ctx context.Context, a accounts.Account, input runInput
 		len(input.Variants) == 0 || len(input.Variants)+len(input.MediaIDs) < 2 || len(input.MediaIDs) > 0 && held || (input.SourceID != nil && *input.SourceID <= 0) {
 		return submission{}, errInput
 	}
-	jobs, asked, err := comparisonJobs(input)
+	batch, asked, err := comparisonJobs(input)
 	if err != nil {
 		return submission{}, err
 	}
@@ -249,7 +249,7 @@ func (s *service) create(ctx context.Context, a accounts.Account, input runInput
 		}
 	}
 	out := submission{JobIDs: []int64{}}
-	err = s.Queue.AdmitBatch(jobrequest.WithBatch(ctx, jobs), a, jobs[:first], func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	err = s.Queue.AdmitBatch(jobrequest.WithBatch(ctx, batch), a, batch[:first], func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO comparisons(account_id,title,prompt,parent_id,source_id,created_at)
 			VALUES (?,?,?,?,?,?) RETURNING id`, a.ID, input.Title, input.Prompt, parent, input.SourceID, time.Now().UnixMilli()).Scan(&out.ID)
 		if err != nil {
@@ -280,12 +280,12 @@ func (s *service) variants(ctx context.Context, a accounts.Account, in variantsF
 		return submission{}, plugin.Missing(err, notFound)
 	}
 	base.Variants = in.Variants
-	jobs, asked, err := comparisonJobs(base)
+	batch, asked, err := comparisonJobs(base)
 	if err != nil {
 		return submission{}, err
 	}
 	out := submission{ID: in.ID, JobIDs: []int64{}}
-	err = s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	err = s.Queue.AdmitBatch(ctx, a, batch, func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 		var count int
 		err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM comparison_variants WHERE comparison_id=c.id)
 			FROM comparisons c WHERE account_id=? AND id=? AND archived_at IS NULL`, a.ID, in.ID).Scan(&count)
@@ -302,12 +302,12 @@ func (s *service) variants(ctx context.Context, a accounts.Account, in variantsF
 
 // comparisonJobs are the variants' jobs and the inputs they asked for, with the shared prompt
 // where a variant has none of its own, which the variants keep to run again.
-func comparisonJobs(input runInput) ([]store.Job, []store.JobInput, error) {
+func comparisonJobs(input runInput) ([]jobs.Job, []jobs.JobInput, error) {
 	if len(input.Variants) == 0 {
 		return nil, nil, errInput
 	}
-	jobs := make([]store.Job, 0, len(input.Variants))
-	asked := make([]store.JobInput, 0, len(input.Variants))
+	batch := make([]jobs.Job, 0, len(input.Variants))
+	asked := make([]jobs.JobInput, 0, len(input.Variants))
 	for _, variant := range input.Variants {
 		if variant.Kind != "image" && variant.Kind != "video" || variant.Provider != "" && variant.Provider != provenance.ProviderRadiance && variant.Provider != provenance.ProviderCloud {
 			return nil, nil, errInput
@@ -323,12 +323,12 @@ func comparisonJobs(input runInput) ([]store.Job, []store.JobInput, error) {
 		in.Prompt = cmp.Or(in.Prompt, input.Prompt)
 		job := in.Job(variant.Kind, variant.Provider)
 		job.Model, job.ParentID, job.Origin = model, input.SourceID, "compare"
-		jobs, asked = append(jobs, job), append(asked, in)
+		batch, asked = append(batch, job), append(asked, in)
 	}
-	return jobs, asked, nil
+	return batch, asked, nil
 }
 
-func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, asked []store.JobInput, jobs []store.Job, variants []variantInput) error {
+func insertVariants(ctx context.Context, tx *sql.Tx, out *submission, start int, asked []jobs.JobInput, jobs []jobs.Job, variants []variantInput) error {
 	for i, job := range jobs {
 		request, err := json.Marshal(asked[i])
 		if err != nil {
@@ -394,7 +394,7 @@ func (s *service) retryVariant(ctx context.Context, a accounts.Account, in varia
 	if err != nil {
 		return submission{}, plugin.Missing(err, notFound)
 	}
-	var asked store.JobInput
+	var asked jobs.JobInput
 	if err := json.Unmarshal([]byte(request), &asked); err != nil {
 		return submission{}, err
 	}
@@ -403,14 +403,14 @@ func (s *service) retryVariant(ctx context.Context, a accounts.Account, in varia
 	job := asked.Job(kind, provider)
 	job.Model, job.ParentID, job.Origin = model, source, "compare"
 	if old != nil {
-		failed, err := s.Store.Job(ctx, a.ID, *old)
+		failed, err := s.Store.Jobs.Job(ctx, a.ID, *old)
 		if err != nil {
 			return submission{}, err
 		}
 		job.Draft = failed.Draft
 	}
 	out := submission{ID: in.ID, JobIDs: []int64{}}
-	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	err = s.Queue.AdmitBatch(ctx, a, []jobs.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 		result, err := tx.ExecContext(ctx, `UPDATE comparison_variants SET job_id=?
 			WHERE comparison_id=? AND position=? AND job_id IS ?
 			AND EXISTS (SELECT 1 FROM comparisons WHERE id=? AND account_id=? AND archived_at IS NULL)`,

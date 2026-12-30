@@ -6,14 +6,14 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // CheckWords refuses sexual work that plainly names someone under 18, reading the job's prompt, a
 // long clip's prompt for each part, an audio job's instructions (a song's style or how a voice
 // sounds) and what its references say, the prompt and caption of what it is made straight from, and the message that asked for it.
-func (f Fitter) CheckWords(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+func (f Fitter) CheckWords(ctx context.Context, account int64, job jobs.Job, params map[string]json.RawMessage) error {
 	var prompt, instructions string
 	_ = json.Unmarshal(params["prompt"], &prompt)
 	_ = json.Unmarshal(params["instructions"], &instructions)

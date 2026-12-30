@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -32,14 +32,14 @@ func (q *Queue) SetGPUUse(use string) {
 // radiance.gpu-use, else Automatic's choice, which goes by who asked: a person's work gets both
 // cards, unless one spares open text (member), and background work one. A video always gets both. q.mu
 // is held.
-func (q *Queue) sideBySide(job store.Job) bool {
+func (q *Queue) sideBySide(job jobs.Job) bool {
 	if job.Kind == "video" {
 		return false
 	}
 	switch cmp.Or(job.Speed, q.gpuUse) {
-	case store.SpeedSide:
+	case jobs.SpeedSide:
 		return true
-	case store.SpeedFull:
+	case jobs.SpeedFull:
 		return false
 	}
 	return job.Background()
@@ -85,7 +85,7 @@ func (q *Queue) TwoWays(model string) bool {
 // resident while the images its group has waiting would finish before the other one loads, so the
 // cards don't change over for a few. A member that can't load (down) gives way to a working one that
 // can make the job. q.mu is held.
-func (q *Queue) member(job store.Job, waiting int, typical float64) (string, bool) {
+func (q *Queue) member(job jobs.Job, waiting int, typical float64) (string, bool) {
 	side := q.sideBySide(job)
 	one, two := q.members(job.Model)
 	if one == "" {
@@ -170,7 +170,7 @@ func (q *Queue) markFailed(id string) {
 
 // sibling is a working member of job's pool, other than the one it names, that can make it, a
 // resident one first; empty for none. q.mu is held.
-func (q *Queue) sibling(job store.Job) string {
+func (q *Queue) sibling(job jobs.Job) string {
 	if q.view == nil {
 		return ""
 	}
@@ -202,13 +202,13 @@ func makesVideos(card, pool radiance.Model) bool {
 
 // keepsWarm reports whether job is a background image Automatic places, which may stay on the member
 // already resident; q.mu is held.
-func (q *Queue) keepsWarm(job store.Job) bool {
+func (q *Queue) keepsWarm(job jobs.Job) bool {
 	return job.Background() && q.automatic(job)
 }
 
 // automatic reports whether Automatic decides how many cards job gets: an image with no Speed of its
 // own under GPU Use Automatic. q.mu is held.
-func (q *Queue) automatic(job store.Job) bool {
+func (q *Queue) automatic(job jobs.Job) bool {
 	return job.Kind != "video" && job.Speed == "" && cmp.Or(q.gpuUse, config.GPUAutomatic) == config.GPUAutomatic
 }
 
@@ -284,7 +284,7 @@ func (q *Queue) besideText(id string) (fits, known bool) {
 // makes reports whether a pool's member can make an image job: a pool's card states its widest
 // member's limits, and Radiance refuses a job past those of the member it names. A limit the card
 // doesn't state holds nothing back. Of a video's it reads only the LoRAs (makesVideos).
-func makes(card radiance.Model, job store.Job) bool {
+func makes(card radiance.Model, job jobs.Job) bool {
 	asked, c := job.RequestSummary, card.Capabilities
 	if job.Kind == "image" && card.Stated() && !c.Image && !c.ImageEdit {
 		return false
@@ -343,7 +343,7 @@ type placement struct {
 }
 
 // placements is where each waiting image or video job would run. Callers must not hold q.mu.
-func (q *Queue) placements(ctx context.Context, jobs []store.Job) []placement {
+func (q *Queue) placements(ctx context.Context, jobs []jobs.Job) []placement {
 	// Only work that may keep a resident member needs its group's waiting images and their pace.
 	groups := map[int64][]int64{}
 	typical := map[string]float64{}
@@ -360,7 +360,7 @@ func (q *Queue) placements(ctx context.Context, jobs []store.Job) []placement {
 	q.mu.Unlock()
 	waiting := map[int64]int{}
 	for account, ids := range groups {
-		found, err := q.db.GroupWaiting(ctx, account, ids)
+		found, err := q.db.Jobs.GroupWaiting(ctx, account, ids)
 		if err != nil {
 			slog.Warn("count a group's waiting images", "account", account, "error", err)
 		}
@@ -382,8 +382,8 @@ func (q *Queue) placements(ctx context.Context, jobs []store.Job) []placement {
 
 // place names the pool member a waiting image or video job would run on and says whether it runs
 // side by side, which text follows once it starts (TextMember). Callers must not hold q.mu.
-func (q *Queue) place(job store.Job) (store.Job, bool) {
-	placed := q.placements(q.ctx, []store.Job{job})[0]
+func (q *Queue) place(job jobs.Job) (jobs.Job, bool) {
+	placed := q.placements(q.ctx, []jobs.Job{job})[0]
 	job.Member = placed.member
 	job.SideBySide = placed.side && placed.member != ""
 	return job, placed.side
@@ -391,27 +391,27 @@ func (q *Queue) place(job store.Job) (store.Job, bool) {
 
 // Annotate adds what only the queue knows to jobs as they are shown: which run on one card beside
 // local text, and about how long the run that a job waits for has left.
-func (q *Queue) Annotate(ctx context.Context, jobs []store.Job) {
+func (q *Queue) Annotate(ctx context.Context, listed []jobs.Job) {
 	var at []int
-	var queued []store.Job
-	for i, job := range jobs {
+	var queued []jobs.Job
+	for i, job := range listed {
 		if !paced(job) || (job.Status != "queued" && job.Status != "running" && job.Status != "cancelling") {
 			continue
 		}
 		if r := q.activeRun(job.ID); r != nil {
 			r.mu.Lock()
-			jobs[i].SideBySide = r.job.SideBySide
+			listed[i].SideBySide = r.job.SideBySide
 			r.mu.Unlock()
 		} else if job.Status == "queued" {
 			at, queued = append(at, i), append(queued, job)
-			jobs[i].Waiting += q.waitLeft(job)
+			listed[i].Waiting += q.waitLeft(job)
 		}
 	}
 	if len(queued) == 0 {
 		return
 	}
 	for i, placed := range q.placements(ctx, queued) {
-		jobs[at[i]].SideBySide = placed.side && placed.member != ""
+		listed[at[i]].SideBySide = placed.side && placed.member != ""
 	}
 }
 
@@ -432,18 +432,18 @@ func (q *Queue) textMember(ctx context.Context, model string) string {
 
 // SetGroupSpeed sets the Speed of one group's jobs that wait unsent, a job alone being its own
 // group; a running job keeps how it runs.
-func (q *Queue) SetGroupSpeed(ctx context.Context, account, group int64, speed string) ([]store.Job, error) {
+func (q *Queue) SetGroupSpeed(ctx context.Context, account, group int64, speed string) ([]jobs.Job, error) {
 	q.creating.Lock()
-	jobs, err := q.db.SetGroupSpeed(ctx, account, group, speed)
+	listed, err := q.db.Jobs.SetGroupSpeed(ctx, account, group, speed)
 	q.creating.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	q.Annotate(ctx, jobs)
-	for _, job := range jobs {
-		store.JobProgress.Publish(q.hub.Publish, account, job)
+	q.Annotate(ctx, listed)
+	for _, job := range listed {
+		jobs.JobProgress.Publish(q.hub.Publish, account, job)
 	}
-	return jobs, nil
+	return listed, nil
 }
 
 const preloadCooldown = 15 * time.Second
@@ -506,7 +506,7 @@ func (q *Queue) Preload(ctx context.Context, model string) {
 	if card := q.view.cards[model]; card.Virtual && len(card.Pool) > 0 {
 		// The member its next job will name, or else the one Radiance would route it to, so that job
 		// finds it loaded.
-		next := store.Job{Kind: "image", Model: model}
+		next := jobs.Job{Kind: "image", Model: model}
 		if card.Capabilities.Video {
 			next.Kind = "video"
 		}

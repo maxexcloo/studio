@@ -10,9 +10,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -154,7 +154,7 @@ func (s *service) withCast(ctx context.Context, a accounts.Account, id int64) (b
 
 // queue admits jobs for a storyboard's shots unless it has changed since board was read. link ties
 // the job at each place to its shot and answers the attempt it replaces.
-func (s *service) queue(ctx context.Context, a accounts.Account, board storyboard, jobs []store.Job, link func(tx *sql.Tx, i int, job int64) (*shotJob, error)) (storyboard, error) {
+func (s *service) queue(ctx context.Context, a accounts.Account, board storyboard, batch []jobs.Job, link func(tx *sql.Tx, i int, job int64) (*shotJob, error)) (storyboard, error) {
 	// A chat's results join its reply's; any others gather in one set and lead back to the storyboard.
 	from, run := jobrequest.From(ctx), jobrequest.Run(ctx)
 	origin, ref := cmp.Or(from.Kind, provenance.OriginComposer), from.Ref
@@ -167,14 +167,14 @@ func (s *service) queue(ctx context.Context, a accounts.Account, board storyboar
 		}
 		set = &id
 	}
-	for i := range jobs {
-		jobs[i].Origin, jobs[i].OriginRef, jobs[i].OriginDetail = origin, ref, from.Detail
-		jobs[i].Run, jobs[i].SetID = run, set
+	for i := range batch {
+		batch[i].Origin, batch[i].OriginRef, batch[i].OriginDetail = origin, ref, from.Detail
+		batch[i].Run, batch[i].SetID = run, set
 		if set != nil {
-			jobs[i].SetTitle = board.Title
+			batch[i].SetTitle = board.Title
 		}
 	}
-	err := s.Queue.AdmitRecorded(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
+	err := s.Queue.AdmitRecorded(ctx, a, batch, func(ctx context.Context, tx *sql.Tx, jobs []jobs.Job) error {
 		if err := touch(ctx, tx, a, board); err != nil {
 			return err
 		}

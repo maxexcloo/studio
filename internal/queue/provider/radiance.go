@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -36,7 +37,7 @@ func Radiance(db *store.Store, files *media.Files, client *radiance.Client, vide
 	}
 }
 
-func result(job store.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64, served string) (items.Media, error) {
+func result(job jobs.Job, request map[string]json.RawMessage, kind, mime, size string, duration float64, seed *uint64, served string) (items.Media, error) {
 	sent, err := json.Marshal(request)
 	settings := provenance.SettingsOf(sent, job.References, job.LoRATriggers)
 	if seed != nil {

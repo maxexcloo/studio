@@ -32,7 +32,7 @@ func TestMCPGenerateRunsOnlyOnServedModels(t *testing.T) {
 	}
 	for _, arguments := range []string{`{"prompt":"a gum tree","models":["fixture"]}`, `{"prompt":"a gum tree","models":["no-such-model"]}`} {
 		reply := call("generate", arguments)
-		jobs, err := f.DB.ListJobs(t.Context(), 1, 0, 1<<62, 5)
+		jobs, err := f.DB.Jobs.ListJobs(t.Context(), 1, 0, 1<<62, 5)
 		if strings.Contains(arguments, "no-such") {
 			if !reply.IsError || !strings.Contains(reply.Content[0].Text, "no-such-model") || len(jobs) != 1 || err != nil {
 				t.Fatalf("an unserved model should be refused and queue nothing: %+v %v %v", reply, jobs, err)

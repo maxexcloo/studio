@@ -20,8 +20,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -142,7 +142,7 @@ type jobForm struct {
 	Kind     string              `json:"kind"`
 	Provider provenance.Provider `json:"provider,omitempty"`
 	Model    string              `json:"model"`
-	Request  store.JobInput      `json:"request"`
+	Request  jobs.JobInput       `json:"request"`
 	ParentID *int64              `json:"parentId"`
 	// Action is what the job does to its parent, such as edit or animate.
 	Action string `json:"action,omitempty"`
@@ -158,7 +158,7 @@ type jobForm struct {
 }
 
 // jobInput reads a jobForm, up to the size of a mask's, answering a bad one itself.
-func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
+func jobInput(w http.ResponseWriter, r *http.Request) (jobs.Job, int, bool) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	decoder := json.NewDecoder(r.Body)
@@ -170,10 +170,10 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
 	}
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
-		return store.Job{}, 0, false
+		return jobs.Job{}, 0, false
 	}
 	if !errors.Is(err, io.EOF) {
-		return store.Job{}, 0, lookup(w, generationError(generation.ErrSubmission))
+		return jobs.Job{}, 0, lookup(w, generationError(generation.ErrSubmission))
 	}
 	job, repeat, err := generation.Submission(input).Job()
 	return job, repeat, lookup(w, generationError(err))
@@ -198,8 +198,8 @@ type jobQuery struct {
 	Status string   `json:"-" query:"status"`
 }
 
-func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery) (listPage[store.Job], error) {
-	var none listPage[store.Job]
+func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery) (listPage[jobs.Job], error) {
+	var none listPage[jobs.Job]
 	if len(in.IDs) > 0 {
 		if len(in.IDs) > 200 {
 			return none, plugin.ToolError{Message: "Too many job IDs"}
@@ -212,9 +212,9 @@ func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery
 			}
 			ids = append(ids, id)
 		}
-		jobs, err := a.DB.JobsByID(ctx, account.ID, ids)
-		a.Queue.Annotate(ctx, jobs)
-		return listPage[store.Job]{Items: jobs}, itemError(err)
+		listed, err := a.DB.Jobs.JobsByID(ctx, account.ID, ids)
+		a.Queue.Annotate(ctx, listed)
+		return listPage[jobs.Job]{Items: listed}, itemError(err)
 	}
 	before, limit, err := in.before()
 	if err != nil {
@@ -224,7 +224,7 @@ func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery
 	if in.Status != "" {
 		statuses = strings.Split(in.Status, ",")
 		for _, status := range statuses {
-			if !slices.Contains(store.JobStatuses, status) {
+			if !slices.Contains(jobs.JobStatuses, status) {
 				return none, plugin.ToolError{Message: "Unknown job status"}
 			}
 		}
@@ -235,28 +235,28 @@ func (a API) listJobs(ctx context.Context, account accounts.Account, in jobQuery
 			return none, plugin.ToolError{Message: "Invalid job group"}
 		}
 	}
-	jobs, err := a.DB.ListJobs(ctx, account.ID, group, before, limit+1, statuses...)
+	listed, err := a.DB.Jobs.ListJobs(ctx, account.ID, group, before, limit+1, statuses...)
 	if err != nil {
 		return none, itemError(err)
 	}
-	a.Queue.Annotate(ctx, jobs)
-	return pageOf(jobs, limit, func(job store.Job) int64 { return job.ID }), nil
+	a.Queue.Annotate(ctx, listed)
+	return pageOf(listed, limit, func(job jobs.Job) int64 { return job.ID }), nil
 }
 
 type jobID struct {
 	ID int64 `json:"-" path:"id" label:"job"`
 }
 
-func (a API) job(ctx context.Context, account accounts.Account, in jobID) (store.Job, error) {
-	job, err := a.DB.Job(ctx, account.ID, in.ID)
+func (a API) job(ctx context.Context, account accounts.Account, in jobID) (jobs.Job, error) {
+	job, err := a.DB.Jobs.Job(ctx, account.ID, in.ID)
 	// An administrator may read anyone's job, as Unfinished Items lists them.
 	if errors.Is(err, sql.ErrNoRows) && account.Role == accounts.Administrator {
-		job, err = a.DB.AnyJob(ctx, account.ID, in.ID)
+		job, err = a.DB.Jobs.AnyJob(ctx, account.ID, in.ID)
 	}
 	if err != nil {
-		return store.Job{}, itemError(err)
+		return jobs.Job{}, itemError(err)
 	}
-	annotated := []store.Job{job}
+	annotated := []jobs.Job{job}
 	a.Queue.Annotate(ctx, annotated)
 	return annotated[0], nil
 }
@@ -268,7 +268,7 @@ type jobHistory struct {
 // jobHistory is the steps a job's prompt has taken, for one whose results don't show them: a failed
 // one in Activity, and a chat's run.
 func (a API) jobHistory(ctx context.Context, account accounts.Account, in jobID) (jobHistory, error) {
-	steps, err := a.DB.JobPromptHistory(ctx, account.ID, in.ID)
+	steps, err := a.DB.Jobs.JobPromptHistory(ctx, account.ID, in.ID)
 	out := jobHistory{Steps: radiance.ShownHistory(ctx, a.DB, steps)}
 	if out.Steps == nil {
 		out.Steps = provenance.PromptHistory{}
@@ -286,7 +286,7 @@ type jobSettings struct {
 // jobSettings answers what a job asked for, by Studio's names and with its mask, for Edit in
 // Composer to restore.
 func (a API) jobSettings(ctx context.Context, account accounts.Account, in jobID) (jobSettings, error) {
-	job, err := a.DB.JobRequest(ctx, account.ID, in.ID)
+	job, err := a.DB.Jobs.JobRequest(ctx, account.ID, in.ID)
 	if err != nil {
 		return jobSettings{}, itemError(err)
 	}
@@ -297,7 +297,7 @@ func (a API) jobSettings(ctx context.Context, account accounts.Account, in jobID
 	return jobSettings{provenance.SettingsOf(job.Request, job.References, job.LoRATriggers), request.Mask, job.Characters}, nil
 }
 
-func (a API) cancelJob(ctx context.Context, account accounts.Account, in jobID) (store.Job, error) {
+func (a API) cancelJob(ctx context.Context, account accounts.Account, in jobID) (jobs.Job, error) {
 	job, err := a.Queue.Cancel(ctx, account.ID, in.ID)
 	if errors.Is(err, failures.ErrFinishing) {
 		err = plugin.ConflictError("Job results are being saved")

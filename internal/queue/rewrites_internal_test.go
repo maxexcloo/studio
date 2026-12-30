@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -27,7 +27,7 @@ func newRewriter() *rewriter {
 	return &rewriter{writing: map[string]int{}, begun: make(chan string, 64), finish: make(chan struct{})}
 }
 
-func (r *rewriter) expand(ctx context.Context, _ accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (r *rewriter) expand(ctx context.Context, _ accounts.Account, job *jobs.Job, params map[string]json.RawMessage) error {
 	key := job.Model + string(params["prompt"])
 	r.mu.Lock()
 	r.writing[key]++
@@ -72,16 +72,16 @@ func (r *rewriter) quiet(t *testing.T) {
 }
 
 // batch admits one group's jobs for a model, a prompt each, whose prompts a text model adapts.
-func (f affinityFixture) batch(model string, prompts ...string) []store.Job {
+func (f affinityFixture) batch(model string, prompts ...string) []jobs.Job {
 	f.t.Helper()
-	jobs := make([]store.Job, len(prompts))
+	batch := make([]jobs.Job, len(prompts))
 	for i, prompt := range prompts {
-		jobs[i] = store.Job{Kind: "image", Model: model, Enhance: settings.EnhanceGuides, Request: fmt.Appendf(nil, `{"prompt":%q,"seed":%d}`, prompt, i)}
+		batch[i] = jobs.Job{Kind: "image", Model: model, Enhance: settings.EnhanceGuides, Request: fmt.Appendf(nil, `{"prompt":%q,"seed":%d}`, prompt, i)}
 	}
-	if err := f.q.AdmitBatch(f.t.Context(), f.account, jobs, nil); err != nil {
+	if err := f.q.AdmitBatch(f.t.Context(), f.account, batch, nil); err != nil {
 		f.t.Fatal(err)
 	}
-	return jobs
+	return batch
 }
 
 func (f affinityFixture) rewritesLeft() int {
@@ -161,9 +161,9 @@ func TestPromptsSentAsWrittenPassTheRunsRewrites(t *testing.T) {
 	f, r := newAffinityFixture(t), newRewriter()
 	f.q.SetExpand(r.expand)
 	f.q.SetRewriters(func(context.Context, accounts.Account) int { return 1 })
-	jobs := f.batch("cold", "a gum tree", "a creek")
+	batch := f.batch("cold", "a gum tree", "a creek")
 	r.began(t)
-	if _, err := f.q.Admit(t.Context(), f.account, store.Job{Kind: "image", Model: "warm", GroupID: jobs[0].GroupID, Request: []byte(`{"prompt":"a weir"}`)}); err != nil {
+	if _, err := f.q.Admit(t.Context(), f.account, jobs.Job{Kind: "image", Model: "warm", GroupID: batch[0].GroupID, Request: []byte(`{"prompt":"a weir"}`)}); err != nil {
 		t.Fatal(err)
 	}
 	if key := r.began(t); key != `warm"a weir"` {

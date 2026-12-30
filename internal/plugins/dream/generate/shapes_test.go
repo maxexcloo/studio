@@ -9,14 +9,14 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 type idle struct{}
 
-func (idle) Run(context.Context, store.Job, *queue.Reporter) error { return nil }
-func (idle) Cancel(context.Context, store.Job) error               { return nil }
+func (idle) Run(context.Context, jobs.Job, *queue.Reporter) error { return nil }
+func (idle) Cancel(context.Context, jobs.Job) error               { return nil }
 
 // A model without a Library size takes its card's, so Dream varies its shape and remasters onto it.
 func TestShapesFallBackToTheCardsSize(t *testing.T) {
