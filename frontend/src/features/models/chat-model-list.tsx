@@ -3,8 +3,13 @@ import { untrack } from "solid-js";
 import { chatPrefs } from "../../app/chat-prefs";
 import { presetSubtitle } from "../../app/chat-presets";
 import { byName } from "../../lib/sort";
-import { type ChatModel, useChatFamily, useChatModels } from "../../queries/assistant";
-import { offered } from "../../queries/models";
+import {
+  type ChatModel,
+  unavailableModels,
+  useChatFamily,
+  useChatModels,
+} from "../../queries/assistant";
+import { answered, offered, unanswered } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { familyOrder } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
@@ -18,7 +23,7 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
   const opened = untrack(() => [props.model, ...chatPrefs.recent]);
   const groups = (q: string): (readonly [string, ChatModel[]])[] => {
     // A model no administrator has reviewed lists only while it is the one chosen.
-    const all = offered(models.data ?? [], props.model);
+    const all = offered(answered(models), props.model);
     const find = q.trim().toLowerCase();
     const byId = new Map(all.map((m) => [m.id, m]));
     const recent = new Set(find ? [] : opened);
@@ -43,9 +48,9 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
       label="Search Models"
       groups={groups}
       id={(m) => m.id}
-      loading={models.isPending}
+      loading={models.isPending && !unanswered(models)}
       loadingLabel="Loading Models"
-      empty={models.data?.length ? "No Matches" : "No Models"}
+      empty={answered(models).length ? "No Matches" : (unavailableModels(models) ?? "No Models")}
     >
       {(m) => (
         <Choice

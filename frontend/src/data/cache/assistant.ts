@@ -2,7 +2,7 @@
 // which its events bring.
 import type { QueryClient } from "@tanstack/query-core";
 
-import { api } from "../../api/client.ts";
+import { api, StudioError } from "../../api/client.ts";
 import type {
   AssistantNextStepsWritten,
   AssistantRecreation,
@@ -14,6 +14,7 @@ import type {
 } from "../../api/types.gen.ts";
 import { invalidate } from "./lists.ts";
 import { queryOptions } from "./options.ts";
+import { untilRadianceAnswers } from "./queries.ts";
 
 /** An item's next steps for a mode: written, still being written (202), or why they weren't. */
 export type NextSteps =
@@ -30,12 +31,24 @@ export const assistantKeys = {
 } as const;
 
 export const assistantQueries = {
+  /**
+   * The text models. An answer without Radiance's shows the cloud models it has, unless a whole list
+   * is held, and counts as Radiance not answering, so it is asked for again until it does.
+   */
   models: () =>
     queryOptions({
-      queryFn: () => api.request("GET /api/assistant/models"),
+      queryFn: async ({ client }): Promise<StudioResponse<"GET /api/assistant/models">> => {
+        const answer = await api.request("GET /api/assistant/models");
+        if (!answer.unavailable) return answer;
+        const held = client.getQueryData<typeof answer>(assistantKeys.models);
+        if (!held || held.unavailable) client.setQueryData(assistantKeys.models, answer);
+        throw new StudioError("GET /api/assistant/models", 424, "Radiance isn't answering");
+      },
       queryKey: assistantKeys.models,
-      // Radiance out of reach (a 424) gets the two more tries a server error does.
-      retry: (failures) => failures < 2,
+      retry: untilRadianceAnswers,
+      // One without Radiance's models is always stale, so a reader that mounts takes up the asking
+      // again, which stops once nothing reads the query.
+      staleTime: (query) => (query.state.data?.unavailable ? 0 : Infinity),
     }),
   /**
    * An item's next steps for a mode. Their event can fill them before the answer that they are being

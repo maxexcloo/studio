@@ -8,6 +8,7 @@ import (
 	"image"
 	imagepng "image/png"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -268,6 +269,63 @@ func TestChatModelsSayRadianceIsDown(t *testing.T) {
 	t.Parallel()
 	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
 	apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 424).Body.Close()
+}
+
+// While Radiance is out of reach the cloud's chat models are still listed, and nobody's chat starts on
+// one they didn't choose. Any other failure of Radiance's stays one.
+func TestCloudChatModelsAreListedWhileRadianceIsDown(t *testing.T) {
+	t.Parallel()
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"data":[{"id":"cloud/glm-flash","architecture":{"output_modalities":["text"]}}]}`)
+	}))
+	defer gateway.Close()
+	const down, broken, up = 0, 1, 2
+	var state atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		switch state.Load() {
+		case down:
+			// The connection drops with no answer, as one refused does.
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err == nil {
+				conn.(*net.TCPConn).SetLinger(0)
+				conn.Close()
+			}
+		case broken:
+			http.Error(w, "broken", 500)
+		default:
+			io.WriteString(w, `{"data":[{"id":"chat-fixture","capabilities":{"chat":true}}]}`)
+		}
+	}))
+	defer upstream.Close()
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"chat": {Enabled: true},
+		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
+			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
+	})
+	listed := func() string {
+		t.Helper()
+		answer := apitest.ReadJSON[struct {
+			Data        []struct{ ID string }
+			Default     string
+			Unavailable bool
+		}](t, apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 200))
+		return fmt.Sprintf("%+v", answer)
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"textModel":"chat-fixture"}`, nil, 200).Body.Close()
+	if got := listed(); got != "{Data:[{ID:cloud/glm-flash}] Default: Unavailable:true}" {
+		t.Fatalf("with Radiance down the models were %s", got)
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"textModel":"cloud/glm-flash"}`, nil, 200).Body.Close()
+	if got := listed(); got != "{Data:[{ID:cloud/glm-flash}] Default:cloud/glm-flash Unavailable:true}" {
+		t.Fatalf("with Radiance down and a cloud model chosen the models were %s", got)
+	}
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"textModel":"chat-fixture"}`, nil, 200).Body.Close()
+	state.Store(broken)
+	apitest.Request(t, f, "GET", "/api/assistant/models", "", nil, 502).Body.Close()
+	state.Store(up)
+	if got := listed(); got != "{Data:[{ID:chat-fixture} {ID:cloud/glm-flash}] Default:chat-fixture Unavailable:false}" {
+		t.Fatalf("with Radiance back the models were %s", got)
+	}
 }
 
 // Upscaling while Radiance is down says so without its address or what the connection reported.

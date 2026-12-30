@@ -3,28 +3,36 @@ import { createSignal } from "solid-js";
 import type { ChatConversation } from "../../api/types.gen";
 import { type Preset, presetId, thinkingOf } from "../../app/chat-presets";
 import { useChatModels, useTextModel } from "../../queries/assistant";
+import { ready } from "../../queries/client";
+import { answered, unanswered } from "../../queries/models";
 import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { ChatModelList } from "../models/chat-model-list";
 
-/** The model a chat answers on: its own, a new one's as picked for it alone, else the account's text model, else the first listed. Where that is a preset, `model` is its model and `preset` its ID, which a new chat starts as. */
+/** The model a chat answers on: its own, a new one's as picked for it alone, else the account's text model, else the first listed. Where that is a preset, `model` is its model and `preset` its ID, which a new chat starts as. It is empty until the models are read, and while Radiance isn't answering for a model only it lists: another never stands in then. */
 export function useChatModel(
   conversation: () => ChatConversation | undefined,
   picked?: () => string | undefined,
 ) {
   const models = useChatModels();
   const text = useTextModel();
-  const listed = (id?: string) => (id ? models.data.find((m) => m.id === id) : undefined);
-  const chosen = () =>
-    listed(conversation()?.model) ??
-    listed(picked?.()) ??
-    listed(text.data) ??
-    models.data.find((m) => !m.member && !m.preset);
+  const known = () => ready(models) ?? [];
+  const listed = (id?: string) => (id ? known().find((m) => m.id === id) : undefined);
+  const chosen = () => {
+    const own = conversation()?.model || picked?.();
+    if (!text.isSuccess || unanswered(models)) return listed(own || ready(text));
+    return (
+      listed(conversation()?.model) ??
+      listed(picked?.()) ??
+      listed(text.data) ??
+      known().find((m) => !m.member && !m.preset)
+    );
+  };
   const model = () => chosen()?.preset?.model ?? chosen()?.id ?? "";
   const preset = () => (chosen()?.preset ? chosen()?.id : undefined);
   const readsImages = () => !!chosen()?.images;
   const readsDocuments = () => !!chosen()?.documents;
-  return { models, model, preset, readsImages, readsDocuments };
+  return { known, model, preset, readsImages, readsDocuments };
 }
 
 type Thinking = "off" | "low" | "medium" | "high";
@@ -46,7 +54,7 @@ export function ChatModelChip(props: {
   preset?: Preset;
 }) {
   const models = useChatModels();
-  const current = () => models.data?.find((m) => m.id === props.model);
+  const current = () => answered(models).find((m) => m.id === props.model);
   // Hold the Thinking footer steady while a pick closes the popup so it never resizes mid-exit.
   const [frozen, setFrozen] = createSignal<boolean | undefined>(undefined, { ownedWrite: true });
   const reasoning = () => frozen() ?? !!current()?.reasoning;

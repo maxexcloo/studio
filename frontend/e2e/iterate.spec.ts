@@ -257,6 +257,57 @@ test("A trail's changes are written by the chat model picked in its composer", a
   expect(used).toEqual(["cloud-writer", "fixture-chat"]);
 });
 
+test("A picked Writing Model is kept while Radiance isn't answering, and replaced once it no longer has it @shared", async ({
+  page,
+}) => {
+  const other = (id: string, name: string, cloud: boolean) => ({
+    id,
+    name,
+    cloud,
+    capabilities: {},
+  });
+  const local = other("local-writer", "Local Writer", false);
+  const cloud = other("cloud-writer", "Cloud Writer", true);
+  let radiance: "whole" | "away" | "without" = "whole";
+  await page.route("**/api/assistant/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    await route.fulfill({
+      json:
+        radiance === "away"
+          ? { ...models, data: [cloud], default: cloud.id, unavailable: true }
+          : { ...models, data: [...models.data, ...(radiance === "whole" ? [local] : []), cloud] },
+    });
+  });
+  const used: string[] = [];
+  await page.route(TRAIL_STEP, (route) => {
+    const body = route.request().postDataJSON() as { model: string };
+    used.push(body.model);
+    return route.continue({ postData: { ...body, model: "fixture-chat" } });
+  });
+  await freshTrail(page);
+  const first = unique("Tin Whistle");
+  await send(page, first);
+  await expect(pictures(page, first).first()).toBeVisible({ timeout: 15_000 });
+  const chip = page.getByRole("button", { name: "Writing Model", exact: true });
+  await chip.click();
+  await page
+    .getByRole("dialog", { name: "Writing Model", exact: true })
+    .getByRole("button", { name: "Local Writer", exact: true })
+    .click();
+  await expect(chip).toHaveText("Local Writer");
+  radiance = "away";
+  await page.reload();
+  // Its name isn't known until Radiance answers, and the cloud's default doesn't stand in.
+  await expect(chip).toHaveText("Model");
+  await send(page, `fixture:reply {"prompt":"${first} in fog"}`);
+  await expect(pictures(page, `${first} in fog`).first()).toBeVisible({ timeout: 15_000 });
+  radiance = "without";
+  await expect(chip).toHaveText("Fixture Chat", { timeout: 40_000 });
+  await send(page, `fixture:reply {"prompt":"${first} at noon"}`);
+  await expect(pictures(page, `${first} at noon`).first()).toBeVisible({ timeout: 15_000 });
+  expect(used).toEqual(["local-writer", "fixture-chat"]);
+});
+
 test("A failed step says so in its heading @shared", async ({ page }) => {
   await freshTrail(page);
   const posted = page.waitForResponse(

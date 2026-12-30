@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/solid-query";
 
 import { assistantQueries } from "../data/core";
 import { queryClient, shared } from "./client";
-import { useModels } from "./models";
+import { answered, unanswered, useModels } from "./models";
 
 /** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `member` marks a pool's member, which a picker leaves out. */
 export type ChatModel = {
@@ -21,7 +21,11 @@ export type ChatModel = {
   /** Set on a preset, whose `id` and `name` are its own and the rest its model's: that model, its name and whether everyone has the preset. */
   preset?: { model: string; name: string; everyone: boolean };
 };
-/** Radiance's chat models by name, then the Cloud plugin's and the presets the account may use. */
+/**
+ * Radiance's chat models by name, then the Cloud plugin's and the presets the account may use. While
+ * Radiance is `unanswered` the list may lack its models or never come, so read it with `ready` or
+ * `answered`, and take none it lacks for one that is gone.
+ */
 export const useChatModels = shared(() => {
   return useQuery(
     () => ({
@@ -59,13 +63,20 @@ export const useChatModels = shared(() => {
     () => queryClient,
   );
 });
+/** What a person is told while Radiance's chat models can't be had; undefined once they can. */
+export const unavailableModels = (models: ReturnType<typeof useChatModels>) =>
+  !unanswered(models)
+    ? undefined
+    : answered(models).some((m) => m.cloud)
+      ? "Only cloud models are available."
+      : "Chat models are unavailable.";
 /** A chat model's family as model menus head it, a preset under its model's: Cloud, its Radiance family, else Other. */
 export function useChatFamily() {
   const models = useModels();
   return (m: ChatModel) =>
     m.cloud
       ? "Cloud"
-      : (models.data?.find((x) => x.id === (m.preset?.model ?? m.id))?.familyName ?? "Other");
+      : (answered(models).find((x) => x.id === (m.preset?.model ?? m.id))?.familyName ?? "Other");
 }
 /** The text model writers and new chats use when nobody named one, as the server resolves it. */
 export const useTextModel = () =>

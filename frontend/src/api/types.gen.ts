@@ -3573,7 +3573,7 @@ export type AssistantNextStepsWritten = { "context"?: string; "error"?: string; 
 
 export type AssistantRecreation = { "error"?: string; "loras"?: Array<AssistantLoraPick>; "mediaId": number; "model": string; "negative"?: string; "prompt"?: string; "seconds"?: number; "size"?: string; "writer"?: string; };
 
-export type AssistantTextModels = { "automatic": string; "data": Array<JSONValue> | null; "default": string; "vision": boolean; };
+export type AssistantTextModels = { "automatic": string; "data": Array<JSONValue> | null; "default": string; "unavailable": boolean; "vision": boolean; };
 
 export type AssistantTrailJobInput = { "kind": string; "model": string; "provider"?: StoreProvider; "request": StoreJobInputInput; };
 

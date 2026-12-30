@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"net"
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/library"
@@ -199,14 +200,30 @@ type textModels struct {
 	Data []any `json:"data"`
 	// Default is the text model a writer or a new chat uses when nobody chose one; empty when none fits.
 	Default string `json:"default"`
+	// Unavailable says Radiance isn't answering, so Data holds cloud models alone: a model missing from
+	// it may only be out of reach.
+	Unavailable bool `json:"unavailable"`
 	// Vision says Inspect Image has a model to read images with.
 	Vision bool `json:"vision"`
 }
 
+// ServeModels lists the text models. While Radiance isn't answering it lists the account's cloud
+// models, and fails as Radiance did where there are none.
 func (s *Service) ServeModels(ctx context.Context, a store.Account, _ plugin.None) (textModels, error) {
-	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	models, down := s.Radiance.Catalogue(ctx, s.Store, a)
+	if down != nil && !unanswered(down) {
+		return textModels{}, plugin.UpstreamError(down)
+	}
+	clouds, err := s.CloudModels(ctx, a)
 	if err != nil {
-		return textModels{}, plugin.UpstreamError(err)
+		// Radiance's models still chat while the gateway is out.
+		slog.Warn("Studio could not list the cloud chat models", "error", err)
+	}
+	if down != nil {
+		if len(clouds) == 0 {
+			return textModels{}, plugin.UpstreamError(down)
+		}
+		slog.Warn("Radiance isn't answering, so only cloud chat models are listed", "error", down)
 	}
 	names, err := library.ModelNames(ctx, s.Store)
 	if err != nil {
@@ -249,11 +266,6 @@ func (s *Service) ServeModels(ctx context.Context, a store.Account, _ plugin.Non
 	slices.SortStableFunc(list, func(a, b any) int {
 		return cmp.Compare(a.(map[string]any)["name"].(string), b.(map[string]any)["name"].(string))
 	})
-	clouds, err := s.CloudModels(ctx, a)
-	if err != nil {
-		// Radiance's models still chat while the gateway is out.
-		slog.Warn("Studio could not list the cloud chat models", "error", err)
-	}
 	for _, m := range clouds {
 		list = append(list, map[string]any{"id": m.ID, "name": radiance.CloudModelName(m.ID), "cloud": true, "unreviewed": unreviewed[m.ID], "disabled": disabled[m.ID],
 			"max_model_len": m.MaxModelLen, "capabilities": map[string]bool{"documents": m.Capabilities.Documents, "image": m.Capabilities.ImageInput,
@@ -263,8 +275,14 @@ func (s *Service) ServeModels(ctx context.Context, a store.Account, _ plugin.Non
 		return textModels{}, err
 	}
 	ctx = radiance.WithAccount(ctx, a)
-	out := textModels{Data: list, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
+	out := textModels{Data: list, Unavailable: down != nil, Vision: a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(ctx, models)}
 	out.Default, _ = s.TextModel(ctx, a, "")
 	out.Automatic, _ = tools.StudioText(ctx, s.Services, a)
 	return out, nil
+}
+
+// unanswered reports whether Radiance couldn't be reached or didn't answer in time, rather than failed.
+func unanswered(err error) bool {
+	_, unreached := errors.AsType[*net.OpError](err)
+	return unreached || errors.Is(err, context.DeadlineExceeded)
 }

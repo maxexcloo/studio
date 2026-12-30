@@ -102,6 +102,14 @@ async function readItem(
 
 const nextCursor = <T>(page: Page<T>) => page.nextCursor;
 
+/**
+ * How Radiance's models are read again: for as long as it is out of reach or starting (a 424 or a
+ * restart's answer), waiting longer each time, and twice after another failure.
+ */
+export const untilRadianceAnswers = (failures: number, error: Error) =>
+  error instanceof StudioError &&
+  (error.status === 424 || (error.status >= 500 && (failures < 2 || restarting.has(error.status))));
+
 export const queries = {
   admin: () =>
     queryOptions({
@@ -221,19 +229,12 @@ export const queries = {
         api.request("GET /api/media", { query: { ...filter, cursor: pageParam } }),
       queryKey: keys.media(filter),
     }),
-  /**
-   * Radiance's models. While Radiance is out of reach or starting (a 424 or a restart's answer) the
-   * read is tried again for as long as it takes, waiting longer each time, so a list already held
-   * stays and one not yet read arrives by itself.
-   */
+  /** Radiance's models. While it is out of reach a list already held stays, and one not yet read arrives by itself. */
   models: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/models"),
       queryKey: keys.models,
-      retry: (failures, error) =>
-        error instanceof StudioError &&
-        (error.status === 424 ||
-          (error.status >= 500 && (failures < 2 || restarting.has(error.status)))),
+      retry: untilRadianceAnswers,
     }),
   /** How long each media model usually takes here; it changes slowly, so it is kept for 10 minutes. */
   modelTimes: () =>
