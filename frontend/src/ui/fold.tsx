@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, deep } from "solid-js";
 
 import { FOLDING, motionScale, reducedMotion } from "../theme/motion";
 
@@ -31,5 +31,10 @@ export function useFolding<T>(value: () => T | false | undefined) {
       return () => clearTimeout(timer);
     },
   );
-  return createMemo<T | undefined>((was) => value() || (shut() ? undefined : was));
+  return createMemo<T | undefined>((was) => {
+    const now = value();
+    // A copy: a query's data read on after its key changes waits for the new key's, which never comes
+    // for one that is off, and that wait would hold the very change that shuts the fold.
+    return now ? deep(now) : shut() ? undefined : was;
+  });
 }
