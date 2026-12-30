@@ -184,7 +184,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			}
 		})
 		jobs = map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}}
-		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.URL, Uses: "Media Gateway (Images & Videos)",
+		connections = append(connections, plugin.Connection{Name: "Cloud", URL: cfg.URL, Uses: "Media Gateway",
 			Settings: []string{"plugins.cloud.url", "plugins.cloud.api-key-env"}, Key: cfg.KeyEnv, Health: c.listed.health})
 	}
 	if text != nil {
