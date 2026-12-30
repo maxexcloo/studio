@@ -269,6 +269,8 @@ func TestCivitaiFindsInstalledLoraByHash(t *testing.T) {
 		map[string]config.Plugin{
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-key-env": "STUDIO_TEST_CIVITAI"}}},
 		func(s *plugin.Services) { s.Agent = agent.NewClient(api.URL, "fixture-key") })
+	// A list read just before the check, as an open Library's is, must not be answered again after it.
+	apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200).Body.Close()
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "POST", "/api/plugins/civitai/updates/check", "", nil, 202).Body.Close()
 	apitest.EventOf(t, events, "civitai.updates.checked")

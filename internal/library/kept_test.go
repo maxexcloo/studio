@@ -2,7 +2,9 @@ package library
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -33,11 +36,37 @@ func TestTheListingIsKeptUntilFilesChange(t *testing.T) {
 	}
 	read("1.safetensors")
 	read("1.safetensors")
-	l.filesChanged()
+	l.Agent.FilesChanged()
 	read("2.safetensors")
 	read("2.safetensors")
 	l.installed.until = time.Now()
 	read("3.safetensors")
+}
+
+// Library records the LoRAs put beside Radiance by hand as it starts, which may land while the list is read.
+func TestALoraRecordedWhileTheListIsReadStaysInIt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := testsqlite.OpenStore(t)
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if err := db.Write(ctx, func(tx *sql.Tx) error {
+			_, err := save(ctx, tx, Entry{Kind: "loras", ID: "ink", Name: "Ink", Data: json.RawMessage("{}")}, 0)
+			return err
+		}); err != nil {
+			t.Error(err)
+		}
+		io.WriteString(w, `{"files":[{"directory":"loras","name":"ink.safetensors","metadata":{"studio":{"source":"https://civitai.com/models/42"}}}]}`)
+	}))
+	defer upstream.Close()
+	l := library{Services: plugin.Services{Agent: agent.NewClient(upstream.URL, ""), Enabled: func(string) bool { return false }, Radiance: radiance.New(upstream.URL, ""), Store: db},
+		installed: &keptListing{}}
+	page, err := l.list(ctx, store.Account{ID: 1, Access: store.Access{Features: map[string]bool{"loras": true}}}, listQuery{recordQuery: recordQuery{collection: collection{Kind: "loras"}}})
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "ink" || page.Items[0].Source == nil {
+		t.Fatalf("got %+v %v, want ink with its source", page.Items, err)
+	}
 }
 
 func TestFamiliesAreBuiltAgainOnceSomethingChanged(t *testing.T) {

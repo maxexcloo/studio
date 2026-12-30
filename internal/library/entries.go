@@ -121,29 +121,34 @@ func scanSaved(row interface{ Scan(...any) error }) (Entry, error) {
 }
 
 func entries(ctx context.Context, db *store.Store, owner int64, kind, query, after string, account store.Account, limit int) ([]Entry, error) {
+	var items []Entry
+	err := db.Read(ctx, func(tx *sql.Tx) (err error) {
+		items, err = entriesIn(ctx, tx, owner, kind, query, after, account, limit)
+		return err
+	})
+	return items, err
+}
+
+// entriesIn is entries within a read that goes on to read more as of the same moment.
+func entriesIn(ctx context.Context, tx *sql.Tx, owner int64, kind, query, after string, account store.Account, limit int) ([]Entry, error) {
 	allowed, err := json.Marshal(account.Access.Models)
 	if err != nil {
 		return nil, err
 	}
 	uncensored := account.Access.Features["uncensoredModels"]
-	items := []Entry{}
-	err = db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+saved+` FROM library_items WHERE owner_id=? AND kind=? AND id>?
-			AND (uncensored=0 OR ?) AND (?='' OR instr(lower(name || ' ' || description || ' ' || data),lower(?))>0)
-			AND (kind<>'models' OR ((? OR id IN (SELECT value FROM json_each(?))) AND
-				(? OR NOT named_uncensored(id) AND NOT EXISTS(SELECT 1 FROM restricted_models WHERE model=library_items.id))))
-			ORDER BY id LIMIT ?`, owner, kind, after, uncensored, query, query, account.Access.AllModels, string(allowed), uncensored, limit)
-		if err != nil {
-			return err
-		}
-		items, err = store.Collect(rows, func(rows *sql.Rows) (Entry, error) {
-			e, err := scanSaved(rows)
-			hideVersion(account, &e)
-			return e, err
-		})
-		return err
+	rows, err := tx.QueryContext(ctx, "SELECT "+saved+` FROM library_items WHERE owner_id=? AND kind=? AND id>?
+		AND (uncensored=0 OR ?) AND (?='' OR instr(lower(name || ' ' || description || ' ' || data),lower(?))>0)
+		AND (kind<>'models' OR ((? OR id IN (SELECT value FROM json_each(?))) AND
+			(? OR NOT named_uncensored(id) AND NOT EXISTS(SELECT 1 FROM restricted_models WHERE model=library_items.id))))
+		ORDER BY id LIMIT ?`, owner, kind, after, uncensored, query, query, account.Access.AllModels, string(allowed), uncensored, limit)
+	if err != nil {
+		return nil, err
+	}
+	return store.Collect(rows, func(rows *sql.Rows) (Entry, error) {
+		e, err := scanSaved(rows)
+		hideVersion(account, &e)
+		return e, err
 	})
-	return items, err
 }
 
 func get(ctx context.Context, db *store.Store, owner int64, kind, id string) (Entry, error) {

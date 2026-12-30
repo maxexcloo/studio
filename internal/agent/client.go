@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -130,7 +131,16 @@ type Client struct {
 	http *http.Client
 	// local is studio-agent run inside Studio, which is no outside service.
 	local bool
+	// changes counts what changed the files List reads, whichever part of Studio changed them.
+	changes atomic.Int64
 }
+
+// Changes is how many times Studio has changed the files beside Radiance, so whoever keeps a
+// listing can tell that it is out of date.
+func (c *Client) Changes() int64 { return c.changes.Load() }
+
+// FilesChanged counts a change the agent made by itself, such as a download landing.
+func (c *Client) FilesChanged() { c.changes.Add(1) }
 
 // URL is the address of studio-agent beside Radiance, or nothing where Studio runs it itself.
 func (c *Client) URL() string {
@@ -230,11 +240,13 @@ func filePath(route, directory, modelDir, name string) string {
 }
 
 func (c *Client) Remove(ctx context.Context, directory, modelDir, name string) error {
+	defer c.FilesChanged()
 	return c.do(ctx, http.MethodDelete, filePath("files", directory, modelDir, name), nil, nil)
 }
 
 // Rename moves a file to another name in its folder.
 func (c *Client) Rename(ctx context.Context, directory, modelDir, name, to string) (File, error) {
+	defer c.FilesChanged()
 	var f File
 	return f, c.do(ctx, http.MethodPatch, filePath("files", directory, modelDir, name), map[string]string{"name": to}, &f)
 }
@@ -266,6 +278,7 @@ func (c *Client) FinishMove(ctx context.Context, id, reason string) (Download, e
 
 // Upload streams a new file into a directory, a model into modelDir or the first models folder; the agent refuses a name already taken.
 func (c *Client) Upload(ctx context.Context, directory, modelDir, name string, body io.Reader) (File, error) {
+	defer c.FilesChanged()
 	var f File
 	res, err := c.send(ctx, http.MethodPut, filePath("files", directory, modelDir, name), "", "application/octet-stream", body)
 	if err != nil {
@@ -309,6 +322,7 @@ func (c *Client) Sizing(ctx context.Context, directory, modelDir, name string) (
 
 // PatchLoRAMetadata merges a JSON merge patch into a LoRA's metadata file and answers the result.
 func (c *Client) PatchLoRAMetadata(ctx context.Context, name string, patch map[string]any) (map[string]any, error) {
+	defer c.FilesChanged()
 	var merged map[string]any
 	return merged, c.do(ctx, http.MethodPatch, "/v1/metadata/loras/"+escapeName(name), patch, &merged)
 }

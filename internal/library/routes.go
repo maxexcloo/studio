@@ -38,12 +38,19 @@ func (l library) list(ctx context.Context, a store.Account, in listQuery) (recor
 		}
 		limit = n
 	}
-	items, err := entries(ctx, l.Store, owner, in.Kind, in.Query, in.After, a, limit+1)
+	var items []Entry
+	var recorded []string
+	err := l.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		if items, err = entriesIn(ctx, tx, owner, in.Kind, in.Query, in.After, a, limit+1); err == nil && in.Kind == "loras" {
+			recorded, err = recordedLoras(ctx, tx)
+		}
+		return err
+	})
 	if err != nil {
 		return recordPage{}, err
 	}
 	if in.Kind == "loras" {
-		if items, err = l.withInstalled(ctx, a, items, in.Query, in.After); err != nil {
+		if items, err = l.withInstalled(ctx, a, items, recorded, in.Query, in.After); err != nil {
 			return recordPage{}, err
 		}
 		if l.Enabled("civitai") {

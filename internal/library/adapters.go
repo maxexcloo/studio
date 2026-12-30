@@ -87,9 +87,20 @@ func (l library) setAdapter(ctx context.Context, a store.Account, id string, loa
 	return result, nil
 }
 
+// recordedLoras are the IDs of every LoRA record, whoever may see it.
+func recordedLoras(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM library_items WHERE owner_id=0 AND kind='loras'")
+	if err != nil {
+		return nil, err
+	}
+	return store.Collect(rows, func(rows *sql.Rows) (id string, err error) { return id, rows.Scan(&id) })
+}
+
 // withInstalled marks which LoRA records have their file in Radiance's lora-dir and adds the
-// files without a record yet as unsaved entries (version 0), keeping the page in ID order.
-func (l library) withInstalled(ctx context.Context, a store.Account, items []Entry, query, after string) ([]Entry, error) {
+// files without a record yet as unsaved entries (version 0), keeping the page in ID order. recorded
+// are the LoRAs with a record as of the read that found items: one recorded since is in neither, so it
+// lists as its file rather than going missing.
+func (l library) withInstalled(ctx context.Context, a store.Account, items []Entry, recorded []string, query, after string) ([]Entry, error) {
 	if l.Agent == nil {
 		return items, nil
 	}
@@ -111,23 +122,8 @@ func (l library) withInstalled(ctx context.Context, a store.Account, items []Ent
 		items[n].Installed, items[n].Source = &found, sources[items[n].ID]
 	}
 	// A file whose record the page leaves out (another page, the search, uncensored) stays out.
-	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id FROM library_items WHERE owner_id=0 AND kind='loras'")
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			delete(installed, id)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		return nil, err
+	for _, id := range recorded {
+		delete(installed, id)
 	}
 	for id := range installed {
 		uncensored := sources[id] != nil && sources[id].Uncensored
