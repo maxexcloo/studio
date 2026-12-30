@@ -35,12 +35,12 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel, group } from "../../ui/menu-items";
 import { SHOW_TRIGGER } from "../../ui/toolbar";
-import { listToAdd, useAddToProject } from "./add-to-project";
+import { HANDED, useChatAboutThese } from "../items/menus/selection-menus";
+import { listToAdd, useAddToProject } from "../items/send/add-to-project";
 import { displayRows } from "./display-rows";
 import { filterOf, narrowed, openView, viewFilters } from "./filters";
 import { preloadReview } from "./review-preload";
 import { useGalleryViews, useSaveViewAs } from "./save-view";
-import { HANDED, useChatAboutThese } from "./selection-menus";
 
 /** How the list groups: All as it is, the rest folded into one tile each. */
 const GROUPS = ["all", "chats", "comparisons", "runs"];

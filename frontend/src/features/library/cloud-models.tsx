@@ -12,7 +12,7 @@ import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { menuSection } from "../../ui/menu-items";
 import { useModelInComposer } from "../composer/draft/library-record";
-import { ABOUT } from "../gallery/about";
+import { ABOUT } from "../items/menus/about";
 import { openGuide } from "./editor";
 import { modelRecord, turnedOn, useTurnModels } from "./model-list";
 import { typeOrder, typeTitle } from "./type-groups";

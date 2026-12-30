@@ -14,9 +14,9 @@ import { useAskChat } from "../../lib/handover";
 import { mediaOf, useSteerDream, useVariations } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
-import { useItemActions } from "../gallery/actions";
-import { useIterateRow } from "../gallery/iterate-row";
-import type { Mode } from "../gallery/suggestions";
+import { useItemActions } from "../items/menus/actions";
+import type { Mode } from "../items/runs/suggestions";
+import { useIterateRow } from "../items/send/iterate-row";
 
 export type DeckMenus = {
   animate?: () => MenuItem[];

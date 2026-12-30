@@ -11,7 +11,7 @@ import { ActionButton } from "../../ui/action-bar";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { closeScreen, Screen } from "../../ui/screen";
-import { useUpscaleNames } from "../gallery/upscales";
+import { useUpscaleNames } from "../items/menus/upscales";
 import { Split, zoomFit, zoomIn, zoomOut } from "./compare-split";
 
 /** Compare Upscale's screen, loaded when it first opens. */

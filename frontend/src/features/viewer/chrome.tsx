@@ -11,7 +11,7 @@ import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import type { useItemActions } from "../gallery/actions";
+import type { useItemActions } from "../items/menus/actions";
 import { AudioPanel } from "./audio";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";

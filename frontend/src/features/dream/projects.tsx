@@ -31,7 +31,7 @@ import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
-import { showResults } from "../gallery/show-results";
+import { showResults } from "../items/send/show-results";
 import { savePrefs } from "./deck-prefs";
 import { limitBadges, NO_MODEL } from "./limits";
 import { ProjectForm } from "./project-form";

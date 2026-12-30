@@ -30,7 +30,7 @@ import { More } from "../../ui/load-more";
 import { Menu, type MenuItem, MoreButton, newTab } from "../../ui/menu";
 import { group, menuSection } from "../../ui/menu-items";
 import { Tick } from "../../ui/selection-bar";
-import { showResults } from "../gallery/show-results";
+import { showResults } from "../items/send/show-results";
 import type { ChatView } from "./cache";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";

@@ -23,7 +23,7 @@ vi.mock("../composer/draft/library-record", () => ({
   usable: (e: LibraryEntry) => e.kind === "loras",
   useLoraInComposer: () => () => {},
 }));
-vi.mock("../gallery/share", () => ({}));
+vi.mock("../items/send/share", () => ({}));
 vi.mock("./editor", () => ({}));
 vi.mock("./import-records", () => ({}));
 vi.mock("./review", () => ({ unreviewed: () => false, waiting: () => true }));

@@ -5,7 +5,7 @@ import { NamedAction } from "../../ui/action-bar";
 import { DeckActions } from "../../ui/deck-actions";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { PREPARE_AFTER } from "../gallery/action-menus";
+import { PREPARE_AFTER } from "../items/menus/action-menus";
 import type { DeckMenus } from "./menus";
 import { type Reason, REASONS } from "./state";
 

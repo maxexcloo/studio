@@ -28,6 +28,7 @@ const pluginOf = (path) => {
 export const LAYERS = [
   "models",
   "composer",
+  "items",
   "gallery",
   "viewer",
   "characters",

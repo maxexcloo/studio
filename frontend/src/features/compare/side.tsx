@@ -14,7 +14,7 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
-import { divide, useItemActions } from "../gallery/actions";
+import { divide, useItemActions } from "../items/menus/actions";
 import type { Side as SideOf } from "../viewer/compare-sides";
 import { Fitted, LABEL, SideFacts } from "../viewer/compare-split";
 import { Details } from "../viewer/details";

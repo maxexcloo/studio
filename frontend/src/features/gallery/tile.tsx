@@ -36,12 +36,12 @@ import {
   usePictureRetry,
 } from "../../ui/tile-media";
 import { reveal, type TileShow } from "../../ui/tile-view";
+import { comparisonOf, stacked } from "../items/facts/stands-for";
 import { captionLoras, type Part } from "./differences";
 import { LINE, type Box } from "./layout";
 import { highlighted } from "./reveal";
 import { useSkim } from "./skim";
-import { PILE, Skim, StackCount, stacked, togglePile } from "./stack";
-import { comparisonOf } from "./stands-for";
+import { PILE, Skim, StackCount, togglePile } from "./stack";
 import { TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {

@@ -4,7 +4,7 @@ import { reported, reporting, setReporting } from "../../app/report";
 import { UpscaleCompare } from "./upscale";
 
 const ItemDialogs = lazy(() =>
-  import("../gallery/item-dialogs").then((m) => ({ default: m.ItemDialogs })),
+  import("../items/dialogs/item-dialogs").then((m) => ({ default: m.ItemDialogs })),
 );
 const Report = lazy(() => import("./report-dialog"));
 

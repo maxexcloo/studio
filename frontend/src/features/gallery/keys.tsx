@@ -3,8 +3,8 @@ import { choices, type Kind, setPile, transient } from "../../app/gallery-state"
 import { selecting, setEverything, setSelecting } from "../../app/selected";
 import { GALLERY_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { cachedMedia, useRating } from "../../queries/media";
+import { confirmDelete } from "../items/dialogs/dialogs";
 import { useBulkRun } from "./bulk-run";
-import { confirmDelete } from "./dialogs";
 import { filterOf } from "./filters";
 
 /** Selects every match of the current filters, loaded or not; a gallery narrowed to chosen items lists only those. */

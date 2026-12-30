@@ -29,9 +29,10 @@ import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import type { Layout as TileLayout, TileShow } from "../../ui/tile-view";
-import { useItemContext } from "./action-menus";
+import { openRename } from "../items/dialogs/dialogs";
+import { comparisonOf, ofChats, stacked } from "../items/facts/stands-for";
+import { useItemContext } from "../items/menus/action-menus";
 import type { Motion } from "./deal";
-import { openRename } from "./dialogs";
 import { type Differs, lineOf } from "./differences";
 import { useGridInput } from "./grid-input";
 import { createHeldPlace, type Place } from "./hold-place";
@@ -48,8 +49,6 @@ import {
 } from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { registerReveal } from "./reveal";
-import { stacked } from "./stack";
-import { comparisonOf, ofChats } from "./stands-for";
 import { sameDetail, Tile, tileDetail, tileTime } from "./tile";
 import { useTileDetails } from "./tile-details";
 

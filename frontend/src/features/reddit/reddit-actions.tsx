@@ -37,8 +37,8 @@ import {
   usePrompt as promptDraft,
   type Kind as DraftKind,
 } from "../composer/draft/draft";
-import { useAddToProject, type ToAdd } from "../gallery/add-to-project";
-import { useIterateRow } from "../gallery/iterate-row";
+import { useAddToProject, type ToAdd } from "../items/send/add-to-project";
+import { useIterateRow } from "../items/send/iterate-row";
 import {
   importRedditMedia,
   type RedditBookmark,

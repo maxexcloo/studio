@@ -29,7 +29,7 @@ import { Page } from "../../ui/page";
 import { PILL } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { writer } from "../composer/prompt/trail";
-import type { useItemActions } from "../gallery/actions";
+import type { useItemActions } from "../items/menus/actions";
 import { ItemPromptHistory, JobPromptHistory } from "../viewer/prompt-history";
 import type { Step } from "./join";
 

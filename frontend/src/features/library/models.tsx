@@ -50,7 +50,7 @@ import { ShowMenu, Toolbar } from "../../ui/toolbar";
 import { fileTitle } from "../activity/transfers";
 import { useInstalls } from "../civitai/civitai-actions";
 import { useModelInComposer } from "../composer/draft/library-record";
-import { ABOUT } from "../gallery/about";
+import { ABOUT } from "../items/menus/about";
 import { CloudModels, cloudModelRows } from "./cloud-models";
 import { AddFile } from "./downloads";
 import { openGuide } from "./editor";

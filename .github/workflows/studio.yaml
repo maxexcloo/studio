@@ -73,7 +73,7 @@ jobs:
               cloud) specs+=" cloud-models" ;;
               composer | models) specs+=" animate-length audio composer dock-failure rerun-models" ;;
               dream) specs+=" deck dream" ;;
-              gallery) specs+=" gallery review tile-thumbs video-seen" ;;
+              gallery | items) specs+=" gallery review tile-thumbs video-seen" ;;
               library) specs+=" library workflows" ;;
               settings) specs+=" settings upkeep" ;;
               shares) specs+=" share" ;;

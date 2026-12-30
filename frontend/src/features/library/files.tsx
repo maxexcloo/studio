@@ -44,7 +44,7 @@ import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
 import { FOLDERS } from "../activity/transfers";
-import { ABOUT } from "../gallery/about";
+import { ABOUT } from "../items/menus/about";
 import { AddFile } from "./downloads";
 import { blank } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";

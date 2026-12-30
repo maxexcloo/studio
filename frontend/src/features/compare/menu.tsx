@@ -29,7 +29,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byHeading, menuSection } from "../../ui/menu-items";
 import { recreate } from "../composer/draft/draft";
-import { ABOUT } from "../gallery/about";
+import { ABOUT } from "../items/menus/about";
 import { comparisonDraft } from "./draft";
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;

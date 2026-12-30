@@ -4,7 +4,7 @@ import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { useMediaList } from "../../queries/media";
 import { Chip } from "../../ui/chips";
 import { ShowMore } from "../../ui/group";
-import type { useItemActions } from "../gallery/actions";
+import type { useItemActions } from "../items/menus/actions";
 import { Lines } from "./links";
 import { Results } from "./results";
 import type { ToolInfo } from "./tool-info";

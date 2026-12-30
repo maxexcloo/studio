@@ -6,7 +6,7 @@ import { useOpenViewer } from "../../app/viewer-link";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Sheet } from "../../ui/sheet";
-import { divide, useItemActions } from "../gallery/actions";
+import { divide, useItemActions } from "../items/menus/actions";
 import { Details } from "./details";
 
 /** A result's details, as the viewer gives them; a link in them leaves the sheet for its page. */
