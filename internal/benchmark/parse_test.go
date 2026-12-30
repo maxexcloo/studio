@@ -4,7 +4,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // microBenchmarkFile is a microBenchmark report cut to two of its categories, with the version the
@@ -22,7 +22,7 @@ func TestParseReadsMicroBenchmark(t *testing.T) {
 		t.Fatalf("results %+v, known %v, %v", results, known, err)
 	}
 	b := results[0]
-	if b.Suite != store.SuiteMicroBenchmark || b.Model != "talker" || b.Version != "92589d6" || *b.Score != 39.29 ||
+	if b.Suite != statistics.SuiteMicroBenchmark || b.Model != "talker" || b.Version != "92589d6" || *b.Score != 39.29 ||
 		*b.Metrics.OutputTokens != 3072 || *b.Metrics.Efficiency != 9.82 || !maps.Equal(b.Tasks, map[string]float64{"Coding": 78.5714, "Creative": 0}) {
 		t.Fatalf("result %+v", b)
 	}

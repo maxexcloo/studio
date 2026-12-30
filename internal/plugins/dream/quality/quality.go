@@ -21,10 +21,10 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // Quality: the vision model marks each image Dream made for defects and for how fully it shows
@@ -147,7 +147,7 @@ func (s *Service) Step(ctx context.Context, account int64) error {
 	if vision == "" {
 		return nil
 	}
-	ctx = radiance.Because(radiance.WithJob(ctx, "quality"), vision, store.ReasonVision)
+	ctx = radiance.Because(radiance.WithJob(ctx, "quality"), vision, statistics.ReasonVision)
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var mediaID, cardID int64

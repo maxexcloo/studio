@@ -1,4 +1,4 @@
-package store
+package statistics_test
 
 import (
 	"path/filepath"
@@ -7,12 +7,13 @@ import (
 
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestUsageCountsStarredAndMarkedOutputs(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +39,7 @@ func TestUsageCountsStarredAndMarkedOutputs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	usage, err := db.Usage(ctx, a.ID, 30)
+	usage, err := db.Statistics.Usage(ctx, a.ID, 30)
 	if err != nil || len(usage) != 1 || usage[0].Outputs != 3 || usage[0].Starred != 1 || usage[0].Marked != 2 {
 		t.Fatalf("usage miscounts liked and rated outputs: %+v %v", usage, err)
 	}

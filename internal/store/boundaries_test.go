@@ -16,7 +16,7 @@ import (
 
 // The store's parts import only those before them here, so each is read and tested without the rest;
 // "." is the store itself, which opens them. A new part takes its place in this list.
-var parts = []string{"database", "provenance", "models", "accounts", "characters", "settings", "items", "listing", "jobs", "."}
+var parts = []string{"database", "provenance", "models", "accounts", "characters", "settings", "items", "listing", "jobs", "statistics", "."}
 
 func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 	t.Parallel()
@@ -63,9 +63,9 @@ func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 // writes is a statement that adds to, changes or takes from a table.
 var writes = regexp.MustCompile(`(?i)\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?)\s+(\w+)`)
 
-// shared are the tables more than one part writes, with why. Any part may read any table, but one
+// writers are the tables more than one part writes, with why. Any part may read any table, but one
 // part writes each, so what a row may hold is said in one place.
-var shared = map[string][]string{
+var writers = map[string][]string{
 	// Erasing an account spans every part, so the store does it, ending with the account itself.
 	"accounts":         {"accounts", "."},
 	"deleted_accounts": {"accounts", "."},
@@ -216,11 +216,11 @@ func TestEachTableIsWrittenByOnePart(t *testing.T) {
 		t.Errorf("tables are joined on in %v, not %v", joins, joined)
 	}
 	for table, parts := range by {
-		if len(parts) > 1 && !slices.Equal(parts, shared[table]) {
-			t.Errorf("%v all write %s, which only %v may", parts, table, shared[table])
+		if len(parts) > 1 && !slices.Equal(parts, writers[table]) {
+			t.Errorf("%v all write %s, which only %v may", parts, table, writers[table])
 		}
 	}
-	for table, parts := range shared {
+	for table, parts := range writers {
 		if !slices.Equal(parts, by[table]) {
 			t.Errorf("%s is written by %v, no longer by %v", table, by[table], parts)
 		}

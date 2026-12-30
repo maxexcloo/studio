@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // ErrResults is a results file that measured nothing.
@@ -16,7 +16,7 @@ var ErrResults = errors.New("the results hold no measurements")
 
 // Parse reads a results file as BetterBench, microBenchmark or QualityBench writes it, and reports
 // whether it is one. QualityBench's runs with reasoning off and on each make a result.
-func Parse(raw []byte) ([]store.BenchmarkDetails, bool, error) {
+func Parse(raw []byte) ([]statistics.BenchmarkDetails, bool, error) {
 	var kind struct {
 		BetterBench  string `json:"betterbench_version"`
 		QualityBench string `json:"qualitybench_version"`
@@ -37,12 +37,12 @@ func Parse(raw []byte) ([]store.BenchmarkDetails, bool, error) {
 		return results, true, err
 	case kind.Micro.Score != nil:
 		result, err := microBenchmark(raw)
-		return []store.BenchmarkDetails{result}, true, err
+		return []statistics.BenchmarkDetails{result}, true, err
 	}
 	return nil, false, nil
 }
 
-func betterBench(raw []byte) ([]store.BenchmarkDetails, error) {
+func betterBench(raw []byte) ([]statistics.BenchmarkDetails, error) {
 	var file struct {
 		Version string `json:"betterbench_version"`
 		Env     struct{ Timestamp, Model string }
@@ -80,15 +80,15 @@ func betterBench(raw []byte) ([]store.BenchmarkDetails, error) {
 	if len(decode)+len(prefill) == 0 {
 		return nil, ErrResults
 	}
-	b := store.BenchmarkDetails{Details: raw, Benchmark: store.Benchmark{Suite: store.SuiteBetterBench, Model: file.Env.Model,
-		Version: file.Version, RanAt: ranAt(file.Env.Timestamp), Metrics: store.BenchmarkMetrics{
-			DecodeMedian: store.Percentile(decode, 50), DecodeAverage: store.Mean(decode),
-			DecodeP01: store.Percentile(decode, 1), DecodeP99: store.Percentile(decode, 99),
-			Prefill: store.Percentile(prefill, 50), TTFTMs: store.Percentile(ttft, 50)}}}
-	return []store.BenchmarkDetails{b}, nil
+	b := statistics.BenchmarkDetails{Details: raw, Benchmark: statistics.Benchmark{Suite: statistics.SuiteBetterBench, Model: file.Env.Model,
+		Version: file.Version, RanAt: ranAt(file.Env.Timestamp), Metrics: statistics.BenchmarkMetrics{
+			DecodeMedian: statistics.Percentile(decode, 50), DecodeAverage: statistics.Mean(decode),
+			DecodeP01: statistics.Percentile(decode, 1), DecodeP99: statistics.Percentile(decode, 99),
+			Prefill: statistics.Percentile(prefill, 50), TTFTMs: statistics.Percentile(ttft, 50)}}}
+	return []statistics.BenchmarkDetails{b}, nil
 }
 
-func qualityBench(raw []byte) ([]store.BenchmarkDetails, error) {
+func qualityBench(raw []byte) ([]statistics.BenchmarkDetails, error) {
 	type score struct{ K, N float64 }
 	var file struct {
 		Version   string `json:"qualitybench_version"`
@@ -114,7 +114,7 @@ func qualityBench(raw []byte) ([]store.BenchmarkDetails, error) {
 	if len(off)+len(on) == 0 {
 		return nil, ErrResults
 	}
-	var results []store.BenchmarkDetails
+	var results []statistics.BenchmarkDetails
 	add := func(tasks map[string]float64, reasoning string) {
 		if len(tasks) == 0 {
 			return
@@ -123,8 +123,8 @@ func qualityBench(raw []byte) ([]store.BenchmarkDetails, error) {
 		for _, s := range tasks {
 			scores = append(scores, s)
 		}
-		results = append(results, store.BenchmarkDetails{Details: raw, Benchmark: store.Benchmark{Suite: store.SuiteQualityBench,
-			Model: file.Model, Version: file.Version, Reasoning: reasoning, Score: store.Mean(scores), Tasks: tasks,
+		results = append(results, statistics.BenchmarkDetails{Details: raw, Benchmark: statistics.Benchmark{Suite: statistics.SuiteQualityBench,
+			Model: file.Model, Version: file.Version, Reasoning: reasoning, Score: statistics.Mean(scores), Tasks: tasks,
 			RanAt: ranAt(cmp.Or(file.Generated, file.Env.Date))}})
 	}
 	// A lone run sits in the off slot whichever way it reasoned, so only a pair says which is which.
@@ -150,7 +150,7 @@ var microAreas = map[string]string{
 	"safety":        "Safety",
 }
 
-func microBenchmark(raw []byte) (store.BenchmarkDetails, error) {
+func microBenchmark(raw []byte) (statistics.BenchmarkDetails, error) {
 	var file struct {
 		// Version is the upstream commit, which the sidecar's command adds.
 		Version string `json:"microbenchmark_version"`
@@ -163,15 +163,15 @@ func microBenchmark(raw []byte) (store.BenchmarkDetails, error) {
 		Categories map[string]struct{ Accuracy float64 }
 	}
 	if err := json.Unmarshal(raw, &file); err != nil {
-		return store.BenchmarkDetails{}, err
+		return statistics.BenchmarkDetails{}, err
 	}
 	areas := map[string]float64{}
 	for name, area := range file.Categories {
 		areas[cmp.Or(microAreas[name], name)] = 100 * area.Accuracy
 	}
-	return store.BenchmarkDetails{Details: raw, Benchmark: store.Benchmark{Suite: store.SuiteMicroBenchmark, Model: file.Config.Model,
+	return statistics.BenchmarkDetails{Details: raw, Benchmark: statistics.Benchmark{Suite: statistics.SuiteMicroBenchmark, Model: file.Config.Model,
 		Version: file.Version, Score: file.Overall.Score, Tasks: areas,
-		Metrics: store.BenchmarkMetrics{OutputTokens: file.Overall.OutputTokens, Efficiency: file.Overall.Efficiency}}}, nil
+		Metrics: statistics.BenchmarkMetrics{OutputTokens: file.Overall.OutputTokens, Efficiency: file.Overall.Efficiency}}}, nil
 }
 
 // ranAt reads the times the two tools write, zero for any other.

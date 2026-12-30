@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // ErrUnusable is a writer's reply that failed its check twice.
@@ -102,7 +102,7 @@ func NoteRefused(ctx context.Context, id string) {
 	noteWriterModel(ctx, id)
 	if c := callOf(ctx); c != nil {
 		c.mu.Lock()
-		c.now = store.ReasonRefused
+		c.now = statistics.ReasonRefused
 		c.mu.Unlock()
 	}
 }

@@ -15,9 +15,9 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 type run struct {
@@ -335,7 +335,7 @@ func (q *Queue) sample(active *run, err error) {
 		return
 	}
 	job := active.job
-	q.db.AddSample(store.ModelSample{Model: job.Model, Provider: cmp.Or(job.Provider, provenance.ProviderRadiance), Kind: job.Kind,
+	q.db.Statistics.AddSample(statistics.ModelSample{Model: job.Model, Provider: cmp.Or(job.Provider, provenance.ProviderRadiance), Kind: job.Kind,
 		Duration: time.Since(active.sent), Succeeded: err == nil})
 }
 

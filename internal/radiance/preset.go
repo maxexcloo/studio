@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // Preset is a preset someone chose in place of a text model, with the ID that names it. Its setup
@@ -200,14 +201,14 @@ func (a *Assistant) Fallback(ctx context.Context, p *Preset, messages []ChatMess
 		return "", false
 	}
 	slog.Info("A preset's fallback model writes", "job", Job(ctx), "trace", Trace(ctx), "model", p.Model, "fallback", model, "error", why)
-	ctx = Because(WithPreset(unfitted(ctx), p.Backup()), model, store.ReasonFallback)
+	ctx = Because(WithPreset(unfitted(ctx), p.Backup()), model, statistics.ReasonFallback)
 	var err error
 	switch {
 	case CloudModel(model):
 		if slices.ContainsFunc(messages, func(m ChatMessage) bool { return len(m.Images) > 0 }) && !a.cloudReads(ctx, model) {
 			return "", false
 		}
-		reply, ok, err = a.ask(Fit(ctx, Model{ID: model}), model, false, store.ReasonFallback, messages)
+		reply, ok, err = a.ask(Fit(ctx, Model{ID: model}), model, false, statistics.ReasonFallback, messages)
 	case a.LocalChat != nil && !a.here(ctx):
 		reply, err = a.LocalChat(ctx, accountOf(ctx), model, messages)
 		ok = err == nil

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // call is one piece of text work and every request it took: its first try, a transient repeat, a
@@ -16,14 +16,14 @@ type call struct {
 	job string
 
 	mu sync.Mutex
-	db *store.Store
+	db *statistics.Store
 	// why is why each model Chose named was picked, and now why the one being asked was.
-	why map[string]store.ModelReason
-	now store.ModelReason
+	why map[string]statistics.ModelReason
+	now statistics.ModelReason
 	// requests counts what was sent, and missed what went unrecorded since the last recorded one,
 	// which only counts once another follows it.
 	requests, missed int
-	held             []store.ModelSample
+	held             []statistics.ModelSample
 }
 
 type callKey struct{}
@@ -40,7 +40,7 @@ func WithCall(ctx context.Context) (_ context.Context, done func()) {
 	if c := callOf(ctx); c != nil && c.job == Job(ctx) {
 		return ctx, func() {}
 	}
-	c := &call{job: Job(ctx), why: map[string]store.ModelReason{}}
+	c := &call{job: Job(ctx), why: map[string]statistics.ModelReason{}}
 	return context.WithValue(ctx, callKey{}, c), c.end
 }
 
@@ -48,16 +48,16 @@ type becauseKey struct{}
 
 type because struct {
 	model string
-	why   store.ModelReason
+	why   statistics.ModelReason
 }
 
 // Because says why model was chosen for the calls made with ctx.
-func Because(ctx context.Context, model string, why store.ModelReason) context.Context {
+func Because(ctx context.Context, model string, why statistics.ModelReason) context.Context {
 	return context.WithValue(ctx, becauseKey{}, because{model, why})
 }
 
 // chose says why model was picked for the call ctx belongs to, by a choice that returns no ctx.
-func chose(ctx context.Context, model string, why store.ModelReason) {
+func chose(ctx context.Context, model string, why statistics.ModelReason) {
 	if c := callOf(ctx); c != nil {
 		c.mu.Lock()
 		c.why[model] = why
@@ -75,7 +75,7 @@ func Asking(ctx context.Context, model string) (_ context.Context, done func()) 
 	if b, _ := ctx.Value(becauseKey{}).(because); b.model == model {
 		c.now = b.why
 	} else {
-		c.now = cmp.Or(c.why[model], store.ReasonNamed)
+		c.now = cmp.Or(c.why[model], statistics.ReasonNamed)
 	}
 	return ctx, done
 }
@@ -91,7 +91,7 @@ func miss(ctx context.Context) {
 
 // Record keeps how a request made with ctx ran, with its call when it did that call's job. One
 // whose time ran out or whose caller stopped it isn't kept.
-func Record(ctx context.Context, db *store.Store, s store.ModelSample) {
+func Record(ctx context.Context, db *statistics.Store, s statistics.ModelSample) {
 	if ctx.Err() != nil {
 		miss(ctx)
 		return
@@ -105,7 +105,7 @@ func Record(ctx context.Context, db *store.Store, s store.ModelSample) {
 	defer c.mu.Unlock()
 	c.requests += 1 + c.missed
 	c.missed, c.db = 0, db
-	s.Reason, s.At = cmp.Or(c.now, store.ReasonNamed), time.Now()
+	s.Reason, s.At = cmp.Or(c.now, statistics.ReasonNamed), time.Now()
 	c.held = append(c.held, s)
 }
 

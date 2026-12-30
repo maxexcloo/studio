@@ -1,4 +1,4 @@
-package store
+package statistics_test
 
 import (
 	"context"
@@ -8,30 +8,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithCancel(t.Context())
-	db, err := openTest(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
 	for i := range 21 {
-		db.AddSample(ModelSample{Model: "talker", Provider: provenance.ProviderRadiance, Kind: "chat", Duration: time.Duration(i) * 100 * time.Millisecond,
+		db.Statistics.AddSample(statistics.ModelSample{Model: "talker", Provider: provenance.ProviderRadiance, Kind: "chat", Duration: time.Duration(i) * 100 * time.Millisecond,
 			TTFT: 40 * time.Millisecond, DecodeTPS: 50, PromptTokens: 10, OutputTokens: 5, Succeeded: true})
 	}
-	db.AddSample(ModelSample{Model: "talker", Provider: provenance.ProviderRadiance, Kind: "chat", Duration: time.Hour})
+	db.Statistics.AddSample(statistics.ModelSample{Model: "talker", Provider: provenance.ProviderRadiance, Kind: "chat", Duration: time.Hour})
 	// Stopping writes what is still queued.
 	stop()
-	db.KeepSamples(ctx)
+	db.Statistics.KeepSamples(ctx)
 	if _, err := db.WriteDB.ExecContext(t.Context(), `INSERT INTO model_samples(model,provider,kind,duration_ms,succeeded,created_at)
 		VALUES ('old','cloud','chat',1,1,0)`); err != nil {
 		t.Fatal(err)
 	}
-	got, err := db.Performance(t.Context(), 30)
+	got, err := db.Statistics.Performance(t.Context(), 30)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("want one model in the period, got %+v %v", got, err)
 	}
@@ -40,7 +43,7 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 		*p.TTFTMs != 40 || *p.DecodeTPS != 50 || p.PrefillTPS != nil || p.PromptTokens != 210 || p.OutputTokens != 105 {
 		t.Fatalf("wrong averages: %+v", p)
 	}
-	db.pruneSamples(t.Context())
+	db.Statistics.PruneSamples(t.Context())
 	var left int
 	if err := db.ReadDB.QueryRowContext(t.Context(), "SELECT count(*) FROM model_samples").Scan(&left); err != nil || left != 22 {
 		t.Fatalf("pruning left %d samples, %v", left, err)
@@ -52,12 +55,12 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 func TestTextCallsAreCountedFromTheirFirstRequest(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UnixMilli()
-	path := databaseBefore(t, "156",
+	path := testsqlite.DatabaseBefore(t, "156",
 		`INSERT INTO accounts(id,subject,name) VALUES (1,'local','Studio')`,
 		`INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at,enhance_skipped) VALUES
 			(1,1,'image','m','{"prompt":"a pier"}','failed',1,2,1),(2,1,'image','m','{"prompt":"a reef"}','done',3,4,0)`,
 		fmt.Sprintf(`INSERT INTO model_samples(model,provider,kind,duration_ms,succeeded,created_at) VALUES ('talker','radiance','title',5,1,%d)`, now))
-	db, err := Open(t.Context(), path)
+	db, err := store.Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,21 +73,21 @@ func TestTextCallsAreCountedFromTheirFirstRequest(t *testing.T) {
 	if job, err := db.Jobs.Job(t.Context(), 1, 1); err != nil || job.Status != "failed" {
 		t.Errorf("job 1 reads %+v: %v", job, err)
 	}
-	for _, s := range []ModelSample{
-		{Reason: ReasonDefault, Retries: new(0)}, {Reason: ReasonDefault, Retries: new(0)}, {Reason: ReasonDefault, Retries: new(2)},
-		{Reason: ReasonOpen}, {Reason: ReasonOpen}, {Reason: ReasonAway, Retries: new(0)},
+	for _, s := range []statistics.ModelSample{
+		{Reason: statistics.ReasonDefault, Retries: new(0)}, {Reason: statistics.ReasonDefault, Retries: new(0)}, {Reason: statistics.ReasonDefault, Retries: new(2)},
+		{Reason: statistics.ReasonOpen}, {Reason: statistics.ReasonOpen}, {Reason: statistics.ReasonAway, Retries: new(0)},
 	} {
 		s.Model, s.Provider, s.Kind, s.Succeeded = "talker", provenance.ProviderRadiance, "title", true
-		db.AddSample(s)
+		db.Statistics.AddSample(s)
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	db.KeepSamples(ctx)
-	got, err := db.Performance(t.Context(), 30)
+	db.Statistics.KeepSamples(ctx)
+	got, err := db.Statistics.Performance(t.Context(), 30)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("got %+v: %v", got, err)
 	}
-	if p := got[0]; p.Samples != 7 || p.RetryRate != 0.25 || !slices.Equal(p.Reasons, []ModelReason{ReasonDefault, ReasonOpen, ReasonAway}) {
+	if p := got[0]; p.Samples != 7 || p.RetryRate != 0.25 || !slices.Equal(p.Reasons, []statistics.ModelReason{statistics.ReasonDefault, statistics.ReasonOpen, statistics.ReasonAway}) {
 		t.Errorf("want 7 samples, a quarter of 4 calls retried and the usual reason first, got %+v", p)
 	}
 }
@@ -92,20 +95,20 @@ func TestTextCallsAreCountedFromTheirFirstRequest(t *testing.T) {
 func TestTypicalTimesAreMediaMediansOfFinishedJobs(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithCancel(t.Context())
-	db, err := openTest(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
+	db, err := testsqlite.OpenAt(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
 	for i := range 5 {
-		db.AddSample(ModelSample{Model: "painter", Kind: "image", Duration: time.Duration(i+1) * time.Second, Succeeded: true})
-		db.AddSample(ModelSample{Model: "talker", Kind: "chat", Duration: time.Second, Succeeded: true})
+		db.Statistics.AddSample(statistics.ModelSample{Model: "painter", Kind: "image", Duration: time.Duration(i+1) * time.Second, Succeeded: true})
+		db.Statistics.AddSample(statistics.ModelSample{Model: "talker", Kind: "chat", Duration: time.Second, Succeeded: true})
 	}
-	db.AddSample(ModelSample{Model: "painter", Kind: "image", Duration: time.Hour})
-	db.AddSample(ModelSample{Model: "rare", Kind: "video", Duration: time.Second, Succeeded: true})
+	db.Statistics.AddSample(statistics.ModelSample{Model: "painter", Kind: "image", Duration: time.Hour})
+	db.Statistics.AddSample(statistics.ModelSample{Model: "rare", Kind: "video", Duration: time.Second, Succeeded: true})
 	stop()
-	db.KeepSamples(ctx)
-	if got, err := db.TypicalTimes(t.Context()); err != nil || len(got) != 1 || got["painter"] != 3000 {
+	db.Statistics.KeepSamples(ctx)
+	if got, err := db.Statistics.TypicalTimes(t.Context()); err != nil || len(got) != 1 || got["painter"] != 3000 {
 		t.Fatalf("typical times: %v %v", got, err)
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 type Radiance interface {
@@ -382,7 +383,7 @@ func (s *Service) describe(ctx context.Context, item items.Media) error {
 			return nil
 		}
 		release = done
-		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(radiance.Because(ctx, vision, store.ReasonVision)), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(radiance.WithJSONObject(radiance.Because(ctx, vision, statistics.ReasonVision)), 2*time.Minute)
 		defer cancel()
 		reply, err = s.radiance.VisionReply(ctx, vision, prompt, []string{image})
 		return err

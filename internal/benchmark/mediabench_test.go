@@ -12,7 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // MediaBench times a model after a warm-up, reads its load and memory from Radiance and has the
@@ -37,14 +37,14 @@ func TestMediaBenchMeasuresAndScores(t *testing.T) {
 	t.Cleanup(server.Close)
 	db := database(t)
 	runner := NewRunner(t.Context(), db, radiance.New(server.URL, "key"), server.URL, "key", nil)
-	measure := func(model string, quick bool) store.Benchmark {
+	measure := func(model string, quick bool) statistics.Benchmark {
 		t.Helper()
 		made.Store(0)
-		if err := runner.Start(Run{Suite: store.SuiteMediaBench, Model: model, Quick: quick}, "max"); err != nil {
+		if err := runner.Start(Run{Suite: statistics.SuiteMediaBench, Model: model, Quick: quick}, "max"); err != nil {
 			t.Fatal(err)
 		}
 		runner.Wait()
-		results, err := db.Benchmarks(t.Context(), store.SuiteMediaBench, model)
+		results, err := db.Statistics.Benchmarks(t.Context(), statistics.SuiteMediaBench, model)
 		if run := runner.Status().Runs[0]; err != nil || run.Status != "done" || len(results) == 0 {
 			t.Fatalf("run %+v, results %+v, %v", run, results, err)
 		}
@@ -72,7 +72,7 @@ func TestMediaBenchMeasuresAndScores(t *testing.T) {
 	if failed := measure(radiancefake.ImageModel, true); failed.Score != nil || failed.Metrics.Seconds == nil {
 		t.Fatalf("with the vision model failing: %+v", failed)
 	}
-	if items, err := db.Benchmarks(t.Context(), "", ""); err != nil || len(items) != 4 {
+	if items, err := db.Statistics.Benchmarks(t.Context(), "", ""); err != nil || len(items) != 4 {
 		t.Fatalf("results %+v, %v", items, err)
 	}
 }
@@ -91,13 +91,13 @@ func TestStoppingMediaBenchStoresNothing(t *testing.T) {
 	t.Cleanup(server.Close)
 	db := database(t)
 	runner := NewRunner(t.Context(), db, radiance.New(server.URL, "key"), server.URL, "key", nil)
-	if err := runner.Start(Run{Suite: store.SuiteMediaBench, Model: radiancefake.ImageModel}, "max"); err != nil {
+	if err := runner.Start(Run{Suite: statistics.SuiteMediaBench, Model: radiancefake.ImageModel}, "max"); err != nil {
 		t.Fatal(err)
 	}
 	<-started
 	runner.Stop()
 	runner.Wait()
-	results, err := db.Benchmarks(t.Context(), "", "")
+	results, err := db.Statistics.Benchmarks(t.Context(), "", "")
 	if status := runner.Status().Runs[0].Status; status != "stopped" || len(results) != 0 || err != nil {
 		t.Fatalf("status %s, results %+v, %v", status, results, err)
 	}

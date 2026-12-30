@@ -1,12 +1,12 @@
-package store
+package store_test
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // Bulk drafts made before images remembered being one are marked by the account's setting then, and no
@@ -14,7 +14,7 @@ import (
 func TestEarlierBulkDraftsAreMarked(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, databaseBefore(t, "144", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
+	db, err := store.Open(ctx, testsqlite.DatabaseBefore(t, "144", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
 		`INSERT INTO account_preferences VALUES (1,'{"draftBulkMin":10}'),(2,'{"draftBulkMin":0}')`,
 		`INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at,group_id) VALUES
 			(1,1,'image','m','{"n":10}','done',0,0,NULL),(2,1,'image','m','{"n":6}','done',0,0,2),(3,1,'image','m','{"n":4}','done',0,0,2),
@@ -41,7 +41,7 @@ func TestEarlierBulkDraftsAreMarked(t *testing.T) {
 // upgrades nothing, and off may be chosen again.
 func TestTheOldDraftModeIsForgotten(t *testing.T) {
 	ctx := t.Context()
-	db, err := Open(ctx, databaseBefore(t, "150", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
+	db, err := store.Open(ctx, testsqlite.DatabaseBefore(t, "150", `INSERT INTO accounts(id,subject,name) VALUES (1,'a','A'),(2,'b','B')`,
 		`INSERT INTO account_preferences VALUES (1,'{"draftBulkImages":"off","draftBulkMin":10}'),(2,'{"draftBulkImages":"remake"}')`))
 	if err != nil {
 		t.Fatal(err)
@@ -63,23 +63,4 @@ func TestTheOldDraftModeIsForgotten(t *testing.T) {
 	if _, err := db.Settings.PatchPreferences(ctx, 1, settings.Preferences{DraftBulkImages: &other}); !errors.Is(err, settings.ErrPreferences) {
 		t.Errorf("an unknown mode was saved: %v", err)
 	}
-}
-
-// databaseBefore makes a database migrated only up to the core migration named before, holding
-// the given statements.
-func databaseBefore(t *testing.T, before string, statements ...string) string {
-	t.Helper()
-	ctx := t.Context()
-	file := filepath.Join(t.TempDir(), "studio.sqlite")
-	db, err := database.Open(ctx, file, "sqlite", migrationsBefore(t, Schema, before))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	for _, statement := range statements {
-		if _, err := db.WriteDB.ExecContext(ctx, statement); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return file
 }

@@ -1,11 +1,15 @@
-package store
+package store_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/testsqlite"
+)
 
 func TestMigrationsUseEpochDaysAndMilliseconds(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := openTest(ctx, databaseBefore(t, "999", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"))
+	db, err := testsqlite.OpenAt(ctx, testsqlite.DatabaseBefore(t, "999", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"))
 	if err != nil {
 		t.Fatal(err)
 	}

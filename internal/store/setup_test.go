@@ -1,8 +1,11 @@
-package store
+package store_test
 
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestSetupIsDoneOnlyInAStudioAlreadyInUse(t *testing.T) {
@@ -13,9 +16,9 @@ func TestSetupIsDoneOnlyInAStudioAlreadyInUse(t *testing.T) {
 		done bool
 	}{
 		"new":      {filepath.Join(t.TempDir(), "studio.sqlite"), false},
-		"upgraded": {databaseBefore(t, "125", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"), true},
+		"upgraded": {testsqlite.DatabaseBefore(t, "125", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"), true},
 	} {
-		db, err := Open(ctx, c.file)
+		db, err := store.Open(ctx, c.file)
 		if err != nil {
 			t.Fatal(err)
 		}

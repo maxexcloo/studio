@@ -6,15 +6,15 @@ import (
 	"log/slog"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // owners is Administration › Users' storage and usage columns: every account with its gallery, the
 // bytes its files take and what it made over the last 30 days.
-func (a API) owners(ctx context.Context, account accounts.Account, _ plugin.None) ([]store.OwnerStats, error) {
-	owners, err := a.DB.OwnerStats(ctx, account.ID)
+func (a API) owners(ctx context.Context, account accounts.Account, _ plugin.None) ([]statistics.OwnerStats, error) {
+	owners, err := a.DB.Statistics.OwnerStats(ctx, account.ID)
 	return owners, adminError(err)
 }
 

@@ -21,8 +21,8 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // begin starts a turn in the conversation, on model when it names one, which becomes the
@@ -112,7 +112,7 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, c wire.Conversa
 	// What the first model streamed leaves the open thread.
 	conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 	c.Model, c.FallbackModel = backup.ID, ""
-	other, otherErr := s.turn(radiance.Because(ctx, backup.ID, store.ReasonFallback), a.ID, c, backup)
+	other, otherErr := s.turn(radiance.Because(ctx, backup.ID, statistics.ReasonFallback), a.ID, c, backup)
 	if refused && otherErr != nil && ctx.Err() == nil {
 		conversations.DraftDropped.Publish(s.Publish, a.ID, wire.DroppedDraft{ConversationID: c.ID})
 		return last, nil

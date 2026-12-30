@@ -6,8 +6,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // writerModel is the model that writes a chat's prompts: the one the chat is on, which goes before
@@ -37,7 +37,7 @@ func (s *Service) choreModel(ctx context.Context, a accounts.Account, conversati
 						return !m.Adapter && (m.InFlight > 0 || m.Waiting > 0 || m.State == "loading")
 					})
 					if !busy {
-						return radiance.Because(ctx, resident, store.ReasonIdle), resident
+						return radiance.Because(ctx, resident, statistics.ReasonIdle), resident
 					}
 				}
 			}
@@ -47,9 +47,9 @@ func (s *Service) choreModel(ctx context.Context, a accounts.Account, conversati
 		model, away := s.Assistant.For(radiance.WithBackground(ctx))
 		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut(ctx)) {
 			if _, err := s.Model(ctx, a, model); err == nil {
-				why := store.ReasonDefault
+				why := statistics.ReasonDefault
 				if away {
-					why = store.ReasonAway
+					why = statistics.ReasonAway
 				}
 				return radiance.Because(ctx, model, why), s.Assistant.Named(radiance.WithBackground(ctx), model)
 			}

@@ -25,7 +25,7 @@ func TestChatRecordsRadianceTimingsAndGatewayModels(t *testing.T) {
 	}
 	defer db.Close()
 	local, gateway := New(server.URL, ""), NewGateway(server.URL, "")
-	local.Samples, gateway.Samples = db, db
+	local.Samples, gateway.Samples = db.Statistics, db.Statistics
 	for _, c := range []struct {
 		client *Client
 		model  string
@@ -41,8 +41,8 @@ func TestChatRecordsRadianceTimingsAndGatewayModels(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	db.KeepSamples(ctx)
-	got, err := db.Performance(t.Context(), 30)
+	db.Statistics.KeepSamples(ctx)
+	got, err := db.Statistics.Performance(t.Context(), 30)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("want both models' samples, got %+v %v", got, err)
 	}
@@ -74,14 +74,14 @@ func TestChatRecordsFirstAnswerAfterReasoning(t *testing.T) {
 	}
 	defer db.Close()
 	client := New(server.URL, "")
-	client.Samples = db
+	client.Samples = db.Statistics
 	if _, err := client.Chat(t.Context(), "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	db.KeepSamples(ctx)
-	got, err := db.Performance(t.Context(), 30)
+	db.Statistics.KeepSamples(ctx)
+	got, err := db.Statistics.Performance(t.Context(), 30)
 	if err != nil || len(got) != 1 || got[0].TTFTMs == nil || got[0].FirstAnswerMs == nil || *got[0].FirstAnswerMs < *got[0].TTFTMs {
 		t.Fatalf("reasoning sample: %+v %v", got, err)
 	}
@@ -102,14 +102,14 @@ func TestChatRecordsInlineThinkFirstAnswerAndKeepsTTFTWhenLoadedWithoutPromptMs(
 	}
 	defer db.Close()
 	client := New(server.URL, "")
-	client.Samples = db
+	client.Samples = db.Statistics
 	if _, err := client.Chat(t.Context(), "thinker", []ChatMessage{{Role: "user", Content: "Hi"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	db.KeepSamples(ctx)
-	got, err := db.Performance(t.Context(), 30)
+	db.Statistics.KeepSamples(ctx)
+	got, err := db.Statistics.Performance(t.Context(), 30)
 	if err != nil || len(got) != 1 || got[0].TTFTMs == nil || *got[0].TTFTMs <= 0 || got[0].FirstAnswerMs == nil {
 		t.Fatalf("inline think sample: %+v %v", got, err)
 	}

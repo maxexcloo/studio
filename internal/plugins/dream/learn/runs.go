@@ -36,7 +36,7 @@ func RunLength(kind string, load, each time.Duration) int {
 
 // RunLength is how many cards of a kind make a run on model, as measured.
 func (s *Service) RunLength(ctx context.Context, kind, model string) int {
-	each, err := s.Store.TypicalTime(ctx, model)
+	each, err := s.Store.Statistics.TypicalTime(ctx, model)
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("read how long a Dream model takes", "model", model, "error", err)
 	}

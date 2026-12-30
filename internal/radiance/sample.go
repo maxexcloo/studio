@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // timing is what a request's stream says of how it ran.
@@ -64,7 +64,7 @@ func (c *Client) sample(ctx context.Context, model, kind string, t timing, err e
 			return
 		}
 	}
-	s := store.ModelSample{Model: model, Provider: provenance.ProviderRadiance, Kind: kind, Duration: time.Since(t.start),
+	s := statistics.ModelSample{Model: model, Provider: provenance.ProviderRadiance, Kind: kind, Duration: time.Since(t.start),
 		PromptTokens: t.prompt, OutputTokens: t.output, CachedTokens: t.cached, PrefillTPS: t.server.PrefillTPS, DecodeTPS: t.server.DecodeTPS, Succeeded: err == nil}
 	if c.upstream != "" {
 		s.Model, s.Provider = CloudID(model), provenance.ProviderCloud

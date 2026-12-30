@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 //go:embed migrations/*.sql
@@ -139,7 +140,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	shared := &plugin.Cloud{}
 	var text func(context.Context) error
 	if cfg.Chat != nil {
-		if shared, text, err = cfg.Chat.cloud(deps.Store); err != nil {
+		// Without a store, as when only the configuration is read, nothing is recorded.
+		var samples *statistics.Store
+		if deps.Store != nil {
+			samples = deps.Store.Statistics
+		}
+		if shared, text, err = cfg.Chat.cloud(samples); err != nil {
 			return plugin.Contribution{}, err
 		}
 	}

@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // cloudRest is how long the assistant stays on Radiance after its cloud model is out: long enough
@@ -128,7 +128,7 @@ func (a *Assistant) Answer(ctx context.Context, client *Client, list func(contex
 		chose(ctx, own, preferred.why())
 		// One the account chose is waited on as it loads.
 		limit, leave := LocalWait, true
-		if preferred.why() == store.ReasonAccount {
+		if preferred.why() == statistics.ReasonAccount {
 			limit, leave = LoadLimit, false
 		}
 		reply, err := ask(ModelNamed(models, own), limit, leave)
@@ -178,14 +178,14 @@ func (a *Assistant) pick(ctx context.Context) (model string, preset *Preset, awa
 }
 
 // why is why usual names the model it does.
-func why(ctx context.Context, away bool) store.ModelReason {
+func why(ctx context.Context, away bool) statistics.ModelReason {
 	switch {
 	case steady(ctx):
-		return store.ReasonDream
+		return statistics.ReasonDream
 	case away:
-		return store.ReasonAway
+		return statistics.ReasonAway
 	}
-	return store.ReasonDefault
+	return statistics.ReasonDefault
 }
 
 // SetModels sets the Text, Background Text and Vision models as an administrator saves them.
@@ -276,7 +276,7 @@ func (a *Assistant) AskCloud(ctx context.Context, messages []ChatMessage) (reply
 
 // askAsPreset is ask with the setup and fallback of the preset model was chosen by. The fallback
 // answers while the model is out too, so ok is false only once both are.
-func (a *Assistant) askAsPreset(ctx context.Context, model string, away bool, chosen store.ModelReason, messages []ChatMessage) (reply string, ok bool, err error) {
+func (a *Assistant) askAsPreset(ctx context.Context, model string, away bool, chosen statistics.ModelReason, messages []ChatMessage) (reply string, ok bool, err error) {
 	p := a.preset(ctx, model)
 	if p == nil || !CloudModel(model) {
 		return a.ask(ctx, model, away, chosen, messages)
@@ -337,7 +337,7 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 		if i = slices.IndexFunc(listed, reads); away || local || i < 0 {
 			return "", false, nil
 		}
-		model, chosen = listed[i].ID, store.ReasonVision
+		model, chosen = listed[i].ID, statistics.ReasonVision
 	}
 	return a.askAsPreset(ctx, model, away, chosen, messages)
 }
@@ -350,20 +350,20 @@ func (a *Assistant) ReadsImages(ctx context.Context, models []Model) bool {
 }
 
 // Sees is the model a person's image read has with models Radiance's, with why; empty without one.
-func (a *Assistant) Sees(ctx context.Context, models []Model) (string, store.ModelReason) {
+func (a *Assistant) Sees(ctx context.Context, models []Model) (string, statistics.ModelReason) {
 	if m := a.eyes(ctx, models); m.ID != "" {
 		return m.ID, m.Why
 	}
 	if model, ok := a.LocalVision(ctx, models, true); ok {
-		return model, store.ReasonReady
+		return model, statistics.ReasonReady
 	}
 	if _, model := a.Default(ctx); CloudModel(model) && a.CloudChat != nil && a.CloudModels != nil {
 		if listed, err := a.CloudModels(ctx); err == nil {
 			if ModelNamed(listed, model).Capabilities.ImageInput {
-				return model, store.ReasonDefault
+				return model, statistics.ReasonDefault
 			}
 			if i := slices.IndexFunc(listed, func(m Model) bool { return m.Capabilities.ImageInput }); i >= 0 {
-				return listed[i].ID, store.ReasonReady
+				return listed[i].ID, statistics.ReasonReady
 			}
 		}
 	}
@@ -402,17 +402,17 @@ func (a *Assistant) eyes(ctx context.Context, models []Model) Model {
 		return Model{}
 	}
 	if m := ModelNamed(models, versionOf(ctx, vision)); m.reads() {
-		m.Why = store.ReasonUncensored
+		m.Why = statistics.ReasonUncensored
 		return m
 	}
 	if m := ModelNamed(models, vision); m.reads() {
-		m.Why = store.ReasonDefault
+		m.Why = statistics.ReasonDefault
 		return m
 	}
 	return Model{}
 }
 
-func (a *Assistant) ask(ctx context.Context, model string, away bool, chosen store.ModelReason, messages []ChatMessage) (reply string, ok bool, err error) {
+func (a *Assistant) ask(ctx context.Context, model string, away bool, chosen statistics.ModelReason, messages []ChatMessage) (reply string, ok bool, err error) {
 	a.mu.Lock()
 	resting := time.Now().Before(a.until[model])
 	a.mu.Unlock()
@@ -494,14 +494,14 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 		case model:
 			chose(ctx, open, why(ctx, away))
 		case preferred:
-			chose(ctx, open, store.ReasonNamed)
+			chose(ctx, open, statistics.ReasonNamed)
 		default:
-			chose(ctx, open, store.ReasonOpen)
+			chose(ctx, open, statistics.ReasonOpen)
 		}
 		return open, true
 	}
 	if cold := a.cold(ctx); waiting && cold != "" && slices.ContainsFunc(models, func(m Model) bool { return m.ID == cold && m.Capabilities.Chat }) {
-		chose(ctx, cold, store.ReasonAway)
+		chose(ctx, cold, statistics.ReasonAway)
 		return cold, true
 	}
 	return "", false
@@ -559,7 +559,7 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 		}
 	}
 	if first != "" {
-		chose(ctx, first, store.ReasonVision)
+		chose(ctx, first, statistics.ReasonVision)
 		return first, true
 	}
 	if !waiting {
@@ -570,7 +570,7 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 		return want, true
 	}
 	if cold := a.cold(ctx); reads(cold) {
-		chose(ctx, cold, store.ReasonAway)
+		chose(ctx, cold, statistics.ReasonAway)
 		return cold, true
 	}
 	return "", false

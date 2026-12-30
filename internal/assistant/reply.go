@@ -11,9 +11,9 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -64,7 +64,7 @@ func (s *Service) named(ctx context.Context, a accounts.Account, model string) c
 
 // spare is the cloud model that writes for the account while Radiance's model m isn't ready, and why
 // it would: the account's own writer, else Studio's. It is empty where m is kept or the cloud's, or no cloud model the account may use is there and answering.
-func (s *Service) spare(ctx context.Context, a accounts.Account, m radiance.Model) (radiance.Model, store.ModelReason) {
+func (s *Service) spare(ctx context.Context, a accounts.Account, m radiance.Model) (radiance.Model, statistics.ModelReason) {
 	if radiance.CloudModel(m.ID) || ctx.Value(keptKey{}) != nil || s.Assistant == nil || s.Cloud == nil || s.Cloud.Converse == nil || !a.Access.Features["cloudModels"] {
 		return radiance.Model{}, ""
 	}
@@ -75,7 +75,7 @@ func (s *Service) spare(ctx context.Context, a accounts.Account, m radiance.Mode
 	ctx = radiance.WithPreferred(radiance.WithAccount(ctx, a), radiance.Model{})
 	if id, _ := s.Assistant.For(ctx); radiance.CloudModel(id) && !s.Assistant.CloudOut(ctx) {
 		if usual, err := s.Model(ctx, a, s.Assistant.Named(ctx, id)); err == nil {
-			return usual, store.ReasonDefault
+			return usual, statistics.ReasonDefault
 		}
 	}
 	return radiance.Model{}, ""
@@ -106,7 +106,7 @@ func (s *Service) reply(ctx context.Context, a accounts.Account, m radiance.Mode
 	if ferr == nil {
 		slog.Info("A preset's fallback model writes", "job", radiance.Job(ctx), "trace", radiance.Trace(ctx), "model", m.ID, "fallback", backup.ID, "error", err)
 		var other string
-		if other, ferr = s.replyOf(radiance.Because(radiance.WithPreset(ctx, p.Backup()), backup.ID, store.ReasonFallback), backup, sightless(backup, messages), wait); ferr == nil {
+		if other, ferr = s.replyOf(radiance.Because(radiance.WithPreset(ctx, p.Backup()), backup.ID, statistics.ReasonFallback), backup, sightless(backup, messages), wait); ferr == nil {
 			return other, nil
 		}
 	}
@@ -136,7 +136,7 @@ func (s *Service) answer(ctx context.Context, a accounts.Account, m radiance.Mod
 	ctx, done := radiance.WithCall(ctx)
 	defer done()
 	own := s.OwnWriter(ctx, a)
-	chosen := own.ID == m.ID && own.Why == store.ReasonAccount && m.State != "failed"
+	chosen := own.ID == m.ID && own.Why == statistics.ReasonAccount && m.State != "failed"
 	for tried := ""; ; {
 		other, why := s.spare(ctx, a, m)
 		if other.ID == "" || other.ID == tried {
@@ -175,7 +175,7 @@ func (s *Service) answer(ctx context.Context, a accounts.Account, m radiance.Mod
 	if m, uerr = s.Model(ctx, a, usual); uerr != nil {
 		return "", uerr
 	}
-	return s.replyOf(radiance.Because(presetFor(ctx, m), m.ID, store.ReasonDefault), m, messages, wait)
+	return s.replyOf(radiance.Because(presetFor(ctx, m), m.ID, statistics.ReasonDefault), m, messages, wait)
 }
 
 // presetFor is ctx for a call to m in another's place, set up as the preset that chose m, if one did.

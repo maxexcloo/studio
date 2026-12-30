@@ -13,10 +13,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 type readiness struct {
@@ -161,7 +161,7 @@ func (a API) diagnostics(ctx context.Context, account accounts.Account, _ plugin
 	return health{state, a.pluginNames, engine, heap}, nil
 }
 
-func (a API) usage(ctx context.Context, account accounts.Account, in plugin.UsageQuery) ([]store.UsageRecord, error) {
+func (a API) usage(ctx context.Context, account accounts.Account, in plugin.UsageQuery) ([]statistics.UsageRecord, error) {
 	days := 30
 	if in.Days != "" {
 		var err error
@@ -174,7 +174,7 @@ func (a API) usage(ctx context.Context, account accounts.Account, in plugin.Usag
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.DB.Usage(ctx, owner, days)
+	rows, err := a.DB.Statistics.Usage(ctx, owner, days)
 	nameOf := radiance.ModelNamer(ctx, a.DB)
 	for i := range rows {
 		rows[i].ModelName = nameOf(rows[i].Model)
@@ -183,12 +183,12 @@ func (a API) usage(ctx context.Context, account accounts.Account, in plugin.Usag
 }
 
 // stats answers what the account has made, its days counted in the browser's time zone.
-func (a API) stats(ctx context.Context, account accounts.Account, in plugin.StatsQuery) (store.AccountStats, error) {
+func (a API) stats(ctx context.Context, account accounts.Account, in plugin.StatsQuery) (statistics.AccountStats, error) {
 	zone, err := time.LoadLocation(cmp.Or(in.TimeZone, "UTC"))
 	if err != nil {
-		return store.AccountStats{}, plugin.ToolError{Message: "Choose a time zone"}
+		return statistics.AccountStats{}, plugin.ToolError{Message: "Choose a time zone"}
 	}
-	stats, err := a.DB.Stats(ctx, account.ID, zone)
+	stats, err := a.DB.Statistics.Stats(ctx, account.ID, zone)
 	if err == nil && stats.Model != "" {
 		stats.ModelName = radiance.NameOfModel(ctx, a.DB, stats.Model)
 	}

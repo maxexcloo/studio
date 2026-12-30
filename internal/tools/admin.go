@@ -14,10 +14,10 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 func (s services) workSchema() string {
@@ -52,7 +52,7 @@ func (s services) adminTools() map[string]plugin.Tool {
 		actionDesc += "; benchmarks/run_benchmark/stop_benchmark: read, queue or stop benchmarks"
 		modelDesc += "; run_benchmark/benchmarks: target model"
 		benchProps = `
-"suite":{` + plugin.Enum(append([]store.Suite{"all"}, store.Suite("").Choices()...)...) + `,"description":"run_benchmark/benchmarks: benchmark suite, or all."},
+"suite":{` + plugin.Enum(append([]statistics.Suite{"all"}, statistics.Suite("").Choices()...)...) + `,"description":"run_benchmark/benchmarks: benchmark suite, or all."},
 "quick":{"type":"boolean","description":"run_benchmark: run short form."},`
 		readParts = append(readParts, "benchmarks")
 		actParts = append(actParts, "run or stop a benchmark")
@@ -417,7 +417,7 @@ func (s services) benchmarks(ctx context.Context, a accounts.Account, action, su
 		if suite == "" {
 			return nil, invalid("choose a suite, or all")
 		}
-		return admin.RunBenchmark(ctx, a, benchmark.Request{Suite: store.Suite(allSuites(suite)), Model: model, Quick: quick})
+		return admin.RunBenchmark(ctx, a, benchmark.Request{Suite: statistics.Suite(allSuites(suite)), Model: model, Quick: quick})
 	case "stop_benchmark":
 		if admin.StopBenchmark == nil {
 			return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}

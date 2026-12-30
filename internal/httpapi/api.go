@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 	"github.com/maxexcloo/studio/internal/updater"
 )
 
@@ -184,7 +185,7 @@ func (a API) Routes() []Route {
 		{Pattern: "GET /api/admin/performance", Handler: plugin.Handle(a.performance)},
 		{Pattern: "GET /api/admin/benchmarks", Handler: plugin.Handle(a.listBenchmarks)},
 		{Pattern: "GET /api/admin/benchmarks/{id}", Handler: plugin.Handle(a.benchmarkDetails)},
-		{Pattern: "POST /api/admin/benchmarks", Handler: plugin.Raw[benchmarkFile, []store.Benchmark]("json", a.addBenchmark)},
+		{Pattern: "POST /api/admin/benchmarks", Handler: plugin.Raw[benchmarkFile, []statistics.Benchmark]("json", a.addBenchmark)},
 		{Pattern: "DELETE /api/admin/benchmarks/{id}", Handler: plugin.Handle(a.deleteBenchmark)},
 		{Pattern: "POST /api/admin/benchmarks/run", Handler: plugin.HandleStatus(http.StatusAccepted, a.runBenchmark)},
 		{Pattern: "DELETE /api/admin/benchmarks/run", Handler: plugin.Handle(a.stopBenchmark)},

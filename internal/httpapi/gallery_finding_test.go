@@ -31,10 +31,10 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 func TestGalleryListsBestMatchesFirst(t *testing.T) {
@@ -847,7 +847,7 @@ func TestStatsBucketDaysInTheNamedTimeZone(t *testing.T) {
 	})
 	apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','done',0,0)`)
 	apitest.Exec(t, f, "UPDATE media SET job_id = (SELECT max(id) FROM jobs) WHERE id IN (?, ?)", items[0], items[1])
-	stats := apitest.ReadJSON[store.AccountStats](t, apitest.Request(t, f, "GET", "/api/stats?timeZone=Australia/Sydney", "", nil, 200))
+	stats := apitest.ReadJSON[statistics.AccountStats](t, apitest.Request(t, f, "GET", "/api/stats?timeZone=Australia/Sydney", "", nil, 200))
 	days := apitest.ReadJSON[[]listing.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?sort=oldest&timeZone=Australia/Sydney", "", nil, 200))
 	if stats.FirstDay != "2026-04-04" || stats.LongestStreak != 2 || len(days) != 2 || days[0].Period != stats.FirstDay {
 		t.Fatalf("stats %+v, timeline %+v", stats, days)

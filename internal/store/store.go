@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 //go:embed migrations/*.sql
@@ -30,9 +31,7 @@ type Store struct {
 	Items      *items.Store
 	Listing    *listing.Store
 	Jobs       *jobs.Store
-
-	// samples holds how requests ran until KeepSamples writes them.
-	samples chan ModelSample
+	Statistics *statistics.Store
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
@@ -47,7 +46,7 @@ func OpenWithDriver(ctx context.Context, path, driver string) (*Store, error) {
 	known := models.New(db)
 	access := accounts.New(db, known)
 	made := items.New(db)
-	s := &Store{DB: db, Jobs: jobs.New(db, made), Listing: listing.New(db, made, known), Items: made, Settings: settings.New(db, access, known), Characters: characters.New(db), Accounts: access, Models: known, samples: make(chan ModelSample, 256)}
+	s := &Store{DB: db, Statistics: statistics.New(db), Jobs: jobs.New(db, made), Listing: listing.New(db, made, known), Items: made, Settings: settings.New(db, access, known), Characters: characters.New(db), Accounts: access, Models: known}
 	if err := s.Items.TitleUntitled(ctx); err != nil {
 		s.Close()
 		return nil, err

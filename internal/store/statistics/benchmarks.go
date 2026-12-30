@@ -1,4 +1,4 @@
-package store
+package statistics
 
 import (
 	"context"
@@ -98,7 +98,7 @@ func (s *Store) AddBenchmark(ctx context.Context, b BenchmarkDetails) (Benchmark
 	if err != nil {
 		return b.Benchmark, err
 	}
-	err = s.Write(ctx, func(tx *sql.Tx) error {
+	err = s.db.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `INSERT INTO benchmarks(suite,model,provider,version,reasoning,setup,score,metrics,tasks,details,ran_at)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, b.Suite, b.Model, b.Provider, b.Version, b.Reasoning, b.Setup, b.Score,
 			string(metrics), string(tasks), string(b.Details), b.RanAt).Scan(&b.ID)
@@ -108,7 +108,7 @@ func (s *Store) AddBenchmark(ctx context.Context, b BenchmarkDetails) (Benchmark
 
 // Benchmarks lists results newest first, at most 500, narrowed to a suite or model unless blank.
 func (s *Store) Benchmarks(ctx context.Context, suite Suite, model string) ([]Benchmark, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT "+benchmarkColumns+` FROM benchmarks
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT "+benchmarkColumns+` FROM benchmarks
 		WHERE (?1='' OR suite=?1) AND (?2='' OR model=?2) ORDER BY ran_at DESC,id DESC LIMIT 500`, suite, model)
 	if err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ func (s *Store) Benchmarks(ctx context.Context, suite Suite, model string) ([]Be
 // BenchmarkByID returns one benchmark result with its stored raw tool details, or sql.ErrNoRows.
 func (s *Store) BenchmarkByID(ctx context.Context, id int64) (BenchmarkDetails, error) {
 	var details string
-	b, err := scanBenchmark(s.ReadDB.QueryRowContext(ctx, "SELECT "+benchmarkColumns+",details FROM benchmarks WHERE id=?", id), &details)
+	b, err := scanBenchmark(s.db.ReadDB.QueryRowContext(ctx, "SELECT "+benchmarkColumns+",details FROM benchmarks WHERE id=?", id), &details)
 	if err != nil {
 		return BenchmarkDetails{}, err
 	}
@@ -143,7 +143,7 @@ func scanBenchmark(row interface{ Scan(...any) error }, more ...any) (Benchmark,
 }
 
 func (s *Store) DeleteBenchmark(ctx context.Context, id int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "DELETE FROM benchmarks WHERE id=? RETURNING id", id).Scan(&id)
 	})
 }

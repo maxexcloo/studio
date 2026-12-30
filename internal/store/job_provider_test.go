@@ -1,11 +1,16 @@
-package store
+package store_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/testsqlite"
+)
 
 func TestMigrationSplitsComparisonVariantKindFromProvider(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := Open(ctx, databaseBefore(t, "999", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"))
+	db, err := store.Open(ctx, testsqlite.DatabaseBefore(t, "999", "INSERT INTO accounts(subject,name) VALUES ('local','Studio')"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,8 +15,8 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/statistics"
 )
 
 // The conversation shows how many of a batch's prompts are written, and clears it once they are.
@@ -153,7 +153,7 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 	s.Cloud.Converse = func(ctx context.Context, model string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		ctx, done := radiance.Asking(ctx, model)
 		defer done()
-		radiance.Record(ctx, s.Store, store.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: true})
+		radiance.Record(ctx, s.Store.Statistics, statistics.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: true})
 		text := `{"prompt":"a baker at dawn"}`
 		if radiance.Job(ctx) == "ideas" {
 			if text = `{"ideas":["a baker at dawn","a baker at dusk"]}`; planned.Add(1) == 1 {
@@ -168,8 +168,8 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	s.Store.KeepSamples(ctx)
-	got, err := s.Store.Performance(t.Context(), 30)
+	s.Store.Statistics.KeepSamples(ctx)
+	got, err := s.Store.Statistics.Performance(t.Context(), 30)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("want the plan and the prompts, got %+v: %v", got, err)
 	}
@@ -178,7 +178,7 @@ func TestScenesKeepWhyTheirModelWasChosen(t *testing.T) {
 		retried float64
 	}{{"chat-prompts", 0}, {"ideas", 1}} {
 		if p := got[i]; p.Kind != want.kind || p.Model != "cloud/talker" || p.Samples != 2 || p.RetryRate != want.retried ||
-			!slices.Equal(p.Reasons, []store.ModelReason{store.ReasonNamed}) {
+			!slices.Equal(p.Reasons, []statistics.ModelReason{statistics.ReasonNamed}) {
 			t.Errorf("want %+v, got %+v", want, p)
 		}
 	}

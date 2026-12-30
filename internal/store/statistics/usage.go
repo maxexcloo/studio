@@ -1,4 +1,4 @@
-package store
+package statistics
 
 import (
 	"context"
@@ -34,7 +34,7 @@ type UsageRecord struct {
 // Usage reads an account's runs, or every account's when account is 0.
 func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageRecord, error) {
 	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-days).UnixMilli()
-	rows, err := s.ReadDB.QueryContext(ctx, `WITH j AS (
+	rows, err := s.db.ReadDB.QueryContext(ctx, `WITH j AS (
 	    SELECT id, created_at, model, kind, provider, origin, origin_ref, status, started_at, updated_at
 	    FROM jobs WHERE (?=0 OR account_id=?) AND created_at>=?
 	  ), m AS (
@@ -61,7 +61,7 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 // recentByAccount totals each account's recent outputs, cloud jobs and GPU time in one query.
 func (s *Store) recentByAccount(ctx context.Context, days int) (map[int64]Recent, error) {
 	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-days).UnixMilli()
-	rows, err := s.ReadDB.QueryContext(ctx, `WITH j AS (
+	rows, err := s.db.ReadDB.QueryContext(ctx, `WITH j AS (
 	    SELECT id, account_id, kind, provider, status, started_at, updated_at
 	    FROM jobs WHERE created_at>=?
 	  ), m AS (
@@ -126,24 +126,24 @@ type AccountStats struct {
 // Stats totals what the account's jobs made, by days in zone.
 func (s *Store) Stats(ctx context.Context, account int64, zone *time.Location) (AccountStats, error) {
 	var out AccountStats
-	err := s.ReadDB.QueryRowContext(ctx, `SELECT coalesce(sum(kind='upscale'),0),
+	err := s.db.ReadDB.QueryRowContext(ctx, `SELECT coalesce(sum(kind='upscale'),0),
 	  coalesce(sum(CASE WHEN updated_at>started_at THEN updated_at-started_at ELSE 0 END),0)
 	  FROM jobs WHERE account_id=? AND status='done'`, account).Scan(&out.Upscales, &out.Milliseconds)
 	if err != nil {
 		return out, err
 	}
-	err = s.ReadDB.QueryRowContext(ctx, `SELECT j.model FROM media m JOIN jobs j ON j.id=m.job_id
+	err = s.db.ReadDB.QueryRowContext(ctx, `SELECT j.model FROM media m JOIN jobs j ON j.id=m.job_id
 	  WHERE j.account_id=? GROUP BY j.model ORDER BY count(*) DESC,j.model LIMIT 1`, account).Scan(&out.Model)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return out, err
 	}
 	var first, end sql.NullInt64
-	err = s.ReadDB.QueryRowContext(ctx, `SELECT min(m.created_at),max(m.created_at) FROM media m JOIN jobs j ON j.id=m.job_id
+	err = s.db.ReadDB.QueryRowContext(ctx, `SELECT min(m.created_at),max(m.created_at) FROM media m JOIN jobs j ON j.id=m.job_id
 	  WHERE j.account_id=? AND m.created_at>0`, account).Scan(&first, &end)
 	if err != nil {
 		return out, err
 	}
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT date((m.created_at+`+listing.ZoneOffset(zone, "m.created_at", first, end)+`)/1000,'unixepoch'),
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT date((m.created_at+`+listing.ZoneOffset(zone, "m.created_at", first, end)+`)/1000,'unixepoch'),
 	  sum(m.kind='audio'),sum(m.kind='image'),sum(m.kind='video'),
 	  sum(CASE WHEN m.kind='image' THEN coalesce(m.width*m.height,0) ELSE 0 END)
 	  FROM media m JOIN jobs j ON j.id=m.job_id WHERE j.account_id=? GROUP BY 1 ORDER BY 1`, account)
