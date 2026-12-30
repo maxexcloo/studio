@@ -14,7 +14,7 @@ import {
   useModels,
 } from "../../../queries/models/models";
 import { type Choice } from "../../../ui/fields/select";
-import { cloudModel, useChatModelLists } from "../../models/chat-model-lists";
+import { cloudModel, useChatModelLists } from "../../models/chat-model-options";
 import { keyTitle } from "./key-title";
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>[+<kind>]+cloud`. */

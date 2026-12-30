@@ -17,7 +17,7 @@ import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
 import { PresetForm } from "../../chat/preset-form";
 import { useDeleteSharedPreset, useSaveSharedPreset, useSharedPresets } from "../../chat/queries";
-import { useChatModelLists } from "../../models/chat-model-lists";
+import { useChatModelLists } from "../../models/chat-model-options";
 import { mergePresets, type Preset, thinkingOf, withPreset } from "../../models/chat-presets";
 import { ModelSelect } from "../../models/model-select";
 

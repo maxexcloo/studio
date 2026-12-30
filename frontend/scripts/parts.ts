@@ -275,7 +275,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "Media and chat models as every screen lists and picks them, and what a model's card allows.",
       open: [
         "chat-model-list",
-        "chat-model-lists",
+        "chat-model-options",
         "chat-prefs",
         "chat-presets",
         "lora-base",
