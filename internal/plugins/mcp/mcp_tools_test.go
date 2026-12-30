@@ -225,6 +225,21 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"song":%d}`, radiancefake.VideoModel, song.ID)); !reply.IsError {
 		t.Fatalf("a song went to a model that takes none: %+v", reply)
 	}
+	// Speech clones a clip's voice: one Studio made has its own words, any other those given.
+	var cloned struct{ Jobs []struct{ ID int64 } }
+	ok("generate", fmt.Sprintf(`{"prompt":"hello","kind":"audio","models":[%q],"references":[%d,%[2]d],"transcripts":["","la la"]}`, radiancefake.SpeechModel, song.ID), &cloned)
+	if got := string(apitest.RequestOf(t, f, cloned.Jobs[0].ID)["references"]); got != `[{"text":"song"},{"text":"la la"}]` {
+		t.Fatalf("generate queued the voices as %s", got)
+	}
+	for _, args := range []string{
+		fmt.Sprintf(`{"prompt":"hello","kind":"audio","models":[%q],"references":[%d]}`, radiancefake.MusicModel, song.ID),
+		fmt.Sprintf(`{"prompt":"hello","kind":"audio","models":[%q],"references":[%d],"transcripts":["a","b"]}`, radiancefake.SpeechModel, song.ID),
+		fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"references":[%d],"transcripts":["a"]}`, radiancefake.FramesVideoModel, made.ID),
+	} {
+		if reply := call("generate", args); !reply.IsError {
+			t.Fatalf("generate took %s: %+v", args, reply)
+		}
+	}
 	var scored struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"song":%d}`, radiancefake.FramesVideoModel, song.ID), &scored)
 	if len(scored.Jobs) != 1 || !slices.Equal(apitest.ReferencesOf(t, f, scored.Jobs[0].ID), []store.Reference{{ID: song.ID, Role: "song"}}) {

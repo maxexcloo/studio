@@ -200,3 +200,20 @@ func TestAVoiceTakesAnyNameUnlessTheCardListsThem(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAudioModelClonesAsManyVoicesAsItsCardSays(t *testing.T) {
+	t.Parallel()
+	for card, want := range map[string]int{
+		`{"audio_generation":true,"audio_kind":"speech","audio_max_references":1}`: 1,
+		`{"audio_generation":true,"audio_kind":"music","audio_max_references":0}`:  0,
+		`{"audio_generation":true,"audio_kind":"speech"}`:                          0,
+	} {
+		var m radiance.Model
+		if err := json.Unmarshal([]byte(`{"id":"voice","capabilities":`+card+`}`), &m); err != nil {
+			t.Fatal(err)
+		}
+		if got := queue.ModelCapabilities(m).AudioReferences; got != want {
+			t.Errorf("%s: takes %d references, want %d", card, got, want)
+		}
+	}
+}

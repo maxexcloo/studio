@@ -37,10 +37,16 @@ func (s Service) requestSettings(ctx context.Context, args Request, model string
 	if len(args.Roles) > len(args.References) {
 		return settings, nil, invalid("give roles one role for each reference")
 	}
+	if len(args.Transcripts) > 0 && (args.Kind != "audio" || len(args.Transcripts) > len(args.References)) {
+		return settings, nil, invalid("give transcripts only for audio references, at most one for each")
+	}
 	for i, id := range args.References {
 		ref := store.Reference{ID: id, Muted: slices.Contains(args.Muted, id)}
 		if i < len(args.Roles) {
 			ref.Role = args.Roles[i]
+		}
+		if i < len(args.Transcripts) {
+			ref.Text = args.Transcripts[i]
 		}
 		settings.References = append(settings.References, ref)
 	}

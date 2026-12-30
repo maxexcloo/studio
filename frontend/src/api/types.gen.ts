@@ -4251,7 +4251,7 @@ export type PushPublicKey = { "publicKey": string; };
 
 export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "subscription": PushBrowserSubscriptionInput; };
 
-export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "batch"?: number; "builtInVoices"?: Array<string>; "cuts"?: boolean; "defaultLoras"?: Array<string>; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "feather"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "minPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "schedulers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "speed"?: string; "startFrame"?: boolean; "stepRange"?: Array<number>; "strength"?: boolean; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceFree"?: boolean; "voiceLibrary"?: boolean; };
+export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "audioReferences"?: number; "batch"?: number; "builtInVoices"?: Array<string>; "cuts"?: boolean; "defaultLoras"?: Array<string>; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "feather"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "minPixels"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "schedulers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "speed"?: string; "startFrame"?: boolean; "stepRange"?: Array<number>; "strength"?: boolean; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceFree"?: boolean; "voiceLibrary"?: boolean; };
 
 export type QueuePartial = { "index": number; "step": number; "url": string; };
 
@@ -4471,9 +4471,9 @@ export type StoreRecipe = { "kind": string; "model": string; "name": string; "se
 
 export type StoreRecipeInput = { "kind": string; "model": string; "name": string; "settings": StoreSettingsInput; };
 
-export type StoreReference = { "id": number; "muted"?: boolean; "role": string; };
+export type StoreReference = { "id": number; "muted"?: boolean; "role": string; "text"?: string; };
 
-export type StoreReferenceInput = { "id": number; "muted"?: boolean; "role": string; };
+export type StoreReferenceInput = { "id": number; "muted"?: boolean; "role": string; "text"?: string; };
 
 export type StoreRemoved = { "id": string; };
 

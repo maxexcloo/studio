@@ -2,7 +2,9 @@ package radiancefake
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"net/http"
 	"slices"
@@ -59,9 +61,73 @@ func speech(w http.ResponseWriter, r *http.Request) {
 	case body["model"] == MusicModel && strings.TrimSpace(instructions) == "":
 		problem(w, http.StatusBadRequest, "instructions: this model needs a style")
 	default:
+		if why := referencesProblem(body); why != "" {
+			problem(w, http.StatusBadRequest, why)
+			return
+		}
 		w.Header().Set("Content-Type", "audio/wav")
 		_, _ = w.Write(tone(8000))
 	}
+}
+
+// referencesProblem is why Radiance 2.14 refuses a request's references (speech_load_refs): each is
+// an object of a clip, as a data: URL or bare base64, and its transcript, both required, up to the
+// card's audio_max_references.
+func referencesProblem(body map[string]any) string {
+	if body["references"] == nil {
+		return ""
+	}
+	references, ok := body["references"].([]any)
+	if !ok {
+		return `references: expected an array of {"audio", "text"}`
+	}
+	most := 0
+	if i := slices.IndexFunc(audioCards, func(c card) bool { return c.ID == body["model"] }); i >= 0 {
+		most, _ = audioCards[i].Capabilities["audio_max_references"].(int)
+	}
+	switch {
+	case len(references) > 0 && most == 0:
+		return "references: this model takes no reference audio; its voice is described in the input"
+	case len(references) > most:
+		return fmt.Sprintf("references: at most %d references a request", most)
+	}
+	for i, entry := range references {
+		at := fmt.Sprintf("references[%d]", i)
+		reference, ok := entry.(map[string]any)
+		if !ok {
+			return at + `: expected an object {"audio", "text"}`
+		}
+		for key := range reference {
+			if key != "audio" && key != "text" {
+				return at + "." + key + ": a reference is its audio and its text"
+			}
+		}
+		audio, ok := reference["audio"].(string)
+		if !ok {
+			return at + ".audio: the clip is required, as a data: URL or base64 of an audio file"
+		}
+		if text, _ := reference["text"].(string); strings.TrimSpace(text) == "" {
+			return at + ".text: the clip's transcript is required, as a non-empty string"
+		}
+		if rest, isURL := strings.CutPrefix(audio, "data:"); isURL {
+			meta, data, found := strings.Cut(rest, ",")
+			switch {
+			case !found:
+				return at + ".audio: malformed data: URL"
+			case !strings.Contains(meta, "base64"):
+				return at + ".audio: data: URL must be base64 encoded"
+			}
+			audio = data
+		}
+		data, err := base64.StdEncoding.DecodeString(audio)
+		switch {
+		case err != nil:
+			return at + ".audio: invalid base64"
+		case len(data) == 0:
+			return at + ".audio: the clip could not be used: empty"
+		}
+	}
+	return ""
 }
 
 func voices(w http.ResponseWriter, r *http.Request) {

@@ -101,6 +101,12 @@ func SettingsOf(request json.RawMessage, references []Reference, triggers map[st
 		Resolution: text("resolution"), Background: text("background"), Instructions: text("instructions"), Voice: text("voice"), Sound: boolOf(r["generate_audio"]), Served: text("served"),
 		LoRAs: LoRAsOf(r), References: references}
 	_ = json.Unmarshal(r["rebalance"], &s.Rebalance)
+	if spoken := SpokenOf(r); len(spoken) > 0 && len(spoken) == len(references) {
+		s.References = slices.Clone(references)
+		for i := range spoken {
+			s.References[i].Text = spoken[i].Text
+		}
+	}
 	for i, lora := range s.LoRAs {
 		if words, ok := triggers[lora.Name]; ok {
 			s.LoRAs[i].Triggers = append([]string{}, words...)
@@ -298,6 +304,13 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 		if in.Feather != nil && kind == "image" {
 			set("mask_feather", *in.Feather)
 		}
+	}
+	if kind == "audio" && len(in.References) > 0 {
+		spoken := make([]Spoken, len(in.References))
+		for i, ref := range in.References {
+			spoken[i].Text = ref.Text
+		}
+		set("references", spoken)
 	}
 	if in.Target != 0 {
 		set("target", in.Target)

@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { Hash, ImagePlus, Layers, ScanSearch, Sparkles } from "lucide";
+import { Hash, ImagePlus, Layers, ScanSearch, Sparkles, Speech } from "lucide";
 import { flush } from "solid-js";
 
 import { api } from "../../api/client";
@@ -24,6 +24,7 @@ import { choice, shared } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import {
   addItemReference,
+  addVoices,
   animate,
   applyRecipe,
   chooseModel,
@@ -258,6 +259,31 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     ];
   };
 
+  // Audio joins the audio draft as the voice to clone, on a model that clones one; no row while no
+  // model does.
+  const voiceRow = (m: StoreMedia) => {
+    if (m.kind !== "audio") return [];
+    const own = composer.audio.model;
+    const takers = offered(models.loaded("audio"), own).filter((x) => x.caps.audioReferences);
+    const model = takers.find((x) => x.id === own) ?? firstReady(takers);
+    if (!model) return [];
+    return [
+      {
+        id: "voice",
+        label: "Clone Voice in Composer",
+        description: "Speaks new words in its voice.",
+        icon: <Icon of={Speech} />,
+        onSelect: () =>
+          compose(() => {
+            switchKind("audio");
+            flush();
+            if (model.id !== own) chooseModel(model);
+            addVoices([m], []);
+          }),
+      },
+    ];
+  };
+
   /** The LoRAs picked in a menu, as the composer's draft takes them; without a pick the draft keeps its own. */
   const pickedLoras = (m: StoreMedia, menu: Menu) => {
     const list = m.kind === "image" ? choices.pickedLoras(m, menu) : undefined;
@@ -355,6 +381,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     // An item's menus list this as a row of its own, beside Add to Collection.
     discover: (m: StoreMedia): (MenuItem & { id: string })[] => [
       ...reviewRow(m),
+      ...voiceRow(m),
       ...songRow(m),
       {
         id: "recipe",

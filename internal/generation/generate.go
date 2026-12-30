@@ -39,6 +39,7 @@ type Request struct {
 	Characters      []string       `json:"characters,omitempty"`
 	Roles           []string       `json:"roles,omitempty"`
 	Muted           []int64        `json:"muted,omitempty"`
+	Transcripts     []string       `json:"transcripts,omitempty"`
 	Mask            string         `json:"mask,omitempty"`
 	Song            int64          `json:"song,omitempty"`
 	LoRAs           []AskedLoRA    `json:"loras,omitempty"`

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,8 +36,8 @@ func (sourceGone) Is(target error) bool { return target == ErrReference }
 const MaxReferences = 4
 
 // defaultRoles is the role a reference plays when the job names none: an image job's are edit
-// pictures and a video's is its first frame.
-var defaultRoles = map[string]string{"image": "reference", "video": "start"}
+// pictures, a video's is its first frame and an audio job's are clips whose voice it clones.
+var defaultRoles = map[string]string{"audio": "reference", "image": "reference", "video": "start"}
 
 // roleReferences checks the job's references name media and gives each without a role the
 // kind's default.
@@ -115,6 +116,20 @@ func referenceFields(kind string, roles []string, video videoInputs) ([]string, 
 	return fields, nil
 }
 
+// audioFields names the field an audio job's references fill, all the one list, refusing more than
+// the model clones a voice from.
+func audioFields(references []store.Reference, most int) ([]string, error) {
+	switch {
+	case most <= 0:
+		return nil, fmt.Errorf("%w: this model takes no audio references", ErrInvalidJob)
+	case len(references) > most:
+		return nil, fmt.Errorf("%w: this model takes up to %d audio references", ErrInvalidJob, most)
+	case slices.ContainsFunc(references, func(ref store.Reference) bool { return ref.Role != "reference" }):
+		return nil, fmt.Errorf("%w: Radiance takes audio references only in the \"reference\" role", ErrInvalidJob)
+	}
+	return slices.Repeat([]string{"references"}, len(references)), nil
+}
+
 // describe names the video references a model takes, for a refusal.
 func (v videoInputs) describe() string {
 	var takes []string
@@ -182,12 +197,15 @@ func (q *Queue) referenceFieldsFor(ctx context.Context, job store.Job) ([]string
 	if len(job.References) == 0 {
 		return nil, nil
 	}
-	if job.Kind != "image" && job.Kind != "video" {
+	if job.Kind != "audio" && job.Kind != "image" && job.Kind != "video" {
 		return nil, ErrReference
 	}
 	card, known, err := q.knownCard(ctx, job.Model)
 	if err != nil {
 		return nil, err
+	}
+	if job.Kind == "audio" {
+		return audioFields(job.References, card.Capabilities.AudioMaxReferences)
 	}
 	// Radiance refuses each edit on a model that edits no pictures, so none is queued.
 	if job.Kind == "image" && job.Provider != store.ProviderCloud && known && !card.Capabilities.ImageEdit {
@@ -211,7 +229,7 @@ func (q *Queue) validateReferences(ctx context.Context, account int64, job store
 		return err
 	}
 	for _, ref := range job.References {
-		if _, ok := q.reference(ctx, account, ref); !ok {
+		if _, ok := q.reference(ctx, account, job.Kind, ref); !ok {
 			return q.lost(ctx, account, job, ref)
 		}
 	}
@@ -243,12 +261,13 @@ func (q *Queue) SourceKept(ctx context.Context, account int64, item store.Media)
 }
 
 // reference reads a reference's media when it is the account's and of the kind its role takes: a
-// video for a clip or sound, audio or a video's soundtrack for a song, else a picture.
-func (q *Queue) reference(ctx context.Context, account int64, ref store.Reference) (store.Media, bool) {
+// video for a clip or sound, audio or a video's soundtrack for a song, audio for an audio job, else a
+// picture.
+func (q *Queue) reference(ctx context.Context, account int64, kind string, ref store.Reference) (store.Media, bool) {
 	item, err := q.db.Media(ctx, account, ref.ID)
 	want := "image"
 	switch {
-	case ref.Role == "song" && item.Kind == "audio":
+	case kind == "audio" || ref.Role == "song" && item.Kind == "audio":
 		want = "audio"
 	case ref.Role == "song" || clipRole(ref.Role):
 		want = "video"
@@ -272,6 +291,13 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 	if err != nil {
 		return job, err
 	}
+	if job.Kind == "audio" {
+		if err := q.withSpoken(ctx, job, params); err != nil {
+			return job, err
+		}
+		job.Request, err = json.Marshal(params)
+		return job, err
+	}
 	card, _, err := q.knownCard(ctx, job.Model)
 	if err != nil {
 		return job, err
@@ -289,7 +315,7 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 		delete(params, "height")
 	}
 	for i, ref := range job.References {
-		item, ok := q.reference(ctx, job.AccountID, ref)
+		item, ok := q.reference(ctx, job.AccountID, job.Kind, ref)
 		if !ok {
 			return job, q.lost(ctx, job.AccountID, job, ref)
 		}

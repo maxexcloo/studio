@@ -83,6 +83,9 @@ export type Draft = {
   muted: number[];
   sounds: number[];
   song: number[];
+  /** Gallery audio an audio draft clones a voice from, and what each says, by ID. */
+  voices: number[];
+  transcripts: Record<string, string>;
   /** The video's frame its song starts at; unset is its first. */
   guideFrame?: number;
   mask: string;
@@ -121,6 +124,8 @@ const fresh = (kind: Kind): Draft => ({
   muted: [],
   sounds: [],
   song: [],
+  voices: [],
+  transcripts: {},
   mask: "",
   compare: null,
   upscale: false,
@@ -165,6 +170,11 @@ export const updateDraft = (patch: Partial<Draft>, kind?: Kind) => {
     const moved = patch.references && patch.references[0] !== d.references[0];
     // A clip taken out is no longer muted.
     const muted = patch.clips && d.muted.filter((id) => patch.clips!.includes(id));
+    // Nor does a voice taken out keep its transcript.
+    const said = { ...d.transcripts, ...patch.transcripts };
+    const transcripts =
+      patch.voices &&
+      Object.fromEntries(patch.voices.flatMap((id) => (id in said ? [[id, said[id]!]] : [])));
     const emptied = patch.prompt !== undefined && !patch.prompt.trim();
     Object.assign(
       d,
@@ -172,6 +182,7 @@ export const updateDraft = (patch: Partial<Draft>, kind?: Kind) => {
       muted && { muted },
       emptied && { characters: pickedOf(d.characters), history: undefined },
       patch,
+      transcripts && { transcripts },
     );
   });
   touch();
@@ -408,13 +419,24 @@ export const usePrompt = (kind: Kind, prompt: string, negative: string, seed?: s
     ...(seed === undefined ? {} : { seed }),
   });
 
-/** The draft's lists of references: frames/image refs, video reference pictures, clips, sounds and its song. */
-export const REFERENCE_FIELDS = ["references", "pictures", "clips", "sounds", "song"] as const;
+/** The draft's lists of references: frames/image refs, video reference pictures, clips, sounds and its song, and an audio draft's voices. */
+export const REFERENCE_FIELDS = [
+  "references",
+  "pictures",
+  "clips",
+  "sounds",
+  "song",
+  "voices",
+] as const;
 export type ReferenceField = (typeof REFERENCE_FIELDS)[number];
 
-/** A request's references as the draft holds them: frames, reference pictures, clips, sounds and song. */
-function byRole(kind: Kind, refs: { id: number; role?: string; muted?: boolean }[]) {
+/** A request's references as the draft holds them: frames, reference pictures, clips, sounds and song, or voices. */
+function byRole(
+  kind: Kind,
+  refs: { id: number; role?: string; muted?: boolean; text?: string }[],
+): Partial<Draft> {
   const of = (role: string) => refs.filter((r) => r.role === role).map((r) => r.id);
+  if (kind === "audio") return { voices: refs.map((r) => r.id), transcripts: wordsOf(refs) };
   if (kind !== "video")
     return {
       references: refs
@@ -445,6 +467,28 @@ function byRole(kind: Kind, refs: { id: number; role?: string; muted?: boolean }
       : "frames") as VideoMode,
   };
 }
+
+const wordsOf = (refs: { id: number; text?: string }[]) =>
+  Object.fromEntries(refs.flatMap((r) => (r.text ? [[String(r.id), r.text]] : [])));
+
+/** What picked audio says, as far as Studio knows: the words it was made from. A transcript already written stays. */
+export const saidBy = (items: Pick<StoreMedia, "id" | "prompt">[]) => ({
+  ...wordsOf(items.map((m) => ({ id: m.id, text: m.prompt }))),
+  ...snapshot(composer.audio.transcripts),
+});
+
+/** Adds audio to the audio draft as voices to clone, after `kept`. */
+export const addVoices = (
+  items: Pick<StoreMedia, "id" | "prompt">[],
+  kept: number[] = composer.audio.voices,
+) =>
+  updateDraft(
+    {
+      voices: [...new Set([...kept, ...items.map((m) => m.id)])],
+      transcripts: saidBy(items),
+    },
+    "audio",
+  );
 
 /**
  * Adds an item as a reference to the image draft (Reference in Composer, drag or paste), into an
@@ -513,12 +557,15 @@ export const droppedId = (data: DataTransfer) =>
   Number(
     data.getData("application/x-studio-media") ||
       (data.getData("text/uri-list") || data.getData("text/plain")).match(
-        /(?:images|videos)\/(\d+)/,
+        /(?:images|videos|audio)\/(\d+)/,
       )?.[1],
   );
 
-/** The picture a dropped item gives: an image as it is, a video as its last frame. */
-export const droppedReference = async (id: number) => referenceOf(await fetchItem(id));
+/** The picture a dropped item gives: an image as it is, a video as its last frame, and none (0) for audio. */
+export const droppedReference = async (id: number) => {
+  const m = await fetchItem(id);
+  return m.kind === "audio" ? 0 : referenceOf(m);
+};
 
 /** What a reference that couldn't be added says. */
 export const referenceFailed = () => void toast.error("Couldn't add the reference.");

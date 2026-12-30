@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -56,6 +57,61 @@ func (p *Audio) check(ctx context.Context, db *store.Store, a store.Account, job
 	return nil
 }
 
+// fitSpoken fills in what each of an audio job's references says, as Radiance needs a transcript with
+// each clip: the one given, else the words the clip was made from.
+func (q *Queue) fitSpoken(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+	if job.Kind != "audio" {
+		return nil
+	}
+	if len(job.References) == 0 {
+		delete(params, "references")
+		return nil
+	}
+	given := store.SpokenOf(params)
+	spoken := make([]store.Spoken, len(job.References))
+	for i, ref := range job.References {
+		if i < len(given) {
+			spoken[i].Text = strings.TrimSpace(given[i].Text)
+		}
+		if spoken[i].Text != "" {
+			continue
+		}
+		item, err := q.db.Media(ctx, account, ref.ID)
+		if err != nil {
+			return err
+		}
+		if spoken[i].Text = strings.TrimSpace(item.Prompt); spoken[i].Text == "" {
+			return fmt.Errorf("%w: write what audio reference %d says, word for word", ErrInvalidJob, i+1)
+		}
+	}
+	var err error
+	params["references"], err = json.Marshal(spoken)
+	return err
+}
+
+// withSpoken adds an audio job's clips to its request, each beside its transcript. Radiance reads
+// any format, so each goes as it is.
+func (q *Queue) withSpoken(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
+	spoken := store.SpokenOf(params)
+	if len(spoken) != len(job.References) {
+		return ErrReference
+	}
+	for i, ref := range job.References {
+		item, ok := q.reference(ctx, job.AccountID, job.Kind, ref)
+		if !ok {
+			return q.lost(ctx, job.AccountID, job, ref)
+		}
+		data, _, err := q.files.Clip(ctx, item)
+		if err != nil {
+			return Reason{fmt.Sprintf("Studio could not read reference %d", i+1), err}
+		}
+		spoken[i].Audio = "data:" + item.MIME + ";base64," + base64.StdEncoding.EncodeToString(data)
+	}
+	var err error
+	params["references"], err = json.Marshal(spoken)
+	return err
+}
+
 // Run sends the request whole and saves the audio Radiance returns.
 func (p *Audio) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
 	request, err := parameters(job)
@@ -63,7 +119,7 @@ func (p *Audio) Run(ctx context.Context, job store.Job, reporter *Reporter) erro
 		return err
 	}
 	sent := map[string]json.RawMessage{"model": request["model"], "input": request["prompt"], "response_format": json.RawMessage(`"wav"`)}
-	for _, key := range []string{"instructions", "voice", "duration", "seed"} {
+	for _, key := range []string{"instructions", "voice", "references", "duration", "seed"} {
 		if value, ok := request[key]; ok {
 			sent[key] = value
 		}

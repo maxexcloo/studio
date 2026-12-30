@@ -61,7 +61,7 @@ function modelsInfo(args: Record<string, unknown>, value: unknown, resolve: Tool
       mKind === "video" && caps.audio ? "Audio" : "",
     ].filter(Boolean);
     const notes = [
-      caps.references ? "References" : "",
+      caps.references || caps.audioReferences ? "References" : "",
       caps.videoClips ? "Video Clips" : "",
       list(m.voices).length ? count(list(m.voices).length, "Voice") : "",
     ].filter(Boolean);

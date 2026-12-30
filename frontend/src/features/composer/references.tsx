@@ -6,6 +6,7 @@ import {
   For,
   Loading,
   Show,
+  snapshot,
   untrack,
   type Signal,
 } from "solid-js";
@@ -21,12 +22,15 @@ import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { Stepper } from "../../ui/stepper";
+import { TextArea } from "../../ui/text-field";
 import {
   addItemReference,
+  addVoices,
   composer,
   draft,
   referenceFailed,
   referenceOf,
+  saidBy,
   updateDraft,
   type ReferenceField,
 } from "./draft";
@@ -47,12 +51,24 @@ import { useCurrent, useTakesReferences } from "./submit";
 
 /** Empties every slot and returns what puts them back. */
 function clearReferences() {
-  const { references, pictures, clips, muted, sounds, song, mask } = draft();
-  updateDraft({ references: [], pictures: [], clips: [], sounds: [], song: [] });
-  return () => updateDraft({ references, pictures, clips, muted, sounds, song, mask });
+  const { references, pictures, clips, muted, sounds, song, voices, transcripts, mask } =
+    snapshot(draft());
+  updateDraft({ references: [], pictures: [], clips: [], sounds: [], song: [], voices: [] });
+  return () =>
+    updateDraft({
+      references,
+      pictures,
+      clips,
+      muted,
+      sounds,
+      song,
+      voices,
+      transcripts,
+      mask,
+    });
 }
 
-type Media = { pictures: string[]; clips: string[]; sounds: string[]; song: string[] };
+type Media = ReturnType<typeof clipSlots>;
 
 /**
  * The References chip: the gallery and uploads to choose from beside the model's numbered slots by
@@ -80,7 +96,7 @@ export function ReferencesChip() {
   const refs = () =>
     [
       ...draft().references.slice(0, roles().length),
-      ...(["pictures", "clips", "sounds", "song"] as const).flatMap((k) =>
+      ...(["pictures", "clips", "sounds", "song", "voices"] as const).flatMap((k) =>
         draft()[k].slice(0, media()[k].length),
       ),
     ].filter(Boolean);
@@ -147,6 +163,11 @@ export const FIELDS = {
     want: "audio",
     note: "The song plays as the video's soundtrack.",
   },
+  voices: {
+    label: "Voices",
+    want: "audio",
+    note: "The voice heard here speaks, in place of one from the voice library.",
+  },
 } as const;
 
 type Browse = {
@@ -177,7 +198,7 @@ function Picker(props: {
   } = untrack(() => props.browse);
   const [replacing, setReplacing] = createSignal<number | null>(null);
   const [preview, setPreview] = createSignal<number | null>(null);
-  // Frames/image references, video reference pictures, clips, sounds, or song.
+  // Frames/image references, video reference pictures, clips, sounds, song, or voices.
   const rolesOf = (f: ReferenceField) => (f === "references" ? props.roles : props.media[f]);
   const video = () => (current()?.caps.kind ?? composer.kind) === "video";
   const labelOf = (f: ReferenceField) =>
@@ -211,10 +232,12 @@ function Picker(props: {
   const set = (list: number[]) => updateDraft({ [field()]: list });
   const filled = () => refs().filter(Boolean).length;
   const full = () => filled() >= roles().length && replacing() === null;
-  // Once nothing is left to pick, a phone goes back to the slots; a model of one slot is done.
+  // Once nothing is left to pick, a phone goes back to the slots; a model of one slot is done, but
+  // for a voice whose words are still to be written.
   const settle = () => {
     if (filled() < roles().length) return;
-    if (roles().length === 1 && kinds().length === 1) props.close();
+    const unsaid = field() === "voices" && refs().some((id) => !draft().transcripts[id]?.trim());
+    if (roles().length === 1 && kinds().length === 1 && !unsaid) props.close();
     else props.onAdding(false);
   };
   const pick = async (items: StoreMedia[], add: boolean) => {
@@ -223,7 +246,9 @@ function Picker(props: {
       const m = items[0]!;
       if (clip() && !takes(field(), m.kind)) return;
       const id = clip() ? m.id : await referenceOf(m);
-      set(placed(refs(), roles(), at, id));
+      const list = placed(refs(), roles(), at, id);
+      if (field() === "voices") updateDraft({ voices: list, transcripts: saidBy([m]) });
+      else set(list);
       setReplacing(null);
       return props.onAdding(false);
     }
@@ -235,7 +260,8 @@ function Picker(props: {
     for (const m of items) {
       if (full()) break;
       if (refs().includes(m.id) || (clip() && !takes(field(), m.kind))) continue;
-      if (clip()) set([...refs(), m.id]);
+      if (field() === "voices") addVoices([m]);
+      else if (clip()) set([...refs(), m.id]);
       else if (field() === "pictures") set([...refs(), await referenceOf(m)]);
       else await addItemReference(m);
       flush();
@@ -252,12 +278,14 @@ function Picker(props: {
     if (!wanted.length) return;
     const results = (await upload.mutate(wanted)) ?? [];
     setRefused(results.filter((r) => r.error));
-    const ids = results.flatMap((r) => (r.media && takes(to, r.media.kind) ? [r.media.id] : []));
+    const added = results.flatMap((r) => (r.media && takes(to, r.media.kind) ? [r.media] : []));
+    const ids = added.map((m) => m.id);
     if (!ids.length) return;
     const held = draft()[to];
     const next = at === null ? held : placed(held, rolesOf(to), at, ids.shift()!);
     updateDraft({
       [to]: [...next, ...ids].slice(0, Math.max(rolesOf(to).length, held.length)),
+      ...(to === "voices" && { transcripts: saidBy(added) }),
     });
     if (at !== null && at === replacing()) setReplacing(null);
   };
@@ -393,6 +421,20 @@ function Picker(props: {
                           }
                         />
                       )}
+                    </Show>
+                    <Show when={k().value === "voices"}>
+                      <For each={draft().voices.slice(0, rolesOf("voices").length)} keyed>
+                        {(id, i) => (
+                          <TextArea
+                            label={`${rolesOf("voices")[i()]} Transcript`}
+                            value={draft().transcripts[id] ?? ""}
+                            onChange={(text) =>
+                              updateDraft({ transcripts: { ...draft().transcripts, [id]: text } })
+                            }
+                            placeholder="What it says, word for word…"
+                          />
+                        )}
+                      </For>
                     </Show>
                     <Show when={FIELDS[k().value].note}>
                       {(note) => <p class="text-xs text-muted">{note()}</p>}

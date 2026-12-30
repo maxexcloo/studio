@@ -1,17 +1,20 @@
 package httpapi_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -92,4 +95,96 @@ func TestColdAudioModelTakesWorkAfterRadianceRestarts(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
 	apitest.EventOf(t, events, "job.done")
+}
+
+func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
+	t.Parallel()
+	rec, url := recordingRadiance(t)
+	f := apitest.Studio(t, t.TempDir(), url)
+	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	clip := func(account int64, kind, marker, prompt string) int64 {
+		t.Helper()
+		item, err := f.Files.Ingest(t.Context(), marker, media.Input{Record: store.Media{AccountID: account, Kind: kind, MIME: kind + "/mpeg",
+			Width: 32, Height: 18, Duration: 1, Prompt: prompt}, Body: io.NopCloser(strings.NewReader(marker + " fixture soundtrack"))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item.ID
+	}
+	made, uploaded, picture := clip(1, "audio", "made", "Words Studio spoke."), clip(1, "audio", "uploaded", ""), clip(1, "video", "clip", "x")
+	other, err := f.DB.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs := clip(other.ID, "audio", "theirs", "Not yours.")
+	post := func(model, references string, status int) store.Job {
+		t.Helper()
+		return apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+			`{"kind":"audio","model":%q,"request":{"prompt":"New words.","instructions":"warm","references":[%s]}}`, model, references), nil, status))
+	}
+	ref := func(id int64, text string) string { return fmt.Sprintf(`{"id":%d,"text":%q}`, id, text) }
+	// A clip needs its transcript, on a model that takes it, in the account that owns it.
+	post(radiancefake.SpeechModel, ref(uploaded, ""), 400)
+	post(radiancefake.SpeechModel, strings.Join([]string{ref(made, ""), ref(made, ""), ref(made, "")}, ","), 400)
+	post(radiancefake.SpeechModel, ref(picture, "x"), 400)
+	post(radiancefake.SpeechModel, ref(theirs, "x"), 400)
+	post(radiancefake.SpeechModel, fmt.Sprintf(`{"id":%d,"role":"song","text":"x"}`, made), 400)
+	post(radiancefake.MusicModel, ref(made, ""), 400)
+
+	events := apitest.Stream(t, f, "")
+	finish := func(id int64) store.Media {
+		t.Helper()
+		apitest.Until(t, events, func(ev apitest.Event) bool {
+			if ev.Kind == "job.failed" {
+				t.Fatalf("job failed: %s", ev.Data)
+			}
+			return ev.Kind == "job.done" && strings.Contains(string(ev.Data), fmt.Sprintf(`"id":%d,`, id))
+		})
+		done, err := f.DB.Job(t.Context(), 1, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	url64 := func(marker string) string {
+		return "data:audio/mpeg;base64," + base64.StdEncoding.EncodeToString([]byte(marker+" fixture soundtrack"))
+	}
+	// Audio Studio made has its own words, and an upload those written for it.
+	want := []store.Spoken{{Audio: url64("made"), Text: "Words Studio spoke."}, {Audio: url64("uploaded"), Text: "What it says."}}
+	kept := []store.Reference{{ID: made, Role: "reference", Text: "Words Studio spoke."}, {ID: uploaded, Role: "reference", Text: "What it says."}}
+	check := func(result store.Media) {
+		t.Helper()
+		sent, _ := rec.sent("/v1/audio/speech")
+		if got := store.SpokenOf(sent); !slices.Equal(got, want) {
+			t.Fatalf("Radiance was sent %+v, want %+v", got, want)
+		}
+		if !slices.Equal(result.Settings.References, kept) {
+			t.Fatalf("the result should keep its voices and their words: %+v", result.Settings.References)
+		}
+	}
+	job := post(radiancefake.SpeechModel, ref(made, "")+","+ref(uploaded, " What it says. "), 202)
+	result := finish(job.ID)
+	check(result)
+	// Edit in Composer reads them back, and the queue keeps no clip in the job's request.
+	settings := apitest.ReadJSON[struct{ Settings store.Settings }](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d/settings", job.ID), "", nil, 200)).Settings
+	if !slices.Equal(settings.References, kept) {
+		t.Fatalf("the job's settings: %+v", settings.References)
+	}
+	if request := string(apitest.RequestOf(t, f, job.ID)["references"]); strings.Contains(request, "base64") {
+		t.Fatalf("the job's request holds its clips: %s", request)
+	}
+	// Run again, the item clones the same voices.
+	a, err := f.DB.EnabledAccount(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _, err := f.Queue.Recreate(t.Context(), a, []int64{result.ID}, queue.Reuse{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(finish(again[0].ID))
 }

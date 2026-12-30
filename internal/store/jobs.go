@@ -208,11 +208,27 @@ func SpeedOf(choice string) (speed string, ok bool) {
 
 // Reference is a gallery item a job sends and the role it plays: an image job's are
 // "reference"; a video's are "start", "end" or "reference" pictures, "video" or "audio" clips
-// and a "song". A muted "video" goes without its sound.
+// and a "song"; an audio job's are "reference" clips whose voice it clones. A muted "video" goes
+// without its sound. Text is what an audio job's clip says, which its request keeps (see Spoken).
 type Reference struct {
 	ID    int64  `json:"id"`
 	Role  string `json:"role"`
 	Muted bool   `json:"muted,omitempty"`
+	Text  string `json:"text,omitempty"`
+}
+
+// Spoken is one of an audio request's references in Radiance's fields: what the clip says, and the
+// clip, which joins it only as the job runs.
+type Spoken struct {
+	Audio string `json:"audio,omitempty"`
+	Text  string `json:"text"`
+}
+
+// SpokenOf reads what each of an audio request's references says, in the job's order.
+func SpokenOf(request map[string]json.RawMessage) []Spoken {
+	var spoken []Spoken
+	_ = json.Unmarshal(request["references"], &spoken)
+	return spoken
 }
 
 // Route is the key a job's provider plugin is registered under: the kind, prefixed by the

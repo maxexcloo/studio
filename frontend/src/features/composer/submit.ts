@@ -43,6 +43,7 @@ import {
   sentPictures,
   slots,
   stateOf,
+  voiceReferences,
 } from "./profile";
 import { busy, previewed, settleProposal } from "./proposal";
 import { request } from "./request";
@@ -226,6 +227,10 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Block
       p.caps.instructionsRequired &&
         !d.instructions?.trim() && { why: `${p.name} needs instructions.` },
       unavailable,
+      uploading() && { why: "Wait for the reference upload to finish." },
+      voiceReferences(d, p.caps).some((r) => !r.text) && {
+        why: "Write what the reference says, in References.",
+      },
     ].filter((r): r is Blocker => !!r);
   // Only references the model takes count; the rest wait in the draft for a model that does.
   const refs =

@@ -27,6 +27,7 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byHeading, byLabel, choice, each, group, onEach } from "../../ui/menu-items";
+import { composer } from "../composer/draft";
 import { useTakesReferences } from "../composer/submit";
 import { ABOUT } from "./about";
 import { type ChangeAsk } from "./change";
@@ -135,7 +136,8 @@ export function useEditMenu(ctx: {
   const reference = (m: StoreMedia): MenuItem => ({
     label: "Reference in Composer",
     icon: icon(ImagePlus),
-    disabled: !takesReferences(),
+    // An audio draft's model takes only voices.
+    disabled: composer.kind === "audio" || !takesReferences(),
     onSelect: () => ctx.referenceInComposer([m]),
     // Pictures go together, and a clip only gives the frame its viewer shows.
     several:

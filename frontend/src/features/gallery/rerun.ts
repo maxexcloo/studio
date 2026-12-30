@@ -7,10 +7,11 @@ import { customSize, lengths } from "../composer/profile";
 export const plain = (v: StoreJobInputInput) =>
   JSON.parse(JSON.stringify(v) as string) as JSONValue as StoreJobInputInput;
 
-/** Whether a model takes the pictures and clips an item was made from, which every run of it keeps. */
+/** Whether a model takes the pictures, clips and voices an item was made from, which every run of it keeps. */
 export function takesSource(m: StoreMedia, { id, caps }: Pick<MediaModel, "id" | "caps">) {
   const refs = m.settings.references ?? [];
   if (!refs.length || id === m.model) return true;
+  if (m.kind === "audio") return refs.length <= (caps.audioReferences ?? 0);
   if (m.kind === "image") return !!caps.edit && refs.length <= (caps.references ?? refs.length);
   const count = (...roles: string[]) => refs.filter((r) => roles.includes(r.role)).length;
   const frames = count("", "start", "end"),

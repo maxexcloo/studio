@@ -4,6 +4,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  flush,
   lazy,
   Loading,
   onCleanup,
@@ -36,12 +37,13 @@ import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import {
   addReference,
+  addVoices,
   composer,
   draft,
   droppedId,
-  droppedReference,
   recreate,
   referenceFailed,
+  referenceOf,
   switchKind,
   updateDraft,
   type Kind,
@@ -275,12 +277,20 @@ function Docked() {
       });
   });
 
+  // Audio dropped on or pasted into an audio draft is a voice, where its model clones one.
+  const { current } = readCurrent(false);
+  const clones = () => composer.kind === "audio" && !!current()?.caps.audioReferences;
   const addFiles = async (files: File[]) => {
+    const voices = clones() && files.some((f) => f.type.startsWith("audio/"));
     // A file without a type is sent too, for Studio to tell what it is.
-    const images = files.filter((f) => !f.type || f.type.startsWith("image/"));
-    if (!images.length) return false;
-    const results = (await upload.mutate(images)) ?? [];
-    for (const r of results) if (r.media?.kind === "image") addReference(r.media.id);
+    const wanted = files.filter((f) => !f.type || f.type.startsWith(voices ? "audio/" : "image/"));
+    if (!wanted.length) return false;
+    const results = (await upload.mutate(wanted)) ?? [];
+    for (const { media } of results) {
+      if (voices && media?.kind === "audio") addVoices([media]);
+      else if (!voices && media?.kind === "image") addReference(media.id);
+      flush();
+    }
     const failed = results.find((r) => r.error);
     if (failed) reportError(new Error(`${failed.name}: ${failed.error}`));
     if (!open()) navigate("/create");
@@ -293,7 +303,11 @@ function Docked() {
     if (files.length) return void addFiles(files);
     const id = e.dataTransfer && droppedId(e.dataTransfer);
     if (id) {
-      void droppedReference(id).then(addReference, referenceFailed);
+      void (async () => {
+        const m = await fetchItem(id);
+        if (m.kind !== "audio") addReference(await referenceOf(m));
+        else if (clones()) addVoices([m]);
+      })().catch(referenceFailed);
       if (!open()) navigate("/create");
     }
   };
@@ -536,6 +550,7 @@ function FirstReference(props: { open: () => void }) {
     return (
       (slots(caps, d.videoMode).length && d.references.find(Boolean)) ||
       (clipSlots(caps, d.videoMode).pictures.length && d.pictures.find(Boolean)) ||
+      (clipSlots(caps).voices.length && d.voices[0]) ||
       0
     );
   };
