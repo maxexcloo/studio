@@ -7,10 +7,10 @@
 //   - accounts holds who may sign in and what each may use.
 //   - characters holds the people an account keeps the same across runs.
 //   - settings holds what is chosen rather than made, by Studio and by each account.
+//   - prompts holds the prompts an account used lately, which the composer offers again.
 //   - items holds each finished item and the set it belongs to.
 //   - listing holds how the gallery is read, and the collections and views people save.
-//   - jobs holds what Studio was asked to make, from the asking to its results, with the line it waits in
-//     and the prompts people used lately.
+//   - jobs holds what Studio was asked to make, from the asking to its results, with the line it waits in.
 //   - statistics holds what Studio measures.
 package store
 
@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/prompts"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
 )
@@ -42,6 +43,7 @@ type Store struct {
 	Models     *models.Store
 	Characters *characters.Store
 	Settings   *settings.Store
+	Prompts    *prompts.Store
 	Items      *items.Store
 	Listing    *listing.Store
 	Jobs       *jobs.Store
@@ -60,7 +62,7 @@ func OpenWithDriver(ctx context.Context, path, driver string) (*Store, error) {
 	known := models.New(db)
 	access := accounts.New(db, known)
 	made := items.New(db)
-	s := &Store{DB: db, Statistics: statistics.New(db), Jobs: jobs.New(db, made), Listing: listing.New(db, made, known), Items: made, Settings: settings.New(db, access, known), Characters: characters.New(db), Accounts: access, Models: known}
+	s := &Store{DB: db, Statistics: statistics.New(db), Jobs: jobs.New(db, made), Listing: listing.New(db, made, known), Items: made, Prompts: prompts.New(db), Settings: settings.New(db, access, known), Characters: characters.New(db), Accounts: access, Models: known}
 	if err := s.Items.TitleUntitled(ctx); err != nil {
 		s.Close()
 		return nil, err
