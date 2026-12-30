@@ -1,10 +1,10 @@
-// The features, and the other folders of `src` beneath them, divided into folders, each with the one job it does. An
-// area's folders go from lowest to highest: each imports only from those before it, and `.`, the
-// files beside them, puts them together. `open` is a folder's front door, the modules the rest of
-// Studio may import, and `events` the plugin catalogue (`src/data/plugins/catalogue.ts`); all else
-// in it is its own. They are the modules themselves rather than files re-exporting them, so
-// importing one loads nothing more. `studio/feature-parts` (`lint.js`) holds imports to this, and
-// `src/parts.test.ts` this to the folders.
+// The features, and the other folders of `src` beneath them, divided into folders, each with the
+// one job it does. An area's folders go from lowest to highest: each imports only from those before
+// it, and `.`, the files beside them, puts them together. `open` is a folder's front door, the
+// modules the rest of Studio may import, and `events` the plugin catalogue
+// (`src/data/plugins/catalogue.ts`); all else in it is its own. They are the modules themselves
+// rather than files re-exporting them, so importing one loads nothing more. `studio/feature-parts`
+// (`lint.js`) holds imports to this, and `src/parts.test.ts` this to the folders.
 export type Part = { job: string; open: string[] };
 
 export const PARTS: Record<string, Record<string, Part>> = {
@@ -61,7 +61,6 @@ export const PARTS: Record<string, Record<string, Part>> = {
         "clamped-text",
         "empty",
         "error-message",
-        "generating-preview",
         "icon",
         "loading-sign",
         "progress",
@@ -91,6 +90,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What opens over the page: dialogs, sheets, popups and full screens, how each closes and what it covers.",
       open: ["backdrop", "modal", "overlay", "popup", "screen", "sheet"],
     },
+    // `menu-rows.fixture` is open to other areas' tests alone.
     menus: {
       job: "Menus of every kind and the one order their rows keep, from a button, a right click or a Sort.",
       open: ["context-menu", "menu", "menu-items", "menu-rows.fixture", "sort-menu"],
@@ -143,11 +143,11 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     pages: {
       job: "A page's frame: its scroller, sidebar, layers of sections, pulling to refresh and reading more.",
-      open: ["layer", "load-more", "page", "pull-to-refresh", "sidebar"],
+      open: ["load-more", "page", "pull-to-refresh", "settings-frame", "sidebar"],
     },
     media: {
-      job: "Media as tiles and players: what a tile draws and its corners, playing a video and its controls.",
-      open: ["tile-corners", "tile-media", "tile-view", "video-controls"],
+      job: "Media as tiles and players: what a tile draws and its corners, one still being made, playing a video and its controls.",
+      open: ["generating-preview", "tile-corners", "tile-media", "tile-view", "video-controls"],
     },
     deck: {
       job: "The swipe deck Dream, Review, Storyboard and Browse share: its cards, gestures, keys and bar.",
@@ -156,13 +156,14 @@ export const PARTS: Record<string, Record<string, Part>> = {
   },
   data: {
     cache: {
-      job: "How Studio's answers are kept: their keys and reads, edits to paged lists, and sharing what a new answer leaves the same.",
+      job: "How Studio's answers are kept: their keys and reads, Settings' own among them, edits to paged lists, and sharing what a new answer leaves the same.",
       open: ["client", "lists", "options", "queries", "settings"],
     },
     models: {
       job: "A model as Studio reads it: its name and state, whether it can run, and how long a prompt waits for one to load.",
       open: ["model-wait", "models"],
     },
+    // `fixtures` is open to other areas' tests alone.
     items: {
       job: "Jobs and gallery items as the cache holds them, each change reaching every list that shows it.",
       open: ["fixtures", "jobs", "media"],
@@ -179,12 +180,14 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What a web plugin gives Studio, and loading the events of those that run.",
       open: ["catalogue", "define", "registry"],
     },
+    // `stream` is open to the server's test alone.
     changes: {
       job: "What changes the cache: the account's event stream, what finished while away, and a person's own changes shown at once.",
       open: ["away", "mutations", "stream", "sync"],
     },
   },
   queries: {
+    // `within.fixture` is open to other areas' tests alone.
     client: {
       job: "The one query client, and how a screen reads through it: one reader for all, by ID in batches, and reporting what failed.",
       open: ["client", "gate", "observed", "within.fixture"],
@@ -251,8 +254,8 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What a Library record holds and how a list words it, and templates in the folders every menu shows them under.",
       open: ["library-data", "record-line", "template-menu"],
     },
-    // A module here says what is open or handed over, and opens it. The screen, its form and its requests stay
-    // with the feature that owns them, and so does an opener no other feature calls.
+    // A module here says what is open or handed over, and opens it. The screen, its form and its
+    // requests stay with the feature that owns them, and so does an opener no other feature calls.
     openers: {
       job: "Opening something that belongs to a feature higher up: a character, New Project, a record, Report, a storyboard, an Iterate session, a chat or Suggestions.",
       open: [
@@ -272,7 +275,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "Media and chat models as every screen lists and picks them, and what a model's card allows.",
       open: [
         "chat-model-list",
-        "chat-model-lists",
+        "chat-model-options",
         "chat-prefs",
         "chat-presets",
         "lora-base",
@@ -301,7 +304,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["mask-ask", "mask-editor"],
     },
     settings: {
-      job: "The chips for what else a run takes: its model, recipe, size, count, length, voice, seed, sampling and upscale.",
+      job: "The chips for what else a run takes: its model, recipe, size, count, length, voice, seed, sampling, Speed and upscale.",
       open: ["recipes", "size-chip", "speeds"],
     },
     loras: {
@@ -424,7 +427,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
   },
   dream: {
     queries: {
-      job: "What Dream's pages ask of Studio: the deck's cards, counts and verdicts, Dream's state and settings, and its projects.",
+      job: "What Dream's pages ask of Studio: the deck's cards, counts, verdicts and discards, Dream's state and settings, and its projects.",
       open: ["deck", "projects"],
     },
     deck: {

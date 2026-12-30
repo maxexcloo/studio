@@ -1,3 +1,5 @@
+// The jobs that make a character's reference pictures, which Studio builds: an edit of a picture of
+// them, else a picture from the description alone.
 import { createEffect } from "solid-js";
 
 import { useItemChoices } from "../../app/items/item-choices";
@@ -9,8 +11,6 @@ import { useJobs } from "../../queries/jobs/job-batch";
 import { useMediaModels, type MediaModel } from "../../queries/models/models";
 import { useWorkDefaults } from "../../queries/models/work";
 import { change, making, nextUp, place, track, type Making } from "./making";
-// The jobs that make a character's reference pictures, which Studio builds: an edit of a picture of
-// them, else a picture from the description alone.
 import { makePicture } from "./queries";
 
 const takesPictures = (m: MediaModel) => !!m.caps.edit || (m.caps.references ?? 0) > 0;

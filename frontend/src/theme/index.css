@@ -1,5 +1,7 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss";
+/* Studio's scripts name modules, such as `text-field`, that read as classes. */
+@source not "../../scripts";
 @import "./tokens.css";
 @import "./presets.css";
 @import "./components.css";

@@ -15,9 +15,9 @@ import { queryClient } from "../../queries/client/client";
 import { SectionHeading, SectionTitle, Toolbar } from "../../ui/bars/toolbar";
 import { LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";
-import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/pages/layer";
 import { Page } from "../../ui/pages/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pages/pull-to-refresh";
+import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/pages/settings-frame";
 import { MOVED, useMoved } from "./moved";
 import type { Section } from "./sections";
 

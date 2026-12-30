@@ -17,7 +17,7 @@ import { SwitchRow } from "../../../ui/fields/switch";
 import { SPEEDS } from "../../../ui/menus/menu-items";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
-import { useChatModelLists } from "../../models/chat-model-lists";
+import { useChatModelLists } from "../../models/chat-model-options";
 import { ModelSelect } from "../../models/model-select";
 
 const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];

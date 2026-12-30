@@ -44,7 +44,7 @@ import { CLOSE, type Cell } from "../gallery/layout/layout";
 import { galleryShow } from "../gallery/views/display-rows";
 import { DisplayMenu } from "../gallery/views/view-menu";
 import { type Reason, REASONS } from "./deck/verdict";
-import { useAcceptDiscard, useDeleteDiscards } from "./queries/projects";
+import { useAcceptDiscard, useDeleteDiscards } from "./queries/deck";
 
 const KINDS = [
   { value: "all", label: "All" },

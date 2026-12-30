@@ -19,7 +19,7 @@ export const tasteKeys = {
   profile: ["plugin", "taste", "profile"],
 } as const;
 
-export const tasteQueries = {
+const tasteQueries = {
   profile: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/taste/profile"),

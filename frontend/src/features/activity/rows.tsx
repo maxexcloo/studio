@@ -27,9 +27,9 @@ import {
 } from "../../queries/jobs/jobs";
 import { makes, useModelName, useModels, useModelTimes } from "../../queries/models/models";
 import { Button } from "../../ui/buttons/button";
-import { GeneratingPreview } from "../../ui/marks/generating-preview";
 import { Icon } from "../../ui/marks/icon";
 import { Progress } from "../../ui/marks/progress";
+import { GeneratingPreview } from "../../ui/media/generating-preview";
 import { type MenuItem } from "../../ui/menus/menu";
 import { group, menuSection } from "../../ui/menus/menu-items";
 import { toast } from "../../ui/notices/toast";

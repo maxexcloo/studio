@@ -6,7 +6,7 @@ import { useLibraryItems } from "../../../queries/library/library";
 import { type MediaModel, useMediaModels, useModels } from "../../../queries/models/models";
 import { SwitchRow } from "../../../ui/fields/switch";
 import { Labelled } from "../../../ui/rows/group";
-import { useChatModelLists } from "../../models/chat-model-lists";
+import { useChatModelLists } from "../../models/chat-model-options";
 import { ModelSelect } from "../../models/model-select";
 import { useCloudKind } from "./cloud-fields";
 import { useLibraryModels } from "./queries";

@@ -1,3 +1,5 @@
+// The Library's records, LoRAs, recipes, templates and files as more than one feature reads them, and
+// saving a record. What one page alone asks sits with that page.
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo } from "solid-js";
 

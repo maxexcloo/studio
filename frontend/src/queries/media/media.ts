@@ -1,3 +1,5 @@
+// Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
+// list, item and family in place as media events arrive.
 import { hashKey, type InfiniteData } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, flush, merge, onCleanup, untrack } from "solid-js";
@@ -23,8 +25,6 @@ import {
   verdictMutation,
 } from "../../data/changes/mutations";
 import { cachedMedia as cached, cachedVersions } from "../../data/items/media";
-// Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
-// list, item and family in place as media events arrive.
 import { onAccountReset } from "../../lib/saved/account-reset";
 import { onEvent } from "../account/events";
 import { batched } from "../client/batch";

@@ -1,8 +1,8 @@
+// The text models the assistant and Chat write with, which Studio picks where nobody chose one, and
+// asking the assistant to write.
 import { useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
-// The text models the assistant and Chat write with, which Studio picks where nobody chose one, and
-// asking the assistant to write.
 import type { AssistantInputInput } from "../../api/types.gen";
 import { assistantQueries } from "../../data/prompts/assistant";
 import { queryClient, shared } from "../client/client";

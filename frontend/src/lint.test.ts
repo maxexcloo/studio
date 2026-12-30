@@ -35,7 +35,7 @@ const cases = {
     "../composer/draft/draft",
     "../composer/draft/saved-draft",
   ],
-  "plugin-imports": ["features/chat/tool.tsx", "../../lib/link", "../dream/dream"],
+  "plugin-imports": ["features/chat/tool.tsx", "../../lib/history/link", "../dream/dream"],
 };
 
 for (const [rule, [from, may, not]] of Object.entries(cases)) {

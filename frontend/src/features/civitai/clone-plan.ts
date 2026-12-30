@@ -1,3 +1,4 @@
+// What cloning a Civitai item runs here: which of its LoRAs its model takes, and Studio's request.
 import type {
   CivitaiGeneration,
   CivitaiUsedResource,
@@ -6,7 +7,6 @@ import type {
   StoreJobInputInput,
 } from "../../api/types.gen";
 import { isLora, matchInstalledLora, stripLoraTags } from "../../app/browse/browse-prompt";
-// What cloning a Civitai item runs here: which of its LoRAs its model takes, and Studio's request.
 import { askAssistant } from "../../queries/models/assistant";
 import type { MediaModel } from "../../queries/models/models";
 import { referencesOf, withCharacter } from "../composer/draft/character-prompt";

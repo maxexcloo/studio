@@ -1,8 +1,8 @@
+// What waits for a decision: Dream's projects and changes to them, and Taste's tidy-ups and avoidances.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../../api/client";
 import type { DreamProposal, StudioResponse, TasteSuggestion } from "../../api/types.gen";
-// What waits for a decision: Dream's projects and changes to them, and Taste's tidy-ups and avoidances.
 import { hasPlugin, useMe } from "../account/settings";
 import { optimistic, queryClient, ready, settle } from "../client/client";
 import { gated } from "../client/gate";
