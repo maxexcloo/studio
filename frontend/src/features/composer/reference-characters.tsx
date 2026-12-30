@@ -10,7 +10,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { Ring, Tick } from "../../ui/selection-bar";
-import { PILL, ROUND } from "../../ui/tile-corners";
+import { PILL, SQUARE } from "../../ui/tile-corners";
 import { joined, parted, picturesOf } from "./character-prompt";
 import { composer, draft, switchKind, updateDraft } from "./draft";
 import { SCROLLS } from "./picker";
@@ -102,7 +102,7 @@ export function CharacterGrid(props: {
                   />
                 )}
               </Show>
-              <Tick hover on={props.picked(c())} />
+              <Tick hover square on={props.picked(c())} />
               <Show when={props.picked(c())}>
                 <Ring />
               </Show>
@@ -118,7 +118,7 @@ export function CharacterGrid(props: {
                     title={`More for ${c().name}`}
                     class="absolute top-0 right-0 z-1 grid cursor-pointer justify-items-end p-(--tile-inset) outline-none pointer-coarse:size-11 [&:focus-visible>span]:status-focused-field"
                   >
-                    <span class={ROUND}>
+                    <span class={SQUARE}>
                       <Icon of={Ellipsis} />
                     </span>
                   </button>
