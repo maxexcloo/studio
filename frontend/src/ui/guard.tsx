@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Errored, onCleanup } from "solid-js";
+import { createSignal, Errored, Match, onCleanup, Switch } from "solid-js";
 
 import { StudioError } from "../api/client";
 import { chunkFailed, reloadForChunk, update } from "../pwa/register";
@@ -8,37 +8,70 @@ import { Button } from "./button";
 import { Empty } from "./empty";
 
 /**
- * What a boundary shows for code a newer deploy removed: it reloads onto the new build, at most once
- * a minute, and otherwise offers the update; undefined for any other failure.
+ * How a boundary recovers: `again` tries what failed once more, by itself too once back online, and
+ * `show` is what it shows meanwhile. Code that failed to load comes back with a reload, at most once a
+ * minute and then as an offered update, and shows the boundary's own `failure` only while Studio
+ * doesn't answer.
  */
-export function newBuild(
-  error: unknown,
-  props: { bare?: boolean; class?: string; compact?: boolean } = {},
-) {
-  if (!chunkFailed(error) || reloadForChunk()) return chunkFailed(error) ? null : undefined;
+export function recovery(error: unknown, reset: () => void) {
+  const code = chunkFailed(error);
+  const [offer, setOffer] = createSignal<"retry" | "update" | undefined>(
+    code ? undefined : "retry",
+  );
+  let shown = true;
+  const again = () => {
+    if (code)
+      return void reloadForChunk(() => shown).then((next) => {
+        if (shown) setOffer(next);
+      });
+    refetchFailed();
+    reset();
+  };
+  if (code) again();
+  window.addEventListener("online", again);
+  onCleanup(() => {
+    shown = false;
+    window.removeEventListener("online", again);
+  });
+  return {
+    again,
+    code,
+    show: (failure: JSX.Element, look?: Look) => (
+      <Switch>
+        <Match when={offer() === "retry"}>{failure}</Match>
+        <Match when={offer() === "update"}>{newBuild(look)}</Match>
+      </Switch>
+    ),
+  };
+}
+
+type Look = { bare?: boolean; class?: string; compact?: boolean };
+
+/** The offer of a newer build, in the boundary's own look. */
+function newBuild(look: Look = {}) {
   const button = (
     <Button
-      size={props.compact || props.bare ? "sm" : undefined}
-      class={["shrink-0 whitespace-nowrap", props.bare && props.class]}
+      size={look.compact || look.bare ? "sm" : undefined}
+      class={["shrink-0 whitespace-nowrap", look.bare && look.class]}
       onClick={() => void update()}
     >
       Update
     </Button>
   );
-  if (props.bare) return button;
-  return props.compact ? (
+  if (look.bare) return button;
+  return look.compact ? (
     <p
       data-failed
       class={[
         "flex min-w-0 flex-wrap items-center justify-between gap-2 text-xs text-muted",
-        props.class,
+        look.class,
       ]}
     >
       A new version of Studio is ready.
       {button}
     </p>
   ) : (
-    <Empty class={props.class} action={button}>
+    <Empty class={look.class} action={button}>
       A new version of Studio is ready.
     </Empty>
   );
@@ -65,15 +98,7 @@ export function Guard(props: {
         console.error(error());
         if (props.gone && error() instanceof StudioError && (error() as StudioError).status === 404)
           return props.gone;
-        const stale = newBuild(error(), props);
-        if (stale !== undefined) return stale;
-        const again = () => {
-          refetchFailed();
-          reset();
-        };
-        // Back online, it tries again by itself.
-        window.addEventListener("online", again, { once: true });
-        onCleanup(() => window.removeEventListener("online", again));
+        const { again, show } = recovery(error(), reset);
         const retry = (
           <Button
             size={props.compact || props.bare ? "sm" : undefined}
@@ -84,8 +109,9 @@ export function Guard(props: {
             Try Again
           </Button>
         );
-        if (props.bare) return retry;
-        return props.compact ? (
+        const failure = props.bare ? (
+          retry
+        ) : props.compact ? (
           <p
             data-failed
             class={[
@@ -101,6 +127,7 @@ export function Guard(props: {
             {`Couldn't load ${props.what}.`}
           </Empty>
         );
+        return show(failure, props);
       }}
     >
       {props.children}

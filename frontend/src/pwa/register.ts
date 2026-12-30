@@ -2,6 +2,7 @@
 // control so the person chooses when to reload, reloading onto the newest build (at most once a
 // minute by itself, for route chunks a newer deploy removed) and clearing notices once the app is seen.
 import { api } from "../api/client.ts";
+import { reload } from "../lib/account.ts";
 
 const RELOAD_SPACING_MS = 60_000;
 const RELOADED_AT = "studio-chunk-reload";
@@ -10,6 +11,8 @@ const UPDATED_FROM = "studio-updated-from";
 const RESET_FROM = "studio-reset-from";
 /** How long an update waits for a newer worker to take over before it reloads anyway. */
 const ACTIVATION_TIMEOUT_MS = 10_000;
+/** How long Studio has to answer before a failed chunk is a lost connection. */
+const ANSWER_TIMEOUT_MS = 5000;
 
 let updateReady = false;
 const updateListeners = new Set<() => void>();
@@ -22,18 +25,40 @@ export function mayReload(now: number, last: number | undefined) {
 /** When the page last began to leave, which fails the chunks it was still loading. */
 let leftAt = -Infinity;
 
+const leaving = () => performance.now() - leftAt < 5000;
+
+let asking: Promise<boolean> | undefined;
+/** Whether Studio, or a sign-in proxy before it, answers; files lost together ask once. */
+const answers = () =>
+  (asking ??= fetch("/", {
+    cache: "no-store",
+    redirect: "manual",
+    signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+  })
+    .then(
+      (r) => r.status < 500,
+      () => false,
+    )
+    .finally(() => (asking = undefined)));
+
 /**
- * Call when a route chunk fails to load, as one a newer deploy removed does; reloading picks up
- * the new build. Returns whether the page reloads, or is already leaving: a reload then would take
- * it back from where it was going.
+ * Call when a route chunk fails to load, as one a newer deploy removed does, and any does while the
+ * connection is down. Reloading brings it back, onto the new build, but only once Studio answers: until
+ * then a reload would leave Studio for the browser's error page. Says what to offer meanwhile: `retry`
+ * without an answer, `update` within a minute of the last reload, and nothing as the page reloads, is
+ * already leaving (a reload then would take it back from where it was going) or no longer `shown` the
+ * failure.
  */
-export function reloadForChunk() {
-  if (performance.now() - leftAt < 5000) return true;
+export async function reloadForChunk(shown: () => boolean) {
+  if (leaving()) return undefined;
+  const answered = await answers();
+  if (leaving() || !shown()) return undefined;
+  if (!answered) return "retry";
   const last = Number(sessionStorage.getItem(RELOADED_AT)) || undefined;
-  if (!mayReload(Date.now(), last)) return false;
+  if (!mayReload(Date.now(), last)) return "update";
   sessionStorage.setItem(RELOADED_AT, String(Date.now()));
   void update();
-  return true;
+  return undefined;
 }
 
 const runningBundle = () =>
@@ -61,7 +86,7 @@ export async function update() {
     await registration.update().catch(() => {});
     await activated(registration.installing ?? registration.waiting);
   }
-  location.reload();
+  reload();
 }
 
 /**
@@ -89,7 +114,7 @@ async function landUpdate() {
   for (const registration of await navigator.serviceWorker.getRegistrations())
     await registration.unregister();
   for (const name of await caches.keys()) await caches.delete(name);
-  location.reload();
+  reload();
   return true;
 }
 
@@ -98,7 +123,7 @@ async function landUpdate() {
  * WebKit and Firefox each word it their own way.
  */
 // A chunk a newer deploy removed rejects its import (or its preloaded CSS), which a boundary turns
-// into a reload through newBuild; preventing Vite's preloadError instead resolves it to nothing.
+// into a reload through `recovery`; preventing Vite's preloadError instead resolves it to nothing.
 export const chunkFailed = (error: unknown) =>
   (error instanceof TypeError &&
     /dynamically imported module|module script failed/i.test(error.message)) ||

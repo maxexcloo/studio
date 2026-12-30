@@ -33,12 +33,11 @@ import { whenIdle } from "../../app/warm";
 import { departs, returnsWith } from "../../lib/back";
 import { STUDIO_KEYS, useShortcuts } from "../../lib/shortcuts";
 import { desktop, inApp } from "../../lib/viewport";
-import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Empty } from "../../ui/empty";
-import { newBuild } from "../../ui/guard";
+import { recovery } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Toaster } from "../../ui/notice-slot";
 import { closeDialogs } from "../../ui/overlay";
@@ -80,36 +79,31 @@ export function App(props: { children: JSX.Element }) {
   return (
     <Errored
       fallback={(error, reset) => {
-        const again = () => {
-          refetchFailed();
-          reset();
-        };
-        // Back online, it tries again by itself.
-        window.addEventListener("online", again, { once: true });
-        onCleanup(() => window.removeEventListener("online", again));
-        return (
-          newBuild(error(), { class: "h-dvh justify-center" }) ?? (
-            <Empty
-              class="h-dvh justify-center"
-              action={
-                <div class="flex flex-wrap justify-center gap-2">
-                  <Button variant="secondary" onClick={again}>
-                    Try Again
-                  </Button>
-                  <CopyButton
-                    label="Copy Details"
-                    variant="secondary"
-                    size="md"
-                    text={`${(error() as Error | undefined)?.stack ?? String(error())}\n${location.pathname}\n${navigator.userAgent}`}
-                  >
-                    Copy Details
-                  </CopyButton>
-                </div>
-              }
-            >
-              {(error() as Error | undefined)?.message || "Something went wrong."}
-            </Empty>
-          )
+        const { again, code, show } = recovery(error(), reset);
+        return show(
+          <Empty
+            class="h-dvh justify-center"
+            action={
+              <div class="flex flex-wrap justify-center gap-2">
+                <Button variant="secondary" onClick={again}>
+                  Try Again
+                </Button>
+                <CopyButton
+                  label="Copy Details"
+                  variant="secondary"
+                  size="md"
+                  text={`${(error() as Error | undefined)?.stack ?? String(error())}\n${location.pathname}\n${navigator.userAgent}`}
+                >
+                  Copy Details
+                </CopyButton>
+              </div>
+            }
+          >
+            {code
+              ? "Couldn't load this part of Studio."
+              : (error() as Error | undefined)?.message || "Something went wrong."}
+          </Empty>,
+          { class: "h-dvh justify-center" },
         );
       }}
     >

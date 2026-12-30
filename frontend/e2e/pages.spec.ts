@@ -1,4 +1,4 @@
-import { expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { expect, generate, isPhone, losesCode, open, test, unique } from "./fixtures";
 import { closeViewer, searchFor, tab, tile, viewerReady } from "./helpers";
 import { chatWithReply, createChat, messageBox, openChat, say } from "./helpers-chat";
 
@@ -64,6 +64,28 @@ test("Code a newer release removed reloads once, then offers the update @shared"
   await open(page, "/settings");
   await expect(page.getByText("A new version of Studio is ready.").first()).toBeVisible();
   await expect(page.getByText(/module|properties of undefined/i)).toHaveCount(0);
+  expect(loads.length).toBe(2);
+});
+
+test("Code lost with the connection keeps Studio open, and comes back with it @shared", async ({
+  context,
+  page,
+}) => {
+  const loading = await losesCode(page, "settings");
+  const loads: string[] = [];
+  page.on("request", (r) => r.isNavigationRequest() && loads.push(r.url()));
+  // Held code may hold the load event too.
+  await page.goto("/settings", { waitUntil: "commit" });
+  await loading.asked;
+  await context.setOffline(true);
+  loading.lose();
+  const lost = page.getByText("Couldn't load this part of Studio.", { exact: true });
+  await expect(lost).toBeVisible();
+  await page.getByRole("button", { name: "Try Again", exact: true }).click();
+  await expect(lost).toBeVisible();
+  expect(loads.length).toBe(1);
+  await context.setOffline(false);
+  await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
   expect(loads.length).toBe(2);
 });
 
