@@ -1,4 +1,4 @@
-package httpapi
+package mediafiles
 
 import (
 	"bytes"
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/httpapi/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -34,8 +35,8 @@ func (a API) saveReference(ctx context.Context, account accounts.Account, in ref
 }
 
 func (a API) addReference(ctx context.Context, account, id int64) (items.Media, error) {
-	item, err := a.actions().AddReference(ctx, account, id)
-	return item, galleryError(err)
+	item, err := a.Gallery.Actions.AddReference(ctx, account, id)
+	return item, gallery.Error(err)
 }
 
 func (a API) uploadReference(w http.ResponseWriter, r *http.Request, account accounts.Account) {
@@ -71,8 +72,8 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, account accounts.Acco
 		plugin.Problem(w, 400, "Provide a frame position in seconds")
 		return
 	}
-	item, err := a.actions().FrameSource(r.Context(), account.ID, n, at)
-	if !core.Lookup(w, galleryError(err)) {
+	item, err := a.Gallery.Actions.FrameSource(r.Context(), account.ID, n, at)
+	if !core.Lookup(w, gallery.Error(err)) {
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
@@ -91,12 +92,12 @@ func (a API) frame(w http.ResponseWriter, r *http.Request, account accounts.Acco
 }
 
 func (a API) saveFrame(ctx context.Context, account, id int64, at float64) (items.Media, error) {
-	saved, err := a.actions().SaveFrame(ctx, account, id, &at)
-	return saved, galleryError(err)
+	saved, err := a.Gallery.Actions.SaveFrame(ctx, account, id, &at)
+	return saved, gallery.Error(err)
 }
 
 type frameForm struct {
-	mediaID
+	gallery.MediaID
 	At float64 `json:"at"`
 }
 

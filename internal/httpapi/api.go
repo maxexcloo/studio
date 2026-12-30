@@ -1,11 +1,16 @@
-// Package httpapi is Studio's HTTP API: every route of its own with those each plugin adds, the web app, the
-// event stream and Radiance's dashboard. This package joins the parts and decides who comes in; what the routes
-// of a subject do is that part's, a package of its own. Each imports only those before it, and none a plugin,
-// which TestPartsImportOnlyThoseBefore checks:
+// Package httpapi is what Studio itself serves: every route of its own with those each plugin adds, the web app,
+// the event stream and Radiance's dashboard, and its own tools. This package joins the parts and decides who
+// comes in; what a subject's routes and tools do is that part's, a package of its own. Each imports only those
+// before it, and none a plugin, which TestPartsImportOnlyThoseBefore checks:
 //
 //   - core: what every part asks and answers alike.
 //   - serving: how answers leave: the web app, compression and revalidation.
 //   - signin: the check before every route that needs an account, sessions, and signing in and out.
+//   - gallery: finding, marking and organising items.
+//   - mediafiles: items' files, in and out.
+//
+// What a person can do, Chat and MCP can too, so a part holds the tools for its subject beside its routes, in
+// files named for them (tools.go), and Tools joins them. What tools share with every plugin's is internal/tools.
 //
 // A new route goes in the Routes of its part, and needs nothing more to be safe: Handler puts signin's check
 // before every route but those in open, so its handler runs only for someone signed in, on a page that is their
@@ -16,6 +21,7 @@ package httpapi
 
 import (
 	"context"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -28,8 +34,10 @@ import (
 	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/gallery"
+	gallerydomain "github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/httpapi/gallery"
+	"github.com/maxexcloo/studio/internal/httpapi/mediafiles"
 	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/httpapi/signin"
 	"github.com/maxexcloo/studio/internal/media"
@@ -40,6 +48,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
 	"github.com/maxexcloo/studio/internal/store/statistics"
+	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
 )
 
@@ -48,7 +57,7 @@ type API struct {
 	DB      *store.Store
 	Events  *events.Hub
 	Media   *media.Files
-	Gallery *gallery.Service
+	Gallery *gallerydomain.Service
 	// Background learns when people use Studio; it may be nil.
 	Background *radiance.Background
 	Queue      *queue.Queue
@@ -73,7 +82,7 @@ type API struct {
 func (a API) Admin() plugin.Admin {
 	admin := plugin.Admin{Health: untyped(a.diagnostics), Usage: untyped(a.usage), Performance: untyped(a.performance),
 		Connections: untyped(a.connections), ConnectionHealth: untyped(a.allConnectionsHealth), AccountWork: untyped(a.accountWork), DeleteAccount: untyped(a.deleteAccount),
-		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: a.export}
+		Status: untyped(a.servicesStatus), Stats: untyped(a.stats), Export: a.mediafiles().Export}
 	if a.Settings != nil {
 		admin.Settings, admin.SetSetting, admin.Restart = a.appSettings, a.setAppSetting, untyped(a.restart)
 	}
@@ -89,6 +98,15 @@ func (a API) Admin() plugin.Admin {
 // untyped is an action whose answer a tool passes on as it is.
 func untyped[In, Out any](call plugin.Call[In, Out]) plugin.Call[In, any] {
 	return func(ctx context.Context, account accounts.Account, in In) (any, error) { return call(ctx, account, in) }
+}
+
+// Tools are Studio's own tools, which Chat and MCP offer beside the plugins', built on the services plugins get.
+func Tools(on plugin.Services) map[string]plugin.Tool {
+	all := map[string]plugin.Tool{}
+	for _, part := range []map[string]plugin.Tool{gallery.Tools(on), mediafiles.Tools(on), tools.Studio(on)} {
+		maps.Copy(all, part)
+	}
+	return all
 }
 
 // Route is one of Studio's routes and the wire types it serves.
@@ -129,6 +147,18 @@ func (a API) signin() signin.API {
 	return signin.API{Auth: a.Auth, DB: a.DB, Events: a.Events, Background: a.Background, Radiance: a.Radiance}
 }
 
+// gallery is finding, marking and organising items.
+func (a API) gallery() gallery.API {
+	_, compare := a.Plugins["compare"]
+	return gallery.API{DB: a.DB, Media: a.Media, Actions: gallery.Actions(gallerydomain.Actions{DB: a.DB, Files: a.Media, Publish: a.Events.Publish, Models: a.Gallery, Compare: compare},
+		a.Radiance, a.Plugins["dream"].Dream)}
+}
+
+// mediafiles is items' files, in and out.
+func (a API) mediafiles() mediafiles.API {
+	return mediafiles.API{Auth: a.Auth, DB: a.DB, Media: a.Media, Radiance: a.Radiance, Gallery: a.gallery()}
+}
+
 // ownRoutes are the routes no part serves.
 func (a API) ownRoutes() []core.Route {
 	routes := []core.Route{
@@ -147,32 +177,11 @@ func (a API) ownRoutes() []core.Route {
 		{Pattern: "DELETE /api/jobs/{id}", Handler: plugin.HandleStatus(http.StatusAccepted, a.cancelJob)},
 		{Pattern: "GET /api/upscale", Handler: plugin.Handle(a.upscaleOptions)},
 		{Pattern: "GET /api/audio/voices", Handler: plugin.Handle(a.voices)},
-		{Pattern: "GET /api/media", Handler: plugin.Handle(a.listMedia)},
-		{Pattern: "GET /api/media/{id}", Handler: plugin.Handle(a.getMedia)},
-		{Pattern: "DELETE /api/media/{id}", Handler: plugin.Handle(a.deleteMedia)},
-		{Pattern: "GET /api/media/{id}/file", Handler: plugin.Raw[fileQuery, plugin.File]("binary", a.file)},
-		{Pattern: "GET /api/media/{id}/thumb", Handler: plugin.Raw[ranged, plugin.File]("binary", a.thumb)},
-		{Pattern: "GET /api/media/{id}/waveform", Handler: plugin.Raw[plugin.None, media.Waveform]("json", a.waveform)},
-		{Pattern: "POST /api/media/{id}/mask", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.mask)},
-		{Pattern: "PATCH /api/media/{id}", Handler: plugin.Handle(a.editMedia)},
-		{Pattern: "PUT /api/media/{id}/verdict", Handler: plugin.Handle(a.rate)},
-		{Pattern: "PUT /api/media/{id}/upscale", Handler: plugin.Handle(a.showUpscale)},
-		{Pattern: "DELETE /api/media/{id}/verdict", Handler: plugin.Handle(a.undoVerdict)},
-		{Pattern: "POST /api/media/{id}/report", Handler: plugin.Handle(a.report)},
-		{Pattern: "GET /api/media/{id}/derived", Handler: plugin.Handle(a.derived)},
-		{Pattern: "GET /api/media/{id}/versions", Handler: plugin.Handle(a.versions)},
-		{Pattern: "GET /api/media/{id}/upscales", Handler: plugin.Handle(a.upscales)},
-		{Pattern: "GET /api/sets", Handler: plugin.Handle(a.listSets)},
-		{Pattern: "PUT /api/sets/{set}", Handler: plugin.Handle(a.updateSet)},
 		{Pattern: "GET /api/characters", Handler: plugin.Handle(a.characters)},
 		{Pattern: "POST /api/characters", Handler: plugin.Handle(a.createCharacter)},
 		{Pattern: "POST /api/characters/pictures", Handler: plugin.HandleStatus(http.StatusAccepted, a.createCharacterPicture)},
 		{Pattern: "PUT /api/characters/{id}", Handler: plugin.Handle(a.saveCharacter)},
 		{Pattern: "DELETE /api/characters/{id}", Handler: plugin.Handle(a.deleteCharacter)},
-		{Pattern: "GET /api/gallery/views", Handler: plugin.Handle(a.views)},
-		{Pattern: "POST /api/gallery/views", Handler: plugin.HandleStatus(http.StatusCreated, a.saveView)},
-		{Pattern: "PUT /api/gallery/views/{view}", Handler: plugin.Handle(a.saveView)},
-		{Pattern: "DELETE /api/gallery/views/{view}", Handler: plugin.Handle(a.deleteView)},
 		{Pattern: "GET /api/admin", Handler: plugin.Handle(a.admin)},
 		{Pattern: "POST /api/admin/accounts", Handler: plugin.HandleStatus(http.StatusCreated, a.addAccount)},
 		{Pattern: "PATCH /api/admin/accounts/{id}", Handler: plugin.Handle(a.editAccount)},
@@ -226,25 +235,10 @@ func (a API) ownRoutes() []core.Route {
 		{Pattern: "POST /api/jobs/{id}/local", Handler: plugin.HandleStatus(http.StatusAccepted, a.runLocally)},
 		{Pattern: "POST /api/jobs/{id}/smaller", Handler: plugin.HandleStatus(http.StatusAccepted, a.retrySmaller)},
 		{Pattern: "PATCH /api/queue/position", Handler: plugin.Handle(a.moveJobs)},
-		{Pattern: "POST /share", Handler: plugin.Public[plugin.Form, plugin.None]("redirect", a.shareTarget)},
-		{Pattern: "GET /api/gallery/export", Handler: plugin.Raw[exportQuery, plugin.File]("binary", a.export)},
-		{Pattern: "POST /api/media/import", Handler: plugin.Raw[plugin.Form, []uploadResult]("json", a.uploadMedia)},
-		{Pattern: "POST /api/media/import/url", Handler: plugin.HandleStatus(http.StatusCreated, a.importURL)},
-		{Pattern: "POST /api/media/join", Handler: plugin.HandleStatus(http.StatusCreated, a.joinClips)},
-		{Pattern: "GET /api/media/{id}/frame", Handler: plugin.Raw[frameQuery, plugin.File]("binary", a.frame)},
-		{Pattern: "GET /api/media/{id}/gif", Handler: plugin.Raw[plugin.None, plugin.File]("binary", a.gif)},
-		{Pattern: "POST /api/media/{id}/frames", Handler: plugin.HandleStatus(http.StatusCreated, a.keepFrame)},
-		{Pattern: "POST /api/media/{id}/video-edit", Handler: plugin.HandleStatus(http.StatusCreated, a.videoEdit)},
-		{Pattern: "POST /api/reference-assets/from-gallery", Handler: plugin.HandleStatus(http.StatusCreated, a.saveReference)},
-		{Pattern: "POST /api/reference-assets/upload", Handler: plugin.Raw[plugin.Form, []uploadResult]("json", a.uploadReference)},
 		{Pattern: "GET /api/gallery/owners", Handler: plugin.Handle(a.owners)},
 		{Pattern: "GET /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.accountWork)},
 		{Pattern: "PATCH /api/admin/accounts/{id}/work", Handler: plugin.Handle(a.setAccountWork)},
 		{Pattern: "DELETE /api/admin/accounts/{id}/gallery", Handler: plugin.Handle(a.deleteGallery)},
-		{Pattern: "GET /api/gallery/timeline", Handler: plugin.Handle(a.timeline)},
-		{Pattern: "GET /api/gallery/counts", Handler: plugin.Handle(a.pageCounts)},
-		{Pattern: "GET /api/gallery/filters", Handler: plugin.Handle(a.facets)},
-		{Pattern: "GET /api/gallery/tags", Handler: plugin.Handle(a.tags)},
 		{Pattern: "GET /api/admin/gallery/descriptions", Handler: plugin.Handle(a.descriptions)},
 		{Pattern: "GET /api/admin/assistant", Handler: plugin.Handle(a.assistantStatus)},
 		{Pattern: "GET /api/admin/connections", Handler: plugin.Handle(a.connections)},
@@ -252,15 +246,6 @@ func (a API) ownRoutes() []core.Route {
 		{Pattern: "POST /api/admin/radiance/test", Handler: plugin.Handle(a.testRadiance)},
 		{Pattern: "GET /api/admin/radiance/history", Handler: plugin.Handle(a.radianceHistory)},
 		{Pattern: "POST /api/admin/gallery/descriptions", Handler: plugin.Handle(a.describe)},
-		{Pattern: "GET /api/gallery/collections", Handler: plugin.Handle(a.collections)},
-		{Pattern: "GET /api/gallery/collections/holding", Handler: plugin.Handle(a.collectionsHolding)},
-		{Pattern: "POST /api/gallery/collections", Handler: plugin.Handle(a.saveCollection)},
-		{Pattern: "PUT /api/gallery/collections/{collection}", Handler: plugin.Handle(a.saveCollection)},
-		{Pattern: "DELETE /api/gallery/collections/{collection}", Handler: plugin.Handle(a.deleteCollection)},
-		{Pattern: "POST /api/gallery/collections/{collection}/media", Handler: plugin.Handle(a.collect)},
-		{Pattern: "DELETE /api/gallery/collections/{collection}/media", Handler: plugin.Handle(a.uncollect)},
-		{Pattern: "PATCH /api/media/{id}/marks", Handler: plugin.Handle(a.markMedia)},
-		{Pattern: "POST /api/media/bulk", Handler: plugin.Handle(a.bulkMedia)},
 		{Pattern: "GET /api/preferences", Handler: plugin.Handle(a.preferences)},
 		{Pattern: "PATCH /api/preferences", Handler: plugin.Handle(a.editPreferences)},
 		{Pattern: "DELETE /api/preferences", Handler: plugin.Handle(a.resetPreferences)},
@@ -288,7 +273,7 @@ func (a API) ownRoutes() []core.Route {
 // Routes are Studio's own routes, then each plugin's.
 func (a API) Routes() []Route {
 	var routes []Route
-	for _, part := range [][]core.Route{a.signin().Routes(), a.ownRoutes()} {
+	for _, part := range [][]core.Route{a.signin().Routes(), a.gallery().Routes(), a.mediafiles().Routes(), a.ownRoutes()} {
 		for _, route := range part {
 			routes = append(routes, Route{Pattern: route.Pattern, Handler: route.Handler, open: open[route.Pattern]})
 		}

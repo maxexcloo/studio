@@ -13,7 +13,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -137,7 +136,7 @@ func (s services) setPreferences(ctx context.Context, a accounts.Account, raw js
 	}
 	if args.Reset {
 		if len(args.Changes) > 0 {
-			return nil, invalid("give changes or reset, not both")
+			return nil, Invalid("give changes or reset, not both")
 		}
 		prefs, err := s.Store.Settings.ResetPreferences(ctx, a.ID)
 		if err != nil {
@@ -148,11 +147,11 @@ func (s services) setPreferences(ctx context.Context, a accounts.Account, raw js
 		return map[string]any{"preferences": shown}, err
 	}
 	if len(args.Changes) == 0 {
-		return nil, invalid("name a preference to change")
+		return nil, Invalid("name a preference to change")
 	}
 	for name := range args.Changes {
 		if chatPreferences[name] == nil {
-			return nil, invalid("unknown preference " + name + "; change " + strings.Join(slices.Sorted(maps.Keys(chatPreferences)), ", "))
+			return nil, Invalid("unknown preference " + name + "; change " + strings.Join(slices.Sorted(maps.Keys(chatPreferences)), ", "))
 		}
 	}
 	changes, err := json.Marshal(args.Changes)
@@ -161,7 +160,7 @@ func (s services) setPreferences(ctx context.Context, a accounts.Account, raw js
 	}
 	var patch settings.Preferences
 	if err := json.Unmarshal(changes, &patch); err != nil {
-		return nil, invalid(err.Error())
+		return nil, Invalid(err.Error())
 	}
 	prefs, err := s.Store.Settings.PatchPreferences(ctx, a.ID, patch)
 	if errors.Is(err, settings.ErrPreferences) {
@@ -208,11 +207,11 @@ func (s services) deleteAccount(ctx context.Context, a accounts.Account, raw jso
 		return nil, err
 	}
 	if (args.Account > 0) == (args.GroupID != nil) {
-		return nil, invalid("name one account or one group_id")
+		return nil, Invalid("name one account or one group_id")
 	}
 	if args.Gallery {
 		if args.Account == 0 {
-			return nil, invalid("name the account whose gallery to delete")
+			return nil, Invalid("name the account whose gallery to delete")
 		}
 		n, err := s.Media.DeleteGallery(ctx, a.ID, args.Account)
 		return map[string]int64{"removed": n}, err
@@ -235,12 +234,12 @@ func (s services) changeAccounts(ctx context.Context, a accounts.Account, args a
 		return s.Store.Accounts.Admin(ctx, a.ID)
 	case "work":
 		if args.Account <= 0 {
-			return nil, invalid("give work an account from list")
+			return nil, Invalid("give work an account from list")
 		}
 		return read(ctx, s.admin().AccountWork, a, plugin.AccountID{ID: args.Account})
 	case "set_work":
 		if args.Account <= 0 || args.Work == nil {
-			return nil, invalid("give set_work an account and work")
+			return nil, Invalid("give set_work an account and work")
 		}
 		prefs, err := s.Store.Settings.PatchAccountWork(ctx, a.ID, args.Account, *args.Work)
 		if errors.Is(err, settings.ErrPreferences) {
@@ -265,7 +264,7 @@ func (s services) changeAccounts(ctx context.Context, a accounts.Account, args a
 		group, event = args.Group.ID, accounts.GroupChanged
 	case "set_default":
 		if args.GroupID == nil {
-			return nil, invalid("give set_default a group_id")
+			return nil, Invalid("give set_default a group_id")
 		}
 		if err := s.Store.Accounts.SetDefaultGroup(ctx, a.ID, *args.GroupID); err != nil {
 			return nil, err
@@ -282,7 +281,7 @@ func (s services) changeAccounts(ctx context.Context, a accounts.Account, args a
 		group, event = *args.GroupID, accounts.GroupChanged
 	case "set_user":
 		if args.Account <= 0 || args.GroupID == nil && args.Role == nil && args.Disabled == nil {
-			return nil, invalid("give set_user an account and a group_id, role or disabled")
+			return nil, Invalid("give set_user an account and a group_id, role or disabled")
 		}
 		saved, err := s.Store.Accounts.EditAdminAccount(ctx, a.ID, args.Account, accounts.AccountPatch{GroupID: args.GroupID, Role: args.Role, Disabled: args.Disabled})
 		if errors.Is(err, accounts.ErrAccountConflict) || errors.Is(err, accounts.ErrInvalidAccount) {

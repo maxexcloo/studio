@@ -25,9 +25,9 @@ func (s services) generation() generation.Service { return generation.Service{Se
 func asRefusal(err error) error {
 	if e, ok := errors.AsType[generation.Invalid](err); ok {
 		if e.Rule != "" {
-			return plugin.Ruled{Rule: e.Rule, Err: invalid(e.Reason)}
+			return plugin.Ruled{Rule: e.Rule, Err: Invalid(e.Reason)}
 		}
-		return invalid(e.Reason)
+		return Invalid(e.Reason)
 	}
 	if e, ok := errors.AsType[generation.Unavailable](err); ok {
 		return plugin.ToolError{Message: e.Message}

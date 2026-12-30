@@ -1,4 +1,4 @@
-package httpapi
+package mediafiles
 
 import (
 	"database/sql"
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/httpapi/gallery"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -23,7 +24,7 @@ const exportPage = 200
 // query string, with upTo and except as the bulk actions take them; or without either every item
 // the gallery filter matches.
 type exportQuery struct {
-	filterQuery
+	gallery.FilterQuery
 	Except string `json:"-" query:"except"`
 	IDs    string `json:"-" query:"ids"`
 	Query  string `json:"-" query:"query"`
@@ -32,8 +33,8 @@ type exportQuery struct {
 	Upscaled string `json:"-" query:"upscaled"`
 }
 
-// export packs the items an exportQuery chooses, all but the ids streamed a page at a time.
-func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Account) {
+// Export packs the items an exportQuery chooses, all but the ids streamed a page at a time.
+func (a API) Export(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	owner := account.ID
 	query := r.URL.Query()
 	var upscaled bool
@@ -44,7 +45,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 			return
 		}
 	}
-	chosen := mediaSelection{Query: query.Get("query")}
+	chosen := gallery.Selection{Query: query.Get("query")}
 	var err error
 	if chosen.IDs, err = idList(query.Get("ids")); err == nil {
 		chosen.Except, err = idList(query.Get("except"))
@@ -58,7 +59,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 	}
 	switch {
 	case chosen.Query != "":
-		ids, err := a.selected(r.Context(), owner, chosen, false)
+		ids, err := a.Gallery.Selected(r.Context(), owner, chosen, false)
 		if !plugin.Respond(w, err, "") {
 			return
 		}
@@ -92,7 +93,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 		}
 		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, media.Items(items)))
 	default:
-		f, err := a.parseGallery(r.Context(), owner, mediaQueryOf(query).filterQuery)
+		f, err := a.Gallery.ParseFilter(r.Context(), owner, gallery.MediaQueryOf(query).FilterQuery)
 		// Discards page by place in their list, which the archive's paging by time can't follow.
 		if err != nil || len(f.IDs) > 0 {
 			plugin.Problem(w, 400, "Invalid gallery filter")

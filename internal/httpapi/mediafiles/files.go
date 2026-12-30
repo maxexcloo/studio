@@ -1,7 +1,6 @@
-package httpapi
+package mediafiles
 
 import (
-	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -17,15 +16,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 )
-
-func (a API) getMedia(ctx context.Context, account accounts.Account, in mediaID) (items.Media, error) {
-	item, err := a.actions().Item(ctx, account.ID, in.ID)
-	return item, core.ItemError(err)
-}
-
-func (a API) deleteMedia(ctx context.Context, account accounts.Account, in mediaID) (plugin.None, error) {
-	return plugin.None{}, core.ItemError(a.Media.Delete(ctx, account.ID, in.ID))
-}
 
 // ranged is a file's request, which http.ServeContent answers a part of when asked.
 type ranged struct {

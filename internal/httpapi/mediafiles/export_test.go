@@ -1,4 +1,4 @@
-package httpapi_test
+package mediafiles_test
 
 import (
 	"archive/zip"
@@ -23,7 +23,7 @@ func TestVideoDownloadsAsGIF(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	item := madeImage(t, f, apitest.Stream(t, f, ""))
+	item := apitest.MadeImage(t, f, apitest.Stream(t, f, ""))
 	path := fmt.Sprintf("/api/media/%d/gif", item)
 	apitest.Request(t, f, "GET", path, "", nil, 422).Body.Close()
 
@@ -50,9 +50,9 @@ func TestExportPacksUpscaledCopies(t *testing.T) {
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	events := apitest.Stream(t, f, "")
-	upscaled, plain := madeImage(t, f, events), madeImage(t, f, events)
+	upscaled, plain := apitest.MadeImage(t, f, events), apitest.MadeImage(t, f, events)
 	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, upscaled), nil, 202).Body.Close()
-	upscale := doneResult(t, events)
+	upscale := apitest.DoneResult(t, events)
 	read := func(res *http.Response) []byte {
 		t.Helper()
 		data, err := io.ReadAll(res.Body)

@@ -1,4 +1,4 @@
-package httpapi
+package gallery
 
 import (
 	"context"
@@ -13,12 +13,12 @@ type viewID struct {
 }
 
 func (a API) views(ctx context.Context, account accounts.Account, _ plugin.None) ([]listing.View, error) {
-	views, err := a.actions().Views(ctx, account.ID)
-	return views, galleryError(err)
+	views, err := a.Actions.Views(ctx, account.ID)
+	return views, Error(err)
 }
 
 func (a API) deleteView(ctx context.Context, account accounts.Account, in viewID) (plugin.None, error) {
-	return plugin.None{}, galleryError(a.actions().DeleteView(ctx, account.ID, in.View))
+	return plugin.None{}, Error(a.Actions.DeleteView(ctx, account.ID, in.View))
 }
 
 type viewForm struct {
@@ -29,6 +29,6 @@ type viewForm struct {
 
 // saveView saves the view its address names, or a new one.
 func (a API) saveView(ctx context.Context, account accounts.Account, in viewForm) (listing.View, error) {
-	view, err := a.actions().SaveView(ctx, account.ID, in.View, in.Name, in.Filters)
-	return view, galleryError(err)
+	view, err := a.Actions.SaveView(ctx, account.ID, in.View, in.Name, in.Filters)
+	return view, Error(err)
 }

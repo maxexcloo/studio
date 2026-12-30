@@ -1,4 +1,4 @@
-package httpapi
+package mediafiles
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/core"
+	"github.com/maxexcloo/studio/internal/httpapi/gallery"
 	"github.com/maxexcloo/studio/internal/httpapi/serving"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -19,12 +20,12 @@ import (
 )
 
 type videoEditForm struct {
-	mediaID
+	gallery.MediaID
 	Edit string `json:"edit"`
 }
 
 func (a API) videoEdit(ctx context.Context, account accounts.Account, in videoEditForm) (items.Media, error) {
-	result, err := a.actions().EditVideo(ctx, account.ID, in.ID, in.Edit)
+	result, err := a.Gallery.Actions.EditVideo(ctx, account.ID, in.ID, in.Edit)
 	return result, editError(err)
 }
 
@@ -45,7 +46,7 @@ func editError(err error) error {
 	} else if errors.Is(err, media.ErrEditBusy) {
 		err = plugin.ConflictError(err.Error())
 	}
-	return galleryError(err)
+	return gallery.Error(err)
 }
 
 // gif downloads one of the account's videos as a looping GIF.

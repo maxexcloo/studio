@@ -12,7 +12,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/plugin"
-
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/jobs"
@@ -155,7 +154,7 @@ func (s services) maintenance(ctx context.Context, a accounts.Account, raw json.
 		return map[string]any{"connections": list, "health": health}, err
 	case "pause_service", "resume_service", "stop_service":
 		if args.Service != "image" && args.Service != "video" {
-			return nil, invalid("choose the image or video service")
+			return nil, Invalid("choose the image or video service")
 		}
 		if args.Action == "stop_service" {
 			return s.Queue.StopService(ctx, args.Service)
@@ -344,7 +343,7 @@ func (s services) setSettings(ctx context.Context, a accounts.Account, raw json.
 		}
 	}
 	if len(out) == 0 {
-		return nil, invalid("give the defaults to change, with the version, or app settings")
+		return nil, Invalid("give the defaults to change, with the version, or app settings")
 	}
 	return out, nil
 }
@@ -415,7 +414,7 @@ func (s services) benchmarks(ctx context.Context, a accounts.Account, action, su
 			return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
 		}
 		if suite == "" {
-			return nil, invalid("choose a suite, or all")
+			return nil, Invalid("choose a suite, or all")
 		}
 		return admin.RunBenchmark(ctx, a, benchmark.Request{Suite: statistics.Suite(allSuites(suite)), Model: model, Quick: quick})
 	case "stop_benchmark":

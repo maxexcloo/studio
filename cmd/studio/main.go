@@ -50,7 +50,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/store/statistics"
-	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
 )
 
@@ -340,7 +339,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 		client.SetMaskModel(m.Mask)
 	}
 	useModels(cfg.Models)
-	enabled, err := plugin.Load(ctx, withCore(cfg), cfg.Plugins, services, hub, tools.Studio)
+	enabled, err := plugin.Load(ctx, withCore(cfg), cfg.Plugins, services, hub, httpapi.Tools)
 	if err != nil {
 		return err
 	}

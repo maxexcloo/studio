@@ -299,7 +299,7 @@ func (s services) characters(ctx context.Context, a accounts.Account, raw json.R
 	}
 	character.Name = strings.TrimSpace(cmp.Or(args.NewName, args.Name))
 	if args.NewName != "" && character.ID == 0 {
-		return nil, invalid("no character is named " + args.Name + "; characters lists them")
+		return nil, Invalid("no character is named " + args.Name + "; characters lists them")
 	}
 	if appearance := strings.TrimSpace(args.Appearance); appearance != "" {
 		character.Appearance = appearance
@@ -311,7 +311,7 @@ func (s services) characters(ctx context.Context, a accounts.Account, raw json.R
 		}
 	}
 	if character.Name == "" || utf8.RuneCountInString(character.Name) > 80 || character.Appearance == "" || len(character.Appearance) > 2000 {
-		return nil, invalid("give a name and an appearance within 2,000 characters")
+		return nil, Invalid("give a name and an appearance within 2,000 characters")
 	}
 	saved, err := s.Store.Characters.SaveCharacter(ctx, a.ID, character)
 	if errors.Is(err, characters.ErrCharacterName) || errors.Is(err, characters.ErrCharacterPicture) {
@@ -324,13 +324,14 @@ func (s services) characters(ctx context.Context, a accounts.Account, raw json.R
 	return saved, nil
 }
 
-// character is the account's character of a name, and cast those of several.
+// character is the account's character of a name.
 func (s services) character(ctx context.Context, a accounts.Account, name string) (characters.Character, error) {
 	return told(s.generation().Character(ctx, a, name))
 }
 
-func (s services) cast(ctx context.Context, a accounts.Account, names []string) ([]characters.Character, error) {
-	return told(s.generation().Cast(ctx, a, names))
+// Cast are the account's characters of these names.
+func Cast(ctx context.Context, s plugin.Services, a accounts.Account, names []string) ([]characters.Character, error) {
+	return told(services{s}.generation().Cast(ctx, a, names))
 }
 
 func (s services) deleteCharacter(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {

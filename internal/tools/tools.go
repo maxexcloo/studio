@@ -14,10 +14,11 @@ type services struct{ plugin.Services }
 func Studio(s plugin.Services) map[string]plugin.Tool {
 	core := services{s}
 	tools := map[string]plugin.Tool{}
-	for _, group := range []map[string]plugin.Tool{core.generationTools(), core.galleryTools(), core.queueTools(), core.accountTools(), core.adminTools()} {
+	for _, group := range []map[string]plugin.Tool{core.generationTools(), core.queueTools(), core.accountTools(), core.adminTools()} {
 		maps.Copy(tools, group)
 	}
 	return tools
 }
 
-func invalid(reason string) error { return fmt.Errorf("%w: %s", plugin.ErrToolArguments, reason) }
+// Invalid refuses a call for its arguments, which its caller can mend.
+func Invalid(reason string) error { return fmt.Errorf("%w: %s", plugin.ErrToolArguments, reason) }

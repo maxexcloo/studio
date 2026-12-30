@@ -8,7 +8,6 @@ import (
 	"math"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -117,11 +116,11 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 		return nil, err
 	}
 	if args.Group < 0 || len(args.IDs) > 100 {
-		return nil, invalid("name up to 100 jobs and a positive group")
+		return nil, Invalid("name up to 100 jobs and a positive group")
 	}
 	needIDs := func() error {
 		if !items.ValidSelection(args.IDs) {
-			return invalid("give " + args.Action + " job IDs")
+			return Invalid("give " + args.Action + " job IDs")
 		}
 		return nil
 	}
@@ -157,7 +156,7 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 			return nil, plugin.Choose(s.queueActions())
 		}
 		if len(args.IDs) != 1 {
-			return nil, invalid("give " + args.Action + " one job ID")
+			return nil, Invalid("give " + args.Action + " one job ID")
 		}
 		if args.Action == "run_locally" {
 			return s.Queue.RunLocally(ctx, a, args.IDs[0])
@@ -167,7 +166,7 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 		return s.Queue.RetryFailed(ctx, a, args.Group)
 	case "retry_held", "switch_held":
 		if args.Group == 0 {
-			return nil, invalid("give " + args.Action + " a group")
+			return nil, Invalid("give " + args.Action + " a group")
 		}
 		return s.Queue.RetryHeld(ctx, a, args.Group, args.Action == "switch_held")
 	case "clear_failed":
@@ -184,7 +183,7 @@ func (s services) queueControl(ctx context.Context, a accounts.Account, raw json
 	case "speed":
 		speed, ok := jobs.SpeedOf(args.Speed)
 		if args.Group == 0 || !ok {
-			return nil, invalid("give speed a group and automatic, full-speed or side-by-side")
+			return nil, Invalid("give speed a group and automatic, full-speed or side-by-side")
 		}
 		return s.Queue.SetGroupSpeed(ctx, a.ID, args.Group, speed)
 	case "pause_all", "resume_all":
@@ -231,7 +230,7 @@ func (s services) job(ctx context.Context, a accounts.Account, id int64) (any, e
 	}
 	out := map[string]any{"job": shown[0], "results": results}
 	steps, err := s.Store.Jobs.JobPromptHistory(ctx, a.ID, job.ID)
-	if taken := s.promptHistory(ctx, steps); len(taken) > 0 {
+	if taken := PromptHistory(ctx, s.Store.Models, steps); len(taken) > 0 {
 		out["promptHistory"] = taken
 	}
 	return out, err

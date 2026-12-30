@@ -20,7 +20,6 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	radianceapi "github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 type appSetting struct {
@@ -130,7 +129,7 @@ models: { vision: from-file }
 
 	// Chat and MCP change them through the screen's own routes.
 	admin := api.Admin()
-	studio := tools.Studio(plugin.Services{Store: db, Admin: &admin, Enabled: func(string) bool { return true }})
+	studio := httpapi.Tools(plugin.Services{Store: db, Admin: &admin, Enabled: func(string) bool { return true }})
 	owner := accounts.Account{ID: 1, Role: accounts.Administrator}
 	if _, err := studio["set_settings"].Call(t.Context(), owner, []byte(`{"app":{"models.vision":"other"}}`)); !errors.As(err, new(plugin.ToolError)) {
 		t.Errorf("set_settings changed a studio.yaml value: %v", err)
