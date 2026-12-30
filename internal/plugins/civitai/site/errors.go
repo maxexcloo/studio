@@ -19,7 +19,7 @@ func Failed(err error, message string) error {
 	return plugin.Refuse(502, message)
 }
 
-// Unread is failed for one record, which Civitai may not have.
+// Unread is Failed for one record, which Civitai may not have.
 func Unread(err error, missing, message string) error {
 	if NotFound(err) {
 		return plugin.Refuse(404, missing)
