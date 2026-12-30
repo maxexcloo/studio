@@ -60,43 +60,69 @@ func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 	}
 }
 
-// writes is a statement that adds to, changes or takes from a table.
-var writes = regexp.MustCompile(`(?i)\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?)\s+(\w+)`)
+// verb begins a statement that adds to, changes or takes from a table.
+const verb = `(?i:\b(?:(?:INSERT\s+(?:OR\s+\w+\s+)?|REPLACE\s+)INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?))`
 
-// writers are the tables more than one part writes, with why. Any part may read any table, but one
-// part writes each, so what a row may hold is said in one place.
+// writes is such a statement with its table, which may be quoted and follow its schema's name.
+var writes = regexp.MustCompile(verb + "\\s+(?:[\"`\\[]?\\w+[\"`\\]]?\\.)?[\"`\\[]?(\\w+)")
+
+// writers are the tables more than one part of Studio writes, with why. Anything may read any table, but
+// one writes each, so what a row may hold is said in one place. "." is the store itself, and a file outside
+// the store is named when the table is one of the store's.
 var writers = map[string][]string{
-	// Erasing an account spans every part, so the store does it, ending with the account itself.
-	"accounts":         {"accounts", "."},
-	"deleted_accounts": {"accounts", "."},
+	// Erasing an account spans every part, so the store does it, ending with the account itself and what
+	// it changed in the Library everyone shares.
+	"accounts":              {".", "accounts"},
+	"deleted_accounts":      {".", "accounts"},
+	"library_item_versions": {".", "library"},
+	"library_items":         {".", "library"},
 	// Who an item shows is part of it, so changing a character counts as changing the gallery.
-	"media_revisions": {"characters", "."},
-	// Dream's hold is kept as a runtime setting, and the queue both sets it and reads it in its line.
-	"studio_settings": {"settings", "jobs"},
+	"media_revisions": {".", "characters"},
+	// Dream's hold is kept as a runtime setting, and the queue both sets it and reads it in its line. The
+	// Library takes its models' old settings into its own records once.
+	"studio_settings": {"jobs", "library/models.go", "settings"},
 	// A job's results, the run they join and their files are recorded with its end, in one transaction.
-	"media": {"items", "jobs"},
-	"sets":  {"items", "jobs"},
+	// Dream rates and shows what a card holds in the transaction that decides or reopens the card.
+	"media":          {"items", "jobs", "plugins/dream/review/discards.go", "plugins/dream/review/undo.go", "plugins/dream/review/verdict.go"},
+	"media_verdicts": {"items", "plugins/dream/review/discards.go", "plugins/dream/review/undo.go", "plugins/dream/review/verdict.go"},
+	"sets":           {"items", "jobs"},
 	// The same goes for those files. Erasing an account adds those of what a job finished after its gallery went.
-	"media_garbage": {"items", "jobs", "."},
+	"media_garbage": {".", "items", "jobs"},
+	// Reopening a card takes back the character it saved.
+	"characters": {"characters", "plugins/dream/review/characters.go"},
+	// A comparison takes a job in and a storyboard sets a replaced still's job aside, with their own rows.
+	"jobs": {"jobs", "plugins/compare/run.go", "plugins/storyboard/stills.go"},
 }
 
-// unnamed is a write whose table is joined on, so the statement doesn't say which it is.
-var unnamed = regexp.MustCompile("(?i)\\b(?:(?:INSERT\\s+(?:OR\\s+\\w+\\s+)?|REPLACE\\s+)INTO|DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?)(?:\\s*[%\"`\x00]|\\s+$)")
+// unnamed is a write that doesn't say which table it is to, as either that or its verb comes from elsewhere.
+var unnamed = regexp.MustCompile(strings.Join([]string{
+	verb + "\\s*[\"`\\[]?(?:\\w+[\"`\\]]?\\.[\"`\\[]?)?[%\x00]",
+	// A string that ends there leaves its table to another. In capitals, as here, it isn't prose.
+	`\b(?:(?:INSERT\s+(?:OR\s+\w+\s+)?|REPLACE\s+)INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?)\s*$`,
+	// One that begins with something else and goes on as a write does.
+	`^\s*(?:\x00|%\w)\s*(?:(?:OR\s+\w+\s+)?INTO\s|FROM\s|\S+\s+SET\s)`,
+}, "|"))
 
 // joined are the functions that write such a table, each with where the table comes from.
 var joined = []string{
-	// It clears two tables of the queue's own, which it lists beside the statement.
-	"ClearGroupHold",
+	// It renames a model or LoRA wherever Studio names one, which the file lists.
+	"library/names/normalise.go rewrite",
+	// Each site to browse keeps what an account hid in a table of its own, which it gives.
+	"plugin/hides.go change",
+	// A chat's title goes on the media and jobs it made, which it lists beside the statement.
+	"plugins/chat/conversations/settings.go retitle",
 	// It empties whatever refers to an account, which the schema says.
-	"EraseAccount",
+	"store/erase.go EraseAccount",
+	// It clears two tables of the queue's own, which it lists beside the statement.
+	"store/jobs/queue.go ClearGroupHold",
 }
 
 // written is every table text names as written.
 func written(text string) []string {
 	tables := []string{}
 	for _, m := range writes.FindAllStringSubmatch(text, -1) {
-		// An upsert's DO UPDATE SET names no table, nor does an UPDATE OR whose table is joined on.
-		if table := strings.ToLower(m[1]); table != "set" && table != "or" {
+		// An upsert's DO UPDATE SET names no table, nor do an UPDATE OR and a schema whose table is joined on.
+		if table := strings.ToLower(m[1]); !slices.Contains([]string{"set", "or", "main"}, table) {
 			tables = append(tables, table)
 		}
 	}
@@ -147,19 +173,31 @@ func statements(n ast.Node, in string, each func(in, text string)) {
 func TestStatementsAreReadHoweverTheyAreWritten(t *testing.T) {
 	t.Parallel()
 	for code, want := range map[string]string{
-		`"DELETE FROM jobs"`:                     "jobs",
-		`"delete " + "from " + "jobs"`:           "jobs",
-		`"UPDATE OR IGNORE jobs SET a=" + a`:     "jobs",
-		`f("INSERT INTO jobs " + g("x")) + "y"`:  "jobs",
-		`"UPDATE OR IGNORE " + t`:                "?",
-		`"delete from " + t`:                     "?",
-		`"DELETE " + "FROM " + t`:                "?",
-		`("INSERT OR REPLACE " + "INTO ") + t`:   "?",
-		`"SELECT 1; REPLACE INTO " + t + " (a)"`: "?",
-		"`DELETE FROM \"` + t":                   "?",
-		`fmt.Sprintf("UPDATE %s SET a=1", t)`:    "?",
-		`"INSERT INTO "`:                         "?",
-		`"SELECT a FROM " + t`:                   "",
+		`"DELETE FROM jobs"`:                            "jobs",
+		`"delete " + "from " + "jobs"`:                  "jobs",
+		`"UPDATE OR IGNORE jobs SET a=" + a`:            "jobs",
+		`f("INSERT INTO jobs " + g("x")) + "y"`:         "jobs",
+		`"UPDATE OR IGNORE " + t`:                       "?",
+		`"delete from " + t`:                            "?",
+		`"DELETE " + "FROM " + t`:                       "?",
+		`("INSERT OR REPLACE " + "INTO ") + t`:          "?",
+		`"SELECT 1; REPLACE INTO " + t + " (a)"`:        "?",
+		"`DELETE FROM \"` + t":                          "?",
+		`strings.Join([]string{"DELETE FROM", t}, " ")`: "?",
+		`strings.Join([]string{"UPDATE", t}, " ")`:      "?",
+		`"DELETE FROM main.media"`:                      "media",
+		`"DELETE FROM main." + t`:                       "?",
+		`"DELETE FROM [media]"`:                         "media",
+		"`UPDATE \"main\".\"media\" SET a=1`":           "media",
+		`"DELETE FROM [" + t + "]"`:                     "?",
+		`verb + " FROM media"`:                          "?",
+		`verb + " INTO media VALUES (1)"`:               "?",
+		`verb + " media SET a=1"`:                       "?",
+		`fmt.Sprintf("%s FROM media", verb)`:            "?",
+		`"SELECT " + columns + " FROM media"`:           "",
+		`fmt.Sprintf("UPDATE %s SET a=1", t)`:           "?",
+		`"INSERT INTO "`:                                "?",
+		`"SELECT a FROM " + t`:                          "",
 	} {
 		e, err := parser.ParseExpr(code)
 		if err != nil {
@@ -180,78 +218,105 @@ func TestStatementsAreReadHoweverTheyAreWritten(t *testing.T) {
 
 func TestEachTableIsWrittenByOnePart(t *testing.T) {
 	t.Parallel()
-	by, joins := map[string][]string{}, []string{}
-	for _, part := range parts {
-		files, err := filepath.Glob(filepath.Join(part, "*.go"))
+	// Each table's writers: a part, or a plugin or package outside the store, with the file when the
+	// table is the store's.
+	type write struct{ owner, file string }
+	by, joins, read := map[string][]write{}, []string{}, 0
+	err := fs.WalkDir(os.DirFS("../.."), ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
-		for _, file := range files {
-			if strings.HasSuffix(file, "_test.go") {
-				continue
+		if entry.IsDir() {
+			// A package named for tests makes what they read as it likes.
+			if path != "." && path != "cmd" && path != "internal" && !strings.Contains(path, "/") || strings.HasSuffix(path, "test") {
+				return fs.SkipDir
 			}
-			f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution)
-			if err != nil {
-				t.Fatal(err)
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		read++
+		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join("../..", path), nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		file := strings.TrimPrefix(path, "internal/")
+		dirs := strings.Split(file, "/")
+		w, ours := write{dirs[0], file}, false
+		if inside, ok := strings.CutPrefix(file, "store/"); ok {
+			w.owner, ours = ".", true
+			if part, _, ok := strings.Cut(inside, "/"); ok {
+				w.owner = part
 			}
-			statements(f, "", func(in, text string) {
-				if unnamed.MatchString(text) {
-					joins = append(joins, in)
-					if !slices.Contains(joined, in) {
-						t.Errorf("%s: %s writes a table its statement doesn't name", file, in)
-					}
+		} else if dirs[0] == "plugins" {
+			w.owner = strings.Join(dirs[:2], "/")
+		}
+		statements(f, "", func(in, text string) {
+			if unnamed.MatchString(text) {
+				joins = append(joins, file+" "+in)
+			}
+			for _, table := range written(text) {
+				if !ours && !slices.Contains(by[table], w) || ours && !slices.ContainsFunc(by[table], func(o write) bool { return o.owner == w.owner }) {
+					by[table] = append(by[table], w)
 				}
-				for _, table := range written(text) {
-					if !slices.Contains(by[table], part) {
-						by[table] = append(by[table], part)
-					}
-				}
-			})
+			}
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(by) < 60 || read < 400 {
+		t.Fatalf("found writes to only %d tables in %d files", len(by), read)
+	}
+	slices.Sort(joins)
+	if joins = slices.Compact(joins); !slices.Equal(joins, joined) {
+		t.Errorf("a table is written without its statement naming it in %q, not in %q", joins, joined)
+	}
+	for table, writes := range by {
+		kept := slices.ContainsFunc(writes, func(w write) bool { return w.owner != "." && slices.Contains(parts, w.owner) })
+		names := []string{}
+		for _, w := range writes {
+			name := w.owner
+			if kept && !slices.Contains(parts, name) {
+				name = w.file
+			}
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		if len(names) > 1 && !slices.Equal(names, writers[table]) {
+			t.Errorf("%q all write %s, which only %q may", names, table, writers[table])
+		}
+		if len(names) == 1 && writers[table] != nil {
+			t.Errorf("%s is written by %q alone, no longer by %q", table, names, writers[table])
 		}
 	}
-	if len(by) < 20 {
-		t.Fatalf("found writes to only %d tables", len(by))
-	}
-	if slices.Sort(joins); !slices.Equal(joins, joined) {
-		t.Errorf("tables are joined on in %v, not %v", joins, joined)
-	}
-	for table, parts := range by {
-		if len(parts) > 1 && !slices.Equal(parts, writers[table]) {
-			t.Errorf("%v all write %s, which only %v may", parts, table, writers[table])
-		}
-	}
-	for table, parts := range writers {
-		if !slices.Equal(parts, by[table]) {
-			t.Errorf("%s is written by %v, no longer by %v", table, by[table], parts)
+	for table := range writers {
+		if by[table] == nil {
+			t.Errorf("nothing writes %s", table)
 		}
 	}
 }
 
-// The rest of Studio reads and writes through the store's methods or in its transactions, never on
-// its connections, so every write outside is one Write counts and times.
-func TestOnlyTheStoreUsesItsConnections(t *testing.T) {
-	t.Parallel()
+// nodes calls each with every node of Studio's Go files, tests included.
+func nodes(t *testing.T, each func(path string, f *ast.File, n ast.Node)) {
+	t.Helper()
 	read := 0
-	for _, dir := range []string{"../../cmd", "../../internal"} {
-		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil {
+	for _, dir := range []string{"cmd", "internal"} {
+		err := fs.WalkDir(os.DirFS("../.."), dir, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") {
 				return err
 			}
-			if entry.IsDir() && path == filepath.Join("..", "..", "internal", "store") {
-				return filepath.SkipDir
-			}
-			if entry.IsDir() || filepath.Ext(path) != ".go" || path == filepath.Join("..", "..", "internal", "testsqlite", "template.go") {
-				return nil
-			}
 			read++
-			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			f, err := parser.ParseFile(token.NewFileSet(), filepath.Join("../..", path), nil, parser.SkipObjectResolution)
 			if err != nil {
 				return err
 			}
 			ast.Inspect(f, func(n ast.Node) bool {
-				if s, ok := n.(*ast.SelectorExpr); ok && (s.Sel.Name == "ReadDB" || s.Sel.Name == "WriteDB") {
-					t.Errorf("%s uses the store's %s", path, s.Sel.Name)
-				}
+				each(path, f, n)
 				return true
 			})
 			return nil
@@ -262,5 +327,67 @@ func TestOnlyTheStoreUsesItsConnections(t *testing.T) {
 	}
 	if read < 500 {
 		t.Fatalf("read only %d files", read)
+	}
+}
+
+// The rest of Studio reads and writes through the store's methods or in its transactions, never on
+// its connections, so every write outside is one Write counts and times.
+func TestOnlyTheStoreUsesItsConnections(t *testing.T) {
+	t.Parallel()
+	nodes(t, func(path string, _ *ast.File, n ast.Node) {
+		if strings.HasPrefix(path, "internal/store/") || path == "internal/testsqlite/template.go" {
+			return
+		}
+		if s, ok := n.(*ast.SelectorExpr); ok && (s.Sel.Name == "ReadDB" || s.Sel.Name == "WriteDB") {
+			t.Errorf("%s uses the store's %s", path, s.Sel.Name)
+		}
+	})
+}
+
+// items.Store.Rows runs whatever query it is given, and is there for listing alone: anyone else asks
+// items or listing for what they want, so how items are found is said in those two.
+func TestOnlyListingRunsItsOwnQueriesForItems(t *testing.T) {
+	t.Parallel()
+	const items = "github.com/maxexcloo/studio/internal/store/items"
+	runs := 0
+	nodes(t, func(path string, f *ast.File, n ast.Node) {
+		// Rows is a common name, so it counts where it is called, or taken from what is named for items.
+		call, called := n.(*ast.CallExpr)
+		if called {
+			n = call.Fun
+		}
+		s, ok := n.(*ast.SelectorExpr)
+		if !ok || s.Sel.Name != "Rows" || strings.HasPrefix(path, "internal/store/items/") {
+			return
+		}
+		from := ""
+		switch x := s.X.(type) {
+		case *ast.Ident:
+			from = x.Name
+			// Another package's Rows, as in fleet.Rows, isn't the store's.
+			if slices.ContainsFunc(f.Imports, func(i *ast.ImportSpec) bool {
+				at, _ := strconv.Unquote(i.Path.Value)
+				name := at[strings.LastIndex(at, "/")+1:]
+				if i.Name != nil {
+					name = i.Name.Name
+				}
+				return name == from && at != items
+			}) {
+				return
+			}
+		case *ast.SelectorExpr:
+			from = x.Sel.Name
+		}
+		if !called && !strings.EqualFold(from, "items") {
+			return
+		}
+		if strings.HasPrefix(path, "internal/store/listing/") {
+			runs++
+			return
+		}
+		t.Errorf("%s runs its own query for items", path)
+	})
+	if runs == 0 {
+		t.Error("listing no longer uses items.Store.Rows, so it need not be exported")
 	}
 }

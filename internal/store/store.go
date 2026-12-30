@@ -1,3 +1,16 @@
+// Package store is Studio's own database. It opens the file, holds the parts that each keep one subject,
+// and erases an account, which spans them all. Each part imports only those before it:
+//
+//   - database opens the SQLite file, brings its schema up to date and runs its transactions.
+//   - provenance says how a job or an item was made, and has no table.
+//   - models holds what Studio knows of the models and LoRAs it runs.
+//   - accounts holds who may sign in and what each may use.
+//   - characters holds the people an account keeps the same across runs.
+//   - settings holds what is chosen rather than made, by Studio and by each account.
+//   - items holds each finished item and the set it belongs to.
+//   - listing holds how the gallery is read, and the collections and views people save.
+//   - jobs holds what Studio was asked to make, from the asking to its results.
+//   - statistics holds what Studio measures.
 package store
 
 import (
