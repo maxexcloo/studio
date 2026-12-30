@@ -12,10 +12,11 @@ const Report = lazy(() => import("./report-dialog"));
 export function ReportDialog() {
   return (
     <>
-      <Show when={reported()}>
+      {/* Each item has a dialog of its own, so a late Inspect Image isn't taken for another's. */}
+      <Show when={reported()} keyed>
         {(m) => (
           <Loading>
-            <Report item={m()} open={reporting()} onClose={() => setReporting(false)} />
+            <Report item={m} open={reporting()} onClose={() => setReporting(false)} />
           </Loading>
         )}
       </Show>

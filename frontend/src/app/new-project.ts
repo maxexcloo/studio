@@ -10,7 +10,7 @@ export type NewProject = {
   draft: DreamProjectInput;
   /** Writes the brief as the form opens, falling back to the draft's own. */
   write?: () => Promise<Written>;
-  onCreated: (p: DreamProject) => void;
+  onCreated?: (p: DreamProject) => void;
 };
 
 export const [asked, setAsked] = createSignal<NewProject>();

@@ -1,4 +1,4 @@
-import { expect, open, test, unique } from "./fixtures";
+import { expect, holdFirst, open, test, unique } from "./fixtures";
 import { pick } from "./helpers";
 import { createChat, openChat } from "./helpers-chat";
 
@@ -122,4 +122,26 @@ test("A project keeps the character chosen for it, and lets them go @shared", as
   await expect(edit).toBeHidden();
   const saved = await (await request.get(`/api/plugins/dream/projects/${id}`)).json();
   expect(saved.cast?.characters ?? []).toEqual([]);
+});
+
+test("A project still being named doesn't change or close the next one @shared", async ({
+  page,
+}) => {
+  const name = unique("Late Quays");
+  await open(page, "/dream-settings/projects");
+  const start = page.getByRole("button", { name: "New Project", exact: true });
+  const form = page.getByRole("dialog", { name: "New Project" });
+  const brief = form.getByRole("textbox", { name: "What Should Dream Explore?", exact: true });
+  await start.click();
+  await brief.fill("Empty quays before anyone is up");
+  const naming = await holdFirst(page, (url) => url.pathname === "/api/assistant", { text: name });
+  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await naming.asked;
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(form).toBeHidden();
+  await start.click();
+  await brief.fill("Boats at rest");
+  await naming.answer();
+  await expect(page.getByRole("link", { name, exact: true, includeHidden: true })).toHaveCount(1);
+  await expect(brief).toHaveValue("Boats at rest");
 });

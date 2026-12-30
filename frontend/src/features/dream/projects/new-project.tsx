@@ -7,13 +7,14 @@ const ProjectForm = lazy(() => import("./project-form").then((m) => ({ default: 
 /** Mounted once by the shell, so it outlives the menu or sheet that opened it. */
 export const NewProjectForm = () => (
   <Loading fallback={null}>
-    <Show when={asked()}>
+    {/* Each has a form of its own, so one still being created doesn't change or close the next. */}
+    <Show when={asked()} keyed>
       {(from) => (
         <ProjectForm
-          project={asking() ? from().draft : undefined}
-          write={from().write}
-          onClose={() => setAsking(false)}
-          onCreated={from().onCreated}
+          project={asking() ? from.draft : undefined}
+          write={from.write}
+          onClose={() => asked() === from && setAsking(false)}
+          onCreated={from.onCreated}
         />
       )}
     </Show>

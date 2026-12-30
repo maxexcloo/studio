@@ -50,10 +50,11 @@ export default function Wizard(props: { from: From }) {
     },
   );
   return (
-    <Show when={making()}>
-      {(m) => (
+    // Each character has steps of its own, so what one is still waiting for holds up no other.
+    <Show when={making()?.run} keyed>
+      {(_run) => (
         <Steps
-          making={m()}
+          making={making()!}
           open={open()}
           onClose={(ended) => {
             if (ended) change({ ended });
@@ -151,29 +152,31 @@ function Steps(props: {
   }));
 
   const save = useMutation(() => ({
-    mutationFn: saveCharacter,
+    mutationFn: async (now: Making) => ({
+      now,
+      saved: await saveCharacter({
+        id: now.id,
+        input: {
+          name: now.name.trim(),
+          appearance: now.appearance.trim(),
+          ...Object.fromEntries(
+            ROLES.map(({ role }) => [role, now.pictures[role] || undefined] as const),
+          ),
+        },
+      }),
+    }),
     meta: { inlineError: true },
-    onSuccess: (saved) => {
-      m().onSaved?.(saved);
-      props.onClose(true);
+    onSuccess: ({ now, saved }) => {
+      now.onSaved?.(saved);
+      // Another character may be open by now, which stays open.
+      if (making()?.run === now.run) props.onClose(true);
     },
-    onError: (e) => {
-      if (taken(e)) change({ step: "details" });
+    onError: (e, now) => {
+      if (taken(e) && making()?.run === now.run) change({ step: "details" });
     },
   }));
   const nameTaken = () => taken(save.error);
   const complete = () => !!m().name.trim() && !!m().appearance.trim();
-  const submit = () =>
-    save.mutate({
-      id: m().id,
-      input: {
-        name: m().name.trim(),
-        appearance: m().appearance.trim(),
-        ...Object.fromEntries(
-          ROLES.map(({ role }) => [role, m().pictures[role] || undefined] as const),
-        ),
-      },
-    });
   const close = (ended: boolean) => {
     save.reset();
     props.onClose(ended);
@@ -190,12 +193,24 @@ function Steps(props: {
       ...((!face || face === m().source) && { pictures: { ...m().pictures, face: id } }),
     });
   };
-  const send = (at: Role | "source", file: File) =>
+  /** Puts a picture that was waited for in the character of `run`, or nowhere if another is open by then. */
+  const putLate = (run: string, at: Role | "source", id: number) => {
+    if (making()?.run === run) put(at, id);
+  };
+  const send = (at: Role | "source", file: File) => {
+    const { run } = m();
     void upload.mutate([file]).then((results) => {
       const image = results?.[0];
-      if (image?.media?.kind === "image") put(at, image.media.id);
+      if (image?.media?.kind === "image") putLate(run, at, image.media.id);
       else toast.error(image?.error || "Couldn't add the picture.");
     }, referenceFailed);
+  };
+  /** Takes what the chooser picks for `at`, unless it has closed or chooses for another place by then. */
+  const choose = (run: string, at?: Role | "source") => (id: number) => {
+    if (!at || choosing() !== at) return;
+    putLate(run, at, id);
+    setChoosing(undefined);
+  };
 
   const generateAll = () => {
     const now = m();
@@ -281,7 +296,7 @@ function Steps(props: {
               <Button
                 disabled={!complete()}
                 pending={save.isPending || cards.busy()}
-                onClick={submit}
+                onClick={() => save.mutate(m())}
               >
                 {m().id ? "Save" : "Create"}
               </Button>
@@ -431,10 +446,7 @@ function Steps(props: {
       </Sheet>
       <PictureChooser
         role={choosing() === "source" ? "Picture" : ROLES.find((r) => r.role === choosing())?.label}
-        onPick={(id) => {
-          put(choosing()!, id);
-          setChoosing(undefined);
-        }}
+        onPick={choose(m().run, choosing())}
         onClose={() => setChoosing(undefined)}
       />
       <ReferencePreview id={preview()} onClose={() => setPreview(null)} onDeleted={forget} />
