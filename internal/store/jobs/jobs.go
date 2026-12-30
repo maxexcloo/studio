@@ -1,5 +1,5 @@
 // Package jobs holds what Studio was asked to make: each job from when it is asked for to its results, its
-// place in the line and what holds it there, how long such work takes, and the prompts people used lately.
+// place in the line and what holds it there, and how long such work takes.
 package jobs
 
 import (

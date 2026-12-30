@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/jobs"
+	"github.com/maxexcloo/studio/internal/store/prompts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -184,8 +185,8 @@ func (q *Queue) publishPrompt(ctx context.Context, job jobs.Job) {
 	if job.Staged || json.Unmarshal(job.Request, &request) != nil || request.Prompt == "" {
 		return
 	}
-	if record, err := q.db.Jobs.RecordedPrompt(ctx, job.AccountID, job.Kind, request.Prompt); err == nil {
-		jobs.PromptChanged.Publish(q.hub.Publish, job.AccountID, record)
+	if record, err := q.db.Prompts.RecordedPrompt(ctx, job.AccountID, job.Kind, request.Prompt); err == nil {
+		prompts.PromptChanged.Publish(q.hub.Publish, job.AccountID, record)
 	}
 }
 

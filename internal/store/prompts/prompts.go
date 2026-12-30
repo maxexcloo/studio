@@ -1,4 +1,7 @@
-package jobs
+// Package prompts holds the prompts and negative prompts an account used lately, which the composer offers
+// again: finding, liking and forgetting them. A trigger adds each as its job is saved,
+// for an account that keeps them.
+package prompts
 
 import (
 	"context"
@@ -7,6 +10,12 @@ import (
 
 	"github.com/maxexcloo/studio/internal/store/database"
 )
+
+// Store is what the database holds of the prompts used lately.
+type Store struct{ db *database.DB }
+
+// New is the prompts of db.
+func New(db *database.DB) *Store { return &Store{db} }
 
 type PromptRecord struct {
 	ID int64 `json:"id"`
@@ -29,7 +38,8 @@ func scanPrompt(row interface{ Scan(...any) error }) (PromptRecord, error) {
 	return r, err
 }
 
-func (s *Store) Prompts(ctx context.Context, account int64, field, kind, q string) ([]PromptRecord, error) {
+// Recent are the latest of a field and kind that hold q, the liked first.
+func (s *Store) Recent(ctx context.Context, account int64, field, kind, q string) ([]PromptRecord, error) {
 	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
 		WHERE account_id=? AND field=? AND kind=? AND instr(lower(prompt),lower(?))>0 ORDER BY pinned DESC,updated_at DESC,id DESC LIMIT 100`, account, field, kind, q)
 	if err != nil {

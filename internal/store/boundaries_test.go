@@ -16,7 +16,7 @@ import (
 
 // The store's parts import only those before them here, so each is read and tested without the rest;
 // "." is the store itself, which opens them. A new part takes its place in this list.
-var parts = []string{"database", "provenance", "models", "accounts", "characters", "settings", "items", "listing", "jobs", "statistics", "."}
+var parts = []string{"database", "provenance", "models", "accounts", "characters", "settings", "prompts", "items", "listing", "jobs", "statistics", "."}
 
 func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 	t.Parallel()
