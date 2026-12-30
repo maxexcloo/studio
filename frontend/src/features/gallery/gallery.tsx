@@ -2,13 +2,10 @@ import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js"
 
 import { hasView, VIEWS } from "../../app/gallery/gallery-link";
 import {
-  byDay,
   choices,
   choose,
-  columnsOf,
   narrowedWithEntry,
   transient,
-  unfilteredReview,
   galleryPage,
   type Kind,
 } from "../../app/gallery/gallery-state";
@@ -28,10 +25,12 @@ import { DropHint, LoadingState } from "../../ui/marks/empty";
 import { NewPill } from "../../ui/notices/new-pill";
 import { Page } from "../../ui/pages/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pages/pull-to-refresh";
+import { unfilteredReview } from "./filters/defaults";
 import { FilterChips } from "./filters/filter-chips";
 import { filterOf } from "./filters/filters";
 import { Skeleton } from "./grid/skeleton";
 import { droppedFiles, useImport } from "./import";
+import { byDay, columnsOf } from "./layout/columns";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { refreshGallery } from "./refresh";
 import { Results } from "./results";

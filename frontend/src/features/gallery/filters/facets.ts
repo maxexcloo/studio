@@ -1,10 +1,11 @@
 import type { StoreFacetValue } from "../../../api/types.gen";
-import { choices, viewIsOrigin, type Facet, type Scope } from "../../../app/gallery/gallery-state";
+import { choices, type Facet, type Scope } from "../../../app/gallery/gallery-state";
 import { ready } from "../../../queries/client/client";
 import { useCharacters } from "../../../queries/media/characters";
 import { useFacets } from "../../../queries/media/media";
 import { useFamilyName, useModelNameOrId } from "../../../queries/models/models";
 import { originName } from "../../items/facts/origins";
+import { viewIsOrigin } from "./defaults";
 import { listFilter, STORED } from "./filters";
 
 /** The facets' titles, in the filters' A–Z order. */
@@ -67,3 +68,9 @@ export function useShownFacets(kind: () => Scope, wanted?: () => boolean) {
     moreTags: () => !!data()?.moreTags,
   };
 }
+
+/** Items brought in from outside Studio: Imported, Uploads, then external sources. */
+export const IMPORTED_VIEWS = ["imported", "uploads", "civitai", "reddit"] as const;
+
+export const isImportedView = (view: string) =>
+  (IMPORTED_VIEWS as readonly string[]).includes(view);

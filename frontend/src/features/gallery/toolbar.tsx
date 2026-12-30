@@ -4,15 +4,10 @@ import { lazy, Loading, Show, untrack } from "solid-js";
 import {
   choices,
   choose,
-  clearFilters,
-  columnsOf,
-  filtersChanged,
   galleryPage,
   type Kind,
   narrowedWithEntry,
-  setColumns,
   sortsWhere,
-  useTypedSearch,
 } from "../../app/gallery/gallery-state";
 import { selecting, setSelecting } from "../../app/gallery/selected";
 import { TABS } from "../../app/pages/pages";
@@ -25,10 +20,13 @@ import { FilterPopup } from "../../ui/filters/filter-popup";
 import { LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";
 import { SortMenu } from "../../ui/menus/sort-menu";
+import { clearFilters, filtersChanged } from "./filters/defaults";
 import { FilterChips } from "./filters/filter-chips";
 import { FilterBody } from "./filters/filter-preload";
 import { activeCount } from "./filters/filters";
+import { useTypedSearch } from "./filters/typed-search";
 import { ImportMenu } from "./import";
+import { columnsOf, setColumns } from "./layout/columns";
 import { DeckUndo, reviewUndo } from "./review/deck-undo";
 import { useSaveViewAs } from "./views/save-view";
 import { DisplayMenu, ViewMenu } from "./views/view-menu";

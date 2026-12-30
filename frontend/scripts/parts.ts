@@ -356,8 +356,8 @@ export const PARTS: Record<string, Record<string, Part>> = {
   },
   gallery: {
     layout: {
-      job: "Where every tile goes, and how the grid holds its place and deals a pile as that changes.",
-      open: ["layout"],
+      job: "Where every tile goes, across how many columns, and how the grid holds its place and deals a pile as that changes.",
+      open: ["columns", "layout", "pile"],
     },
     tile: {
       job: "One tile: its picture, stack, buttons and details, what sets it apart from those beside it, and bringing it into view.",
@@ -369,7 +369,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     filters: {
       job: "The filters: the list query they make, their panel and the chips of those in use.",
-      open: ["filter-chips", "filter-preload", "filters"],
+      open: ["defaults", "filter-chips", "filter-preload", "filters", "typed-search"],
     },
     review: {
       job: "What the gallery adds to Review's deck: its Undo, Mark Viewed and reading ahead.",
