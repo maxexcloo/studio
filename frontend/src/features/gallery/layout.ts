@@ -16,6 +16,24 @@ export const LINE_MIN_WIDTH = 150;
 export const BAND = 800;
 
 /**
+ * The rows a page not shown yet draws, for a view `height` tall: its first screen, and what lies
+ * around `place`, where it was left, as it may be drawn before it can scroll there.
+ */
+export function rowsAhead(
+  rows: readonly { top: number; height: number }[],
+  height: number,
+  place: number,
+) {
+  const last = rows.at(-1);
+  // A list since shortened scrolls no further than its end.
+  const top = Math.min(place, Math.max(0, (last ? last.top + last.height : 0) - height));
+  return rows.flatMap((r, i) =>
+    // The place is the scroller's, a little further down than the grid's own.
+    r.top < height || (r.top < top + height && r.top + r.height > top - height / 2) ? [i] : [],
+  );
+}
+
+/**
  * A grid tile: a finished result, the pile it was dealt out from, whose day it keeps, and the
  * heading it lists under, last and in place of its day's, where it has one.
  */

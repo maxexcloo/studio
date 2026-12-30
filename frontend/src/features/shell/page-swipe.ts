@@ -1,4 +1,14 @@
-import { indicator, leaving, page, setFront, setLeaving, type Page } from "../../app/pages";
+import { flush } from "solid-js";
+
+import {
+  indicator,
+  leaving,
+  page,
+  setFront,
+  setLanded,
+  setLeaving,
+  type Page,
+} from "../../app/pages";
 import { iteratePath, listing as listingTrail, trail } from "../../app/trails";
 import { returning } from "../../lib/back";
 import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/document-scroll";
@@ -81,9 +91,10 @@ export function pageSwipe(
   const show = (i: number, top?: number) => {
     const p = row[home + i];
     if (!i || !p || beside.has(i)) return;
-    h.mount(p);
     const e = rowEls[home + i] ?? el(p);
+    // Drawn before it mounts, so what it builds at once from data already read has a width to lay out in.
     e.dataset.peek = e.dataset.slide = "";
+    h.mount(p);
     beside.set(i, { el: e, undo: () => {} });
     seat(i, top);
   };
@@ -121,7 +132,9 @@ export function pageSwipe(
       const p = row[home + i]!;
       if (!i) return clear(touchOnly);
       opening = true;
-      if (!desktop() && leaving()?.page !== p) keepPlace(key(p), beside.get(i)!.el.scrollTop);
+      // A page left before keeps that place: one still filling may not have been tall enough to reach it.
+      if (!desktop() && leaving()?.page !== p && placeOf(key(p)) === undefined)
+        keepPlace(key(p), beside.get(i)!.el.scrollTop);
       h.open(path(p));
     },
   });
@@ -169,6 +182,12 @@ export function pageSwipe(
     setLeaving(undefined);
   };
 
+  /** Puts the window at the shown page's place, once the page is back in the flow, and says so. */
+  const land = () => {
+    restoreNow();
+    setLanded(page());
+  };
+
   /** Slides from what shows now to the page a tab has just opened. */
   const slide = (was: Page) => {
     const list = pages(),
@@ -181,7 +200,9 @@ export function pageSwipe(
     const left = leaving();
     clear();
     setLeaving(left);
-    restoreNow();
+    land();
+    // The page measures itself now, before the slide writes.
+    flush();
     const along = list.indexOf(page()) - list.indexOf(from),
       way = Math.sign(along);
     // A page further along the bar slides in next to the one it replaces.
@@ -248,18 +269,18 @@ export function pageSwipe(
     changed(was: Page | undefined) {
       // Wait until Solid commits data-hidden on the old and new pages before releasing slide
       // transforms, so the old page never flickers back for a frame before restoreNow runs.
-      const landed = opening,
+      const swiped = opening,
         back = returning();
       queueMicrotask(() => {
-        if (landed) {
+        if (swiped) {
           clear();
-          return restoreNow();
+          return land();
         }
         if (was && !opening && leaving() && stack.clientWidth) return slide(was);
         const slid = active;
         clear();
         // Once the page is back in the flow there is room to scroll to its place, before it is painted.
-        restoreNow();
+        land();
         if (was && !slid && !touchOnly && !back) fadeIn(el(page()));
       });
     },

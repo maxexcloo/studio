@@ -25,7 +25,7 @@ import {
   type Transient,
   galleryPage,
 } from "../../app/gallery-state";
-import { page, TABS } from "../../app/pages";
+import { landed, page, TABS } from "../../app/pages";
 import { selecting } from "../../app/selected";
 import { Review } from "../../app/slots";
 import { queries } from "../../data/core";
@@ -258,9 +258,12 @@ export function Results(props: {
     );
   });
   let grid: GridApi | undefined;
-  // Hidden PageStack tabs skip masonry layout and virtualiser work until shown again.
+  // Hidden PageStack tabs skip masonry layout and virtualiser work until shown again. One a slide still
+  // holds isn't shown yet: measured then, its tiles would be drawn far from the view.
   const shown = () =>
-    desktop() ? page() === galleryPage(props.kind) : props.scroller() === documentScroller();
+    page() === galleryPage(props.kind) &&
+    landed() === page() &&
+    (desktop() || props.scroller() === documentScroller());
   const scrubbing = () => (props.days?.length ?? 0) > 1 && days();
   const moreDealt = () => {
     const pile = dealt();
