@@ -42,6 +42,7 @@ func KeepVersion(ctx context.Context, tx *sql.Tx, a accounts.Account, e *Entry) 
 	return SetData(e, VersionKey, version)
 }
 
+// SetData sets one key of a record's data.
 func SetData(e *Entry, key string, value any) error {
 	data := map[string]json.RawMessage{}
 	if err := json.Unmarshal(e.Data, &data); err != nil {

@@ -80,6 +80,7 @@ type Review struct {
 	Changed bool `json:"changed,omitempty"`
 }
 
+// Fields are the columns Scan reads.
 const Fields = "owner_id,kind,id,name,description,data,uncensored,version"
 
 // SavedFields adds when a library_items row's current version was saved, and who reviewed it when, for ScanSaved.
@@ -96,6 +97,7 @@ func (e *Entry) byName() {
 	e.Uncensored = e.Uncensored || e.Named
 }
 
+// Scan reads a record alone.
 func Scan(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var raw string
@@ -120,6 +122,7 @@ func ScanSaved(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, err
 }
 
+// Entries are up to limit of a collection's records after an ID that match a query, as an account may see them.
 func Entries(ctx context.Context, db *store.Store, owner int64, kind, query, after string, account accounts.Account, limit int) ([]Entry, error) {
 	var items []Entry
 	err := db.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -151,6 +154,7 @@ func EntriesIn(ctx context.Context, tx *sql.Tx, owner int64, kind, query, after 
 	})
 }
 
+// Get is a record with its saved time and review, or sql.ErrNoRows.
 func Get(ctx context.Context, db *store.Store, owner int64, kind, id string) (Entry, error) {
 	var e Entry
 	err := db.Read(ctx, func(tx *sql.Tx) error {
@@ -247,6 +251,7 @@ func Unreviewed(ctx context.Context, db *store.Store, owner int64, kind string, 
 	}
 }
 
+// AllVisible are all of a collection's records an account may see.
 func AllVisible(ctx context.Context, db *store.Store, owner int64, kind string, a accounts.Account) ([]Entry, error) {
 	result := []Entry{}
 	after := ""

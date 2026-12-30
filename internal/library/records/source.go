@@ -12,6 +12,7 @@ type LatestVersion struct {
 	CheckedAt int64  `json:"checkedAt"`
 }
 
+// FirstOf is the first value that says something, without the spaces around it.
 func FirstOf(values ...string) string {
 	for _, v := range values {
 		if v = strings.TrimSpace(v); v != "" {
