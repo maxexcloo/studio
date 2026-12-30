@@ -6,7 +6,7 @@ import { handover } from "../../app/openers/handover";
 import { page, pagePlace, scrollers } from "../../app/pages/pages";
 import { desktop, wide } from "../../lib/screen/viewport";
 import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
-import { refetchFailed } from "../../queries/client/client";
+import { closeThen, refetchFailed } from "../../queries/client/client";
 import { Button } from "../../ui/buttons/button";
 import { Confirm } from "../../ui/dialogs/confirm";
 import { Empty, LoadingState } from "../../ui/marks/empty";
@@ -142,11 +142,16 @@ function Dialogs() {
           navigate("/chat", { replace: true, scroll: false });
         }
         const ids = list.map((c) => c.id);
-        void remove.mutate(list).then((results) =>
-          finished(
-            ids,
-            ids.filter((_, i) => results[i].status === "rejected"),
-          ),
+        // Shut first, or it would stay open until Studio answers.
+        closeThen(
+          () => setDeleting(undefined),
+          () =>
+            void remove.mutate(list).then((results) =>
+              finished(
+                ids,
+                ids.filter((_, i) => results[i].status === "rejected"),
+              ),
+            ),
         );
       }}
     >

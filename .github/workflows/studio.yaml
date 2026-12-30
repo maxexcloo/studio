@@ -71,7 +71,7 @@ jobs:
               activity) specs+=" activity downloads" ;;
               auth) specs+=" share sign-in" ;;
               browse | civitai | reddit) specs+=" browse" ;;
-              chat) specs+=" chat interlinks other-account review-run" ;;
+              chat) specs+=" chat going-back interlinks item-menu-order other-account page-swipe review-run top-tap" ;;
               cloud) specs+=" cloud-models" ;;
               composer) specs+=" activity animate-length audio composer dock-failure iterate recipes rerun-models" ;;
               dream) specs+=" deck dream review settings" ;;
