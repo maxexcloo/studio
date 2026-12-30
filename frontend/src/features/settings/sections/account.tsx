@@ -21,7 +21,7 @@ import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
-import { useEnhance } from "../../composer/enhance";
+import { useEnhance } from "../../composer/prompt/enhance";
 import { Sessions } from "./sessions";
 import { SharedLinks } from "./shared-links";
 

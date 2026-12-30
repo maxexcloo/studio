@@ -19,7 +19,7 @@ import { type Stat, Stats } from "../../../ui/stat-table";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
 import { TextLink } from "../../../ui/text-link";
-import { ModelSelect } from "../../composer/model-select";
+import { ModelSelect } from "../../models/model-select";
 import { keyTitle as title } from "../form";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";

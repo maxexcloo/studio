@@ -6,7 +6,7 @@ import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
-import { Editor, type MaskEditor } from "../composer/mask-editor";
+import { Editor, type MaskEditor } from "../composer/mask/mask-editor";
 import { type Fix, fixOpen, setFixOpen } from "./dialogs";
 
 /**

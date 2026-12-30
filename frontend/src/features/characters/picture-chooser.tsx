@@ -7,15 +7,15 @@ import { LoadingState } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
 import { Modal } from "../../ui/modal";
 import { toast } from "../../ui/toast";
-import { referenceFailed, referenceOf } from "../composer/draft";
+import { referenceFailed, referenceOf } from "../composer/draft/draft";
 import {
   fresh,
   listOf,
   type PickerFilter,
   PickerBar,
   PICTURE_TYPES,
-} from "../composer/reference-filters";
-import { Grid } from "../composer/reference-grid";
+} from "../composer/references/reference-filters";
+import { Grid } from "../composer/references/reference-grid";
 
 /** Picks one picture from the gallery or uploads, as the composer's references do. */
 export function PictureChooser(props: {

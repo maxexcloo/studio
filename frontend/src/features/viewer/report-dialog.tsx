@@ -14,7 +14,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { askedFor, shortened, stepped } from "../composer/prompt-steps";
+import { askedFor, shortened, stepped } from "../composer/draft/prompt-steps";
 import { useItemJobs } from "../gallery/item-jobs";
 
 const PICTURE = {

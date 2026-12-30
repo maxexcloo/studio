@@ -33,7 +33,7 @@ import {
 } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { SKIP, skip } from "../../ui/video-controls";
-import { recreate } from "../composer/draft";
+import { recreate } from "../composer/draft/draft";
 import { useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
 import { keptSeed } from "../gallery/recreate-menu";

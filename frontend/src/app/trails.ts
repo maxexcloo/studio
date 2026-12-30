@@ -1,4 +1,4 @@
-// Which trail Iterate shows, apart from `trail.ts` so the shell reads it without the composer's code.
+// Which trail Iterate shows, apart from `composer/prompt/trail.ts` so the shell reads it without the composer's code.
 import { createSignal } from "solid-js";
 
 import { wide } from "../lib/viewport";

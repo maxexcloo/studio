@@ -5,7 +5,7 @@ import { type Preset, presetId, thinkingOf } from "../../app/chat-presets";
 import { useChatModels, useTextModel } from "../../queries/assistant";
 import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
-import { ChatModelList } from "../composer/chat-model-list";
+import { ChatModelList } from "../models/chat-model-list";
 
 /** The model a chat answers on: its own, a new one's as picked for it alone, else the account's text model, else the first listed. Where that is a preset, `model` is its model and `preset` its ID, which a new chat starts as. */
 export function useChatModel(

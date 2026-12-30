@@ -21,7 +21,7 @@ type ChipProps = {
   ghost?: boolean;
   /** Chips beside full-height controls, such as the actions row, match them. */
   size?: "md" | "sm";
-  /** The wide popup, for pickers that browse a library: its height is fixed and its parts scroll (`picker.tsx`). */
+  /** The wide popup, for pickers that browse a library: its height is fixed and its parts scroll (`picker-columns.tsx`). */
   wide?: boolean;
   /** The narrow popup, for a short list of values. */
   narrow?: boolean;

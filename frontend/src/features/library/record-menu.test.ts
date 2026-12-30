@@ -19,7 +19,7 @@ vi.mock("../../queries/library", () => ({
 }));
 vi.mock("../../ui/dialogs", () => ({}));
 vi.mock("../../ui/icon", () => ({ Icon: () => null }));
-vi.mock("../composer/library-record", () => ({
+vi.mock("../composer/draft/library-record", () => ({
   usable: (e: LibraryEntry) => e.kind === "loras",
   useLoraInComposer: () => () => {},
 }));

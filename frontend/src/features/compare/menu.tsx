@@ -28,7 +28,7 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byHeading, menuSection } from "../../ui/menu-items";
-import { recreate } from "../composer/draft";
+import { recreate } from "../composer/draft/draft";
 import { ABOUT } from "../gallery/about";
 import { comparisonDraft } from "./draft";
 

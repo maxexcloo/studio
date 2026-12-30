@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import { inward } from "./parts.ts";
+
 /** The web plugins, as their catalogue names them. */
 const plugins = new Set(
   Array.from(
@@ -24,6 +26,7 @@ const pluginOf = (path) => {
  * a higher one owns goes through `src/app/slots.ts`.
  */
 export const LAYERS = [
+  "models",
   "composer",
   "gallery",
   "viewer",
@@ -64,7 +67,6 @@ export const upward = (from, to) => {
     ? `The ${source[1]} feature sits below ${feature}, so it can't import it: share through src/app/.`
     : undefined;
 };
-
 export default {
   meta: { name: "studio" },
   rules: {
@@ -148,6 +150,23 @@ export default {
           const spec = node.source?.value;
           if (typeof spec !== "string" || !spec.startsWith(".")) return;
           const message = upward(context.filename, resolve(dirname(context.filename), spec));
+          if (message) context.report({ node, message });
+        };
+        return {
+          ExportAllDeclaration: check,
+          ExportNamedDeclaration: check,
+          ImportDeclaration: check,
+          ImportExpression: check,
+        };
+      },
+    },
+    // A divided feature's folders import one way, and other features only what each one opens.
+    "feature-parts": {
+      create(context) {
+        const check = (node) => {
+          const spec = node.source?.value;
+          if (typeof spec !== "string" || !spec.startsWith(".")) return;
+          const message = inward(context.filename, resolve(dirname(context.filename), spec));
           if (message) context.report({ node, message });
         };
         return {

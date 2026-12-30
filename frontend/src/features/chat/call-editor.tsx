@@ -16,8 +16,8 @@ import { Row } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
 import { TextArea } from "../../ui/text-field";
-import { ModelSelect } from "../composer/model-select";
-import { ASPECTS } from "../composer/profile";
+import { ModelSelect } from "../models/model-select";
+import { ASPECTS } from "../models/profile";
 import { type CallInputs, maxCount, singleItem, takesPrompt, withInputs } from "./call";
 import { useRunCall } from "./queries";
 

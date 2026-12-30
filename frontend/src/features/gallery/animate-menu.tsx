@@ -11,7 +11,7 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { type Batch, byHeading, byLabel, choice, menuSection, shared } from "../../ui/menu-items";
-import { lengths } from "../composer/profile";
+import { lengths } from "../models/profile";
 import { ideaSections, reviewRow } from "./idea-sections";
 import { type useItemJobs } from "./item-jobs";
 import { reviewPrompt } from "./review-prompt";

@@ -28,7 +28,7 @@ import { menuSection } from "../../ui/menu-items";
 import { Page } from "../../ui/page";
 import { PILL } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
-import { writer } from "../composer/trail";
+import { writer } from "../composer/prompt/trail";
 import type { useItemActions } from "../gallery/actions";
 import { ItemPromptHistory, JobPromptHistory } from "../viewer/prompt-history";
 import type { Step } from "./join";

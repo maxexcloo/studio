@@ -32,8 +32,8 @@ import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
-import { picturesOf } from "../composer/character-prompt";
-import { composeWith } from "../composer/reference-characters";
+import { composeWith } from "../composer/characters/reference-characters";
+import { picturesOf } from "../composer/draft/character-prompt";
 import { ABOUT } from "../gallery/about";
 import { showCharacter } from "../gallery/show-results";
 

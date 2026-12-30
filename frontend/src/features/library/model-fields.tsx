@@ -6,7 +6,7 @@ import { useModels } from "../../queries/models";
 import { SPEEDS } from "../../ui/menu-items";
 import { Select } from "../../ui/select";
 import { TextArea, TextField } from "../../ui/text-field";
-import { rebalanceLabel } from "../composer/profile";
+import { rebalanceLabel } from "../models/profile";
 import { ModelCard } from "./model-card";
 
 type Defaults = Record<string, string | number | boolean | undefined>;
