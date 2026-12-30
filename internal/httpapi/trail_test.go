@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -152,7 +153,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 			prompts = append(prompts, job.Prompt)
 		}
 		for {
-			found, err := f.DB.Sets(t.Context(), 1, store.GalleryFilter{Set: set}, 0, 1)
+			found, err := f.DB.Listing.Sets(t.Context(), 1, listing.GalleryFilter{Set: set}, 0, 1)
 			if err != nil {
 				t.Fatal(err)
 			}

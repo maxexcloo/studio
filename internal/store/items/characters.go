@@ -28,7 +28,7 @@ func showing(ctx context.Context, db database.Querier, items []Media) error {
 			accounts = append(accounts, m.AccountID)
 		}
 	}
-	rows, err := db.QueryContext(ctx, "SELECT media_id, character_id FROM media_characters WHERE media_id IN (SELECT value FROM json_each(?))", JSONIDs(ids))
+	rows, err := db.QueryContext(ctx, "SELECT media_id, character_id FROM media_characters WHERE media_id IN (SELECT value FROM json_each(?))", database.JSONIDs(ids))
 	if err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ func showing(ctx context.Context, db database.Querier, items []Media) error {
 	}
 	// A character's own pictures show it too.
 	rows, err = db.QueryContext(ctx, `SELECT id, account_id, coalesce(face, 0), coalesce(body, 0), coalesce(scene, 0), coalesce(angle, 0), coalesce(expressions, 0), coalesce(turnaround, 0)
-		FROM characters WHERE account_id IN (SELECT value FROM json_each(?))`, JSONIDs(accounts))
+		FROM characters WHERE account_id IN (SELECT value FROM json_each(?))`, database.JSONIDs(accounts))
 	if err != nil {
 		return err
 	}

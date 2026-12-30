@@ -3,8 +3,8 @@ package dream
 import (
 	"context"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // offered is what Dream offers the rest of Studio (domains.Dream).
@@ -20,6 +20,6 @@ func (o offered) Origin(ctx context.Context, account int64, item, origin items.M
 
 func (o offered) Unreviewed(ctx context.Context) (int, error) { return o.s.quality.Unreviewed(ctx) }
 
-func (o offered) Discarded(ctx context.Context, account int64, f *store.GalleryFilter) error {
+func (o offered) Discarded(ctx context.Context, account int64, f *listing.GalleryFilter) error {
 	return o.s.deck.Discarded(ctx, account, f)
 }

@@ -20,10 +20,10 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -78,7 +78,7 @@ func (s services) searchSchema() json.RawMessage {
 		bestDesc = " best puts what looks most like the user's likes and least like their dislikes first, once they have rated enough."
 	}
 	var sizes []string
-	for _, band := range store.GallerySizes {
+	for _, band := range listing.GallerySizes {
 		sizes = append(sizes, band.ID)
 	}
 	discards := ""
@@ -261,11 +261,11 @@ func (s services) search(ctx context.Context, a accounts.Account, raw json.RawMe
 	if args.Limit < 1 || args.Limit > 50 || len(args.Query) > 512 {
 		return nil, invalid("keep the query under 512 bytes and the limit from 1 to 50")
 	}
-	views, err := s.Store.Views(ctx, a.ID)
+	views, err := s.Store.Listing.Views(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
-	collections, err := s.Store.Collections(ctx, a.ID)
+	collections, err := s.Store.Listing.Collections(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -292,7 +292,7 @@ func (s services) search(ctx context.Context, a accounts.Account, raw json.RawMe
 	out := []any{}
 	result := map[string]any{"items": out, "savedViews": names, "collections": collectionNames}
 	if args.Sets {
-		if !store.ValidSetSort(filter.Sort) {
+		if !listing.ValidSetSort(filter.Sort) {
 			filter.Sort = ""
 		}
 		if err := actions.Resolve(ctx, a.ID, &filter, args.Discards); err != nil {
@@ -325,7 +325,7 @@ func (s services) search(ctx context.Context, a accounts.Account, raw json.RawMe
 	if next != "" {
 		result["nextCursor"] = next
 	}
-	if result["total"], err = s.Store.CountGallery(ctx, a.ID, listing.Filter); err != nil {
+	if result["total"], err = s.Store.Listing.CountGallery(ctx, a.ID, listing.Filter); err != nil {
 		return nil, err
 	}
 	for _, m := range items {
@@ -338,7 +338,7 @@ func (s services) search(ctx context.Context, a accounts.Account, raw json.RawMe
 // named is the search its arguments describe, with verdicts and characters as the gallery stores them.
 func (s services) named(ctx context.Context, a accounts.Account, args searchArgs) (gallery.Search, error) {
 	search := gallery.Search{View: args.View, Collection: args.Collection, From: args.From, Until: args.Until, Zone: s.Zone(ctx),
-		Filter: store.GalleryFilter{Search: args.Query, Kind: args.Kind, Review: args.Review, Viewed: args.Viewed, Set: max(args.Set, 0),
+		Filter: listing.GalleryFilter{Search: args.Query, Kind: args.Kind, Review: args.Review, Viewed: args.Viewed, Set: max(args.Set, 0),
 			Models: args.Models, Families: args.Families, LoRAs: args.LoRAs, Tags: args.Tags, Sizes: args.Sizes, Aspects: args.Aspects, Origins: args.Origins,
 			Sort: args.Sort, Seed: args.Seed, Comparison: args.Comparison, Originals: args.Originals, Imported: args.Imported, Uploads: args.Uploads,
 			Days: max(args.Days, 0), MinDuration: args.MinSeconds, MaxDuration: args.MaxSeconds}}
@@ -662,7 +662,7 @@ func (s services) organise(ctx context.Context, a accounts.Account, args gallery
 		return nil, invalid("name the collection")
 	}
 	actions := s.actions()
-	var saved store.Collection
+	var saved listing.Collection
 	var err error
 	if args.Action == "collect" {
 		saved, err = actions.Collect(ctx, a.ID, name, args.IDs)

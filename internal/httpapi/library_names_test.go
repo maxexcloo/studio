@@ -11,8 +11,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // TestFiltersListEachLibraryRecordOnce checks that saving Library records maps each old spelling to
@@ -38,14 +38,14 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	apitest.Request(t, f, "PUT", "/api/library/items/models/"+radiancefake.PoolModel, `{"name":"Pool","data":{"kind":"image","aliases":["image-pool-fast"]}}`, nil, 201).Body.Close()
 	apitest.Request(t, f, "PUT", "/api/library/items/loras/film-grain", `{"name":"Film Grain","data":{"base":"Flux","family":"flux","aliases":["grain-v1"]}}`, nil, 201).Body.Close()
 	apitest.Request(t, f, "PUT", "/api/library/items/loras/film-grain-qwen", `{"name":"Film Grain","data":{"base":"Qwen","family":"qwen"}}`, nil, 201).Body.Close()
-	var facets store.GalleryFacets
+	var facets listing.GalleryFacets
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		facets = apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+		facets = apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 		if len(facets.LoRAs) == 2 && facets.LoRAs[1].Label == "Film Grain (Qwen)" && len(facets.Models) == 7 && facets.Models[0].Count == 4 && facets.Models[6].Label == "Grok Imagine Video 1.5 Lite" {
 			break
 		}
 	}
-	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 10, Label: "Film Grain (Flux)"}, {Value: "film-grain-qwen", Count: 1, Label: "Film Grain (Qwen)"}}) || !slices.Equal(facets.Models, []store.FacetValue{
+	if !slices.Equal(facets.LoRAs, []listing.FacetValue{{Value: "film-grain", Count: 10, Label: "Film Grain (Flux)"}, {Value: "film-grain-qwen", Count: 1, Label: "Film Grain (Qwen)"}}) || !slices.Equal(facets.Models, []listing.FacetValue{
 		{Value: radiancefake.PoolModel, Count: 4, Label: "Pool"}, {Value: "Grok, chat-attachment", Count: 1, Label: "Grok, Chat Attachment"},
 		{Value: "Unknown, " + radiancefake.PoolModel, Count: 1, Label: "Unknown, Pool"},
 		{Value: "custom:old-profile", Count: 1, Label: "Custom Old Profile"}, {Value: "grok-imagine", Count: 1, Label: "Grok Imagine"},

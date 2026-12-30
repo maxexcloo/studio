@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // ModelFamilies maps model IDs to their family key and each family key to its display name,
@@ -211,7 +212,7 @@ func (f ModelFamilies) Resolve(families []string) (models, prefixes []string) {
 }
 
 // Apply resolves filter.Families into filter.FamilyModels and filter.FamilyPrefixes for querying.
-func (f ModelFamilies) Apply(filter *store.GalleryFilter) {
+func (f ModelFamilies) Apply(filter *listing.GalleryFilter) {
 	if len(filter.Families) == 0 {
 		filter.FamilyModels, filter.FamilyPrefixes = nil, nil
 		return

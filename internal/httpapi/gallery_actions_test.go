@@ -32,6 +32,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
@@ -189,7 +190,7 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	if got := apitest.IDs(t, f, "/api/media?uploads=true&origin=upload"); len(got) != 1 || len(apitest.IDs(t, f, "/api/media?uploads=true&origin=share")) != 0 {
 		t.Fatalf("Uploads should narrow by origin: %v", got)
 	}
-	facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?uploads=true&origin=share", "", nil, 200))
+	facets := apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?uploads=true&origin=share", "", nil, 200))
 	if len(facets.Origins) != 1 || facets.Origins[0].Value != "upload" {
 		t.Fatalf("Uploads' Origin filter should list the origins it holds, its own choice aside: %+v", facets.Origins)
 	}
@@ -199,14 +200,14 @@ func TestGalleryUploadReviewAndExport(t *testing.T) {
 	if marked.ViewedAt == nil || marked.Review != "reviewed" {
 		t.Fatalf("review marks not saved: %+v", marked)
 	}
-	c := apitest.ReadJSON[store.Collection](t, apitest.Request(t, f, "POST", "/api/gallery/collections",
+	c := apitest.ReadJSON[listing.Collection](t, apitest.Request(t, f, "POST", "/api/gallery/collections",
 		fmt.Sprintf(`{"name":"Fixture Collection","mediaIds":[%d]}`, item.ID), nil, 200))
 	filter := "?origin=upload&review=reviewed&collection=" + c.ID + "&viewed=true"
 	listed := apitest.ReadJSON[apitest.Pages[items.Media]](t, apitest.Request(t, f, "GET", "/api/media"+filter, "", nil, 200))
 	if len(listed.Items) != 1 || listed.Items[0].ID != item.ID {
 		t.Fatalf("filter missed its item: %+v", listed)
 	}
-	days := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline"+filter, "", nil, 200))
+	days := apitest.ReadJSON[[]listing.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline"+filter, "", nil, 200))
 	if len(days) != 1 || days[0].Items != 1 {
 		t.Fatalf("timeline ignored filters: %+v", days)
 	}
@@ -375,13 +376,13 @@ func TestCollectionMembersChangeAtomically(t *testing.T) {
 	}
 	apitest.Exec(t, f, "UPDATE media SET account_id = ? WHERE id = ?", other.ID, items[2])
 	apitest.Exec(t, f, "INSERT INTO gallery_collections VALUES (?, 'theirs', 'Theirs')", other.ID)
-	c := apitest.ReadJSON[store.Collection](t, apitest.Request(t, f, "POST", "/api/gallery/collections", `{"name":"Coast"}`, nil, 200))
+	c := apitest.ReadJSON[listing.Collection](t, apitest.Request(t, f, "POST", "/api/gallery/collections", `{"name":"Coast"}`, nil, 200))
 	path := "/api/gallery/collections/" + c.ID + "/media"
 	members := func() []int64 { return apitest.IDs(t, f, "/api/media?collection="+c.ID) }
 	// Two adds in sequence each keep the other's member, and repeating one is harmless.
 	apitest.Request(t, f, "POST", path, fmt.Sprintf(`{"ids":[%d]}`, items[0]), nil, 200).Body.Close()
 	apitest.Request(t, f, "POST", path, fmt.Sprintf(`{"ids":[%d]}`, items[1]), nil, 200).Body.Close()
-	if got := apitest.ReadJSON[store.Collection](t, apitest.Request(t, f, "POST", path, fmt.Sprintf(`{"ids":[%d,%d]}`, items[0], items[1]), nil, 200)); got.Count != 2 || got.Name != "Coast" {
+	if got := apitest.ReadJSON[listing.Collection](t, apitest.Request(t, f, "POST", path, fmt.Sprintf(`{"ids":[%d,%d]}`, items[0], items[1]), nil, 200)); got.Count != 2 || got.Name != "Coast" {
 		t.Fatalf("adds lost or duplicated members: %+v", got)
 	}
 	apitest.Request(t, f, "POST", path, fmt.Sprintf(`{"ids":[%d]}`, items[2]), nil, 404).Body.Close()
@@ -400,7 +401,7 @@ func TestCollectionMembersChangeAtomically(t *testing.T) {
 		t.Fatalf("collections holding two of three = %v, all three = %v", both, all)
 	}
 	apitest.Request(t, f, "GET", "/api/gallery/collections/holding?id=x", "", nil, 400).Body.Close()
-	if got := apitest.ReadJSON[store.Collection](t, apitest.Request(t, f, "DELETE", path, fmt.Sprintf(`{"ids":[%d]}`, items[0]), nil, 200)); got.Count != 1 {
+	if got := apitest.ReadJSON[listing.Collection](t, apitest.Request(t, f, "DELETE", path, fmt.Sprintf(`{"ids":[%d]}`, items[0]), nil, 200)); got.Count != 1 {
 		t.Fatalf("remove left the member: %+v", got)
 	}
 	if got := members(); !slices.Equal(got, items[1:2]) {
@@ -417,7 +418,7 @@ func TestCollectionCountsWhatEachPageLists(t *testing.T) {
 		return apitest.FixtureItem{Kind: kind, Prompt: "Coast", Params: "{}"}
 	}
 	items := apitest.AddItems(t, f, []apitest.FixtureItem{item("image"), item("video"), item("video"), item("image"), item("image")})
-	c := apitest.ReadJSON[store.Collection](t, apitest.Request(t, f, "POST", "/api/gallery/collections",
+	c := apitest.ReadJSON[listing.Collection](t, apitest.Request(t, f, "POST", "/api/gallery/collections",
 		fmt.Sprintf(`{"name":"Coast","mediaIds":[%d,%d,%d,%d,%d]}`, items[0], items[1], items[2], items[3], items[4]), nil, 200))
 	if c.Count != 5 || c.Kinds["image"] != 3 || c.Kinds["video"] != 2 {
 		t.Fatalf("saved: %+v", c)
@@ -425,7 +426,7 @@ func TestCollectionCountsWhatEachPageLists(t *testing.T) {
 	apitest.Exec(t, f, "UPDATE media SET verdict='hide' WHERE id=?", items[3])
 	apitest.Exec(t, f, "UPDATE media SET review='archived' WHERE id=?", items[4])
 	apitest.Request(t, f, "POST", "/api/gallery/collections", `{"name":"Empty"}`, nil, 200).Body.Close()
-	listed := apitest.ReadJSON[[]store.Collection](t, apitest.Request(t, f, "GET", "/api/gallery/collections", "", nil, 200))
+	listed := apitest.ReadJSON[[]listing.Collection](t, apitest.Request(t, f, "GET", "/api/gallery/collections", "", nil, 200))
 	if len(listed) != 2 || listed[0].Count != 3 || listed[0].Kinds["image"] != 1 || listed[0].Kinds["video"] != 2 || listed[1].Count != 0 {
 		t.Fatalf("listed: %+v", listed)
 	}
@@ -594,7 +595,7 @@ func TestUploadKeepsAudio(t *testing.T) {
 	if len(items.Items) != 1 || items.Items[0].ID != uploaded[0].Media.ID {
 		t.Fatalf("kind=audio missed the upload: %+v", items)
 	}
-	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=audio", "", nil, 200))
+	counts := apitest.ReadJSON[listing.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=audio", "", nil, 200))
 	if counts.Uploads != 1 {
 		t.Fatalf("Audio's page counts missed the upload: %+v", counts)
 	}
@@ -636,7 +637,7 @@ func TestBulkMarkViewed(t *testing.T) {
 	if newItem.ViewedAt != nil || newItem.Review != "pending" {
 		t.Fatalf("newer item should remain unviewed & pending: %+v", newItem)
 	}
-	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	counts := apitest.ReadJSON[listing.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
 	if counts.Review != 1 {
 		t.Fatalf("expected 1 review item left, got %+v", counts)
 	}
@@ -651,7 +652,7 @@ func TestBulkMarkViewed(t *testing.T) {
 	if oldItem.ViewedAt != nil || oldItem.Review != "pending" {
 		t.Fatalf("undone item should be unviewed & pending: %+v", oldItem)
 	}
-	counts = apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	counts = apitest.ReadJSON[listing.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
 	if counts.Review != 3 {
 		t.Fatalf("expected all 3 review items back, got %+v", counts)
 	}

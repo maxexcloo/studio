@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 func TestCompareRunVoteAndReuse(t *testing.T) {
@@ -325,7 +326,7 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	if got := listed("model=" + discarded.Model); len(got) == 0 {
 		t.Error("Discards narrowed by a model lost what it made")
 	}
-	facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?discards=1&kind=image", "", nil, 200))
+	facets := apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?discards=1&kind=image", "", nil, 200))
 	if len(facets.Models) != 1 || facets.Models[0].Value != discarded.Model || facets.Models[0].Count != len(listed("kind=image")) {
 		t.Errorf("Discards' filters should count only discards: %+v", facets.Models)
 	}

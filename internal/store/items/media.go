@@ -299,7 +299,7 @@ func Visible(ctx context.Context, tx *sql.Tx, account int64, ids []int64) ([]int
 		JOIN media m ON m.id = j.value AND m.account_id = ?2 AND m.deleted_at IS NULL
 		JOIN media v ON v.id = CASE WHEN m.hidden = 1 AND m.action = 'upscale' THEN m.parent_id ELSE m.id END
 			AND v.account_id = ?2 AND v.deleted_at IS NULL AND v.hidden = 0
-		ORDER BY j.key`, JSONIDs(ids), account)
+		ORDER BY j.key`, database.JSONIDs(ids), account)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +355,7 @@ func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map
 		return byID, nil
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT "+PagedColumns+" FROM media JOIN json_each(?) ids ON ids.value = media.id"+Joins+" WHERE media.account_id = ? AND media.deleted_at IS NULL",
-		JSONIDs(ids), account)
+		database.JSONIDs(ids), account)
 	if err != nil {
 		return nil, err
 	}
@@ -367,11 +367,6 @@ func MediaByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64) (map
 		byID[m.ID] = m
 	}
 	return byID, err
-}
-
-func JSONIDs(ids []int64) string {
-	b, _ := json.Marshal(ids)
-	return string(b)
 }
 
 // upscaleCopies picks an item and every upscaled copy it holds.
@@ -552,18 +547,6 @@ func (s *Store) MediaBefore(ctx context.Context, before int64, limit int) ([]Med
 func (s *Store) SetPlays(ctx context.Context, path string) error {
 	_, err := s.db.WriteDB.ExecContext(ctx, "UPDATE media SET plays = 1 WHERE path = ?", path)
 	return err
-}
-
-func (s *Store) ListIDs(ctx context.Context, query string, args ...any) ([]int64, error) {
-	rows, err := s.db.ReadDB.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	return database.Collect(rows, func(rows *sql.Rows) (int64, error) {
-		var id int64
-		err := rows.Scan(&id)
-		return id, err
-	})
 }
 
 func (s *Store) Versions(ctx context.Context, account, item int64) ([]Media, error) {

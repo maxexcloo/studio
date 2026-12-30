@@ -14,8 +14,6 @@ type Cleared struct {
 
 // The events more than one part of Studio publishes or observes. Others sit beside what publishes them.
 var (
-	CollectionDeleted = events.Of[events.Removed]("gallery.collection.deleted")
-	CollectionSaved   = events.Of[Collection]("gallery.collection.saved")
 	JobCancelled      = events.Of[Job]("job.cancelled")
 	JobCancelling     = events.Of[Job]("job.cancelling")
 	JobDone           = events.Of[Job]("job.done")
@@ -28,6 +26,4 @@ var (
 	QueueCleared      = events.Of[Cleared]("queue.cleared")
 	QueueMoved        = events.Of[[]Job]("queue.moved")
 	QueueStateChanged = events.Of[QueueState]("queue.state")
-	ViewDeleted       = events.Of[events.Removed]("gallery.view.deleted")
-	ViewSaved         = events.Of[View]("gallery.view.saved")
 )

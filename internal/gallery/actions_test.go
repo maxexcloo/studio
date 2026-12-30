@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -47,8 +47,8 @@ func TestActionsTellPagesOnlyOfChanges(t *testing.T) {
 	for _, event := range []events.Kind[events.IDs]{items.GalleryViewed, items.GalleryUnviewed} {
 		event.Observe(hub, func(int64, events.IDs) { told = append(told, event.Name()) })
 	}
-	store.CollectionSaved.Observe(hub, func(int64, store.Collection) { told = append(told, store.CollectionSaved.Name()) })
-	store.ViewSaved.Observe(hub, func(int64, store.View) { told = append(told, store.ViewSaved.Name()) })
+	listing.CollectionSaved.Observe(hub, func(int64, listing.Collection) { told = append(told, listing.CollectionSaved.Name()) })
+	listing.ViewSaved.Observe(hub, func(int64, listing.View) { told = append(told, listing.ViewSaved.Name()) })
 	a := Actions{DB: db, Publish: hub.Publish}
 
 	text := func(s string) *string { return &s }
@@ -87,16 +87,16 @@ func TestActionsTellPagesOnlyOfChanges(t *testing.T) {
 			return err
 		}, ErrCollection, ""},
 		{"save a view", func() error {
-			_, err := a.SaveView(ctx, account.ID, "", "Clips", store.GalleryFilter{Kind: "video"})
+			_, err := a.SaveView(ctx, account.ID, "", "Clips", listing.GalleryFilter{Kind: "video"})
 			return err
 		}, nil, "gallery.view.saved"},
 		{"save a comparison view without Compare", func() error {
-			_, err := a.SaveView(ctx, account.ID, "", "Sides", store.GalleryFilter{Comparison: "compared"})
+			_, err := a.SaveView(ctx, account.ID, "", "Sides", listing.GalleryFilter{Comparison: "compared"})
 			return err
 		}, ErrView, ""},
-		{"list discards without Dream", func() error { return a.Resolve(ctx, account.ID, &store.GalleryFilter{}, true) }, ErrNoDiscards, ""},
+		{"list discards without Dream", func() error { return a.Resolve(ctx, account.ID, &listing.GalleryFilter{}, true) }, ErrNoDiscards, ""},
 		{"find alike without a model", func() error {
-			_, err := a.Alike(ctx, account.ID, &store.GalleryFilter{}, []int64{image}, "")
+			_, err := a.Alike(ctx, account.ID, &listing.GalleryFilter{}, []int64{image}, "")
 			return err
 		}, ErrNoSimilar, ""},
 	} {
@@ -152,7 +152,7 @@ func TestPageAndMatching(t *testing.T) {
 		var ids []int64
 		cursor := ""
 		for {
-			items, next, err := a.Page(ctx, account.ID, store.GalleryFilter{Sort: sort}, cursor, 2)
+			items, next, err := a.Page(ctx, account.ID, listing.GalleryFilter{Sort: sort}, cursor, 2)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -167,10 +167,10 @@ func TestPageAndMatching(t *testing.T) {
 			t.Errorf("%s pages: got %v, want %v", sort, ids, want)
 		}
 	}
-	if _, _, err := a.Page(ctx, account.ID, store.GalleryFilter{}, "junk", 2); !errors.Is(err, ErrCursor) {
+	if _, _, err := a.Page(ctx, account.ID, listing.GalleryFilter{}, "junk", 2); !errors.Is(err, ErrCursor) {
 		t.Errorf("a bad cursor: %v", err)
 	}
-	ids, err := a.Matching(ctx, account.ID, store.GalleryFilter{}, 4, []int64{2})
+	ids, err := a.Matching(ctx, account.ID, listing.GalleryFilter{}, 4, []int64{2})
 	if slices.Sort(ids); err != nil || !slices.Equal(ids, []int64{1, 3, 4}) {
 		t.Errorf("matching up to 4 but 2: %v %v", ids, err)
 	}

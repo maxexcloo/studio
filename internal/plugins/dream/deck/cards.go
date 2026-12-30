@@ -140,7 +140,7 @@ func interleave[T any](a, b []T, key func(T) string) []T {
 	return out
 }
 
-// mixSeed derives an affine permutation modulo the prime 4294967311, matching store.Gallery's Shuffle.
+// mixSeed derives an affine permutation modulo the prime 4294967311, matching listing.Gallery's Shuffle.
 func mixSeed(seed string) (uint64, uint64) {
 	sum := sha256.Sum256([]byte(seed))
 	return 1 + uint64(binary.BigEndian.Uint32(sum[:4]))%4294967310, uint64(binary.BigEndian.Uint32(sum[4:8]))

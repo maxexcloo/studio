@@ -1,4 +1,4 @@
-package store
+package listing_test
 
 import (
 	"database/sql"
@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/listing"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // A gallery that is mostly listed items, as a person's own is, is where the planner once chose
@@ -17,7 +19,7 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "studio.sqlite")
-	s, err := openTest(ctx, path)
+	s, err := testsqlite.OpenAt(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,29 +46,29 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Opening gathers the planner's statistics.
-	if s, err = openTest(ctx, path); err != nil {
+	if s, err = testsqlite.OpenAt(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
 	unviewed := false
 	for name, c := range map[string]struct {
-		filter GalleryFilter
+		filter listing.GalleryFilter
 		// scan is the covering index that scans the filtered items without touching the table.
 		scan string
 		// newest is the index that finds a run's or a chat's newer item without reading its row.
 		newest string
 	}{
-		"all":       {filter: GalleryFilter{Kind: "image"}, scan: "COVERING INDEX media_listed"},
-		"disliked":  {filter: GalleryFilter{Kind: "image", Verdict: "hide"}, scan: "COVERING INDEX media_listed"},
-		"an origin": {filter: GalleryFilter{Kind: "image", Origins: []string{"dream"}}, scan: "COVERING INDEX media_listed"},
-		"imported":  {filter: GalleryFilter{Kind: "image", Imported: true}, scan: "COVERING INDEX media_listed"},
-		"uploads":   {filter: GalleryFilter{Kind: "image", Uploads: true}, scan: "COVERING INDEX media_listed"},
-		"pending":   {filter: GalleryFilter{Kind: "image", Review: "pending"}, scan: "COVERING INDEX media_listed"},
-		"review":    {filter: GalleryFilter{Kind: "image", Review: "pending", Verdict: "neutral", Viewed: &unviewed}, scan: "COVERING INDEX media_listed"},
-		"runs":      {GalleryFilter{Kind: "image", Folded: true}, "COVERING INDEX media_listed", "COVERING INDEX media_set"},
-		"chats":     {GalleryFilter{Kind: "image", Chats: true}, "COVERING INDEX media_origin_ref", "COVERING INDEX media_origin_ref (account_id=? AND origin_ref=? AND created_at>?)"},
+		"all":       {filter: listing.GalleryFilter{Kind: "image"}, scan: "COVERING INDEX media_listed"},
+		"disliked":  {filter: listing.GalleryFilter{Kind: "image", Verdict: "hide"}, scan: "COVERING INDEX media_listed"},
+		"an origin": {filter: listing.GalleryFilter{Kind: "image", Origins: []string{"dream"}}, scan: "COVERING INDEX media_listed"},
+		"imported":  {filter: listing.GalleryFilter{Kind: "image", Imported: true}, scan: "COVERING INDEX media_listed"},
+		"uploads":   {filter: listing.GalleryFilter{Kind: "image", Uploads: true}, scan: "COVERING INDEX media_listed"},
+		"pending":   {filter: listing.GalleryFilter{Kind: "image", Review: "pending"}, scan: "COVERING INDEX media_listed"},
+		"review":    {filter: listing.GalleryFilter{Kind: "image", Review: "pending", Verdict: "neutral", Viewed: &unviewed}, scan: "COVERING INDEX media_listed"},
+		"runs":      {listing.GalleryFilter{Kind: "image", Folded: true}, "COVERING INDEX media_listed", "COVERING INDEX media_set"},
+		"chats":     {listing.GalleryFilter{Kind: "image", Chats: true}, "COVERING INDEX media_origin_ref", "COVERING INDEX media_origin_ref (account_id=? AND origin_ref=? AND created_at>?)"},
 	} {
-		where, args := filterWhere(account.ID, c.filter)
+		where, args := listing.FilterWhere(account.ID, c.filter)
 		rows, err := s.ReadDB.Query("EXPLAIN QUERY PLAN SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...)
 		if err != nil {
 			t.Fatal(err)
@@ -84,7 +86,7 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 			t.Errorf("counting %s plans %q, want %q and %q", name, plan, c.scan, c.newest)
 		}
 	}
-	if periods, err := s.Timeline(ctx, account.ID, GalleryFilter{Kind: "image"}, time.UTC, "day"); err != nil || len(periods) != 1 || periods[0].Items != 3000 {
+	if periods, err := s.Listing.Timeline(ctx, account.ID, listing.GalleryFilter{Kind: "image"}, time.UTC, "day"); err != nil || len(periods) != 1 || periods[0].Items != 3000 {
 		t.Fatalf("timeline %v: %v", periods, err)
 	}
 }

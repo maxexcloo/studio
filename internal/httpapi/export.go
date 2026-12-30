@@ -10,9 +10,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // exportPage is how many items a whole-gallery export reads at a time.
@@ -105,9 +105,9 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 			name = "Studio Gallery "
 		}
 		a.Media.Export(r.Context(), w, name+time.Now().Format(time.DateOnly), a.shown(r, owner, upscaled, func(yield func([]items.Media) error) error {
-			var cursor *store.GalleryPosition
+			var cursor *listing.GalleryPosition
 			for {
-				items, err := a.DB.Gallery(r.Context(), owner, f, cursor, exportPage)
+				items, err := a.DB.Listing.Gallery(r.Context(), owner, f, cursor, exportPage)
 				if err != nil {
 					return err
 				}
@@ -118,7 +118,7 @@ func (a API) export(w http.ResponseWriter, r *http.Request, account accounts.Acc
 					return err
 				}
 				last := items[len(items)-1]
-				cursor = &store.GalleryPosition{Time: last.CreatedAt, ID: last.ID}
+				cursor = &listing.GalleryPosition{Time: last.CreatedAt, ID: last.ID}
 			}
 		}))
 	}
