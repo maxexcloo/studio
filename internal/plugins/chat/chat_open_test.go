@@ -9,7 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 type openedThread struct {
@@ -101,7 +101,7 @@ func TestChatStartsInOneRequest(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ada := apitest.ReadJSON[store.Character](t, apitest.Request(t, f, "POST", "/api/characters", `{"name":"Ada","appearance":"a cook"}`, nil, 200)).ID
+	ada := apitest.ReadJSON[characters.Character](t, apitest.Request(t, f, "POST", "/api/characters", `{"name":"Ada","appearance":"a cook"}`, nil, 200)).ID
 	base := "/api/plugins/chat/conversations"
 	id := "ABCDEFGHIJKLMNOPQRSTUVWX23"
 	body := fmt.Sprintf(`{"id":%q,"title":"Kites","model":"fixture-chat","instructions":" Be brief. ","thinking":"low","variety":"high","temperature":0.5,"topP":0.9,

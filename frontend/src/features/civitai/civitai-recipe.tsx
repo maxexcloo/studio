@@ -3,12 +3,12 @@ import { createMemo, Show } from "solid-js";
 import type { CivitaiItem } from "../../api/types.gen";
 import { isLora, matchInstalledLora } from "../../app/browse-prompt";
 import { civitaiPage } from "../../app/civitai-link";
-import { dateTime, duration, whole } from "../../lib/format";
-import { byName } from "../../lib/sort";
+import { byName } from "../../lib/lists/sort";
+import { dateTime, duration, whole } from "../../lib/values/format";
 import { ready } from "../../queries/client";
-import { Chip } from "../../ui/chips";
-import { DetailSection } from "../../ui/detail-section";
-import { TagList } from "../../ui/tag-list";
+import { Chip } from "../../ui/buttons/chips";
+import { DetailSection } from "../../ui/rows/detail-section";
+import { TagList } from "../../ui/rows/tag-list";
 import { lengthOf } from "../browse/inline-video";
 import {
   FactSection,

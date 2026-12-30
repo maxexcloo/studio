@@ -13,9 +13,11 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 const (
@@ -29,7 +31,7 @@ const (
 )
 
 // save changes one of the account's storyboards and answers it as it then stands.
-func (s *service) save(ctx context.Context, a store.Account, id int64, apply func(tx *sql.Tx) error) (storyboard, error) {
+func (s *service) save(ctx context.Context, a accounts.Account, id int64, apply func(tx *sql.Tx) error) (storyboard, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "UPDATE storyboards SET updated_at=max(?,updated_at+1) WHERE account_id=? AND id=? RETURNING id",
 			time.Now().UnixMilli(), a.ID, id).Scan(&id); err != nil {
@@ -59,7 +61,7 @@ type createForm struct {
 	VideoModel string `json:"videoModel,omitempty"`
 }
 
-func (s *service) create(ctx context.Context, a store.Account, in createForm) (storyboard, error) {
+func (s *service) create(ctx context.Context, a accounts.Account, in createForm) (storyboard, error) {
 	title, brief := strings.TrimSpace(in.Title), strings.TrimSpace(in.Brief)
 	if err := within("title", title, maxTitle); err != nil {
 		return storyboard{}, err
@@ -100,7 +102,7 @@ type editForm struct {
 	VideoModel *string  `json:"videoModel,omitempty"`
 }
 
-func (s *service) edit(ctx context.Context, a store.Account, in editForm) (storyboard, error) {
+func (s *service) edit(ctx context.Context, a accounts.Account, in editForm) (storyboard, error) {
 	return s.save(ctx, a, in.ID, func(tx *sql.Tx) error {
 		if in.Title != nil {
 			title := strings.TrimSpace(*in.Title)
@@ -171,7 +173,7 @@ func pictured(aspect string, models ...string) error {
 	return nil
 }
 
-func (s *service) remove(ctx context.Context, a store.Account, in named) (plugin.None, error) {
+func (s *service) remove(ctx context.Context, a accounts.Account, in named) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, "DELETE FROM storyboards WHERE account_id=? AND id=? RETURNING id", a.ID, in.ID).Scan(&in.ID)
 	})
@@ -198,7 +200,7 @@ type shotsForm struct {
 }
 
 // addShots adds shots after a storyboard's last.
-func (s *service) addShots(ctx context.Context, a store.Account, in shotsForm) (storyboard, error) {
+func (s *service) addShots(ctx context.Context, a accounts.Account, in shotsForm) (storyboard, error) {
 	if len(in.Shots) == 0 {
 		return storyboard{}, plugin.InputError("Give the shots to add")
 	}
@@ -220,7 +222,7 @@ type shotForm struct {
 
 // editShot changes what it is given of one shot, leaving the rest of it and every other shot. A
 // change to what its still shows takes back the still's approval, and any but a move needs a new clip.
-func (s *service) editShot(ctx context.Context, a store.Account, in shotForm) (storyboard, error) {
+func (s *service) editShot(ctx context.Context, a accounts.Account, in shotForm) (storyboard, error) {
 	return s.save(ctx, a, in.ID, func(tx *sql.Tx) error {
 		var next shotInput
 		var history []byte
@@ -278,12 +280,12 @@ func (s *service) editShot(ctx context.Context, a store.Account, in shotForm) (s
 	})
 }
 
-func (s *service) removeShot(ctx context.Context, a store.Account, in namedShot) (storyboard, error) {
+func (s *service) removeShot(ctx context.Context, a accounts.Account, in namedShot) (storyboard, error) {
 	return s.removeShots(ctx, a, in.ID, []int64{in.Shot})
 }
 
 // removeShots deletes all of these shots, or none when one isn't the storyboard's.
-func (s *service) removeShots(ctx context.Context, a store.Account, id int64, shots []int64) (storyboard, error) {
+func (s *service) removeShots(ctx context.Context, a accounts.Account, id int64, shots []int64) (storyboard, error) {
 	return s.save(ctx, a, id, func(tx *sql.Tx) error {
 		for _, shot := range shots {
 			if err := tx.QueryRowContext(ctx, "DELETE FROM storyboard_shots WHERE storyboard_id=? AND id=? RETURNING id", id, shot).Scan(&shot); err != nil {
@@ -300,7 +302,7 @@ type orderForm struct {
 	Shots []int64 `json:"shots"`
 }
 
-func (s *service) order(ctx context.Context, a store.Account, in orderForm) (storyboard, error) {
+func (s *service) order(ctx context.Context, a accounts.Account, in orderForm) (storyboard, error) {
 	return s.save(ctx, a, in.ID, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT id FROM storyboard_shots WHERE storyboard_id=? ORDER BY id", in.ID)
 		if err != nil {
@@ -354,8 +356,8 @@ func (t *shotInput) tidy() error {
 	if err := within("camera", t.Camera, maxCamera); err != nil {
 		return err
 	}
-	if t.Seconds < 1 || t.Seconds > store.MaxVideoSeconds {
-		return plugin.InputError(fmt.Sprintf("Keep each shot between 1 and %d seconds", store.MaxVideoSeconds))
+	if t.Seconds < 1 || t.Seconds > settings.MaxVideoSeconds {
+		return plugin.InputError(fmt.Sprintf("Keep each shot between 1 and %d seconds", settings.MaxVideoSeconds))
 	}
 	return nil
 }
@@ -441,12 +443,12 @@ func setShotCast(ctx context.Context, tx *sql.Tx, account, shot int64, character
 
 // owned refuses characters that aren't the account's.
 func owned(ctx context.Context, tx *sql.Tx, account int64, ids []int64) error {
-	found, err := store.CharactersByID(ctx, tx, account, ids)
+	found, err := characters.CharactersByID(ctx, tx, account, ids)
 	if err != nil {
 		return err
 	}
 	for _, id := range ids {
-		if !slices.ContainsFunc(found, func(c store.Character) bool { return c.ID == id }) {
+		if !slices.ContainsFunc(found, func(c characters.Character) bool { return c.ID == id }) {
 			return plugin.InputError("Choose your own saved characters")
 		}
 	}

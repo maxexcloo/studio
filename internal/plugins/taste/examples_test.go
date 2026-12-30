@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -23,13 +24,13 @@ var variedSubjects = []struct{ name, prompt string }{
 
 // likeSubjects gives the account 360 likes: 240 across 120 days in runs of four near-copies, the
 // subjects in turn, then today's 120, all of lighthouses.
-func likeSubjects(t *testing.T, s *service, account int64) {
+func likeSubjects(t *testing.T, s wired, account int64) {
 	t.Helper()
 	skies := []string{"storm clouds building", "clear winter dawn", "thick sea fog", "burning orange dusk", "pale noon haze"}
 	views := []string{"seen from far off", "tight on the textures", "from directly overhead", "through a rain-streaked window", "low angle, wide lens"}
 	touches := []string{"film grain", "crisp detail", "soft focus", "muted colors"}
 	now := time.Now()
-	write(t, s, func(tx *sql.Tx) error {
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 		for i := range 360 {
 			run := i / 4
 			subject, at := run%len(variedSubjects), now.Add(-time.Duration(240-i)*12*time.Hour)
@@ -58,10 +59,8 @@ func subjectOf(prompt string) string {
 // Likes of one run and one subject, the newest and most, leave room for the account's others.
 func TestIdeasAreShownVariedLikes(t *testing.T) {
 	t.Parallel()
-	s, a := tasteStore(t)
+	s, a := tasteStore(t, func(deps *plugin.Services) { deps.Radiance = radiance.New("", "") })
 	likeSubjects(t, s, a.ID)
-	s.Radiance = radiance.New("", "")
-	s.Core = domains.New(domains.Offers{Taste: offered{s}})
 	brief, err := s.IdeasBrief(t.Context(), a, "suggestions", "image")
 	if err != nil {
 		t.Fatal(err)

@@ -9,14 +9,14 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // startModel is the model the account's new work of a kind starts on (tools.ResolveModel), or "" where
 // none can be picked.
-func (s *Service) startModel(ctx context.Context, a store.Account, kind string) (string, error) {
+func (s *Service) startModel(ctx context.Context, a accounts.Account, kind string) (string, error) {
 	if s.Radiance == nil {
 		return "", nil
 	}
@@ -36,7 +36,7 @@ func (s *Service) startModel(ctx context.Context, a store.Account, kind string) 
 // returns the guides it gives. A guide Radiance can't look up now is left out. A prompt for a model whose
 // guide it doesn't give is adapted as it runs (tools.WithGuides).
 func (s *Service) GenerationModels(ctx context.Context, account int64, video bool) (told string, given [][]string, err error) {
-	a, err := s.Store.EnabledAccount(ctx, account)
+	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if err != nil {
 		return "", nil, err
 	}

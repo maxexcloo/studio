@@ -1,11 +1,11 @@
 import { For, Match, Show, Switch } from "solid-js";
 
 import { type RecordData } from "../../../app/library-data";
-import { desktop } from "../../../lib/viewport";
+import { desktop } from "../../../lib/screen/viewport";
 import { useModels } from "../../../queries/models";
-import { SPEEDS } from "../../../ui/menu-items";
-import { Select } from "../../../ui/select";
-import { TextArea, TextField } from "../../../ui/text-field";
+import { Select } from "../../../ui/fields/select";
+import { TextArea, TextField } from "../../../ui/fields/text-field";
+import { SPEEDS } from "../../../ui/menus/menu-items";
 import { rebalanceLabel } from "../../models/profile";
 import { ModelCard } from "./model-card";
 

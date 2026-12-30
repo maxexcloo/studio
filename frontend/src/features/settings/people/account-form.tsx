@@ -8,12 +8,12 @@ import {
 } from "../../../api/types.gen";
 import { useAdminChange } from "../../../queries/admin";
 import { useSignInInfo } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { CopyButton } from "../../../ui/copy-button";
-import { Labelled } from "../../../ui/group";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { Select } from "../../../ui/select";
-import { TextField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { Select } from "../../../ui/fields/select";
+import { TextField } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { CopyButton } from "../../../ui/notices/copy-button";
+import { Labelled } from "../../../ui/rows/group";
 
 export type Dialog = {
   kind:

@@ -3,15 +3,15 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "so
 
 import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { duration } from "../../../lib/format";
-import { useFirstFrame } from "../../../lib/reveal";
+import { useFirstFrame } from "../../../lib/screen/reveal";
+import { duration } from "../../../lib/values/format";
 import { useMediaList } from "../../../queries/media";
-import { Empty } from "../../../ui/empty";
-import { Icon } from "../../../ui/icon";
-import { More } from "../../../ui/load-more";
-import { SCROLLS } from "../../../ui/picker-columns";
-import { Ring, Tick } from "../../../ui/selection-bar";
-import { PILL, SQUARE } from "../../../ui/tile-corners";
+import { Ring, Tick } from "../../../ui/bars/selection-bar";
+import { Empty } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { PILL, SQUARE } from "../../../ui/media/tile-corners";
+import { More } from "../../../ui/pages/load-more";
+import { SCROLLS } from "../../../ui/pickers/picker-columns";
 
 /** Items mounted with the picker, about a screenful; the rest follow its first frame. */
 const OPENING = 24;

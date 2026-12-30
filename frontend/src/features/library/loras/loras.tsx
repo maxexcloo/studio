@@ -2,32 +2,33 @@ import { useNavigate, useSearchParams } from "@solidjs/router";
 import { Download, ExternalLink, FileSearch, FlaskConical, Images, Plus, RefreshCw } from "lucide";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 
+import { coverUrl } from "../../../api/media";
 import type { LibraryEntry } from "../../../api/types.gen";
 import { useBrowseItems, usePageHere } from "../../../app/browse-entries";
 import { showFacet } from "../../../app/gallery-state";
 import { ROLES } from "../../../app/library-data";
 import { dataOf, loraLine, savedFacts } from "../../../app/library-data";
 import { editing, openEditor } from "../../../app/record-editor";
-import { kept } from "../../../lib/entry";
-import { ago, count } from "../../../lib/format";
-import { persisted } from "../../../lib/persisted";
-import { matches } from "../../../lib/search";
-import { byName, collate } from "../../../lib/sort";
+import { kept } from "../../../lib/history/entry";
+import { matches } from "../../../lib/lists/search";
+import { byName, collate } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
+import { ago, count } from "../../../lib/values/format";
 import { useCheckUpdates, useFillLora, useLibraryItems, wordsOf } from "../../../queries/library";
 import { KINDS, useDistinctFamilyName, useFamilyName } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { useLoraRatings } from "../../../queries/taste";
-import { FacetChips } from "../../../ui/active-filters";
-import { Button } from "../../../ui/button";
-import { Empty } from "../../../ui/empty";
-import { type FilterFacet, FilterFacets } from "../../../ui/filter-facets";
-import { FilterPopup, RATING_OPTIONS } from "../../../ui/filter-popup";
-import { RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { Menu, MoreButton } from "../../../ui/menu";
-import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
-import { type Stat, Stats } from "../../../ui/stat-table";
-import { ShowMenu, Toolbar } from "../../../ui/toolbar";
+import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
+import { Button } from "../../../ui/buttons/button";
+import { FacetChips } from "../../../ui/filters/active-filters";
+import { type FilterFacet, FilterFacets } from "../../../ui/filters/filter-facets";
+import { FilterPopup, RATING_OPTIONS } from "../../../ui/filters/filter-popup";
+import { Empty } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, MoreButton } from "../../../ui/menus/menu";
+import { SortMenu, type SortChoice } from "../../../ui/menus/sort-menu";
+import { RecordRow } from "../../../ui/rows/group";
+import { type Stat, Stats } from "../../../ui/rows/stat-table";
 import { useInstalls } from "../../civitai/civitai-actions";
 import { useCivitaiInstall } from "../../civitai/queries";
 import { useLoraKind } from "../../composer/draft/library-record";
@@ -456,7 +457,7 @@ export function Loras() {
                 l().uncensored && "Uncensored",
                 reviewMark(l()),
               ]}
-              cover={dataOf(l()).cover}
+              cover={coverUrl(dataOf(l()).cover)}
               meta={meta(l())}
               facts={<Stats layout="row" stats={facts(l())} />}
               menu={() => menuFor(l())}

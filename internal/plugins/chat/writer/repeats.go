@@ -11,7 +11,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -61,7 +61,7 @@ func theirWords(said []string, standing string) string {
 // them open, or with a detail changed at low Variety. The writer is told all the person asked for, but
 // not the earlier prompts, as one shown them copies them, and asked once more where a prompt still
 // repeats one.
-func (s *Service) rewriteRepeats(ctx context.Context, a store.Account, model string, c wire.Conversation, args json.RawMessage, positions []int, check promptlist.Check) (json.RawMessage, error) {
+func (s *Service) rewriteRepeats(ctx context.Context, a accounts.Account, model string, c wire.Conversation, args json.RawMessage, positions []int, check promptlist.Check) (json.RawMessage, error) {
 	list, instruction := promptlist.Of(string(args)), rewriteInstruction
 	if c.Variety == "low" {
 		instruction = closeInstruction
@@ -88,7 +88,7 @@ func (r rewrites) Usable() bool { return r.usable }
 // rewritePrompts has the chat's model rewrite the prompts at positions of a generate call's
 // arguments as instruction says. flawed is why its first reply should be written again, though it
 // could be used, or "".
-func (s *Service) rewritePrompts(ctx context.Context, a store.Account, model, instruction string, arguments json.RawMessage, positions []int, flawed func(fresh []string) string) (json.RawMessage, error) {
+func (s *Service) rewritePrompts(ctx context.Context, a accounts.Account, model, instruction string, arguments json.RawMessage, positions []int, flawed func(fresh []string) string) (json.RawMessage, error) {
 	ctx = radiance.WithJob(ctx, "chat-prompts")
 	prompts := promptlist.Of(string(arguments))
 	repeating := make([]string, len(positions))

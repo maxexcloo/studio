@@ -1,8 +1,9 @@
 import { type MutationObserverOptions, Query, useMutation } from "@tanstack/solid-query";
 import { createRoot, flush, runWithOwner } from "solid-js";
 
-import { createQueryClient, underWay } from "../data/core";
-import { toast } from "../ui/toast";
+import { createQueryClient } from "../data/cache/client";
+import { underWay } from "../data/cache/lists";
+import { toast } from "../ui/notices/toast";
 
 /**
  * the data layer's client: events keep the cache fresh, so nothing goes stale on a timer. Failed changes

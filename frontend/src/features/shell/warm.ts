@@ -2,7 +2,7 @@ import { kindAt } from "../../app/gallery-state";
 import { isPage, PAGES, TABS } from "../../app/pages";
 import { Review } from "../../app/slots";
 import { setAhead, slowLink, whenIdle, whenStill } from "../../app/warm";
-import { queries } from "../../data/core";
+import { queries } from "../../data/cache/queries";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, meQuery } from "../../queries/settings";
 import { preloadActivity } from "../activity/activity";

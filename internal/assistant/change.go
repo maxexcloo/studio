@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -78,7 +78,7 @@ var actionGuides = map[ChangeAction]func(kind string) string{
 	},
 }
 
-func (s *Service) askChange(ctx context.Context, a store.Account, input Input, models []radiance.Model, capabilities capability.Set) (Draft, error) {
+func (s *Service) askChange(ctx context.Context, a accounts.Account, input Input, models []radiance.Model, capabilities capability.Set) (Draft, error) {
 	offered := []ChangeAction{ActionEdit, ActionRecreate, ActionAnimate}
 	// A video model edits only where it takes a clip to change.
 	if capabilities.Kind == "video" && capabilities.VideoClips == 0 {
@@ -298,6 +298,6 @@ Current settings, as data: `+string(current), input.Change)
 }
 
 // style finds a built-in style, or a Library one when Library is enabled.
-func (s *Service) style(ctx context.Context, a store.Account, kind, id string) (library.Template, error) {
+func (s *Service) style(ctx context.Context, a accounts.Account, kind, id string) (library.Template, error) {
 	return library.FindTemplate(ctx, s.Store, a, kind, id)
 }

@@ -4,11 +4,11 @@ import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useOpenViewer } from "../../app/viewer-link";
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
 import { cachedMedia, useShownItem } from "../../queries/media";
-import { Button } from "../../ui/button";
-import { Icon, LIKE } from "../../ui/icon";
-import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
+import { Button } from "../../ui/buttons/button";
+import { Icon, LIKE } from "../../ui/marks/icon";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menus/menu";
 import type { useItemActions } from "../items/menus/actions";
 import { animateDefault, animateItems } from "../items/menus/selection-menus";
 import type { Mode } from "../items/runs/suggestions";

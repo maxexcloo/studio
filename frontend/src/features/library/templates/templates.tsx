@@ -4,14 +4,14 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
 import { openEditor } from "../../../app/record-editor";
-import { kept } from "../../../lib/entry";
-import { count } from "../../../lib/format";
-import { persisted } from "../../../lib/persisted";
-import { firstLine, recordLine } from "../../../lib/record-line";
-import { useRevealed } from "../../../lib/reveal";
-import { matches } from "../../../lib/search";
-import { byName } from "../../../lib/sort";
-import { desktop } from "../../../lib/viewport";
+import { firstLine, recordLine } from "../../../app/record-line";
+import { kept } from "../../../lib/history/entry";
+import { matches } from "../../../lib/lists/search";
+import { byName } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
+import { useRevealed } from "../../../lib/screen/reveal";
+import { desktop } from "../../../lib/screen/viewport";
+import { count } from "../../../lib/values/format";
 import { optimistic } from "../../../queries/client";
 import {
   useDeleteItem,
@@ -19,18 +19,18 @@ import {
   useRestoreStyle,
   useSaveItem,
 } from "../../../queries/library";
-import { FacetChips } from "../../../ui/active-filters";
-import { Button } from "../../../ui/button";
-import { confirmAction } from "../../../ui/dialogs";
-import { Empty } from "../../../ui/empty";
-import { type FilterFacet, FilterFacets } from "../../../ui/filter-facets";
-import { FilterPopup } from "../../../ui/filter-popup";
-import { Group, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { ItemButtons } from "../../../ui/menu";
-import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
-import { Switch } from "../../../ui/switch";
-import { ShowMenu, Toolbar } from "../../../ui/toolbar";
+import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
+import { Button } from "../../../ui/buttons/button";
+import { confirmAction } from "../../../ui/dialogs/dialogs";
+import { Switch } from "../../../ui/fields/switch";
+import { FacetChips } from "../../../ui/filters/active-filters";
+import { type FilterFacet, FilterFacets } from "../../../ui/filters/filter-facets";
+import { FilterPopup } from "../../../ui/filters/filter-popup";
+import { Empty } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { ItemButtons } from "../../../ui/menus/menu";
+import { SortMenu, type SortChoice } from "../../../ui/menus/sort-menu";
+import { Group, RecordRow } from "../../../ui/rows/group";
 import { MarkReviewed, reviewFacet, reviewMark, reviewMatches } from "../list/review";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "../list/selection";
 import { blank } from "../record/editor";

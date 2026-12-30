@@ -3,10 +3,10 @@ import { createSignal, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { createSearch } from "../../lib/search";
-import { LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { PickerChip } from "../../ui/picker-chip";
+import { createSearch } from "../../lib/lists/search";
+import { LoadingState } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { PickerChip } from "../../ui/pickers/picker-chip";
 import { referenceFailed, referenceOf } from "../composer/draft/draft";
 import {
   fresh,

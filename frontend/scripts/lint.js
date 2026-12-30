@@ -49,17 +49,46 @@ export const LAYERS = [
   "auth",
   "shell",
 ];
+/**
+ * What sits beneath the features, each with those it may import besides itself: a feature may import
+ * them all. Two files are let off: `ui/menus/menu-items.ts`, which names the API's type for the items a
+ * selection's rows run on, and `data/plugins/catalogue.ts` (`.oxlintrc.json`), which names each
+ * plugin's events file.
+ * - `api`: Studio's API, its types and the addresses of its files.
+ * - `lib`: what a browser does.
+ * - `theme`: the look an account chose.
+ * - `ui`: components, one per job, knowing nothing of features, data or routes.
+ * - `pwa`: the service worker, updates and push.
+ * - `data`: the cache, over query-core alone: its keys and reads, and how events change it.
+ * - `queries`: the hooks and changes screens call, over `data`.
+ * - `app`: what features share that neither can import from the other.
+ */
+export const BENEATH = {
+  api: [],
+  lib: [],
+  theme: ["api", "lib"],
+  ui: ["lib"],
+  pwa: ["api", "lib"],
+  data: ["api"],
+  queries: ["api", "data", "lib", "pwa", "ui"],
+  app: ["api", "data", "lib", "pwa", "queries", "theme", "ui"],
+};
 /** What is wrong with a file importing another, by the folders under `src/` they sit in; undefined when nothing is. */
 export const upward = (from, to) => {
-  const of = (path) =>
-    /\/src\/(?:features\/([^/]+)|(?:app|api|data|lib|queries|theme|ui))\//.exec(path);
+  // From `frontend/`, as a checkout may itself be under a folder named `src`.
+  const of = (path) => /\/frontend\/src\/(?:features\/([^/]+)|([^/]+))\//.exec(path);
   const [source, target] = [of(from), of(to)];
+  if (source && /\/frontend\/src\/main(\.tsx)?$/.test(to))
+    return "main.tsx starts Studio, so nothing imports it.";
   if (!source || !target) return undefined;
-  const feature = target[1];
-  if (!source[1])
-    return feature || (to.includes("/src/app/") && !from.includes("/src/app/"))
-      ? "What sits beneath the features never imports them, nor `src/app/`, which sits between."
-      : undefined;
+  const [, feature, layer] = target,
+    own = source[2];
+  for (const name of [own, layer])
+    if (name && !BENEATH[name]) return `Give src/${name}/ its place in BENEATH (scripts/lint.js).`;
+  if (own)
+    return layer === own || BENEATH[own].includes(layer)
+      ? undefined
+      : `src/${own}/ sits beneath ${feature ? "the features" : `src/${layer}/, or apart from it`}, so it can't import it (BENEATH in scripts/lint.js).`;
   if (!feature || feature === source[1]) return undefined;
   for (const name of [source[1], feature])
     if (!LAYERS.includes(name))
@@ -212,7 +241,7 @@ export default {
         };
       },
     },
-    // Imports point down: features in the order of LAYERS, over `src/app/`, over everything else.
+    // Imports point down: features in the order of LAYERS, over what BENEATH lists, in its own order.
     "feature-layers": {
       create: (context) => eachImport(context, upward),
     },

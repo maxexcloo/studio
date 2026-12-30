@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // What generation refuses reads as a tool's refusal, with the rule a log names.
@@ -60,8 +60,8 @@ func TestToolsHideInactiveFeatures(t *testing.T) {
 	full := Studio(plugin.Services{
 		Enabled: func(string) bool { return true },
 		Admin: &plugin.Admin{
-			Benchmarks:  func(context.Context, store.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil },
-			CheckUpdate: func(context.Context, store.Account, plugin.None) (any, error) { return nil, nil },
+			Benchmarks:  func(context.Context, accounts.Account, plugin.BenchmarkQuery) (any, error) { return nil, nil },
+			CheckUpdate: func(context.Context, accounts.Account, plugin.None) (any, error) { return nil, nil },
 		},
 	})
 	if !strings.Contains(full["maintenance"].Description, "update") {

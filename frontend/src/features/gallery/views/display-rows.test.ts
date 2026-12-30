@@ -1,10 +1,10 @@
 import { expect, test, vi } from "vitest";
 
-import type { TileShow } from "../../../ui/tile-view";
+import type { TileShow } from "../../../ui/media/tile-view";
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
 const { displayRows } = await import("./display-rows");
-const { showRows } = await import("../../../ui/tile-view");
+const { showRows } = await import("../../../ui/media/tile-view");
 
 const rows = (kind: Parameters<typeof displayRows>[0], save = () => {}, choose = () => {}) =>
   displayRows(kind, { layout: "masonry", upscales: false }, {}, choose, save);

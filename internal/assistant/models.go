@@ -14,18 +14,19 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
 // Model is the chat model an ID names, or a preset's with the preset, where the account may use it. A
 // preset whose own model is gone comes to its fallback.
-func (s *Service) Model(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
+func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (radiance.Model, error) {
 	if id == "" {
 		return radiance.Model{}, ErrModel
 	}
-	if store.IsPreset(id) {
+	if settings.IsPreset(id) {
 		p, err := s.preset(ctx, a, id)
 		if err != nil {
 			return radiance.Model{}, err
@@ -52,17 +53,17 @@ func (s *Service) Model(ctx context.Context, a store.Account, id string) (radian
 	return ChatModel(models, id)
 }
 
-func (s *Service) preset(ctx context.Context, a store.Account, id string) (*radiance.Preset, error) {
-	p, err := s.Store.Preset(ctx, a, id)
-	if errors.Is(err, store.ErrPreset) {
+func (s *Service) preset(ctx context.Context, a accounts.Account, id string) (*radiance.Preset, error) {
+	p, err := s.Store.Settings.Preset(ctx, a, id)
+	if errors.Is(err, settings.ErrPreset) {
 		err = ErrModel
 	}
 	return &radiance.Preset{ID: id, ChatPreset: p}, err
 }
 
 // modelID is the model an ID names itself or as a preset, or "" for a preset the account can't use.
-func (s *Service) modelID(ctx context.Context, a store.Account, id string) string {
-	if !store.IsPreset(id) {
+func (s *Service) modelID(ctx context.Context, a accounts.Account, id string) string {
+	if !settings.IsPreset(id) {
 		return id
 	}
 	p, err := s.preset(ctx, a, id)
@@ -74,7 +75,7 @@ func (s *Service) modelID(ctx context.Context, a store.Account, id string) strin
 
 // CloudModels lists the Cloud plugin's chat models the account may use: none without cloud model
 // access, and uncensored ones only with uncensored model access.
-func (s *Service) CloudModels(ctx context.Context, a store.Account) ([]radiance.Model, error) {
+func (s *Service) CloudModels(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
 	if s.Cloud.Models == nil || !a.Access.Features["cloudModels"] {
 		return nil, nil
 	}
@@ -96,7 +97,7 @@ func (s *Service) CloudModels(ctx context.Context, a store.Account) ([]radiance.
 
 // Chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.
 func (s *Service) Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-	if store.IsPreset(model) {
+	if settings.IsPreset(model) {
 		return radiance.ChatMessage{}, ErrModel
 	}
 	if !radiance.CloudModel(model) {
@@ -119,18 +120,18 @@ func ChatModel(models []radiance.Model, id string) (radiance.Model, error) {
 
 // Writer is the chat model, or the preset by its ID, a tool writes with: the one named, else the
 // default text model.
-func (s *Service) Writer(ctx context.Context, a store.Account, model string) (string, error) {
+func (s *Service) Writer(ctx context.Context, a accounts.Account, model string) (string, error) {
 	return s.TextModel(ctx, a, model)
 }
 
 // TextModel is the chat model named, or the account's default one (tools.ResolveModel), which may be a
 // preset's ID.
-func (s *Service) TextModel(ctx context.Context, a store.Account, model string) (string, error) {
+func (s *Service) TextModel(ctx context.Context, a accounts.Account, model string) (string, error) {
 	r, err := tools.ResolveModel(ctx, s.Services, a, tools.RoleText, model)
 	return r.Model, err
 }
 
-func (s *Service) ModelCard(ctx context.Context, a store.Account, model string) capability.Set {
+func (s *Service) ModelCard(ctx context.Context, a accounts.Account, model string) capability.Set {
 	if model == "" || s.Radiance == nil {
 		return capability.Set{}
 	}
@@ -169,8 +170,8 @@ type listedPreset struct {
 
 // withPresets adds the account's presets to its text models, each as its own model's entry; one whose
 // model isn't listed is left out.
-func (s *Service) withPresets(ctx context.Context, a store.Account, list []any) ([]any, error) {
-	presets, err := s.Store.OfferedPresets(ctx, a)
+func (s *Service) withPresets(ctx context.Context, a accounts.Account, list []any) ([]any, error) {
+	presets, err := s.Store.Settings.OfferedPresets(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +211,7 @@ type textModels struct {
 
 // ServeModels lists the text models. While Radiance isn't answering it lists the account's cloud
 // models, and fails as Radiance did where there are none.
-func (s *Service) ServeModels(ctx context.Context, a store.Account, _ plugin.None) (textModels, error) {
+func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.None) (textModels, error) {
 	models, down := s.Radiance.Catalogue(ctx, s.Store, a)
 	if down != nil && !unanswered(down) {
 		return textModels{}, plugin.UpstreamError(down)

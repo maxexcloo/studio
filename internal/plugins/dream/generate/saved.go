@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -72,7 +73,7 @@ type SavedModels struct {
 // vision model say of the item, for a model that has the LoRAs it was made with where one does. No
 // model that generates is ever shown the item: a clip is made from text alone. It is ErrLooking until
 // the vision model has looked, and ErrGone when nothing says what the item shows.
-func (s *Service) WriteSaved(ctx context.Context, a store.Account, c *wire.Card, m SavedModels, lean learn.Leaning) error {
+func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Card, m SavedModels, lean learn.Leaning) error {
 	var in wire.Inputs
 	if err := json.Unmarshal(c.Inputs, &in); err != nil {
 		return err
@@ -156,7 +157,7 @@ func (s *Service) WriteSaved(ctx context.Context, a store.Account, c *wire.Card,
 }
 
 // savedItem is what a saved item's site says of it, and what the gallery does once imported.
-func (s *Service) savedItem(ctx context.Context, a store.Account, c *wire.Card, in wire.SavedInput) (plugin.Saved, *store.Media, error) {
+func (s *Service) savedItem(ctx context.Context, a accounts.Account, c *wire.Card, in wire.SavedInput) (plugin.Saved, *store.Media, error) {
 	var item plugin.Saved
 	err := error(sql.ErrNoRows)
 	if read := s.Saves[in.Site]; read != nil {
@@ -209,7 +210,7 @@ func (s *Service) Looking(card int64) bool {
 // lookAtSaved has Studio's vision model describe a saved item's still once Background gives it a turn,
 // off Dream's loop, and keeps what it said on the card, which Dream then writes. Only a busy Radiance
 // is asked again; any other failure, or no turn within lookWithin, leaves the card what else is known.
-func (s *Service) lookAtSaved(a store.Account, card int64, site string, item plugin.Saved, imported *store.Media) {
+func (s *Service) lookAtSaved(a accounts.Account, card int64, site string, item plugin.Saved, imported *store.Media) {
 	if _, waits := s.looking.LoadOrStore(card, true); waits {
 		return
 	}
@@ -236,7 +237,7 @@ func (s *Service) lookAtSaved(a store.Account, card int64, site string, item plu
 }
 
 // look is what the vision model says of a saved item's still, or "" when its card was withdrawn meanwhile.
-func (s *Service) look(a store.Account, card int64, item plugin.Saved, imported *store.Media) (string, error) {
+func (s *Service) look(a accounts.Account, card int64, item plugin.Saved, imported *store.Media) (string, error) {
 	created, waiting, err := s.savedWaits(s.Context, card)
 	if err != nil || !waiting {
 		return "", err
@@ -287,7 +288,7 @@ func (s *Service) savedWaits(ctx context.Context, card int64) (created time.Time
 // savedModel draws a saved card's model as any other's, from those that have a LoRA the item was made
 // with while any does, and offers its writer those LoRAs and others of the model's: none where Taste
 // leans away from LoRAs.
-func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a store.Account, kind string, used []string, m SavedModels, lean learn.Leaning, rng *rand.Rand) (model string, offered []wire.LoRA, known library.LoRAs, err error) {
+func (s *Service) savedModel(ctx context.Context, tx *sql.Tx, a accounts.Account, kind string, used []string, m SavedModels, lean learn.Leaning, rng *rand.Rand) (model string, offered []wire.LoRA, known library.LoRAs, err error) {
 	if known, err = library.ReadLoRAs(ctx, tx); err != nil {
 		return "", nil, nil, err
 	}

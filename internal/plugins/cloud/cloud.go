@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -77,7 +78,7 @@ var (
 	_ queue.FallbackProvider = provider{}
 )
 
-type settings struct {
+type options struct {
 	URL        string           `yaml:"url" doc:"OpenAI-compatible gateway for cloud images and videos." example:"https://cloud-gateway.example.org" app:"true" required:"true"`
 	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the media gateway API key." example:"STUDIO_CLOUD_API_KEY"`
 	Hosts      []string         `yaml:"media-hosts" doc:"Extra hostnames Studio may download cloud media from. Grok's are always allowed." example:"[media.example.org]" app:"true"`
@@ -87,10 +88,10 @@ type settings struct {
 	Chat       *chatGateway     `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud text and embeddings."`
 }
 
-func (Plugin) Settings() any { return &settings{} }
+func (Plugin) Settings() any { return &options{} }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
-	var cfg settings
+	var cfg options
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
@@ -231,13 +232,13 @@ func (c *cloud) modelKind(ctx context.Context, id string) (string, bool) {
 	return "", false
 }
 
-func (p provider) Authorize(ctx context.Context, a store.Account, model string) error {
+func (p provider) Authorize(ctx context.Context, a accounts.Account, model string) error {
 	if !a.Access.Features["cloudModels"] {
-		return store.FeatureError("cloudModels")
+		return accounts.FeatureError("cloudModels")
 	}
 	kind, ok := p.modelKind(ctx, model)
 	if !ok || kind != p.kind {
-		return store.ErrModelAccess
+		return accounts.ErrModelAccess
 	}
 	if !a.Access.Features["uncensoredModels"] && p.db != nil {
 		restricted, err := p.db.Models.RestrictedModel(ctx, model)
@@ -245,7 +246,7 @@ func (p provider) Authorize(ctx context.Context, a store.Account, model string) 
 			return err
 		}
 		if restricted {
-			return store.ErrModelAccess
+			return accounts.ErrModelAccess
 		}
 	}
 	return nil
@@ -283,7 +284,7 @@ type generationModels struct {
 	Data []generationModel `json:"data"`
 }
 
-func (c *cloud) models(ctx context.Context, a store.Account, _ plugin.None) (generationModels, error) {
+func (c *cloud) models(ctx context.Context, a accounts.Account, _ plugin.None) (generationModels, error) {
 	if !a.Access.Features["cloudModels"] {
 		return generationModels{}, plugin.Refuse(http.StatusForbidden, "Your group does not grant cloud model access")
 	}
@@ -345,8 +346,8 @@ type embeddingModels struct {
 }
 
 // embeddingModels lists the models an administrator may choose for models.embedding.
-func (c *cloud) embeddingModels(ctx context.Context, a store.Account, _ plugin.None) (embeddingModels, error) {
-	if a.Role != store.Administrator {
+func (c *cloud) embeddingModels(ctx context.Context, a accounts.Account, _ plugin.None) (embeddingModels, error) {
+	if a.Role != accounts.Administrator {
 		return embeddingModels{}, plugin.Refuse(http.StatusForbidden, "Administrator access required")
 	}
 	items := []embeddingModel{}

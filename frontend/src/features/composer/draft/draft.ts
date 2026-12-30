@@ -10,11 +10,11 @@ import type {
   StoreRecipe,
   StoreSettings,
 } from "../../../api/types.gen";
-import { persisted } from "../../../lib/persisted";
-import { undoable } from "../../../lib/undo";
+import { persisted } from "../../../lib/saved/persisted";
 import { fetchItem } from "../../../queries/media";
 import type { MediaModel } from "../../../queries/models";
-import { toast } from "../../../ui/toast";
+import { toast } from "../../../ui/notices/toast";
+import { undoable } from "../../../ui/notices/undo";
 import {
   aspectOf as nearestAspect,
   composerKind,
@@ -74,7 +74,7 @@ export type Draft = {
   /** False makes a cloud video model that makes sound silent. */
   sound?: boolean;
   transparent: boolean;
-  /** How this run shares the cards (`lib/speed.ts`), kept with the draft; unset is Automatic. */
+  /** How this run shares the cards (`features/composer/settings/speeds.ts`), kept with the draft; unset is Automatic. */
   speed?: string;
   loras: Lora[];
   references: number[];

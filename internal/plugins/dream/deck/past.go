@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -34,7 +35,7 @@ type pastPage struct {
 }
 
 // Past is what the dream tool lists of Discards, of one kind or of both, newest first.
-func (s *Service) Past(ctx context.Context, a store.Account, in PastQuery) (pastPage, error) {
+func (s *Service) Past(ctx context.Context, a accounts.Account, in PastQuery) (pastPage, error) {
 	if in.Kind != "" && in.Kind != "image" && in.Kind != "video" {
 		return pastPage{}, plugin.ToolError{Message: "Choose image or video"}
 	}

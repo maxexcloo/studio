@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func TestCompletedJobRecordsItsResults(t *testing.T) {
@@ -17,7 +18,7 @@ func TestCompletedJobRecordsItsResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "local", "Studio", true)
+	a, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestUpscaleOfRetiredParentDropsOrphanCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "local", "Studio", true)
+	a, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,20 +119,20 @@ func TestTheOldDraftModeIsForgotten(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if prefs, err := db.Preferences(ctx, 1); err != nil || prefs.DraftBulkImages != nil || prefs.DraftUpgrade() != DraftModeOff || prefs.DraftThreshold() != 10 {
+	if prefs, err := db.Settings.Preferences(ctx, 1); err != nil || prefs.DraftBulkImages != nil || prefs.DraftUpgrade() != settings.DraftModeOff || prefs.DraftThreshold() != 10 {
 		t.Errorf("off became %+v: %v", prefs, err)
 	}
-	if prefs, err := db.Preferences(ctx, 2); err != nil || prefs.DraftBulkImages == nil || *prefs.DraftBulkImages != DraftModeRemake {
+	if prefs, err := db.Settings.Preferences(ctx, 2); err != nil || prefs.DraftBulkImages == nil || *prefs.DraftBulkImages != settings.DraftModeRemake {
 		t.Errorf("remake became %+v: %v", prefs, err)
 	}
-	off, other := DraftModeOff, DraftMode("later")
-	if _, err := db.PatchPreferences(ctx, 2, Preferences{DraftBulkImages: &off}); err != nil {
+	off, other := settings.DraftModeOff, settings.DraftMode("later")
+	if _, err := db.Settings.PatchPreferences(ctx, 2, settings.Preferences{DraftBulkImages: &off}); err != nil {
 		t.Errorf("off wasn't saved: %v", err)
 	}
-	if prefs, err := db.Preferences(ctx, 2); err != nil || prefs.DraftUpgrade() != DraftModeOff {
+	if prefs, err := db.Settings.Preferences(ctx, 2); err != nil || prefs.DraftUpgrade() != settings.DraftModeOff {
 		t.Errorf("remake became %+v: %v", prefs, err)
 	}
-	if _, err := db.PatchPreferences(ctx, 1, Preferences{DraftBulkImages: &other}); !errors.Is(err, ErrPreferences) {
+	if _, err := db.Settings.PatchPreferences(ctx, 1, settings.Preferences{DraftBulkImages: &other}); !errors.Is(err, settings.ErrPreferences) {
 		t.Errorf("an unknown mode was saved: %v", err)
 	}
 }

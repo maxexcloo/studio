@@ -2,12 +2,12 @@ import type { JSX } from "@solidjs/web";
 import { GitFork, ImagePlus, Trash2 } from "lucide";
 
 import type { ChatMessage, ChatStats } from "../../api/types.gen";
-import { elapsed } from "../../lib/format";
+import { elapsed } from "../../lib/values/format";
 import { reportError } from "../../queries/client";
-import { CopyButton } from "../../ui/copy-button";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import type { Stat } from "../../ui/stat-table";
+import { Icon } from "../../ui/marks/icon";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menus/menu";
+import { CopyButton } from "../../ui/notices/copy-button";
+import type { Stat } from "../../ui/rows/stat-table";
 import { setDeletingMessage } from "./current";
 import { menuOpen } from "./menu-open";
 import { sendMessage, useForkChat } from "./queries";

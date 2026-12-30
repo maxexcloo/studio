@@ -1,12 +1,12 @@
 import { Clock, Globe, Link as LinkIcon, Rss, Search, User, type IconNode } from "lucide";
 import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
 
-import { compact } from "../../lib/format";
-import { desktop } from "../../lib/viewport";
-import { pickerKeys } from "../../ui/grouped-picker";
-import { Icon } from "../../ui/icon";
-import { LIST_ITEM } from "../../ui/menu";
-import { SearchField as Field } from "../../ui/text-field";
+import { desktop } from "../../lib/screen/viewport";
+import { compact } from "../../lib/values/format";
+import { SearchField as Field } from "../../ui/fields/text-field";
+import { Icon } from "../../ui/marks/icon";
+import { LIST_ITEM } from "../../ui/menus/menu";
+import { pickerKeys } from "../../ui/pickers/grouped-picker";
 import { useRedditSubreddits } from "./queries";
 import type { Reddit } from "./reddit-actions";
 import { go, open, searches, spot } from "./reddit-state";

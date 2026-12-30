@@ -2,12 +2,12 @@
 import { useQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 
-import { queries } from "../../../data/core";
-import { collate } from "../../../lib/sort";
+import { queries } from "../../../data/cache/queries";
+import { collate } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client";
 import { gated } from "../../../queries/gate";
-import { CHOICES, Choice, PickerChip } from "../../../ui/picker-chip";
-import { TextArea, TextField } from "../../../ui/text-field";
+import { TextArea, TextField } from "../../../ui/fields/text-field";
+import { CHOICES, Choice, PickerChip } from "../../../ui/pickers/picker-chip";
 import { useCurrent } from "../draft/current";
 import { draft, updateDraft } from "../draft/draft";
 import { FieldClear } from "../draft/field-clear";

@@ -10,8 +10,8 @@ import type {
   StoreSize,
   StoreWidth,
 } from "../api/types.gen";
-import { persisted } from "../lib/persisted";
-import { desktop } from "../lib/viewport";
+import { persisted } from "../lib/saved/persisted";
+import { desktop } from "../lib/screen/viewport";
 
 /** The presets A–Z; each swatch is its light page, dark page and brand. */
 export const PRESETS: { value: StorePreset; label: string; swatch: string }[] = [

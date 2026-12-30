@@ -2,10 +2,10 @@
 import { ArrowBigUp, MessageSquare } from "lucide";
 import { Show } from "solid-js";
 
-import { compact } from "../../lib/format";
-import { Button } from "../../ui/button";
-import { Chip } from "../../ui/chips";
-import { Icon } from "../../ui/icon";
+import { compact } from "../../lib/values/format";
+import { Button } from "../../ui/buttons/button";
+import { Chip } from "../../ui/buttons/chips";
+import { Icon } from "../../ui/marks/icon";
 import { Posted } from "../browse/feed-actions";
 import type { RedditPost } from "./queries";
 import { open } from "./reddit-state";

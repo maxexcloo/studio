@@ -1,8 +1,8 @@
 import { Show } from "solid-js";
 
 import { useModelName, type MediaModel } from "../../queries/models";
-import { SPEEDS } from "../../ui/menu-items";
-import { PickerChip } from "../../ui/picker-chip";
+import { SPEEDS } from "../../ui/menus/menu-items";
+import { PickerChip } from "../../ui/pickers/picker-chip";
 import { Dot, ModelList } from "./model-list";
 import { modelLabel } from "./profile";
 

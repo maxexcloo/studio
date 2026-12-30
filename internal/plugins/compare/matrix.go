@@ -13,8 +13,10 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // scouts is how many images each model makes before the person chooses which continue.
@@ -34,7 +36,7 @@ type matrix struct {
 // variants are the matrix's cells an image each, the scout round first, and how many of them are it.
 func (m matrix) variants(provider func(kind, model string) provenance.Provider) ([]variantInput, int, error) {
 	count := max(m.Count, 1)
-	if len(m.Prompts) == 0 || len(m.Models) == 0 || m.Count < 0 || m.Count > store.MaxImageCount || len(m.Prompts)*len(m.Models)*count < 2 {
+	if len(m.Prompts) == 0 || len(m.Models) == 0 || m.Count < 0 || m.Count > settings.MaxImageCount || len(m.Prompts)*len(m.Models)*count < 2 {
 		return nil, 0, errInput
 	}
 	var seed uint64
@@ -101,7 +103,7 @@ type matrixVariant struct {
 }
 
 // resume queues what a scout round held for the models chosen and drops the rest of it.
-func (s *service) resume(ctx context.Context, a store.Account, in resumeForm) (submission, error) {
+func (s *service) resume(ctx context.Context, a accounts.Account, in resumeForm) (submission, error) {
 	var kept []matrixVariant
 	var whole []store.Job
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {

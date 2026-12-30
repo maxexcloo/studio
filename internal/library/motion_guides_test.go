@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Every Animate template asks for something to happen from the first frame, at real speed, to a
@@ -96,7 +97,7 @@ func TestEachModelReadsItsOwnFamilysGuide(t *testing.T) {
 		want[family+"-model-8step"] = family
 	}
 	for model, family := range want {
-		got, err := GuideTexts(ctx, db, store.Account{}, radiance.Kin(models, model))
+		got, err := GuideTexts(ctx, db, accounts.Account{}, radiance.Kin(models, model))
 		if err != nil || family == "" && len(got) != 0 || family != "" && !slices.Equal(got, []string{"Guide of " + family}) {
 			t.Errorf("%s reads %q, %v; want %q", model, got, err, family)
 		}

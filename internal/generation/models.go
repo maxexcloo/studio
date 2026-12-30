@@ -15,9 +15,10 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // The sources a ModelEntry names.
@@ -106,8 +107,8 @@ func squash(name string) string {
 // Model is the ID Radiance serves for a generation model as an assistant named it, or why not,
 // naming the listed models it resembles. A class (fast or quality) is the account's model for
 // it; a cloud model, and no model, pass as given.
-func (s Service) Model(ctx context.Context, a store.Account, kind, model string) (string, error) {
-	if store.IsSpeed(model) && (kind == "image" || kind == "video") {
+func (s Service) Model(ctx context.Context, a accounts.Account, kind, model string) (string, error) {
+	if settings.IsSpeed(model) && (kind == "image" || kind == "video") {
 		r, err := s.ResolveModel(ctx, a, Role(kind), model)
 		return r.Model, err
 	}
@@ -126,7 +127,7 @@ func (s Service) Model(ctx context.Context, a store.Account, kind, model string)
 // Admission lets any model through while it can't see Radiance's list, so a name an assistant
 // wrote, or a default since renamed, would otherwise fail only once it ran. A model Radiance
 // lists but hasn't opened yet has no kind, so it passes.
-func (s Service) served(ctx context.Context, a store.Account, entries []ModelEntry, kind string, models []string) error {
+func (s Service) served(ctx context.Context, a accounts.Account, entries []ModelEntry, kind string, models []string) error {
 	listed := func(entries []ModelEntry, unopened bool) func(string) bool {
 		return func(model string) bool {
 			return s.Queue.ProviderOf(kind, model) == provenance.ProviderCloud || slices.ContainsFunc(entries, func(e ModelEntry) bool {
@@ -189,7 +190,7 @@ func resembling(want string, candidates []string) []string {
 
 // catalogue lists the account's Radiance models of a kind, or every kind when empty, with what each
 // is the default for.
-func (s Service) catalogue(ctx context.Context, a store.Account, kind string) ([]ModelEntry, error) {
+func (s Service) catalogue(ctx context.Context, a accounts.Account, kind string) ([]ModelEntry, error) {
 	s = s.Once(ctx, a)
 	out, err := s.entries(ctx, a, kind)
 	if err != nil {
@@ -214,7 +215,7 @@ type Offered struct {
 }
 
 // offer is Radiance's list as the account is offered it.
-func (s Service) offer(ctx context.Context, a store.Account, list func() ([]radiance.Model, error)) ([]Offered, error) {
+func (s Service) offer(ctx context.Context, a accounts.Account, list func() ([]radiance.Model, error)) ([]Offered, error) {
 	models, err := list()
 	if err != nil {
 		return nil, err
@@ -278,7 +279,7 @@ func (s Service) cardOf(entries []ModelEntry, model string) capability.Set {
 
 // cloudModels are the cloud generation models of kind, or every kind when empty, that the account
 // may use.
-func (s Service) cloudModels(ctx context.Context, a store.Account, kind string) ([]ModelEntry, error) {
+func (s Service) cloudModels(ctx context.Context, a accounts.Account, kind string) ([]ModelEntry, error) {
 	if !a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.GenerationModels == nil {
 		return nil, nil
 	}
@@ -316,7 +317,7 @@ func (s Service) cloudModels(ctx context.Context, a store.Account, kind string) 
 
 // ListModels lists the models of kind, or every kind when empty, that the account may choose from,
 // with how often it used each and, where asked, their prompting guides.
-func (s Service) ListModels(ctx context.Context, a store.Account, kind string, guided bool) ([]ModelEntry, error) {
+func (s Service) ListModels(ctx context.Context, a accounts.Account, kind string, guided bool) ([]ModelEntry, error) {
 	s = s.Once(ctx, a)
 	models, err := s.catalogue(ctx, a, kind)
 	if err != nil {
@@ -378,7 +379,7 @@ func (s Service) ListModels(ctx context.Context, a store.Account, kind string, g
 
 // ModelTimes is how long each media model the account may use usually takes, from Studio's own
 // finished jobs.
-func (s Service) ModelTimes(ctx context.Context, a store.Account) (map[string]float64, error) {
+func (s Service) ModelTimes(ctx context.Context, a accounts.Account) (map[string]float64, error) {
 	times, err := s.Store.TypicalTimes(ctx)
 	if err != nil {
 		return nil, err

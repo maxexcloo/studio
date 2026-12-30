@@ -3,12 +3,12 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { StoreMedia } from "../api/types.gen";
 // Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
 // Review keeps its own filters and sort apart. Transient narrowing (a run) is not remembered.
-import { onAccountReset } from "../lib/account-reset";
-import { type Columns, columnsOn, withColumns } from "../lib/columns";
-import { persisted } from "../lib/persisted";
-import { ios } from "../lib/viewport";
-import type { SortChoice } from "../ui/sort-menu";
-import type { Layout } from "../ui/tile-view";
+import { onAccountReset } from "../lib/saved/account-reset";
+import { persisted } from "../lib/saved/persisted";
+import { type Columns, columnsOn, withColumns } from "../lib/screen/columns";
+import { ios } from "../lib/screen/viewport";
+import type { Layout } from "../ui/media/tile-view";
+import type { SortChoice } from "../ui/menus/sort-menu";
 import { hasView, linkTarget } from "./gallery-link";
 import type { Page } from "./pages";
 

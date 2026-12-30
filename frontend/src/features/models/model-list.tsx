@@ -2,13 +2,13 @@ import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 
 import { NotReviewed } from "../../app/unreviewed";
-import { elapsed } from "../../lib/format";
-import { collate } from "../../lib/sort";
+import { collate } from "../../lib/lists/sort";
+import { elapsed } from "../../lib/values/format";
 import { ready } from "../../queries/client";
 import { type MediaModel, offered, useModelName, useModelTimes } from "../../queries/models";
-import { GroupedPicker } from "../../ui/grouped-picker";
-import { familyOrder, headingOf } from "../../ui/menu-items";
-import { Choice } from "../../ui/picker-chip";
+import { familyOrder, headingOf } from "../../ui/menus/menu-items";
+import { GroupedPicker } from "../../ui/pickers/grouped-picker";
+import { Choice } from "../../ui/pickers/picker-chip";
 import { modelLabel, stateOf } from "./profile";
 
 export const Dot = (props: { state: string }) => (

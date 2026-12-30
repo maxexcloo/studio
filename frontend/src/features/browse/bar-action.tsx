@@ -1,9 +1,9 @@
 import { Show } from "solid-js";
 
-import { NamedAction } from "../../ui/action-bar";
-import { ContextMenu } from "../../ui/context-menu";
-import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { NamedAction } from "../../ui/bars/action-bar";
+import { Icon } from "../../ui/marks/icon";
+import { ContextMenu } from "../../ui/menus/context-menu";
+import { Menu } from "../../ui/menus/menu";
 import type { ExternalAction } from "./external-viewer";
 
 /** One of the viewer bar's first part: a press runs it, or opens its choices, as the main viewer's create menus. */

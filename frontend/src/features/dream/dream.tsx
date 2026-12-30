@@ -3,19 +3,19 @@ import { Ellipsis, Lightbulb, Settings, Sunrise } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
 import { page, resets, scrollers } from "../../app/pages";
-import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
-import { count } from "../../lib/format";
-import { desktop } from "../../lib/viewport";
+import { desktop } from "../../lib/screen/viewport";
+import { documentScroller, scrollWithWindow } from "../../lib/scroll/document-scroll";
+import { count } from "../../lib/values/format";
 import { queryClient, ready } from "../../queries/client";
 import { recordVisit, useMorning } from "../../queries/dream";
 import { useSuggestionCounts } from "../../queries/suggestions";
-import { Button, CountBadge } from "../../ui/button";
-import { LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
-import { Page } from "../../ui/page";
-import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
-import { Toolbar } from "../../ui/toolbar";
+import { Toolbar } from "../../ui/bars/toolbar";
+import { Button, CountBadge } from "../../ui/buttons/button";
+import { LoadingState } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { Menu } from "../../ui/menus/menu";
+import { Page } from "../../ui/pages/page";
+import { PullIndicator, usePullToRefresh } from "../../ui/pages/pull-to-refresh";
 import { DeckUndo } from "../gallery/review/deck-undo";
 import { DreamStatus, useStatusActions } from "./allocation";
 import { DeckFilters, DeckSort, KindMenu, undoLast } from "./cards/deck-head";
@@ -108,7 +108,7 @@ export default function Dream() {
     return true;
   });
   onCleanup(() => resets.delete("dream"));
-  // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
+  // On a phone the page scrolls with the window while it shows, as lib/scroll/document-scroll.ts sets out.
   createEffect(
     () => !desktop() && page() === "dream",
     (own) => {

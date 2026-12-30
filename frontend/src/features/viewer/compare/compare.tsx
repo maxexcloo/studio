@@ -1,13 +1,13 @@
 import { For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { sound } from "../../../lib/sound";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { sound } from "../../../lib/playback/sound";
 import { ready } from "../../../queries/client";
 import { useComparison } from "../../../queries/compare";
 import { useLoraTitles } from "../../../queries/library";
 import { useModelName } from "../../../queries/models";
-import { LoadingState, Spinner } from "../../../ui/empty";
+import { LoadingState, Spinner } from "../../../ui/marks/empty";
 import { showResults, showSides } from "../bars/strip";
 import { bars } from "../stage/layout";
 import { sidesOf } from "./compare-sides";

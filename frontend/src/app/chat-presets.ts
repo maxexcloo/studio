@@ -1,5 +1,5 @@
 import type { StoreChatPreset } from "../api/types.gen";
-import { sortedBy } from "../lib/sort";
+import { sortedBy } from "../lib/lists/sort";
 import type { ChatModel } from "../queries/assistant";
 
 /** A preset as lists show it: the account's own, or one offered to everyone. */

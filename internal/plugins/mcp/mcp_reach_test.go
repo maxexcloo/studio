@@ -19,6 +19,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // MCP's reach: URL-only clients, the upload page, links and estimates, repeated and large generate
@@ -83,14 +85,14 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 		}
 		Gallery string
 	}
-	generate := fmt.Sprintf(`{"prompt":"a gum tree","models":[%q],"count":%d,"title":"Gum Trees"}`, radiancefake.ImageModel, store.MaxImageCount+2)
+	generate := fmt.Sprintf(`{"prompt":"a gum tree","models":[%q],"count":%d,"title":"Gum Trees"}`, radiancefake.ImageModel, settings.MaxImageCount+2)
 	var first, again queued
 	call("generate", generate, &first)
 	call("generate", generate, &again)
 	if len(first.Jobs) != 2 || first.Gallery != f.URL+"/images" || fmt.Sprint(again) != fmt.Sprint(first) {
 		t.Fatalf("two more than a job makes should queue as two jobs once: %+v then %+v", first, again)
 	}
-	if n := string(apitest.RequestOf(t, f, first.Jobs[0].ID)["n"]) + string(apitest.RequestOf(t, f, first.Jobs[1].ID)["n"]); n != fmt.Sprintf("%d2", store.MaxImageCount) {
+	if n := string(apitest.RequestOf(t, f, first.Jobs[0].ID)["n"]) + string(apitest.RequestOf(t, f, first.Jobs[1].ID)["n"]); n != fmt.Sprintf("%d2", settings.MaxImageCount) {
 		t.Fatalf("the jobs make %s images", n)
 	}
 	var listed struct {
@@ -134,9 +136,9 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 		t.Fatalf("a list past its last comparison returned %+v", older.Comparisons)
 	}
 
-	var admin store.AdminState
+	var admin accounts.AdminState
 	call("accounts", `{"action":"save_group","group":{"name":"Friends","allModels":true,"features":{"dream":true}}}`, &admin)
-	if !slices.ContainsFunc(admin.Groups, func(g store.Group) bool { return g.Name == "Friends" && g.Features["dream"] }) {
+	if !slices.ContainsFunc(admin.Groups, func(g accounts.Group) bool { return g.Name == "Friends" && g.Features["dream"] }) {
 		t.Fatalf("save_group: %+v", admin.Groups)
 	}
 }

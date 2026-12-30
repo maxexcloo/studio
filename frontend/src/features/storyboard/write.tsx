@@ -1,9 +1,9 @@
 import { createSignal, Show } from "solid-js";
 
-import { count } from "../../lib/format";
-import { Button } from "../../ui/button";
-import { DialogFooter, Modal } from "../../ui/modal";
-import { Stepper } from "../../ui/stepper";
+import { count } from "../../lib/values/format";
+import { Button } from "../../ui/buttons/button";
+import { Stepper } from "../../ui/fields/stepper";
+import { DialogFooter, Modal } from "../../ui/layers/modal";
 
 /** Write Shots: how many the text model writes from the brief, in place of any there are. */
 export function WriteShots(props: {

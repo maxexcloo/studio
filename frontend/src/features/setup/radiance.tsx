@@ -3,22 +3,22 @@ import { CircleAlert, CircleCheck } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import type { HttpapiRadianceTestResult } from "../../api/types.gen";
+import { lockReason } from "../../app/locked";
 import { confirmRestart, movesTo } from "../../app/restart";
-import { settingsQueries } from "../../data/core";
-import { count } from "../../lib/format";
-import { lockReason } from "../../lib/locked";
+import { settingsQueries } from "../../data/cache/settings";
+import { count } from "../../lib/values/format";
 import { noop } from "../../queries/client";
 import { useModels } from "../../queries/models";
 import { useAppSettings, useDeployment } from "../../queries/settings";
 import { useConnectRadiance, useTestRadiance } from "../../queries/setup";
-import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
-import { EnvCallout } from "../../ui/env-callout";
-import { Group } from "../../ui/group";
-import { Icon } from "../../ui/icon";
-import { Row } from "../../ui/row";
-import { TextField } from "../../ui/text-field";
-import { TextLink } from "../../ui/text-link";
+import { Button } from "../../ui/buttons/button";
+import { TextLink } from "../../ui/buttons/text-link";
+import { TextField } from "../../ui/fields/text-field";
+import { Spinner } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { EnvCallout } from "../../ui/notices/env-callout";
+import { Group } from "../../ui/rows/group";
+import { Row } from "../../ui/rows/row";
 import { Step, type StepProps } from "./step";
 
 /** Where Radiance runs, tested live before saving, starting from an auto-detected address when available. */

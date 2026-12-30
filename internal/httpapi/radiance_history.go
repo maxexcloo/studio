@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 const (
@@ -96,7 +96,7 @@ type historyWindow struct {
 }
 
 // radianceHistory returns fleet telemetry and recent time-series from Radiance's /history endpoint.
-func (a API) radianceHistory(ctx context.Context, account store.Account, in historyWindow) (RadianceHistory, error) {
+func (a API) radianceHistory(ctx context.Context, account accounts.Account, in historyWindow) (RadianceHistory, error) {
 	if err := administrators(account); err != nil {
 		return RadianceHistory{}, err
 	}

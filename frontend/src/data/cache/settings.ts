@@ -1,5 +1,5 @@
 // Settings' own queries: the account's sessions, and what administrators read about Studio. Events
-// keep them current (cache/events.ts); none goes stale on a timer.
+// keep them current (changes/events.ts); none goes stale on a timer.
 
 import { api } from "../../api/client.ts";
 import { queryOptions } from "./options.ts";

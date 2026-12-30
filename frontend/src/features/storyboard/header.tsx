@@ -1,10 +1,10 @@
 import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 
-import { count, duration } from "../../lib/format";
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { NoticeSlot } from "../../ui/notice-slot";
+import { count, duration } from "../../lib/values/format";
+import { Button } from "../../ui/buttons/button";
+import { Icon } from "../../ui/marks/icon";
+import { NoticeSlot } from "../../ui/notices/notice-slot";
 
 /** How many shots there are and how long they run, such as "6 Shots · 0:32". */
 export const lengthOf = (shots: number, seconds: number) =>

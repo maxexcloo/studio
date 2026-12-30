@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
@@ -745,7 +746,7 @@ func TestProjectIdeasRunOnTheirRecipe(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
 	steps := int64(8)
-	if _, err := db.SaveRecipe(ctx, a.ID, store.Recipe{Name: "Ink", Kind: "image", Model: "theirs",
+	if _, err := db.Settings.SaveRecipe(ctx, a.ID, settings.Recipe{Name: "Ink", Kind: "image", Model: "theirs",
 		Settings: provenance.Settings{Size: "832x1248", Steps: &steps, LoRAs: []provenance.LoRA{{Name: "grain", Strength: 0.6}}}}); err != nil {
 		t.Fatal(err)
 	}

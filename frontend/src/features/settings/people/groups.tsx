@@ -11,23 +11,23 @@ import {
 } from "solid-js";
 
 import { MAX_GROUP_NAME, type StoreFeature, type StoreGroup } from "../../../api/types.gen";
-import { count } from "../../../lib/format";
-import { matches } from "../../../lib/search";
-import { sortedBy } from "../../../lib/sort";
+import { matches } from "../../../lib/lists/search";
+import { sortedBy } from "../../../lib/lists/sort";
+import { count } from "../../../lib/values/format";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { localModel, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { Empty } from "../../../ui/empty";
-import { Group, RecordRow, Reveal } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { ManyPicker } from "../../../ui/many-picker";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { Stats } from "../../../ui/stat-table";
-import { SwitchRow } from "../../../ui/switch";
-import { TextField } from "../../../ui/text-field";
-import { Toolbar } from "../../../ui/toolbar";
+import { Toolbar } from "../../../ui/bars/toolbar";
+import { Button } from "../../../ui/buttons/button";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { TextField } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { Empty } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { ManyPicker } from "../../../ui/pickers/many-picker";
+import { Group, RecordRow, Reveal } from "../../../ui/rows/group";
+import { Stats } from "../../../ui/rows/stat-table";
 import { Dot } from "../../models/model-list";
 import { modelGroups } from "./model-groups";
 

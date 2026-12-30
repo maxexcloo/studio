@@ -1,8 +1,8 @@
 import { For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
-import { ago, count, timeLabel } from "../../../lib/format";
-import { byName, collate } from "../../../lib/sort";
+import { byName, collate } from "../../../lib/lists/sort";
+import { ago, count, timeLabel } from "../../../lib/values/format";
 import {
   useAdminJobAction,
   useAdminJobs,
@@ -18,13 +18,13 @@ import { awaiting } from "../../../queries/client";
 import { useQueueState } from "../../../queries/jobs";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { LoadingState } from "../../../ui/empty";
-import { Group, Preview, RecordRow } from "../../../ui/group";
-import { Meter } from "../../../ui/progress";
-import { Row } from "../../../ui/row";
-import { Stats } from "../../../ui/stat-table";
-import { SwitchRow } from "../../../ui/switch";
+import { Button } from "../../../ui/buttons/button";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { LoadingState } from "../../../ui/marks/empty";
+import { Meter } from "../../../ui/marks/progress";
+import { Group, Preview, RecordRow } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
+import { Stats } from "../../../ui/rows/stat-table";
 import { KINDS, running, ServiceState } from "../../activity/health";
 import { cardFill, FillCue } from "./card-memory";
 import { gib } from "./measures";

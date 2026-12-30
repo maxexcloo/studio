@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/generate"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -130,7 +130,7 @@ func unwrittenStatus(err error) string {
 
 // localWriter is the Radiance model that writes Dream's ideas while nobody is here, which it may
 // load then; "" while someone is or another model writes.
-func (s *Service) localWriter(ctx context.Context, a store.Account) string {
+func (s *Service) localWriter(ctx context.Context, a accounts.Account) string {
 	if s.Assistant == nil || s.Assistant.Unattended == nil || !s.Assistant.Unattended(ctx) {
 		return ""
 	}
@@ -165,7 +165,7 @@ func (s *Service) sessionMix(ctx context.Context, account, since int64) (string,
 }
 
 // writerName is a Radiance writer model as people read it.
-func (s *Service) writerName(ctx context.Context, a store.Account, model string) string {
+func (s *Service) writerName(ctx context.Context, a accounts.Account, model string) string {
 	if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
 		if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == model }); i >= 0 {
 			return radiance.NameOfCard(ctx, s.Store, model, models[i])

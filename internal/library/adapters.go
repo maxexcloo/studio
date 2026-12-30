@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -29,7 +30,7 @@ type loraInfo struct {
 	Managed   bool   `json:"managed"`
 }
 
-func (l library) adapterInfo(ctx context.Context, a store.Account, in loraQuery) (loraInfo, error) {
+func (l library) adapterInfo(ctx context.Context, a accounts.Account, in loraQuery) (loraInfo, error) {
 	if in.ID == "" || len(in.ID) > 256 {
 		return loraInfo{}, plugin.ToolError{Message: "Choose an adapter"}
 	}
@@ -60,17 +61,17 @@ type adapterForm struct {
 	ID string `json:"id"`
 }
 
-func (l library) loadAdapter(ctx context.Context, a store.Account, in adapterForm) (radiance.AdapterAction, error) {
+func (l library) loadAdapter(ctx context.Context, a accounts.Account, in adapterForm) (radiance.AdapterAction, error) {
 	return l.setAdapter(ctx, a, in.ID, true)
 }
 
-func (l library) unloadAdapter(ctx context.Context, a store.Account, in adapterForm) (radiance.AdapterAction, error) {
+func (l library) unloadAdapter(ctx context.Context, a accounts.Account, in adapterForm) (radiance.AdapterAction, error) {
 	return l.setAdapter(ctx, a, in.ID, false)
 }
 
-func (l library) setAdapter(ctx context.Context, a store.Account, id string, load bool) (radiance.AdapterAction, error) {
-	if a.Role != store.Administrator || !a.Access.Features["loras"] {
-		return radiance.AdapterAction{}, store.ErrForbidden
+func (l library) setAdapter(ctx context.Context, a accounts.Account, id string, load bool) (radiance.AdapterAction, error) {
+	if a.Role != accounts.Administrator || !a.Access.Features["loras"] {
+		return radiance.AdapterAction{}, accounts.ErrForbidden
 	}
 	path, ok := l.adapterPaths[id]
 	if !ok {
@@ -80,7 +81,7 @@ func (l library) setAdapter(ctx context.Context, a store.Account, id string, loa
 	if err != nil {
 		return result, plugin.UpstreamError(err)
 	}
-	if accounts, err := l.Store.AccessRecipients(ctx, 0, "*"); err == nil {
+	if accounts, err := l.Store.Accounts.AccessRecipients(ctx, 0, "*"); err == nil {
 		for _, id := range accounts {
 			adapterChanged.Publish(l.Publish, id, result)
 		}
@@ -101,7 +102,7 @@ func recordedLoras(ctx context.Context, tx *sql.Tx) ([]string, error) {
 // files without a record yet as unsaved entries (version 0), keeping the page in ID order. recorded
 // are the LoRAs with a record as of the read that found items: one recorded since is in neither, so it
 // lists as its file rather than going missing.
-func (l library) withInstalled(ctx context.Context, a store.Account, items []Entry, recorded []string, query, after string) ([]Entry, error) {
+func (l library) withInstalled(ctx context.Context, a accounts.Account, items []Entry, recorded []string, query, after string) ([]Entry, error) {
 	if l.Agent == nil {
 		return items, nil
 	}

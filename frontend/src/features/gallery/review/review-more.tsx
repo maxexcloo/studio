@@ -3,14 +3,14 @@ import { Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import { galleryPage, narrowedWithEntry, type Kind } from "../../../app/gallery-state";
-import { keys } from "../../../data/core";
+import { keys } from "../../../data/cache/queries";
 import { noop, queryClient } from "../../../queries/client";
 import { useBulk } from "../../../queries/media";
-import { Button } from "../../../ui/button";
-import { confirmAction } from "../../../ui/dialogs";
-import { Icon } from "../../../ui/icon";
-import { Menu, type MenuItem } from "../../../ui/menu";
-import { toast } from "../../../ui/toast";
+import { Button } from "../../../ui/buttons/button";
+import { confirmAction } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../../ui/menus/menu";
+import { toast } from "../../../ui/notices/toast";
 import { listFilter } from "../filters/filters";
 import { reviewDrop, reviewTop } from "./deck-undo";
 

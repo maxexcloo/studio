@@ -6,15 +6,17 @@ const request = vi.fn(async (_route: string, _input: { body?: LibraryEntry }) =>
 // Test files share their modules, so the next one must not load these mocks.
 afterAll(() => void vi.resetModules());
 vi.mock("../../../api/client", () => ({ api: { request }, StudioError: class extends Error {} }));
-vi.mock("../../../data/cache/library", () => ({ libraryKeys: {} }));
+vi.mock("../../../data/library/library", () => ({ libraryKeys: {} }));
 vi.mock("../../../queries/client", () => ({
   queryClient: { invalidateQueries: vi.fn() },
   shared: (use: unknown) => use,
 }));
 vi.mock("../../../queries/models", () => ({}));
 vi.mock("../../../queries/settings", () => ({}));
-vi.mock("../../../ui/dialogs", () => ({ confirmAction: (c: { run: () => void }) => c.run() }));
-vi.mock("../../../ui/toast", () => ({
+vi.mock("../../../ui/dialogs/dialogs", () => ({
+  confirmAction: (c: { run: () => void }) => c.run(),
+}));
+vi.mock("../../../ui/notices/toast", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), loading: vi.fn(), success: vi.fn() }),
 }));
 

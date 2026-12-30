@@ -15,16 +15,16 @@ import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { fileUrl, thumbUrl } from "../../../api/media";
 import type { AssistantArea } from "../../../api/types.gen";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { desktop } from "../../../lib/viewport";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { desktop } from "../../../lib/screen/viewport";
 import { cachedMedia } from "../../../queries/media";
 import { useModels } from "../../../queries/models";
-import { Button } from "../../../ui/button";
-import { Empty, Spinner } from "../../../ui/empty";
-import { ErrorMessage } from "../../../ui/error-message";
-import { Icon } from "../../../ui/icon";
-import { Segmented } from "../../../ui/segmented";
-import { Slider } from "../../../ui/slider";
+import { Button } from "../../../ui/buttons/button";
+import { Segmented } from "../../../ui/buttons/segmented";
+import { Slider } from "../../../ui/fields/slider";
+import { Empty, Spinner } from "../../../ui/marks/empty";
+import { ErrorMessage } from "../../../ui/marks/error-message";
+import { Icon } from "../../../ui/marks/icon";
 import { areaMask, subjectMask } from "./subject";
 
 /** The mask's tint on screen, which reads on light and dark pictures alike; Studio sends it white. */

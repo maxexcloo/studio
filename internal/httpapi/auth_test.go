@@ -26,7 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/queue"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestSingleUserSession(t *testing.T) {
@@ -40,7 +40,7 @@ func TestSingleUserSession(t *testing.T) {
 	if len(cookies) != 1 || cookies[0].Name != "studio_session" {
 		t.Fatalf("expected Studio session cookie, got %d cookies", len(cookies))
 	}
-	first := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
+	first := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	apitest.Request(t, f, "POST", "/api/auth/logout", "", map[string]string{"Origin": "https://elsewhere.example"}, 403).Body.Close()
 	if len(f.Client.Jar.Cookies(u)) != 1 {
 		t.Fatal("cross-origin request ended the session")
@@ -49,7 +49,7 @@ func TestSingleUserSession(t *testing.T) {
 	if len(f.Client.Jar.Cookies(u)) != 0 {
 		t.Fatal("logout left a session cookie")
 	}
-	second := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
+	second := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	if first.ID == 0 || second.ID != first.ID || f.Client.Jar.Cookies(u)[0].Value == cookies[0].Value {
 		t.Fatal("single-user mode did not create a fresh session for the local account")
 	}
@@ -220,7 +220,7 @@ func TestOIDCCookieSession(t *testing.T) {
 	if session == nil || !session.HttpOnly || !session.Secure || session.SameSite != http.SameSiteLaxMode {
 		t.Fatal("missing protected session cookie")
 	}
-	member := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
+	member := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	if member.ID == 0 || member.Name != "Studio Member" || member.GroupName == nil || *member.GroupName != "User" {
 		t.Fatalf("unexpected signed-in user: %+v", member)
 	}
@@ -238,7 +238,7 @@ func TestOIDCCookieSession(t *testing.T) {
 	// A session is a cookie; its value sent as a bearer token signs no one in.
 	apitest.Request(t, f, "GET", "/api/me", "", map[string]string{"Authorization": "Bearer " + session.Value}, 401).Body.Close()
 	cookie := map[string]string{"Cookie": session.Name + "=" + session.Value}
-	if apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", cookie, 200)).ID != member.ID {
+	if apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", cookie, 200)).ID != member.ID {
 		t.Fatal("the session cookie did not resolve to the signed-in user")
 	}
 	apitest.Request(t, f, "POST", "/api/auth/logout", "", cookie, 204).Body.Close()
@@ -260,7 +260,7 @@ func TestOIDCCookieSession(t *testing.T) {
 func TestOIDCAdminGroup(t *testing.T) {
 	t.Parallel()
 	f, redirect, user := oidcStudio(t, config.Auth{AdminGroup: "administrators"})
-	signIn := func(u oidcUser) store.Account {
+	signIn := func(u oidcUser) accounts.Account {
 		t.Helper()
 		f.Client.Jar, _ = cookiejar.New(nil)
 		user.Store(&u)
@@ -279,27 +279,27 @@ func TestOIDCAdminGroup(t *testing.T) {
 		if got := cb.Header.Get("Location"); got != "/" {
 			t.Fatalf("sign-in went to %q, want /", got)
 		}
-		return apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
+		return apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	}
 
 	// A member outside the admin group stays an ordinary user.
 	member := signIn(oidcUser{sub: "member", name: "Member", groups: []string{"users"}})
-	if member.Role != store.User {
-		t.Fatalf("non-admin group member role = %q, want %q", member.Role, store.User)
+	if member.Role != accounts.User {
+		t.Fatalf("non-admin group member role = %q, want %q", member.Role, accounts.User)
 	}
 	apitest.Request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
 
 	// A member of the admin group becomes administrator while there is none.
 	admin := signIn(oidcUser{sub: "admin", name: "Admin", groups: []string{"users", "administrators"}})
-	if admin.Role != store.Administrator {
-		t.Fatalf("admin group member role = %q, want %q", admin.Role, store.Administrator)
+	if admin.Role != accounts.Administrator {
+		t.Fatalf("admin group member role = %q, want %q", admin.Role, accounts.Administrator)
 	}
 	apitest.Request(t, f, "GET", "/api/admin", "", nil, 200).Body.Close()
 
 	// Once an administrator exists, another member of the group signs in as a regular user.
 	second := signIn(oidcUser{sub: "second-admin", name: "Second Admin", groups: []string{"administrators"}})
-	if second.Role != store.User {
-		t.Fatalf("second admin group member role = %q, want %q", second.Role, store.User)
+	if second.Role != accounts.User {
+		t.Fatalf("second admin group member role = %q, want %q", second.Role, accounts.User)
 	}
 	apitest.Request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
 }

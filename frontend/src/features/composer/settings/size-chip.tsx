@@ -3,9 +3,9 @@ import { createSignal, For, Show, untrack } from "solid-js";
 import type { CapabilitySet } from "../../../api/types.gen";
 import { ready } from "../../../queries/client";
 import { useItem } from "../../../queries/media";
-import { Choice, PickerChip } from "../../../ui/picker-chip";
-import { Segmented } from "../../../ui/segmented";
-import { TextField } from "../../../ui/text-field";
+import { Segmented } from "../../../ui/buttons/segmented";
+import { TextField } from "../../../ui/fields/text-field";
+import { Choice, PickerChip } from "../../../ui/pickers/picker-chip";
 import {
   ASPECTS,
   aspectOf,

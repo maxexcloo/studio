@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Show, untrack } from "solid-js";
 
 import { isAdmin, useMe } from "../queries/settings";
-import { Button } from "../ui/button";
+import { Button } from "../ui/buttons/button";
 
 /** Opens the Library on a section's records no one has reviewed. */
 const useOpenUnreviewed = (section: "loras" | "models") => {

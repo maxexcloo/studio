@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -207,7 +208,7 @@ type redlibSite struct {
 }
 
 // site names the Redlib Open on Reddit opens, or nothing for reddit.com.
-func (s *service) site(context.Context, store.Account, plugin.None) (redlibSite, error) {
+func (s *service) site(context.Context, accounts.Account, plugin.None) (redlibSite, error) {
 	return redlibSite{s.link}, nil
 }
 
@@ -218,7 +219,7 @@ type importForm struct {
 }
 
 // importMedia saves one image or video of a post, as Redlib shows the post now.
-func (s *service) importMedia(ctx context.Context, a store.Account, in importForm) (store.Media, error) {
+func (s *service) importMedia(ctx context.Context, a accounts.Account, in importForm) (store.Media, error) {
 	if !postID.MatchString(in.ID) || in.Index < 0 || (in.Subreddit != "" && !community.MatchString(in.Subreddit)) {
 		return store.Media{}, plugin.ToolError{Message: "Choose one of the post's images or videos"}
 	}
@@ -237,7 +238,7 @@ func (s *service) importMedia(ctx context.Context, a store.Account, in importFor
 }
 
 // ingest saves one image or video of a post to the account's Uploads, in the post's run.
-func (s *service) ingest(ctx context.Context, a store.Account, shown post, index int, each postMedia) (store.Media, error) {
+func (s *service) ingest(ctx context.Context, a accounts.Account, shown post, index int, each postMedia) (store.Media, error) {
 	source := "https://www.reddit.com/comments/" + shown.ID + "/"
 	from := provenance.Origin{Kind: "reddit", Ref: source, Detail: "r/" + shown.Subreddit}
 	// Redlib's MP4 of a Reddit video is its picture alone, so the video is rebuilt from its stream,
@@ -288,12 +289,12 @@ func clampText(s string, maxBytes int) string {
 }
 
 // importKey names an account's import of a post's image or video, so importing again finds it.
-func importKey(a store.Account, id string, index int) string {
+func importKey(a accounts.Account, id string, index int) string {
 	return "reddit:" + strconv.FormatInt(a.ID, 10) + ":" + id + ":" + strconv.Itoa(index)
 }
 
 // open downloads one of Redlib's media paths once it proves to be the kind asked for.
-func (s *service) open(ctx context.Context, a store.Account, kind, path string, from provenance.Origin) (media.Input, error) {
+func (s *service) open(ctx context.Context, a accounts.Account, kind, path string, from provenance.Origin) (media.Input, error) {
 	body, _, err := media.Fetch(ctx, s.files, s.client.Base.String()+s.redgifs.path(ctx, path))
 	if err != nil {
 		return media.Input{}, err
@@ -302,7 +303,7 @@ func (s *service) open(ctx context.Context, a store.Account, kind, path string, 
 }
 
 // upload takes downloaded media once it proves to be the kind asked for.
-func upload(body io.ReadCloser, a store.Account, kind string, from provenance.Origin) (media.Input, error) {
+func upload(body io.ReadCloser, a accounts.Account, kind string, from provenance.Origin) (media.Input, error) {
 	input, err := media.Upload(body, a.ID, "", from)
 	if err == nil && input.Record.Kind != kind {
 		input.Body.Close()
@@ -319,7 +320,7 @@ func upload(body io.ReadCloser, a store.Account, kind string, from provenance.Or
 var redditLink = regexp.MustCompile(`^/(?:(?:r/([A-Za-z0-9_]{2,21})|u(?:ser)?/[A-Za-z0-9_-]+)/)?(?:comments|gallery)/([a-z0-9]{1,16})(?:/|$)`)
 
 // importPost saves every image and video of the Reddit post a link names, for MCP's import.
-func (s *service) importPost(ctx context.Context, a store.Account, link string) ([]store.Media, bool, error) {
+func (s *service) importPost(ctx context.Context, a accounts.Account, link string) ([]store.Media, bool, error) {
 	u, err := url.Parse(link)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, false, nil
@@ -352,7 +353,7 @@ func (s *service) available(ctx context.Context, id, subreddit string) (*post, e
 
 // importAll saves every image and video of a post. One that fails doesn't stop the rest; the error
 // then says how many are missing.
-func (s *service) importAll(ctx context.Context, a store.Account, id, subreddit string) ([]store.Media, error) {
+func (s *service) importAll(ctx context.Context, a accounts.Account, id, subreddit string) ([]store.Media, error) {
 	shown, err := s.available(ctx, id, subreddit)
 	if err != nil {
 		return nil, err

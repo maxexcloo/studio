@@ -10,13 +10,13 @@ import {
   type Page,
 } from "../../app/pages";
 import { iteratePath, listing as listingTrail, trail } from "../../app/trails";
-import { returning } from "../../lib/back";
-import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/document-scroll";
-import { pan } from "../../lib/drag";
-import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/page-pan";
-import { strip } from "../../lib/strip";
-import { desktop, touchOnly } from "../../lib/viewport";
-import { fadeIn } from "../../theme/motion";
+import { pan } from "../../lib/gestures/drag";
+import { CONTROLS, EDGE, freeScroll, OVERLAYS, pointIndicator } from "../../lib/gestures/page-pan";
+import { strip } from "../../lib/gestures/strip";
+import { returning } from "../../lib/history/back";
+import { fadeIn } from "../../lib/screen/motion";
+import { desktop, touchOnly } from "../../lib/screen/viewport";
+import { holdFixed, keepPlace, placeOf, restoreNow } from "../../lib/scroll/document-scroll";
 import { chatAtList, shown as shownChat } from "../chat/current";
 
 /** Fast touchstart check with zero style/layout reads. */

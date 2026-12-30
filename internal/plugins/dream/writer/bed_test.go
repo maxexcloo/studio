@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A LoRA the Library describes as a subject, pose or motion or a
@@ -25,12 +25,12 @@ func TestLoadedLoRAsLeadTheIdea(t *testing.T) {
 		"undescribed":    {"blank", "the blank LoRA", false},
 	} {
 		w := Writing{Kind: "image", Model: "m", LoRAs: []string{c.lora}, Aim: c.aim, Known: known}
-		if user := w.Messages(store.Account{}, "")[1].Content; strings.Contains(user, "This is made to show what "+c.lora+" can do") != c.leads {
+		if user := w.Messages(accounts.Account{}, "")[1].Content; strings.Contains(user, "This is made to show what "+c.lora+" can do") != c.leads {
 			t.Errorf("%s: whether the LoRA leads should be %v:\n%s", name, c.leads, user)
 		}
 	}
 	w := Writing{Kind: "image", Model: "m", Mode: "revisit", Change: "Move to a pier.", Source: "a heron", LoRAs: []string{"leap"}, Known: known}
-	if user := w.ChangeMessages(store.Account{}, "")[1].Content; !strings.Contains(user, "Keep what leap is loaded for") {
+	if user := w.ChangeMessages(accounts.Account{}, "")[1].Content; !strings.Contains(user, "Keep what leap is loaded for") {
 		t.Errorf("a revisit should keep what its LoRA is for:\n%s", user)
 	}
 }

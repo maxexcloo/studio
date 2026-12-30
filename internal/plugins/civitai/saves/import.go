@@ -12,13 +12,14 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // ImportMedia saves a Civitai image or video's original to the account's Uploads with what made
 // it, its prompt and negative prompt, and who posted it, so the gallery can recreate it and say
 // where it came from.
-func (s *Service) ImportMedia(ctx context.Context, a store.Account, in browse.MediaRef) (store.Media, error) {
+func (s *Service) ImportMedia(ctx context.Context, a accounts.Account, in browse.MediaRef) (store.Media, error) {
 	record, err := s.browse.FindMedia(ctx, a, in.ID)
 	if err != nil {
 		return store.Media{}, err
@@ -86,7 +87,7 @@ type Imported struct {
 
 // ImportSeveral imports images and videos three at a time, as the screen does, so one that fails
 // doesn't stop the rest.
-func (s *Service) ImportSeveral(ctx context.Context, a store.Account, ids []int64) []Imported {
+func (s *Service) ImportSeveral(ctx context.Context, a accounts.Account, ids []int64) []Imported {
 	out := make([]Imported, len(ids))
 	plugin.Each(len(ids), func(i int) {
 		out[i].ID = ids[i]

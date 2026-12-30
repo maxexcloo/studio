@@ -30,6 +30,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -324,8 +326,8 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false,"tileCaptions":"always"}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"tileCaptions":null}`, nil, 200).Body.Close()
-	prefs := apitest.ReadJSON[store.Preferences](t, apitest.Request(t, f, "GET", "/api/preferences", "", nil, 200))
-	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || *prefs.TileCaptions != store.TileShowAlways {
+	prefs := apitest.ReadJSON[settings.Preferences](t, apitest.Request(t, f, "GET", "/api/preferences", "", nil, 200))
+	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || *prefs.TileCaptions != settings.TileShowAlways {
 		t.Fatalf("preferences did not merge: %+v", prefs)
 	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"appearance":{"accent":"teal","density":"compact","preset":"darkroom"}}`, nil, 200).Body.Close()
@@ -339,22 +341,22 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if len(history) != 1 {
 		t.Fatalf("disabled prompt history recorded a prompt: %+v", history)
 	}
-	sessions := apitest.ReadJSON[[]store.SessionDevice](t, apitest.Request(t, f, "GET", "/api/sessions", "", nil, 200))
+	sessions := apitest.ReadJSON[[]accounts.SessionDevice](t, apitest.Request(t, f, "GET", "/api/sessions", "", nil, 200))
 	if len(sessions) != 1 || !sessions[0].Current || sessions[0].ID == "" {
 		t.Fatalf("session inventory not usable: %+v", sessions)
 	}
-	me := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
+	me := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	for _, hash := range []string{"other-phone", "other-laptop"} {
-		if err := f.DB.SaveSession(t.Context(), me.ID, hash, ""); err != nil {
+		if err := f.DB.Accounts.SaveSession(t.Context(), me.ID, hash, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if left := apitest.ReadJSON[[]store.SessionDevice](t, apitest.Request(t, f, "DELETE", "/api/sessions", "", nil, 200)); len(left) != 1 || left[0].ID != sessions[0].ID {
+	if left := apitest.ReadJSON[[]accounts.SessionDevice](t, apitest.Request(t, f, "DELETE", "/api/sessions", "", nil, 200)); len(left) != 1 || left[0].ID != sessions[0].ID {
 		t.Fatalf("Sign Out Others left %+v", left)
 	}
 	apitest.Request(t, f, "DELETE", "/api/sessions/"+sessions[0].ID, "", nil, 204).Body.Close()
 	res := apitest.Request(t, f, "GET", "/api/sessions", "", nil, 200)
-	var next []store.SessionDevice
+	var next []accounts.SessionDevice
 	err := json.NewDecoder(res.Body).Decode(&next)
 	res.Body.Close()
 	if err != nil || len(next) != 1 || next[0].ID == sessions[0].ID {
@@ -366,7 +368,7 @@ func TestCollectionMembersChangeAtomically(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
 	items := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "Gum trees", Params: "{}"}, {Kind: "image", Prompt: "Harbour", Params: "{}"}, {Kind: "image", Prompt: "Foreign", Params: "{}"}})
-	other, err := f.DB.Account(t.Context(), "second-owner", "Second owner")
+	other, err := f.DB.Accounts.Account(t.Context(), "second-owner", "Second owner")
 	if err != nil {
 		t.Fatal(err)
 	}

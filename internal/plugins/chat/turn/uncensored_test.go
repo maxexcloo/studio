@@ -16,11 +16,12 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // uncensoredChat is a chat service as chattest.Uncensored makes one.
-func uncensoredChat(t *testing.T, access, on bool, fail func(model string) error) (*Service, store.Account, func() []string) {
+func uncensoredChat(t *testing.T, access, on bool, fail func(model string) error) (*Service, accounts.Account, func() []string) {
 	t.Helper()
 	shared, a, asked := chattest.Uncensored(t, access, on, fail)
 	s := newService(shared)
@@ -29,9 +30,9 @@ func uncensoredChat(t *testing.T, access, on bool, fail func(model string) error
 }
 
 // chooses has the account pick its own text model.
-func chooses(t *testing.T, s *Service, a store.Account, model string) {
+func chooses(t *testing.T, s *Service, a accounts.Account, model string) {
 	t.Helper()
-	if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{WorkOverrides: store.WorkOverrides{TextModel: &model}}); err != nil {
+	if _, err := s.Store.Settings.PatchPreferences(t.Context(), a.ID, settings.Preferences{WorkOverrides: settings.WorkOverrides{TextModel: &model}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -174,9 +175,9 @@ func TestUncensoredTextModelGivesWay(t *testing.T) {
 func TestAPresetIsTheAccountsTextModel(t *testing.T) {
 	t.Parallel()
 	s, a, _ := uncensoredChat(t, true, false, nil)
-	s.Assistant.Presets = s.Store.Preset
-	presets := []store.ChatPreset{{Name: "Open", Model: "cloud/writer-uncensored", FallbackModel: "cloud/other-uncensored", Uncensored: true}}
-	if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{ChatPresets: &presets}); err != nil {
+	s.Assistant.Presets = s.Store.Settings.Preset
+	presets := []settings.ChatPreset{{Name: "Open", Model: "cloud/writer-uncensored", FallbackModel: "cloud/other-uncensored", Uncensored: true}}
+	if _, err := s.Store.Settings.PatchPreferences(t.Context(), a.ID, settings.Preferences{ChatPresets: &presets}); err != nil {
 		t.Fatal(err)
 	}
 	chooses(t, s, a, "preset:own:Open")

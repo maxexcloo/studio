@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 const (
@@ -97,7 +98,7 @@ func (l library) tools() map[string]plugin.Tool {
 // them could ask for one.
 func asksInstall(json.RawMessage) bool { return true }
 
-func (l library) fleetTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (l library) fleetTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action string `json:"action"`
 		Name   string `json:"name"`
@@ -117,7 +118,7 @@ func (l library) fleetTool(ctx context.Context, a store.Account, raw json.RawMes
 	return l.modelAction(ctx, a, modelActionForm{args.Name, args.Action})
 }
 
-func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (l library) filesTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action    string          `json:"action"`
 		Query     string          `json:"query"`
@@ -206,8 +207,8 @@ type recordArgs struct {
 func (args recordArgs) ref() recordRef { return recordRef{collection{args.Kind}, args.ID} }
 
 // tool reads a record tool's arguments.
-func (l library) tool(call func(context.Context, store.Account, recordArgs) (any, error)) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (l library) tool(call func(context.Context, accounts.Account, recordArgs) (any, error)) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 		var args recordArgs
 		if err := plugin.Arguments(raw, &args); err != nil {
 			return nil, err
@@ -216,13 +217,13 @@ func (l library) tool(call func(context.Context, store.Account, recordArgs) (any
 	}
 }
 
-func (l library) lookup(ctx context.Context, a store.Account, args recordArgs) (any, error) {
+func (l library) lookup(ctx context.Context, a accounts.Account, args recordArgs) (any, error) {
 	if len(args.Query) > 512 {
 		return nil, plugin.ToolError{Message: "Keep the query under 512 bytes"}
 	}
 	owner, ok := l.scope(args.Kind, a)
 	if !ok {
-		return nil, store.ErrForbidden
+		return nil, accounts.ErrForbidden
 	}
 	switch args.Action {
 	case "duplicates":
@@ -244,7 +245,7 @@ func (l library) lookup(ctx context.Context, a store.Account, args recordArgs) (
 	return map[string]any{"record": record, "history": history}, err
 }
 
-func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (any, error) {
+func (l library) edit(ctx context.Context, a accounts.Account, args recordArgs) (any, error) {
 	switch args.Action {
 	case "patch":
 		return l.patch(ctx, a, args)
@@ -278,7 +279,7 @@ const exportPath = "/api/library/export/"
 
 // patch merges changes into a record's data, as a JSON merge patch, and saves it at the version
 // read, answering with the saved record and what changed.
-func (l library) patch(ctx context.Context, a store.Account, args recordArgs) (any, error) {
+func (l library) patch(ctx context.Context, a accounts.Account, args recordArgs) (any, error) {
 	current, err := l.item(ctx, a, args.ref())
 	if err != nil {
 		return nil, err
@@ -391,7 +392,7 @@ func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefaul
 	return out, err
 }
 
-func (l library) hubTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (l library) hubTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action string `json:"action"`
 		Query  string `json:"query"`
@@ -411,7 +412,7 @@ func (l library) hubTool(ctx context.Context, a store.Account, raw json.RawMessa
 	}
 }
 
-func (l library) installTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (l library) installTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Link     string `json:"link"`
 		Kind     string `json:"kind"`

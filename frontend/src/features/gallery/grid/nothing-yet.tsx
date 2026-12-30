@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/solid-query";
 
-import { settingsQueries } from "../../../data/core";
+import { settingsQueries } from "../../../data/cache/settings";
 import { unanswered, useModels } from "../../../queries/models";
 import { isAdmin, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Empty } from "../../../ui/empty";
+import { Button } from "../../../ui/buttons/button";
+import { Empty } from "../../../ui/marks/empty";
 
 /** An empty gallery with nothing narrowing it: Radiance's gap when that is why, otherwise the page's one line. */
 export function NothingYet(props: { label: string }) {

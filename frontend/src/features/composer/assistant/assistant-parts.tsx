@@ -13,11 +13,11 @@ import {
 } from "../../../queries/composer";
 import type { MediaModel } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Spinner } from "../../../ui/empty";
-import { PickerHeading } from "../../../ui/grouped-picker";
-import { Icon } from "../../../ui/icon";
-import { byLabel } from "../../../ui/menu-items";
-import { Choice } from "../../../ui/picker-chip";
+import { Spinner } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { byLabel } from "../../../ui/menus/menu-items";
+import { PickerHeading } from "../../../ui/pickers/grouped-picker";
+import { Choice } from "../../../ui/pickers/picker-chip";
 import { sentPictures } from "../../models/profile";
 import { useCurrent } from "../draft/current";
 import { composer, draft } from "../draft/draft";

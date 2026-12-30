@@ -13,16 +13,16 @@ import {
   useModels,
 } from "../../../queries/models";
 import { useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Chip, Chips } from "../../../ui/chips";
-import { Labelled, Reveal } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { type FamilyItem, familyGroups, ManyPicker } from "../../../ui/many-picker";
-import { Menu, type MenuItem } from "../../../ui/menu";
-import { PickerChip } from "../../../ui/picker-chip";
-import { Segmented } from "../../../ui/segmented";
-import { SwitchRow } from "../../../ui/switch";
-import { TextField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { Chip, Chips } from "../../../ui/buttons/chips";
+import { Segmented } from "../../../ui/buttons/segmented";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { TextField } from "../../../ui/fields/text-field";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../../ui/menus/menu";
+import { type FamilyItem, familyGroups, ManyPicker } from "../../../ui/pickers/many-picker";
+import { PickerChip } from "../../../ui/pickers/picker-chip";
+import { Labelled, Reveal } from "../../../ui/rows/group";
 import { askedSize, dimensions, ASPECTS as SHAPES, tiers } from "../../models/profile";
 import { ASPECTS, RANGES, type LimitNames } from "./limits";
 

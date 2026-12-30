@@ -5,15 +5,15 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 
 import { setPlaying, setViewing, viewing } from "../../app/browsing";
 import { StripRow, StripThumb } from "../../app/strip-row";
-import { play, releaseVideo } from "../../lib/play";
-import { SHORTCUTS } from "../../lib/shortcut-keys";
-import { useShortcuts } from "../../lib/shortcuts";
-import { sound } from "../../lib/sound";
-import { desktop, wide as roomy } from "../../lib/viewport";
-import { useVideoLoading } from "../../ui/loading-sign";
-import type { MenuItem } from "../../ui/menu";
-import { useOverlay } from "../../ui/overlay";
-import { SKIP, skip } from "../../ui/video-controls";
+import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
+import { useShortcuts } from "../../lib/keys/shortcuts";
+import { play, releaseVideo } from "../../lib/playback/play";
+import { sound } from "../../lib/playback/sound";
+import { desktop, wide as roomy } from "../../lib/screen/viewport";
+import { useOverlay } from "../../ui/layers/overlay";
+import { useVideoLoading } from "../../ui/marks/loading-sign";
+import { SKIP, skip } from "../../ui/media/video-controls";
+import type { MenuItem } from "../../ui/menus/menu";
 import { bars, togglePanel, wide } from "../viewer/stage/layout";
 import { PANEL, placeArrow, useViewerLayout, ViewerShell } from "../viewer/stage/shell";
 import {

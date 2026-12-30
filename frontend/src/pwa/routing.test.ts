@@ -10,7 +10,7 @@ const request = (path: string, mode: RequestMode = "cors", method = "GET") => ({
   url: origin + path,
 });
 
-vi.mock("../lib/account.ts", () => ({ reload: () => {} }));
+vi.mock("../lib/saved/account.ts", () => ({ reload: () => {} }));
 
 test("navigations use the shell, hashed assets the cache and everything else the network", () => {
   expect(strategy(request("/gallery/12", "navigate"), origin)).toBe("navigation");

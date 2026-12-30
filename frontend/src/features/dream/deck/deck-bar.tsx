@@ -1,10 +1,10 @@
 import { Clapperboard, Flag, Maximize2, Pencil, RefreshCw } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
-import { NamedAction } from "../../../ui/action-bar";
-import { DeckActions } from "../../../ui/deck-actions";
-import { Icon } from "../../../ui/icon";
-import { Menu } from "../../../ui/menu";
+import { NamedAction } from "../../../ui/bars/action-bar";
+import { DeckActions } from "../../../ui/deck/deck-actions";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu } from "../../../ui/menus/menu";
 import { PREPARE_AFTER } from "../../items/menus/action-menus";
 import type { DeckMenus } from "./menus";
 import { type Reason, REASONS } from "./verdict";
@@ -24,7 +24,7 @@ const MODES = {
 } as const;
 
 /**
- * Dream's and gallery Review's bar (`ui/deck-actions.tsx`): the create menus named on desktop and
+ * Dream's and gallery Review's bar (`ui/deck/deck-actions.tsx`): the create menus named on desktop and
  * quiet icons on phones, as in the viewer, then the verdicts. Holding or right-clicking Dislike
  * offers Dream's reasons. Each create trigger carries `data-menu`, so keys can find it.
  */

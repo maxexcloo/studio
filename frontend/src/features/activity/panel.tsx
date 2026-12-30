@@ -11,9 +11,8 @@ import {
   untrack,
 } from "solid-js";
 
-import { settingsQueries } from "../../data/core";
-import { lockReason } from "../../lib/locked";
-import { GPU_USES } from "../../lib/speed";
+import { lockReason } from "../../app/locked";
+import { settingsQueries } from "../../data/cache/settings";
 import { useHoldDream } from "../../queries/admin";
 import {
   useClearFailed,
@@ -28,11 +27,12 @@ import { useDownloads } from "../../queries/library";
 import { useModelTimes } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
-import { Button } from "../../ui/button";
-import { Empty, LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
-import { createReorder, type MoveActions } from "../../ui/reorder";
+import { Button } from "../../ui/buttons/button";
+import { Empty, LoadingState } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { Menu } from "../../ui/menus/menu";
+import { createReorder, type MoveActions } from "../../ui/rows/reorder";
+import { GPU_USES } from "../composer/settings/speeds";
 import { pauseAll, pauseDream, stopEverything } from "./about";
 import { RunGroup } from "./group";
 import { Notices } from "./health";

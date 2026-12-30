@@ -15,11 +15,11 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // IdeasBy comes up with ideas (package ideas) with the text model id, Studio's own choice when "".
-func (s *Service) IdeasBy(ctx context.Context, a store.Account, id string) ideas.Compiler {
+func (s *Service) IdeasBy(ctx context.Context, a accounts.Account, id string) ideas.Compiler {
 	m := s.card(ctx, a, id)
 	return s.Compiler(func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.reply(ctx, a, m, messages)
@@ -29,7 +29,7 @@ func (s *Service) IdeasBy(ctx context.Context, a store.Account, id string) ideas
 // ideasFor adds what the Library says of the generation model and its LoRAs to a brief: what the model
 // does best and its prompting guide for run, whose name and version it returns for Prompt History. The
 // brief's own check comes first, then the form a video model takes its prompts in.
-func (s *Service) ideasFor(ctx context.Context, a store.Account, b *ideas.Brief, models []radiance.Model, model string, loras []string, run prompts.GuideRun) (guide string, err error) {
+func (s *Service) ideasFor(ctx context.Context, a accounts.Account, b *ideas.Brief, models []radiance.Model, model string, loras []string, run prompts.GuideRun) (guide string, err error) {
 	b.Model = model
 	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, model))
 	if err != nil {
@@ -58,7 +58,7 @@ func (s *Service) ideasFor(ctx context.Context, a store.Account, b *ideas.Brief,
 
 // spread keeps the n ideas of a menu that differ most from one another, from what its item's menus
 // lately offered and from the account's recent work (ideas.Compiler.Select).
-func (s *Service) spread(ctx context.Context, a store.Account, area, kind, prompt string, list, offered []NextStep, n int, background bool) ([]NextStep, error) {
+func (s *Service) spread(ctx context.Context, a accounts.Account, area, kind, prompt string, list, offered []NextStep, n int, background bool) ([]NextStep, error) {
 	if len(list) <= n {
 		return list, nil
 	}
@@ -92,7 +92,7 @@ const maxIdeas = 12
 
 // ideasTool has the whole pipeline (ideas.Compiler.Compile) come up with prompts for Chat or an MCP
 // client, as the composer's Suggest Prompts does.
-func (s *Service) ideasTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) ideasTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Model           string  `json:"model"`
 		Prompt          string  `json:"prompt"`
@@ -108,7 +108,7 @@ func (s *Service) ideasTool(ctx context.Context, a store.Account, raw json.RawMe
 		return nil, plugin.ErrToolArguments
 	}
 	if !a.Access.Features["promptAssistant"] {
-		return Refused(nil, store.FeatureError("promptAssistant"))
+		return Refused(nil, accounts.FeatureError("promptAssistant"))
 	}
 	model, err := s.Writer(ctx, a, args.Model)
 	if err != nil {

@@ -2,18 +2,18 @@ import { ChartColumn } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { originName } from "../../../app/origins";
-import { persisted } from "../../../lib/persisted";
-import { byName, collate, sortedBy } from "../../../lib/sort";
+import { byName, collate, sortedBy } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
 import { useAdmin, useUsage } from "../../../queries/admin";
 import { KINDS } from "../../../queries/models";
 import { useDeployment } from "../../../queries/settings";
-import { Empty, LoadingState } from "../../../ui/empty";
-import { type FilterFacet, FilterFacets } from "../../../ui/filter-facets";
-import { FilterPopup } from "../../../ui/filter-popup";
-import { Group } from "../../../ui/group";
-import { type SortChoice, SortMenu } from "../../../ui/sort-menu";
-import { StatTable } from "../../../ui/stat-table";
-import { ShowMenu, Toolbar } from "../../../ui/toolbar";
+import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
+import { type FilterFacet, FilterFacets } from "../../../ui/filters/filter-facets";
+import { FilterPopup } from "../../../ui/filters/filter-popup";
+import { Empty, LoadingState } from "../../../ui/marks/empty";
+import { type SortChoice, SortMenu } from "../../../ui/menus/sort-menu";
+import { Group } from "../../../ui/rows/group";
+import { StatTable } from "../../../ui/rows/stat-table";
 import { wholeOver } from "./measures";
 
 type Sort = "failed" | "name" | "results" | "time";

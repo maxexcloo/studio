@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -88,7 +89,7 @@ type affinityFixture struct {
 	t        testing.TB
 	q        *Queue
 	provider residentHeld
-	account  store.Account
+	account  accounts.Account
 }
 
 // setAffinityLimit sets affinityLimit for the test, under q.mu as the queue reads it.
@@ -124,7 +125,7 @@ func newLoadingFixture(t testing.TB, l *loads) affinityFixture {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
 	// Another account's Chat work lines up behind this one's, so only its overdue load goes first.
 	other := f
 	var err error
-	if other.account, err = f.q.db.Account(t.Context(), "other", "Other"); err != nil {
+	if other.account, err = f.q.db.Accounts.Account(t.Context(), "other", "Other"); err != nil {
 		t.Fatal(err)
 	}
 	cold := other.admit("cold", "chat")
@@ -354,7 +355,7 @@ func TestOnlyAnotherAccountsOverdueLoadInterruptsABatch(t *testing.T) {
 	}
 	other := f
 	var err error
-	if other.account, err = f.q.db.Account(t.Context(), "other", "Other"); err != nil {
+	if other.account, err = f.q.db.Accounts.Account(t.Context(), "other", "Other"); err != nil {
 		t.Fatal(err)
 	}
 	other.admit("cool", "chat")
@@ -425,7 +426,7 @@ func TestAMovedJobRunsWhereItWasPut(t *testing.T) {
 func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
 	f := newAffinityFixture(t)
 	// Live queues rewrite each request ahead of its model, so waiting jobs start from release passes.
-	f.q.SetExpand(func(context.Context, store.Account, *store.Job, map[string]json.RawMessage) error { return nil })
+	f.q.SetExpand(func(context.Context, accounts.Account, *store.Job, map[string]json.RawMessage) error { return nil })
 	f.admit("warm", "chat")
 	f.next()
 	for _, model := range []string{"cold", "cool", "cold", "cool", "cold", "cool"} {
@@ -483,7 +484,7 @@ func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
 // turns at overdue loads, each account's longest wait first.
 func TestAccountsTakeTurnsAtOverdueLoads(t *testing.T) {
 	f := newAffinityFixture(t)
-	other, err := f.q.db.Account(t.Context(), "other", "Other")
+	other, err := f.q.db.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -532,7 +533,7 @@ func (f affinityFixture) age(job store.Job) {
 func (f affinityFixture) as(name string) affinityFixture {
 	f.t.Helper()
 	var err error
-	if f.account, err = f.q.db.Account(f.t.Context(), name, name); err != nil {
+	if f.account, err = f.q.db.Accounts.Account(f.t.Context(), name, name); err != nil {
 		f.t.Fatal(err)
 	}
 	return f

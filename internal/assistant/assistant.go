@@ -15,7 +15,9 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 var assistantInstructions = map[string]string{
@@ -53,9 +55,9 @@ type Input struct {
 	// adds an item's own origin context itself.
 	Context string `json:"context,omitempty"`
 	// TemplateID names an Improve Prompt style for rewrite (Enhance's level, off for none, or
-	// store.EnhanceGuides to only adapt the prompt to the model's guide) or a change template for ask-change.
+	// settings.EnhanceGuides to only adapt the prompt to the model's guide) or a change template for ask-change.
 	TemplateID string `json:"templateId,omitempty"`
-	// AddOns are rewrite's Enhance add-ons (see store.AddOnGuides); unset is Follow Guides alone.
+	// AddOns are rewrite's Enhance add-ons (see settings.AddOnGuides); unset is Follow Guides alone.
 	AddOns *[]string `json:"addOns,omitempty"`
 	// Mode fixes ask-change's action, or next-steps' image changes to edits or recreations, or to
 	// motion ideas with animate.
@@ -108,17 +110,17 @@ type Draft struct {
 	Guide  string `json:"guide,omitempty"`
 }
 
-func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Draft, error) {
+func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (Draft, error) {
 	ctx = radiance.WithUncensored(s.named(ctx, a, input.Model), a.Access.Features["uncensoredModels"])
 	if !a.Access.Features["promptAssistant"] {
-		return Draft{}, store.FeatureError("promptAssistant")
+		return Draft{}, accounts.FeatureError("promptAssistant")
 	}
 	if len(input.Context) > 2000 {
 		return Draft{}, plugin.ErrToolArguments
 	}
 	ctx = radiance.WithJob(ctx, input.Action)
 	extra := ""
-	adapting := input.Action == "rewrite" && input.TemplateID == store.EnhanceGuides
+	adapting := input.Action == "rewrite" && input.TemplateID == settings.EnhanceGuides
 	if adapting {
 		if input.GenerationModel == "" {
 			return Draft{}, plugin.ErrToolArguments
@@ -157,11 +159,11 @@ func (s *Service) Assist(ctx context.Context, a store.Account, input Input) (Dra
 	}
 	guides, writeNegative, followed := true, false, false
 	if input.AddOns != nil {
-		guides = adapting || slices.Contains(*input.AddOns, store.AddOnGuides)
+		guides = adapting || slices.Contains(*input.AddOns, settings.AddOnGuides)
 		for _, id := range *input.AddOns {
 			switch id {
-			case store.AddOnGuides:
-			case store.AddOnNegative:
+			case settings.AddOnGuides:
+			case settings.AddOnNegative:
 				writeNegative = input.Negative == ""
 			default:
 				template, err := s.style(ctx, a, "improve", id)
@@ -411,7 +413,7 @@ const (
 	wait
 )
 
-func (s *Service) ServeAssist(ctx context.Context, a store.Account, in Input) (Draft, error) {
+func (s *Service) ServeAssist(ctx context.Context, a accounts.Account, in Input) (Draft, error) {
 	ctx, writers := radiance.WithWriters(ctx)
 	draft, err := s.Assist(ctx, a, in)
 	draft.Writer = writers.Last()

@@ -3,8 +3,8 @@ import { Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { Lora } from "../../../queries/library";
-import { Icon } from "../../../ui/icon";
-import { Choice } from "../../../ui/picker-chip";
+import { Icon } from "../../../ui/marks/icon";
+import { Choice } from "../../../ui/pickers/picker-chip";
 import { LoraRating } from "./lora-rating";
 
 /** The newest picture made with a LoRA, or its icon. */

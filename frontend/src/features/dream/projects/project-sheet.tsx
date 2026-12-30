@@ -2,13 +2,14 @@ import { useNavigate } from "@solidjs/router";
 import { Pencil, Undo2 } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
-import { thumbUrl } from "../../../api/media";
+import { coverUrl, thumbUrl } from "../../../api/media";
 import type { DreamProject } from "../../../api/types.gen";
+import { Guard } from "../../../app/guard";
 import { SuggestionsButton } from "../../../app/suggestions-button";
 import { useOpenViewer } from "../../../app/viewer-link";
-import { leave } from "../../../lib/back";
-import { follow } from "../../../lib/link";
-import { desktop } from "../../../lib/viewport";
+import { leave } from "../../../lib/history/back";
+import { follow } from "../../../lib/history/link";
+import { desktop } from "../../../lib/screen/viewport";
 import { noop, ready } from "../../../queries/client";
 import { mediaOf } from "../../../queries/dream";
 import {
@@ -22,17 +23,16 @@ import {
 } from "../../../queries/dream-projects";
 import { useAttachChat, useProjectChats } from "../../../queries/projects";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Chip } from "../../../ui/chips";
-import { Empty, LoadingState } from "../../../ui/empty";
-import { Group, Preview, RecordRow } from "../../../ui/group";
-import { Guard } from "../../../ui/guard";
-import { Icon } from "../../../ui/icon";
-import { More } from "../../../ui/load-more";
-import { Sheet } from "../../../ui/sheet";
-import { Stats, type Stat } from "../../../ui/stat-table";
-import { SwitchRow } from "../../../ui/switch";
-import { PILL, TileFoot, TileHead } from "../../../ui/tile-corners";
+import { Button } from "../../../ui/buttons/button";
+import { Chip } from "../../../ui/buttons/chips";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { Sheet } from "../../../ui/layers/sheet";
+import { Empty, LoadingState } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { PILL, TileFoot, TileHead } from "../../../ui/media/tile-corners";
+import { More } from "../../../ui/pages/load-more";
+import { Group, Preview, RecordRow } from "../../../ui/rows/group";
+import { Stats, type Stat } from "../../../ui/rows/stat-table";
 import { TileThumbs } from "../../gallery/tile/tile-actions";
 import { showResults } from "../../items/send/show-results";
 import { castNames, limitBadges, NO_MODEL } from "./limits";
@@ -321,7 +321,7 @@ function Sources(props: { project: number }) {
               name={s.title || SITES[s.site]!}
               flags={[SITES[s.site]]}
               meta={s.note}
-              cover={s.media?.[0]}
+              cover={coverUrl(s.media?.[0])}
               lead={
                 <Show when={!s.media?.length && s.picture}>
                   {(src) => (

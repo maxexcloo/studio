@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -79,7 +80,7 @@ func (a Actions) ChangeCollection(ctx context.Context, account int64, id string,
 func (a Actions) DeleteCollection(ctx context.Context, account int64, id string) error {
 	err := a.DB.DeleteCollection(ctx, account, id)
 	if err == nil {
-		store.CollectionDeleted.Publish(a.Publish, account, store.Removed{ID: id})
+		store.CollectionDeleted.Publish(a.Publish, account, events.Removed{ID: id})
 	}
 	return err
 }
@@ -163,7 +164,7 @@ func (a Actions) RenameView(ctx context.Context, account int64, view store.View,
 func (a Actions) DeleteView(ctx context.Context, account int64, id string) error {
 	err := a.DB.DeleteView(ctx, account, id)
 	if err == nil {
-		store.ViewDeleted.Publish(a.Publish, account, store.Removed{ID: id})
+		store.ViewDeleted.Publish(a.Publish, account, events.Removed{ID: id})
 	}
 	return err
 }

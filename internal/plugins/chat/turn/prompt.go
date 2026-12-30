@@ -12,7 +12,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // assemble reads the thread and all that steers its reply, and returns the ctx its rounds run with.
@@ -97,13 +97,13 @@ func (t *turnState) join(ctx context.Context) error {
 
 // turnStep is what one round offers the account's model, and the thread cut to what it still needs.
 type turnStep struct {
-	a store.Account
+	a accounts.Account
 	calls.Offer
 	trimmed []radiance.ChatMessage
 }
 
 // offer picks the tools a round offers the account's model, none without tools.
-func (t *turnState) offer(a store.Account, withTools bool) turnStep {
+func (t *turnState) offer(a accounts.Account, withTools bool) turnStep {
 	s := t.s
 	step := turnStep{a: a, Offer: s.calls.Offer(a, t.model.Capabilities, withTools, t.Outside, t.found, t.TasteOn)}
 	step.trimmed = briefing.Trim(t.records, func(name string) bool { return calls.Rerunnable[name] }, func(name string) bool { return s.Tools[name].Mutates || t.Outside[name].Mutates })

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -18,7 +19,10 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // LoRASchema is the tool argument that names LoRAs.
@@ -113,7 +117,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 "model":{"type":"string","description":"Recreate on another model."},
 `+recipeSchema+`,
 "kind":{`+plugin.Enum(provenance.Kinds...)+`,"description":"What the other model makes."},
-"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
+"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(settings.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
 "settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}] in place of the item's own, so list those to keep, or [] for none."}`+","+fmt.Sprintf(enhanceSchema, "off (default) runs the prompt as written"), ""),
 			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, other LoRAs, on another model, or as a reference image. An edit or animated clip keeps its source picture, so one whose source is deleted is skipped. To try a LoRA, keep the seed."},
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
@@ -126,7 +130,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 	}
 }
 
-func (s services) generate(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) generate(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args generation.Request
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -154,7 +158,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	return out, nil
 }
 
-func (s services) models(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) models(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Kind   string `json:"kind"`
 		Guides bool   `json:"guides"`
@@ -222,7 +226,7 @@ func queued(ctx context.Context, report *generation.Report) map[string]any {
 	return result
 }
 
-func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) reuse(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args generation.ReuseRequest
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -238,7 +242,7 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 	return out, nil
 }
 
-func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) upscale(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args generation.UpscaleRequest
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -250,7 +254,7 @@ func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMess
 	return queued(ctx, report), nil
 }
 
-func (s services) characters(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) characters(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action      string `json:"action"`
 		Name        string `json:"name"`
@@ -268,7 +272,7 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 	}
 	switch args.Action {
 	case "", "list":
-		return s.Store.Characters(ctx, a.ID)
+		return s.Store.Characters.All(ctx, a.ID)
 	case "cards":
 		return prompts.Cards, nil
 	case "save":
@@ -295,27 +299,27 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 	if character.Name == "" || utf8.RuneCountInString(character.Name) > 80 || character.Appearance == "" || len(character.Appearance) > 2000 {
 		return nil, invalid("give a name and an appearance within 2,000 characters")
 	}
-	saved, err := s.Store.SaveCharacter(ctx, a.ID, character)
-	if errors.Is(err, store.ErrCharacterName) || errors.Is(err, store.ErrCharacterPicture) {
+	saved, err := s.Store.Characters.SaveCharacter(ctx, a.ID, character)
+	if errors.Is(err, characters.ErrCharacterName) || errors.Is(err, characters.ErrCharacterPicture) {
 		return nil, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
 		return nil, err
 	}
-	store.CharacterSaved.Publish(s.Publish, a.ID, saved)
+	characters.CharacterSaved.Publish(s.Publish, a.ID, saved)
 	return saved, nil
 }
 
 // character is the account's character of a name, and cast those of several.
-func (s services) character(ctx context.Context, a store.Account, name string) (store.Character, error) {
+func (s services) character(ctx context.Context, a accounts.Account, name string) (characters.Character, error) {
 	return told(s.generation().Character(ctx, a, name))
 }
 
-func (s services) cast(ctx context.Context, a store.Account, names []string) ([]store.Character, error) {
+func (s services) cast(ctx context.Context, a accounts.Account, names []string) ([]characters.Character, error) {
 	return told(s.generation().Cast(ctx, a, names))
 }
 
-func (s services) deleteCharacter(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) deleteCharacter(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Name string `json:"name"`
 	}
@@ -326,9 +330,9 @@ func (s services) deleteCharacter(ctx context.Context, a store.Account, raw json
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Store.DeleteCharacter(ctx, a.ID, character.ID); err != nil {
+	if err := s.Store.Characters.DeleteCharacter(ctx, a.ID, character.ID); err != nil {
 		return nil, err
 	}
-	store.CharacterDeleted.Publish(s.Publish, a.ID, store.RemovedID{ID: character.ID})
+	characters.CharacterDeleted.Publish(s.Publish, a.ID, events.RemovedID{ID: character.ID})
 	return map[string]any{"deleted": character.Name}, nil
 }

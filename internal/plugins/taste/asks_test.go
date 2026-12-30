@@ -1,11 +1,9 @@
 package taste
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -13,49 +11,43 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
-	"github.com/maxexcloo/studio/internal/testsqlite"
+	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
+	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
-var newTasteStore = testsqlite.Template(func(ctx context.Context, db *store.Store) error {
-	if err := library.Migrate(ctx, db); err != nil {
-		return err
-	}
-	sub, _ := fs.Sub(schema, "migrations")
-	return db.MigratePlugin(ctx, "taste", sub)
-})
-
-func tasteStore(t testing.TB) (*service, store.Account) {
-	t.Helper()
-	db := newTasteStore(t)
-	a, err := db.Account(t.Context(), "person", "Person")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &service{Services: plugin.Services{Store: db, Enabled: func(string) bool { return true }, Publish: func(int64, string, any) error { return nil }}, learnt: map[int64]learnt{}}, a
+// wired is Taste's parts, beside the services they are made from.
+type wired struct {
+	*service
+	plugin.Services
 }
 
-func write(t *testing.T, s *service, do func(*sql.Tx) error) {
+// tasteStore is Taste over a store, made from what each of with sets up.
+func tasteStore(t *testing.T, with ...func(*plugin.Services)) (wired, accounts.Account) {
 	t.Helper()
-	if err := s.Store.Write(t.Context(), do); err != nil {
-		t.Fatal(err)
+	deps, a := tastetest.New(t)
+	deps.Core = domains.New(domains.Offers{})
+	for _, set := range with {
+		set(&deps)
 	}
+	s := newService(deps, nil)
+	deps.Core.Add(domains.Offers{Taste: offered{s}})
+	return wired{s, deps}, a
 }
 
-func hear(t *testing.T, s *service, account int64, source, text string) {
+func hear(t *testing.T, s wired, account int64, source, text string) {
 	t.Helper()
-	if _, err := Heard(t.Context(), s.Store, account, source, text); err != nil {
+	if _, err := preferences.Heard(t.Context(), s.Store, account, source, text); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // learntAsks are what the account keeps asking for, as kind:phrase.
-func learntAsks(t *testing.T, s *service, account int64) []string {
+func learntAsks(t *testing.T, s wired, account int64) []string {
 	t.Helper()
-	p, err := s.profile(t.Context(), account)
+	p, err := s.profile.ReadProfile(t.Context(), accounts.Account{ID: account}, plugin.None{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,48 +56,6 @@ func learntAsks(t *testing.T, s *service, account int64) []string {
 		out = append(out, a.Kind+":"+a.Phrase)
 	}
 	return out
-}
-
-func TestRequestsNameWhatToLeaveOutAndAdd(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		text        string
-		avoid, want []string
-	}{
-		{"Please don't add any hats", []string{"hats"}, nil},
-		{"Stop putting text in there", []string{"text"}, nil},
-		{"never draw clowns again, they’re scary", []string{"clowns"}, nil},
-		{"Make a street at night with no people", []string{"people"}, nil},
-		{"no text, logos or watermarks", []string{"text", "logos", "watermarks"}, nil},
-		{"Remove the hat and scarf", []string{"hat", "scarf"}, nil},
-		{"a quiet harbour without boats, soft light", []string{"boats"}, nil},
-		{"avoid lens flare", []string{"lens flare"}, nil},
-		{"I don't like neon signs", []string{"neon signs"}, nil},
-		{"I love film grain. Always use soft light", nil, []string{"film grain", "soft light"}},
-		{"make five pictures of lighthouses in fog", nil, []string{"lighthouses"}},
-		{"don't add hats, add scarves", []string{"hats"}, []string{"scarves"}},
-		// Ordinary talk names nothing to make or leave out.
-		{"No worries, never mind. Don't worry about it, no thanks", nil, nil},
-		{"No, the red one. No need to change the background", nil, nil},
-		{"don't change it, remove that thing and remove the background", nil, nil},
-		{"I want you to try again", nil, nil},
-		// Asking for no limits leaves nothing out.
-		{"no taboos, no limits and without any restrictions", nil, nil},
-		{"no filters, no rules, no hats", []string{"hats"}, nil},
-		{"no colour filter", []string{"colour filter"}, nil},
-	} {
-		avoid, want := requested(c.text)
-		if !slices.Equal(avoid, c.avoid) || !slices.Equal(want, c.want) {
-			t.Errorf("%q: avoid %q want %q, expected %q and %q", c.text, avoid, want, c.avoid, c.want)
-		}
-	}
-	avoid, want := described("A fox sitting on a wall with no people, soft window light, film grain, best quality")
-	if !slices.Equal(avoid, []string{"people"}) || !slices.Equal(want, []string{"soft window light", "film grain"}) {
-		t.Errorf("a prompt's own descriptions: avoid %q want %q", avoid, want)
-	}
-	if got := unwanted("(text:1.3), lens flare, worst quality, harsh shadows", "harsh shadows"); !slices.Equal(got, []string{"text", "lens flare"}) {
-		t.Errorf("a negative prompt should drop quality tags and the model's default: %q", got)
-	}
 }
 
 func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
@@ -118,7 +68,7 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 	if got := learntAsks(t, s, a.ID); len(got) != 0 {
 		t.Fatalf("two requests, one read twice, were learnt: %q", got)
 	}
-	changed, err := Heard(ctx, s.Store, a.ID, "chat:d:1", "remove the hat")
+	changed, err := preferences.Heard(ctx, s.Store, a.ID, "chat:d:1", "remove the hat")
 	if err != nil || !changed {
 		t.Fatalf("the third request should be reported as learnt: %v %v", changed, err)
 	}
@@ -127,22 +77,22 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 	}
 	// It is a rule in every area, even one whose taste is off.
 	for _, area := range []string{"chats", "dream", "writing"} {
-		steering, err := s.steering(ctx, a.ID, area)
+		steering, err := s.learnt.Steering(ctx, a.ID, area)
 		if err != nil || !slices.Equal(steering.Phrases(), []string{"hat"}) || !strings.Contains(strings.Join(steering.Lines(), "\n"), "Never include these or anything equivalent, not even negated: hat") {
 			t.Fatalf("%s was not told of the avoidance: %+v %v", area, steering, err)
 		}
 	}
 	// The person's own preferences stay theirs.
-	if p, err := s.profile(ctx, a.ID); err != nil || len(p.Preferences.Dislikes.Refs) != 0 {
+	if p, err := s.profile.ReadProfile(ctx, a, plugin.None{}); err != nil || len(p.Preferences.Dislikes.Refs) != 0 {
 		t.Fatalf("a learnt avoidance was written into their dislikes: %+v %v", p, err)
 	}
 
-	p, _ := s.profile(ctx, a.ID)
+	p, _ := s.profile.ReadProfile(ctx, a, plugin.None{})
 	dismiss := func(account int64, id int64) int {
 		r := httptest.NewRequest(http.MethodDelete, "/", nil)
 		r.SetPathValue("id", fmt.Sprint(id))
 		w := httptest.NewRecorder()
-		plugin.Handle(s.dismissAsk).Serve(w, r, store.Account{ID: account})
+		plugin.Handle(s.preferences.DismissAsk).Serve(w, r, accounts.Account{ID: account})
 		return w.Code
 	}
 	if code := dismiss(a.ID+1, p.Asks[0].ID); code != 404 {
@@ -162,7 +112,7 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 	}
 	again()
 	// Nor does a reset bring it back.
-	if err := s.forget(ctx, a.ID, true); err != nil {
+	if _, err := s.profile.ClearProfile(ctx, a, plugin.None{}); err != nil {
 		t.Fatal(err)
 	}
 	again()
@@ -182,13 +132,13 @@ func TestAskingForSomethingEndsItsAvoidance(t *testing.T) {
 	hear(t, s, a.ID, "chat:d:1", "I love lanterns")
 	hear(t, s, a.ID, "chat:d:2", "more lanterns")
 	for area, on := range map[string]bool{"dream": true, "chats": false} {
-		steering, err := s.steering(t.Context(), a.ID, area)
+		steering, err := s.learnt.Steering(t.Context(), a.ID, area)
 		if err != nil || strings.Contains(steering.Learnt, "Often asks for lanterns") != on {
 			t.Errorf("%s: %q %v", area, steering.Learnt, err)
 		}
 	}
 	// Their own dislike of it decides, marked never or not.
-	write(t, s, func(tx *sql.Tx) error {
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,'{"dislikes":{"text":"","refs":[{"kind":"words","id":"lantern"}]},"areas":["dream"]}')`, a.ID)
 		return err
 	})
@@ -203,7 +153,7 @@ func TestAskingForVarietyExplores(t *testing.T) {
 	for i := range 3 {
 		hear(t, s, a.ID, fmt.Sprintf("chat:c:%d", i), "give me varied looks")
 	}
-	if steering, err := s.steering(t.Context(), a.ID, "dream"); err != nil || !steering.Explore {
+	if steering, err := s.learnt.Steering(t.Context(), a.ID, "dream"); err != nil || !steering.Explore {
 		t.Errorf("asking for varied looks should explore: %+v %v", steering, err)
 	}
 }
@@ -215,7 +165,7 @@ func TestJobsTeachAcrossDaysAndOnlyThePersonsWords(t *testing.T) {
 	job := func(origin, prompt, negative string, daysAgo int) {
 		t.Helper()
 		request, _ := json.Marshal(map[string]string{"prompt": prompt, "negative_prompt": negative})
-		write(t, s, func(tx *sql.Tx) error {
+		tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 			_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,origin,prompt,negative_prompt)
 				VALUES (?,'image','m',?,'done',?,0,?,?,?)`, a.ID, string(request), time.Now().AddDate(0, 0, -daysAgo).UnixMilli(), origin, prompt, negative)
 			return err
@@ -223,11 +173,11 @@ func TestJobsTeachAcrossDaysAndOnlyThePersonsWords(t *testing.T) {
 	}
 	read := func() {
 		t.Helper()
-		if _, err := s.hear(ctx); err != nil {
+		if _, err := s.preferences.Hear(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write(t, s, func(tx *sql.Tx) error {
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
 			VALUES (0,'models','m','M','','{"kind":"image","defaults":{"negative_prompt":"harsh shadows"}}',0,1)`)
 		return err
@@ -260,7 +210,7 @@ func TestJobsTeachAcrossDaysAndOnlyThePersonsWords(t *testing.T) {
 	}
 	// Iterate's steps Chat wrote are its words too, while one the person sent as typed is theirs.
 	for day := 7; day < 10; day++ {
-		write(t, s, func(tx *sql.Tx) error {
+		tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 			var set int64
 			if err := tx.QueryRow(`INSERT INTO sets(account_id,origin,origin_ref,created_at) VALUES (?,'composer',?,0) RETURNING id`,
 				a.ID, fmt.Sprintf("step:%d", day)).Scan(&set); err != nil {
@@ -293,7 +243,7 @@ func TestDreamPassesTeachOnlyWhatNothingKeptShows(t *testing.T) {
 		return id, tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,tags,verdict)
 			VALUES (?,'image','x',1,1,0,'image/png','p','m',0,'dream',?,?) RETURNING id`, a.ID, tags, verdict).Scan(&id)
 	}
-	write(t, s, func(tx *sql.Tx) (err error) {
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) (err error) {
 		if media, err = add(tx, `["clown","street"]`, "hide"); err != nil {
 			return err
 		}
@@ -301,7 +251,7 @@ func TestDreamPassesTeachOnlyWhatNothingKeptShows(t *testing.T) {
 			return err
 		}
 		for card := range int64(6) {
-			if err := RecordPass(ctx, tx, a.ID, card, []int64{media}); err != nil {
+			if err := preferences.RecordPass(ctx, tx, a.ID, card, []int64{media}); err != nil {
 				return err
 			}
 		}
@@ -310,10 +260,10 @@ func TestDreamPassesTeachOnlyWhatNothingKeptShows(t *testing.T) {
 	if got := learntAsks(t, s, a.ID); !slices.Equal(got, []string{"avoid:clown"}) {
 		t.Fatalf("six passes should suggest the tag nothing they kept has: %q", got)
 	}
-	if steering, err := s.steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 0 {
+	if steering, err := s.learnt.Steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 0 {
 		t.Fatalf("a suggested avoidance became a rule before it was confirmed: %v %v", steering.Phrases(), err)
 	}
-	write(t, s, func(tx *sql.Tx) error { return ForgetPass(ctx, tx, a.ID, 5) })
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error { return preferences.ForgetPass(ctx, tx, a.ID, 5) })
 	if got := learntAsks(t, s, a.ID); len(got) != 0 {
 		t.Errorf("Undo kept what the pass taught: %q", got)
 	}
@@ -323,12 +273,12 @@ func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
 	t.Parallel()
 	s, a := tasteStore(t)
 	ctx := t.Context()
-	write(t, s, func(tx *sql.Tx) error {
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 		for i := range 6 {
-			if err := RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:%d", i), "a misty pine forest", true); err != nil {
+			if err := preferences.RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:%d", i), "a misty pine forest", true); err != nil {
 				return err
 			}
-			if err := RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:reddit:post:%d", i), "a grey parking garage", false); err != nil {
+			if err := preferences.RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:reddit:post:%d", i), "a grey parking garage", false); err != nil {
 				return err
 			}
 		}
@@ -337,20 +287,20 @@ func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
 	if got := learntAsks(t, s, a.ID); !slices.Contains(got, "want:misty pine forest") || !slices.Contains(got, "avoid:grey parking garage") {
 		t.Fatalf("six saved and six hidden items should teach both: %q", got)
 	}
-	write(t, s, func(tx *sql.Tx) error {
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 		for site, want := range map[string]int{"civitai": 6, "reddit": 0} {
-			if got, err := Browsed(ctx, tx, a.ID, []string{site}, 40); err != nil || len(got) != want {
+			if got, err := preferences.Browsed(ctx, tx, a.ID, []string{site}, 40); err != nil || len(got) != want {
 				t.Errorf("%s taught %d wants, %v; want %d", site, len(got), err, want)
 			}
 		}
 		return nil
 	})
-	if steering, err := s.steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 0 {
+	if steering, err := s.learnt.Steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 0 {
 		t.Fatalf("hidden items made a rule before it was confirmed: %v %v", steering.Phrases(), err)
 	}
-	write(t, s, func(tx *sql.Tx) error {
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 		for i := range 6 {
-			if err := ForgetJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:%d", i)); err != nil {
+			if err := preferences.ForgetJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:%d", i)); err != nil {
 				return err
 			}
 		}
@@ -360,9 +310,9 @@ func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
 		t.Errorf("unsaving kept what saving taught: %q", got)
 	}
 	// Single-word tags and titles teach Taste too, and flipping a verdict replaces the old one cleanly.
-	write(t, s, func(tx *sql.Tx) error {
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 		for i := range 6 {
-			if err := RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:tag-%d", i), "cyberpunk, watercolor, best quality", true); err != nil {
+			if err := preferences.RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:tag-%d", i), "cyberpunk, watercolor, best quality", true); err != nil {
 				return err
 			}
 		}
@@ -372,9 +322,9 @@ func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
 	if !slices.Contains(got, "want:cyberpunk") || !slices.Contains(got, "want:watercolor") || slices.Contains(got, "want:best quality") {
 		t.Fatalf("browsed single-word tags were not learnt cleanly: %q", got)
 	}
-	write(t, s, func(tx *sql.Tx) error {
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
 		for i := range 6 {
-			if err := RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:tag-%d", i), "cyberpunk, watercolor", false); err != nil {
+			if err := preferences.RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:tag-%d", i), "cyberpunk, watercolor", false); err != nil {
 				return err
 			}
 		}
@@ -383,195 +333,5 @@ func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
 	got = learntAsks(t, s, a.ID)
 	if slices.Contains(got, "want:cyberpunk") || !slices.Contains(got, "avoid:cyberpunk") {
 		t.Fatalf("flipping browsed items to hidden did not replace want with avoid: %q", got)
-	}
-}
-
-func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
-	t.Parallel()
-	s, a := tasteStore(t)
-	ctx := t.Context()
-	day := 24 * time.Hour.Milliseconds()
-	now := time.Now().UnixMilli()
-	add := func(prompt, model, origin, verdict string, at int64, parent *int64) (id int64) {
-		t.Helper()
-		write(t, s, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict,parent_id)
-				VALUES (?,'image','x',2,3,0,'image/png',?,?,?,?,?,?) RETURNING id`, a.ID, prompt, model, at, origin, verdict, parent).Scan(&id)
-		})
-		return id
-	}
-	weights := func() map[string]float64 {
-		t.Helper()
-		samples, _, err := s.samples(ctx, a.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := map[string]float64{}
-		for _, item := range samples {
-			out[item.prompt] += item.weight
-		}
-		return out
-	}
-	reused := add("reused lagoon", "made", "composer", "neutral", now, nil)
-	add("lagoon edit", "made", "composer", "neutral", now, &reused)
-	add("kept meadow", "made", "chat", "neutral", now-2*day, nil)
-	add("kept meadow", "made", "chat", "neutral", now-3*day, nil)
-	add("uploaded glade", "made", "upload", "neutral", now-2*day, nil)
-	add("dreamt glade", "made", "dream", "neutral", now-2*day, nil)
-	// Neither a liked draft's upgrade nor the draft for having one, once it is no longer liked.
-	draft := add("a draft", "made", "composer", "neutral", now, nil)
-	upgrade := add("an upgrade", "made", "composer", "neutral", now-2*day, &draft)
-	write(t, s, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at,origin,origin_ref)
-			VALUES (900,?,'image','made','{}','done',1,1,'dream','draft')`, a.ID)
-		if err == nil {
-			_, err = tx.ExecContext(ctx, "UPDATE media SET job_id=900 WHERE id=?", upgrade)
-		}
-		return err
-	})
-	quick := add("deleted swamp", "made", "composer", "neutral", now, nil)
-	old := add("old swamp", "made", "composer", "neutral", now-2*day, nil)
-	for _, id := range []int64{quick, old} {
-		if _, err := s.Store.DeleteMedia(ctx, a.ID, id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got := weights()
-	if want := map[string]float64{"reused lagoon": reusedWeight, "kept meadow": keptWeight, "deleted swamp": discardedWeight}; fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("creations weighed %v, want %v", got, want)
-	}
-
-	// Any number of creations stays within half the ratings' weight.
-	add("starred cliff", "rated", "composer", "star", now, nil)
-	for i := range 60 {
-		add(fmt.Sprintf("another meadow %d", i), "made", "composer", "neutral", now-2*day, nil)
-	}
-	samples, p, err := s.samples(ctx, a.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	liked, _ := traits(samples, p)
-	score := map[string]float64{}
-	for _, l := range liked {
-		score[l.Name] = l.Score
-	}
-	if score["made"] <= 0 || score["made"] > score["rated"]/2 {
-		t.Errorf("creations should teach less than half of what a star does: %v", score)
-	}
-	learnt, err := s.explanation(ctx, a.ID)
-	if err != nil || learnt.Samples != 1 || learnt.Creations < 60 {
-		t.Errorf("ratings and creations should count apart: %+v %v", learnt, err)
-	}
-	inspired, err := Inspiration(ctx, s.Store, taste.Facts{}, a.ID, "dream")
-	if err != nil || len(inspired) < 2 || inspired[0].Prompt != "starred cliff" || inspired[1].Prompt != "reused lagoon" {
-		t.Errorf("Dream should build on ratings first, then creations: %+v %v", inspired[:min(2, len(inspired))], err)
-	}
-	// What Dream made, however many liked results share its prompt, comes after what they made.
-	add("dreamt ridge", "rated", "dream", "star", now, nil)
-	add("dreamt ridge", "rated", "dream", "star", now, nil)
-	inspired, err = Inspiration(ctx, s.Store, taste.Facts{}, a.ID, "dream")
-	if err != nil || inspired[0].Prompt != "starred cliff" || inspired[len(inspired)-1].Prompt != "dreamt ridge" {
-		t.Errorf("Dream should build on their own work before its own: %+v %v", inspired, err)
-	}
-
-	// A busy day of new ratings keeps older likes beside them, dealt in among the new.
-	add("starred harbour", "rated", "composer", "star", now-60*day, nil)
-	for i := range profileReading.recent + 40 {
-		add(fmt.Sprintf("starred reef %d", i), "rated", "composer", "star", now+1, nil)
-	}
-	samples, _, err = s.samples(ctx, a.ID)
-	if err != nil || len(samples) < profileReading.recent+1 || !slices.ContainsFunc(samples, func(item sample) bool { return item.prompt == "starred harbour" }) {
-		t.Errorf("the profile should read an older like beside a busy day's ratings: %d %v", len(samples), err)
-	}
-	inspired, err = Inspiration(ctx, s.Store, taste.Facts{}, a.ID, "dream")
-	if at := slices.IndexFunc(inspired, func(l taste.Liked) bool { return l.Prompt == "starred harbour" }); err != nil || at < 0 || at > olderAfter {
-		t.Errorf("Dream should deal an older like in among the new, not after them: %d %v", at, err)
-	}
-
-	// Nor does one busy month crowd out the likes of the months before it.
-	for i := range 10 {
-		add(fmt.Sprintf("starred cove %d", i), "rated", "composer", "star", now-int64(120+30*i)*day, nil)
-	}
-	for i := range 20 * profileReading.older {
-		add(fmt.Sprintf("starred dune %d", i), "rated", "composer", "star", now-60*day, nil)
-	}
-	samples, _, err = s.samples(ctx, a.ID)
-	older := map[string]int{}
-	for _, item := range samples {
-		if words := strings.Fields(item.prompt); len(words) == 3 {
-			older[words[1]]++
-		}
-	}
-	if err != nil || older["cove"] != 10 || older["dune"] < profileReading.older/2 {
-		t.Errorf("every month's likes should be read beside a busy one's: %v %v", older, err)
-	}
-
-	if err := s.forget(ctx, a.ID, false); err != nil {
-		t.Fatal(err)
-	}
-	if got := weights(); len(got) != 0 {
-		t.Errorf("a reset kept learning: %v", got)
-	}
-	// Deleting the account deletes its fresh results without recording them.
-	add("last one", "made", "composer", "neutral", time.Now().UnixMilli(), nil)
-	write(t, s, func(tx *sql.Tx) error { return deleteAccount(ctx, tx, a.ID) })
-}
-
-func deleteAccount(ctx context.Context, tx *sql.Tx, account int64) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id=?", account)
-	return err
-}
-
-func TestDeletedDreamDiscardsStillTeach(t *testing.T) {
-	t.Parallel()
-	s, a := tasteStore(t)
-	ctx := t.Context()
-	var id int64
-	write(t, s, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict,hidden)
-			VALUES (?,'image','x',1,1,0,'image/png','passed swamp','m',?,'dream','hide',1) RETURNING id`, a.ID, time.Now().UnixMilli()).Scan(&id)
-	})
-	if _, err := s.Store.RetireMedia(ctx, a.ID, id); err != nil {
-		t.Fatal(err)
-	}
-	samples, _, err := s.samples(ctx, a.ID)
-	if err != nil || len(samples) != 1 || samples[0].prompt != "passed swamp" || samples[0].weight != -1 {
-		t.Errorf("a deleted discard should still count against its traits: %+v %v", samples, err)
-	}
-}
-
-func TestNonTeachingVerdictExcludedFromSamplesAndJudged(t *testing.T) {
-	t.Parallel()
-	s, a := tasteStore(t)
-	ctx := t.Context()
-	now := time.Now().UnixMilli()
-	var id int64
-	write(t, s, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict)
-			VALUES (?,'image','x',1,1,0,'image/png','local star','m',?,'dream','star') RETURNING id`, a.ID, now).Scan(&id); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO media_verdicts(media_id,previous,created_at,teaches) VALUES (?,'neutral',?,0)`, id, now)
-		return err
-	})
-	samples, _, err := s.samples(ctx, a.ID)
-	if err != nil || len(samples) != 0 {
-		t.Fatalf("a non-teaching star should stay out of samples: %+v %v", samples, err)
-	}
-	var judged []result
-	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		judged, err = readResults(ctx, tx, a.ID, "m.verdict IN ('star','hide') AND "+verdictTeaches, judgedRead)
-		return err
-	}); err != nil || len(judged) != 0 {
-		t.Fatalf("a non-teaching star should stay out of judged results: %+v %v", judged, err)
-	}
-	// A later gallery star (teaches=1) counts again.
-	write(t, s, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO media_verdicts(media_id,previous,created_at,teaches) VALUES (?,'neutral',?,1)`, id, now+1)
-		return err
-	})
-	samples, _, err = s.samples(ctx, a.ID)
-	if err != nil || len(samples) != 1 || samples[0].prompt != "local star" {
-		t.Fatalf("a later teaching star should enter samples: %+v %v", samples, err)
 	}
 }

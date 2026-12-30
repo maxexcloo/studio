@@ -22,7 +22,9 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -102,12 +104,12 @@ const animatedSeconds = 8
 
 // clipSeconds is the length an item is animated for: the account's own, else animatedSeconds where
 // the model makes it in one go, else the model's usual one, 0 when unknown.
-func (s *Service) clipSeconds(ctx context.Context, a store.Account, video capability.Set, model string) (float64, error) {
-	work, _, err := s.Store.Work(ctx)
+func (s *Service) clipSeconds(ctx context.Context, a accounts.Account, video capability.Set, model string) (float64, error) {
+	work, _, err := s.Store.Settings.Work(ctx)
 	if err != nil {
 		return 0, err
 	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
+	prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -121,7 +123,7 @@ func (s *Service) clipSeconds(ctx context.Context, a store.Account, video capabi
 }
 
 // defaultSeconds is the clip length a video model makes when a request names none, 0 when unknown.
-func (s *Service) defaultSeconds(ctx context.Context, a store.Account, model string) (float64, error) {
+func (s *Service) defaultSeconds(ctx context.Context, a accounts.Account, model string) (float64, error) {
 	prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: "video", Provider: s.Queue.ProviderOf("video", model), Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
 	if err != nil {
 		return 0, err
@@ -132,7 +134,7 @@ func (s *Service) defaultSeconds(ctx context.Context, a store.Account, model str
 	return seconds, nil
 }
 
-func (s *Service) animateBrief(ctx context.Context, a store.Account, models []radiance.Model, input AnimateInput) (animateBrief, error) {
+func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models []radiance.Model, input AnimateInput) (animateBrief, error) {
 	video, err := s.Generation(ctx, models, input.GenerationModel)
 	if err != nil || video.Kind != "video" {
 		return animateBrief{}, ErrGeneration
@@ -243,7 +245,7 @@ func (s *Service) animateBrief(ctx context.Context, a store.Account, models []ra
 }
 
 // steerMotion gives a brief the person's taste, where Never doesn't cover the words in own.
-func (s *Service) steerMotion(ctx context.Context, a store.Account, brief *motion.Brief, own ...string) error {
+func (s *Service) steerMotion(ctx context.Context, a accounts.Account, brief *motion.Brief, own ...string) error {
 	if !s.On("taste") {
 		return nil
 	}
@@ -323,7 +325,7 @@ func (s *Service) recentMotions(ctx context.Context, account int64) []string {
 
 // openOn is ctx and the brief for a clip that opens on item, with its context and, for a writer that
 // reads images, its picture.
-func (s *Service) openOn(ctx context.Context, a store.Account, b animateBrief, item store.Media) (context.Context, animateBrief) {
+func (s *Service) openOn(ctx context.Context, a accounts.Account, b animateBrief, item store.Media) (context.Context, animateBrief) {
 	ctx = radiance.WithUncensored(s.named(radiance.WithJob(ctx, "motion"), a, b.writerModel), a.Access.Features["uncensoredModels"])
 	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
@@ -348,7 +350,7 @@ func (s *Service) openOn(ctx context.Context, a store.Account, b animateBrief, i
 
 // clipIdeas chooses what n clips of the brief show (package ideas), apart from beside, the ideas of
 // others made at once. A single clip whose request says what happens needs none.
-func (s *Service) clipIdeas(ctx context.Context, a store.Account, b animateBrief, n int, beside []string) (ideas.Plan, error) {
+func (s *Service) clipIdeas(ctx context.Context, a accounts.Account, b animateBrief, n int, beside []string) (ideas.Plan, error) {
 	if b.Directed && n == 1 {
 		return ideas.Plan{}, nil
 	}
@@ -363,7 +365,7 @@ func (s *Service) clipIdeas(ctx context.Context, a store.Account, b animateBrief
 }
 
 // writeMotion writes the prompt of a clip that openOn readied.
-func (s *Service) writeMotion(ctx context.Context, a store.Account, b animateBrief) (motion.Written, error) {
+func (s *Service) writeMotion(ctx context.Context, a accounts.Account, b animateBrief) (motion.Written, error) {
 	item := *b.Opening
 	messages := b.Messages()
 	messages[1].Images = b.images
@@ -385,7 +387,7 @@ func (s *Service) writeMotion(ctx context.Context, a store.Account, b animateBri
 }
 
 // wantedMotion refuses a motion prompt an assistant wrote that names what Taste never includes.
-func (s *Service) wantedMotion(ctx context.Context, a store.Account, prompt string) error {
+func (s *Service) wantedMotion(ctx context.Context, a accounts.Account, prompt string) error {
 	if !s.On("taste") || prompt == "" || tools.Typed(ctx) {
 		return nil
 	}
@@ -405,14 +407,14 @@ func (s *Service) wantedMotion(ctx context.Context, a store.Account, prompt stri
 
 // Animate writes a motion prompt for each item, unless one was reviewed, and queues the videos
 // in one batch. With run false it only writes the prompts for review.
-func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInput, run bool) (animateResult, error) {
+func (s *Service) Animate(ctx context.Context, a accounts.Account, input AnimateInput, run bool) (animateResult, error) {
 	result := animateResult{Prompts: []motionDraft{}, Jobs: []store.Job{}}
 	if !store.ValidSelection(input.IDs) || len(input.IDs) > jobrequest.MaxReuse || len(input.Prompt) > 16384 || len(input.Trail) > 64 ||
-		input.Prompt != "" && len(input.IDs) != 1 || input.Count < 0 || input.Count > store.MaxImageCount {
+		input.Prompt != "" && len(input.IDs) != 1 || input.Count < 0 || input.Count > settings.MaxImageCount {
 		return result, ErrInput
 	}
 	if input.Prompt == "" && !a.Access.Features["promptAssistant"] {
-		return result, store.FeatureError("promptAssistant")
+		return result, accounts.FeatureError("promptAssistant")
 	}
 	found, err := s.Store.MediaByID(ctx, a.ID, input.IDs)
 	if err != nil {
@@ -600,7 +602,7 @@ func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInp
 }
 
 // direction is what the motion writer was asked for: the person's instruction, else the theme.
-func (s *Service) direction(ctx context.Context, a store.Account, input AnimateInput) (string, error) {
+func (s *Service) direction(ctx context.Context, a accounts.Account, input AnimateInput) (string, error) {
 	if input.Prompt != "" || input.Instruction != "" || input.Theme == "" || input.Theme == customTheme {
 		return radiance.Truncate(input.Instruction, maxChange), nil
 	}
@@ -609,7 +611,7 @@ func (s *Service) direction(ctx context.Context, a store.Account, input AnimateI
 }
 
 func (s *Service) ServeAnimate(run bool) plugin.Call[AnimateInput, animateResult] {
-	return func(ctx context.Context, a store.Account, in AnimateInput) (animateResult, error) {
+	return func(ctx context.Context, a accounts.Account, in AnimateInput) (animateResult, error) {
 		return s.Animate(ctx, a, in, run)
 	}
 }

@@ -1,10 +1,10 @@
 import { Minus, Plus } from "lucide";
 import type PhotoSwipe from "photoswipe";
 
-import { afterPaint } from "../../../lib/after-paint";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { ActionButton } from "../../../ui/action-bar";
-import { Icon } from "../../../ui/icon";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { afterPaint } from "../../../lib/screen/after-paint";
+import { ActionButton } from "../../../ui/bars/action-bar";
+import { Icon } from "../../../ui/marks/icon";
 import { zoom, zoomName, type zoomShortcuts } from "./slides";
 
 /** Desktop zoom: out, the current size (which cycles Fit, Fill and Actual Size) and in; phones pinch. */

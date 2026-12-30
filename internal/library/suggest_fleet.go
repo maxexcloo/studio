@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // headroom is how much more than its file a model holds on its cards once loaded, when its header
@@ -211,7 +211,7 @@ type filePath struct {
 
 // suggestFleet answers the fleet entry Studio would give a model file in Radiance's models folder,
 // for Add to Radiance… to start from and an administrator to copy.
-func (l library) suggestFleet(ctx context.Context, a store.Account, in filePath) (suggestedEntry, error) {
+func (l library) suggestFleet(ctx context.Context, a accounts.Account, in filePath) (suggestedEntry, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return suggestedEntry{}, err
 	}

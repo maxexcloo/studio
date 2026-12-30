@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect } from "solid-js";
 
 import { fetchItem } from "../../../queries/media";
-import { toast } from "../../../ui/toast";
+import { toast } from "../../../ui/notices/toast";
 import { addItemReference } from "./draft";
 
 /** A picture shared to the installed app arrives as `?shared=<id>`, or `?shareFailed=<why>`: it becomes a reference. */

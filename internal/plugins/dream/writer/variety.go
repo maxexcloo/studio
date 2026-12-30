@@ -9,7 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -28,7 +28,7 @@ const (
 )
 
 // compiler comes up with ideas with Dream's own writer, in turn with other work in the background.
-func (s *Service) compiler(a store.Account, models []radiance.Model) ideas.Compiler {
+func (s *Service) compiler(a accounts.Account, models []radiance.Model) ideas.Compiler {
 	return s.Compiler(func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.WriterReply(ctx, a, models, messages)
 	}, true)
@@ -36,7 +36,7 @@ func (s *Service) compiler(a store.Account, models []radiance.Model) ideas.Compi
 
 // ideasBrief starts a brief for ideas with what Studio knows of the account, kept apart from the ideas
 // Dream lately had, made or waiting, and free of never.
-func (s *Service) ideasBrief(ctx context.Context, a store.Account, kind string, never []string) (ideas.Brief, error) {
+func (s *Service) ideasBrief(ctx context.Context, a accounts.Account, kind string, never []string) (ideas.Brief, error) {
 	b, err := s.IdeasBrief(ctx, a, "dream", kind)
 	if err != nil {
 		return b, err
@@ -50,7 +50,7 @@ func (s *Service) ideasBrief(ctx context.Context, a store.Account, kind string, 
 }
 
 // Moments are n ideas that make a liked prompt anew, by goal and within its project's brief.
-func (s *Service) Moments(ctx context.Context, a store.Account, models []radiance.Model, w Writing, goal string, n int) ([]provenance.PromptStep, error) {
+func (s *Service) Moments(ctx context.Context, a accounts.Account, models []radiance.Model, w Writing, goal string, n int) ([]provenance.PromptStep, error) {
 	b, err := s.ideasBrief(ctx, a, w.Kind, w.Excluded)
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func (s *Service) Moments(ctx context.Context, a store.Account, models []radianc
 }
 
 // choose is n ideas for a brief as steps of Prompt History, failing where fewer could be used.
-func (s *Service) choose(ctx context.Context, a store.Account, models []radiance.Model, b ideas.Brief, n int) ([]provenance.PromptStep, error) {
+func (s *Service) choose(ctx context.Context, a accounts.Account, models []radiance.Model, b ideas.Brief, n int) ([]provenance.PromptStep, error) {
 	plan, err := s.compiler(a, models).Choose(ctx, b, n)
 	if err != nil {
 		return nil, err

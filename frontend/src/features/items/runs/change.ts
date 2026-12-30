@@ -1,7 +1,7 @@
 import { api } from "../../../api/client";
 import type { StoreMedia } from "../../../api/types.gen";
 import { askAssistant } from "../../../queries/composer";
-import { toast } from "../../../ui/toast";
+import { toast } from "../../../ui/notices/toast";
 import { askedFor, shortened } from "../../composer/draft/prompt-steps";
 import type { Written } from "../dialogs/review-prompt";
 

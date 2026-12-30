@@ -9,7 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 // charactersTool changes the characters a chat keeps. It belongs to the conversation, so Chat
@@ -26,13 +26,13 @@ func (s *Service) keepCharacters(ctx context.Context, account int64, id, raw str
 	if err := json.Unmarshal([]byte(raw), &args); err != nil {
 		return map[string]string{"error": "Send the characters as a list of names"}, nil
 	}
-	saved, err := s.Store.Characters(ctx, account)
+	saved, err := s.Store.Characters.All(ctx, account)
 	if err != nil {
 		return nil, err
 	}
 	ids := []int64{}
 	for _, name := range args.Characters {
-		at := slices.IndexFunc(saved, func(c store.Character) bool { return strings.EqualFold(c.Name, strings.TrimSpace(name)) })
+		at := slices.IndexFunc(saved, func(c characters.Character) bool { return strings.EqualFold(c.Name, strings.TrimSpace(name)) })
 		if at < 0 {
 			return map[string]string{"error": "No character is named " + name + "; characters lists them"}, nil
 		}

@@ -1,12 +1,12 @@
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { media } from "../../../data/fixtures";
+import { media } from "../../../data/items/fixtures";
 
 vi.mock("../../../queries/events", () => ({ connection: () => "live", onEvent: () => {} }));
 // Unit tests compile no JSX, and Animate shows none of these.
 vi.mock("./suggestions", () => ({ itemContext: () => undefined }));
-vi.mock("../../../ui/dialogs", () => ({}));
+vi.mock("../../../ui/dialogs/dialogs", () => ({}));
 // What the menus read, as an account whose assistant writes motion has it.
 const { assistant } = vi.hoisted(() => ({ assistant: { on: true } }));
 const read = vi.hoisted(() => (data: unknown) => () => ({ isSuccess: true, data }));
@@ -51,7 +51,7 @@ const to = (path: string) => sent.filter((r) => r.path.endsWith(path));
 
 const load = async (...items: StoreMedia[]) => {
   Object.assign(globalThis, { window: globalThis });
-  const { keys } = await import("../../../data/core");
+  const { keys } = await import("../../../data/cache/queries");
   const { queryClient } = await import("../../../queries/client");
   const { likeSources } = await import("../../../queries/media");
   const { useItemJobs } = await import("./item-jobs");

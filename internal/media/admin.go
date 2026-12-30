@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/maxexcloo/studio/internal/disk"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -43,7 +44,7 @@ func (f *Files) purge(ctx context.Context, account int64, next func() ([]store.P
 			ids[i] = item.ID
 		}
 		total += int64(len(ids))
-		store.GalleryPurged.Publish(f.hub.Publish, account, store.IDs{IDs: ids})
+		store.GalleryPurged.Publish(f.hub.Publish, account, events.IDs{IDs: ids})
 	}
 }
 

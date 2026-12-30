@@ -12,8 +12,11 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // UpscaleAfter is the upscale a job queues of each image it makes: its model and size ("2x", "4x"
@@ -638,7 +641,7 @@ func (s *Store) LatestJob(ctx context.Context, account, id int64) (Job, error) {
 func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 	var job Job
 	err := s.Read(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		var err error
@@ -821,7 +824,7 @@ func (s *Store) StartJob(ctx context.Context, id int64) error {
 
 // FollowsGuides reports whether the job follows its model's prompting guide.
 func (j Job) FollowsGuides() bool {
-	return j.EnhanceAddOns == nil || slices.Contains(j.EnhanceAddOns, AddOnGuides)
+	return j.EnhanceAddOns == nil || slices.Contains(j.EnhanceAddOns, settings.AddOnGuides)
 }
 
 // addOnsColumn is a job's Enhance add-ons as stored: NULL when it follows the defaults.
@@ -991,4 +994,23 @@ func RecentPrompts(ctx context.Context, tx *sql.Tx, account int64) ([]string, er
 		var prompt string
 		return prompt, rows.Scan(&prompt)
 	})
+}
+
+// ShownCharacters are the characters a job shows: those chosen for it, its parent's where none were
+// said, and those in the pictures and clips it is made from.
+func (s *Store) ShownCharacters(ctx context.Context, j Job) (ids []int64, err error) {
+	var items []int64
+	if j.Characters == nil && j.ParentID != nil {
+		items = append(items, *j.ParentID)
+	}
+	for _, ref := range j.References {
+		if ref.Role != "audio" && ref.Role != "song" {
+			items = append(items, ref.ID)
+		}
+	}
+	err = s.Read(ctx, func(tx *sql.Tx) error {
+		ids, err = characters.Shown(ctx, tx, j.AccountID, j.Characters, items)
+		return err
+	})
+	return ids, err
 }

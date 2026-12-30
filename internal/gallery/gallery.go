@@ -24,12 +24,14 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type Radiance interface {
 	VisionReply(ctx context.Context, model, instruction string, images []string) (string, error)
 	EmbedImages(ctx context.Context, model string, images []string) ([][]float64, error)
-	Catalogue(ctx context.Context, db *store.Store, account store.Account) ([]radiance.Model, error)
+	Catalogue(ctx context.Context, db *store.Store, account accounts.Account) ([]radiance.Model, error)
 	Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error)
 }
 
@@ -104,14 +106,14 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 	if switches.Captions || embedding != "" {
 		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue, or
 		// Studio's models changing.
-		for _, event := range []string{store.WorkSaved.Name(), store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
+		for _, event := range []string{settings.WorkSaved.Name(), store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
 			hub.Observe(event, func(int64, any) { s.signal() })
 		}
 	}
 	if embedding != "" {
 		db.RankBest = s.best
-		store.MediaDeleted.Observe(hub, func(account int64, deleted store.RemovedID) { s.vectors.remove(account, deleted.ID) })
-		store.GalleryPurged.Observe(hub, func(account int64, purged store.IDs) { s.vectors.remove(account, purged.IDs...) })
+		store.MediaDeleted.Observe(hub, func(account int64, deleted events.RemovedID) { s.vectors.remove(account, deleted.ID) })
+		store.GalleryPurged.Observe(hub, func(account int64, purged events.IDs) { s.vectors.remove(account, purged.IDs...) })
 	}
 	if switches.Titles && assistant != nil {
 		store.JobDone.Observe(hub, func(_ int64, job store.Job) { s.queueOutline(job) })
@@ -275,7 +277,7 @@ func (s *Service) report(ctx context.Context, worked bool) {
 	s.reported, s.unreported = time.Now(), false
 	s.mu.Unlock()
 	// No account and no group leave the administrators.
-	admins, err := s.db.AccessRecipients(ctx, 0, "")
+	admins, err := s.db.Accounts.AccessRecipients(ctx, 0, "")
 	if err != nil {
 		s.mu.Lock()
 		s.unreported = true
@@ -472,7 +474,7 @@ func (s *Service) write(ctx context.Context, account int64, prompt string) (d st
 
 // prefer has ctx try the account's uncensored text model first, where one is chosen.
 func (s *Service) prefer(ctx context.Context, account int64) context.Context {
-	a, err := s.db.EnabledAccount(ctx, account)
+	a, err := s.db.Accounts.EnabledAccount(ctx, account)
 	if err != nil {
 		return ctx
 	}
@@ -490,7 +492,7 @@ var errNoWriter = errors.New("no text model is open")
 // resident answers messages with a chat model already open on Radiance, fitted to its card;
 // errNoWriter without one.
 func (s *Service) resident(ctx context.Context, account int64, messages []radiance.ChatMessage) (reply string, err error) {
-	a, err := s.db.EnabledAccount(ctx, account)
+	a, err := s.db.Accounts.EnabledAccount(ctx, account)
 	if err != nil {
 		return "", err
 	}
@@ -598,7 +600,7 @@ func (s *Service) embed(ctx context.Context, items []store.Media) error {
 		embedded[item.AccountID] = append(embedded[item.AccountID], item.ID)
 	}
 	for account, ids := range embedded {
-		store.MediaEmbedded.Publish(s.hub.Publish, account, store.IDs{IDs: ids})
+		store.MediaEmbedded.Publish(s.hub.Publish, account, events.IDs{IDs: ids})
 	}
 	return nil
 }

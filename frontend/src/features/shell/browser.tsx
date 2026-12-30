@@ -2,12 +2,12 @@ import { useBeforeLeave } from "@solidjs/router";
 import { createEffect, lazy, Loading, Match, Show, Switch } from "solid-js";
 
 import { browsing, places, setBrowsing, SOURCES, viewing } from "../../app/browsing";
-import { useReopen } from "../../lib/back";
-import { useShortcuts } from "../../lib/shortcuts";
-import { desktop } from "../../lib/viewport";
+import { useReopen } from "../../lib/history/back";
+import { useShortcuts } from "../../lib/keys/shortcuts";
+import { desktop } from "../../lib/screen/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { LoadingState } from "../../ui/empty";
-import { Screen } from "../../ui/screen";
+import { Screen } from "../../ui/layers/screen";
+import { LoadingState } from "../../ui/marks/empty";
 import { Frame } from "../browse/frame";
 
 import "../browse/browse.css";

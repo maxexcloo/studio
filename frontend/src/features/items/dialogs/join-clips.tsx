@@ -1,15 +1,15 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 
-import { mediaLabel, shown } from "../../../api/media";
+import { mediaLabel, shown, thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { duration } from "../../../lib/format";
+import { duration } from "../../../lib/values/format";
 import { noop } from "../../../queries/client";
 import { useJoinClips } from "../../../queries/edits";
-import { Button } from "../../../ui/button";
-import { ErrorMessage } from "../../../ui/error-message";
-import { RecordRow } from "../../../ui/group";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { createReorder, Grip, MoveButtons } from "../../../ui/reorder";
+import { Button } from "../../../ui/buttons/button";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { ErrorMessage } from "../../../ui/marks/error-message";
+import { RecordRow } from "../../../ui/rows/group";
+import { createReorder, Grip, MoveButtons } from "../../../ui/rows/reorder";
 import { joinOpen, setJoinOpen } from "./dialogs";
 
 /** Join Clips: the chosen clips in playing order, to rearrange before they become one new video. */
@@ -63,7 +63,7 @@ export function JoinClips(props: { clips: StoreMedia[]; done: () => void }) {
                 name={mediaLabel(m())}
                 oneLine
                 meta={duration(m().duration)}
-                cover={shown(m()).id}
+                cover={thumbUrl(shown(m()))}
                 trailing={
                   <div class="flex shrink-0 items-center">
                     <MoveButtons

@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A reply reaches the thread as its model streams it: the first words are published while the
@@ -23,7 +23,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := chattest.NewStore(t)
-	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
+	a := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true}}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
 			return err

@@ -4,13 +4,13 @@ import { For, Show, snapshot } from "solid-js";
 
 import { showFacet, type Kind } from "../../../app/gallery-state";
 import { openEditor } from "../../../app/record-editor";
-import { matches } from "../../../lib/search";
-import { byName } from "../../../lib/sort";
+import { matches } from "../../../lib/lists/search";
+import { byName } from "../../../lib/lists/sort";
 import { useLibraryItems } from "../../../queries/library";
 import { KINDS, useCloudModels, useFamilyName } from "../../../queries/models";
-import { Group, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { menuSection } from "../../../ui/menu-items";
+import { Icon } from "../../../ui/marks/icon";
+import { menuSection } from "../../../ui/menus/menu-items";
+import { Group, RecordRow } from "../../../ui/rows/group";
 import { useModelInComposer } from "../../composer/draft/library-record";
 import { ABOUT } from "../../items/menus/about";
 import { typeOrder, typeTitle } from "../list/type-groups";

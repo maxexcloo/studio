@@ -12,13 +12,14 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // negatives adds the negative prompts of the model's guide, unless the job doesn't follow guides,
 // and of each LoRA the job names, in stack order, to the job's own, for a Radiance model that
 // applies one. Each comma-separated entry is added once, skipping any the negative already says.
-func (l library) negatives(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
+func (l library) negatives(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
 	if route := job.Route(); route != "image" && route != "video" {
 		return nil
 	}

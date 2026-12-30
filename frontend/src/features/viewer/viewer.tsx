@@ -17,10 +17,10 @@ import {
   viewerPath,
   viewerScope,
 } from "../../app/viewer-link";
-import { SHORTCUTS } from "../../lib/shortcut-keys";
-import { useShortcuts } from "../../lib/shortcuts";
-import { burst } from "../../lib/taps";
-import { desktop } from "../../lib/viewport";
+import { burst } from "../../lib/gestures/taps";
+import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
+import { useShortcuts } from "../../lib/keys/shortcuts";
+import { desktop } from "../../lib/screen/viewport";
 import { noop, ready, reportError } from "../../queries/client";
 import {
   cachedMedia,
@@ -32,7 +32,7 @@ import {
   warmDetails,
 } from "../../queries/media";
 import { useModels } from "../../queries/models";
-import { SKIP, skip } from "../../ui/video-controls";
+import { SKIP, skip } from "../../ui/media/video-controls";
 import { recreate } from "../composer/draft/draft";
 import { listFilter } from "../gallery/filters/filters";
 import { followNow, followTile, revealTile } from "../gallery/tile/reveal";

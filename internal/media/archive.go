@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -32,7 +33,7 @@ func (f *Files) archiveUnrated(ctx context.Context, before int64) error {
 			return err
 		}
 		for account, ids := range batch {
-			store.GalleryPurged.Publish(f.hub.Publish, account, store.IDs{IDs: ids})
+			store.GalleryPurged.Publish(f.hub.Publish, account, events.IDs{IDs: ids})
 		}
 	}
 }

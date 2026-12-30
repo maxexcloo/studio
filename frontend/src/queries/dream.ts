@@ -11,9 +11,9 @@ import type {
   StudioResponse,
 } from "../api/types.gen";
 import { infiniteQueryOptions, queryOptions } from "../data/cache/options";
-import { refreshDiscards } from "../data/core";
+import { refreshDiscards } from "../data/items/media";
 // Dream: its cache keys and reads, deck counts and state, and the card deck per kind.
-import { onAccountReset } from "../lib/account-reset";
+import { onAccountReset } from "../lib/saved/account-reset";
 import { queryClient } from "./client";
 
 export type DreamState = StudioResponse<"GET /api/plugins/dream/state">;

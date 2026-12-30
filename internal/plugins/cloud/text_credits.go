@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type creditSource struct {
@@ -105,8 +105,8 @@ type creditReport struct {
 	Held bool `json:"held"`
 }
 
-func (c *creditCache) serve(ctx context.Context, a store.Account, _ plugin.None) (creditReport, error) {
-	if a.Role != store.Administrator {
+func (c *creditCache) serve(ctx context.Context, a accounts.Account, _ plugin.None) (creditReport, error) {
+	if a.Role != accounts.Administrator {
 		return creditReport{}, plugin.Refuse(http.StatusForbidden, "Administrator access required")
 	}
 	providers := c.read(ctx)

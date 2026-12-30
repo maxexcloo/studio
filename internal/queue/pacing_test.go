@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -58,7 +59,7 @@ func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +141,7 @@ func TestWaitingVideoStartsAfterWaitingImages(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ func stopDreamsVideo(t *testing.T, parts bool) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +320,7 @@ func TestSlowRewriteLeavesTheModelToReadyWork(t *testing.T) {
 		db.Close()
 	})
 	rewritten := make(chan struct{})
-	q.SetExpand(func(ctx context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	q.SetExpand(func(ctx context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
 		if string(params["prompt"]) != `"a slow gum tree"` {
 			return nil
 		}
@@ -330,7 +331,7 @@ func TestSlowRewriteLeavesTheModelToReadyWork(t *testing.T) {
 		params["prompt"] = json.RawMessage(`"a rewritten gum tree"`)
 		return nil
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,15 +397,15 @@ func TestAccountsTakeTurnsOnAModel(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	busy, err := db.Account(ctx, "busy", "Busy")
+	busy, err := db.Accounts.Account(ctx, "busy", "Busy")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := db.Account(ctx, "other", "Other")
+	other, err := db.Accounts.Account(ctx, "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
-	admit := func(account store.Account) store.Job {
+	admit := func(account accounts.Account) store.Job {
 		job, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "shared", Request: []byte(`{"prompt":"a gum tree"}`)})
 		if err != nil {
 			t.Fatal(err)
@@ -455,11 +456,11 @@ func TestRewrittenJobsStartInQueueOrder(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	q.SetExpand(func(context.Context, store.Account, *store.Job, map[string]json.RawMessage) error {
+	q.SetExpand(func(context.Context, accounts.Account, *store.Job, map[string]json.RawMessage) error {
 		time.Sleep(time.Millisecond)
 		return nil
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}

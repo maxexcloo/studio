@@ -4,15 +4,15 @@ import { ExternalLink, Play, RotateCw, Square, Trash2, X } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
 import type { LibraryTitledDownload } from "../../api/types.gen";
-import { transferring } from "../../data/cache/library-keys";
-import { about, bytes } from "../../lib/format";
+import { transferring } from "../../data/library/library-keys";
+import { about, bytes } from "../../lib/values/format";
 import { useDownload, useDownloads, useMoveFile, useStopDownload } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
-import { Button } from "../../ui/button";
-import { Group } from "../../ui/group";
-import { Icon } from "../../ui/icon";
-import { Progress } from "../../ui/progress";
-import { toast } from "../../ui/toast";
+import { Button } from "../../ui/buttons/button";
+import { Icon } from "../../ui/marks/icon";
+import { Progress } from "../../ui/marks/progress";
+import { toast } from "../../ui/notices/toast";
+import { Group } from "../../ui/rows/group";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 

@@ -17,16 +17,16 @@ import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../../api/media";
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
 import { viewerPath } from "../../../app/viewer-link";
-import { named } from "../../../data/core";
-import { dayLabel, duration, elapsed, timeLabel } from "../../../lib/format";
-import { ownControls } from "../../../lib/link";
-import { desktop } from "../../../lib/viewport";
+import { named } from "../../../data/models/models";
+import { ownControls } from "../../../lib/history/link";
+import { desktop } from "../../../lib/screen/viewport";
+import { dayLabel, duration, elapsed, timeLabel } from "../../../lib/values/format";
 import type { Model } from "../../../queries/models";
 import { scaled } from "../../../theme/presets";
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
-import { Ring, Tick } from "../../../ui/selection-marks";
-import { NameOrId } from "../../../ui/stored-id";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import { Ring, Tick } from "../../../ui/marks/selection-marks";
+import { NameOrId } from "../../../ui/marks/stored-id";
 import {
   ICON_PILL,
   PILL,
@@ -34,15 +34,15 @@ import {
   TileFoot,
   TileHead,
   TileMore,
-} from "../../../ui/tile-corners";
+} from "../../../ui/media/tile-corners";
 import {
   HoverClip,
   pictureSeen,
   sawPicture,
   useHoverPlay,
   usePictureRetry,
-} from "../../../ui/tile-media";
-import { reveal, type TileShow } from "../../../ui/tile-view";
+} from "../../../ui/media/tile-media";
+import { reveal, type TileShow } from "../../../ui/media/tile-view";
 import { comparisonOf, stacked } from "../../items/facts/stands-for";
 import { LINE, type Box } from "../layout/layout";
 import { captionLoras, type Part } from "./differences";
@@ -136,7 +136,7 @@ const place = (box: Box, pile: boolean, below: number) => ({
 });
 
 /**
- * A result of any kind, in the one tile layout (`ui/tile-corners.tsx`): badges top left, ⋯ top
+ * A result of any kind, in the one tile layout (`ui/media/tile-corners.tsx`): badges top left, ⋯ top
  * right, the caption bottom left, a sound's Play before it, and Like and Dislike bottom right, each
  * shown as the View menu's Show says. Without actions a given verdict stays as a mark.
  */

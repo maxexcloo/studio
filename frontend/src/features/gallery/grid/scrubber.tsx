@@ -1,10 +1,10 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
-import { documentScroller } from "../../../lib/document-scroll";
-import { count, shortDate } from "../../../lib/format";
-import { attached } from "../../../lib/ref";
-import { nextScrollFrame, onScrollFrame } from "../../../lib/scroll-frame";
-import { desktop } from "../../../lib/viewport";
+import { attached } from "../../../lib/screen/ref";
+import { desktop } from "../../../lib/screen/viewport";
+import { documentScroller } from "../../../lib/scroll/document-scroll";
+import { nextScrollFrame, onScrollFrame } from "../../../lib/scroll/scroll-frame";
+import { count, shortDate } from "../../../lib/values/format";
 import { ticksOf } from "./scrubber-ticks";
 
 type Day = { period: string; items: number };

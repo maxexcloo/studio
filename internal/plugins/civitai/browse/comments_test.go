@@ -8,7 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestCommentsGateUncensoredAccess(t *testing.T) {
@@ -30,7 +30,7 @@ func TestCommentsGateUncensoredAccess(t *testing.T) {
 	}
 	from := site.New(plugin.Services{}, client, "")
 	s := New(plugin.Services{}, from)
-	restricted := store.Account{ID: 2, Access: store.Access{Features: map[string]bool{"uncensoredModels": false}}}
+	restricted := accounts.Account{ID: 2, Access: accounts.Access{Features: map[string]bool{"uncensoredModels": false}}}
 	for _, query := range []string{"kind=model&id=7", "kind=media&id=10"} {
 		w := httptest.NewRecorder()
 		plugin.Handle(s.Comments).Serve(w, httptest.NewRequest("GET", "/comments?"+query, nil), restricted)

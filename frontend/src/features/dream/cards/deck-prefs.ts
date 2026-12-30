@@ -1,7 +1,7 @@
 // The deck's remembered choices, apart from its state so the shell can read the first cards without that.
 import { flush } from "solid-js";
 
-import { persisted } from "../../../lib/persisted";
+import { persisted } from "../../../lib/saved/persisted";
 import type { DeckView } from "../../../queries/dream";
 
 /** Fresh seed for a Mixed deck order. */

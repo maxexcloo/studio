@@ -23,7 +23,7 @@ func TestMediaNamesResolveEveryLegacySpelling(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	account, err := db.Account(ctx, "names", "Names")
+	account, err := db.Accounts.Account(ctx, "names", "Names")
 	if err != nil {
 		t.Fatal(err)
 	}

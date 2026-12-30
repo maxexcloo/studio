@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -121,10 +122,10 @@ func TestAnUncensoredVersionIsKeptFromThoseWithoutAccess(t *testing.T) {
 	if err := Import(t.Context(), db, []Entry{{Kind: "models", ID: "pair", Name: "Pair", Data: data}}); err != nil {
 		t.Fatal(err)
 	}
-	usual, open := store.Account{ID: 1}, store.Account{ID: 1}
+	usual, open := accounts.Account{ID: 1}, accounts.Account{ID: 1}
 	open.Access.Features = map[string]bool{"uncensoredModels": true}
 	for name, c := range map[string]struct {
-		a     store.Account
+		a     accounts.Account
 		shown bool
 	}{"without": {usual, false}, "with": {open, true}} {
 		e := Entry{Kind: "models", ID: "pair", Data: data}

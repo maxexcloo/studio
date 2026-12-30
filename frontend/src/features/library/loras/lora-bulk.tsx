@@ -2,13 +2,13 @@ import { createMemo, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
-import { count } from "../../../lib/format";
-import { collate } from "../../../lib/sort";
+import { collate } from "../../../lib/lists/sort";
+import { count } from "../../../lib/values/format";
 import { useDeleteItem, useSaveItem } from "../../../queries/library";
 import { useDistinctFamilyName, useModels } from "../../../queries/models";
-import { Button } from "../../../ui/button";
-import { confirmAction } from "../../../ui/dialogs";
-import { Menu } from "../../../ui/menu";
+import { Button } from "../../../ui/buttons/button";
+import { confirmAction } from "../../../ui/dialogs/dialogs";
+import { Menu } from "../../../ui/menus/menu";
 import { useInstalls } from "../../civitai/civitai-actions";
 import { useCivitaiInstall } from "../../civitai/queries";
 import { MarkReviewed } from "../list/review";

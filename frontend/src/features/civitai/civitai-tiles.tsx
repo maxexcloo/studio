@@ -3,13 +3,13 @@ import { Check, CircleCheck, CircleSlash, Download, Play, ThumbsUp } from "lucid
 import { Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
-import { compact, duration } from "../../lib/format";
+import { compact, duration } from "../../lib/values/format";
 import { scaled } from "../../theme/presets";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { Ring, Tick } from "../../ui/selection-bar";
-import { ICON_PILL, PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
-import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
+import { Ring, Tick } from "../../ui/bars/selection-bar";
+import { Icon } from "../../ui/marks/icon";
+import { ICON_PILL, PILL, TileFoot, TileHead, TileMore } from "../../ui/media/tile-corners";
+import { HoverClip, useHoverPlay, Poster } from "../../ui/media/tile-media";
+import type { MenuItem } from "../../ui/menus/menu";
 import { CardLink } from "../browse/card-link";
 import { FeedActions } from "../browse/feed-actions";
 import { InlineGallery } from "../browse/inline-gallery";
@@ -69,7 +69,7 @@ function Tile(props: {
 }
 
 /**
- * A tile in the one tile layout (`ui/tile-corners.tsx`): badges top left, `⋯` top right, the
+ * A tile in the one tile layout (`ui/media/tile-corners.tsx`): badges top left, `⋯` top right, the
  * caption bottom left and Like bottom right, where the gallery's sits, as the View menu's Show
  * says.
  */

@@ -18,7 +18,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // presetGateway is a cloud gateway that keeps each chat request. The model "cloud/refuses" declines
@@ -86,7 +86,7 @@ func presetStudio(t *testing.T) (apitest.Fixture, *presetGateway) {
 	}), g
 }
 
-func savePresets(t *testing.T, f apitest.Fixture, textModel string, presets ...store.ChatPreset) {
+func savePresets(t *testing.T, f apitest.Fixture, textModel string, presets ...settings.ChatPreset) {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{"chatPresets": presets, "textModel": textModel})
 	if err != nil {
@@ -111,7 +111,7 @@ func TestAPresetWritesForStudio(t *testing.T) {
 		{"cloud/fails", "cloud/writes", "cloud/fails cloud/writes", true},
 		{"cloud/refuses", "cloud/writes", "cloud/refuses cloud/writes", true},
 	} {
-		p := store.ChatPreset{Name: "Helper", Model: c.model, FallbackModel: c.fallback, Instructions: "Favor quiet scenes."}
+		p := settings.ChatPreset{Name: "Helper", Model: c.model, FallbackModel: c.fallback, Instructions: "Favor quiet scenes."}
 		if c.sampled {
 			p.Temperature, p.TopP = &temperature, &topP
 		}
@@ -142,10 +142,10 @@ func TestPresetsListAndSetUpChats(t *testing.T) {
 	f, _ := presetStudio(t)
 	temperature := 0.2
 	savePresets(t, f, "preset:own:Helper",
-		store.ChatPreset{Name: "Helper", Model: "cloud/writes", FallbackModel: "cloud/refuses", Thinking: "high", Instructions: "Be brief.", Temperature: &temperature},
-		store.ChatPreset{Name: "Open", Model: "cloud/open-uncensored"},
-		store.ChatPreset{Name: "Marked", Model: "cloud/writes", Uncensored: true},
-		store.ChatPreset{Name: "Gone", Model: "cloud/gone"})
+		settings.ChatPreset{Name: "Helper", Model: "cloud/writes", FallbackModel: "cloud/refuses", Thinking: "high", Instructions: "Be brief.", Temperature: &temperature},
+		settings.ChatPreset{Name: "Open", Model: "cloud/open-uncensored"},
+		settings.ChatPreset{Name: "Marked", Model: "cloud/writes", Uncensored: true},
+		settings.ChatPreset{Name: "Gone", Model: "cloud/gone"})
 	type entry struct {
 		ID, Name string
 		Preset   *struct{ Model, Name string }

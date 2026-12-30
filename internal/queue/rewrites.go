@@ -13,7 +13,9 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // rewriteLimit is how many of a run's prompts are rewritten at once where nothing says how many the
@@ -41,7 +43,7 @@ type rewrites struct {
 
 // SetRewriters sets what says how many of an account's prompts its text model may rewrite at once
 // for one run.
-func (q *Queue) SetRewriters(limit func(context.Context, store.Account) int) { q.rewriters = limit }
+func (q *Queue) SetRewriters(limit func(context.Context, accounts.Account) int) { q.rewriters = limit }
 
 // SetExpand sets the hooks that rewrite a job's request just before it runs, in order, such as
 // Chat enhancing the prompt and Library adding LoRA triggers and negatives. The stored
@@ -63,7 +65,7 @@ func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) 
 	if q.expandHook == nil {
 		return job, nil
 	}
-	a, err := q.db.EnabledAccount(ctx, job.AccountID)
+	a, err := q.db.Accounts.EnabledAccount(ctx, job.AccountID)
 	if err != nil {
 		return job, err
 	}
@@ -93,7 +95,7 @@ func rewriteOf(job store.Job) (rewriteRun, rewriteKey) {
 	}
 	// One that can't be read fails as it is rewritten.
 	_ = json.Unmarshal(job.Request, &params)
-	writes := job.Enhance != "" || slices.ContainsFunc(job.EnhanceAddOns, func(id string) bool { return id != store.AddOnGuides })
+	writes := job.Enhance != "" || slices.ContainsFunc(job.EnhanceAddOns, func(id string) bool { return id != settings.AddOnGuides })
 	return rewriteRun{job.RewriteRun(), writes}, rewriteKey{job.Model, job.Enhance, strings.Join(job.EnhanceAddOns, ","), params.Prompt, params.Negative}
 }
 
@@ -130,7 +132,7 @@ func (q *Queue) limitRewrites(ctx context.Context, e *expansion, account int64) 
 	if !e.run.writes || q.rewriters == nil {
 		return
 	}
-	a, err := q.db.EnabledAccount(ctx, account)
+	a, err := q.db.Accounts.EnabledAccount(ctx, account)
 	if err != nil {
 		// The rewrite itself reports it.
 		return

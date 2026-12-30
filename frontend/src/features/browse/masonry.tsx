@@ -2,10 +2,10 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
 
 import { warmImages } from "../../app/warm-images";
-import { watchAbove } from "../../lib/above";
-import { attached } from "../../lib/ref";
-import { desktop } from "../../lib/viewport";
-import { createVirtualizer } from "../../lib/virtual";
+import { attached } from "../../lib/screen/ref";
+import { desktop } from "../../lib/screen/viewport";
+import { watchAbove } from "../../lib/scroll/above";
+import { createVirtualizer } from "../../lib/scroll/virtual";
 import { deal, dealt, rememberDeal, type Deal } from "./deal";
 import { scrollerOf } from "./frame";
 import { BAND, visibleTiles, type PlacedTile } from "./visible-tiles";

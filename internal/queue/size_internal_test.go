@@ -11,7 +11,9 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
@@ -22,7 +24,7 @@ func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
 	if _, err := f.q.db.IngestMedia(ctx, picture.Path, &picture); err != nil {
 		t.Fatal(err)
 	}
-	f.q.SetPrepare(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	f.q.SetPrepare(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
 		if params["size"] == nil {
 			params["size"] = json.RawMessage(`"1024x1024"`)
 		}
@@ -65,7 +67,7 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 		t.Fatal(err)
 	}
 	bulk := 10
-	if _, err := f.q.db.PatchPreferences(ctx, f.account.ID, store.Preferences{DraftBulkMin: &bulk}); err != nil {
+	if _, err := f.q.db.Settings.PatchPreferences(ctx, f.account.ID, settings.Preferences{DraftBulkMin: &bulk}); err != nil {
 		t.Fatal(err)
 	}
 	picture := store.Media{AccountID: f.account.ID, Kind: "image", Path: "old.png", Width: 832, Height: 1248, MIME: "image/png", Model: "warm", Prompt: "a gum tree",

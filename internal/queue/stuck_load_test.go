@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -75,7 +76,7 @@ func failingLoad(w http.ResponseWriter, r *http.Request) {
 
 // pipedQueue is a queue whose Radiance is handler, reached in memory. Its test can't be parallel,
 // as it swaps the default transport the client copies.
-func pipedQueue(t *testing.T, handler http.Handler) (*queue.Queue, *store.Store, store.Account) {
+func pipedQueue(t *testing.T, handler http.Handler) (*queue.Queue, *store.Store, accounts.Account) {
 	t.Helper()
 	wire := pipes{make(chan net.Conn), make(chan struct{})}
 	server := &http.Server{Handler: handler}
@@ -103,7 +104,7 @@ func pipedQueue(t *testing.T, handler http.Handler) (*queue.Queue, *store.Store,
 		_ = server.Close()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}

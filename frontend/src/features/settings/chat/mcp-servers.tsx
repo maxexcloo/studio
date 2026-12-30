@@ -10,12 +10,12 @@ import {
   useTickServer,
 } from "../../../queries/account";
 import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { Group, Preview, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { TextField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { TextField } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { Icon } from "../../../ui/marks/icon";
+import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { ServerTools } from "./mcp-server-tools";
 
 /** The outside MCP servers this account's chats may call. */

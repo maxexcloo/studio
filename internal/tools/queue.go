@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"math"
+
+	"github.com/maxexcloo/studio/internal/plugin"
 
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func (s services) queueActions() []string {
@@ -50,7 +52,7 @@ func (s services) queueTools() map[string]plugin.Tool {
 	}
 }
 
-func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) queue(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ID     int64    `json:"id"`
 		Status []string `json:"status"`
@@ -101,7 +103,7 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 	return map[string]any{"queue": state, "services": services, "jobs": jobs, "waiting": order}, err
 }
 
-func (s services) queueControl(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) queueControl(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action   string  `json:"action"`
 		IDs      []int64 `json:"ids"`
@@ -185,8 +187,8 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		}
 		return s.Queue.SetGroupSpeed(ctx, a.ID, args.Group, speed)
 	case "pause_all", "resume_all":
-		if a.Role != store.Administrator {
-			return nil, store.ErrForbidden
+		if a.Role != accounts.Administrator {
+			return nil, accounts.ErrForbidden
 		}
 		if err := s.Queue.Hold(ctx, args.Action == "pause_all"); err != nil {
 			return nil, err
@@ -196,8 +198,8 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		if !s.On("dream") {
 			return nil, plugin.Choose(s.queueActions())
 		}
-		if a.Role != store.Administrator {
-			return nil, store.ErrForbidden
+		if a.Role != accounts.Administrator {
+			return nil, accounts.ErrForbidden
 		}
 		if err := s.Queue.HoldDream(ctx, args.Action == "pause_dream"); err != nil {
 			return nil, err
@@ -208,7 +210,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 }
 
 // job reads one job, as its newest retry where it ran again, and once done its result links.
-func (s services) job(ctx context.Context, a store.Account, id int64) (any, error) {
+func (s services) job(ctx context.Context, a accounts.Account, id int64) (any, error) {
 	job, err := s.Store.LatestJob(ctx, a.ID, id)
 	if err != nil {
 		return nil, err

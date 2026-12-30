@@ -13,8 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // The resolutions a call may name: a clip's short side, and an image's scale.
@@ -250,17 +250,17 @@ func imageTier(resolution string) int {
 
 // draftSize is the size a draft runs at on a model: about 1K where it is Fast and the call sizes nothing
 // itself. An edit in no named shape keeps its picture's.
-func draftSize(args Request, settings provenance.Settings, card capability.Set) string {
-	if card.Speed != store.SpeedFast || args.Size != "" || args.Resolution != "" || args.Settings.Size != "" || args.Settings.Resolution != "" {
-		return settings.Size
+func draftSize(args Request, made provenance.Settings, card capability.Set) string {
+	if card.Speed != settings.SpeedFast || args.Size != "" || args.Resolution != "" || args.Settings.Size != "" || args.Settings.Resolution != "" {
+		return made.Size
 	}
 	if args.Aspect != "" {
 		// requestSettings has refused one that doesn't read.
 		ratio, _ := capability.Ratio(shapeOf(args.Aspect))
 		return card.Draft(ratio)
 	}
-	if len(settings.References) > 0 || settings.Aspect != "" {
-		return settings.Size
+	if len(made.References) > 0 || made.Aspect != "" {
+		return made.Size
 	}
 	return card.Draft(0)
 }

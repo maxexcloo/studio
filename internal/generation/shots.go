@@ -12,13 +12,16 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Shot is one picture to make of characters, or with a Still one clip that starts from it.
 type Shot struct {
 	Prompt     string
-	Characters []store.Character
+	Characters []characters.Character
 	// History is the steps that led to the prompt, empty where they aren't known.
 	History provenance.PromptHistory
 	Still   int64
@@ -31,7 +34,7 @@ const clipWriters = 4
 // Shots are the jobs that make each shot in the aspect, unqueued: all stills or all clips, on the
 // model, or without one on the account's default, an edit model where a still's characters have
 // pictures to follow. A clip's prompt is put in the format its model takes (domains.Writer.Clip). For Chat and MCP they keep to Taste's Always and Never rules, as generate does.
-func (s Service) Shots(ctx context.Context, a store.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
+func (s Service) Shots(ctx context.Context, a accounts.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
 	kind := "image"
 	if len(shots) > 0 && shots[0].Still != 0 {
 		kind = "video"
@@ -66,7 +69,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 				return nil, err
 			}
 		}
-		pictures := store.CharacterReferences(shot.Characters)
+		pictures := characters.CharacterReferences(shot.Characters)
 		use := kind
 		if kind == "image" && len(pictures) > 0 {
 			use = "edit"
@@ -139,7 +142,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 	for i, t := range takes {
 		provider := s.Queue.ProviderOf(kind, t.on.model)
 		job := store.JobInput{Settings: t.settings, Prompt: t.prompt, Enhance: "off"}.Job(kind, provider)
-		job.Model, job.History, job.Characters = t.on.model, t.history, store.CharacterIDs(shots[i].Characters)
+		job.Model, job.History, job.Characters = t.on.model, t.history, characters.CharacterIDs(shots[i].Characters)
 		if kind == "video" {
 			job.ParentID, job.Action = &shots[i].Still, "animate"
 		}
@@ -153,7 +156,7 @@ func (s Service) Shots(ctx context.Context, a store.Account, model, aspect strin
 
 // ClipLength is the lengths made by the model Shots makes clips on: the one named, or without one the
 // account's default. It is nil while that isn't known, as when Radiance doesn't answer.
-func (s Service) ClipLength(ctx context.Context, a store.Account, model string) *capability.VideoLength {
+func (s Service) ClipLength(ctx context.Context, a accounts.Account, model string) *capability.VideoLength {
 	entries, err := s.catalogue(ctx, a, "video")
 	if err != nil {
 		return nil
@@ -167,8 +170,8 @@ func (s Service) ClipLength(ctx context.Context, a store.Account, model string) 
 
 // shotModel is the model named, or its class (fast or quality), once Radiance serves it, else the account's for the kind (image,
 // edit or video), and whether that switched from a default no longer served.
-func (s Service) shotModel(ctx context.Context, a store.Account, entries []ModelEntry, kind, named string) (string, bool, error) {
-	if named != "" && !store.IsSpeed(named) {
+func (s Service) shotModel(ctx context.Context, a accounts.Account, entries []ModelEntry, kind, named string) (string, bool, error) {
+	if named != "" && !settings.IsSpeed(named) {
 		output := kind
 		if kind == "edit" {
 			output = "image"

@@ -2,8 +2,8 @@ import { Show } from "solid-js";
 
 import type { TastePreferenceEditInput, TasteProfile } from "../../api/types.gen";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Chips } from "../../ui/chips";
-import { Group } from "../../ui/group";
+import { Chips } from "../../ui/buttons/chips";
+import { Group } from "../../ui/rows/group";
 import { Rule, Side } from "./side";
 
 /** Each area's ID, label and the plugin it belongs to, if any. */

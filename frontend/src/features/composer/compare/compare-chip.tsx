@@ -1,17 +1,17 @@
 import { Columns2, Dices } from "lucide";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
-import { persisted } from "../../../lib/persisted";
+import { persisted } from "../../../lib/saved/persisted";
 import { useLoras } from "../../../queries/library";
 import { useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
-import { Choice, PickerChip } from "../../../ui/picker-chip";
-import { PickerSwitch } from "../../../ui/picker-columns";
-import { Select } from "../../../ui/select";
-import { Stepper } from "../../../ui/stepper";
-import { SwitchRow } from "../../../ui/switch";
-import { TextArea } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { Select } from "../../../ui/fields/select";
+import { Stepper } from "../../../ui/fields/stepper";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { TextArea } from "../../../ui/fields/text-field";
+import { Icon } from "../../../ui/marks/icon";
+import { Choice, PickerChip } from "../../../ui/pickers/picker-chip";
+import { PickerSwitch } from "../../../ui/pickers/picker-columns";
 import { ModelList } from "../../models/model-list";
 import { dimensions, tiers } from "../../models/profile";
 import { useCurrent } from "../draft/current";

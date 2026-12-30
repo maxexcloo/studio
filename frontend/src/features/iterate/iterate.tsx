@@ -6,25 +6,25 @@ import type { StoreMedia } from "../../api/types.gen";
 import { page, scrollers } from "../../app/pages";
 import { listing, newTrailPath, trail, trailAt, trailPath } from "../../app/trails";
 import { useOpenViewer } from "../../app/viewer-link";
-import { leave } from "../../lib/back";
+import { leave } from "../../lib/history/back";
+import { follow } from "../../lib/history/link";
+import { fadeIn, reducedMotion } from "../../lib/screen/motion";
+import { desktop, wide } from "../../lib/screen/viewport";
 import {
   documentScroller,
   ownsWindow,
   programmaticScroll,
   scrollWithWindow,
-} from "../../lib/document-scroll";
-import { follow } from "../../lib/link";
-import { onScrollFrame } from "../../lib/scroll-frame";
-import { desktop, wide } from "../../lib/viewport";
+} from "../../lib/scroll/document-scroll";
+import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { cachedMedia } from "../../queries/media";
-import { fadeIn, reducedMotion } from "../../theme/motion";
-import { Button } from "../../ui/button";
-import { ContextMenu } from "../../ui/context-menu";
-import { Empty, LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { NewPill } from "../../ui/new-pill";
-import { DetailHeader } from "../../ui/sidebar";
+import { Button } from "../../ui/buttons/button";
+import { Empty, LoadingState } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { ContextMenu } from "../../ui/menus/context-menu";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menus/menu";
+import { NewPill } from "../../ui/notices/new-pill";
+import { DetailHeader } from "../../ui/pages/sidebar";
 import {
   editPrompt,
   pending,
@@ -111,7 +111,7 @@ export default function Iterate() {
     },
   );
   const arrives = (step: Step) => settled === trail() && !step.items.length;
-  // On a phone the list scrolls with the window while it shows (lib/document-scroll.ts). An open trail
+  // On a phone the list scrolls with the window while it shows (lib/scroll/document-scroll.ts). An open trail
   // always scrolls its own pane, as Chat's thread does, so the composer stays anchored beneath it.
   createEffect(
     () => !desktop() && page() === "iterate" && listing(),

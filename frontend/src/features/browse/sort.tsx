@@ -1,11 +1,11 @@
 import { ArrowDownUp } from "lucide";
 
-import { desktop } from "../../lib/viewport";
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
-import { byLabel } from "../../ui/menu-items";
-import { sortGroups } from "../../ui/sort-menu";
+import { desktop } from "../../lib/screen/viewport";
+import { Button } from "../../ui/buttons/button";
+import { Icon } from "../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../ui/menus/menu";
+import { byLabel } from "../../ui/menus/menu-items";
+import { sortGroups } from "../../ui/menus/sort-menu";
 
 /** A sort of Reddit's or Civitai's. */
 type Choice<T extends string> = { value: T; label: string };

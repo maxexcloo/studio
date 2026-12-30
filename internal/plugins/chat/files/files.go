@@ -22,7 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -45,7 +45,7 @@ func respond(w http.ResponseWriter, err error) bool {
 }
 
 // Upload keeps a PDF or text file, its name in the query, for a message to attach.
-func (s *Service) Upload(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) Upload(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile+1))
@@ -82,7 +82,7 @@ func ClearUnattached(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-func (s *Service) Serve(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) Serve(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	id, ok := plugin.PathID(w, r, "fileId", "file")
 	if !ok {
 		return

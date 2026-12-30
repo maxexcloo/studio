@@ -21,7 +21,9 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // An MCP client organises the gallery as its menus do: collections and saved views by name, a
@@ -120,7 +122,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 
 	// A recipe runs by name with the call's own arguments over it; one that needs a stand-in waits
 	// until the user agrees.
-	var recipe store.Recipe
+	var recipe settings.Recipe
 	call("recipes", fmt.Sprintf(`{"action":"save","name":"Gum","id":%d,"settings":{"steps":9,"size":"512x768","loras":[{"name":%q,"strength":0.4}]}}`, made.ID, radiancefake.Adapter), &recipe)
 	var queued struct {
 		Jobs []struct {
@@ -158,7 +160,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	call("generate", `{"prompt":"a waratah","recipe":"Gum","recipe_closest":true}`, &struct{}{})
 	call("delete_recipe", `{"name":"Gum"}`, &struct{}{})
 
-	var saved store.Character
+	var saved characters.Character
 	call("characters", fmt.Sprintf(`{"action":"save","name":"Ada","appearance":"tall, red hair","face":%d,"angle":%d}`, made.ID, made.ID), &saved)
 	call("characters", `{"action":"save","name":"ada","appearance":"tall, grey hair"}`, &saved)
 	if saved.Appearance != "tall, grey hair" || saved.Face != made.ID || saved.Angle != made.ID {
@@ -198,11 +200,11 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		t.Fatalf("cards: %+v", cards)
 	}
 	call("characters", `{"action":"save","name":"Ada","new_name":"Ida"}`, &saved)
-	if characters, err := f.DB.Characters(t.Context(), 1); err != nil || len(characters) != 1 || saved.Name != "Ida" || saved.Face != made.ID {
+	if characters, err := f.DB.Characters.All(t.Context(), 1); err != nil || len(characters) != 1 || saved.Name != "Ida" || saved.Face != made.ID {
 		t.Fatalf("renaming Ada should keep one character with her face: %+v %+v %v", saved, characters, err)
 	}
 	call("delete_character", `{"name":"Ida"}`, &struct{}{})
-	if characters, err := f.DB.Characters(t.Context(), 1); err != nil || len(characters) != 0 {
+	if characters, err := f.DB.Characters.All(t.Context(), 1); err != nil || len(characters) != 0 {
 		t.Fatalf("delete_character left %+v %v", characters, err)
 	}
 

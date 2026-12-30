@@ -2,8 +2,8 @@ import { createEffect, createSignal } from "solid-js";
 
 import type { StoreJob, StoreQueueState } from "../api/types.gen";
 // Lightweight Activity status helpers kept out of the full panel model so the top bar stays small.
-import { onAccountReset } from "../lib/account-reset";
-import { about } from "../lib/format";
+import { onAccountReset } from "../lib/saved/account-reset";
+import { about } from "../lib/values/format";
 
 // One shared 1-second clock for active countdowns and time-left displays; ticks only while needed.
 const [clock, setClock] = createSignal(Date.now());

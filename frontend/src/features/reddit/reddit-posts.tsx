@@ -1,11 +1,11 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
-import { columnsOn } from "../../lib/columns";
-import { pick } from "../../lib/pick";
-import { attached } from "../../lib/ref";
-import { createVirtualizer } from "../../lib/virtual";
-import { fadeIn } from "../../theme/motion";
-import { ContextMenu } from "../../ui/context-menu";
+import { pick } from "../../lib/lists/pick";
+import { columnsOn } from "../../lib/screen/columns";
+import { fadeIn } from "../../lib/screen/motion";
+import { attached } from "../../lib/screen/ref";
+import { createVirtualizer } from "../../lib/scroll/virtual";
+import { ContextMenu } from "../../ui/menus/context-menu";
 import { createPlaced, Masonry } from "../browse/masonry";
 import type { RedditPost } from "./queries";
 import type { Reddit } from "./reddit-actions";

@@ -2,13 +2,14 @@ import { useNavigate } from "@solidjs/router";
 import { Images, MessageSquare, Music } from "lucide";
 import { createSignal, Show } from "solid-js";
 
+import { coverUrl } from "../../../api/media";
 import type { SharesSharedLink } from "../../../api/types.gen";
-import { dateTime } from "../../../lib/format";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { Group, Preview, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { toast } from "../../../ui/toast";
+import { dateTime } from "../../../lib/values/format";
+import { Button } from "../../../ui/buttons/button";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { Icon } from "../../../ui/marks/icon";
+import { toast } from "../../../ui/notices/toast";
+import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { useRevokeAllLinks, useRevokeLink, useSharedLinks } from "../../shares/queries";
 
 const KINDS: Record<string, string> = { audio: "Audio", image: "Image", video: "Video" };
@@ -65,7 +66,7 @@ export function SharedLinks() {
                     l.endsAt ? `Ends ${dateTime(l.endsAt)}` : "Ends when revoked",
                   ].join(" · ")}
                   wrapMeta
-                  cover={cover}
+                  cover={coverUrl(cover)}
                   lead={
                     cover ? undefined : (
                       <span class="flex size-10 shrink-0 items-center justify-center rounded-sm bg-default text-muted">

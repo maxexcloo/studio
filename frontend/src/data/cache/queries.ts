@@ -1,5 +1,5 @@
 // Query keys and options for the core routes. Events keep these fresh, so none goes stale on a
-// timer; each root key is owned by one event handler in cache/events.ts.
+// timer; each root key is owned by one event handler in changes/events.ts.
 import { type QueryClient } from "@tanstack/query-core";
 
 import { api, restarting, StudioError } from "../../api/client.ts";

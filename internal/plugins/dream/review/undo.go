@@ -9,15 +9,17 @@ import (
 	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
-func (s *Service) Undo(ctx context.Context, a store.Account, in wire.Named) (plugin.None, error) {
+func (s *Service) Undo(ctx context.Context, a accounts.Account, in wire.Named) (plugin.None, error) {
 	var cancelled, removed, galleryRemoved []int64
 	var unsaved int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
@@ -121,7 +123,7 @@ func (s *Service) Undo(ctx context.Context, a store.Account, in wire.Named) (plu
 	}
 	s.DiscardWithdrawn(s.Context, a.ID)
 	if unsaved != 0 {
-		store.CharacterDeleted.Publish(s.Publish, a.ID, store.RemovedID{ID: unsaved})
+		characters.CharacterDeleted.Publish(s.Publish, a.ID, events.RemovedID{ID: unsaved})
 	}
 	for _, child := range removed {
 		plugin.DreamCardChanged.Publish(s.Publish, a.ID, plugin.DreamCard{ID: child, Status: "withdrawn"})

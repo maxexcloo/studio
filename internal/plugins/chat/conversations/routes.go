@@ -11,14 +11,16 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
-func (s *Service) List(ctx context.Context, a store.Account, in wire.ConversationQuery) (wire.ConversationPage, error) {
+func (s *Service) List(ctx context.Context, a accounts.Account, in wire.ConversationQuery) (wire.ConversationPage, error) {
 	l := listing{Query: strings.TrimSpace(in.Query), Sort: in.Sort, Media: in.Media == "true", Pinned: in.Pinned == "true", Model: in.Model}
 	page := wire.ConversationPage{Items: []wire.Conversation{}}
 	if _, ok := listOrders[l.Sort]; len(l.Query) > 200 || !ok {
@@ -74,7 +76,7 @@ func messageCursor(raw string) (int64, error) {
 	return id, nil
 }
 
-func (s *Service) Open(ctx context.Context, a store.Account, in wire.ThreadQuery) (wire.ThreadPage, error) {
+func (s *Service) Open(ctx context.Context, a accounts.Account, in wire.ThreadQuery) (wire.ThreadPage, error) {
 	after, afterErr := messageCursor(in.After)
 	before, beforeErr := messageCursor(in.Before)
 	if err := cmp.Or(afterErr, beforeErr); err != nil || in.After != "" && in.Before != "" {
@@ -105,7 +107,7 @@ func (s *Service) Open(ctx context.Context, a store.Account, in wire.ThreadQuery
 	return page, nil
 }
 
-func (s *Service) Edit(ctx context.Context, a store.Account, in wire.ConversationEdit) (wire.Conversation, error) {
+func (s *Service) Edit(ctx context.Context, a accounts.Account, in wire.ConversationEdit) (wire.Conversation, error) {
 	c, err := s.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return c, err
@@ -168,7 +170,7 @@ func (s *Service) Edit(ctx context.Context, a store.Account, in wire.Conversatio
 	return s.Changed(a.ID, c), nil
 }
 
-func (s *Service) Delete(ctx context.Context, a store.Account, in wire.ConversationPath) (plugin.None, error) {
+func (s *Service) Delete(ctx context.Context, a accounts.Account, in wire.ConversationPath) (plugin.None, error) {
 	if _, err := s.Lookup(ctx, a.ID, in.ID); err != nil {
 		return plugin.None{}, err
 	}
@@ -182,13 +184,13 @@ func (s *Service) Delete(ctx context.Context, a store.Account, in wire.Conversat
 	})
 	if err == nil {
 		s.files.Sweep(ctx)
-		plugin.ChatDeleted.Publish(s.Publish, a.ID, store.Removed{ID: in.ID})
+		plugin.ChatDeleted.Publish(s.Publish, a.ID, events.Removed{ID: in.ID})
 	}
 	return plugin.None{}, err
 }
 
 // Version shows another version of a message: the thread follows it to its newest reply.
-func (s *Service) Version(ctx context.Context, a store.Account, in wire.MessagePath) (wire.Conversation, error) {
+func (s *Service) Version(ctx context.Context, a accounts.Account, in wire.MessagePath) (wire.Conversation, error) {
 	c, err := s.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return c, err
@@ -235,7 +237,7 @@ func (s *Service) showFrom(ctx context.Context, account int64, conversation stri
 
 // Fork copies a conversation up to and including a message, with the results of any tool calls it
 // made, into a new conversation on the same model.
-func (s *Service) Fork(ctx context.Context, a store.Account, in wire.ForkRequest) (wire.Conversation, error) {
+func (s *Service) Fork(ctx context.Context, a accounts.Account, in wire.ForkRequest) (wire.Conversation, error) {
 	c, err := s.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return c, err
@@ -293,8 +295,8 @@ func (s *Service) Fork(ctx context.Context, a store.Account, in wire.ForkRequest
 
 // SetUnsent saves the message the person is writing in a conversation, so another device opens
 // the chat with it.
-func (s *Service) SetUnsent(ctx context.Context, a store.Account, in wire.UnsentMessage) (plugin.None, error) {
-	if len(in.Unsent) > store.MaxChatDraft {
+func (s *Service) SetUnsent(ctx context.Context, a accounts.Account, in wire.UnsentMessage) (plugin.None, error) {
+	if len(in.Unsent) > settings.MaxChatDraft {
 		return plugin.None{}, assistant.ErrInput
 	}
 	return plugin.None{}, s.SaveUnsent(ctx, a.ID, in.ID, in.Unsent)

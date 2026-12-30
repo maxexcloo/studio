@@ -5,7 +5,7 @@ import (
 	"net/url"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // userSorts are the orders Redlib lists a user's comments in.
@@ -24,7 +24,7 @@ type commentPage struct {
 
 // userComments answers a page of a user's comments from Redlib's page of them, each with the post it
 // answers, newest first unless `sort` names another order; `after` pages on.
-func (s *service) userComments(ctx context.Context, _ store.Account, in commentsQuery) (commentPage, error) {
+func (s *service) userComments(ctx context.Context, _ accounts.Account, in commentsQuery) (commentPage, error) {
 	if !community.MatchString(in.Name) || !userSorts[in.Sort] || (in.After != "" && !afterID.MatchString(in.After)) {
 		return commentPage{}, plugin.ToolError{Message: "Choose a Reddit user"}
 	}

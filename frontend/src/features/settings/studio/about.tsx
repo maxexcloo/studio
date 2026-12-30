@@ -2,17 +2,17 @@ import { useQuery } from "@tanstack/solid-query";
 import { ExternalLink } from "lucide";
 import { Show } from "solid-js";
 
-import { settingsQueries } from "../../../data/core";
-import { release, releaseNotes, REPOSITORY } from "../../../lib/release";
-import { standalone } from "../../../lib/viewport";
+import { settingsQueries } from "../../../data/cache/settings";
+import { standalone } from "../../../lib/screen/viewport";
 import { update } from "../../../pwa/register";
 import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { CopyButton } from "../../../ui/copy-button";
-import { Group } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { Row } from "../../../ui/row";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import { CopyButton } from "../../../ui/notices/copy-button";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 import { keyTitle } from "../config/key-title";
+import { release, releaseNotes, REPOSITORY } from "./release";
 
 const Link = (props: { href: string; children: string }) => (
   <a

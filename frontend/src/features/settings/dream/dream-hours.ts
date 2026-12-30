@@ -1,5 +1,5 @@
 import type { DreamEstimate as Estimate } from "../../../api/types.gen";
-import { count } from "../../../lib/format";
+import { count } from "../../../lib/values/format";
 
 /** A figure as an estimate gives it: to the nearest five once past twenty. */
 const near = (n: number) => (n > 20 ? Math.round(n / 5) * 5 : n);

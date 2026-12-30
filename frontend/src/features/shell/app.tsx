@@ -15,6 +15,7 @@ import {
 import { awayNotice } from "../../app/away-notice";
 import { browsing, openLink, setBrowsing } from "../../app/browsing";
 import { choices, kindAt, narrowFromLink } from "../../app/gallery-state";
+import { recovery } from "../../app/guard";
 import {
   barPage,
   isPage,
@@ -30,17 +31,16 @@ import { openShortcuts } from "../../app/sheets";
 import { showIterate } from "../../app/trails";
 import { pagePath } from "../../app/viewer-link";
 import { whenIdle } from "../../app/warm";
-import { departs, returnsWith } from "../../lib/back";
-import { STUDIO_KEYS, useShortcuts } from "../../lib/shortcuts";
-import { desktop, inApp } from "../../lib/viewport";
+import { departs, returnsWith } from "../../lib/history/back";
+import { STUDIO_KEYS, useShortcuts } from "../../lib/keys/shortcuts";
+import { desktop, inApp } from "../../lib/screen/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
-import { CopyButton } from "../../ui/copy-button";
-import { Empty } from "../../ui/empty";
-import { recovery } from "../../ui/guard";
-import { NewPill } from "../../ui/new-pill";
-import { Toaster } from "../../ui/notice-slot";
-import { closeDialogs } from "../../ui/overlay";
+import { Button } from "../../ui/buttons/button";
+import { closeDialogs } from "../../ui/layers/overlay";
+import { Empty } from "../../ui/marks/empty";
+import { CopyButton } from "../../ui/notices/copy-button";
+import { NewPill } from "../../ui/notices/new-pill";
+import { Toaster } from "../../ui/notices/notice-slot";
 import { openActivity } from "../activity/activity";
 import { AccountGate } from "../auth/gate";
 import { highlightOnReveal } from "../gallery/tile/reveal";
@@ -56,7 +56,9 @@ const Browser = lazy(() => import("./browser").then((m) => ({ default: m.Browser
 const CharacterWizard = lazy(() =>
   import("../characters/open").then((m) => ({ default: m.CharacterWizard })),
 );
-const Dialogs = lazy(() => import("../../ui/dialogs-view").then((m) => ({ default: m.Dialogs })));
+const Dialogs = lazy(() =>
+  import("../../ui/dialogs/dialogs-view").then((m) => ({ default: m.Dialogs })),
+);
 const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.InstallSheet })));
 const NewProjectForm = lazy(() =>
   import("../dream/projects/new-project").then((m) => ({ default: m.NewProjectForm })),

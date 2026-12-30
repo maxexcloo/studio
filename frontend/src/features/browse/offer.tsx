@@ -15,9 +15,9 @@ import {
   WandSparkles,
 } from "lucide";
 
-import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { type MenuItem, newTab } from "../../ui/menu";
-import { byLabel, group, menuSection } from "../../ui/menu-items";
+import { DISLIKE, Icon, LIKE } from "../../ui/marks/icon";
+import { type MenuItem, newTab } from "../../ui/menus/menu";
+import { byLabel, group, menuSection } from "../../ui/menus/menu-items";
 import type { ExternalAction } from "./external-viewer";
 import { hide, unhide, type HideRef, type Source } from "./hides";
 

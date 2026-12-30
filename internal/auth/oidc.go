@@ -10,9 +10,8 @@ import (
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"golang.org/x/oauth2"
-
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 const loginCookie = "studio_oidc"
@@ -104,14 +103,14 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = id.Subject
 	}
-	account, err := s.db.SignIn(ctx, s.Identity(id.Subject), name, admin)
+	account, err := s.db.Accounts.SignIn(ctx, s.Identity(id.Subject), name, admin)
 	if errors.Is(err, sql.ErrNoRows) {
 		signInResult(w, r, "refused")
 		return
 	}
 	if err == nil {
 		if old, cookieErr := r.Cookie(sessionCookie); cookieErr == nil {
-			err = s.db.DeleteSession(ctx, store.TokenHash(old.Value))
+			err = s.db.Accounts.DeleteSession(ctx, accounts.TokenHash(old.Value))
 		}
 	}
 	if err == nil {

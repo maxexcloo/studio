@@ -2,19 +2,19 @@ import { Combine, Dices, SlidersHorizontal, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT } from "../../../api/types.gen";
-import { count as counted } from "../../../lib/format";
-import { SPEEDS } from "../../../lib/speed";
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
-import { CHOICES, Choice, PickerChip } from "../../../ui/picker-chip";
-import { Select } from "../../../ui/select";
-import { Slider } from "../../../ui/slider";
-import { Stepper } from "../../../ui/stepper";
-import { SwitchRow } from "../../../ui/switch";
-import { TextField } from "../../../ui/text-field";
+import { count as counted } from "../../../lib/values/format";
+import { Button } from "../../../ui/buttons/button";
+import { Select } from "../../../ui/fields/select";
+import { Slider } from "../../../ui/fields/slider";
+import { Stepper } from "../../../ui/fields/stepper";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { TextField } from "../../../ui/fields/text-field";
+import { Icon } from "../../../ui/marks/icon";
+import { CHOICES, Choice, PickerChip } from "../../../ui/pickers/picker-chip";
 import { lengths, qualityLabel, rebalanceLabel, samplerName } from "../../models/profile";
 import { useCount, useCurrent, useStandardLength } from "../draft/current";
 import { composer, draft, randomSeed, updateDraft, type Draft } from "../draft/draft";
+import { SPEEDS } from "./speeds";
 import { UpscaleAfter } from "./upscale-after";
 
 /** Whether a recommended range leaves a choice: unknown or wider than one value. */

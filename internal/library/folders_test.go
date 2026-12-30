@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -92,12 +93,12 @@ func TestDirectionAdaptsOnlyDynamicTemplates(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
 	fixed := Template{Instruction: "Light it from one window."}
-	if text, err := fixed.Direction(t.Context(), db, store.Account{}, "edit", nil); err != nil || text != fixed.Instruction {
+	if text, err := fixed.Direction(t.Context(), db, accounts.Account{}, "edit", nil); err != nil || text != fixed.Instruction {
 		t.Fatalf("a fixed template should go as written: %q %v", text, err)
 	}
 	dynamic := fixed
 	dynamic.Dynamic = true
-	text, err := dynamic.Direction(t.Context(), db, store.Account{}, "edit", nil)
+	text, err := dynamic.Direction(t.Context(), db, accounts.Account{}, "edit", nil)
 	if err != nil || !strings.HasPrefix(text, fixed.Instruction) || !strings.Contains(text, "three different ways") {
 		t.Fatalf("a dynamic template should be a direction to adapt: %q %v", text, err)
 	}
@@ -109,12 +110,12 @@ func TestOnlyChangeTemplatesLeadWithTheSubject(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
 	for _, kind := range []string{"animate", "change"} {
-		list, err := Templates(t.Context(), db, store.Account{}, kind)
+		list, err := Templates(t.Context(), db, accounts.Account{}, kind)
 		if err != nil || len(list) == 0 {
 			t.Fatalf("%d %s templates: %v", len(list), kind, err)
 		}
 		for _, template := range list {
-			text, err := template.Direction(t.Context(), db, store.Account{}, "", rand.New(rand.NewPCG(1, 0)))
+			text, err := template.Direction(t.Context(), db, accounts.Account{}, "", rand.New(rand.NewPCG(1, 0)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +140,7 @@ func TestPickForMeDrawsAFewApproaches(t *testing.T) {
 	db := templateStore(t)
 	var templates []Template
 	for _, kind := range []string{"animate", "change"} {
-		list, err := Templates(t.Context(), db, store.Account{}, kind)
+		list, err := Templates(t.Context(), db, accounts.Account{}, kind)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +168,7 @@ func TestPickForMeDrawsAFewApproaches(t *testing.T) {
 				}
 			}
 			for seed := range uint64(100) {
-				text, err := pick.Direction(t.Context(), db, store.Account{}, action, rand.New(rand.NewPCG(seed, 0)))
+				text, err := pick.Direction(t.Context(), db, accounts.Account{}, action, rand.New(rand.NewPCG(seed, 0)))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -192,7 +193,7 @@ func TestPickForMeDrawsAFewApproaches(t *testing.T) {
 
 func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 	t.Parallel()
-	theme, err := FindTemplate(t.Context(), nil, store.Account{}, "animate", "animate:mishap")
+	theme, err := FindTemplate(t.Context(), nil, accounts.Account{}, "animate", "animate:mishap")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +214,7 @@ func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 			}
 		}
 	}
-	cuts, err := FindTemplate(t.Context(), nil, store.Account{}, "animate", "animate:quick-cuts")
+	cuts, err := FindTemplate(t.Context(), nil, accounts.Account{}, "animate", "animate:quick-cuts")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +229,7 @@ func TestEachModifierChangesTheWrittenInstruction(t *testing.T) {
 func TestShapeIsForScreensOnly(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
-	selfie, err := FindTemplate(t.Context(), db, store.Account{}, "change", "change:mirror-selfie")
+	selfie, err := FindTemplate(t.Context(), db, accounts.Account{}, "change", "change:mirror-selfie")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,12 +350,12 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if own, err := FindTemplate(t.Context(), db, store.Account{}, "animate", ids[0]); err != nil || own.Name != "Mine" || own.Instruction != "My own words." {
+	if own, err := FindTemplate(t.Context(), db, accounts.Account{}, "animate", ids[0]); err != nil || own.Name != "Mine" || own.Instruction != "My own words." {
 		t.Fatalf("seeding replaced someone's own record: %+v %v", own, err)
 	}
 	for _, id := range ids[1:] {
 		kind, name, _ := strings.Cut(id, ":")
-		got, err := FindTemplate(t.Context(), db, store.Account{}, kind, id)
+		got, err := FindTemplate(t.Context(), db, accounts.Account{}, kind, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -365,7 +366,7 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 			t.Errorf("%s has an unfit description: %q", id, got.Description)
 		}
 		// No approaches of other templates are drawn into it, so nothing draws from rng.
-		text, err := got.Direction(t.Context(), db, store.Account{}, "", nil)
+		text, err := got.Direction(t.Context(), db, accounts.Account{}, "", nil)
 		if err != nil || !strings.HasSuffix(text, got.Instruction) || strings.Contains(text, "\n- ") {
 			t.Errorf("%s should direct in its own words alone: %q %v", id, text, err)
 		}

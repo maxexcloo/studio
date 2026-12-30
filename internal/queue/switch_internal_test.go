@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -75,7 +76,7 @@ func (f oneFails) Fleet(context.Context) (radiance.Fleet, map[string]radiance.Mo
 type switchFixture struct {
 	t        *testing.T
 	q        *Queue
-	account  store.Account
+	account  accounts.Account
 	mu       sync.Mutex
 	runs     []string
 	said     string
@@ -106,7 +107,7 @@ func newSwitchFixture(t *testing.T, status int) *switchFixture {
 		f.q.Wait()
 		db.Close()
 	})
-	if f.account, err = db.Account(ctx, "fixture", "Fixture"); err != nil {
+	if f.account, err = db.Accounts.Account(ctx, "fixture", "Fixture"); err != nil {
 		t.Fatal(err)
 	}
 	return f

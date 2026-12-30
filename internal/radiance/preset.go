@@ -8,14 +8,16 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Preset is a preset someone chose in place of a text model, with the ID that names it. Its setup
 // holds for its model and its fallback alone: work that moves to any other model leaves it behind.
 type Preset struct {
 	ID string
-	store.ChatPreset
+	settings.ChatPreset
 }
 
 // Variety tells a writer how far a batch's prompts should differ, by a chat's or preset's Variety.
@@ -28,12 +30,12 @@ type accountKey struct{}
 
 // WithAccount says whom the assistant's calls made with ctx write for, whose access decides the
 // presets they may use. Without one a call has no uncensored preset.
-func WithAccount(ctx context.Context, a store.Account) context.Context {
+func WithAccount(ctx context.Context, a accounts.Account) context.Context {
 	return context.WithValue(ctx, accountKey{}, a)
 }
 
-func accountOf(ctx context.Context) store.Account {
-	a, _ := ctx.Value(accountKey{}).(store.Account)
+func accountOf(ctx context.Context) accounts.Account {
+	a, _ := ctx.Value(accountKey{}).(accounts.Account)
 	return a
 }
 
@@ -116,7 +118,7 @@ func Prepared(ctx context.Context, model string, messages []ChatMessage) (contex
 // chosen is the model a setting comes to, with the preset where it names one. A preset that is gone
 // or, like a model, that the call's account may not use counts as unset.
 func (a *Assistant) chosen(ctx context.Context, id string) (string, *Preset) {
-	if !store.IsPreset(id) {
+	if !settings.IsPreset(id) {
 		if account := accountOf(ctx); id != "" && account.ID != 0 && !account.Access.Features["uncensoredModels"] &&
 			(models.NamedUncensored(id) || a.Restricted != nil && a.Restricted(ctx, id)) {
 			return "", nil
@@ -128,7 +130,7 @@ func (a *Assistant) chosen(ctx context.Context, id string) (string, *Preset) {
 	}
 	p, err := a.Presets(ctx, accountOf(ctx), id)
 	if err != nil {
-		if !errors.Is(err, store.ErrPreset) {
+		if !errors.Is(err, settings.ErrPreset) {
 			slog.Warn("Studio could not read a text model preset", "error", err)
 		}
 		return "", nil
@@ -235,8 +237,8 @@ func (a *Assistant) cloudReads(ctx context.Context, model string) bool {
 
 // LocalChat is Assistant.LocalChat on client: a chat model the account may use answers, loaded if
 // need be, where it can read what it is shown.
-func LocalChat(client *Client, db *store.Store) func(context.Context, store.Account, string, []ChatMessage) (string, error) {
-	return func(ctx context.Context, account store.Account, model string, messages []ChatMessage) (string, error) {
+func LocalChat(client *Client, db *store.Store) func(context.Context, accounts.Account, string, []ChatMessage) (string, error) {
+	return func(ctx context.Context, account accounts.Account, model string, messages []ChatMessage) (string, error) {
 		models, err := client.Catalogue(ctx, db, account)
 		if err != nil {
 			return "", err

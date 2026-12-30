@@ -1,20 +1,20 @@
 import { History, Pin, X } from "lucide";
 import { createEffect, For, Loading, Show, untrack } from "solid-js";
 
-import { ago } from "../../../lib/format";
-import { createSearch } from "../../../lib/search";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { withKeys } from "../../../lib/shortcuts";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { withKeys } from "../../../lib/keys/shortcuts";
+import { createSearch } from "../../../lib/lists/search";
+import { ago } from "../../../lib/values/format";
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../../queries/composer";
 import { useModelName } from "../../../queries/models";
-import { Button } from "../../../ui/button";
-import { Empty, LoadingState } from "../../../ui/empty";
-import { highlight, options, PickerHeading, pickerKeys } from "../../../ui/grouped-picker";
-import { Icon } from "../../../ui/icon";
-import { SPEEDS } from "../../../ui/menu-items";
-import { DialogFooter } from "../../../ui/modal";
-import { Choice, PickerChip } from "../../../ui/picker-chip";
-import { SearchField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { SearchField } from "../../../ui/fields/text-field";
+import { DialogFooter } from "../../../ui/layers/modal";
+import { Empty, LoadingState } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { SPEEDS } from "../../../ui/menus/menu-items";
+import { highlight, options, PickerHeading, pickerKeys } from "../../../ui/pickers/grouped-picker";
+import { Choice, PickerChip } from "../../../ui/pickers/picker-chip";
 import { composer, draft, shelf, swapDraft, updateDraft } from "../draft/draft";
 import { propose } from "./proposal";
 

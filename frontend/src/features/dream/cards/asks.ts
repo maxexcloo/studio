@@ -9,7 +9,7 @@ import {
 } from "lucide";
 
 import type { DreamCard, StoreMedia } from "../../../api/types.gen";
-import { useAskChat } from "../../../lib/handover";
+import { useAskChat } from "../../../app/handover";
 import { mediaOf, useSteerDream, useVariations } from "../../../queries/dream";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { useIterateRow } from "../../items/send/iterate-row";

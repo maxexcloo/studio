@@ -2,8 +2,7 @@ import { Check, Pencil, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { TasteAsk, TasteRef, TasteSuggestion } from "../../api/types.gen";
-import { ago } from "../../lib/format";
-import { undoable } from "../../lib/undo";
+import { ago } from "../../lib/values/format";
 import { settle } from "../../queries/client";
 import {
   undoSuggestion,
@@ -12,11 +11,12 @@ import {
   useDismissAsk,
   useSuggestedAvoids,
 } from "../../queries/taste";
-import { Button } from "../../ui/button";
-import { askText } from "../../ui/dialogs";
-import { Icon } from "../../ui/icon";
-import { Section } from "../../ui/section";
-import { toast } from "../../ui/toast";
+import { Button } from "../../ui/buttons/button";
+import { askText } from "../../ui/dialogs/dialogs";
+import { Icon } from "../../ui/marks/icon";
+import { toast } from "../../ui/notices/toast";
+import { undoable } from "../../ui/notices/undo";
+import { Section } from "../../ui/rows/section";
 import { useRefName } from "./names";
 
 /** Taste's suggestions: what to avoid everywhere, then tidy-ups of its own lists, each with why, what it changes and its preview. */

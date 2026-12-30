@@ -3,10 +3,10 @@ import { createSignal } from "solid-js";
 
 import type { CivitaiMediaStats } from "../../api/types.gen";
 import { places } from "../../app/browsing";
-import type { Columns } from "../../lib/columns";
-import { persisted } from "../../lib/persisted";
-import { desktop } from "../../lib/viewport";
-import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
+import { persisted } from "../../lib/saved/persisted";
+import type { Columns } from "../../lib/screen/columns";
+import { desktop } from "../../lib/screen/viewport";
+import { tileShown, type Layout, type TileShow } from "../../ui/media/tile-view";
 import { MEDIA_ORDER, MODEL_ORDER } from "./following";
 
 export const NEWEST = "Newest";

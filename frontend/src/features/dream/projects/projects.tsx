@@ -5,11 +5,10 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../../api/media";
 import type { DreamProject } from "../../../api/types.gen";
 import { SuggestionsButton } from "../../../app/suggestions-button";
-import { kept } from "../../../lib/entry";
-import { count } from "../../../lib/format";
-import { persisted } from "../../../lib/persisted";
-import { byName } from "../../../lib/sort";
-import { undoable } from "../../../lib/undo";
+import { kept } from "../../../lib/history/entry";
+import { byName } from "../../../lib/lists/sort";
+import { persisted } from "../../../lib/saved/persisted";
+import { count } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import {
   useDeletedProjects,
@@ -19,18 +18,19 @@ import {
   useRestoreProject,
 } from "../../../queries/dream-projects";
 import { useProjects } from "../../../queries/projects";
-import { FacetChips } from "../../../ui/active-filters";
-import { Button } from "../../../ui/button";
-import { Chip } from "../../../ui/chips";
-import { Empty } from "../../../ui/empty";
-import { FilterFacets } from "../../../ui/filter-facets";
-import { FilterPopup } from "../../../ui/filter-popup";
-import { Icon } from "../../../ui/icon";
-import { Menu, MoreButton } from "../../../ui/menu";
-import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
-import { Stats } from "../../../ui/stat-table";
-import { SwitchRow } from "../../../ui/switch";
-import { Toolbar } from "../../../ui/toolbar";
+import { Toolbar } from "../../../ui/bars/toolbar";
+import { Button } from "../../../ui/buttons/button";
+import { Chip } from "../../../ui/buttons/chips";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { FacetChips } from "../../../ui/filters/active-filters";
+import { FilterFacets } from "../../../ui/filters/filter-facets";
+import { FilterPopup } from "../../../ui/filters/filter-popup";
+import { Empty } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, MoreButton } from "../../../ui/menus/menu";
+import { SortMenu, type SortChoice } from "../../../ui/menus/sort-menu";
+import { undoable } from "../../../ui/notices/undo";
+import { Stats } from "../../../ui/rows/stat-table";
 import { showResults } from "../../items/send/show-results";
 import { savePrefs } from "../cards/deck-prefs";
 import { NO_FILTERS } from "../cards/state";

@@ -2,13 +2,13 @@ import { EyeOff } from "lucide";
 import { Show } from "solid-js";
 
 import type { PluginHidden } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
-import { byLabel } from "../../ui/menu-items";
-import { toast } from "../../ui/toast";
-import { SHOW_TRIGGER } from "../../ui/toolbar";
+import { desktop } from "../../lib/screen/viewport";
+import { SHOW_TRIGGER } from "../../ui/bars/toolbar";
+import { Button } from "../../ui/buttons/button";
+import { Icon } from "../../ui/marks/icon";
+import { Menu, MoreButton, type MenuItem } from "../../ui/menus/menu";
+import { byLabel } from "../../ui/menus/menu-items";
+import { toast } from "../../ui/notices/toast";
 import { hide, unhide, type Source } from "./hides";
 
 /**

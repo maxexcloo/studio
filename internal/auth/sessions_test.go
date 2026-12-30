@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -26,15 +26,15 @@ func TestAKeptSessionFollowsEveryChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, err := db.SetUp(ctx, PasswordIdentity("admin"), "Admin", "hash")
+	admin, err := db.Accounts.SetUp(ctx, PasswordIdentity("admin"), "Admin", "hash")
 	if err != nil {
 		t.Fatal(err)
 	}
-	group := store.Group{ID: "readers", Name: "Readers", Features: map[string]bool{"loras": true}}
-	if err := db.SaveGroup(ctx, admin.ID, group); err != nil {
+	group := accounts.Group{ID: "readers", Name: "Readers", Features: map[string]bool{"loras": true}}
+	if err := db.Accounts.SaveGroup(ctx, admin.ID, group); err != nil {
 		t.Fatal(err)
 	}
-	person, err := db.SaveAdminAccount(ctx, admin.ID, store.AdminAccount{Subject: PasswordIdentity("person"), Name: "Person", Role: store.User, GroupID: &group.ID})
+	person, err := db.Accounts.SaveAdminAccount(ctx, admin.ID, accounts.AdminAccount{Subject: PasswordIdentity("person"), Name: "Person", Role: accounts.User, GroupID: &group.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestAKeptSessionFollowsEveryChange(t *testing.T) {
 	signIn := func() *http.Request {
 		t.Helper()
 		r := httptest.NewRequest("GET", "/", nil)
-		token, _, err := s.session(r, store.Account{ID: person.ID})
+		token, _, err := s.session(r, accounts.Account{ID: person.ID})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,13 +67,13 @@ func TestAKeptSessionFollowsEveryChange(t *testing.T) {
 		t.Fatal("the session isn't kept")
 	}
 	group.Features = map[string]bool{"loras": false}
-	if err := db.SaveGroup(ctx, admin.ID, group); err != nil {
+	if err := db.Accounts.SaveGroup(ctx, admin.ID, group); err != nil {
 		t.Fatal(err)
 	}
 	if session, ok := read(r); !ok || session.Account.Access.Features["loras"] {
 		t.Fatal("a group's change didn't reach a kept session")
 	}
-	if _, err := db.RenameAccount(ctx, person.ID, "Someone"); err != nil {
+	if _, err := db.Accounts.RenameAccount(ctx, person.ID, "Someone"); err != nil {
 		t.Fatal(err)
 	}
 	if session, ok := read(r); !ok || session.Account.Name != "Someone" {
@@ -83,30 +83,30 @@ func TestAKeptSessionFollowsEveryChange(t *testing.T) {
 	for name, end := range map[string]func(*http.Request) error{
 		"signing out": func(r *http.Request) error { return s.Logout(httptest.NewRecorder(), r) },
 		"revoking it": func(r *http.Request) error {
-			devices, err := db.SessionDevices(ctx, person.ID, s.SessionKey(r))
+			devices, err := db.Accounts.SessionDevices(ctx, person.ID, s.SessionKey(r))
 			if err != nil {
 				return err
 			}
 			for _, d := range devices {
 				if d.Current {
-					_, err = db.RevokeSessionDevice(ctx, person.ID, d.ID)
+					_, err = db.Accounts.RevokeSessionDevice(ctx, person.ID, d.ID)
 				}
 			}
 			return err
 		},
 		"ending the others": func(*http.Request) error {
-			_, err := db.RevokeOtherSessions(ctx, person.ID, "another")
+			_, err := db.Accounts.RevokeOtherSessions(ctx, person.ID, "another")
 			return err
 		},
 		"changing the account": func(*http.Request) error {
-			_, err := db.EditAdminAccount(ctx, admin.ID, person.ID, store.AccountPatch{})
+			_, err := db.Accounts.EditAdminAccount(ctx, admin.ID, person.ID, accounts.AccountPatch{})
 			return err
 		},
 		"a password change": func(r *http.Request) error {
-			if err := db.SetPassword(ctx, person.ID, person.ID, "other"); err != nil {
+			if err := db.Accounts.SetPassword(ctx, person.ID, person.ID, "other"); err != nil {
 				return err
 			}
-			_, err := db.RevokeOtherSessions(ctx, person.ID, "another")
+			_, err := db.Accounts.RevokeOtherSessions(ctx, person.ID, "another")
 			return err
 		},
 		"any other write": func(*http.Request) error {

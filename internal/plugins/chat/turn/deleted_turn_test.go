@@ -11,11 +11,11 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // readingChat is testChat on a model that reads pictures and PDFs, whose replies are answered in turn.
-func readingChat(t *testing.T, replies ...error) (*Service, store.Account, chan plugin.ChatTurn, *[]wire.Conversation) {
+func readingChat(t *testing.T, replies ...error) (*Service, accounts.Account, chan plugin.ChatTurn, *[]wire.Conversation) {
 	t.Helper()
 	turns, changed := make(chan plugin.ChatTurn, 16), &[]wire.Conversation{}
 	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
@@ -36,7 +36,7 @@ func readingChat(t *testing.T, replies ...error) (*Service, store.Account, chan 
 	return s, a, turns, changed
 }
 
-func lastUser(t *testing.T, s *Service, a store.Account) int64 {
+func lastUser(t *testing.T, s *Service, a accounts.Account) int64 {
 	t.Helper()
 	records, err := s.conversations.Records(t.Context(), a.ID, "c", 0, true)
 	if err != nil {

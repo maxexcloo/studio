@@ -2,9 +2,9 @@ import { Show } from "solid-js";
 
 import type { StoreDraftMode } from "../../../api/types.gen";
 import { useMe, usePreferences, useSavePreferences } from "../../../queries/settings";
-import { Group } from "../../../ui/group";
-import { Row } from "../../../ui/row";
-import { Select } from "../../../ui/select";
+import { Select } from "../../../ui/fields/select";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 import { AccountRows } from "./default-rows";
 
 const DRAFT_MINS: Array<{ value: string; label: string; description: string }> = [

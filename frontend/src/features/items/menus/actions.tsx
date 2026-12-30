@@ -16,20 +16,20 @@ import {
 } from "lucide";
 
 import type { StoreMedia } from "../../../api/types.gen";
+import { chatAbout, useAskChat } from "../../../app/handover";
 import { openReport } from "../../../app/report";
-import { chatAbout, useAskChat } from "../../../lib/handover";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
 // greyed rather than hidden.
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { keyHint, RATING_KEYS } from "../../../lib/shortcuts";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
 import { noop } from "../../../queries/client";
 import { useDelete, useRating } from "../../../queries/media";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Spinner } from "../../../ui/empty";
-import { DISLIKE, LIKE, Icon } from "../../../ui/icon";
-import { newTab, type MenuItem } from "../../../ui/menu";
-import { copyMenu, menuSection } from "../../../ui/menu-items";
+import { Spinner } from "../../../ui/marks/empty";
+import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
+import { newTab, type MenuItem } from "../../../ui/menus/menu";
+import { copyMenu, menuSection } from "../../../ui/menus/menu-items";
 import { useCharacterRow } from "../../composer/characters/character-row";
 import { confirmDelete, openRename } from "../dialogs/dialogs";
 import { useItemJobs, writingLabel, type Options } from "../runs/item-jobs";

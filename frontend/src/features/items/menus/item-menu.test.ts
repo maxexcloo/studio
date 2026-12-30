@@ -10,18 +10,18 @@ vi.resetModules();
 // Test files share their modules, so the next one must not load these mocks.
 afterAll(() => void vi.resetModules());
 vi.mock("../../../app/report", () => ({ openReport: () => {} }));
-vi.mock("../../../lib/handover", () => ({ useAskChat: () => () => {} }));
-vi.mock("../../../lib/shortcut-keys", () => ({ SHORTCUTS: {} }));
-vi.mock("../../../lib/shortcuts", () => ({ RATING_KEYS: {} }));
+vi.mock("../../../app/handover", () => ({ useAskChat: () => () => {} }));
+vi.mock("../../../lib/keys/shortcut-keys", () => ({ SHORTCUTS: {} }));
+vi.mock("../../../lib/keys/shortcuts", () => ({ RATING_KEYS: {} }));
 vi.mock("../../../queries/client", () => ({}));
 vi.mock("../../../queries/media", () => ({
   useDelete: () => ({}),
   useRating: () => ({ held: () => false }),
 }));
 vi.mock("../../../queries/settings", () => ({ hasPlugin: () => false, useMe: () => ({}) }));
-vi.mock("../../../ui/empty", () => ({ Spinner: () => "spinner" }));
-vi.mock("../../../ui/icon", () => ({ DISLIKE: [], Icon: () => "icon", LIKE: [] }));
-vi.mock("../../../ui/menu", () => ({ newTab: () => [] }));
+vi.mock("../../../ui/marks/empty", () => ({ Spinner: () => "spinner" }));
+vi.mock("../../../ui/marks/icon", () => ({ DISLIKE: [], Icon: () => "icon", LIKE: [] }));
+vi.mock("../../../ui/menus/menu", () => ({ newTab: () => [] }));
 vi.mock("../../composer/characters/character-row", () => ({
   useCharacterRow: () => () => ({ label: "Character" }),
 }));
@@ -59,7 +59,7 @@ vi.mock("../send/share", () => ({
 }));
 
 const { useItemActions } = await import("./actions");
-const { sectionsOf } = await import("../../../ui/menu-rows.fixture");
+const { sectionsOf } = await import("../../../ui/menus/menu-rows.fixture");
 
 const item = (kind: string, id = 1) => ({ id, kind, verdict: "" }) as StoreMedia;
 const rowOf = (m: StoreMedia, id: string) =>

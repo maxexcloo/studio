@@ -12,8 +12,10 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 const (
@@ -38,7 +40,7 @@ type writeForm struct {
 
 // write has the account's text model write a storyboard's shots from its brief and characters, and its
 // title where it has none. It finishes though whoever asked has gone, as after a reload.
-func (s *service) write(ctx context.Context, a store.Account, in writeForm) (storyboard, error) {
+func (s *service) write(ctx context.Context, a accounts.Account, in writeForm) (storyboard, error) {
 	if in.Count == 0 {
 		in.Count = defaultWritten
 	}
@@ -46,7 +48,7 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 		return storyboard{}, plugin.InputError(fmt.Sprintf("Write 1 to %d shots at a time", maxWritten))
 	}
 	var board storyboard
-	var cast []store.Character
+	var cast []characters.Character
 	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		if board, err = read(ctx, tx, a.ID, in.ID); err != nil {
 			return err
@@ -55,7 +57,7 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 		for _, c := range board.Characters {
 			ids = append(ids, c.ID)
 		}
-		cast, err = store.CharactersByID(ctx, tx, a.ID, ids)
+		cast, err = characters.CharactersByID(ctx, tx, a.ID, ids)
 		return err
 	}); err != nil {
 		return storyboard{}, plugin.Missing(err, notFound)
@@ -85,7 +87,7 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 	}
 	shots := make([]shotInput, len(written.Shots))
 	for i, t := range written.Shots {
-		shots[i] = shotInput{Prompt: t.Prompt, Camera: t.Camera, Seconds: min(max(int(math.Round(t.Seconds)), 0), store.MaxVideoSeconds),
+		shots[i] = shotInput{Prompt: t.Prompt, Camera: t.Camera, Seconds: min(max(int(math.Round(t.Seconds)), 0), settings.MaxVideoSeconds),
 			history: history.With(provenance.PromptStep{Step: provenance.StepWritten, Model: writers.Last(), Prompt: words(t.Prompt, t.Camera)})}
 		for _, c := range cast {
 			if slices.ContainsFunc(t.Characters, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), c.Name) }) {
@@ -112,7 +114,7 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 			return err
 		}
 		// A character deleted meanwhile leaves its shots.
-		current, err := store.CharactersByID(ctx, tx, a.ID, castIDs(cast))
+		current, err := characters.CharactersByID(ctx, tx, a.ID, castIDs(cast))
 		if err != nil {
 			return err
 		}
@@ -125,7 +127,7 @@ func (s *service) write(ctx context.Context, a store.Account, in writeForm) (sto
 	})
 }
 
-func castIDs(cast []store.Character) []int64 {
+func castIDs(cast []characters.Character) []int64 {
 	ids := make([]int64, len(cast))
 	for i, c := range cast {
 		ids[i] = c.ID

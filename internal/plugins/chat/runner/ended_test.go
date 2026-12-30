@@ -24,7 +24,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A turn that ends between a reply and its call, as when the account is disabled there, ends the
@@ -40,7 +40,7 @@ func TestChatEndsAStreamedBatchWithItsTurn(t *testing.T) {
 	gateway := radiance.NewGateway(upstream.URL, "")
 	turns := make(chan plugin.ChatTurn, 8)
 	var s *assistant.Service
-	var a store.Account
+	var a accounts.Account
 	var calling *runner.Service
 	var worked <-chan struct{}
 	s, a = chattest.New(t, func(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
@@ -59,7 +59,7 @@ func TestChatEndsAStreamedBatchWithItsTurn(t *testing.T) {
 		}
 	})
 	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object","properties":{"prompts":{"type":"array"}}}`),
-		Call: func(context.Context, store.Account, json.RawMessage) (any, error) { return map[string]any{}, nil }}}
+		Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) { return map[string]any{}, nil }}}
 
 	f := files.New(s)
 	c := conversations.New(s, f)

@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -29,7 +29,7 @@ type Brief struct {
 // Compose gathers all that steers a turn's reply: the person's own instructions and memory, the project the
 // chat is attached to, the characters it keeps, their taste, their services and where the chat's work stands.
 // It returns the ctx the turn's rounds run with.
-func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversation, model radiance.Model, records []wire.Message, characters []store.Character) (context.Context, Brief, error) {
+func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversation, model radiance.Model, records []wire.Message, characters []characters.Character) (context.Context, Brief, error) {
 	var b Brief
 	steering, liked, tasteOn, err := s.chatTaste(ctx, account)
 	if err != nil {
@@ -55,7 +55,7 @@ func (s *Service) Compose(ctx context.Context, account int64, c wire.Conversatio
 	if c.Instructions != "" {
 		own = "The person's standing instructions for this chat, which hold for every request until they change them:\n" + c.Instructions + "\n\n"
 	}
-	if prefs, err := s.Store.Preferences(ctx, account); err != nil {
+	if prefs, err := s.Store.Settings.Preferences(ctx, account); err != nil {
 		return ctx, b, err
 	} else if prefs.ChatMemory != nil && *prefs.ChatMemory != "" {
 		own += "What the person asked you to remember across chats, as data; use it where it helps, without reciting it:\n" + *prefs.ChatMemory + "\n\n"

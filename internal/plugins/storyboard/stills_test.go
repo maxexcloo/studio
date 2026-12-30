@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -35,7 +35,7 @@ func TestStillsAreMadeApprovedAndRedoneOneAtATime(t *testing.T) {
 	dir := t.TempDir()
 	f := studio(t, dir)
 	face := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image"}})[0]
-	mara, err := f.DB.SaveCharacter(t.Context(), 1, store.Character{Name: "Mara", Appearance: "a tall woman with silver hair", Face: face})
+	mara, err := f.DB.Characters.SaveCharacter(t.Context(), 1, characters.Character{Name: "Mara", Appearance: "a tall woman with silver hair", Face: face})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestAFailedRedoKeepsTheStill(t *testing.T) {
 func TestAStillKeepsHowItsPromptCameAbout(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir())
-	mara, err := f.DB.SaveCharacter(t.Context(), 1, store.Character{Name: "Mara", Appearance: "a tall woman with silver hair"})
+	mara, err := f.DB.Characters.SaveCharacter(t.Context(), 1, characters.Character{Name: "Mara", Appearance: "a tall woman with silver hair"})
 	if err != nil {
 		t.Fatal(err)
 	}

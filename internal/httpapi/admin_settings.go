@@ -17,7 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -41,11 +42,11 @@ type Settings struct {
 }
 
 // appSettings lists the settings Administration edits.
-func (a API) appSettings(ctx context.Context, account store.Account, _ plugin.None) ([]plugin.AppSetting, error) {
+func (a API) appSettings(ctx context.Context, account accounts.Account, _ plugin.None) ([]plugin.AppSetting, error) {
 	if err := administrators(account); err != nil {
 		return nil, err
 	}
-	stored, err := a.DB.Settings(ctx)
+	stored, err := a.DB.Settings.All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -66,11 +67,11 @@ func (a API) editable() []config.Setting {
 // setAppSetting sets or, given null, clears a setting, after checking Studio would still start with
 // it. When studio.yaml is writable, edits write directly to studio.yaml; when no config file is used
 // or a key is not in a read-only file, edits save to SQLite.
-func (a API) setAppSetting(ctx context.Context, account store.Account, in plugin.SettingChange) ([]plugin.AppSetting, error) {
+func (a API) setAppSetting(ctx context.Context, account accounts.Account, in plugin.SettingChange) ([]plugin.AppSetting, error) {
 	if err := administrators(account); err != nil {
 		return nil, err
 	}
-	stored, err := a.DB.Settings(ctx)
+	stored, err := a.DB.Settings.All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +98,7 @@ func (a API) setAppSetting(ctx context.Context, account store.Account, in plugin
 			return nil, plugin.Refuse(http.StatusBadRequest, "Provide an environment variable name such as "+config.Variable(key))
 		}
 	}
-	if text, _ := value.(string); store.IsOwnPreset(text) {
+	if text, _ := value.(string); settings.IsOwnPreset(text) {
 		return nil, plugin.Refuse(http.StatusBadRequest, "Choose a preset offered to everyone for "+key)
 	}
 	if text, _ := value.(string); key == "server.public-url" && text != "" {
@@ -142,15 +143,15 @@ func (a API) setAppSetting(ctx context.Context, account store.Account, in plugin
 			return nil, err
 		}
 		if value == nil {
-			if err := a.DB.ClearSetting(ctx, account.ID, key); err != nil {
+			if err := a.DB.Settings.ClearSetting(ctx, account.ID, key); err != nil {
 				return nil, adminError(err)
 			}
 		}
 	} else {
 		if value == nil {
-			err = a.DB.ClearSetting(ctx, account.ID, key)
+			err = a.DB.Settings.ClearSetting(ctx, account.ID, key)
 		} else {
-			err = a.DB.SaveSetting(ctx, account.ID, key, value, nil)
+			err = a.DB.Settings.SaveSetting(ctx, account.ID, key, value, nil)
 		}
 		if err != nil {
 			return nil, adminError(err)
@@ -162,7 +163,7 @@ func (a API) setAppSetting(ctx context.Context, account store.Account, in plugin
 	return a.listSettings(ctx, account, candidateStored), nil
 }
 
-func (a API) listSettings(ctx context.Context, account store.Account, stored map[string]json.RawMessage) []plugin.AppSetting {
+func (a API) listSettings(ctx context.Context, account accounts.Account, stored map[string]json.RawMessage) []plugin.AppSetting {
 	s, app := a.Settings, a.editable()
 	fileWritable := s.File.Writable()
 	values := s.File.Values(s.List, stored)
@@ -286,7 +287,7 @@ type radianceTestResult struct {
 
 // testRadiance checks whether a candidate Radiance URL (and optional API key environment variable)
 // answers before saving it, returning live model count and latency or a plain-English error.
-func (a API) testRadiance(ctx context.Context, account store.Account, in radianceTestRequest) (radianceTestResult, error) {
+func (a API) testRadiance(ctx context.Context, account accounts.Account, in radianceTestRequest) (radianceTestResult, error) {
 	if err := administrators(account); err != nil {
 		return radianceTestResult{}, err
 	}
@@ -326,11 +327,11 @@ func (a API) testRadiance(ctx context.Context, account store.Account, in radianc
 
 // exportSettings downloads Studio's effective non-default configuration as studio.yaml,
 // omitting secret values and referencing secrets only by environment variable name.
-func (a API) exportSettings(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) exportSettings(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	if !plugin.Respond(w, administrators(account), "") {
 		return
 	}
-	stored, err := a.DB.Settings(r.Context())
+	stored, err := a.DB.Settings.All(r.Context())
 	if !plugin.Respond(w, err, "") {
 		return
 	}
@@ -347,7 +348,7 @@ func (a API) exportSettings(w http.ResponseWriter, r *http.Request, account stor
 }
 
 // restart restarts Studio for an administrator, applying changed settings.
-func (a API) restart(ctx context.Context, account store.Account, _ plugin.None) (plugin.None, error) {
+func (a API) restart(ctx context.Context, account accounts.Account, _ plugin.None) (plugin.None, error) {
 	if err := administrators(account); err != nil {
 		return plugin.None{}, err
 	}
@@ -361,7 +362,7 @@ func (a API) restart(ctx context.Context, account store.Account, _ plugin.None) 
 // starts refuses a restart that Studio wouldn't come back from, saying what its settings lack.
 func (a API) starts(ctx context.Context) error {
 	s := a.Settings
-	stored, err := a.DB.Settings(ctx)
+	stored, err := a.DB.Settings.All(ctx)
 	if err != nil {
 		return err
 	}

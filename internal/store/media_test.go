@@ -18,11 +18,11 @@ func TestDerivedListsTheAccountsResultsThatTookAnItemAsAReference(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer db.Close()
-	owner, err := db.SignIn(ctx, "owner", "Owner", true)
+	owner, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := db.SignIn(ctx, "other", "Other", false)
+	other, err := db.Accounts.SignIn(ctx, "other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	owner, err := db.SignIn(ctx, "owner", "Owner", true)
+	owner, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	owner, err := db.SignIn(ctx, "owner", "Owner", true)
+	owner, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestReingestingRetiredMediaCreatesFreshRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	owner, err := db.SignIn(ctx, "owner", "Owner", true)
+	owner, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func selectionStore(t *testing.T) (*Store, int64) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	owner, err := db.SignIn(t.Context(), "owner", "Owner", true)
+	owner, err := db.Accounts.SignIn(t.Context(), "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}

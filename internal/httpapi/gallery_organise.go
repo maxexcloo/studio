@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type timelineQuery struct {
@@ -20,7 +21,7 @@ type timelineQuery struct {
 	TimeZone string `json:"-" query:"timeZone"`
 }
 
-func (a API) timeline(ctx context.Context, account store.Account, in timelineQuery) ([]store.GalleryPeriod, error) {
+func (a API) timeline(ctx context.Context, account accounts.Account, in timelineQuery) ([]store.GalleryPeriod, error) {
 	filter, err := a.parseGallery(ctx, account.ID, in.filterQuery)
 	zone, zoneErr := time.LoadLocation(cmp.Or(in.TimeZone, "UTC"))
 	if err != nil || zoneErr != nil {
@@ -34,12 +35,12 @@ type kindQuery struct {
 	Kind string `json:"-" query:"kind"`
 }
 
-func (a API) pageCounts(ctx context.Context, account store.Account, in kindQuery) (store.GalleryCounts, error) {
+func (a API) pageCounts(ctx context.Context, account accounts.Account, in kindQuery) (store.GalleryCounts, error) {
 	counts, err := a.actions().Counts(ctx, account.ID, in.Kind)
 	return counts, galleryError(err)
 }
 
-func (a API) facets(ctx context.Context, account store.Account, in filterQuery) (store.GalleryFacets, error) {
+func (a API) facets(ctx context.Context, account accounts.Account, in filterQuery) (store.GalleryFacets, error) {
 	filter, err := a.parseGallery(ctx, account.ID, in)
 	if err != nil {
 		return store.GalleryFacets{}, galleryError(gallery.ErrFilter)
@@ -54,7 +55,7 @@ type tagQuery struct {
 }
 
 // tags finds the tags a search names among the items a filter keeps, most used first.
-func (a API) tags(ctx context.Context, account store.Account, in tagQuery) ([]store.FacetValue, error) {
+func (a API) tags(ctx context.Context, account accounts.Account, in tagQuery) ([]store.FacetValue, error) {
 	filter, err := a.parseGallery(ctx, account.ID, in.filterQuery)
 	if err != nil {
 		return nil, galleryError(gallery.ErrFilter)
@@ -64,16 +65,16 @@ func (a API) tags(ctx context.Context, account store.Account, in tagQuery) ([]st
 }
 
 // descriptions reports the administrator's pass over gallery captions and vectors.
-func (a API) descriptions(ctx context.Context, account store.Account, _ plugin.None) (gallery.Status, error) {
+func (a API) descriptions(ctx context.Context, account accounts.Account, _ plugin.None) (gallery.Status, error) {
 	return a.describing(ctx, account, a.Gallery.Status)
 }
 
 // describe starts that pass.
-func (a API) describe(ctx context.Context, account store.Account, _ plugin.None) (gallery.Status, error) {
+func (a API) describe(ctx context.Context, account accounts.Account, _ plugin.None) (gallery.Status, error) {
 	return a.describing(ctx, account, a.Gallery.CatchUp)
 }
 
-func (a API) describing(ctx context.Context, account store.Account, read func(context.Context) (gallery.Status, error)) (gallery.Status, error) {
+func (a API) describing(ctx context.Context, account accounts.Account, read func(context.Context) (gallery.Status, error)) (gallery.Status, error) {
 	if err := administrators(account); err != nil {
 		return gallery.Status{}, err
 	}
@@ -85,7 +86,7 @@ func (a API) describing(ctx context.Context, account store.Account, read func(co
 }
 
 // assistantStatus is whether anyone is here and the model Studio's background work uses now.
-func (a API) assistantStatus(ctx context.Context, account store.Account, _ plugin.None) (radiance.AssistantStatus, error) {
+func (a API) assistantStatus(ctx context.Context, account accounts.Account, _ plugin.None) (radiance.AssistantStatus, error) {
 	if err := administrators(account); err != nil || a.Assistant == nil {
 		return radiance.AssistantStatus{}, err
 	}
@@ -97,7 +98,7 @@ type marksForm struct {
 	store.MediaMarks
 }
 
-func (a API) markMedia(ctx context.Context, account store.Account, in marksForm) (store.Media, error) {
+func (a API) markMedia(ctx context.Context, account accounts.Account, in marksForm) (store.Media, error) {
 	item, err := a.actions().Mark(ctx, account.ID, in.ID, in.MediaMarks)
 	return item, galleryError(err)
 }
@@ -149,7 +150,7 @@ type bulkResult struct {
 	Was string `json:"was,omitempty"`
 }
 
-func (a API) bulkMedia(ctx context.Context, account store.Account, in bulkForm) ([]bulkResult, error) {
+func (a API) bulkMedia(ctx context.Context, account accounts.Account, in bulkForm) ([]bulkResult, error) {
 	if !slices.Contains(gallery.BulkActions, in.Action) {
 		return nil, galleryError(gallery.ErrBulk)
 	}
@@ -172,7 +173,7 @@ type collectionID struct {
 	Collection string `json:"-" path:"collection"`
 }
 
-func (a API) collections(ctx context.Context, account store.Account, _ plugin.None) ([]store.Collection, error) {
+func (a API) collections(ctx context.Context, account accounts.Account, _ plugin.None) ([]store.Collection, error) {
 	rows, err := a.DB.Collections(ctx, account.ID)
 	return rows, galleryError(err)
 }
@@ -182,7 +183,7 @@ type holdingForm struct {
 }
 
 // collectionsHolding names the collections every item asked about is in, which menus tick.
-func (a API) collectionsHolding(ctx context.Context, account store.Account, in holdingForm) ([]string, error) {
+func (a API) collectionsHolding(ctx context.Context, account accounts.Account, in holdingForm) ([]string, error) {
 	ids := make([]int64, 0, len(in.IDs))
 	for _, raw := range in.IDs {
 		id, _ := strconv.ParseInt(raw, 10, 64)
@@ -194,7 +195,7 @@ func (a API) collectionsHolding(ctx context.Context, account store.Account, in h
 	return a.DB.CollectionsHolding(ctx, account.ID, ids)
 }
 
-func (a API) deleteCollection(ctx context.Context, account store.Account, in collectionID) (plugin.None, error) {
+func (a API) deleteCollection(ctx context.Context, account accounts.Account, in collectionID) (plugin.None, error) {
 	return plugin.None{}, galleryError(a.actions().DeleteCollection(ctx, account.ID, in.Collection))
 }
 
@@ -205,7 +206,7 @@ type collectionForm struct {
 }
 
 // saveCollection saves the collection its address names, or a new one.
-func (a API) saveCollection(ctx context.Context, account store.Account, in collectionForm) (store.Collection, error) {
+func (a API) saveCollection(ctx context.Context, account accounts.Account, in collectionForm) (store.Collection, error) {
 	row, err := a.actions().SaveCollection(ctx, account.ID, in.Collection, in.Name, in.MediaIDs)
 	return row, galleryError(err)
 }
@@ -215,11 +216,11 @@ type collectionMediaForm struct {
 	mediaSelection
 }
 
-func (a API) collect(ctx context.Context, account store.Account, in collectionMediaForm) (store.Collection, error) {
+func (a API) collect(ctx context.Context, account accounts.Account, in collectionMediaForm) (store.Collection, error) {
 	return a.changeCollection(ctx, account.ID, in, true)
 }
 
-func (a API) uncollect(ctx context.Context, account store.Account, in collectionMediaForm) (store.Collection, error) {
+func (a API) uncollect(ctx context.Context, account accounts.Account, in collectionMediaForm) (store.Collection, error) {
 	return a.changeCollection(ctx, account.ID, in, false)
 }
 

@@ -31,7 +31,7 @@ func TestSavedCardsMigrationKeepsCardsAndTheirJobs(t *testing.T) {
 	if err := db.MigratePlugin(ctx, "dream", testsqlite.MigrationsBefore(t, migrations.Files, "175")); err != nil {
 		t.Fatal(err)
 	}
-	a, err := db.Account(ctx, "person", "Person")
+	a, err := db.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}

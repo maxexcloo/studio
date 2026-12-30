@@ -3,8 +3,8 @@ import { For, Show } from "solid-js";
 
 import { useMcpServers } from "../../queries/account";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Icon } from "../../ui/icon";
-import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
+import { Icon } from "../../ui/marks/icon";
+import { CHOICES, Choice, PickerChip } from "../../ui/pickers/picker-chip";
 
 /** The outside servers whose tools this chat uses, shown once the account has any. */
 export function ToolsChip(props: { servers: string[]; onServers: (ids: string[]) => void }) {

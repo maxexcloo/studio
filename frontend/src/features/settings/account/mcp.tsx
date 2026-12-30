@@ -2,8 +2,8 @@ import { Eye, RefreshCw, Trash2 } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { MAX_TOKEN_NAME } from "../../../api/types.gen";
-import { dateTime } from "../../../lib/format";
-import { sortedBy } from "../../../lib/sort";
+import { sortedBy } from "../../../lib/lists/sort";
+import { dateTime } from "../../../lib/values/format";
 import {
   useMcpTokens,
   useNewToken,
@@ -12,14 +12,14 @@ import {
   useShowToken,
 } from "../../../queries/account";
 import { useDeployment } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { CopyButton } from "../../../ui/copy-button";
-import { Group, Preview, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { Row } from "../../../ui/row";
-import { TextField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { TextField } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { Icon } from "../../../ui/marks/icon";
+import { CopyButton } from "../../../ui/notices/copy-button";
+import { Group, Preview, RecordRow } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 
 /** MCP: what outside apps need to use Studio: the endpoint they connect to and the tokens they sign in with. */
 export default function Mcp() {

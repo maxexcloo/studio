@@ -1,11 +1,11 @@
 import { Check, Download, WandSparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { ago, dateTime } from "../../lib/format";
-import { BarDivider } from "../../ui/action-bar";
-import { Button } from "../../ui/button";
-import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
+import { ago, dateTime } from "../../lib/values/format";
+import { BarDivider } from "../../ui/bars/action-bar";
+import { Button } from "../../ui/buttons/button";
+import { DISLIKE, Icon, LIKE } from "../../ui/marks/icon";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menus/menu";
 
 /** A feed card's actions, at the right of its foot: bringing it in and using its prompt, then Like, Dislike and ⋯. */
 export function FeedActions(props: {

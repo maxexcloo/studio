@@ -16,10 +16,11 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
-func testRedditService(t *testing.T, blocked ...string) (*service, store.Account) {
+func testRedditService(t *testing.T, blocked ...string) (*service, accounts.Account) {
 	t.Helper()
 	thread, err := os.ReadFile("testdata/post.rss")
 	if err != nil {
@@ -61,7 +62,7 @@ func testRedditService(t *testing.T, blocked ...string) (*service, store.Account
 	if err := db.MigratePlugin(t.Context(), "reddit", migrations); err != nil {
 		t.Fatal(err)
 	}
-	account, err := db.Account(t.Context(), "local", "Studio")
+	account, err := db.Accounts.Account(t.Context(), "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}

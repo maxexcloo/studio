@@ -2,7 +2,7 @@
 import { createSignal, snapshot } from "solid-js";
 
 import type { AssistantDraft } from "../../../api/types.gen";
-import { undoable } from "../../../lib/undo";
+import { undoable } from "../../../ui/notices/undo";
 import { aspectOf } from "../../models/profile";
 import { changeDraft, type Draft, draft } from "../draft/draft";
 import { type PromptSteps, stepped, type StepMade } from "../draft/prompt-steps";

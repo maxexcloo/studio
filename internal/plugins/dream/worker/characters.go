@@ -26,8 +26,11 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 const (
@@ -45,7 +48,7 @@ const (
 )
 
 // characterRoles are the pictures of the earliest stage a character lacks any of.
-func characterRoles(c *store.Character) []string {
+func characterRoles(c *characters.Character) []string {
 	var roles []string
 	stage := 0
 	for _, picture := range prompts.Cards.Cards {
@@ -78,7 +81,7 @@ func openCharacters(ctx context.Context, tx *sql.Tx, account int64) (cards []wir
 // characterStep takes the account's character card one step on: the next pictures of the one being
 // made, else a new one a day after the last, those of Taste's old cast first, while nobody is here
 // and none waits to be judged. It reports whether it did anything, after which the step is over.
-func (s *Service) characterStep(ctx context.Context, a store.Account, v snapshot, now time.Time) (bool, error) {
+func (s *Service) characterStep(ctx context.Context, a accounts.Account, v snapshot, now time.Time) (bool, error) {
 	id, p := a.ID, v.state.Effective
 	if s.Radiance == nil || s.Queue == nil || !s.Runs(ctx, "image", provenance.ProviderRadiance) {
 		return false, nil
@@ -151,7 +154,7 @@ func (s *Service) characterStep(ctx context.Context, a store.Account, v snapshot
 
 // continueCharacter makes a character's next pictures once its last ones are done, or gives up on
 // one a picture of which failed for good.
-func (s *Service) continueCharacter(ctx context.Context, a store.Account, v snapshot, c wire.Card, now time.Time) (bool, error) {
+func (s *Service) continueCharacter(ctx context.Context, a accounts.Account, v snapshot, c wire.Card, now time.Time) (bool, error) {
 	if slices.ContainsFunc(c.Jobs, func(j wire.CardJob) bool {
 		return slices.Contains([]string{"queued", "running", "cancelling"}, j.Status)
 	}) {
@@ -188,7 +191,7 @@ type pictureMaker struct {
 // characterMaker chooses the model for a character: the one named, which made their earlier
 // pictures, else one that takes pictures, so each looks like the last: the account's image model
 // or one already open first.
-func (s *Service) characterMaker(ctx context.Context, a store.Account, v snapshot, model string, now time.Time) (pictureMaker, error) {
+func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snapshot, model string, now time.Time) (pictureMaker, error) {
 	m := pictureMaker{RadianceModels: &core.RadianceModels{Account: a, OthersBusy: v.othersBusy}}
 	models, err := m.Selectable(ctx, s.Service, "image", provenance.ProviderRadiance)
 	if err != nil || len(models) == 0 {
@@ -206,21 +209,21 @@ func (s *Service) characterMaker(ctx context.Context, a store.Account, v snapsho
 	if takers := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return !m.Cards[id].Edit && m.Cards[id].References == 0 }); len(takers) > 0 {
 		models = takers
 	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
+	prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return m, err
 	}
-	work, err := s.Store.ShownWork(ctx, a, v.state.Work)
+	work, err := s.Store.Settings.ShownWork(ctx, a, v.state.Work)
 	if err != nil {
 		return m, err
 	}
-	versions, err := s.Store.UncensoredVersions(ctx, a)
+	versions, err := s.Store.Settings.UncensoredVersions(ctx, a)
 	if err != nil {
 		return m, err
 	}
 	work = work.For(prefs).Prefer(versions, func(_, model string) bool { return slices.Contains(models, model) })
-	usual := cmp.Or(work.ImageModel, store.SpeedFast)
-	if store.IsSpeed(usual) {
+	usual := cmp.Or(work.ImageModel, settings.SpeedFast)
+	if settings.IsSpeed(usual) {
 		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return m.Cards[id].Speed != usual })
 		if usual = work.OfSpeed("image", usual); !slices.Contains(models, usual) && len(class) > 0 {
 			usual, models = "", class
@@ -242,7 +245,7 @@ func (s *Service) characterMaker(ctx context.Context, a store.Account, v snapsho
 // newCharacter writes a card's character: the person its words describe, or without a card someone
 // made up, whose card it adds. It answers no card after withdrawing one whose words describe
 // someone under 18.
-func (s *Service) newCharacter(ctx context.Context, a store.Account, c wire.Card, m pictureMaker) (wire.Card, error) {
+func (s *Service) newCharacter(ctx context.Context, a accounts.Account, c wire.Card, m pictureMaker) (wire.Card, error) {
 	var in wire.Inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	if in.Character == nil {
@@ -277,7 +280,7 @@ func (s *Service) newCharacter(ctx context.Context, a store.Account, c wire.Card
 
 // makePictures queues the next of a character's pictures and marks the card generating, or ready
 // once it has them all.
-func (s *Service) makePictures(ctx context.Context, a store.Account, version int64, c wire.Card, m pictureMaker, now time.Time) (bool, error) {
+func (s *Service) makePictures(ctx context.Context, a accounts.Account, version int64, c wire.Card, m pictureMaker, now time.Time) (bool, error) {
 	id, roles := a.ID, characterRoles(c.Character)
 	set, err := s.generate.CardSet(ctx, id, c.ID)
 	if err != nil {
@@ -408,12 +411,12 @@ type writtenCharacter struct{ Name, Appearance string }
 // writeCharacter names a character and writes their appearance on a local text model, from words
 // about them or, without any, as someone new inside what the account likes. Each is an adult,
 // unlike the characters it saved and turned down.
-func (s *Service) writeCharacter(ctx context.Context, a store.Account, words string, m pictureMaker) (writtenCharacter, error) {
+func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words string, m pictureMaker) (writtenCharacter, error) {
 	var none writtenCharacter
 	if s.Assistant == nil {
 		return none, radiance.ErrNoModel
 	}
-	saved, err := s.Store.Characters(ctx, a.ID)
+	saved, err := s.Store.Characters.All(ctx, a.ID)
 	if err != nil {
 		return none, err
 	}
@@ -424,7 +427,7 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, words str
 		if err != nil {
 			return err
 		}
-		declined, err := database.Collect(rows, func(rows *sql.Rows) (c store.Character, err error) { return c, rows.Scan(&c.Name, &c.Appearance) })
+		declined, err := database.Collect(rows, func(rows *sql.Rows) (c characters.Character, err error) { return c, rows.Scan(&c.Name, &c.Appearance) })
 		known = slices.Concat(known, declined)
 		return err
 	}); err != nil {
@@ -472,14 +475,16 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, words str
 			return `Your reply needs a "name" and an "appearance".`
 		case !adult(c.Appearance):
 			return `State an adult's age in years in "appearance", and nothing that reads as younger than 18.`
-		case slices.ContainsFunc(known, func(k store.Character) bool { return strings.EqualFold(k.Name, c.Name) }):
+		case slices.ContainsFunc(known, func(k characters.Character) bool { return strings.EqualFold(k.Name, c.Name) }):
 			return "They already have or turned down someone named " + c.Name + "; choose another name."
 		}
 		if i := slices.IndexFunc(never, func(phrase string) bool { return core.Excluded(c.Appearance, []string{phrase}) }); i >= 0 {
 			return `Your appearance includes "` + never[i] + `", which their taste says never to include.`
 		}
 		// Someone from Taste's old cast is kept, whoever they are like.
-		if words == "" && slices.ContainsFunc(known, func(k store.Character) bool { return prompts.Overlap(k.Appearance, c.Appearance, "") >= characterAlike }) {
+		if words == "" && slices.ContainsFunc(known, func(k characters.Character) bool {
+			return prompts.Overlap(k.Appearance, c.Appearance, "") >= characterAlike
+		}) {
 			return "They are too like someone they already have or turned down; make up someone clearly different."
 		}
 		return ""
@@ -487,7 +492,7 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, words str
 }
 
 // localReply answers with a Radiance text model alone, but for the fallback of a preset that chose it.
-func (s *Service) localReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
+func (s *Service) localReply(ctx context.Context, a accounts.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx = s.writer.Writing(ctx, a)
 	model, ok := s.Assistant.Local(ctx, models, "", false)
 	if !ok {

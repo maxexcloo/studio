@@ -10,12 +10,13 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 // writeCharacter names a character and writes their appearance from the person's words, pictures of
 // them or both; with neither it makes someone up. A text model that can't read pictures works from a description of the first.
-func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Input) (Draft, error) {
+func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, input Input) (Draft, error) {
 	words := strings.TrimSpace(input.Prompt)
 	ids := input.ReferenceIDs[:min(capability.MaxReferences, len(input.ReferenceIDs))]
 	if len(words) > 4000 {
@@ -89,12 +90,12 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, input Inp
 
 // inventPerson chooses someone new for a character (package ideas): for the person's taste, and unlike
 // the characters they have and those just offered.
-func (s *Service) inventPerson(ctx context.Context, a store.Account, input Input) (string, error) {
+func (s *Service) inventPerson(ctx context.Context, a accounts.Account, input Input) (string, error) {
 	brief, err := s.IdeasBrief(ctx, a, "suggestions", "")
 	if err != nil {
 		return "", err
 	}
-	have, err := s.Store.Characters(ctx, a.ID)
+	have, err := s.Store.Characters.All(ctx, a.ID)
 	if err != nil {
 		return "", err
 	}
@@ -113,7 +114,7 @@ func (s *Service) inventPerson(ctx context.Context, a store.Account, input Input
 }
 
 // Described lists characters by name and appearance for a writer.
-func Described(characters []store.Character) string {
+func Described(characters []characters.Character) string {
 	var b strings.Builder
 	for _, c := range characters {
 		b.WriteString("- " + c.Name + ": " + radiance.Line(c.Appearance, 2000) + "\n")

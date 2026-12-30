@@ -20,6 +20,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -339,7 +340,7 @@ func (r *Runner) hold(ctx context.Context, id string) (radiance.Model, radiance.
 	if r.radiance == nil {
 		return model, state, func() {}
 	}
-	models, err := r.radiance.Catalogue(ctx, r.db, store.Account{Access: store.Access{AllModels: true, Features: map[string]bool{"uncensoredModels": true}}})
+	models, err := r.radiance.Catalogue(ctx, r.db, accounts.Account{Access: accounts.Access{AllModels: true, Features: map[string]bool{"uncensoredModels": true}}})
 	if err != nil {
 		slog.Info("benchmark model card", "model", id, "error", err)
 	}

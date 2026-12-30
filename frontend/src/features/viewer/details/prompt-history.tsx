@@ -2,13 +2,14 @@ import { useQuery } from "@tanstack/solid-query";
 import { createMemo, For, Show } from "solid-js";
 
 import type { StoreJob, StorePromptStep } from "../../../api/types.gen";
-import { finished, queries } from "../../../data/core";
-import { count } from "../../../lib/format";
+import { queries } from "../../../data/cache/queries";
+import { finished } from "../../../data/items/jobs";
+import { count } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import { useDetail } from "../../../queries/media";
-import { CopyButton } from "../../../ui/copy-button";
-import { DetailSection } from "../../../ui/detail-section";
-import { LongText, Words } from "../../../ui/long-text";
+import { CopyButton } from "../../../ui/notices/copy-button";
+import { DetailSection } from "../../../ui/rows/detail-section";
+import { LongText, Words } from "../../../ui/text/long-text";
 import { promptSteps } from "./prompt-steps";
 
 const COPY =

@@ -25,7 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -59,7 +59,7 @@ type builder struct {
 	s        *Service
 	tx       *sql.Tx
 	ctx      context.Context
-	account  store.Account
+	account  accounts.Account
 	settings wire.Personal
 	kind     string
 	provider provenance.Provider

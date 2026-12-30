@@ -3,7 +3,7 @@ import { flush } from "solid-js";
 import type { LibraryEntry } from "../../../api/types.gen";
 import { dataOf } from "../../../app/library-data";
 import { loraKind, runsLora } from "../../../app/lora-base";
-import { canRun, firstReady, loraStrength } from "../../../data/models";
+import { canRun, firstReady, loraStrength } from "../../../data/models/models";
 import { offered, useMediaModels, useModels } from "../../../queries/models";
 import { useModelClasses, useWorkDefaults } from "../../../queries/work";
 import { chooseModel, composer, draft, type Kind, switchKind, updateDraft } from "./draft";

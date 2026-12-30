@@ -8,9 +8,9 @@ import { openReview, type Kind } from "../../../app/gallery-state";
 import { useItemChoices, type Menu } from "../../../app/item-choices";
 import { setMasking, useOpenComposer, useOverViewer } from "../../../app/over";
 import { useReviewFirst } from "../../../app/review-first";
-import { firstReady } from "../../../data/models";
-import { leave } from "../../../lib/back";
-import { persisted } from "../../../lib/persisted";
+import { firstReady } from "../../../data/models/models";
+import { leave } from "../../../lib/history/back";
+import { persisted } from "../../../lib/saved/persisted";
 import { ready } from "../../../queries/client";
 import { useAssistantModel, useTemplates } from "../../../queries/composer";
 import { useMoreLikeThis } from "../../../queries/edits";
@@ -18,10 +18,10 @@ import { offered, useMediaModels } from "../../../queries/models";
 import { runTitle } from "../../../queries/runs";
 import { useMe } from "../../../queries/settings";
 import { useModelClasses } from "../../../queries/work";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { choice, shared } from "../../../ui/menu-items";
-import { toast } from "../../../ui/toast";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { choice, shared } from "../../../ui/menus/menu-items";
+import { toast } from "../../../ui/notices/toast";
 import {
   addItemReference,
   addVoices,

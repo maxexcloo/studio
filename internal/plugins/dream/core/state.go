@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -49,7 +50,7 @@ const (
 // when the limit is 0.
 func validUnseen(n int, rules wire.Settings, role string) bool {
 	if n == 0 {
-		return rules.UnseenLimit == 0 || role == store.Administrator
+		return rules.UnseenLimit == 0 || role == accounts.Administrator
 	}
 	return n > 0 && n <= rules.UnseenLimit
 }
@@ -78,7 +79,7 @@ func (s *Service) Home(ctx context.Context, a wire.AccountState, kind string) pr
 	return provenance.ProviderRadiance
 }
 
-func (s *Service) ReadState(ctx context.Context, tx *sql.Tx, account store.Account) (wire.AccountState, error) {
+func (s *Service) ReadState(ctx context.Context, tx *sql.Tx, account accounts.Account) (wire.AccountState, error) {
 	a := wire.AccountState{Paused: true, Status: Paused, CloudAllowed: s.CloudAllowed(account)}
 	var saved []byte
 	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,resumes_at,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
@@ -92,7 +93,7 @@ func (s *Service) ReadState(ctx context.Context, tx *sql.Tx, account store.Accou
 	}
 	// Settings › Models are read outside tx, so only once its snapshot has started; they are then
 	// never older than the Dream settings read with them.
-	if a.Work, _, err = s.Store.Work(ctx); err != nil {
+	if a.Work, _, err = s.Store.Settings.Work(ctx); err != nil {
 		return a, err
 	}
 	if a.OwnLimits, err = readAllocation(ctx, tx, account.ID); err != nil {
@@ -107,7 +108,7 @@ func (s *Service) ReadState(ctx context.Context, tx *sql.Tx, account store.Accou
 	}
 	rules := s.Settings
 	// Never pausing passes the administrator's unseen limit, so only an administrator keeps it.
-	if account.Role != store.Administrator {
+	if account.Role != accounts.Administrator {
 		a.Settings.PauseAfterUnseenImages = cmp.Or(a.Settings.PauseAfterUnseenImages, rules.UnseenLimit)
 		a.Settings.PauseAfterUnseenVideos = cmp.Or(a.Settings.PauseAfterUnseenVideos, rules.UnseenLimit)
 	}
@@ -118,7 +119,7 @@ func (s *Service) ReadState(ctx context.Context, tx *sql.Tx, account store.Accou
 }
 
 // Configure applies a partial settings change over the account's current settings.
-func (s *Service) Configure(ctx context.Context, a store.Account, patch map[string]json.RawMessage) (wire.AccountState, error) {
+func (s *Service) Configure(ctx context.Context, a accounts.Account, patch map[string]json.RawMessage) (wire.AccountState, error) {
 	return s.change(ctx, a, func(tx *sql.Tx, state *wire.AccountState) error {
 		rules := s.Settings
 		current, err := json.Marshal(state.Settings)
@@ -151,15 +152,15 @@ func (s *Service) Configure(ctx context.Context, a store.Account, patch map[stri
 	})
 }
 
-func (s *Service) Pause(ctx context.Context, a store.Account, _ plugin.None) (wire.AccountState, error) {
+func (s *Service) Pause(ctx context.Context, a accounts.Account, _ plugin.None) (wire.AccountState, error) {
 	return s.setPaused(ctx, a, true)
 }
 
-func (s *Service) Resume(ctx context.Context, a store.Account, _ plugin.None) (wire.AccountState, error) {
+func (s *Service) Resume(ctx context.Context, a accounts.Account, _ plugin.None) (wire.AccountState, error) {
 	return s.setPaused(ctx, a, false)
 }
 
-func (s *Service) setPaused(ctx context.Context, a store.Account, paused bool) (wire.AccountState, error) {
+func (s *Service) setPaused(ctx context.Context, a accounts.Account, paused bool) (wire.AccountState, error) {
 	return s.change(ctx, a, func(_ *sql.Tx, state *wire.AccountState) error {
 		state.OwnPause = paused
 		return nil
@@ -171,16 +172,16 @@ type AccountNamed struct {
 	ID int64 `json:"-" path:"id" label:"account"`
 }
 
-func (s *Service) owner(ctx context.Context, a store.Account, in AccountNamed) (store.Account, error) {
-	if a.Role != store.Administrator {
-		return store.Account{}, store.ErrForbidden
+func (s *Service) owner(ctx context.Context, a accounts.Account, in AccountNamed) (accounts.Account, error) {
+	if a.Role != accounts.Administrator {
+		return accounts.Account{}, accounts.ErrForbidden
 	}
-	owner, err := s.Store.EnabledAccount(ctx, in.ID)
+	owner, err := s.Store.Accounts.EnabledAccount(ctx, in.ID)
 	return owner, plugin.Missing(err, NotFound)
 }
 
 // OwnerState reads whether another account's Dream is paused; an account's new Dream starts paused.
-func (s *Service) OwnerState(ctx context.Context, a store.Account, in AccountNamed) (wire.PausedState, error) {
+func (s *Service) OwnerState(ctx context.Context, a accounts.Account, in AccountNamed) (wire.PausedState, error) {
 	owner, err := s.owner(ctx, a, in)
 	if err != nil {
 		return wire.PausedState{}, err
@@ -193,15 +194,15 @@ func (s *Service) OwnerState(ctx context.Context, a store.Account, in AccountNam
 	return wire.PausedState{Paused: state.Paused}, plugin.Missing(err, NotFound)
 }
 
-func (s *Service) PauseOwner(ctx context.Context, a store.Account, in AccountNamed) (wire.AccountState, error) {
+func (s *Service) PauseOwner(ctx context.Context, a accounts.Account, in AccountNamed) (wire.AccountState, error) {
 	return s.SetOwnerPaused(ctx, a, in, true)
 }
 
-func (s *Service) ResumeOwner(ctx context.Context, a store.Account, in AccountNamed) (wire.AccountState, error) {
+func (s *Service) ResumeOwner(ctx context.Context, a accounts.Account, in AccountNamed) (wire.AccountState, error) {
 	return s.SetOwnerPaused(ctx, a, in, false)
 }
 
-func (s *Service) SetOwnerPaused(ctx context.Context, a store.Account, in AccountNamed, paused bool) (wire.AccountState, error) {
+func (s *Service) SetOwnerPaused(ctx context.Context, a accounts.Account, in AccountNamed, paused bool) (wire.AccountState, error) {
 	owner, err := s.owner(ctx, a, in)
 	if err != nil {
 		return wire.AccountState{}, err
@@ -210,7 +211,7 @@ func (s *Service) SetOwnerPaused(ctx context.Context, a store.Account, in Accoun
 	return state, plugin.Missing(err, NotFound)
 }
 
-func (s *Service) change(ctx context.Context, a store.Account, edit func(*sql.Tx, *wire.AccountState) error) (wire.AccountState, error) {
+func (s *Service) change(ctx context.Context, a accounts.Account, edit func(*sql.Tx, *wire.AccountState) error) (wire.AccountState, error) {
 	var state wire.AccountState
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error

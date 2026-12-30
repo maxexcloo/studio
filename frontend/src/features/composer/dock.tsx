@@ -15,26 +15,26 @@ import {
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { choices, galleryPage, kindAt } from "../../app/gallery-state";
+import { Guard } from "../../app/guard";
 import { composing, masking, setComposing, setMasking, useOverViewer } from "../../app/over";
 import { barPage, front, page, setPage } from "../../app/pages";
 import { selecting } from "../../app/selected";
 import { listing } from "../../app/trails";
 import { viewerPath } from "../../app/viewer-link";
 import { ahead } from "../../app/warm";
-import { departing, leave } from "../../lib/back";
-import { desktop } from "../../lib/viewport";
+import { departing, leave } from "../../lib/history/back";
+import { desktop } from "../../lib/screen/viewport";
 import { reportError } from "../../queries/client";
 import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
 import { rereadModels, useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { swallowClick } from "../../ui/backdrop";
-import { Button } from "../../ui/button";
-import { DropHint, Spinner } from "../../ui/empty";
-import { Fold } from "../../ui/fold";
-import { Guard } from "../../ui/guard";
-import { Icon } from "../../ui/icon";
-import { TextArea } from "../../ui/text-field";
+import { Button } from "../../ui/buttons/button";
+import { TextArea } from "../../ui/fields/text-field";
+import { swallowClick } from "../../ui/layers/backdrop";
+import { DropHint, Spinner } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { Fold } from "../../ui/rows/fold";
 import { clipSlots, slots } from "../models/profile";
 import {
   AssistStatus,

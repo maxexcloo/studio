@@ -12,7 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -34,7 +34,7 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 }
 
-func (s *service) uploadBase64(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) uploadBase64(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Content  string `json:"content_base64"`
 		Filename string `json:"filename"`
@@ -65,7 +65,7 @@ func (s *service) uploadBase64(ctx context.Context, a store.Account, raw json.Ra
 	return plugin.MediaLinks(item), nil
 }
 
-func (s *service) handover(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) handover(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Summary string `json:"summary"`
 	}

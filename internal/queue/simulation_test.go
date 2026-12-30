@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -409,13 +410,13 @@ func simulate(t *testing.T, layout simLayout, jobs []simJob, watch string) (firs
 	q := queue.New(ctx, db, files, hub, provider.Radiance(db, files, radiance.New(server.URL, ""), simSecond))
 	defer q.Wait()
 	defer cancel()
-	accounts := map[string]store.Account{}
+	accounts := map[string]accounts.Account{}
 	for _, job := range jobs {
 		if job.account == "dream" {
 			job.account = "a"
 		}
 		if _, ok := accounts[job.account]; !ok {
-			if accounts[job.account], err = db.Account(ctx, job.account, job.account); err != nil {
+			if accounts[job.account], err = db.Accounts.Account(ctx, job.account, job.account); err != nil {
 				t.Fatal(err)
 			}
 		}

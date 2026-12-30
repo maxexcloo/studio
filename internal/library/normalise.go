@@ -21,7 +21,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A catalogue is what stored references may name, by kind: "model" (Radiance's cards and Library's
@@ -562,18 +562,18 @@ func (l library) normaliseOnce(ctx context.Context, c catalogue) {
 	slog.Info("Normalised metadata", "mapped", len(result.Mapped), "rows", rows, "orphaned", len(result.Orphaned))
 }
 
-func (l library) previewNormalise(ctx context.Context, a store.Account, _ plugin.None) (normalisation, error) {
+func (l library) previewNormalise(ctx context.Context, a accounts.Account, _ plugin.None) (normalisation, error) {
 	return l.normaliseNow(ctx, a, false)
 }
 
-func (l library) applyNormalise(ctx context.Context, a store.Account, _ plugin.None) (normalisation, error) {
+func (l library) applyNormalise(ctx context.Context, a accounts.Account, _ plugin.None) (normalisation, error) {
 	return l.normaliseNow(ctx, a, true)
 }
 
 // normaliseNow previews or applies normalising metadata, for administrators.
-func (l library) normaliseNow(ctx context.Context, a store.Account, apply bool) (normalisation, error) {
-	if a.Role != store.Administrator {
-		return normalisation{}, store.ErrForbidden
+func (l library) normaliseNow(ctx context.Context, a accounts.Account, apply bool) (normalisation, error) {
+	if a.Role != accounts.Administrator {
+		return normalisation{}, accounts.ErrForbidden
 	}
 	c, err := l.catalogue(ctx)
 	if errors.Is(err, errNoCatalogue) {

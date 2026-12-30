@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { Loading, Show } from "solid-js";
 
+import { useThemeSync } from "../../app/theme-sync";
 import { useMe, usePreferences } from "../../queries/settings";
-import { useThemeSync } from "../../theme/account";
-import { LoadingState } from "../../ui/empty";
+import { LoadingState } from "../../ui/marks/empty";
 
 /**
  * The shell waits only for the account; the page already painted this device's last theme, and the

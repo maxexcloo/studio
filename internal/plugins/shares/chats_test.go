@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type chatLink struct{ ChatID, Title, URL string }
@@ -308,7 +309,7 @@ func TestSharedChatForgetsALinkSignedWithAnotherKeyAndADeletedChat(t *testing.T)
 	say(id, `{"content":"fixture:reply First"}`)
 	path := "/api/plugins/shares/chats/" + id
 	apitest.Request(t, f, "POST", path, "", nil, 201).Body.Close()
-	apitest.Exec(t, f, "UPDATE shares_chats SET token_hash=?", store.TokenHash("old-token"))
+	apitest.Exec(t, f, "UPDATE shares_chats SET token_hash=?", accounts.TokenHash("old-token"))
 	if list := apitest.ReadJSON[[]chatLink](t, apitest.Request(t, f, "GET", "/api/plugins/shares/chats", "", nil, 200)); len(list) != 1 || list[0].URL != "" {
 		t.Errorf("the list shows an address that doesn't open: %+v", list)
 	}

@@ -2,7 +2,7 @@
 import { createSignal } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { confirmAction } from "../../../ui/dialogs";
+import { confirmAction } from "../../../ui/dialogs/dialogs";
 
 // Kept mounted with the last item, so the dialog plays its exit.
 const [rename, setRename] = createSignal<{ item: StoreMedia; run: boolean }>();

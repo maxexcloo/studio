@@ -11,9 +11,9 @@ import {
   useWrites,
 } from "../../queries/projects";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { choice } from "../../ui/menu-items";
+import { Icon } from "../../ui/marks/icon";
+import type { MenuItem } from "../../ui/menus/menu";
+import { choice } from "../../ui/menus/menu-items";
 import { readWhole } from "./cache";
 
 /** A new project's brief from what was asked for in a chat, its latest requests first. */

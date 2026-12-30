@@ -1,5 +1,5 @@
 import type { StoreMedia } from "../../../api/types.gen";
-import { dateTime, duration } from "../../../lib/format";
+import { dateTime, duration } from "../../../lib/values/format";
 
 /** Words a prompt was written in, with their plain form where Studio serves one. */
 type Worded = { prompt: string; plain?: string };

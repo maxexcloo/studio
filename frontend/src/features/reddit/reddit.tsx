@@ -10,13 +10,13 @@ import {
 } from "solid-js";
 
 import { asked, setAsked, setPlace, useOpened } from "../../app/browsing";
-import { columnsOn, withColumns } from "../../lib/columns";
-import { onScrollFrame } from "../../lib/scroll-frame";
-import { collate } from "../../lib/sort";
+import { collate } from "../../lib/lists/sort";
+import { columnsOn, withColumns } from "../../lib/screen/columns";
+import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { queryClient } from "../../queries/client";
-import { Empty } from "../../ui/empty";
-import { More } from "../../ui/load-more";
-import { toast } from "../../ui/toast";
+import { Empty } from "../../ui/marks/empty";
+import { toast } from "../../ui/notices/toast";
+import { More } from "../../ui/pages/load-more";
 import { BackButton, Frame, Pending, scrollerOf, SelectingBar, Step } from "../browse/frame";
 import { SelectedActions } from "../browse/selected-actions";
 import { useAddToProject } from "../items/send/add-to-project";

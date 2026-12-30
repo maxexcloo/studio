@@ -6,7 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/config"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Admin is Studio's own actions that core tools share with the screens' routes: app settings,
@@ -37,7 +37,7 @@ type Admin struct {
 	Status           Call[None, any]
 	Stats            Call[StatsQuery, any]
 
-	Export func(http.ResponseWriter, *http.Request, store.Account)
+	Export func(http.ResponseWriter, *http.Request, accounts.Account)
 }
 
 // AppSetting is a setting with its value and source (env, file, app or default; empty while unset).

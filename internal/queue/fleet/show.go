@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -13,14 +14,14 @@ import (
 // loads its model (models.ModelLoads) and, from asking until the model begins its reply or work ends,
 // what holds it (models.ModelWaits), naming only a model the account may use. Work already ended, as
 // a request a chat's reply outlives, tells only that it loads.
-func ShowLoads(work context.Context, publish func(int64, string, any) error, client *radiance.Client, db *store.Store, account store.Account) context.Context {
+func ShowLoads(work context.Context, publish func(int64, string, any) error, client *radiance.Client, db *store.Store, account accounts.Account) context.Context {
 	var mu sync.Mutex
 	// shown is whether the follow under way has told what holds the model.
 	following, shown, unfollow := false, false, func() {}
 	follow := func(model string) {
 		mu.Lock()
 		defer mu.Unlock()
-		if following || work.Err() != nil || db.CheckModel(work, account, model) != nil {
+		if following || work.Err() != nil || db.Accounts.CheckModel(work, account, model) != nil {
 			return
 		}
 		ctx, cancel := context.WithCancel(work)

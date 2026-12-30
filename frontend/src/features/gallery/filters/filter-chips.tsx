@@ -14,15 +14,15 @@ import {
   type Facet,
   type Scope,
 } from "../../../app/gallery-state";
-import { leave } from "../../../lib/back";
-import { ios } from "../../../lib/viewport";
+import { leave } from "../../../lib/history/back";
+import { ios } from "../../../lib/screen/viewport";
 import { ready } from "../../../queries/client";
 import { runTitle, useThreadRuns } from "../../../queries/runs";
-import { ActiveFilters, FilterChip } from "../../../ui/active-filters";
-import { Button } from "../../../ui/button";
-import { RATINGS } from "../../../ui/filter-popup";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
+import { Button } from "../../../ui/buttons/button";
+import { ActiveFilters, FilterChip } from "../../../ui/filters/active-filters";
+import { RATINGS } from "../../../ui/filters/filter-popup";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
 import { TITLES, useFacetName, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, ratingOf, VIEWED } from "./filters";
 import { joined } from "./joined";

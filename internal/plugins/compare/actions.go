@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -18,7 +19,7 @@ type titleForm struct {
 	Title string `json:"title"`
 }
 
-func (s *service) edit(ctx context.Context, a store.Account, in titleForm) (plugin.None, error) {
+func (s *service) edit(ctx context.Context, a accounts.Account, in titleForm) (plugin.None, error) {
 	title := strings.TrimSpace(in.Title)
 	if title == "" || utf8.RuneCountInString(title) > 200 {
 		return plugin.None{}, errInput
@@ -33,15 +34,15 @@ func (s *service) edit(ctx context.Context, a store.Account, in titleForm) (plug
 	return plugin.None{}, plugin.Missing(err, notFound)
 }
 
-func (s *service) archive(ctx context.Context, a store.Account, in named) (plugin.None, error) {
+func (s *service) archive(ctx context.Context, a accounts.Account, in named) (plugin.None, error) {
 	return s.setArchive(ctx, a, in, true)
 }
 
-func (s *service) restore(ctx context.Context, a store.Account, in named) (plugin.None, error) {
+func (s *service) restore(ctx context.Context, a accounts.Account, in named) (plugin.None, error) {
 	return s.setArchive(ctx, a, in, false)
 }
 
-func (s *service) setArchive(ctx context.Context, a store.Account, in named, archive bool) (plugin.None, error) {
+func (s *service) setArchive(ctx context.Context, a accounts.Account, in named, archive bool) (plugin.None, error) {
 	action := "restored"
 	var stamp *int64
 	if archive {
@@ -66,7 +67,7 @@ type pickForm struct {
 // pick makes one of a comparison's results its winner, in place of any earlier pick: it likes the
 // winner and takes the like from the other results, so Taste learns as from any like. Without a
 // result it clears the pick, taking the like from the winner.
-func (s *service) pick(ctx context.Context, a store.Account, in pickForm) (plugin.None, error) {
+func (s *service) pick(ctx context.Context, a accounts.Account, in pickForm) (plugin.None, error) {
 	var changed []store.Media
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var winner sql.NullInt64

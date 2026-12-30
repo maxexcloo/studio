@@ -5,15 +5,9 @@ import { createMemo } from "solid-js";
 
 import { api } from "../api/client";
 import type { QueueRetryOutcome, StoreJob, StoreQueueState, StudioRequest } from "../api/types.gen";
-import {
-  cachedJob,
-  cancelMutation,
-  keys,
-  queries,
-  submitMutation,
-  upsertJob,
-  type Preview,
-} from "../data/core";
+import { keys, queries } from "../data/cache/queries";
+import { cancelMutation, submitMutation } from "../data/changes/mutations";
+import { cachedJob, upsertJob, type Preview } from "../data/items/jobs";
 import { queryClient, reportError, shared, useRollback } from "./client";
 import { useObserved } from "./observed";
 

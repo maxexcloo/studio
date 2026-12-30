@@ -15,11 +15,13 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func (s services) workSchema() string {
-	return `"imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
-"videoSeconds":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxVideoSeconds) + `,"description":"Starting video length; 0 keeps each model's own."}`
+	return `"imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(settings.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
+"videoSeconds":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(settings.MaxVideoSeconds) + `,"description":"Starting video length; 0 keeps each model's own."}`
 }
 
 func (s services) maintenanceActions() []string {
@@ -117,7 +119,7 @@ func asksForSettings(raw json.RawMessage) bool {
 	return false
 }
 
-func (s services) maintenance(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) maintenance(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action  string `json:"action"`
 		Service string `json:"service"`
@@ -225,7 +227,7 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 	return status, nil
 }
 
-func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) unfinishedItems(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action  string  `json:"action"`
 		IDs     []int64 `json:"ids"`
@@ -251,15 +253,15 @@ func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json
 	return jobs, err
 }
 
-func (s services) settings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) settings(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	if err := plugin.Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
-	work, version, err := s.Store.Work(ctx)
+	work, version, err := s.Store.Settings.Work(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if work, err = s.Store.ShownWork(ctx, a, work); err != nil {
+	if work, err = s.Store.Settings.ShownWork(ctx, a, work); err != nil {
 		return nil, err
 	}
 	out := map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}
@@ -274,7 +276,7 @@ func (s services) settings(ctx context.Context, a store.Account, raw json.RawMes
 }
 
 // read asks for one of Studio's own readings, answering nothing where the server built none.
-func read[In any](ctx context.Context, call plugin.Call[In, any], a store.Account, in In) (any, error) {
+func read[In any](ctx context.Context, call plugin.Call[In, any], a accounts.Account, in In) (any, error) {
 	if call == nil {
 		return nil, nil
 	}
@@ -308,14 +310,14 @@ func (s services) shownSettings(listed []plugin.AppSetting, keys []string) []plu
 	return out
 }
 
-func (s services) setSettings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) setSettings(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ImageCount   int                        `json:"imageCount"`
 		VideoSeconds int                        `json:"videoSeconds"`
 		Version      *int64                     `json:"version"`
 		App          map[string]json.RawMessage `json:"app"`
 	}
-	work, _, err := s.Store.Work(ctx)
+	work, _, err := s.Store.Settings.Work(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +333,7 @@ func (s services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	delete(given, "version")
 	out := map[string]any{}
 	if len(given) > 0 || args.Version != nil {
-		if out["work"], err = s.saveWork(ctx, a, store.WorkDefaults{ImageCount: args.ImageCount, VideoSeconds: args.VideoSeconds}, args.Version); err != nil {
+		if out["work"], err = s.saveWork(ctx, a, settings.WorkDefaults{ImageCount: args.ImageCount, VideoSeconds: args.VideoSeconds}, args.Version); err != nil {
 			return nil, err
 		}
 	}
@@ -346,34 +348,34 @@ func (s services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	return out, nil
 }
 
-func (s services) saveWork(ctx context.Context, a store.Account, work store.WorkDefaults, version *int64) (store.SavedWork, error) {
+func (s services) saveWork(ctx context.Context, a accounts.Account, work settings.WorkDefaults, version *int64) (settings.SavedWork, error) {
 	if version == nil {
-		return store.SavedWork{}, plugin.ToolError{Message: "Pass the version settings returned"}
+		return settings.SavedWork{}, plugin.ToolError{Message: "Pass the version settings returned"}
 	}
 	if !work.Valid() {
-		return store.SavedWork{}, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
+		return settings.SavedWork{}, plugin.ToolError{Message: settings.ErrWorkDefaults.Error()}
 	}
-	err := s.Store.SaveWork(ctx, a, work, version)
-	if errors.Is(err, store.ErrStale) {
-		return store.SavedWork{}, plugin.ToolError{Message: err.Error()}
+	err := s.Store.Settings.SaveWork(ctx, a, work, version)
+	if errors.Is(err, settings.ErrStale) {
+		return settings.SavedWork{}, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
-		return store.SavedWork{}, err
+		return settings.SavedWork{}, err
 	}
-	var saved store.SavedWork
-	if saved.Work, saved.Version, err = s.Store.Work(ctx); err != nil {
-		return store.SavedWork{}, err
+	var saved settings.SavedWork
+	if saved.Work, saved.Version, err = s.Store.Settings.Work(ctx); err != nil {
+		return settings.SavedWork{}, err
 	}
-	if err := s.Store.PublishWork(ctx, s.Publish, saved); err != nil {
+	if err := s.Store.Settings.PublishWork(ctx, s.Publish, saved); err != nil {
 		slog.Error("find access event recipients", "error", err)
 	}
-	saved.Work, err = s.Store.ShownWork(ctx, a, saved.Work)
+	saved.Work, err = s.Store.Settings.ShownWork(ctx, a, saved.Work)
 	return saved, err
 }
 
 // saveApp sets each of Administration's values as the screen does, a plugin's switch
 // after its settings so they are checked first, and answers the settings changed.
-func (s services) saveApp(ctx context.Context, a store.Account, values map[string]json.RawMessage) ([]plugin.AppSetting, error) {
+func (s services) saveApp(ctx context.Context, a accounts.Account, values map[string]json.RawMessage) ([]plugin.AppSetting, error) {
 	if s.admin().SetSetting == nil {
 		return nil, plugin.ToolError{Message: "Studio's settings can't change here"}
 	}
@@ -401,7 +403,7 @@ func (s services) saveApp(ctx context.Context, a store.Account, values map[strin
 }
 
 // benchmarks reads, queues or stops benchmark runs, as Administration › Benchmarks does.
-func (s services) benchmarks(ctx context.Context, a store.Account, action, suite, model string, quick bool) (any, error) {
+func (s services) benchmarks(ctx context.Context, a accounts.Account, action, suite, model string, quick bool) (any, error) {
 	admin := s.admin()
 	if admin.Benchmarks == nil {
 		return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
@@ -432,7 +434,7 @@ func allSuites(suite string) string {
 	return suite
 }
 
-func (s services) deleteBenchmark(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) deleteBenchmark(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ID int64 `json:"id"`
 	}

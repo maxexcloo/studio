@@ -319,7 +319,7 @@ func TestAnnotateMatchesTheMemberAJobRunsOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.Account(ctx, "owner", "Owner")
+	a, err := db.Accounts.Account(ctx, "owner", "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}

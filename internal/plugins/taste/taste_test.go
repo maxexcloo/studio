@@ -20,6 +20,8 @@ import (
 	plugintaste "github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugins/taste/learnt"
+	"github.com/maxexcloo/studio/internal/plugins/taste/preferences"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -167,7 +169,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	like(1, "clown circus tent")
 	like(1, "clownfish reef")
 	type profile struct {
-		Preferences taste.Preferences
+		Preferences preferences.Preferences
 		Learnt      struct {
 			Samples int
 			Liked   []struct{ Name, Kind string }
@@ -212,7 +214,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("learnt kept picked or excluded traits, or excluded a different word: %s", n)
 	}
 
-	liked, err := taste.Inspiration(t.Context(), f.DB, plugintaste.Facts{}, 1, "dream")
+	liked, err := learnt.Inspiration(t.Context(), f.DB, plugintaste.Facts{}, 1, "dream")
 	var prompts []string
 	for _, l := range liked {
 		prompts = append(prompts, l.Prompt)
@@ -245,21 +247,21 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("the prompt writer missed likes with its area on: %s", sent)
 	}
 	patch(`{"areas":["suggestions","writing"],"dislikes":{"text":"Busy scenes","refs":[{"kind":"words","id":"Clown","never":true}]}}`)
-	if prompts, err := taste.Inspiration(t.Context(), f.DB, plugintaste.Facts{}, 1, "dream"); err != nil || len(prompts) != 0 {
+	if prompts, err := learnt.Inspiration(t.Context(), f.DB, plugintaste.Facts{}, 1, "dream"); err != nil || len(prompts) != 0 {
 		t.Fatalf("Dream used taste with its area off: %+v %v", prompts, err)
 	}
 	if steering, err := tastes.Taste.Steering(t.Context(), 1, "dream"); err != nil || steering.Likes.Text != "" || steering.Dislikes.Text != "" || fmt.Sprint(steering.Phrases()) != "[Clown]" {
 		t.Fatalf("an area off still needs only what must never appear: %+v %v", steering, err)
 	}
 
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
 	like(other.ID, "foreign lighthouse")
 	apitest.Request(t, f, "POST", fmt.Sprintf("%s/accounts/%d/reset", base, other.ID), "", nil, 204).Body.Close()
 	apitest.Request(t, f, "POST", base+"/accounts/999/reset", "", nil, 404).Body.Close()
-	if prompts, err := taste.Inspiration(t.Context(), f.DB, plugintaste.Facts{}, other.ID, "dream"); err != nil || len(prompts) != 0 {
+	if prompts, err := learnt.Inspiration(t.Context(), f.DB, plugintaste.Facts{}, other.ID, "dream"); err != nil || len(prompts) != 0 {
 		t.Fatalf("administrator reset kept the account's learning: %+v %v", prompts, err)
 	}
 	if p := read(); p.Learnt.Samples != 3 {
@@ -298,8 +300,8 @@ func TestTasteLearnsAvoidancesFromComposer(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a harbour","negative":"lens flare"}}`, nil, 202).Body.Close()
 	apitest.EventOf(t, events, "taste.changed")
-	asks := func() []taste.Ask {
-		return apitest.ReadJSON[struct{ Asks []taste.Ask }](t, apitest.Request(t, f, "GET", base+"/profile", "", nil, 200)).Asks
+	asks := func() []preferences.Ask {
+		return apitest.ReadJSON[struct{ Asks []preferences.Ask }](t, apitest.Request(t, f, "GET", base+"/profile", "", nil, 200)).Asks
 	}
 	got := asks()
 	if len(got) != 1 || got[0].Phrase != "lens flare" || got[0].Kind != "avoid" || got[0].Count != 3 {

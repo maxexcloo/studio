@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -369,7 +369,7 @@ type loraID struct {
 }
 
 // fill answers a LoRA record with its empty fields filled in, without saving it.
-func (l library) fill(ctx context.Context, a store.Account, in loraID) (Filled, error) {
+func (l library) fill(ctx context.Context, a accounts.Account, in loraID) (Filled, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return Filled{}, err
 	}

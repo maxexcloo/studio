@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -22,7 +23,7 @@ type readiness struct {
 }
 
 // ready answers whether Studio can do its work, which needs its data folder writable.
-func (a API) ready(context.Context, store.Account, plugin.None) (readiness, error) {
+func (a API) ready(context.Context, accounts.Account, plugin.None) (readiness, error) {
 	if err := a.Media.Writable(); err != nil {
 		slog.Warn("Studio's data folder is not writable", "error", err)
 		return readiness{}, plugin.Refuse(http.StatusServiceUnavailable, "Studio cannot write to its data folder")
@@ -48,7 +49,7 @@ type serviceDiagnostic struct {
 
 // servicesStatus fills the Status button: what Radiance serves by kind, the account's work on each
 // and, with the Cloud plugin, its daily usage.
-func (a API) servicesStatus(ctx context.Context, account store.Account, _ plugin.None) ([]serviceDiagnostic, error) {
+func (a API) servicesStatus(ctx context.Context, account accounts.Account, _ plugin.None) ([]serviceDiagnostic, error) {
 	load, err := a.DB.QueueLoad(ctx, account.ID)
 	if err != nil {
 		return nil, err
@@ -132,12 +133,12 @@ type health struct {
 	HeapBytes uint64             `json:"heapBytes,omitempty"`
 }
 
-func (a API) diagnostics(ctx context.Context, account store.Account, _ plugin.None) (health, error) {
+func (a API) diagnostics(ctx context.Context, account accounts.Account, _ plugin.None) (health, error) {
 	state, err := a.DB.QueueState(ctx, account.ID)
 	if err != nil {
 		return health{}, err
 	}
-	admin := account.Role == store.Administrator
+	admin := account.Role == accounts.Administrator
 	var heap uint64
 	if admin {
 		var stats runtime.MemStats
@@ -159,7 +160,7 @@ func (a API) diagnostics(ctx context.Context, account store.Account, _ plugin.No
 	return health{state, a.pluginNames, engine, heap}, nil
 }
 
-func (a API) usage(ctx context.Context, account store.Account, in plugin.UsageQuery) ([]store.UsageRecord, error) {
+func (a API) usage(ctx context.Context, account accounts.Account, in plugin.UsageQuery) ([]store.UsageRecord, error) {
 	days := 30
 	if in.Days != "" {
 		var err error
@@ -181,7 +182,7 @@ func (a API) usage(ctx context.Context, account store.Account, in plugin.UsageQu
 }
 
 // stats answers what the account has made, its days counted in the browser's time zone.
-func (a API) stats(ctx context.Context, account store.Account, in plugin.StatsQuery) (store.AccountStats, error) {
+func (a API) stats(ctx context.Context, account accounts.Account, in plugin.StatsQuery) (store.AccountStats, error) {
 	zone, err := time.LoadLocation(cmp.Or(in.TimeZone, "UTC"))
 	if err != nil {
 		return store.AccountStats{}, plugin.ToolError{Message: "Choose a time zone"}
@@ -200,7 +201,7 @@ type estimate struct {
 	Samples int     `json:"samples"`
 }
 
-func (a API) estimate(ctx context.Context, account store.Account, job store.Job) (estimate, error) {
+func (a API) estimate(ctx context.Context, account accounts.Account, job store.Job) (estimate, error) {
 	job, err := a.Queue.Prepare(ctx, account, job)
 	if err != nil {
 		return estimate{}, err
@@ -233,9 +234,9 @@ func (a API) estimate(ctx context.Context, account store.Account, job store.Job)
 
 // usageOwner is whose usage to read: the caller's, or for an administrator any account's or, with no
 // owner named, every account's (0).
-func usageOwner(account store.Account, named string) (int64, error) {
+func usageOwner(account accounts.Account, named string) (int64, error) {
 	owner := account.ID
-	if account.Role == store.Administrator {
+	if account.Role == accounts.Administrator {
 		owner = 0
 	}
 	if named != "" {
@@ -243,7 +244,7 @@ func usageOwner(account store.Account, named string) (int64, error) {
 		if err != nil {
 			return 0, plugin.ToolError{Message: "Invalid usage owner"}
 		}
-		if id != account.ID && account.Role != store.Administrator {
+		if id != account.ID && account.Role != accounts.Administrator {
 			return 0, plugin.Refuse(http.StatusForbidden, "Administrator access required")
 		}
 		owner = id

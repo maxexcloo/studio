@@ -19,15 +19,15 @@ import {
   setSelection,
   setSelectionMenu,
 } from "../../../app/selected";
-import { desktop } from "../../../lib/viewport";
+import { desktop } from "../../../lib/screen/viewport";
 import { BOARD } from "../../../queries/composer";
 import { useShownItems } from "../../../queries/media";
 import { useMe } from "../../../queries/settings";
-import { ActionButton, BarDivider, NamedAction } from "../../../ui/action-bar";
-import { DISLIKE, LIKE, Icon } from "../../../ui/icon";
-import { Menu, type MenuItem } from "../../../ui/menu";
-import { group, menuSection } from "../../../ui/menu-items";
-import { SelectionBar as Bar } from "../../../ui/selection-bar";
+import { ActionButton, BarDivider, NamedAction } from "../../../ui/bars/action-bar";
+import { SelectionBar as Bar } from "../../../ui/bars/selection-bar";
+import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../../ui/menus/menu";
+import { group, menuSection } from "../../../ui/menus/menu-items";
 import { confirmDelete, openMoodboard } from "../../items/dialogs/dialogs";
 import { createAction, useItemActions } from "../../items/menus/actions";
 import { keptSeed } from "../../items/menus/recreate-menu";

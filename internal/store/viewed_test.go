@@ -19,7 +19,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		t.Fatal(err)
 	}
 	const began = 1_000_000
-	account, err := db.Account(ctx, "viewer", "Viewer")
+	account, err := db.Accounts.Account(ctx, "viewer", "Viewer")
 	if err != nil || account.ID != 1 {
 		t.Fatal(account.ID, err)
 	}

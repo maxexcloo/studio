@@ -4,15 +4,15 @@ import { createSignal } from "solid-js";
 
 import { StudioError } from "../../../api/client";
 import type { AssistantNextStep, StoreMedia } from "../../../api/types.gen";
-import { assistantKeys, assistantQueries, type NextSteps } from "../../../data/core";
-import { persisted } from "../../../lib/persisted";
+import { assistantKeys, assistantQueries, type NextSteps } from "../../../data/prompts/assistant";
+import { persisted } from "../../../lib/saved/persisted";
 import { queryClient, ready } from "../../../queries/client";
 import { askAssistant, useAssistantModel } from "../../../queries/composer";
-import { askText } from "../../../ui/dialogs";
-import { Spinner } from "../../../ui/empty";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { toast } from "../../../ui/toast";
+import { askText } from "../../../ui/dialogs/dialogs";
+import { Spinner } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { toast } from "../../../ui/notices/toast";
 
 export type Mode = "edit" | "recreate" | "motion";
 type Written = Exclude<NextSteps, { status: string }> & { steps?: AssistantNextStep[] };

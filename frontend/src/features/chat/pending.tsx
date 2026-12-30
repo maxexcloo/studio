@@ -3,9 +3,9 @@ import { Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
 import { usePreviews } from "../../queries/jobs";
-import { Spinner } from "../../ui/empty";
-import { GeneratingPreview } from "../../ui/generating-preview";
-import { PILL, TileButton } from "../../ui/tile-corners";
+import { Spinner } from "../../ui/marks/empty";
+import { GeneratingPreview } from "../../ui/marks/generating-preview";
+import { PILL, TileButton } from "../../ui/media/tile-corners";
 import { usePaused } from "./run-controls";
 
 /** How many result tiles a waiting or running run holds; one for a video or a run that ended. */

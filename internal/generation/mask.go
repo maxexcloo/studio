@@ -12,7 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func checkMask(args Request) error {
@@ -24,7 +24,7 @@ func checkMask(args Request) error {
 
 // paintMask paints the first reference's subject, or everything but it, as a job's mask: a data URL of
 // a picture its size, white where the model repaints.
-func (s Service) paintMask(ctx context.Context, a store.Account, args Request) (string, error) {
+func (s Service) paintMask(ctx context.Context, a accounts.Account, args Request) (string, error) {
 	item, err := s.Store.Media(ctx, a.ID, args.References[0])
 	if err != nil || item.Kind != "image" {
 		return "", failures.ErrReference

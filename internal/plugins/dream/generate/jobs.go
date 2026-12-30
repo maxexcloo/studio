@@ -21,11 +21,13 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
 // MakeJobs builds a card's jobs, keeping a project card within its project's limits.
-func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, models []string, families map[string]string, cards map[string]capability.Set,
+func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card, models []string, families map[string]string, cards map[string]capability.Set,
 	seconds int, lean learn.Leaning) ([]store.Job, error) {
 	var in wire.Inputs
 	if len(c.Inputs) > 0 {
@@ -34,7 +36,7 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 		}
 	}
 	var p *wire.Project
-	var characters []store.Character
+	var cast []characters.Character
 	var scores map[string]float64
 	var loras library.LoRAs
 	var m learn.Mix
@@ -58,7 +60,7 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 		if loras, err = library.ReadLoRAs(ctx, tx); err != nil {
 			return err
 		}
-		if characters, err = store.CharactersByID(ctx, tx, a.ID, in.Characters); err != nil {
+		if cast, err = characters.CharactersByID(ctx, tx, a.ID, in.Characters); err != nil {
 			return err
 		}
 		if m, err = learn.ReadMix(ctx, tx, a.ID, c.Kind); err != nil {
@@ -188,7 +190,7 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 		if c.Kind == "video" {
 			requests.ClipSettings(params, cards[memberModel], seconds)
 		}
-		people := projects.CastReferences(c.Kind, characters, cards[memberModel])
+		people := projects.CastReferences(c.Kind, cast, cards[memberModel])
 		if _, sized := params["size"]; c.Kind == "image" && len(people) > 0 && !sized && cards[memberModel].DefaultSize != "" {
 			// An edit that names no size takes its last reference's shape, such as a turnaround's.
 			params["size"] = cards[memberModel].DefaultSize
@@ -207,8 +209,8 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 			job.References = append(job.References, ref)
 		}
 		job.References = append(job.References, people...)
-		if len(characters) > 0 {
-			job.Characters = store.CharacterIDs(characters)
+		if len(cast) > 0 {
+			job.Characters = characters.CharacterIDs(cast)
 		}
 		if c.ProjectID != nil {
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)
@@ -248,7 +250,7 @@ func (s *Service) MakeJobs(ctx context.Context, a store.Account, c wire.Card, mo
 
 // steerNegative adds what the account's Taste never includes to an image job's negative prompt,
 // after the model's own default (or DefaultNegative when none is configured).
-func (s *Service) steerNegative(ctx context.Context, a store.Account, job *store.Job, never []string) {
+func (s *Service) steerNegative(ctx context.Context, a accounts.Account, job *store.Job, never []string) {
 	var params map[string]any
 	if json.Unmarshal(job.Request, &params) != nil {
 		return
@@ -292,7 +294,7 @@ func (s *Service) CardSet(ctx context.Context, account, card int64) (int64, erro
 }
 
 // constrain keeps a project card's request within the project's limits.
-func (s *Service) constrain(ctx context.Context, a store.Account, job store.Job, p wire.Project, index int, card capability.Set) (store.Job, error) {
+func (s *Service) constrain(ctx context.Context, a accounts.Account, job store.Job, p wire.Project, index int, card capability.Set) (store.Job, error) {
 	prepared, err := s.Queue.Prepare(ctx, a, job)
 	if err != nil {
 		return job, err

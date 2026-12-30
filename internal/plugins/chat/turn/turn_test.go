@@ -22,13 +22,13 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // testChat is a Chat service with one conversation, "c", on the cloud model "cloud/talker", which
 // converse answers. publish hears every event Chat sends.
 func testChat(t *testing.T, converse func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error),
-	publish func(kind string, value any)) (*Service, store.Account) {
+	publish func(kind string, value any)) (*Service, accounts.Account) {
 	t.Helper()
 	shared, a := chattest.New(t, converse, publish)
 	s := newService(shared)
@@ -37,7 +37,7 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 }
 
 // say starts a turn on "c" with the person's words and waits for it to end, returning its last event.
-func say(t *testing.T, s *Service, a store.Account, turns <-chan plugin.ChatTurn, words string) plugin.ChatTurn {
+func say(t *testing.T, s *Service, a accounts.Account, turns <-chan plugin.ChatTurn, words string) plugin.ChatTurn {
 	t.Helper()
 	ask := func(context.Context, *sql.Tx, wire.Conversation) (*int64, []wire.Message, error) {
 		return nil, []wire.Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: words}}}, nil
@@ -114,7 +114,7 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 		}
 	})
 	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
-		Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+		Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
 			return map[string]any{"jobs": []map[string]any{{"id": 1, "status": "queued"}}, "note": "Queued, not made yet"}, nil
 		}}}
 
@@ -250,11 +250,11 @@ func TestChatOffersOutsideServerTools(t *testing.T) {
 			turns <- value.(plugin.ChatTurn)
 		}
 	})
-	s.Servers = &plugin.Servers{Tools: func(_ context.Context, _ store.Account, ids []string) (map[string]plugin.Tool, []string, error) {
+	s.Servers = &plugin.Servers{Tools: func(_ context.Context, _ accounts.Account, ids []string) (map[string]plugin.Tool, []string, error) {
 		if !slices.Equal(ids, []string{"home"}) {
 			t.Errorf("asked for servers %v", ids)
 		}
-		return map[string]plugin.Tool{"home__lights": {InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+		return map[string]plugin.Tool{"home__lights": {InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
 			calls++
 			return map[string]string{"result": "on"}, nil
 		}}}, nil, nil
@@ -328,7 +328,7 @@ func TestChatRemembersAcrossChats(t *testing.T) {
 	})
 	say(t, s, a, turns, "Remember that I live in Sydney")
 	s.wait()
-	prefs, err := s.Store.Preferences(t.Context(), a.ID)
+	prefs, err := s.Store.Settings.Preferences(t.Context(), a.ID)
 	if err != nil || prefs.ChatMemory == nil || *prefs.ChatMemory != "Lives in Sydney" {
 		t.Fatalf("saved %v, %v", prefs.ChatMemory, err)
 	}
@@ -409,9 +409,9 @@ func TestChatHoldsAnOutsideChange(t *testing.T) {
 		}
 	})
 	ran := 0
-	s.Servers = &plugin.Servers{Tools: func(context.Context, store.Account, []string) (map[string]plugin.Tool, []string, error) {
+	s.Servers = &plugin.Servers{Tools: func(context.Context, accounts.Account, []string) (map[string]plugin.Tool, []string, error) {
 		return map[string]plugin.Tool{"home__on": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
-			Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+			Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
 				ran++
 				return map[string]string{"result": "On"}, nil
 			}}}, nil, nil
@@ -458,7 +458,7 @@ func TestChatHoldsARiskyChange(t *testing.T) {
 	ran := 0
 	s.Tools = map[string]plugin.Tool{"maintenance": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
 		Asks: func(raw json.RawMessage) bool { return strings.Contains(string(raw), "restart") },
-		Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+		Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
 			ran++
 			return map[string]bool{"restarting": true}, nil
 		}}}
@@ -501,7 +501,7 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 			turns <- value.(plugin.ChatTurn)
 		}
 	})
-	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
 		return map[string]any{"queued": 1}, nil
 	}}}
 	// Seed a failed turn that already called generate and then got cut off mid-reply.
@@ -550,10 +550,10 @@ func TestChatCivitaiInstallAndVisionLookTools(t *testing.T) {
 			return json.Unmarshal(raw, &args) == nil && args.Action == "install"
 		},
 	}
-	if !calls.Allowed("civitai_install", installTool, store.Account{Role: store.Administrator}) {
+	if !calls.Allowed("civitai_install", installTool, accounts.Account{Role: accounts.Administrator}) {
 		t.Fatal("civitai_install should be allowed in Chat for administrators")
 	}
-	if calls.Allowed("civitai_install", installTool, store.Account{Role: store.User}) {
+	if calls.Allowed("civitai_install", installTool, accounts.Account{Role: accounts.User}) {
 		t.Fatal("civitai_install should not be allowed in Chat for ordinary members")
 	}
 
@@ -595,9 +595,9 @@ func TestChatCivitaiInstallAndVisionLookTools(t *testing.T) {
 			turns <- value.(plugin.ChatTurn)
 		}
 	})
-	a.Role = store.Administrator
+	a.Role = accounts.Administrator
 	checked, installed := 0, 0
-	installTool.Call = func(_ context.Context, _ store.Account, raw json.RawMessage) (any, error) {
+	installTool.Call = func(_ context.Context, _ accounts.Account, raw json.RawMessage) (any, error) {
 		var args struct{ Action string }
 		_ = json.Unmarshal(raw, &args)
 		if args.Action == "check_updates" {
@@ -611,7 +611,7 @@ func TestChatCivitaiInstallAndVisionLookTools(t *testing.T) {
 		"civitai_install": installTool,
 		"civitai_look": {
 			Title: "Look at Civitai Media", ReturnsImages: true, InputSchema: json.RawMessage(`{"type":"object"}`),
-			Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+			Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
 				return plugin.Images{
 					Value:  map[string]any{"items": []map[string]any{{"id": 10}}},
 					Images: []plugin.Image{{MIME: "image/webp", Data: []byte("webp-bytes")}},
@@ -820,12 +820,12 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 	s.Tools = map[string]plugin.Tool{
 		"generate": {Description: "Queue generation", InputSchema: json.RawMessage(`{"type":"object"}`)},
 		"civitai": {Description: "Search Civitai models and examples", InputSchema: json.RawMessage(`{"type":"object"}`),
-			Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+			Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
 				foundCalled = true
 				return map[string]string{"ok": "yes"}, nil
 			}},
 		"dream_settings": {Description: "Read Dream settings", InputSchema: json.RawMessage(`{"type":"object"}`),
-			Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+			Call: func(context.Context, accounts.Account, json.RawMessage) (any, error) {
 				directCalled = true
 				return map[string]string{"ok": "yes"}, nil
 			}},
@@ -875,7 +875,7 @@ func TestChatKnowsThePersonsDay(t *testing.T) {
 	})
 	zones := make(chan string, 1)
 	s.Tools = map[string]plugin.Tool{"search": {InputSchema: json.RawMessage(`{"type":"object"}`),
-		Call: func(ctx context.Context, _ store.Account, _ json.RawMessage) (any, error) {
+		Call: func(ctx context.Context, _ accounts.Account, _ json.RawMessage) (any, error) {
 			zones <- s.Zone(ctx).String()
 			return []string{}, nil
 		}}}

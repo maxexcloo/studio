@@ -2,16 +2,17 @@ import { useNavigate } from "@solidjs/router";
 import { Plus } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
+import { coverUrl } from "../../api/media";
 import { drafting, setDrafting } from "../../app/storyboard-draft";
-import { kept } from "../../lib/entry";
-import { ago } from "../../lib/format";
-import { matches } from "../../lib/search";
-import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
-import { Group, RecordRow } from "../../ui/group";
-import { Icon } from "../../ui/icon";
-import { Page } from "../../ui/page";
-import { Toolbar } from "../../ui/toolbar";
+import { kept } from "../../lib/history/entry";
+import { matches } from "../../lib/lists/search";
+import { ago } from "../../lib/values/format";
+import { Toolbar } from "../../ui/bars/toolbar";
+import { Button } from "../../ui/buttons/button";
+import { Empty } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { Page } from "../../ui/pages/page";
+import { Group, RecordRow } from "../../ui/rows/group";
 import { StoryboardForm } from "./form";
 import { Header, lengthOf } from "./header";
 import { nameOf, useDeleteItem } from "./menu";
@@ -51,7 +52,7 @@ export function Storyboards(props: { back: () => void }) {
                 {(b) => (
                   <RecordRow
                     name={nameOf(b())}
-                    cover={b().cover}
+                    cover={coverUrl(b().cover)}
                     meta={`${lengthOf(b().shots, b().length)} · ${ago(b().updatedAt)}`}
                     onOpen={() => navigate(`/storyboard/${b().id}`)}
                     menu={() => [deleteItem(b())]}

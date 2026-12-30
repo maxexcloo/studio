@@ -22,7 +22,9 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // deckOrder lists the mix categories furthest below their share of the recent deck first. Videos
@@ -97,7 +99,7 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration st
 	return share, rows.Err()
 }
 
-func (s *Service) Propose(ctx context.Context, a store.Account, state wire.AccountState, kind string, provider provenance.Provider, models, cloud []string,
+func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.AccountState, kind string, provider provenance.Provider, models, cloud []string,
 	cards map[string]capability.Set, available int, catalogue map[string][]string, families map[string]string,
 	fits func(model string, stack []string) bool, shapes map[string]requests.Shape, lean learn.Leaning, full func(source string) bool, before wire.Card) (wire.Card, error) {
 	// before is the card written ahead that a new one would run in place of: only the cards that go
@@ -363,7 +365,7 @@ func (s *Service) Propose(ctx context.Context, a store.Account, state wire.Accou
 }
 
 // writeCard has the writer write what a drafted card needs written, or says why it can't.
-func (s *Service) writeCard(ctx context.Context, a store.Account, c *wire.Card, draft writer.Writing) error {
+func (s *Service) writeCard(ctx context.Context, a accounts.Account, c *wire.Card, draft writer.Writing) error {
 	draft.Context = s.writer.ContextOf(ctx, a.ID, draft.Origin)
 	switch {
 	case c.Axis == "wording":
@@ -393,8 +395,8 @@ const cloudPreferredShare = .3
 const modifierShare = .25
 
 // modifiers are the Animate modifiers the account ticked.
-func (s *Service) modifiers(ctx context.Context, a store.Account) ([]library.Template, error) {
-	p, err := s.Store.Preferences(ctx, a.ID)
+func (s *Service) modifiers(ctx context.Context, a accounts.Account) ([]library.Template, error) {
+	p, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil || p.Modifiers == nil {
 		return nil, err
 	}
@@ -410,7 +412,7 @@ func (s *Service) modifiers(ctx context.Context, a store.Account) ([]library.Tem
 
 // Shapes reads each model's tier and frame from its defaults, the frame from its card where the
 // defaults name none. cards are the Radiance models' capabilities, none for a cloud provider.
-func (s *Service) Shapes(ctx context.Context, a store.Account, kind string, provider provenance.Provider, models []string, cards map[string]capability.Set) map[string]requests.Shape {
+func (s *Service) Shapes(ctx context.Context, a accounts.Account, kind string, provider provenance.Provider, models []string, cards map[string]capability.Set) map[string]requests.Shape {
 	out := map[string]requests.Shape{}
 	for _, model := range models {
 		prepared, err := s.Queue.Prepare(ctx, a, store.Job{Kind: kind, Provider: provider, Model: model, Request: json.RawMessage(`{"prompt":"x"}`)})
@@ -424,7 +426,7 @@ func (s *Service) Shapes(ctx context.Context, a store.Account, kind string, prov
 		width, height := radiance.Size(cmp.Or(size, cards[model].DefaultSize))
 		rank := slices.Index(capability.Tiers, cards[model].Tier(int(steps)))
 		out[model] = requests.Shape{Rank: rank, Width: width, Height: height,
-			Quick: cards[model].Speed == store.SpeedFast, Distilled: cards[model].Distilled(int(steps))}
+			Quick: cards[model].Speed == settings.SpeedFast, Distilled: cards[model].Distilled(int(steps))}
 	}
 	return out
 }

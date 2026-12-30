@@ -14,6 +14,8 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -22,16 +24,16 @@ type Library interface {
 	// Download starts a file download and tells administrators how it goes.
 	Download(ctx context.Context, request agent.Request) (agent.Download, error)
 	// Export is Library's route that serves a collection's records (path value kind) as a file.
-	Export(http.ResponseWriter, *http.Request, store.Account)
+	Export(http.ResponseWriter, *http.Request, accounts.Account)
 }
 
 // Writer is what the assistant, part of every Studio, writes for the rest.
 type Writer interface {
 	// Shots has the account's text model write a storyboard's shots, and a title for them.
-	Shots(ctx context.Context, a store.Account, brief ShotBrief) (ShotList, error)
+	Shots(ctx context.Context, a accounts.Account, brief ShotBrief) (ShotList, error)
 	// Clip puts a shot's prompt in the format its video model takes, as Animate does, and names the
 	// text model that wrote it, "" where the prompt runs as it is.
-	Clip(ctx context.Context, a store.Account, clip ClipBrief) (prompt, writer string, err error)
+	Clip(ctx context.Context, a accounts.Account, clip ClipBrief) (prompt, writer string, err error)
 }
 
 // Taste is what Taste offers: an account's rules and steering, and what it learns from.
@@ -125,7 +127,7 @@ type ClipBrief struct {
 type ShotBrief struct {
 	Brief                  string
 	Count                  int
-	Characters             []store.Character
+	Characters             []characters.Character
 	ImageModel, VideoModel string
 }
 

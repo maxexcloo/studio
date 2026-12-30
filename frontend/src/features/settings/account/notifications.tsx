@@ -1,9 +1,8 @@
 import { createSignal, For, Show } from "solid-js";
 
 import type { PushPreferences } from "../../../api/types.gen";
-import { deviceName } from "../../../lib/device";
-import { dayLabel } from "../../../lib/format";
-import { sortedBy } from "../../../lib/sort";
+import { sortedBy } from "../../../lib/lists/sort";
+import { dayLabel } from "../../../lib/values/format";
 import { deviceId, type PushStatus } from "../../../pwa/push";
 import {
   useDevices,
@@ -15,11 +14,12 @@ import {
   useSaveNotifications,
 } from "../../../queries/account";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { Group } from "../../../ui/group";
-import { Row } from "../../../ui/row";
-import { SwitchRow } from "../../../ui/switch";
+import { Button } from "../../../ui/buttons/button";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
+import { deviceName } from "./device";
 
 const EVENTS: {
   key: keyof PushPreferences;

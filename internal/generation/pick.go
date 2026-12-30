@@ -8,12 +8,14 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // pickClass is the model Studio chooses for a class of a kind while it can run, else
 // Studio's pick among the class's, telling whether it switched from the one chosen.
-func (s Service) pickClass(ctx context.Context, a store.Account, kind, speed string, defaults defaultModels) (string, bool, error) {
+func (s Service) pickClass(ctx context.Context, a accounts.Account, kind, speed string, defaults defaultModels) (string, bool, error) {
 	output := kind
 	if kind == "edit" {
 		output = "image"
@@ -55,7 +57,7 @@ func (s Service) pickSpeed(ctx context.Context, entries []ModelEntry, kind, spee
 		return "", err
 	}
 	ranks := []string{"fast", "turbo"}
-	if speed == store.SpeedQuality {
+	if speed == settings.SpeedQuality {
 		ranks = []string{"quality", "standard"}
 	}
 	proven, err := s.proven(ctx, output)
@@ -81,7 +83,7 @@ func ranked(entries []ModelEntry, ranks []string, fits func(ModelEntry) bool) (o
 }
 
 // cloudAllowed reports whether the account may run a cloud model of a kind here.
-func (s Service) cloudAllowed(ctx context.Context, a store.Account, kind, model string) bool {
+func (s Service) cloudAllowed(ctx context.Context, a accounts.Account, kind, model string) bool {
 	allowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
 		(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
 	if allowed && !a.Access.Features["uncensoredModels"] {
@@ -93,8 +95,8 @@ func (s Service) cloudAllowed(ctx context.Context, a store.Account, kind, model 
 }
 
 // presetRuns reports whether the account may write as a preset with its model, or its fallback, there.
-func (s Service) presetRuns(ctx context.Context, a store.Account, id string) bool {
-	p, err := s.Store.Preset(ctx, a, id)
+func (s Service) presetRuns(ctx context.Context, a accounts.Account, id string) bool {
+	p, err := s.Store.Settings.Preset(ctx, a, id)
 	if err != nil {
 		return false
 	}
@@ -113,12 +115,12 @@ func (s Service) presetRuns(ctx context.Context, a store.Account, id string) boo
 // then quality), one a job recently finished on before one none has, as a new model may not work
 // yet, and a loaded one before the rest. It also tells whether it switched from a default Radiance no
 // longer serves.
-func (s Service) pickFrom(ctx context.Context, a store.Account, kind, chosen string) (string, bool, error) {
+func (s Service) pickFrom(ctx context.Context, a accounts.Account, kind, chosen string) (string, bool, error) {
 	edit := kind == "edit"
 	if edit {
 		kind = "image"
 	}
-	if kind == "chat" && store.IsPreset(chosen) {
+	if kind == "chat" && settings.IsPreset(chosen) {
 		if s.presetRuns(ctx, a, chosen) {
 			return chosen, false, nil
 		}
@@ -213,7 +215,7 @@ func firstFit(models []ModelEntry, proven map[string]bool) (string, bool) {
 
 // MaskModel is the image model a masked edit of an item runs on: the account's edit model where it
 // takes a mask, else the item's own, else the one Studio would pick among those that do.
-func (s Service) MaskModel(ctx context.Context, a store.Account, item store.Media) (string, error) {
+func (s Service) MaskModel(ctx context.Context, a accounts.Account, item store.Media) (string, error) {
 	s = s.Once(ctx, a)
 	entries, err := s.catalogue(ctx, a, "image")
 	if err != nil {

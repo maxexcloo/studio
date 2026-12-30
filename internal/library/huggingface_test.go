@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
@@ -36,7 +36,7 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 	defer upstream.Close()
 	hub, _ := remote.New(upstream.URL, "", time.Second)
 	l := library{Services: plugin.Services{Agent: agent.NewClient("http://agent.invalid", ""), Radiance: radiance.New(upstream.URL, "")}, hub: hub}
-	admin := store.Account{Role: store.Administrator}
+	admin := accounts.Account{Role: accounts.Administrator}
 
 	w := httptest.NewRecorder()
 	plugin.Handle(l.searchHub).Serve(w, httptest.NewRequest("GET", "/?q=ink&kind=lora", nil), admin)

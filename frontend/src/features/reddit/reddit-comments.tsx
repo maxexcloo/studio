@@ -1,13 +1,13 @@
 import { ArrowBigUp } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { compact } from "../../lib/format";
-import { Button } from "../../ui/button";
-import { Empty, LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { More } from "../../ui/load-more";
-import { Sheet } from "../../ui/sheet";
-import { TextLink } from "../../ui/text-link";
+import { compact } from "../../lib/values/format";
+import { Button } from "../../ui/buttons/button";
+import { TextLink } from "../../ui/buttons/text-link";
+import { Sheet } from "../../ui/layers/sheet";
+import { Empty, LoadingState } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { More } from "../../ui/pages/load-more";
 import { Posted } from "../browse/feed-actions";
 import { useRedditUserComments } from "./queries";
 import { follow, Rich } from "./reddit-post";

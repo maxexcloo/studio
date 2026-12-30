@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -35,7 +36,7 @@ type chatLink struct {
 }
 
 // chats lists the account's shared chats.
-func (s *service) chats(ctx context.Context, a store.Account, _ plugin.None) ([]chatLink, error) {
+func (s *service) chats(ctx context.Context, a accounts.Account, _ plugin.None) ([]chatLink, error) {
 	links := []chatLink{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT chat_id,title,created_at,id,salt,token_hash FROM shares_chats WHERE account_id=? ORDER BY created_at DESC,chat_id`, a.ID)
@@ -82,7 +83,7 @@ type chatChange struct {
 var chatChanged = events.Of[chatChange]("shares.chat.changed")
 
 // shareChat gives a chat its public link, or brings the link it has up to the chat as it shows now.
-func (s *service) shareChat(ctx context.Context, a store.Account, in chatRef) (chatLink, error) {
+func (s *service) shareChat(ctx context.Context, a accounts.Account, in chatRef) (chatLink, error) {
 	link := chatLink{ChatID: in.ID, CreatedAt: time.Now().UnixMilli()}
 	made := share{ID: rand.Text()}
 	token := rand.Text() + rand.Text()
@@ -109,7 +110,7 @@ func (s *service) shareChat(ctx context.Context, a store.Account, in chatRef) (c
 		var kept share
 		if err := tx.QueryRowContext(ctx, `INSERT INTO shares_chats(chat_id,account_id,id,token_hash,salt,title,messages,created_at) VALUES (?,?,?,?,?,?,?,?)
 			ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,messages=excluded.messages RETURNING title,created_at,id,salt,token_hash`,
-			link.ChatID, a.ID, made.ID, store.TokenHash(token), made.salt, title, string(list), link.CreatedAt).
+			link.ChatID, a.ID, made.ID, accounts.TokenHash(token), made.salt, title, string(list), link.CreatedAt).
 			Scan(&link.Title, &link.CreatedAt, &kept.ID, &kept.salt, &kept.hash); err != nil {
 			return err
 		}
@@ -125,7 +126,7 @@ func (s *service) shareChat(ctx context.Context, a store.Account, in chatRef) (c
 	return link, plugin.Missing(err, chatNotFound)
 }
 
-func (s *service) revokeChat(ctx context.Context, a store.Account, in chatRef) (plugin.None, error) {
+func (s *service) revokeChat(ctx context.Context, a accounts.Account, in chatRef) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `DELETE FROM shares_chats WHERE chat_id=? AND account_id=? RETURNING chat_id`, in.ID, a.ID).Scan(&in.ID)
 	})
@@ -137,7 +138,7 @@ func (s *service) revokeChat(ctx context.Context, a store.Account, in chatRef) (
 
 // chatDeleted removes a deleted chat's link.
 func (s *service) chatDeleted(account int64, payload any) {
-	deleted := payload.(store.Removed)
+	deleted := payload.(events.Removed)
 	s.mu.Lock()
 	if s.stopping || s.Context.Err() != nil {
 		s.mu.Unlock()
@@ -189,7 +190,7 @@ func (s *service) snapshot(ctx context.Context, tx *sql.Tx, token string) (link 
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT account_id,chat_id,title,messages FROM shares_chats WHERE token_hash=?
 		AND EXISTS (SELECT 1 FROM accounts WHERE id=shares_chats.account_id AND disabled=0 AND deleted=0)`,
-		store.TokenHash(token)).Scan(&link.account, &link.chat, &link.title, &list); err != nil {
+		accounts.TokenHash(token)).Scan(&link.account, &link.chat, &link.title, &list); err != nil {
 		return link, err
 	}
 	return link, json.Unmarshal(list, &link.messages)

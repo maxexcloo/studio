@@ -5,8 +5,8 @@ import { type RecordData } from "../../../app/library-data";
 import { useLibraryItems, useLibraryModels } from "../../../queries/library";
 import { type MediaModel, useMediaModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Labelled } from "../../../ui/group";
-import { SwitchRow } from "../../../ui/switch";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { Labelled } from "../../../ui/rows/group";
 import { ModelSelect } from "../../models/model-select";
 import { useCloudKind } from "./cloud-fields";
 

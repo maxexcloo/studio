@@ -3,7 +3,7 @@ import { createEffect } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useOpenComposer } from "../../app/over";
-import { toast } from "../../ui/toast";
+import { toast } from "../../ui/notices/toast";
 import {
   addItemReference,
   animate,

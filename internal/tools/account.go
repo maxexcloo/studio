@@ -5,20 +5,22 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
 	"maps"
 	"reflect"
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/plugin"
+
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
-// chatPreferences are the preferences Chat and MCP read and change: store.Preferences' fields with
+// chatPreferences are the preferences Chat and MCP read and change: settings.Preferences' fields with
 // a tool tag, by JSON name, each as its schema.
-var chatPreferences = preferenceFields(reflect.TypeFor[store.Preferences]())
+var chatPreferences = preferenceFields(reflect.TypeFor[settings.Preferences]())
 
 func preferenceFields(t reflect.Type) map[string]map[string]any {
 	out := map[string]map[string]any{}
@@ -57,7 +59,7 @@ func preferenceFields(t reflect.Type) map[string]map[string]any {
 
 // chatPreferencesOf keeps the preferences Chat and MCP work with, leaving out what only the app
 // keeps, such as drafts and what was last seen.
-func (s services) chatPreferencesOf(prefs store.Preferences) (map[string]json.RawMessage, error) {
+func (s services) chatPreferencesOf(prefs settings.Preferences) (map[string]json.RawMessage, error) {
 	raw, err := json.Marshal(prefs)
 	if err != nil {
 		return nil, err
@@ -82,7 +84,7 @@ func (s services) accountTools() map[string]plugin.Tool {
 	}
 	if !s.SingleUser {
 		var featureKeys []string
-		for _, f := range store.Features {
+		for _, f := range accounts.Features {
 			if f.Needs == "" || s.On(f.Needs) {
 				featureKeys = append(featureKeys, f.Key)
 			}
@@ -109,11 +111,11 @@ func (s services) accountTools() map[string]plugin.Tool {
 	return out
 }
 
-func (s services) preferences(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) preferences(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	if err := plugin.Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
+	prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +127,7 @@ func (s services) preferences(ctx context.Context, a store.Account, raw json.Raw
 	return map[string]any{"preferences": shown, "access": a.Access, "role": a.Role, "stats": stats}, err
 }
 
-func (s services) setPreferences(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) setPreferences(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Changes map[string]json.RawMessage `json:"changes"`
 		Reset   bool                       `json:"reset"`
@@ -137,11 +139,11 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 		if len(args.Changes) > 0 {
 			return nil, invalid("give changes or reset, not both")
 		}
-		prefs, err := s.Store.ResetPreferences(ctx, a.ID)
+		prefs, err := s.Store.Settings.ResetPreferences(ctx, a.ID)
 		if err != nil {
 			return nil, err
 		}
-		store.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
+		settings.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
 		shown, err := s.chatPreferencesOf(prefs)
 		return map[string]any{"preferences": shown}, err
 	}
@@ -157,35 +159,35 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 	if err != nil {
 		return nil, err
 	}
-	var patch store.Preferences
+	var patch settings.Preferences
 	if err := json.Unmarshal(changes, &patch); err != nil {
 		return nil, invalid(err.Error())
 	}
-	prefs, err := s.Store.PatchPreferences(ctx, a.ID, patch)
-	if errors.Is(err, store.ErrPreferences) {
+	prefs, err := s.Store.Settings.PatchPreferences(ctx, a.ID, patch)
+	if errors.Is(err, settings.ErrPreferences) {
 		return nil, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
 		return nil, err
 	}
-	store.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
+	settings.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
 	shown, err := s.chatPreferencesOf(prefs)
 	return map[string]any{"preferences": shown}, err
 }
 
 type accountArgs struct {
-	Action   string               `json:"action"`
-	Group    *store.Group         `json:"group"`
-	GroupID  *string              `json:"group_id"`
-	Account  int64                `json:"account"`
-	Role     *string              `json:"role"`
-	Disabled *bool                `json:"disabled"`
-	Work     *store.WorkOverrides `json:"work"`
+	Action   string                  `json:"action"`
+	Group    *accounts.Group         `json:"group"`
+	GroupID  *string                 `json:"group_id"`
+	Account  int64                   `json:"account"`
+	Role     *string                 `json:"role"`
+	Disabled *bool                   `json:"disabled"`
+	Work     *settings.WorkOverrides `json:"work"`
 }
 
 var accountActions = []string{"list", "work", "save_group", "set_default", "set_user", "set_work"}
 
-func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) accounts(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args accountArgs
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -196,7 +198,7 @@ func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMes
 	return s.changeAccounts(ctx, a, args)
 }
 
-func (s services) deleteAccount(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) deleteAccount(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Account int64   `json:"account"`
 		GroupID *string `json:"group_id"`
@@ -221,16 +223,16 @@ func (s services) deleteAccount(ctx context.Context, a store.Account, raw json.R
 	if _, err := s.admin().DeleteAccount(ctx, a, plugin.AccountID{ID: args.Account}); err != nil {
 		return nil, err
 	}
-	return s.Store.Admin(ctx, a.ID)
+	return s.Store.Accounts.Admin(ctx, a.ID)
 }
 
-func (s services) changeAccounts(ctx context.Context, a store.Account, args accountArgs) (any, error) {
+func (s services) changeAccounts(ctx context.Context, a accounts.Account, args accountArgs) (any, error) {
 	var account int64
 	var group string
-	var event events.Kind[store.AccessChange]
+	var event events.Kind[accounts.AccessChange]
 	switch args.Action {
 	case "", "list":
-		return s.Store.Admin(ctx, a.ID)
+		return s.Store.Accounts.Admin(ctx, a.ID)
 	case "work":
 		if args.Account <= 0 {
 			return nil, invalid("give work an account from list")
@@ -240,15 +242,15 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		if args.Account <= 0 || args.Work == nil {
 			return nil, invalid("give set_work an account and work")
 		}
-		prefs, err := s.Store.PatchAccountWork(ctx, a.ID, args.Account, *args.Work)
-		if errors.Is(err, store.ErrPreferences) {
+		prefs, err := s.Store.Settings.PatchAccountWork(ctx, a.ID, args.Account, *args.Work)
+		if errors.Is(err, settings.ErrPreferences) {
 			return nil, plugin.ToolError{Message: err.Error()}
 		}
 		if err != nil {
 			return nil, err
 		}
-		store.PreferencesChanged.Publish(s.Publish, args.Account, prefs)
-		return s.Store.AccountWork(ctx, a.ID, args.Account)
+		settings.PreferencesChanged.Publish(s.Publish, args.Account, prefs)
+		return s.Store.Settings.AccountWork(ctx, a.ID, args.Account)
 	case "save_group":
 		if args.Group == nil || !args.Group.Valid() {
 			return nil, plugin.ToolError{Message: "Give the group a name, valid model grants and known features"}
@@ -257,51 +259,51 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		if args.Group.ID == "" {
 			args.Group.ID = rand.Text()
 		}
-		if err := s.Store.SaveGroup(ctx, a.ID, *args.Group); err != nil {
+		if err := s.Store.Accounts.SaveGroup(ctx, a.ID, *args.Group); err != nil {
 			return nil, err
 		}
-		group, event = args.Group.ID, store.GroupChanged
+		group, event = args.Group.ID, accounts.GroupChanged
 	case "set_default":
 		if args.GroupID == nil {
 			return nil, invalid("give set_default a group_id")
 		}
-		if err := s.Store.SetDefaultGroup(ctx, a.ID, *args.GroupID); err != nil {
+		if err := s.Store.Accounts.SetDefaultGroup(ctx, a.ID, *args.GroupID); err != nil {
 			return nil, err
 		}
-		group, event = *args.GroupID, store.GroupDefault
+		group, event = *args.GroupID, accounts.GroupDefault
 	case "delete_group":
-		err := s.Store.DeleteGroup(ctx, a.ID, *args.GroupID)
-		if errors.Is(err, store.ErrAccountConflict) {
+		err := s.Store.Accounts.DeleteGroup(ctx, a.ID, *args.GroupID)
+		if errors.Is(err, accounts.ErrAccountConflict) {
 			return nil, plugin.ToolError{Message: "Move the group's users and the default group elsewhere first"}
 		}
 		if err != nil {
 			return nil, err
 		}
-		group, event = *args.GroupID, store.GroupChanged
+		group, event = *args.GroupID, accounts.GroupChanged
 	case "set_user":
 		if args.Account <= 0 || args.GroupID == nil && args.Role == nil && args.Disabled == nil {
 			return nil, invalid("give set_user an account and a group_id, role or disabled")
 		}
-		saved, err := s.Store.EditAdminAccount(ctx, a.ID, args.Account, store.AccountPatch{GroupID: args.GroupID, Role: args.Role, Disabled: args.Disabled})
-		if errors.Is(err, store.ErrAccountConflict) || errors.Is(err, store.ErrInvalidAccount) {
+		saved, err := s.Store.Accounts.EditAdminAccount(ctx, a.ID, args.Account, accounts.AccountPatch{GroupID: args.GroupID, Role: args.Role, Disabled: args.Disabled})
+		if errors.Is(err, accounts.ErrAccountConflict) || errors.Is(err, accounts.ErrInvalidAccount) {
 			return nil, plugin.ToolError{Message: err.Error()}
 		}
 		if err != nil {
 			return nil, err
 		}
-		account, event = saved.ID, store.AccountChanged
+		account, event = saved.ID, accounts.AccountChanged
 		// The change ends the account's sessions, so its open pages go too, as from Settings.
 		defer s.Disconnect(saved.ID)
 	default:
 		return nil, plugin.Choose(accountActions)
 	}
 	// Whoever the change reaches reads their access again, as after the same change in Settings.
-	recipients, err := s.Store.AccessRecipients(ctx, account, group)
+	recipients, err := s.Store.Accounts.AccessRecipients(ctx, account, group)
 	if err != nil {
 		slog.Error("find access event recipients", "error", err)
 	}
 	for _, id := range recipients {
-		event.Publish(s.Publish, id, store.AccessChange{AccountID: account, GroupID: group})
+		event.Publish(s.Publish, id, accounts.AccessChange{AccountID: account, GroupID: group})
 	}
-	return s.Store.Admin(ctx, a.ID)
+	return s.Store.Accounts.Admin(ctx, a.ID)
 }

@@ -11,7 +11,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func number(v float64) *float64 { return &v }
@@ -40,13 +41,13 @@ func TestPresetSetsUpARadianceRequest(t *testing.T) {
 		}
 		return sent["messages"].([]any)[0].(map[string]any)["content"].(string)
 	}
-	system := ask(&Preset{ChatPreset: store.ChatPreset{Model: "writer", Instructions: "Be brief.", Variety: "high", Temperature: number(0), TopP: number(0.9)}})
+	system := ask(&Preset{ChatPreset: settings.ChatPreset{Model: "writer", Instructions: "Be brief.", Variety: "high", Temperature: number(0), TopP: number(0.9)}})
 	if sent["temperature"] != 0.0 || sent["top_p"] != 0.9 || !strings.Contains(system, "Be brief.") || !strings.Contains(system, "clearly different") || !strings.HasSuffix(system, "Reply with JSON.") {
 		t.Errorf("the preset's setup should be sent: %v", sent)
 	}
 	for name, p := range map[string]*Preset{
-		"no sampling":   {ChatPreset: store.ChatPreset{Model: "writer"}},
-		"another model": {ChatPreset: store.ChatPreset{Model: "other", Instructions: "Be brief.", Temperature: number(1), TopP: number(1)}},
+		"no sampling":   {ChatPreset: settings.ChatPreset{Model: "writer"}},
+		"another model": {ChatPreset: settings.ChatPreset{Model: "other", Instructions: "Be brief.", Temperature: number(1), TopP: number(1)}},
 	} {
 		system = ask(p)
 		if _, ok := sent["temperature"]; ok || sent["top_p"] != nil || system != "Reply with JSON." {
@@ -60,7 +61,7 @@ func TestPresetSetsUpARadianceRequest(t *testing.T) {
 func TestUnattendedPresetFallsBack(t *testing.T) {
 	t.Parallel()
 	const refusal = "I'm sorry, but I can't help with that."
-	preset := store.ChatPreset{Name: "Helper", Model: "cloud/text", FallbackModel: "cloud/spare", Instructions: "Be brief.", Thinking: "high", Variety: "low", Temperature: number(0.3), TopP: number(0.8)}
+	preset := settings.ChatPreset{Name: "Helper", Model: "cloud/text", FallbackModel: "cloud/spare", Instructions: "Be brief.", Thinking: "high", Variety: "low", Temperature: number(0.3), TopP: number(0.8)}
 	for name, c := range map[string]struct {
 		reply string
 		err   error
@@ -74,9 +75,9 @@ func TestUnattendedPresetFallsBack(t *testing.T) {
 	} {
 		var asked []string
 		a := &Assistant{Model: "cloud/usual", Away: "preset:everyone:Helper", Unattended: func(context.Context) bool { return true },
-			Presets: func(_ context.Context, _ store.Account, id string) (store.ChatPreset, error) {
+			Presets: func(_ context.Context, _ accounts.Account, id string) (settings.ChatPreset, error) {
 				if id != "preset:everyone:Helper" {
-					return store.ChatPreset{}, store.ErrPreset
+					return settings.ChatPreset{}, settings.ErrPreset
 				}
 				return preset, nil
 			},
@@ -102,16 +103,16 @@ func TestUnattendedPresetFallsBack(t *testing.T) {
 // A preset the account may not use, or that is gone, leaves the setting unset.
 func TestPresetOutOfReachIsUnset(t *testing.T) {
 	t.Parallel()
-	a := &Assistant{Model: "preset:everyone:Open", Presets: func(_ context.Context, account store.Account, _ string) (store.ChatPreset, error) {
+	a := &Assistant{Model: "preset:everyone:Open", Presets: func(_ context.Context, account accounts.Account, _ string) (settings.ChatPreset, error) {
 		if !account.Access.Features["uncensoredModels"] {
-			return store.ChatPreset{}, store.ErrPreset
+			return settings.ChatPreset{}, settings.ErrPreset
 		}
-		return store.ChatPreset{Name: "Open", Model: "cloud/text-uncensored"}, nil
+		return settings.ChatPreset{Name: "Open", Model: "cloud/text-uncensored"}, nil
 	}}
 	if id, model := a.Default(t.Context()); id != "" || model != "" {
 		t.Errorf("a call for nobody came to %q %q", id, model)
 	}
-	allowed := WithAccount(t.Context(), store.Account{Access: store.Access{Features: map[string]bool{"uncensoredModels": true}}})
+	allowed := WithAccount(t.Context(), accounts.Account{Access: accounts.Access{Features: map[string]bool{"uncensoredModels": true}}})
 	if id, model := a.Default(allowed); id != "preset:everyone:Open" || model != "cloud/text-uncensored" {
 		t.Errorf("an allowed call came to %q %q", id, model)
 	}
@@ -123,7 +124,7 @@ func TestTryKeepsTheFirstFailure(t *testing.T) {
 	first := errors.New("first")
 	a := &Assistant{CloudChat: func(context.Context, string, []ChatMessage) (string, error) { return "", errors.New("second") }}
 	for _, fallback := range []string{"", "cloud/spare"} {
-		p := &Preset{ChatPreset: store.ChatPreset{Model: "cloud/text", FallbackModel: fallback}}
+		p := &Preset{ChatPreset: settings.ChatPreset{Model: "cloud/text", FallbackModel: fallback}}
 		if _, err := a.Try(t.Context(), p, nil, func(context.Context) (string, error) { return "", first }); !errors.Is(err, first) {
 			t.Errorf("fallback %q: %v", fallback, err)
 		}

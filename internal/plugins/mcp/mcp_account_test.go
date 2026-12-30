@@ -13,6 +13,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // An MCP client changes the preferences meant for it, manages users and groups as Settings does and
@@ -51,13 +53,13 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 		t.Fatalf("a preference the app keeps should be refused with the ones to change: %+v", reply)
 	}
 
-	other, err := f.DB.SignIn(t.Context(), "fixture user", "A User", false)
+	other, err := f.DB.Accounts.SignIn(t.Context(), "fixture user", "A User", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	type admin struct {
-		Accounts []store.AdminAccount
-		Groups   []store.Group
+		Accounts []accounts.AdminAccount
+		Groups   []accounts.Group
 	}
 	var state admin
 	call("accounts", `{"action":"save_group","group":{"id":"spare","name":"Spare"}}`, &state)
@@ -70,7 +72,7 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 			t.Fatalf("%s %s should be refused: %+v", tool, refused, reply)
 		}
 	}
-	var work store.WorkOverrides
+	var work settings.WorkOverrides
 	call("accounts", fmt.Sprintf(`{"action":"set_work","account":%d,"work":{"imageCount":3}}`, other.ID), &work)
 	if work.ImageCount == nil || *work.ImageCount != 3 {
 		t.Fatalf("set_work should set the account's own count: %+v", work)

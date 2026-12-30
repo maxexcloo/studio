@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 type characterCard struct {
 	ID        int64
 	Source    string
-	Character store.Character
+	Character characters.Character
 }
 
 func characterCards(t *testing.T, f apitest.Fixture) []characterCard {
@@ -26,9 +26,9 @@ func characterCards(t *testing.T, f apitest.Fixture) []characterCard {
 	return apitest.ReadJSON[struct{ Cards []characterCard }](t, apitest.Request(t, f, "GET", dreamAPI+"/cards?source=characters", "", nil, 200)).Cards
 }
 
-func savedCharacters(t *testing.T, f apitest.Fixture) []store.Character {
+func savedCharacters(t *testing.T, f apitest.Fixture) []characters.Character {
 	t.Helper()
-	return apitest.ReadJSON[[]store.Character](t, apitest.Request(t, f, "GET", "/api/characters", "", nil, 200))
+	return apitest.ReadJSON[[]characters.Character](t, apitest.Request(t, f, "GET", "/api/characters", "", nil, 200))
 }
 
 func characterRows(t *testing.T, f apitest.Fixture) (n int) {
@@ -143,11 +143,11 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 	taught(false)
 
 	// A card saves only the account's own character in its place.
-	other, err := f.DB.SignIn(t.Context(), "fixture-other", "Other", false)
+	other, err := f.DB.Accounts.SignIn(t.Context(), "fixture-other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	theirs, err := f.DB.SaveCharacter(t.Context(), other.ID, store.Character{Name: "Tom", Appearance: "a baker"})
+	theirs, err := f.DB.Characters.SaveCharacter(t.Context(), other.ID, characters.Character{Name: "Tom", Appearance: "a baker"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestDreamSuggestsACharacterToKeepOrDrop(t *testing.T) {
 	// A name already taken gains a number, and undo leaves someone edited since.
 	apitest.Request(t, f, "POST", "/api/characters", `{"name":"mara","appearance":"a baker"}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "PUT", verdict, `{"action":"keep"}`, nil, 204).Body.Close()
-	var second store.Character
+	var second characters.Character
 	for _, s := range savedCharacters(t, f) {
 		if s.Name == "Mara 2" {
 			second = s

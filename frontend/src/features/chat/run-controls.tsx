@@ -2,7 +2,7 @@ import { ListOrdered, Pause, Play, RotateCw, Square, X } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
-import { queries } from "../../data/core";
+import { queries } from "../../data/cache/queries";
 import { shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";
 import {
@@ -15,9 +15,9 @@ import {
   useRetry,
 } from "../../queries/jobs";
 import { useObserved } from "../../queries/observed";
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Button } from "../../ui/buttons/button";
+import { Icon } from "../../ui/marks/icon";
+import { Menu } from "../../ui/menus/menu";
 import { openActivity } from "../activity/activity";
 import { isHeld } from "../activity/model";
 import { byRun, cardWork } from "./runs";

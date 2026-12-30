@@ -8,15 +8,17 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // ListChats lists the account's attached chats, newest chat first; none while Chat is off.
-func (s *Service) ListChats(ctx context.Context, a store.Account, _ plugin.None) (wire.AttachedChats, error) {
+func (s *Service) ListChats(ctx context.Context, a accounts.Account, _ plugin.None) (wire.AttachedChats, error) {
 	list := []wire.AttachedChat{}
 	var err error
 	if s.Enabled("chat") {
@@ -50,7 +52,7 @@ func (s *Service) ListChats(ctx context.Context, a store.Account, _ plugin.None)
 
 // ChatDeleted detaches a deleted chat from its project, off the publisher's path.
 func (s *Service) ChatDeleted(account int64, payload any) {
-	deleted := payload.(store.Removed)
+	deleted := payload.(events.Removed)
 	ctx := s.Context
 	if ctx == nil || ctx.Err() != nil {
 		return
@@ -66,7 +68,7 @@ func (s *Service) ChatDeleted(account int64, payload any) {
 }
 
 // AttachChat attaches one of the account's chats to one of its projects, moving it from any other.
-func (s *Service) AttachChat(ctx context.Context, a store.Account, in wire.ChatAttachment) (plugin.None, error) {
+func (s *Service) AttachChat(ctx context.Context, a accounts.Account, in wire.ChatAttachment) (plugin.None, error) {
 	if !s.Enabled("chat") {
 		return plugin.None{}, sql.ErrNoRows
 	}
@@ -93,7 +95,7 @@ func Attach(ctx context.Context, tx *sql.Tx, account int64, chat string, project
 	return err
 }
 
-func (s *Service) DetachChat(ctx context.Context, a store.Account, in wire.ChatNamed) (plugin.None, error) {
+func (s *Service) DetachChat(ctx context.Context, a accounts.Account, in wire.ChatNamed) (plugin.None, error) {
 	return plugin.None{}, s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "DELETE FROM dream_chats WHERE account_id=? AND chat_id=?", a.ID, in.Chat)
 		return err

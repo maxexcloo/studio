@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/saves"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -51,7 +51,7 @@ func (s *Service) syncStatus(ctx context.Context, account int64) (syncStatus, er
 }
 
 // Sync answers the account's link to Civitai.
-func (s *Service) Sync(ctx context.Context, a store.Account, _ plugin.None) (syncStatus, error) {
+func (s *Service) Sync(ctx context.Context, a accounts.Account, _ plugin.None) (syncStatus, error) {
 	return s.syncStatus(ctx, a.ID)
 }
 
@@ -60,7 +60,7 @@ type keyForm struct {
 }
 
 // Connect keeps the account's Civitai API key, once Civitai says whose it is, and syncs.
-func (s *Service) Connect(ctx context.Context, a store.Account, in keyForm) (syncStatus, error) {
+func (s *Service) Connect(ctx context.Context, a accounts.Account, in keyForm) (syncStatus, error) {
 	key := strings.TrimSpace(in.Key)
 	if key == "" || len(key) > maxKey {
 		return syncStatus{}, plugin.ToolError{Message: "Enter a Civitai API key"}
@@ -112,7 +112,7 @@ func (s *Service) Connect(ctx context.Context, a store.Account, in keyForm) (syn
 
 // Disconnect forgets the account's key and which collections its lists synced with; the lists and
 // the collections stay as they are.
-func (s *Service) Disconnect(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+func (s *Service) Disconnect(ctx context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
 	s.stopSync(a.ID)
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for _, statement := range []string{
@@ -134,7 +134,7 @@ func (s *Service) Disconnect(ctx context.Context, a store.Account, _ plugin.None
 }
 
 // SyncNow starts a sync for a connected account; the event says when it is done.
-func (s *Service) SyncNow(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+func (s *Service) SyncNow(ctx context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
 	status, err := s.syncStatus(ctx, a.ID)
 	if err != nil {
 		return plugin.None{}, err

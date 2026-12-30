@@ -2,7 +2,7 @@ import { Show } from "solid-js";
 
 import { useSaveWorkDefaults } from "../../../queries/admin";
 import { useStudioDefaults } from "../../../queries/settings";
-import { Group } from "../../../ui/group";
+import { Group } from "../../../ui/rows/group";
 import { Placed } from "../config/placed";
 import { ImageCountRow, VideoLengthRow } from "./default-rows";
 

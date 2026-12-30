@@ -2,8 +2,8 @@
 // changed in it, so an idle one never puts its old copy over what another wrote.
 import { createEffect, createMemo, createRoot, flush, runWithOwner } from "solid-js";
 
-import { accountKey } from "../../../lib/account";
-import { parse } from "../../../lib/persisted";
+import { accountKey } from "../../../lib/saved/account";
+import { parse } from "../../../lib/saved/persisted";
 import type { Draft, Kind } from "./draft";
 
 type Drafts = { kind: Kind } & Record<Kind, Draft>;

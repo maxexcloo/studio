@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { LibraryTemplate } from "../api/types.gen";
-import { forSeveral } from "../ui/menu-items";
+import { forSeveral } from "../ui/menus/menu-items";
 import { looseTemplates, suits, templateGroups, toggled } from "./template-menu";
 
 const template = (name: string, more: Partial<LibraryTemplate> = {}) =>

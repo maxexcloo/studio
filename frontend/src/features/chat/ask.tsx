@@ -3,9 +3,9 @@ import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { AssistantArea, RadianceChatCall } from "../../api/types.gen";
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { Markdown } from "../../ui/markdown";
+import { Button } from "../../ui/buttons/button";
+import { Icon } from "../../ui/marks/icon";
+import { Markdown } from "../../ui/text/markdown";
 import { callArea } from "./call";
 import { pickDraft } from "./current";
 import { sendMessage, useAllowCall, useChatTools } from "./queries";

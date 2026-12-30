@@ -17,19 +17,19 @@ import {
   setupOf,
   withPreset,
 } from "../../app/chat-presets";
-import { handover, setHandover } from "../../lib/handover";
-import { desktop, touchOnly } from "../../lib/viewport";
+import { handover, setHandover } from "../../app/handover";
+import { desktop, touchOnly } from "../../lib/screen/viewport";
 import { useMcpServers } from "../../queries/account";
 import { ready } from "../../queries/client";
 import { connection } from "../../queries/events";
 import { offered } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
-import { Button } from "../../ui/button";
-import { Fold, useFolding } from "../../ui/fold";
-import { Icon } from "../../ui/icon";
-import { focus } from "../../ui/overlay";
-import { TextArea } from "../../ui/text-field";
-import { toast } from "../../ui/toast";
+import { Button } from "../../ui/buttons/button";
+import { TextArea } from "../../ui/fields/text-field";
+import { focus } from "../../ui/layers/overlay";
+import { Icon } from "../../ui/marks/icon";
+import { toast } from "../../ui/notices/toast";
+import { Fold, useFolding } from "../../ui/rows/fold";
 import { CharactersChip } from "../composer/characters/character-chip";
 import { AttachChip } from "./attach";
 import { type Attachment, Attachments, useAttachments } from "./attachments";

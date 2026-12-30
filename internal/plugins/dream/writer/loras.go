@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // loraSummary builds the concise LoRA brief passed to Dream writers: name, description, role,
@@ -70,7 +70,7 @@ func loraSummary(id string, known library.LoRAs, guide string) string {
 
 // hydrateLoRAAbout reads what Library says of each LoRA (loraSummary), with the LoRAs' records where
 // known has none. A guide that can't be read leaves its LoRA's record to speak for it.
-func (s *Service) hydrateLoRAAbout(ctx context.Context, a store.Account, known library.LoRAs, ids []string) (library.LoRAs, map[string]string) {
+func (s *Service) hydrateLoRAAbout(ctx context.Context, a accounts.Account, known library.LoRAs, ids []string) (library.LoRAs, map[string]string) {
 	if len(ids) == 0 {
 		return known, nil
 	}

@@ -2,15 +2,15 @@ import { X } from "lucide";
 import { createSignal, Loading } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { useShortcuts } from "../../../lib/shortcuts";
-import { desktop } from "../../../lib/viewport";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { useShortcuts } from "../../../lib/keys/shortcuts";
+import { desktop } from "../../../lib/screen/viewport";
 import { ready } from "../../../queries/client";
 import { useItem, useUpscales } from "../../../queries/media";
-import { ActionButton } from "../../../ui/action-bar";
-import { LoadingState } from "../../../ui/empty";
-import { Icon } from "../../../ui/icon";
-import { closeScreen, Screen } from "../../../ui/screen";
+import { ActionButton } from "../../../ui/bars/action-bar";
+import { closeScreen, Screen } from "../../../ui/layers/screen";
+import { LoadingState } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
 import { useUpscaleNames } from "../../items/menus/upscales";
 import { Split, zoomFit, zoomIn, zoomOut } from "../compare/compare-split";
 

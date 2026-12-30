@@ -5,7 +5,7 @@
 @import "./components.css";
 @import "./overrides.css";
 
-/* Phones, which lib/viewport.ts marks on the root, include short touch screens held sideways. */
+/* Phones, which lib/screen/viewport.ts marks on the root, include short touch screens held sideways. */
 @custom-variant md (&:where(:root:not([data-phone]) *));
 @custom-variant max-md (&:where(:root[data-phone] *));
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));

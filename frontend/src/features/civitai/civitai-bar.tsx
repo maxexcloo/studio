@@ -1,16 +1,16 @@
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
-import { collate } from "../../lib/sort";
-import { desktop } from "../../lib/viewport";
+import { collate } from "../../lib/lists/sort";
+import { desktop } from "../../lib/screen/viewport";
 import { useMe } from "../../queries/settings";
-import { ActiveFilters, FilterChip } from "../../ui/active-filters";
-import { Chips } from "../../ui/chips";
-import { FilterFacets } from "../../ui/filter-facets";
-import { FilterPopup } from "../../ui/filter-popup";
-import { Section, ShowMore } from "../../ui/group";
-import type { MenuItem } from "../../ui/menu";
-import { SearchField, TextField } from "../../ui/text-field";
-import { layoutRows, showRows } from "../../ui/tile-view";
+import { Chips } from "../../ui/buttons/chips";
+import { SearchField, TextField } from "../../ui/fields/text-field";
+import { ActiveFilters, FilterChip } from "../../ui/filters/active-filters";
+import { FilterFacets } from "../../ui/filters/filter-facets";
+import { FilterPopup } from "../../ui/filters/filter-popup";
+import { layoutRows, showRows } from "../../ui/media/tile-view";
+import type { MenuItem } from "../../ui/menus/menu";
+import { Section, ShowMore } from "../../ui/rows/group";
 import { BrowseSort } from "../browse/sort";
 import type { Mine } from "./civitai-mine";
 import {

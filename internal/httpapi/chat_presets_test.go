@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // chat_presets saves, renames and deletes an account's own presets, keeping what a change leaves out,
@@ -32,10 +32,10 @@ func TestChatPresetsTool(t *testing.T) {
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"chat_presets","arguments":%s}}`, arguments)
 		return apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp", body, headers, 200)).Result
 	}
-	list := func() (own, everyone []store.ChatPreset) {
+	list := func() (own, everyone []settings.ChatPreset) {
 		t.Helper()
 		reply := call(`{"action":"list"}`)
-		var out struct{ Own, Everyone []store.ChatPreset }
+		var out struct{ Own, Everyone []settings.ChatPreset }
 		if err := json.Unmarshal([]byte(reply.Content[0].Text), &out); err != nil || reply.IsError {
 			t.Fatalf("list answered %+v: %v", reply, err)
 		}

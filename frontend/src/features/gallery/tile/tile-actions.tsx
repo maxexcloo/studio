@@ -4,11 +4,11 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { fileUrl } from "../../../api/media";
 import type { StoreJob, StoreMedia } from "../../../api/types.gen";
 import { timeLeft, useNow } from "../../../app/job-time";
-import { watchSeen } from "../../../lib/seen";
+import { watchSeen } from "../../../lib/playback/seen";
 import { ready } from "../../../queries/client";
 import { useModelTimes } from "../../../queries/models";
-import { DISLIKE, LIKE } from "../../../ui/icon";
-import { PILL, TileButton } from "../../../ui/tile-corners";
+import { DISLIKE, LIKE } from "../../../ui/marks/icon";
+import { PILL, TileButton } from "../../../ui/media/tile-corners";
 
 // One clip plays from the gallery at a time, with sound, as its Play was pressed for it.
 const [playing, setPlaying] = createSignal(0, { ownedWrite: true });

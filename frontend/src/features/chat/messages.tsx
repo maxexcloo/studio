@@ -10,15 +10,15 @@ import {
 } from "solid-js";
 
 import type { ChatMessage, StoreJob } from "../../api/types.gen";
-import { goingTop } from "../../lib/taps";
+import { goingTop } from "../../lib/gestures/taps";
 import { queryClient, ready } from "../../queries/client";
 import { cachedMedia } from "../../queries/media";
 import { useThreadRuns } from "../../queries/runs";
-import { Button } from "../../ui/button";
-import { Confirm } from "../../ui/confirm";
-import { Empty, Spinner } from "../../ui/empty";
-import { Markdown } from "../../ui/markdown";
-import { Modal } from "../../ui/modal";
+import { Button } from "../../ui/buttons/button";
+import { Confirm } from "../../ui/dialogs/confirm";
+import { Modal } from "../../ui/layers/modal";
+import { Empty, Spinner } from "../../ui/marks/empty";
+import { Markdown } from "../../ui/text/markdown";
 import { MOST_CHARACTERS } from "../composer/characters/character-chip";
 import { useItemActions } from "../items/menus/actions";
 import { ChatModelList } from "../models/chat-model-list";

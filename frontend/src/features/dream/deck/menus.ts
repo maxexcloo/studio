@@ -1,6 +1,6 @@
 import type { StoreMedia } from "../../../api/types.gen";
 import { useItemChoices } from "../../../app/item-choices";
-import type { MenuItem } from "../../../ui/menu";
+import type { MenuItem } from "../../../ui/menus/menu";
 import { useItemActions } from "../../items/menus/actions";
 import type { Mode } from "../../items/runs/suggestions";
 

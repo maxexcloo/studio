@@ -46,11 +46,11 @@ func TestSearchListsBestMatchesFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	account, err := s.Account(ctx, "person", "Person")
+	account, err := s.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := s.Account(ctx, "other", "Other")
+	other, err := s.Accounts.Account(ctx, "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestSearchFindsNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	account, err := s.Account(ctx, "person", "Person")
+	account, err := s.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestSearchFindsAPastedPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	account, err := s.Account(ctx, "person", "Person")
+	account, err := s.Accounts.Account(ctx, "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}

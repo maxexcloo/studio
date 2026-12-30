@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A cloud model reads images when the gateway says it does: Chat takes a picture with it and the
@@ -21,7 +21,7 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := chattest.NewStore(t)
-	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
+	a := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true}}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
 			return err
@@ -79,7 +79,7 @@ func TestCloudModelsHonourRestrictedModels(t *testing.T) {
 		Cloud: &plugin.Cloud{Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }},
 	}))
 
-	ordinary := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
+	ordinary := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true}}}
 	got, err := s.CloudModels(ctx, ordinary)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestCloudModelsHonourRestrictedModels(t *testing.T) {
 		t.Fatalf("unrestricted cloud model returned %v", err)
 	}
 
-	unrestricted := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": true}}}
+	unrestricted := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": true}}}
 	got, err = s.CloudModels(ctx, unrestricted)
 	if err != nil {
 		t.Fatal(err)

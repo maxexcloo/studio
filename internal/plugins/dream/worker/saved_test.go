@@ -11,14 +11,14 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 type savedFixture struct {
 	dreamtest.Shelf
 	s *Service
-	a store.Account
+	a accounts.Account
 	// off are the plugins turned off.
 	off map[string]bool
 }

@@ -18,13 +18,13 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // WriteIdea replaces a new idea's template with one a chat model writes, off the GPU path
 // (WriterReply), of the idea Studio chooses first (brief). An unusable reply is
 // rewritten once; it fails without a chat model, or with a second one.
-func (s *Service) WriteIdea(ctx context.Context, a store.Account, c *wire.Card, w Writing) error {
+func (s *Service) WriteIdea(ctx context.Context, a accounts.Account, c *wire.Card, w Writing) error {
 	if s.Assistant == nil || s.Radiance == nil {
 		return radiance.ErrNoModel
 	}
@@ -149,7 +149,7 @@ func (s *Service) ContextOf(ctx context.Context, account, id int64) string {
 }
 
 // strengths are what the Library says a model does best (library.Strengths).
-func (s *Service) strengths(ctx context.Context, a store.Account, model string) string {
+func (s *Service) strengths(ctx context.Context, a accounts.Account, model string) string {
 	notes, err := library.Strengths(ctx, s.Store, a, model)
 	if err != nil {
 		slog.Warn("Dream's writer could not read what the model does best", "model", model, "error", err)

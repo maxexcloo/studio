@@ -10,7 +10,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -22,7 +23,7 @@ func (s *service) tools() map[string]plugin.Tool {
 	shapes, _ := json.Marshal(aspects)
 	fields := fmt.Sprintf(`"prompt":{"type":"string","description":"What the shot shows and what happens in it, complete on its own, in American English."},
 "camera":{"type":"string","description":"Its framing and camera movement."},
-"seconds":{"type":"integer","minimum":1,"maximum":%d,"description":"The length asked for; %d for a new shot when omitted. A video model makes only some lengths, so the result's length says how long the shot comes out, and the storyboard's how long they all run."}`, store.MaxVideoSeconds, defaultSeconds)
+"seconds":{"type":"integer","minimum":1,"maximum":%d,"description":"The length asked for; %d for a new shot when omitted. A video model makes only some lengths, so the result's length says how long the shot comes out, and the storyboard's how long they all run."}`, settings.MaxVideoSeconds, defaultSeconds)
 	people := `{"type":"array","items":{"type":"string"},"description":"%s"}`
 	return map[string]plugin.Tool{
 		"storyboard": {Title: "Storyboard", Mutates: true, Call: s.call(actions), InputSchema: plugin.Schema(`
@@ -97,8 +98,8 @@ type toolShot struct {
 	Characters []string `json:"characters"`
 }
 
-func (s *service) call(actions []string) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) call(actions []string) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 		var args struct {
 			Action     string     `json:"action"`
 			ID         int64      `json:"id"`
@@ -143,7 +144,7 @@ func (s *service) call(actions []string) func(context.Context, store.Account, js
 		}
 		for kind, model := range map[string]*string{"image": args.ImageModel, "video": args.VideoModel} {
 			// A storyboard keeps a class (fast or quality) as chosen, to follow what it comes to.
-			if model == nil || store.IsSpeed(*model) {
+			if model == nil || settings.IsSpeed(*model) {
 				continue
 			}
 			id, err := tools.Model(ctx, s.Services, a, kind, *model)
@@ -199,7 +200,7 @@ func (s *service) call(actions []string) func(context.Context, store.Account, js
 	}
 }
 
-func (s *service) deleteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) deleteTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ID    int64   `json:"id"`
 		Shots []int64 `json:"shots"`
@@ -214,10 +215,10 @@ func (s *service) deleteTool(ctx context.Context, a store.Account, raw json.RawM
 }
 
 // characters are the IDs of the account's saved characters of these names.
-func (s *service) characters(ctx context.Context, a store.Account, names []string) ([]int64, error) {
+func (s *service) characters(ctx context.Context, a accounts.Account, names []string) ([]int64, error) {
 	var ids []int64
 	for _, name := range names {
-		c, err := s.Store.CharacterNamed(ctx, a.ID, name)
+		c, err := s.Store.Characters.CharacterNamed(ctx, a.ID, name)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, plugin.ToolError{Message: "No character is named " + strings.TrimSpace(name) + "; characters lists them"}
 		}

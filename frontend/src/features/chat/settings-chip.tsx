@@ -3,10 +3,10 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { StoreChatPreset } from "../../api/types.gen";
 import type { Preset, Setup } from "../../app/chat-presets";
-import { askText } from "../../ui/dialogs";
-import { PickerHeading } from "../../ui/grouped-picker";
-import { Icon } from "../../ui/icon";
-import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
+import { askText } from "../../ui/dialogs/dialogs";
+import { Icon } from "../../ui/marks/icon";
+import { PickerHeading } from "../../ui/pickers/grouped-picker";
+import { CHOICES, Choice, PickerChip } from "../../ui/pickers/picker-chip";
 import { PresetForm } from "./preset-form";
 
 /** How far the pictures in one request differ from one another. */

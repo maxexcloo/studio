@@ -2,10 +2,10 @@ import type { JSX } from "@solidjs/web";
 import { SquareCheck } from "lucide";
 import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 
-import { useDismiss } from "../../../lib/back";
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
-import { SelectionBar, Tick } from "../../../ui/selection-bar";
+import { useDismiss } from "../../../lib/history/back";
+import { SelectionBar, Tick } from "../../../ui/bars/selection-bar";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
 
 /** A Library list's selection: what is ticked among the rows it still lists. */
 export function useSelection(ids: () => string[]) {

@@ -10,7 +10,9 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Reuse describes a new run from gallery items: Run Again on any model, with the same seed or with
@@ -29,7 +31,7 @@ type Reuse struct {
 	Count     int                `json:"count,omitempty"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
 	Enhance string `json:"enhance,omitempty"`
-	// EnhanceAddOns are the Enhance add-ons (see store.AddOnGuides); unset is Follow Guides alone.
+	// EnhanceAddOns are the Enhance add-ons (see settings.AddOnGuides); unset is Follow Guides alone.
 	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
 	// Recipe runs Settings in place of the item's own, keeping only its negative prompt, references
 	// and count.
@@ -162,8 +164,8 @@ func (u Reuser) moved(ctx context.Context, was provenance.Settings, model string
 // Jobs are the reuse runs of the account's items, skipping those it can't run again,
 // such as uploads with no prompt or model and those whose source is deleted, unless it skips them all. A video run, or a cloud run,
 // makes one result per job, so a count repeats the job.
-func (u Reuser) Jobs(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
-	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > store.MaxImageCount || len(r.Prompts) > store.MaxImageCount {
+func (u Reuser) Jobs(ctx context.Context, a accounts.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
+	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > settings.MaxImageCount || len(r.Prompts) > settings.MaxImageCount {
 		return nil, nil, failures.ErrInvalidJob
 	}
 	jobs, skipped, none := []store.Job{}, []int64{}, failures.ErrInvalidJob

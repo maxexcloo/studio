@@ -3,10 +3,10 @@ import { createMemo } from "solid-js";
 import { api } from "../../api/client";
 import type { PluginHidden } from "../../api/types.gen";
 import { queryOptions } from "../../data/cache/options";
-import { count } from "../../lib/format";
+import { count } from "../../lib/values/format";
 import { queryClient } from "../../queries/client";
 import { useObserved } from "../../queries/observed";
-import { toast } from "../../ui/toast";
+import { toast } from "../../ui/notices/toast";
 
 /** Where something was hidden from. */
 export type Source = "civitai" | "reddit";

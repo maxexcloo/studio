@@ -5,8 +5,8 @@ import type {
   StoreModelPerformance,
   StoreModelReason,
 } from "../../../api/types.gen.ts";
-import { bytes, dateTime, elapsed, whole } from "../../../lib/format.ts";
-import type { Stat } from "../../../ui/stat-table.tsx";
+import { bytes, dateTime, elapsed, whole } from "../../../lib/values/format.ts";
+import type { Stat } from "../../../ui/rows/stat-table.tsx";
 
 /** "1,240", or nothing for a zero or unmeasured count, which tables leave out. */
 export const wholeOver = (n: number | undefined) => (n ? whole(n) : undefined);

@@ -3,6 +3,7 @@ package taste
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,53 +12,43 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/ideas/ideastest"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/taste/tastetest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
-
-// answered is a writer's reply to a call for ideas, or for one idea's prompt.
-func answered(messages []radiance.ChatMessage) string {
-	if reply, ok := ideastest.Reply(messages[0].Content); ok {
-		return reply
-	}
-	_, idea, _ := strings.Cut(messages[1].Content, "The idea: ")
-	return `{"label":"Potter","brief":"In a barn","prompt":"Warm light, ` + idea + `"}`
-}
 
 func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 	t.Parallel()
-	s, account := tasteStore(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s.Radiance = radiance.New(upstream.URL, "")
-	write(t, s, func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO restricted_models(model) VALUES ('cloud/text-restricted')")
-		return err
-	})
 	chat := radiance.Model{ID: "cloud/text"}
 	chat.Capabilities.Chat = true
 	uncensored := radiance.Model{ID: "cloud/text-uncensored"}
 	uncensored.Capabilities.Chat = true
 	restricted := radiance.Model{ID: "cloud/text-restricted"}
 	restricted.Capabilities.Chat = true
-	s.Cloud = &plugin.Cloud{
+	cloud := &plugin.Cloud{
 		Models: func(context.Context) ([]radiance.Model, error) {
 			return []radiance.Model{chat, uncensored, restricted}, nil
 		},
 		Chat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
-			return answered(messages), nil
+			return tastetest.Answered(messages), nil
 		},
 	}
+	s, account := tasteStore(t, func(deps *plugin.Services) { deps.Radiance, deps.Cloud = radiance.New(upstream.URL, ""), cloud })
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO restricted_models(model) VALUES ('cloud/text-restricted')")
+		return err
+	})
 	post := func(model string, features map[string]bool) int {
 		r := httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"`+model+`"}`))
 		w := httptest.NewRecorder()
 		a := account
-		a.Access = store.Access{Features: features}
-		plugin.Handle(s.prompts).Serve(w, r, a)
+		a.Access = accounts.Access{Features: features}
+		plugin.Handle(s.promptideas.Write).Serve(w, r, a)
 		return w.Code
 	}
 	base := map[string]bool{"promptAssistant": true, "cloudModels": true}
@@ -78,23 +69,13 @@ func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 
 func TestTastePromptsKeepToNever(t *testing.T) {
 	t.Parallel()
-	s, account := tasteStore(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s.Radiance = radiance.New(upstream.URL, "")
-	write(t, s, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict)
-			VALUES (?,'image','x',1,1,0,'image/png','a clown in a rain-soaked night market','m',0,'composer','star')`, account.ID); err != nil {
-			return err
-		}
-		_, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,'{"likes":{"text":"","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"clown","never":true}]},"areas":["suggestions"]}')`, account.ID)
-		return err
-	})
 	chat := radiance.Model{ID: "cloud/text"}
 	chat.Capabilities.Chat = true
 	var mu sync.Mutex
 	var calls [][]radiance.ChatMessage
-	s.Cloud = &plugin.Cloud{
+	cloud := &plugin.Cloud{
 		Models: func(context.Context) ([]radiance.Model, error) { return []radiance.Model{chat}, nil },
 		Chat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			mu.Lock()
@@ -106,15 +87,23 @@ func TestTastePromptsKeepToNever(t *testing.T) {
 			case 3:
 				return `{"label":"Potter","brief":"Rain","prompt":"A potter0 and a clown shape a bowl0 in a barn0"}`, nil
 			}
-			return answered(messages[:2]), nil
+			return tastetest.Answered(messages[:2]), nil
 		},
 	}
-	s.Core = domains.New(domains.Offers{Taste: offered{s}})
+	s, account := tasteStore(t, func(deps *plugin.Services) { deps.Radiance, deps.Cloud = radiance.New(upstream.URL, ""), cloud })
+	tastetest.Write(t, s.Store, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a clown in a rain-soaked night market','m',0,'composer','star')`, account.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,'{"likes":{"text":"","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"clown","never":true}]},"areas":["suggestions"]}')`, account.ID)
+		return err
+	})
 	r := httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"cloud/text"}`))
 	w := httptest.NewRecorder()
 	a := account
-	a.Access = store.Access{Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
-	plugin.Handle(s.prompts).Serve(w, r, a)
+	a.Access = accounts.Access{Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
+	plugin.Handle(s.promptideas.Write).Serve(w, r, a)
 	// One of the prompts is written twice.
 	if w.Code != 200 || len(calls) != 7 || strings.Contains(w.Body.String(), "clown") {
 		t.Fatalf("status=%d calls=%d body=%s", w.Code, len(calls), w.Body)
@@ -140,22 +129,26 @@ func TestPromptIdeasLeaveAColdModelUnasked(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s, a := tasteStore(t)
-			a.Access = store.Access{AllModels: true, Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
 			cold, asked := radiancefake.Counted(radiancefake.Cold(50*time.Millisecond, 10*time.Millisecond))
 			upstream := httptest.NewServer(cold)
 			t.Cleanup(upstream.Close)
-			s.Radiance = radiance.New(upstream.URL, "")
 			var clouds atomic.Int32
-			s.Assistant = &radiance.Assistant{Model: c.model, CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
+			assistant := &radiance.Assistant{Model: c.model, CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 				clouds.Add(1)
 				if c.out {
 					return "", &radiance.HTTPError{Status: 503}
 				}
-				return answered(messages), nil
+				return tastetest.Answered(messages), nil
 			}}
-			if made, err := s.prompts(t.Context(), a, promptsForm{Model: radiancefake.ChatModel}); err != nil || len(made.Ideas) != 4 {
-				t.Errorf("answered with %+v, %v", made, err)
+			s, a := tasteStore(t, func(deps *plugin.Services) {
+				deps.Radiance, deps.Assistant = radiance.New(upstream.URL, ""), assistant
+			})
+			a.Access = accounts.Access{AllModels: true, Features: map[string]bool{"promptAssistant": true, "cloudModels": true}}
+			w := httptest.NewRecorder()
+			plugin.Handle(s.promptideas.Write).Serve(w, httptest.NewRequest(http.MethodPost, "/prompts", strings.NewReader(`{"model":"`+radiancefake.ChatModel+`"}`)), a)
+			var made struct{ Ideas []json.RawMessage }
+			if err := json.Unmarshal(w.Body.Bytes(), &made); err != nil || w.Code != 200 || len(made.Ideas) != 4 {
+				t.Errorf("answered %d with %s, %v", w.Code, w.Body, err)
 			}
 			if clouds.Load() != c.cloud || (asked.Load() > 0) != c.asked {
 				t.Errorf("the cloud was asked %d times and Radiance %d", clouds.Load(), asked.Load())

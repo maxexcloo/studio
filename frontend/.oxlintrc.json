@@ -82,7 +82,7 @@
         "playwright.tour.config.ts",
         "scripts/**",
         "src/**/*.test.ts",
-        "src/data/fixtures.ts",
+        "src/data/items/fixtures.ts",
         "test/**",
         "vite.config.ts",
         "vitest.config.ts"
@@ -120,17 +120,6 @@
     {
       "files": ["src/ui/**"],
       "rules": {
-        "eslint/no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["**/features/**"],
-                "message": "src/ui never imports src/features."
-              }
-            ]
-          }
-        ],
         "studio/keyed-derived-for": "error"
       }
     },

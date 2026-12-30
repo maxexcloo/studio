@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { dateTime } from "../../../lib/format";
+import { dateTime } from "../../../lib/values/format";
 import { mediaLoraNames } from "../../items/facts/facts";
 import { firstSentence, mediaCaption, ownLabel, sideLabel, titleOf } from "./caption";
 

@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/proposals"
 	"github.com/maxexcloo/studio/internal/plugins/dream/review"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // The actions of Dream's tools.
@@ -155,13 +155,13 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 }
 
-func (s *service) dreamTool(actions ...string) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) dreamTool(actions ...string) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 		return s.dreamAction(ctx, a, raw, actions)
 	}
 }
 
-func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.RawMessage, actions []string) (any, error) {
+func (s *service) dreamAction(ctx context.Context, a accounts.Account, raw json.RawMessage, actions []string) (any, error) {
 	var args struct {
 		Action            string                     `json:"action"`
 		Kind              string                     `json:"kind"`
@@ -256,13 +256,13 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
 
-func (s *service) projectTool(actions ...string) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) projectTool(actions ...string) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 		return s.projectAction(ctx, a, raw, actions)
 	}
 }
 
-func (s *service) projectAction(ctx context.Context, a store.Account, raw json.RawMessage, actions []string) (any, error) {
+func (s *service) projectAction(ctx context.Context, a accounts.Account, raw json.RawMessage, actions []string) (any, error) {
 	var args struct {
 		wire.ProjectInput
 		Action   string           `json:"action"`
@@ -291,7 +291,7 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		return guard(s.deck.ProjectResults)(ctx, a, deck.ResultsQuery{Named: id, CardQuery: deck.CardQuery{Cursor: args.Cursor}})
 	case "create", "update":
 		if !a.Access.Features["dream"] {
-			return nil, store.FeatureError("dream")
+			return nil, accounts.FeatureError("dream")
 		}
 		// A chat passes only what changed, so what it leaves out keeps its value.
 		before := wire.ProjectInput{Enabled: true}

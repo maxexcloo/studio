@@ -10,13 +10,13 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Remove deletes a queued message, or a user message with its reply or a reply alone unless a reply
 // is running, as removeTurn does.
-func (s *Service) Remove(ctx context.Context, a store.Account, in wire.MessagePath) (plugin.None, error) {
+func (s *Service) Remove(ctx context.Context, a accounts.Account, in wire.MessagePath) (plugin.None, error) {
 	c, err := s.Lookup(ctx, a.ID, in.ID)
 	if err != nil {
 		return plugin.None{}, err

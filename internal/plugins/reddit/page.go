@@ -16,7 +16,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Redlib's RSS leaves out what only its pages say: scores, comment counts, flags, flair, outbound
@@ -440,7 +440,7 @@ type subredditStanding struct {
 // status says whether a subreddit still lists, as Redlib's page for it says: its wall stands before
 // a quarantined or gated one and its error page names a banned or private one. Anything else reads
 // unknown.
-func (s *service) status(w http.ResponseWriter, r *http.Request, _ store.Account) {
+func (s *service) status(w http.ResponseWriter, r *http.Request, _ accounts.Account) {
 	name := strings.ToLower(r.PathValue("name"))
 	if !subredditName.MatchString(name) {
 		plugin.Problem(w, 400, "Choose a subreddit")
@@ -516,7 +516,7 @@ type subredditQuery struct {
 }
 
 // subredditsRoute answers subreddits for the browser to keep for an hour.
-func (s *service) subredditsRoute(w http.ResponseWriter, r *http.Request, _ store.Account) {
+func (s *service) subredditsRoute(w http.ResponseWriter, r *http.Request, _ accounts.Account) {
 	found, err := s.subreddits(r.Context(), r.URL.Query().Get("q"))
 	if plugin.Respond(w, err, "") {
 		w.Header().Set("Cache-Control", "private, max-age=3600")

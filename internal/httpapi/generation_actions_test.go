@@ -64,7 +64,7 @@ func generated(t *testing.T, f apitest.Fixture, prompt string) store.Media {
 // recreate runs Recreate as account 1, as Chat and MCP do.
 func recreate(t *testing.T, f apitest.Fixture, r jobrequest.Reuse, ids ...int64) ([]store.Job, []int64) {
 	t.Helper()
-	a, err := f.DB.EnabledAccount(t.Context(), 1)
+	a, err := f.DB.Accounts.EnabledAccount(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -862,7 +862,7 @@ func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
 func TestARunSaysWhenItsSourceIsDeleted(t *testing.T) {
 	t.Parallel()
 	f := actionStudio(t)
-	a, err := f.DB.EnabledAccount(t.Context(), 1)
+	a, err := f.DB.Accounts.EnabledAccount(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,17 +7,13 @@ import type {
   StudioRequest,
   StudioResponse,
 } from "../api/types.gen";
-import {
-  assistantKeys,
-  composerQueries,
-  keys,
-  queries,
-  queryOptions,
-  settingsKeys,
-  settingsQueries,
-} from "../data/core";
-import { adopt, wasSignedIn } from "../lib/account";
-import { appPath } from "../lib/link";
+import { queryOptions } from "../data/cache/options";
+import { keys, queries } from "../data/cache/queries";
+import { settingsKeys, settingsQueries } from "../data/cache/settings";
+import { assistantKeys } from "../data/prompts/assistant";
+import { composerQueries } from "../data/prompts/composer";
+import { appPath } from "../lib/history/link";
+import { adopt, wasSignedIn } from "../lib/saved/account";
 import { noop, optimistic, queryClient, reportError, shared } from "./client";
 
 type Me = StudioResponse<"GET /api/me">;

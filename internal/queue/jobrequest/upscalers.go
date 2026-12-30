@@ -7,6 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // UpscaleEngine is a Radiance model that upscales, the long sides and factors it can reach, and
@@ -55,8 +56,8 @@ func (o UpscaleOptions) Engine(video bool, scale int) (UpscaleEngine, bool) {
 
 // UpscaleOptionsFrom lists the upscalers among models, the account's catalogue, with the standard
 // upscale targets.
-func UpscaleOptionsFrom(ctx context.Context, db *store.Store, a store.Account, models []radiance.Model) (UpscaleOptions, error) {
-	preferences, err := db.Preferences(ctx, a.ID)
+func UpscaleOptionsFrom(ctx context.Context, db *store.Store, a accounts.Account, models []radiance.Model) (UpscaleOptions, error) {
+	preferences, err := db.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return UpscaleOptions{}, err
 	}

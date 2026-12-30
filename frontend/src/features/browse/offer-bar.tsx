@@ -1,11 +1,11 @@
 import { Ellipsis } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
-import { desktop } from "../../lib/viewport";
-import { ActionButton, BarDivider } from "../../ui/action-bar";
-import { ContextMenu } from "../../ui/context-menu";
-import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { desktop } from "../../lib/screen/viewport";
+import { ActionButton, BarDivider } from "../../ui/bars/action-bar";
+import { DISLIKE, Icon, LIKE } from "../../ui/marks/icon";
+import { ContextMenu } from "../../ui/menus/context-menu";
+import { Menu, type MenuItem } from "../../ui/menus/menu";
 import { BarAction } from "./bar-action";
 import { disliked, dislikeRows, firstPart, hideItem, moreRows, type Offer } from "./offer";
 

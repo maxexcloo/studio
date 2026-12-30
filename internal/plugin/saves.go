@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // SavesChanged tells other parts what an account saved from an outside site, or no longer keeps.
@@ -47,4 +47,4 @@ type Saved struct {
 
 // SavedReader reads an item an account saved from one site, by its key there; sql.ErrNoRows where it
 // has nothing to show.
-type SavedReader func(ctx context.Context, a store.Account, key string) (Saved, error)
+type SavedReader func(ctx context.Context, a accounts.Account, key string) (Saved, error)

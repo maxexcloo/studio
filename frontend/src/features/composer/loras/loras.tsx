@@ -1,17 +1,17 @@
 import { Layers, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 
-import { loraStrength } from "../../../data/models";
-import { undoable } from "../../../lib/undo";
+import { loraStrength } from "../../../data/models/models";
 import { reportError } from "../../../queries/client";
 import { askAssistant, useAssistantModel } from "../../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../../queries/library";
 import { useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
-import { PickerChip } from "../../../ui/picker-chip";
-import { PickerColumns, PickerSwitch } from "../../../ui/picker-columns";
-import { toast } from "../../../ui/toast";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import { toast } from "../../../ui/notices/toast";
+import { undoable } from "../../../ui/notices/undo";
+import { PickerChip } from "../../../ui/pickers/picker-chip";
+import { PickerColumns, PickerSwitch } from "../../../ui/pickers/picker-columns";
 import { editing, useCurrent } from "../draft/current";
 import { draft, MAX_LORAS, updateDraft } from "../draft/draft";
 import { Recipes } from "../settings/recipes";

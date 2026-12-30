@@ -4,18 +4,18 @@ import { createSignal } from "solid-js";
 import { api } from "../../../api/client";
 import { cleanFileUrl, fileUrl, shown } from "../../../api/media";
 import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../../api/types.gen";
+import { collate } from "../../../lib/lists/sort";
 // Copy, Download and Share: copies, links to a public page, files and the native share sheet.
-import { onAccountReset } from "../../../lib/account-reset";
-import { copy } from "../../../lib/clipboard";
-import { strengthFirst } from "../../../lib/format";
-import { collate } from "../../../lib/sort";
-import { desktop } from "../../../lib/viewport";
+import { onAccountReset } from "../../../lib/saved/account-reset";
+import { desktop } from "../../../lib/screen/viewport";
+import { strengthFirst } from "../../../lib/values/format";
 import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../../queries/media";
 import { useModelName } from "../../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../../queries/settings";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { toast } from "../../../ui/toast";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { copy } from "../../../ui/notices/clipboard";
+import { toast } from "../../../ui/notices/toast";
 import { outputRows, plainModelName, settingRows, timingRows } from "../facts/facts";
 
 /** Saves a file under its own name. */

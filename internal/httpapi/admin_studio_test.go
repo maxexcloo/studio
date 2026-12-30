@@ -16,7 +16,9 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func TestAdminStorageUsageAndMaintenance(t *testing.T) {
@@ -24,7 +26,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	upstream := httptest.NewServer(http.NotFoundHandler())
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +61,7 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	idle, err := f.DB.Account(t.Context(), "idle", "Idle")
+	idle, err := f.DB.Accounts.Account(t.Context(), "idle", "Idle")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,9 +132,9 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 		"owners":  func() error { _, err := f.DB.OwnerStats(t.Context(), other.ID); return err },
 		"delete":  func() error { _, err := f.DB.PurgeGalleryBatch(t.Context(), other.ID, 1, 10); return err },
 		"failed":  func() error { _, err := f.DB.ClearFailed(t.Context(), other.ID, nil); return err },
-		"setting": func() error { return f.DB.SaveSetting(t.Context(), other.ID, "work", saved, nil) },
+		"setting": func() error { return f.DB.Settings.SaveSetting(t.Context(), other.ID, "work", saved, nil) },
 	} {
-		if err := call(); !errors.Is(err, store.ErrForbidden) {
+		if err := call(); !errors.Is(err, accounts.ErrForbidden) {
 			t.Fatalf("%s: an ordinary account was not refused: %v", name, err)
 		}
 	}
@@ -158,14 +160,14 @@ func TestPeopleTurnOffOnlyUncensoredModels(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
 	apitest.Request(t, f, "PUT", "/api/me/features", `{"loras":true}`, nil, 400).Body.Close()
-	account := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200))
+	account := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200))
 	if !account.Access.Features["loras"] || account.Access.Features["uncensoredModels"] {
 		t.Fatalf("features after turning off uncensored models: %v", account.Access.Features)
 	}
 	if !slices.Equal(account.Access.Off, []string{"uncensoredModels"}) {
 		t.Fatalf("what the person turned off themselves: %v", account.Access.Off)
 	}
-	account = apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200))
+	account = apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200))
 	if !account.Access.Features["uncensoredModels"] || len(account.Access.Off) != 0 {
 		t.Fatalf("access after turning uncensored models on again: %+v", account.Access)
 	}
@@ -176,18 +178,18 @@ func TestPeopleTurnOffOnlyUncensoredModels(t *testing.T) {
 func TestAdministratorSetsAccountDefaults(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := fmt.Sprintf("/api/admin/accounts/%d/work", other.ID)
 	apitest.Request(t, f, "PATCH", path, `{"imageModel":"mine","imageCount":4}`, nil, 200).Body.Close()
-	apitest.Request(t, f, "PATCH", path, fmt.Sprintf(`{"imageCount":%d}`, store.MaxImageCount+1), nil, 400).Body.Close()
-	got := apitest.ReadJSON[store.WorkOverrides](t, apitest.Request(t, f, "GET", path, "", nil, 200))
+	apitest.Request(t, f, "PATCH", path, fmt.Sprintf(`{"imageCount":%d}`, settings.MaxImageCount+1), nil, 400).Body.Close()
+	got := apitest.ReadJSON[settings.WorkOverrides](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	if got.ImageModel == nil || *got.ImageModel != "mine" || got.ImageCount == nil || *got.ImageCount != 4 {
 		t.Fatalf("overrides: %+v", got)
 	}
-	if _, err := f.DB.PatchAccountWork(t.Context(), other.ID, other.ID, store.WorkOverrides{}); !errors.Is(err, store.ErrForbidden) {
+	if _, err := f.DB.Settings.PatchAccountWork(t.Context(), other.ID, other.ID, settings.WorkOverrides{}); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatalf("an ordinary account was not refused: %v", err)
 	}
 }
@@ -196,7 +198,7 @@ func TestAdministratorSetsAccountDefaults(t *testing.T) {
 func TestUsageStatisticsEveryoneForAdministrators(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +231,7 @@ func TestUsageStatisticsEveryoneForAdministrators(t *testing.T) {
 func TestPreferUncensoredNeedsUncensoredModels(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "")
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}

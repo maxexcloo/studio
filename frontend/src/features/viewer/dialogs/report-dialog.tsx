@@ -2,18 +2,18 @@ import { ScanSearch } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { collate } from "../../../lib/sort";
+import { collate } from "../../../lib/lists/sort";
 import { useReadsImages } from "../../../queries/assistant";
 import { closeThen, noop, ready } from "../../../queries/client";
 import { useInspect, useRating } from "../../../queries/media";
 import { useMediaModels } from "../../../queries/models";
-import { Button } from "../../../ui/button";
-import { Chips } from "../../../ui/chips";
-import { Spinner } from "../../../ui/empty";
-import { Icon } from "../../../ui/icon";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { TextField } from "../../../ui/text-field";
-import { toast } from "../../../ui/toast";
+import { Button } from "../../../ui/buttons/button";
+import { Chips } from "../../../ui/buttons/chips";
+import { TextField } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { Spinner } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { toast } from "../../../ui/notices/toast";
 import { askedFor, shortened, stepped } from "../../composer/draft/prompt-steps";
 import { useItemJobs } from "../../items/runs/item-jobs";
 

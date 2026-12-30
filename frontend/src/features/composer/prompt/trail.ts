@@ -10,14 +10,16 @@ import type {
 import { barPage } from "../../../app/pages";
 import { fresh, show, trail, trailSteps } from "../../../app/trails";
 import type { Pages } from "../../../data/cache/lists";
-import { assistantQueries, cachedJob, finished, keys } from "../../../data/core";
+import { keys } from "../../../data/cache/queries";
+import { cachedJob, finished } from "../../../data/items/jobs";
+import { assistantQueries } from "../../../data/prompts/assistant";
 // Iterate's trail: its steps, each one Generate, kept as the results' origin reference.
-import { onAccountReset } from "../../../lib/account-reset";
-import { undoable } from "../../../lib/undo";
-import { desktop } from "../../../lib/viewport";
+import { onAccountReset } from "../../../lib/saved/account-reset";
+import { desktop } from "../../../lib/screen/viewport";
 import { queryClient } from "../../../queries/client";
 import { askTrailStep } from "../../../queries/composer";
-import { toast } from "../../../ui/toast";
+import { toast } from "../../../ui/notices/toast";
+import { undoable } from "../../../ui/notices/undo";
 import { draft, updateDraft } from "../draft/draft";
 import { askedFor } from "../draft/prompt-steps";
 import { settleProposal } from "./proposal";

@@ -13,21 +13,21 @@ import {
   galleryPage,
   type Kind,
 } from "../../app/gallery-state";
+import { Guard } from "../../app/guard";
 import { page, scrollers } from "../../app/pages";
 import { clearSelection, selecting, setSelecting } from "../../app/selected";
-import { useDismiss } from "../../lib/back";
-import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
-import { onScrollFrame } from "../../lib/scroll-frame";
-import { scrollTop } from "../../lib/taps";
-import { desktop } from "../../lib/viewport";
+import { scrollTop } from "../../lib/gestures/taps";
+import { useDismiss } from "../../lib/history/back";
+import { desktop } from "../../lib/screen/viewport";
+import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/scroll/document-scroll";
+import { onScrollFrame } from "../../lib/scroll/scroll-frame";
 import { queryClient } from "../../queries/client";
 import { usePageCounts, useTimeline } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { DropHint, LoadingState } from "../../ui/empty";
-import { Guard } from "../../ui/guard";
-import { NewPill } from "../../ui/new-pill";
-import { Page } from "../../ui/page";
-import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
+import { DropHint, LoadingState } from "../../ui/marks/empty";
+import { NewPill } from "../../ui/notices/new-pill";
+import { Page } from "../../ui/pages/page";
+import { PullIndicator, usePullToRefresh } from "../../ui/pages/pull-to-refresh";
 import { FilterChips } from "./filters/filter-chips";
 import { filterOf } from "./filters/filters";
 import { Skeleton } from "./grid/skeleton";
@@ -138,7 +138,7 @@ export function Gallery(props: {
     () => setSelecting(props.kind, false),
   );
 
-  // On a phone the page scrolls with the window while it shows, as lib/document-scroll.ts sets out.
+  // On a phone the page scrolls with the window while it shows, as lib/scroll/document-scroll.ts sets out.
   createEffect(
     () => !desktop() && page() === pageName(),
     (own) => {

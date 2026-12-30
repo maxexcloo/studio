@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -42,7 +43,7 @@ func TestAFaultsPlaceComesFromTheVisionModelsBox(t *testing.T) {
 			}
 			return reply, failure
 		}
-		return s.locateImage(t.Context(), store.Account{}, "a portrait", "six fingers", "data:image/jpeg;base64,AA==")
+		return s.locateImage(t.Context(), accounts.Account{}, "a portrait", "six fingers", "data:image/jpeg;base64,AA==")
 	}
 	for name, c := range map[string]struct {
 		reply  string
@@ -137,7 +138,7 @@ func TestThreeLooksKeepTheAnswerTheyAgreeOn(t *testing.T) {
 				})
 				// Two nulls end it with the third still out.
 				defer time.Sleep(time.Second)
-				got, err := s.sight(t.Context(), store.Account{}, "find it", "")
+				got, err := s.sight(t.Context(), accounts.Account{}, "find it", "")
 				if !errors.Is(err, c.err) || got.Repair != c.want || (got.Box == nil) != (c.want == "") {
 					t.Errorf("%s: %+v %v", name, got, err)
 				}
@@ -176,7 +177,7 @@ func TestASlowThirdLookIsLeftBehind(t *testing.T) {
 				}
 			})
 			start := time.Now()
-			got, err := s.sight(t.Context(), store.Account{}, "find it", "")
+			got, err := s.sight(t.Context(), accounts.Account{}, "find it", "")
 			if took := time.Since(start); err != nil || got.Box == nil || took != c.wait {
 				t.Errorf("%s: %+v %v after %v", name, got, err, took)
 			}
@@ -199,7 +200,7 @@ func TestStoppingFixThisStopsEveryLook(t *testing.T) {
 		})
 		ctx, stop := context.WithTimeout(t.Context(), time.Second)
 		defer stop()
-		if got, err := s.sight(ctx, store.Account{}, "find it", ""); err == nil {
+		if got, err := s.sight(ctx, accounts.Account{}, "find it", ""); err == nil {
 			t.Errorf("found %+v", got)
 		}
 		if n := stopped.Load(); n != looks {
@@ -228,7 +229,7 @@ func TestEachLookIsRecordedAsItsOwnCall(t *testing.T) {
 		radiance.Record(ctx, db, store.ModelSample{Model: model, Provider: provenance.ProviderCloud, Kind: radiance.Job(ctx), Succeeded: !slow})
 		return seenAt(200, 300, 400, 500, "a"), ctx.Err()
 	}
-	if got, err := s.sight(t.Context(), store.Account{}, "find it", ""); err != nil || got.Box == nil {
+	if got, err := s.sight(t.Context(), accounts.Account{}, "find it", ""); err != nil || got.Box == nil {
 		t.Fatalf("%+v %v", got, err)
 	}
 	ctx, stop := context.WithCancel(t.Context())

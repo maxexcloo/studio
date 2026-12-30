@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onSettled } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { desktop } from "../../../lib/viewport";
+import { desktop } from "../../../lib/screen/viewport";
 import { scaled, tileGap } from "../../../theme/presets";
 import { HEADING, layout, LINE, type Cell } from "../layout/layout";
 import { lineRows } from "../layout/line-rows";

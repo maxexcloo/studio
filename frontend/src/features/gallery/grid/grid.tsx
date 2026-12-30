@@ -16,19 +16,18 @@ import { GALLERIES, galleryPage, type Scope } from "../../../app/gallery-state";
 import { page } from "../../../app/pages";
 import { selecting, selection, selectionMenu } from "../../../app/selected";
 import { viewerPath } from "../../../app/viewer-link";
-import { watchAbove } from "../../../lib/above";
-import { offsetOf, placeOf, programmaticScroll } from "../../../lib/document-scroll";
-import { dayLabel } from "../../../lib/format";
-import { nextScrollFrame, onScrollFrame } from "../../../lib/scroll-frame";
-import { today } from "../../../lib/today";
-import { desktop } from "../../../lib/viewport";
-import { createVirtualizer } from "../../../lib/virtual";
+import { desktop } from "../../../lib/screen/viewport";
+import { watchAbove } from "../../../lib/scroll/above";
+import { offsetOf, placeOf, programmaticScroll } from "../../../lib/scroll/document-scroll";
+import { nextScrollFrame, onScrollFrame } from "../../../lib/scroll/scroll-frame";
+import { createVirtualizer } from "../../../lib/scroll/virtual";
+import { dayLabel } from "../../../lib/values/format";
 import { useRating } from "../../../queries/media";
 import type { Model } from "../../../queries/models";
 import { scaled, tileGap } from "../../../theme/presets";
-import { ContextMenu } from "../../../ui/context-menu";
-import { Icon } from "../../../ui/icon";
-import type { Layout as TileLayout, TileShow } from "../../../ui/tile-view";
+import { Icon } from "../../../ui/marks/icon";
+import type { Layout as TileLayout, TileShow } from "../../../ui/media/tile-view";
+import { ContextMenu } from "../../../ui/menus/context-menu";
 import { openRename } from "../../items/dialogs/dialogs";
 import { comparisonOf, ofChats, stacked } from "../../items/facts/stands-for";
 import { useItemContext } from "../../items/menus/action-menus";
@@ -51,6 +50,7 @@ import { registerReveal } from "../tile/reveal";
 import { sameDetail, Tile, tileDetail, tileTime } from "../tile/tile";
 import { useTileDetails } from "../tile/tile-details";
 import { useGridInput } from "./grid-input";
+import { today } from "./today";
 
 /**
  * `read`'s value as of its last settling. Query data refetching (a next page, an event's refresh)

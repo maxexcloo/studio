@@ -5,13 +5,13 @@ import (
 	"net/http"
 	"reflect"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Handler serves a route and carries the wire types cmd/studiocontract generates the browser's
 // client from.
 type Handler struct {
-	Serve func(http.ResponseWriter, *http.Request, store.Account)
+	Serve func(http.ResponseWriter, *http.Request, accounts.Account)
 	// In and Out are the request and response. In's fields say where each comes from, as in Handle.
 	In, Out reflect.Type
 	// Media is the response's form: json, binary, html, redirect, event-stream or json-rpc.
@@ -20,13 +20,13 @@ type Handler struct {
 
 // Raw is a handler that reads its request or writes its response itself, as one for a file or page
 // does. In and Out only describe them, so a JSON route uses Handle where it can.
-func Raw[In, Out any](media string, serve func(http.ResponseWriter, *http.Request, store.Account)) Handler {
+func Raw[In, Out any](media string, serve func(http.ResponseWriter, *http.Request, accounts.Account)) Handler {
 	return Handler{Serve: serve, In: reflect.TypeFor[In](), Out: reflect.TypeFor[Out](), Media: media}
 }
 
 // Public is Raw for a handler that needs no account.
 func Public[In, Out any](media string, serve http.HandlerFunc) Handler {
-	return Raw[In, Out](media, func(w http.ResponseWriter, r *http.Request, _ store.Account) { serve(w, r) })
+	return Raw[In, Out](media, func(w http.ResponseWriter, r *http.Request, _ accounts.Account) { serve(w, r) })
 }
 
 // File is a request or response of raw bytes. A request with other fields embeds it.

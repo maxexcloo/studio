@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // creatorInfo is what Civitai's public API says of a creator: their name as they write it, how
@@ -23,7 +23,7 @@ type creatorRef struct {
 }
 
 // Creator answers one creator by name from Civitai's creators search, which matches names by part.
-func (s *Service) Creator(ctx context.Context, _ store.Account, in creatorRef) (creatorInfo, error) {
+func (s *Service) Creator(ctx context.Context, _ accounts.Account, in creatorRef) (creatorInfo, error) {
 	name := in.Username
 	if !creatorName.MatchString(name) {
 		return creatorInfo{}, plugin.ToolError{Message: "Name a Civitai creator"}

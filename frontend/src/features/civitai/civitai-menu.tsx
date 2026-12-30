@@ -14,9 +14,9 @@ import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "..
 import { stripLoraTags } from "../../app/browse-prompt";
 import { civitaiPage } from "../../app/civitai-link";
 import { queryClient } from "../../queries/client";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { toast } from "../../ui/toast";
+import { Icon } from "../../ui/marks/icon";
+import type { MenuItem } from "../../ui/menus/menu";
+import { toast } from "../../ui/notices/toast";
 import type { ExternalAction } from "../browse/external-viewer";
 import type { Hides } from "../browse/hides";
 import { actionRow, type Hideable, type Offer } from "../browse/offer";

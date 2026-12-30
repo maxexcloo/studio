@@ -3,16 +3,16 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { elapsed } from "../../../lib/format";
-import { playWhileSeen, releaseVideo } from "../../../lib/play";
-import { attached } from "../../../lib/ref";
-import { SHORTCUTS } from "../../../lib/shortcut-keys";
-import { sound } from "../../../lib/sound";
-import { desktop } from "../../../lib/viewport";
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
-import { LoadingSign, useLoading } from "../../../ui/loading-sign";
-import { type Choice, Select } from "../../../ui/select";
+import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
+import { playWhileSeen, releaseVideo } from "../../../lib/playback/play";
+import { sound } from "../../../lib/playback/sound";
+import { attached } from "../../../lib/screen/ref";
+import { desktop } from "../../../lib/screen/viewport";
+import { elapsed } from "../../../lib/values/format";
+import { Button } from "../../../ui/buttons/button";
+import { type Choice, Select } from "../../../ui/fields/select";
+import { Icon } from "../../../ui/marks/icon";
+import { LoadingSign, useLoading } from "../../../ui/marks/loading-sign";
 import type { Side } from "./compare-sides";
 
 /** A side's name, wrapping up to two lines above its media so strengths and details stay legible. */

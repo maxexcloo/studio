@@ -14,9 +14,9 @@ import type {
 } from "../../../api/types.gen";
 import { useItemChoices } from "../../../app/item-choices";
 import { imageSizes, type Size, sizeKey, videoFit } from "../../../app/upscale-sizes";
-import { modelWaitShort } from "../../../data/model-wait";
-import { canRun } from "../../../data/models";
-import { onAccountReset } from "../../../lib/account-reset";
+import { modelWaitShort } from "../../../data/models/model-wait";
+import { canRun } from "../../../data/models/models";
+import { onAccountReset } from "../../../lib/saved/account-reset";
 import { noop, ready, reportError } from "../../../queries/client";
 import { useAssistantModel } from "../../../queries/composer";
 import { useUpscalers } from "../../../queries/edits";
@@ -30,10 +30,10 @@ import {
   useModels,
 } from "../../../queries/models";
 import { useMe } from "../../../queries/settings";
-import { chooseModels, chooseRows } from "../../../ui/dialogs";
-import type { MenuItem } from "../../../ui/menu";
-import { type Batch, byHeading, each, forSeveral } from "../../../ui/menu-items";
-import { toast } from "../../../ui/toast";
+import { chooseModels, chooseRows } from "../../../ui/dialogs/dialogs";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { type Batch, byHeading, each, forSeveral } from "../../../ui/menus/menu-items";
+import { toast } from "../../../ui/notices/toast";
 import { type PromptSteps, shortened } from "../../composer/draft/prompt-steps";
 import { plain, recipeRequest, rerunRequest, takesSource } from "./rerun";
 import { itemContext } from "./suggestions";

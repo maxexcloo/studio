@@ -1,5 +1,5 @@
 import type { LibraryEntry, MediaAIResource } from "../api/types.gen";
-import { count } from "../lib/format";
+import { count } from "../lib/values/format";
 
 /** Whether a resource's type, as Civitai or a file's metadata names it, is a LoRA. */
 export const isLora = (type?: string) => /^(lora|locon|dora|lyco)/i.test(type ?? "");

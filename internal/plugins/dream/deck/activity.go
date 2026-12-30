@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -55,7 +55,7 @@ func (s *Service) Deck(ctx context.Context, tx *sql.Tx, account int64) (wire.Dec
 }
 
 // CardCounts counts the header's badges; the deck shows nothing while Dream is off.
-func (s *Service) CardCounts(ctx context.Context, a store.Account, _ plugin.None) (wire.DeckCounts, error) {
+func (s *Service) CardCounts(ctx context.Context, a accounts.Account, _ plugin.None) (wire.DeckCounts, error) {
 	var out wire.DeckCounts
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		state, err := s.ReadState(ctx, tx, a)
@@ -75,7 +75,7 @@ func (s *Service) CardCounts(ctx context.Context, a store.Account, _ plugin.None
 const visitGap = 30 * time.Minute
 
 // Visit notes a view of Dream and answers when the visit before this one ended.
-func (s *Service) Visit(ctx context.Context, a store.Account, _ plugin.None) (wire.Visited, error) {
+func (s *Service) Visit(ctx context.Context, a accounts.Account, _ plugin.None) (wire.Visited, error) {
 	var out wire.Visited
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_visits(account_id,visited_at) VALUES (?1,?2)
@@ -85,7 +85,7 @@ func (s *Service) Visit(ctx context.Context, a store.Account, _ plugin.None) (wi
 	return out, err
 }
 
-func (s *Service) LikeRates(ctx context.Context, a store.Account, _ plugin.None) (wire.LikeRates, error) {
+func (s *Service) LikeRates(ctx context.Context, a accounts.Account, _ plugin.None) (wire.LikeRates, error) {
 	out := wire.LikeRates{Profiles: []wire.LikeRate{}, LoRAs: []wire.LikeRate{}, Tags: []wire.LikeRate{}}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -157,7 +157,7 @@ func (s *Service) LikeRates(ctx context.Context, a store.Account, _ plugin.None)
 }
 
 // WithdrawFailed takes every failed card out of the deck rather than retrying it.
-func (s *Service) WithdrawFailed(ctx context.Context, a store.Account, _ plugin.None) (wire.Withdrawn, error) {
+func (s *Service) WithdrawFailed(ctx context.Context, a accounts.Account, _ plugin.None) (wire.Withdrawn, error) {
 	var ids []int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT id FROM dream_cards WHERE account_id=? AND status='failed'", a.ID)

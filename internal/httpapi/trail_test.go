@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func TestATrailedJobsResultsListAsTheTrailsStep(t *testing.T) {
@@ -222,7 +223,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 		"an unknown writer":       body("trail:one", "none", radiancefake.ImageModel, map[string]any{"change": "x"}),
 		"a chat generation model": body("trail:one", radiancefake.ChatModel, radiancefake.ChatModel, map[string]any{"change": "x"}),
 		"too many images": body("trail:one", radiancefake.ChatModel, radiancefake.ImageModel, map[string]any{"change": "x",
-			"job": map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"count": store.MaxImageCount + 1}}}),
+			"job": map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"count": settings.MaxImageCount + 1}}}),
 	} {
 		t.Run(name, func(t *testing.T) { apitest.Request(t, f, "POST", path, refused, nil, 400).Body.Close() })
 	}

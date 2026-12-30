@@ -9,7 +9,8 @@ import type {
   HttpapiAccountWorkFormInput,
   TastePreferenceEditInput,
 } from "../api/types.gen";
-import { keys, queries, settingsKeys, settingsQueries } from "../data/core";
+import { keys, queries } from "../data/cache/queries";
+import { settingsKeys, settingsQueries } from "../data/cache/settings";
 import { optimistic, queryClient } from "./client";
 import { cloudQueries, useCloud } from "./models";
 import { patchCached } from "./settings";

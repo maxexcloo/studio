@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import { byName } from "../lib/sort";
+import { byName } from "../lib/lists/sort";
 import { useAssistantModel } from "./composer";
 import { dreamKeys, dreamQueries } from "./dream";
 import { useMe } from "./settings";

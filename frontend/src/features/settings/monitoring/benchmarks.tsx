@@ -7,8 +7,8 @@ import type {
   StoreBenchmark,
   StoreSuite,
 } from "../../../api/types.gen";
-import { dateTime } from "../../../lib/format";
-import { sortedBy } from "../../../lib/sort";
+import { sortedBy } from "../../../lib/lists/sort";
+import { dateTime } from "../../../lib/values/format";
 import {
   useBenchmarkDetails,
   useBenchmarks,
@@ -17,18 +17,18 @@ import {
   useStopBenchmark,
 } from "../../../queries/admin";
 import { localModel, useModels } from "../../../queries/models";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { DetailSection } from "../../../ui/detail-section";
-import { chooseMany } from "../../../ui/dialogs";
-import { ErrorMessage } from "../../../ui/error-message";
-import { Group, Preview, RecordRow } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
-import { byHeading } from "../../../ui/menu-items";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { Row } from "../../../ui/row";
-import { type Stat, Stats, StatTable, type StatRow } from "../../../ui/stat-table";
-import { SwitchRow } from "../../../ui/switch";
+import { Button } from "../../../ui/buttons/button";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { chooseMany } from "../../../ui/dialogs/dialogs";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { ErrorMessage } from "../../../ui/marks/error-message";
+import { Icon } from "../../../ui/marks/icon";
+import { byHeading } from "../../../ui/menus/menu-items";
+import { DetailSection } from "../../../ui/rows/detail-section";
+import { Group, Preview, RecordRow } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
+import { type Stat, Stats, StatTable, type StatRow } from "../../../ui/rows/stat-table";
 import { benchmarkResult, benchmarkRun } from "./measures";
 
 export const SUITES: Record<StoreSuite, string> = {

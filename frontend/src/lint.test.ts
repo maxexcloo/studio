@@ -1,9 +1,9 @@
 // Studio's lint rules on imports (`scripts/lint.js`), on every way a file can name another.
 import { RuleTester } from "oxlint/plugins-dev";
-import { test } from "vitest";
+import { expect, test } from "vitest";
 
 // @ts-expect-error -- the plugin is plain JavaScript, as oxlint loads it.
-import plugin from "../scripts/lint.js";
+import plugin, { upward } from "../scripts/lint.js";
 
 RuleTester.describe = (_, run) => run();
 RuleTester.it = test;
@@ -59,22 +59,25 @@ const globs: Record<string, { valid: string[][]; invalid: string[][] }> = {
   "feature-layers": {
     valid: [
       // The tests that read every file's source.
-      [
-        "parts.test.ts",
-        `import.meta.glob<string>(["./features/**/*.{ts,tsx}", "./data/plugins/*.ts"], ${TEXT});`,
-      ],
+      ["parts.test.ts", `import.meta.glob<string>(["./**/*.{ts,tsx}", "../test/*.ts"], ${TEXT});`],
       ["rules.test.ts", `import.meta.glob<string>("./**/*.{ts,tsx}", ${TEXT});`],
-      ["ui/menu-descriptions.test.ts", `import.meta.glob<string>("../**/*.{ts,tsx}", ${TEXT});`],
-      ["ui/fold.tsx", 'import.meta.glob(["../**/*.ts", "!../{app,features}/**"]);'],
+      [
+        "ui/menus/menu-descriptions.test.ts",
+        `import.meta.glob<string>("../../**/*.{ts,tsx}", ${TEXT});`,
+      ],
+      ["ui/rows/fold.tsx", 'import.meta.glob(["../../{lib,ui}/**/*.ts", "!../menus/**"]);'],
     ],
     invalid: [
-      ["ui/fold.tsx", 'import.meta.glob("../**/*.{ts,tsx}");'],
-      ["ui/fold.tsx", 'import.meta.glob("/src/features/dream/*.ts");'],
+      ["ui/rows/fold.tsx", 'import.meta.glob("../../**/*.{ts,tsx}");'],
+      ["ui/rows/fold.tsx", 'import.meta.glob("/src/features/dream/*.ts");'],
       ["features/gallery/toolbar.tsx", 'import.meta.glob("../*/viewer.tsx");'],
     ],
   },
   "feature-parts": {
-    valid: [["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/draft.*");']],
+    valid: [
+      ["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/draft.*");'],
+      ["features/chat/tool.tsx", 'import.meta.glob("../../ui/fields/switch.*");'],
+    ],
     invalid: [
       ["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/*.ts");'],
       ["features/chat/tool.tsx", 'import.meta.glob("../*/draft/*.ts");'],
@@ -97,3 +100,25 @@ for (const [rule, { valid, invalid }] of Object.entries(globs)) {
     invalid: invalid.map((c) => ({ ...at(c), errors: 1 })),
   });
 }
+
+test("what sits beneath the features imports one way", () => {
+  const of = (from: string, to: string, root = "/repo") =>
+    !upward(`${root}/frontend/src/${from}`, `${root}/frontend/src/${to}`);
+  expect(of("ui/rows/fold.tsx", "lib/screen/motion")).toBe(true);
+  expect(of("ui/rows/fold.tsx", "queries/client")).toBe(false);
+  expect(of("ui/rows/fold.tsx", "api/media")).toBe(false);
+  expect(of("lib/history/link.ts", "ui/notices/toast")).toBe(false);
+  expect(of("data/changes/sync.ts", "queries/client")).toBe(false);
+  expect(of("queries/client.ts", "data/changes/sync")).toBe(true);
+  expect(of("queries/client.ts", "app/pages")).toBe(false);
+  expect(of("app/pages.ts", "queries/client")).toBe(true);
+  expect(of("app/pages.ts", "features/dream/dream")).toBe(false);
+  expect(of("features/dream/dream.tsx", "lib/history/link")).toBe(true);
+  expect(of("unlisted/part.ts", "lib/history/link")).toBe(false);
+  expect(of("main.tsx", "features/shell/app")).toBe(true);
+  expect(of("app/pages.ts", "main")).toBe(false);
+  // A checkout under a folder named `src` reads the same.
+  expect(of("ui/rows/fold.tsx", "lib/screen/motion", "/home/src/studio")).toBe(true);
+  expect(of("ui/rows/fold.tsx", "queries/client", "/home/src/studio")).toBe(false);
+  expect(of("main.tsx", "queries/client", "/home/src/studio")).toBe(true);
+});

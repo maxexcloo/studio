@@ -9,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -65,44 +66,44 @@ func WithTyped(ctx context.Context) context.Context { return generation.WithType
 func Typed(ctx context.Context) bool { return generation.Typed(ctx) }
 
 // ResolveModel is the one answer to which model work of a role runs on, everywhere in Studio (generation.Service.ResolveModel).
-func ResolveModel(ctx context.Context, s plugin.Services, a store.Account, role Role, explicit string) (Resolution, error) {
+func ResolveModel(ctx context.Context, s plugin.Services, a accounts.Account, role Role, explicit string) (Resolution, error) {
 	return told(services{s}.generation().ResolveModel(ctx, a, role, explicit))
 }
 
 // StudioText is the text model the account's work would take with none of its own chosen, which
 // Settings names beside Default.
-func StudioText(ctx context.Context, s plugin.Services, a store.Account) (string, error) {
+func StudioText(ctx context.Context, s plugin.Services, a accounts.Account) (string, error) {
 	return told(services{s}.generation().StudioText(ctx, a))
 }
 
 // EditModel is the account's own Edit Model, which an edit that names no model runs on in place of
 // its picture's; empty where the account chose none.
-func EditModel(ctx context.Context, s plugin.Services, a store.Account) (string, error) {
+func EditModel(ctx context.Context, s plugin.Services, a accounts.Account) (string, error) {
 	return told(services{s}.generation().EditModel(ctx, a))
 }
 
 // MaskModel is the image model a masked edit of an item runs on: the account's edit model where it
 // takes a mask, else the item's own, else the one Studio would pick among those that do.
-func MaskModel(ctx context.Context, s plugin.Services, a store.Account, item store.Media) (string, error) {
+func MaskModel(ctx context.Context, s plugin.Services, a accounts.Account, item store.Media) (string, error) {
 	return told(services{s}.generation().MaskModel(ctx, a, item))
 }
 
 // BestModels is Studio's own pick for each image and video class with none chosen, by its setting's
 // key (models.image-fast), for Administration to name.
-func BestModels(ctx context.Context, s plugin.Services, a store.Account) map[string]string {
+func BestModels(ctx context.Context, s plugin.Services, a accounts.Account) map[string]string {
 	return services{s}.generation().BestModels(ctx, a)
 }
 
 // Model is the ID Radiance serves for a generation model as an assistant named it, or why not,
 // naming the listed models it resembles. A class (fast or quality) is the account's model for
 // it; a cloud model, and no model, pass as given.
-func Model(ctx context.Context, s plugin.Services, a store.Account, kind, model string) (string, error) {
+func Model(ctx context.Context, s plugin.Services, a accounts.Account, kind, model string) (string, error) {
 	return told(services{s}.generation().Model(ctx, a, kind, model))
 }
 
 // GenerateModel is the ID of the model a generate call with these arguments runs on, the first
 // where it names several, for what Chat readies before the call: its scenes' guide and its model.
-func GenerateModel(ctx context.Context, s plugin.Services, a store.Account, raw json.RawMessage) (string, error) {
+func GenerateModel(ctx context.Context, s plugin.Services, a accounts.Account, raw json.RawMessage) (string, error) {
 	var args generation.Request
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return "", err
@@ -118,19 +119,19 @@ func NamedLoRAs(ctx context.Context, s plugin.Services, model string, asked []Lo
 
 // WantedSettings refuses a model, family, LoRA, LoRA role, shape, resolution or broad trait the
 // account's Taste marks never, so Chat and MCP enforce every Never rule Dream enforces.
-func WantedSettings(ctx context.Context, s plugin.Services, a store.Account, model string, settings provenance.Settings, card capability.Set) error {
+func WantedSettings(ctx context.Context, s plugin.Services, a accounts.Account, model string, settings provenance.Settings, card capability.Set) error {
 	return asRefusal(services{s}.generation().WantedSettings(ctx, a, model, settings, card))
 }
 
 // Shots are the jobs that make each shot in the aspect, unqueued: all stills or all clips, on the
 // model, or without one on the account's default, an edit model where a still's characters have
 // pictures to follow. A clip's prompt is put in the format its model takes (domains.Writer.Clip). For Chat and MCP they keep to Taste's Always and Never rules, as generate does.
-func Shots(ctx context.Context, s plugin.Services, a store.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
+func Shots(ctx context.Context, s plugin.Services, a accounts.Account, model, aspect string, shots []Shot) ([]store.Job, error) {
 	return told(services{s}.generation().Shots(ctx, a, model, aspect, shots))
 }
 
 // ClipLength is the lengths made by the model Shots makes clips on: the one named, or without one the
 // account's default. It is nil while that isn't known, as when Radiance doesn't answer.
-func ClipLength(ctx context.Context, s plugin.Services, a store.Account, model string) *capability.VideoLength {
+func ClipLength(ctx context.Context, s plugin.Services, a accounts.Account, model string) *capability.VideoLength {
 	return services{s}.generation().ClipLength(ctx, a, model)
 }

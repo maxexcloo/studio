@@ -10,14 +10,14 @@ import {
   strengths,
   videoFits,
 } from "../../../app/upscale-sizes";
-import { keyHint, RATING_KEYS } from "../../../lib/shortcuts";
-import { byName } from "../../../lib/sort";
+import { keyHint, RATING_KEYS } from "../../../lib/keys/shortcuts";
+import { byName } from "../../../lib/lists/sort";
 import { ready } from "../../../queries/client";
 import { useUpscalers } from "../../../queries/edits";
-import { chooseModels } from "../../../ui/dialogs";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { type Batch, choice, each, forSeveral, group, shared } from "../../../ui/menu-items";
+import { chooseModels } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { type Batch, choice, each, forSeveral, group, shared } from "../../../ui/menus/menu-items";
 import { type useItemJobs } from "../runs/item-jobs";
 import { useUpscaleVersions } from "./upscales";
 

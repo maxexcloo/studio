@@ -7,14 +7,14 @@ import { createEffect, createRoot, untrack } from "solid-js";
 
 import type { AssistantRecreation, StoreMedia } from "../../../api/types.gen";
 import { useOpenComposer } from "../../../app/over";
-import { assistantQueries, type Recreation } from "../../../data/core";
-import { modelWait } from "../../../data/model-wait";
-import { firstReady } from "../../../data/models";
+import { modelWait } from "../../../data/models/model-wait";
+import { firstReady } from "../../../data/models/models";
+import { assistantQueries, type Recreation } from "../../../data/prompts/assistant";
 import { queryClient } from "../../../queries/client";
 import { useMediaModels } from "../../../queries/models";
 import { useMe } from "../../../queries/settings";
 import { useModelClasses, useWorkDefaults } from "../../../queries/work";
-import { notice, toast } from "../../../ui/toast";
+import { notice, toast } from "../../../ui/notices/toast";
 import { composer, referenceOf, stageRecreation } from "../draft/draft";
 
 const done = (data?: Recreation): data is AssistantRecreation => !!data && !("status" in data);

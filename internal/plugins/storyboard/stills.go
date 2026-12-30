@@ -11,6 +11,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -76,7 +78,7 @@ type stillsForm struct {
 
 // makeStills queues one picture for each shot, with its characters, taking back only those shots'
 // approval. A shot keeps the still it has until the new one is made.
-func (s *service) makeStills(ctx context.Context, a store.Account, in stillsForm) (storyboard, error) {
+func (s *service) makeStills(ctx context.Context, a accounts.Account, in stillsForm) (storyboard, error) {
 	board, cast, err := s.withCast(ctx, a, in.ID)
 	if err != nil {
 		return storyboard{}, err
@@ -122,7 +124,7 @@ func (p *picture) id() *int64 {
 }
 
 // wanted is what a shot asks of a model, with the characters of cast that are in it.
-func (t shot) wanted(cast []store.Character) tools.Shot {
+func (t shot) wanted(cast []characters.Character) tools.Shot {
 	out := tools.Shot{Prompt: words(t.Prompt, t.Camera), History: t.history, Seconds: t.Seconds}
 	for _, c := range cast {
 		if slices.ContainsFunc(t.Characters, func(p person) bool { return p.ID == c.ID }) {
@@ -133,7 +135,7 @@ func (t shot) wanted(cast []store.Character) tools.Shot {
 }
 
 // withCast reads a storyboard and the characters in its shots.
-func (s *service) withCast(ctx context.Context, a store.Account, id int64) (board storyboard, cast []store.Character, err error) {
+func (s *service) withCast(ctx context.Context, a accounts.Account, id int64) (board storyboard, cast []characters.Character, err error) {
 	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		if board, err = read(ctx, tx, a.ID, id); err != nil {
 			return err
@@ -144,7 +146,7 @@ func (s *service) withCast(ctx context.Context, a store.Account, id int64) (boar
 				ids = append(ids, c.ID)
 			}
 		}
-		cast, err = store.CharactersByID(ctx, tx, a.ID, ids)
+		cast, err = characters.CharactersByID(ctx, tx, a.ID, ids)
 		return err
 	})
 	return board, cast, plugin.Missing(err, notFound)
@@ -152,7 +154,7 @@ func (s *service) withCast(ctx context.Context, a store.Account, id int64) (boar
 
 // queue admits jobs for a storyboard's shots unless it has changed since board was read. link ties
 // the job at each place to its shot and answers the attempt it replaces.
-func (s *service) queue(ctx context.Context, a store.Account, board storyboard, jobs []store.Job, link func(tx *sql.Tx, i int, job int64) (*shotJob, error)) (storyboard, error) {
+func (s *service) queue(ctx context.Context, a accounts.Account, board storyboard, jobs []store.Job, link func(tx *sql.Tx, i int, job int64) (*shotJob, error)) (storyboard, error) {
 	// A chat's results join its reply's; any others gather in one set and lead back to the storyboard.
 	from, run := jobrequest.From(ctx), jobrequest.Run(ctx)
 	origin, ref := cmp.Or(from.Kind, provenance.OriginComposer), from.Ref
@@ -201,7 +203,7 @@ func (s *service) queue(ctx context.Context, a store.Account, board storyboard, 
 func refOf(id int64) string { return fmt.Sprintf("storyboard:%d", id) }
 
 // touch marks a storyboard changed, refusing when it already has been since board was read.
-func touch(ctx context.Context, tx *sql.Tx, a store.Account, board storyboard) error {
+func touch(ctx context.Context, tx *sql.Tx, a accounts.Account, board storyboard) error {
 	result, err := tx.ExecContext(ctx, "UPDATE storyboards SET updated_at=max(?,updated_at+1) WHERE account_id=? AND id=? AND updated_at=?",
 		time.Now().UnixMilli(), a.ID, board.ID, board.UpdatedAt)
 	if err != nil {
@@ -222,7 +224,7 @@ type approvalForm struct {
 }
 
 // approve approves shots' stills by the pictures seen, so one made since is never approved unseen.
-func (s *service) approve(ctx context.Context, a store.Account, in approvalForm) (storyboard, error) {
+func (s *service) approve(ctx context.Context, a accounts.Account, in approvalForm) (storyboard, error) {
 	if len(in.Stills) == 0 {
 		return storyboard{}, plugin.InputError("Give the stills to approve")
 	}

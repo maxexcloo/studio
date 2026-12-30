@@ -1,13 +1,13 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
-import { follow } from "../../../lib/link";
-import { collate } from "../../../lib/sort";
-import { CopyButton } from "../../../ui/copy-button";
-import { DetailSection as Section } from "../../../ui/detail-section";
-import { LongText } from "../../../ui/long-text";
-import { DetailLink, Row } from "../../../ui/row";
-import { NameOrId } from "../../../ui/stored-id";
+import { follow } from "../../../lib/history/link";
+import { collate } from "../../../lib/lists/sort";
+import { NameOrId } from "../../../ui/marks/stored-id";
+import { CopyButton } from "../../../ui/notices/copy-button";
+import { DetailSection as Section } from "../../../ui/rows/detail-section";
+import { DetailLink, Row } from "../../../ui/rows/row";
+import { LongText } from "../../../ui/text/long-text";
 
 // The parts of an item's Details, shared by the gallery's viewer and Browse's, so both read alike.
 

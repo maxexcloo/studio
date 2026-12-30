@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/migrations"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -33,7 +33,7 @@ type Fixture struct {
 	Services plugin.Services
 	Client   *remote.Client
 	Civitai  *Civitai
-	Account  store.Account
+	Account  accounts.Account
 }
 
 func New(t *testing.T) *Fixture {
@@ -53,7 +53,7 @@ func New(t *testing.T) *Fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	account, err := db.Account(t.Context(), "local", "Studio")
+	account, err := db.Accounts.Account(t.Context(), "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}

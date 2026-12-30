@@ -12,15 +12,15 @@ import {
   type Component,
 } from "solid-js";
 
+import { Guard } from "../../app/guard";
 import { front, page, TABS, usePages, type Page } from "../../app/pages";
-import { refetchVisible, setQueryVisibility } from "../../data/core";
-import { afterPaint } from "../../lib/after-paint";
-import { returning } from "../../lib/back";
-import { InPage } from "../../lib/shortcuts";
-import { desktop, touchOnly } from "../../lib/viewport";
+import { refetchVisible, setQueryVisibility } from "../../data/cache/lists";
+import { returning } from "../../lib/history/back";
+import { InPage } from "../../lib/keys/shortcuts";
+import { afterPaint } from "../../lib/screen/after-paint";
+import { desktop, touchOnly } from "../../lib/screen/viewport";
 import { queryClient } from "../../queries/client";
-import { LoadingState } from "../../ui/empty";
-import { Guard } from "../../ui/guard";
+import { LoadingState } from "../../ui/marks/empty";
 import { pageSwipe } from "./page-swipe";
 import { screens } from "./preload";
 import { readBy } from "./shown-queries";

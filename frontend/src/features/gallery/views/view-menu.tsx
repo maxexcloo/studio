@@ -16,9 +16,8 @@ import {
   type Kind,
   type Scope,
 } from "../../../app/gallery-state";
-import { sortedBy } from "../../../lib/sort";
-import { undoable } from "../../../lib/undo";
-import { desktop } from "../../../lib/viewport";
+import { sortedBy } from "../../../lib/lists/sort";
+import { desktop } from "../../../lib/screen/viewport";
 import { ready } from "../../../queries/client";
 import { usePageCounts } from "../../../queries/media";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../../queries/settings";
@@ -29,12 +28,13 @@ import {
   useRenameCollection,
   useSaveView,
 } from "../../../queries/views";
-import { Button } from "../../../ui/button";
-import { askText, confirmAction, taken } from "../../../ui/dialogs";
-import { Icon } from "../../../ui/icon";
-import { Menu, type MenuItem } from "../../../ui/menu";
-import { byLabel, group } from "../../../ui/menu-items";
-import { SHOW_TRIGGER } from "../../../ui/toolbar";
+import { SHOW_TRIGGER } from "../../../ui/bars/toolbar";
+import { Button } from "../../../ui/buttons/button";
+import { askText, confirmAction, taken } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../../ui/menus/menu";
+import { byLabel, group } from "../../../ui/menus/menu-items";
+import { undoable } from "../../../ui/notices/undo";
 import { HANDED, useChatAboutThese } from "../../items/menus/selection-menus";
 import { listToAdd, useAddToProject } from "../../items/send/add-to-project";
 import { filterOf, narrowed, openView, viewFilters } from "../filters/filters";

@@ -9,13 +9,13 @@ import {
   type Choices,
   type Scope,
 } from "../../../app/gallery-state";
-import { sortedBy } from "../../../lib/sort";
+import { Guard } from "../../../app/guard";
+import { sortedBy } from "../../../lib/lists/sort";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Empty, LoadingState } from "../../../ui/empty";
-import { FacetChoices, type FilterFacet } from "../../../ui/filter-facets";
-import { RATING_OPTIONS } from "../../../ui/filter-popup";
-import { Section } from "../../../ui/group";
-import { Guard } from "../../../ui/guard";
+import { FacetChoices, type FilterFacet } from "../../../ui/filters/filter-facets";
+import { RATING_OPTIONS } from "../../../ui/filters/filter-popup";
+import { Empty, LoadingState } from "../../../ui/marks/empty";
+import { Section } from "../../../ui/rows/group";
 import { FacetValues } from "./facet-values";
 import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";

@@ -12,53 +12,56 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
-func (a API) preferences(ctx context.Context, account store.Account, _ plugin.None) (store.Preferences, error) {
-	return a.DB.Preferences(ctx, account.ID)
+func (a API) preferences(ctx context.Context, account accounts.Account, _ plugin.None) (settings.Preferences, error) {
+	return a.DB.Settings.Preferences(ctx, account.ID)
 }
 
 type preferencesEdit struct {
-	store.Preferences
+	settings.Preferences
 	// ChatRead is taken and dropped: pages opened before Chat kept what was read still send it.
 	ChatRead json.RawMessage `json:"chatRead,omitempty"`
 }
 
-func (a API) editPreferences(ctx context.Context, account store.Account, in preferencesEdit) (store.Preferences, error) {
-	prefs, err := a.DB.PatchPreferences(ctx, account.ID, in.Preferences)
-	if errors.Is(err, store.ErrPreferences) || errors.Is(err, store.ErrPresetHidden) {
-		return store.Preferences{}, plugin.ToolError{Message: err.Error()}
+func (a API) editPreferences(ctx context.Context, account accounts.Account, in preferencesEdit) (settings.Preferences, error) {
+	prefs, err := a.DB.Settings.PatchPreferences(ctx, account.ID, in.Preferences)
+	if errors.Is(err, settings.ErrPreferences) || errors.Is(err, settings.ErrPresetHidden) {
+		return settings.Preferences{}, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
-		return store.Preferences{}, err
+		return settings.Preferences{}, err
 	}
-	if changed := prefs.Only(in.Preferences); changed != (store.Preferences{}) {
-		store.PreferencesPatched.Publish(a.Events.Publish, account.ID, changed)
+	if changed := prefs.Only(in.Preferences); changed != (settings.Preferences{}) {
+		settings.PreferencesPatched.Publish(a.Events.Publish, account.ID, changed)
 	}
 	return prefs, nil
 }
 
-func (a API) resetPreferences(ctx context.Context, account store.Account, _ plugin.None) (store.Preferences, error) {
-	prefs, err := a.DB.ResetPreferences(ctx, account.ID)
+func (a API) resetPreferences(ctx context.Context, account accounts.Account, _ plugin.None) (settings.Preferences, error) {
+	prefs, err := a.DB.Settings.ResetPreferences(ctx, account.ID)
 	if err != nil {
-		return store.Preferences{}, err
+		return settings.Preferences{}, err
 	}
-	store.PreferencesChanged.Publish(a.Events.Publish, account.ID, prefs)
+	settings.PreferencesChanged.Publish(a.Events.Publish, account.ID, prefs)
 	return prefs, nil
 }
 
-func (a API) sessions(ctx context.Context, account store.Account, _ plugin.None) ([]store.SessionDevice, error) {
-	return a.DB.SessionDevices(ctx, account.ID, sessionOf(ctx).Key)
+func (a API) sessions(ctx context.Context, account accounts.Account, _ plugin.None) ([]accounts.SessionDevice, error) {
+	return a.DB.Accounts.SessionDevices(ctx, account.ID, sessionOf(ctx).Key)
 }
 
 type sessionID struct {
 	ID string `json:"-" path:"id"`
 }
 
-func (a API) signOutSession(ctx context.Context, account store.Account, in sessionID) (plugin.None, error) {
-	hash, err := a.DB.RevokeSessionDevice(ctx, account.ID, in.ID)
+func (a API) signOutSession(ctx context.Context, account accounts.Account, in sessionID) (plugin.None, error) {
+	hash, err := a.DB.Accounts.RevokeSessionDevice(ctx, account.ID, in.ID)
 	if err != nil {
 		return plugin.None{}, itemError(err)
 	}
@@ -67,8 +70,8 @@ func (a API) signOutSession(ctx context.Context, account store.Account, in sessi
 }
 
 // signOutOthers ends every session of the account but this one, answering with what is left.
-func (a API) signOutOthers(ctx context.Context, account store.Account, _ plugin.None) ([]store.SessionDevice, error) {
-	ended, err := a.DB.RevokeOtherSessions(ctx, account.ID, sessionOf(ctx).Key)
+func (a API) signOutOthers(ctx context.Context, account accounts.Account, _ plugin.None) ([]accounts.SessionDevice, error) {
+	ended, err := a.DB.Accounts.RevokeOtherSessions(ctx, account.ID, sessionOf(ctx).Key)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +83,7 @@ func (a API) signOutOthers(ctx context.Context, account store.Account, _ plugin.
 func (a API) sessionsEnded(account int64, ended map[string]string) {
 	for id, hash := range ended {
 		a.Events.Disconnect(hash)
-		store.SessionRevoked.Publish(a.Events.Publish, account, store.Removed{ID: id})
+		accounts.SessionRevoked.Publish(a.Events.Publish, account, events.Removed{ID: id})
 	}
 }
 
@@ -108,7 +111,7 @@ type promptSearch struct {
 	Text string `json:"-" query:"q"`
 }
 
-func (a API) prompts(ctx context.Context, account store.Account, in promptSearch) ([]store.PromptRecord, error) {
+func (a API) prompts(ctx context.Context, account accounts.Account, in promptSearch) ([]store.PromptRecord, error) {
 	field, kind, err := in.list()
 	if err != nil {
 		return nil, err
@@ -124,7 +127,7 @@ type promptLike struct {
 	Prompt string `json:"prompt"`
 }
 
-func (a API) likePrompt(ctx context.Context, account store.Account, in promptLike) (store.PromptRecord, error) {
+func (a API) likePrompt(ctx context.Context, account accounts.Account, in promptLike) (store.PromptRecord, error) {
 	field, kind, err := in.list()
 	if err != nil {
 		return store.PromptRecord{}, err
@@ -145,12 +148,12 @@ type promptPin struct {
 	Pinned bool `json:"pinned"`
 }
 
-func (a API) pinPrompt(ctx context.Context, account store.Account, in promptPin) (store.PromptRecord, error) {
+func (a API) pinPrompt(ctx context.Context, account accounts.Account, in promptPin) (store.PromptRecord, error) {
 	record, err := a.DB.PinPrompt(ctx, account.ID, in.ID, in.Pinned)
 	return a.promptSaved(account, record, err)
 }
 
-func (a API) promptSaved(account store.Account, record store.PromptRecord, err error) (store.PromptRecord, error) {
+func (a API) promptSaved(account accounts.Account, record store.PromptRecord, err error) (store.PromptRecord, error) {
 	if err != nil {
 		return store.PromptRecord{}, itemError(err)
 	}
@@ -158,7 +161,7 @@ func (a API) promptSaved(account store.Account, record store.PromptRecord, err e
 	return record, nil
 }
 
-func (a API) forgetPrompt(ctx context.Context, account store.Account, in promptID) (plugin.None, error) {
+func (a API) forgetPrompt(ctx context.Context, account accounts.Account, in promptID) (plugin.None, error) {
 	if err := a.DB.ForgetPrompt(ctx, account.ID, in.ID); err != nil {
 		return plugin.None{}, itemError(err)
 	}
@@ -166,7 +169,7 @@ func (a API) forgetPrompt(ctx context.Context, account store.Account, in promptI
 	return plugin.None{}, nil
 }
 
-func (a API) clearPrompts(ctx context.Context, account store.Account, in recent) (plugin.None, error) {
+func (a API) clearPrompts(ctx context.Context, account accounts.Account, in recent) (plugin.None, error) {
 	field, kind, err := in.list()
 	if err != nil {
 		return plugin.None{}, err
@@ -191,8 +194,8 @@ type deployment struct {
 	RadianceURL string `json:"radianceUrl"`
 }
 
-func (a API) deploymentSettings(ctx context.Context, account store.Account, _ plugin.None) (deployment, error) {
-	admin := account.Role == store.Administrator
+func (a API) deploymentSettings(ctx context.Context, account accounts.Account, _ plugin.None) (deployment, error) {
+	admin := account.Role == accounts.Administrator
 	out := deployment{URL: a.PublicURL, Plugins: a.pluginNames, SingleUser: account.Local, SignIn: a.Auth.Mode(),
 		Agent: admin && a.Agent != nil, Updates: admin && a.Updater != nil}
 	setup, err := a.needsSetup(ctx, account)
@@ -200,7 +203,7 @@ func (a API) deploymentSettings(ctx context.Context, account store.Account, _ pl
 		return deployment{}, err
 	}
 	if setup && !a.Settings.File.Has("radiance.url") && !config.HasEnv("radiance.url") {
-		stored, err := a.DB.Settings(ctx)
+		stored, err := a.DB.Settings.All(ctx)
 		if err != nil {
 			return deployment{}, err
 		}

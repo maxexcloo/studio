@@ -3,14 +3,14 @@ import { createEffect, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { duration } from "../../../lib/format";
-import { desktop } from "../../../lib/viewport";
+import { desktop } from "../../../lib/screen/viewport";
+import { duration } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import { useWaveform } from "../../../queries/media";
 import type { Model } from "../../../queries/models";
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
-import { usePlayback } from "../../../ui/video-controls";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import { usePlayback } from "../../../ui/media/video-controls";
 
 /**
  * A clip's stage between the viewer's bars: its artwork, the words it was made from (the text spoken

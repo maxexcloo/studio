@@ -3,7 +3,7 @@ package site
 import (
 	"strconv"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Civitai's rating levels: PG 1, PG-13 2, R 4, X 8 and XXX 16. Accounts without uncensored
@@ -11,7 +11,7 @@ import (
 const SafeLevels = 1 | 2
 
 // RatingLevels reads the requested rating levels, limited to what the account may see.
-func RatingLevels(raw string, a store.Account) (int, bool) {
+func RatingLevels(raw string, a accounts.Account) (int, bool) {
 	allowed := 31
 	if !a.Access.Features["uncensoredModels"] {
 		allowed = SafeLevels

@@ -17,7 +17,10 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // A generate call queues at most 100 jobs and 500 results.
@@ -99,7 +102,7 @@ type Outcome struct {
 // call is one generate call as its steps settle it, in the order Generate takes them.
 type call struct {
 	Service
-	a     store.Account
+	a     accounts.Account
 	req   Request
 	batch batchCall
 	speed string
@@ -107,7 +110,7 @@ type call struct {
 	prompts []string
 	// asked are the prompts before their characters' appearances.
 	asked      []string
-	characters []store.Character
+	characters []characters.Character
 	pictures   []int64
 	rejected   []Rejected
 	// refused is Taste's refusal of every prompt, given with any of the LoRAs' strengths.
@@ -132,7 +135,7 @@ type call struct {
 // Generate queues a request's jobs, or, in a dry run or a batch's check (Batch.Checking), says what
 // it would. The same request in the same run, told by the raw arguments it came as, answers with
 // what the first queued.
-func (s Service) Generate(ctx context.Context, a store.Account, req Request, raw []byte) (Outcome, error) {
+func (s Service) Generate(ctx context.Context, a accounts.Account, req Request, raw []byte) (Outcome, error) {
 	c := &call{Service: s, a: a, req: req}
 	c.batch, _ = ctx.Value(batchKey{}).(batchCall)
 	for _, step := range []func(context.Context) error{c.read, c.screen, c.settled, c.choose, c.prepare, c.build} {
@@ -246,7 +249,7 @@ func (c *call) settled(ctx context.Context) error {
 			c.prompts[i] = character.Prompt(c.prompts[i])
 		}
 	}
-	c.pictures = store.CharacterReferences(c.characters)
+	c.pictures = characters.CharacterReferences(c.characters)
 	if !slices.Contains(provenance.Kinds, c.req.Kind) || c.req.Count < 0 || c.req.Count > maxResults || len(c.req.Models) > 10 {
 		return invalid(fmt.Sprintf("choose image, video or audio, up to ten models and a count up to %d", maxResults))
 	}
@@ -313,7 +316,7 @@ func (c *call) prepare(ctx context.Context) error {
 	var err error
 	c.count = max(1, c.req.Count)
 	if c.req.Count == 0 && c.req.Kind == "image" {
-		if c.count, err = c.Store.ImageCount(ctx, c.a.ID); err != nil {
+		if c.count, err = c.Store.Settings.ImageCount(ctx, c.a.ID); err != nil {
 			return err
 		}
 	}
@@ -403,12 +406,12 @@ func (c *call) settingsFor(ctx context.Context, model string) (provenance.Settin
 }
 
 // modelJobs adds the jobs that run every prompt on a model.
-func (c *call) modelJobs(ctx context.Context, model string, settings provenance.Settings, run, title string) error {
+func (c *call) modelJobs(ctx context.Context, model string, made provenance.Settings, run, title string) error {
 	kind, provider := c.req.Kind, c.Queue.ProviderOf(c.req.Kind, model)
-	// A local image job makes up to store.MaxImageCount results; a cloud or video job makes one.
+	// A local image job makes up to settings.MaxImageCount results; a cloud or video job makes one.
 	perJob := 1
 	if kind == "image" && provider != provenance.ProviderCloud {
-		perJob = store.MaxImageCount
+		perJob = settings.MaxImageCount
 	}
 	names := make([]string, len(c.characters))
 	for i, character := range c.characters {
@@ -418,7 +421,7 @@ func (c *call) modelJobs(ctx context.Context, model string, settings provenance.
 		if badPrompt(prompt) {
 			return invalid(promptLimit)
 		}
-		in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: cmp.Or(c.req.Enhance, c.enhance[model]), EnhanceAddOns: c.req.EnhanceAddOns, Mask: c.mask, Speed: c.speed}
+		in := store.JobInput{Settings: made, Prompt: prompt, Enhance: cmp.Or(c.req.Enhance, c.enhance[model]), EnhanceAddOns: c.req.EnhanceAddOns, Mask: c.mask, Speed: c.speed}
 		switch c.req.Upscale {
 		case 0:
 		case 2, 4:
@@ -438,11 +441,11 @@ func (c *call) modelJobs(ctx context.Context, model string, settings provenance.
 			job := in.Job(kind, provider)
 			job.Model = model
 			if c.req.Characters != nil {
-				job.Characters = store.CharacterIDs(c.characters)
+				job.Characters = characters.CharacterIDs(c.characters)
 			}
 			if len(names) > 0 {
-				job.History = prompthistory.Beginning(ctx, c.asked[i], settings.Negative).
-					With(provenance.PromptStep{Step: provenance.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt, Negative: settings.Negative})
+				job.History = prompthistory.Beginning(ctx, c.asked[i], made.Negative).
+					With(provenance.PromptStep{Step: provenance.StepCharacters, Detail: strings.Join(names, ", "), Prompt: prompt, Negative: made.Negative})
 			}
 			if i < len(c.req.Titles) {
 				job.ResultTitle = strings.TrimSpace(c.req.Titles[i])
@@ -530,24 +533,24 @@ func (c *call) queue(ctx context.Context, raw []byte) (Outcome, error) {
 
 // ModelOf is the ID of the model a request runs on, the first where it names several, for what a
 // caller readies before it.
-func (s Service) ModelOf(ctx context.Context, a store.Account, req Request) (string, error) {
+func (s Service) ModelOf(ctx context.Context, a accounts.Account, req Request) (string, error) {
 	if err := s.settle(ctx, a, &req); err != nil {
 		return "", err
 	}
 	if len(req.Models) > 0 {
 		return s.Model(ctx, a, req.Kind, req.Models[0])
 	}
-	characters, err := s.Cast(ctx, a, req.Characters)
+	cast, err := s.Cast(ctx, a, req.Characters)
 	if err != nil {
 		return "", err
 	}
-	model, _, err := s.unnamedModel(ctx, a, req, len(store.CharacterReferences(characters)) > 0)
+	model, _, err := s.unnamedModel(ctx, a, req, len(characters.CharacterReferences(cast)) > 0)
 	return model, err
 }
 
 // settle applies a generate call's recipe, its model, kind and settings under those the call names,
 // and the kind of a call that names none.
-func (s Service) settle(ctx context.Context, a store.Account, args *Request) error {
+func (s Service) settle(ctx context.Context, a accounts.Account, args *Request) error {
 	if args.Recipe != "" {
 		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.RecipeClosest, args.RecipeLoRAs)
 		if err != nil {
@@ -568,18 +571,18 @@ func (s Service) settle(ctx context.Context, a store.Account, args *Request) err
 	}
 	args.Kind = cmp.Or(args.Kind, "image")
 	// A class named as the model, as preferences may show one, is its tier.
-	if len(args.Models) == 1 && store.IsSpeed(args.Models[0]) {
+	if len(args.Models) == 1 && settings.IsSpeed(args.Models[0]) {
 		args.Models, args.Tier = nil, args.Models[0]
 	}
 	return nil
 }
 
 // Cast are the saved characters a call names.
-func (s Service) Cast(ctx context.Context, a store.Account, names []string) ([]store.Character, error) {
+func (s Service) Cast(ctx context.Context, a accounts.Account, names []string) ([]characters.Character, error) {
 	if len(names) > capability.MaxReferences {
 		return nil, invalid(fmt.Sprintf("name at most %d characters", capability.MaxReferences))
 	}
-	out := make([]store.Character, len(names))
+	out := make([]characters.Character, len(names))
 	for i, name := range names {
 		var err error
 		if out[i], err = s.Character(ctx, a, name); err != nil {
@@ -590,8 +593,8 @@ func (s Service) Cast(ctx context.Context, a store.Account, names []string) ([]s
 }
 
 // Character is the account's character of a name.
-func (s Service) Character(ctx context.Context, a store.Account, name string) (store.Character, error) {
-	c, err := s.Store.CharacterNamed(ctx, a.ID, name)
+func (s Service) Character(ctx context.Context, a accounts.Account, name string) (characters.Character, error) {
+	c, err := s.Store.Characters.CharacterNamed(ctx, a.ID, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = invalid("no character is named " + name + "; characters lists them")
 	}
@@ -600,7 +603,7 @@ func (s Service) Character(ctx context.Context, a store.Account, name string) (s
 
 // unnamedModel is the model of a settled generate call that names none, pictured where its
 // characters have pictures, and whether it switched from a default Radiance no longer serves.
-func (s Service) unnamedModel(ctx context.Context, a store.Account, args Request, pictured bool) (string, bool, error) {
+func (s Service) unnamedModel(ctx context.Context, a accounts.Account, args Request, pictured bool) (string, bool, error) {
 	kind := args.Kind
 	if kind == "image" && (len(args.References) > 0 || pictured) {
 		kind = "edit"
@@ -629,14 +632,14 @@ func (s Service) unnamedModel(ctx context.Context, a store.Account, args Request
 // drafts reports whether an image call that names no model makes drafts: it asks for Fast, or for no
 // tier while the account's default (an edit's its Edit Model) is Fast or unset. A model chosen by name,
 // in the call or as the default, runs at its stock size.
-func (s Service) drafts(ctx context.Context, a store.Account, args Request, pictured bool) (bool, error) {
+func (s Service) drafts(ctx context.Context, a accounts.Account, args Request, pictured bool) (bool, error) {
 	if args.Tier != "" {
-		return capability.SpeedOf(args.Tier) == store.SpeedFast, nil
+		return capability.SpeedOf(args.Tier) == settings.SpeedFast, nil
 	}
 	kind := "image"
 	if len(args.References) > 0 || pictured {
 		kind = "edit"
 	}
 	defaults, err := s.defaults(ctx, a)
-	return cmp.Or(defaults.of(kind), store.SpeedFast) == store.SpeedFast, err
+	return cmp.Or(defaults.of(kind), settings.SpeedFast) == settings.SpeedFast, err
 }

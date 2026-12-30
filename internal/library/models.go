@@ -10,17 +10,18 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // versionKey is a model record's Uncensored Version: the model that stands in for it where an account
-// prefers uncensored ones (store.UncensoredVersions).
+// prefers uncensored ones (settings.UncensoredVersions).
 const versionKey = "uncensoredVersion"
 
 // hideVersion takes a model record's Uncensored Version out of what an account without Uncensored
 // Models reads.
-func hideVersion(a store.Account, e *Entry) {
+func hideVersion(a accounts.Account, e *Entry) {
 	if e.Kind != modelKind || a.Access.Features["uncensoredModels"] {
 		return
 	}
@@ -31,7 +32,7 @@ func hideVersion(a store.Account, e *Entry) {
 }
 
 // keepVersion puts the Uncensored Version a record has into what an account that wasn't shown it saves.
-func keepVersion(ctx context.Context, tx *sql.Tx, a store.Account, e *Entry) error {
+func keepVersion(ctx context.Context, tx *sql.Tx, a accounts.Account, e *Entry) error {
 	if e.Kind != modelKind || a.Access.Features["uncensoredModels"] {
 		return nil
 	}

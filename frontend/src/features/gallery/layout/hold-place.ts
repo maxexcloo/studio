@@ -1,8 +1,8 @@
 import { createEffect, type Accessor } from "solid-js";
 
-import { moveBy, offsetOf } from "../../../lib/document-scroll";
-import { onScrollFrame } from "../../../lib/scroll-frame";
-import { goingTop } from "../../../lib/taps";
+import { goingTop } from "../../../lib/gestures/taps";
+import { moveBy, offsetOf } from "../../../lib/scroll/document-scroll";
+import { onScrollFrame } from "../../../lib/scroll/scroll-frame";
 import { BAND, type Layout } from "./layout";
 
 /** A tile and how far down the view its top is. */

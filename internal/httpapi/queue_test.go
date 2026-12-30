@@ -157,7 +157,7 @@ func TestAdminActsOnAnyAccountsJobs(t *testing.T) {
 	t.Parallel()
 	f := apitest.Studio(t, t.TempDir(), "http://127.0.0.1:1")
 	apitest.Request(t, f, "PUT", "/api/admin/queue", `{"paused":true}`, nil, 200).Body.Close()
-	other, err := f.DB.SignIn(t.Context(), "other", "Other", false)
+	other, err := f.DB.Accounts.SignIn(t.Context(), "other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestStopAllStopsEveryUnfinishedJob(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	other, err := f.DB.SignIn(t.Context(), "other", "Other", false)
+	other, err := f.DB.Accounts.SignIn(t.Context(), "other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestListJobsByID(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	other, err := f.DB.SignIn(t.Context(), "other", "Other", false)
+	other, err := f.DB.Accounts.SignIn(t.Context(), "other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}

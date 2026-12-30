@@ -1,9 +1,9 @@
 import { AudioLines, Film, Image, IterationCw } from "lucide";
 import { createEffect, createMemo, createSignal } from "solid-js";
 
-import { leftAt, onLeave } from "../lib/left";
-import { persisted } from "../lib/persisted";
-import { scrollTop } from "../lib/taps";
+import { scrollTop } from "../lib/gestures/taps";
+import { leftAt, onLeave } from "../lib/history/left";
+import { persisted } from "../lib/saved/persisted";
 import { shared } from "../queries/client";
 import { usePageCounts } from "../queries/media";
 import { useMediaModels } from "../queries/models";

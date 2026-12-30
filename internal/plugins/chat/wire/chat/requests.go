@@ -9,7 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type AllowRequest struct {
@@ -68,7 +68,7 @@ type SavedPreset struct {
 
 type PresetForm struct {
 	SavedPreset
-	store.ChatPreset
+	settings.ChatPreset
 }
 
 type ReadForm struct {
@@ -124,12 +124,12 @@ func (c *ConversationSettings) Valid() bool {
 	if c.Instructions != nil {
 		*c.Instructions = strings.TrimSpace(*c.Instructions)
 	}
-	return (c.Instructions == nil || len(*c.Instructions) <= store.MaxChatInstructions) &&
-		(c.Thinking == nil || slices.Contains(store.Thinkings, *c.Thinking)) &&
-		(c.Variety == nil || slices.Contains(store.Varieties, *c.Variety)) &&
+	return (c.Instructions == nil || len(*c.Instructions) <= settings.MaxChatInstructions) &&
+		(c.Thinking == nil || slices.Contains(settings.Thinkings, *c.Thinking)) &&
+		(c.Variety == nil || slices.Contains(settings.Varieties, *c.Variety)) &&
 		(c.Servers == nil || len(*c.Servers) <= maxServers) &&
 		(c.Characters == nil || len(*c.Characters) <= capability.MaxReferences) &&
-		store.PresetsValid([]store.ChatPreset{{Name: "chat", Temperature: c.Temperature, TopP: c.TopP, FallbackModel: *cmp.Or(c.FallbackModel, new(""))}})
+		settings.PresetsValid([]settings.ChatPreset{{Name: "chat", Temperature: c.Temperature, TopP: c.TopP, FallbackModel: *cmp.Or(c.FallbackModel, new(""))}})
 }
 
 // ServersJSON is the Servers column's new value, nil to keep the one it has.

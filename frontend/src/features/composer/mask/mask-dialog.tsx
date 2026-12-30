@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
 
-import { Button } from "../../../ui/button";
-import { DialogFooter, Modal } from "../../../ui/modal";
+import { Button } from "../../../ui/buttons/button";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { Editor, type MaskEditor } from "./mask-editor";
 
 /** The mask editor on a picture, starting from `mask`; Use gives what was painted, nothing for none. */

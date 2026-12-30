@@ -20,7 +20,7 @@ func TestSetupIsDoneOnlyInAStudioAlreadyInUse(t *testing.T) {
 			t.Fatal(err)
 		}
 		done := false
-		if _, err := db.Setting(ctx, "setup", &done); err != nil || done != c.done {
+		if _, err := db.Settings.Setting(ctx, "setup", &done); err != nil || done != c.done {
 			t.Errorf("%s: setup done %v (%v), want %v", name, done, err, c.done)
 		}
 		db.Close()

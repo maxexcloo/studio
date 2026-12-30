@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -449,9 +450,9 @@ func qualityReport(items []checked) []wire.ModelQuality {
 }
 
 // Report answers Administration's report: every account's checked images by model.
-func (s *Service) Report(ctx context.Context, a store.Account, _ plugin.None) (wire.QualityAnswer, error) {
-	if a.Role != store.Administrator {
-		return wire.QualityAnswer{}, store.ErrForbidden
+func (s *Service) Report(ctx context.Context, a accounts.Account, _ plugin.None) (wire.QualityAnswer, error) {
+	if a.Role != accounts.Administrator {
+		return wire.QualityAnswer{}, accounts.ErrForbidden
 	}
 	var items []checked
 	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {

@@ -7,7 +7,7 @@ import type {
   StoreGalleryFilterInput,
 } from "../api/types.gen";
 // Saved views and collections: the gallery's named ways of narrowing the list.
-import { keys, queries } from "../data/core";
+import { keys, queries } from "../data/cache/queries";
 import { optimistic, queryClient } from "./client";
 import { requestsOf } from "./media";
 
