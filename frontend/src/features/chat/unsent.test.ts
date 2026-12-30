@@ -14,17 +14,18 @@ vi.stubGlobal("window", {
   removeEventListener() {},
 });
 
-const request = vi.fn(async (..._: unknown[]) => ({}));
-vi.mock("../../api/client", async (original) => ({
-  ...(await original<object>()),
-  api: { request: (...args: unknown[]) => request(...args) },
-}));
+// Stubbed below the client, as a mocked module would stay for the files that share this worker.
+const request = vi.fn(async (_url: string, _init: RequestInit) => Response.json({}));
+vi.stubGlobal("fetch", request);
 
 const { accountKey } = await import("../../lib/account");
 const { isUnsaved, keepUnsent, noteUnsent, saveUnsent, unsentText } = await import("./unsent");
 const stored = () => JSON.parse(storage.get(accountKey("chat"))!);
 const sentTexts = () =>
-  request.mock.calls.map(([, { body }]: any) => body.unsent ?? body.chatDraft);
+  request.mock.calls.map(([, init]) => {
+    const body = JSON.parse(init.body as string);
+    return body.unsent ?? body.chatDraft;
+  });
 
 beforeEach(() => request.mockClear());
 
@@ -70,14 +71,14 @@ test("more typed while a save is under way keeps its mark", async () => {
   keepUnsent("c", "One");
   request.mockImplementationOnce(async () => {
     noteUnsent("c", "One and two");
-    return {};
+    return Response.json({});
   });
   await saveUnsent("c");
   expect([isUnsaved("c"), unsentText("c")]).toEqual([true, "One and two"]);
 });
 
 test("text another tab sent isn't saved again", async () => {
-  request.mockRejectedValueOnce(new Error("Studio is out of reach"));
+  request.mockResolvedValueOnce(Response.json({ error: "Studio is busy" }, { status: 500 }));
   keepUnsent("d", "Sent by the other tab");
   await saveUnsent("d");
   expect(isUnsaved("d")).toBe(true);
@@ -94,7 +95,7 @@ test("a save leaves the text another tab stored meanwhile, and its mark", async 
   keepUnsent("e", "Older");
   request.mockImplementationOnce(async () => {
     otherTab({ e: "Newer, from the other tab" }, { e: true });
-    return {};
+    return Response.json({});
   });
   await saveUnsent("e");
   expect(stored()).toMatchObject({
