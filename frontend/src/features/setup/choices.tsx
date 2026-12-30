@@ -4,7 +4,6 @@ import type { PluginAppSetting } from "../../api/types.gen";
 import { lockReason } from "../../app/locked";
 import { confirmRestart, movesTo } from "../../app/restart";
 import { firstReady } from "../../data/models/models";
-import { useRenameMe } from "../../queries/account";
 import { noop, reportError } from "../../queries/client";
 import { useModels } from "../../queries/models";
 import {
@@ -14,7 +13,6 @@ import {
   useMe,
   useSaveSetting,
 } from "../../queries/settings";
-import { useApplySettings } from "../../queries/setup";
 import { Button } from "../../ui/buttons/button";
 import { Select } from "../../ui/fields/select";
 import { TextField } from "../../ui/fields/text-field";
@@ -23,6 +21,7 @@ import { Locked, Row } from "../../ui/rows/row";
 import { NothingYet } from "../gallery/grid/nothing-yet";
 import { useSettingChoices } from "../settings/config/config-choices";
 import { Placed } from "../settings/config/placed";
+import { useApplySettings, useRenameMe } from "./queries";
 import { Step, type StepProps } from "./step";
 
 const SIGN_IN: Record<string, [name: string, hint: string]> = {

@@ -1,4 +1,7 @@
-package store
+// Package listing holds how the gallery is read: which items a filter, a search or a view finds, in what
+// order and on which page, and how many there are of each kind and time. Of what it reads, it writes
+// only the collections and views people save.
+package listing
 
 import (
 	"cmp"
@@ -20,6 +23,25 @@ import (
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
+
+// Store is the lists of what the database holds.
+type Store struct {
+	db     *database.DB
+	items  *items.Store
+	models *models.Store
+
+	shuffles *recent[[]int64]
+	// RankBest orders an account's items, given newest first, for the best sort; nil leaves them so.
+	RankBest func(ctx context.Context, account int64, ids []int64) ([]int64, error)
+	facets   *recent[revised[GalleryFacets]]
+	// counting is held by each query counting a facet, so they take at most half the read connections.
+	counting chan struct{}
+}
+
+// New is the lists of db's items, by what models are called.
+func New(db *database.DB, items *items.Store, models *models.Store) *Store {
+	return &Store{db: db, items: items, models: models, shuffles: newRecent[[]int64](16), facets: newRecent[revised[GalleryFacets]](32), counting: make(chan struct{}, 6)}
+}
 
 type GalleryFilter struct {
 	Review     string   `json:"review,omitempty"`
@@ -174,7 +196,7 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 		}
 	}
 	raw, _ := json.Marshal(sets)
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT n.set_id, n.kind, count(*) FROM media n INDEXED BY media_set
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT n.set_id, n.kind, count(*) FROM media n INDEXED BY media_set
 		WHERE n.set_id IN (SELECT value FROM json_each(?)) AND `+fmt.Sprintf(runMember, "n")+` GROUP BY 1, 2`, string(raw))
 	if err != nil {
 		return nil, err
@@ -208,7 +230,7 @@ func (s *Store) chatStacks(ctx context.Context, account int64, items []items.Med
 		chats[i] = m.OriginRef
 	}
 	raw, _ := json.Marshal(chats)
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT n.origin_ref, n.kind, count(*) FROM media n INDEXED BY media_origin_ref
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT n.origin_ref, n.kind, count(*) FROM media n INDEXED BY media_origin_ref
 		WHERE n.account_id = ? AND n.origin_ref IN (SELECT value FROM json_each(?)) AND n.origin_ref <> '' AND n.origin = 'chat' AND `+fmt.Sprintf(runMember, "n")+` GROUP BY 1, 2`, account, string(raw))
 	if err != nil {
 		return err
@@ -246,7 +268,7 @@ func (s *Store) comparisonStacks(ctx context.Context, items []items.Media) error
 		ids[i], at[m.ID] = m.ID, i
 	}
 	raw, _ := json.Marshal(ids)
-	rows, err := s.ReadDB.QueryContext(ctx, `WITH members AS (`+comparisonMembers+`)
+	rows, err := s.db.ReadDB.QueryContext(ctx, `WITH members AS (`+comparisonMembers+`)
 		SELECT l.id, l.comparison, (SELECT count(*) FROM members n WHERE n.comparison = l.comparison AND n.kind = l.kind)
 		FROM members l WHERE l.id IN (SELECT value FROM json_each(?))`, string(raw))
 	if err != nil {
@@ -279,7 +301,7 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 		return s.galleryOrdered(ctx, account, filter, clause, args, offset, limit)
 	case len(filter.IDs) > 0:
 		ids, _ := json.Marshal(filter.IDs)
-		return s.Items.Rows(ctx, "SELECT "+items.PagedColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+items.Joins+" WHERE "+clause+
+		return s.items.Rows(ctx, "SELECT "+items.PagedColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+items.Joins+" WHERE "+clause+
 			" ORDER BY rank.key LIMIT ? OFFSET ?", append(append([]any{string(ids)}, args...), limit, offset)...)
 	case filter.Sort == "starred":
 		return s.galleryPage(ctx, clause, args, "verdict = 'star' DESC, created_at DESC, id DESC", nil, limit, offset)
@@ -292,7 +314,7 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 			return nil, err
 		}
 		page, _ := json.Marshal(ids)
-		return s.Items.Rows(ctx, "SELECT "+items.PagedColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+items.Joins+" ORDER BY rank.key", string(page))
+		return s.items.Rows(ctx, "SELECT "+items.PagedColumns+" FROM media JOIN json_each(?) rank ON rank.value = media.id"+items.Joins+" ORDER BY rank.key", string(page))
 	}
 	direction, comparison := " DESC", "<"
 	if filter.Sort == "oldest" {
@@ -302,7 +324,7 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 		clause += " AND (created_at, id) " + comparison + " (?, ?)"
 		args = append(args, cursor.Time, cursor.ID)
 	}
-	return s.Items.Rows(ctx, items.SelectPage+" WHERE "+clause+
+	return s.items.Rows(ctx, items.SelectPage+" WHERE "+clause+
 		" ORDER BY created_at"+direction+", id"+direction+" LIMIT ?", append(args, limit)...)
 }
 
@@ -399,7 +421,7 @@ func (s *Store) foundIDs(ctx context.Context, account int64, filter GalleryFilte
 	if count <= manyFound {
 		where, args = append(where, "media.id IN (SELECT value FROM json_each(?))"), append(args, found.within(best, worst))
 	}
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT media.id FROM "+from+" WHERE "+strings.Join(where, " AND ")+" ORDER BY "+order, args...)
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT media.id FROM "+from+" WHERE "+strings.Join(where, " AND ")+" ORDER BY "+order, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -421,7 +443,7 @@ func (s *Store) foundIDs(ctx context.Context, account int64, filter GalleryFilte
 // alone, then reads the page's columns, so the sort never carries every row's columns.
 func (s *Store) galleryPage(ctx context.Context, clause string, args []any, order string, orderArgs []any, limit, offset int) ([]items.Media, error) {
 	args = append(append(append(args, orderArgs...), limit, offset), orderArgs...)
-	return s.Items.Rows(ctx, items.SelectPage+" WHERE id IN (SELECT id FROM media WHERE "+clause+
+	return s.items.Rows(ctx, items.SelectPage+" WHERE id IN (SELECT id FROM media WHERE "+clause+
 		" ORDER BY "+order+" LIMIT ? OFFSET ?) ORDER BY "+order, args...)
 }
 
@@ -431,7 +453,7 @@ func (s *Store) GalleryIDs(ctx context.Context, account int64, filter GalleryFil
 	if err != nil {
 		return nil, err
 	}
-	return s.Items.ListIDs(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
+	return s.mediaIDs(ctx, "SELECT id FROM media WHERE "+strings.Join(where, " AND "), args...)
 }
 
 // shuffled permutes IDs by an affine map modulo a prime above 2^32, its multiplier and offset
@@ -454,7 +476,7 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 		return order, nil
 	}
 	a, b := shuffle(filter.Seed)
-	order, err := s.Items.ListIDs(ctx, `WITH picked AS (
+	order, err := s.mediaIDs(ctx, `WITH picked AS (
 			SELECT id, set_id, origin, model, created_at, `+shuffled+` AS shuffle FROM media WHERE `+clause+`
 		), deep AS (
 			SELECT *, row_number() OVER (PARTITION BY coalesce(set_id, -id) ORDER BY shuffle) AS depth FROM picked
@@ -478,7 +500,7 @@ func (s *Store) bestOrder(ctx context.Context, account int64, filter GalleryFilt
 			return order, nil
 		}
 	}
-	order, err := s.Items.ListIDs(ctx, "SELECT id FROM media WHERE "+clause+" ORDER BY created_at DESC, id DESC", args...)
+	order, err := s.mediaIDs(ctx, "SELECT id FROM media WHERE "+clause+" ORDER BY created_at DESC, id DESC", args...)
 	if err == nil && s.RankBest != nil {
 		order, err = s.RankBest(ctx, account, order)
 	}
@@ -701,7 +723,7 @@ func (s *Store) CountGallery(ctx context.Context, account int64, filter GalleryF
 		return 0, err
 	}
 	var n int
-	err = s.ReadDB.QueryRowContext(ctx, "SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...).Scan(&n)
+	err = s.db.ReadDB.QueryRowContext(ctx, "SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...).Scan(&n)
 	return n, err
 }
 
@@ -749,7 +771,7 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 		}
 	}
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT sets.id, sets.title, sets.notes, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name, coalesce(f.prompt, ''),
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT sets.id, sets.title, sets.notes, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name, coalesce(f.prompt, ''),
 		(SELECT count(*) FROM media n INDEXED BY media_set WHERE n.set_id = sets.id AND (? = '' OR n.kind = ?) AND `+fmt.Sprintf(runMember, "n")+`) AS shown,
 		EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
@@ -762,5 +784,17 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 		var set items.GallerySet
 		err := rows.Scan(&set.ID, &set.Title, &set.Notes, &set.Run, &set.Name, &set.Prompt, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model, &set.Pinned)
 		return set, err
+	})
+}
+
+func (s *Store) mediaIDs(ctx context.Context, query string, args ...any) ([]int64, error) {
+	rows, err := s.db.ReadDB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return database.Collect(rows, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		err := rows.Scan(&id)
+		return id, err
 	})
 }

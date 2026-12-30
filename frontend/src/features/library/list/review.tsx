@@ -2,8 +2,8 @@ import { createEffect, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../../api/types.gen";
 import { shortDate } from "../../../lib/values/format";
-import { useMarkReviewed } from "../../../queries/library";
 import type { FilterFacet } from "../../../ui/filters/filter-facets";
+import { useMarkReviewed } from "./queries";
 import { BulkButton } from "./selection";
 
 /** What no administrator has reviewed yet: a record, or a LoRA's file still without one. */

@@ -3,17 +3,7 @@ import { For, Show } from "solid-js";
 import type { StoreAccountJob } from "../../../api/types.gen";
 import { byName, collate } from "../../../lib/lists/sort";
 import { ago, count, timeLabel } from "../../../lib/values/format";
-import {
-  useAdminJobAction,
-  useAdminJobs,
-  useCards,
-  useHoldDream,
-  useHoldQueue,
-  useModelAction,
-  usePausedModels,
-  useResumeModel,
-  useServiceAction,
-} from "../../../queries/admin";
+import { useHoldDream, useHoldQueue } from "../../../queries/admin";
 import { awaiting } from "../../../queries/client";
 import { useQueueState } from "../../../queries/jobs";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
@@ -28,6 +18,15 @@ import { Stats } from "../../../ui/rows/stat-table";
 import { KINDS, running, ServiceState } from "../../activity/health";
 import { cardFill, FillCue } from "./card-memory";
 import { gib } from "./measures";
+import {
+  useAdminJobAction,
+  useAdminJobs,
+  useCards,
+  useModelAction,
+  usePausedModels,
+  useResumeModel,
+  useServiceAction,
+} from "./queries";
 
 /** The kind of job each Radiance service that Studio pauses runs, and of model each serves. */
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };

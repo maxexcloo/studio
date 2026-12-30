@@ -33,6 +33,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 func TestGalleryListsBestMatchesFirst(t *testing.T) {
@@ -159,65 +160,65 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 		t.Fatalf("filtered sets: %+v", byName)
 	}
 
-	months := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=month&timeZone=Australia/Sydney", "", nil, 200))
-	if want := []store.GalleryPeriod{{Period: "2026-03", Items: 1}, {Period: "2026-02", Items: 3}, {Period: "undated", Items: 1}}; !slices.Equal(months, want) {
+	months := apitest.ReadJSON[[]listing.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=month&timeZone=Australia/Sydney", "", nil, 200))
+	if want := []listing.GalleryPeriod{{Period: "2026-03", Items: 1}, {Period: "2026-02", Items: 3}, {Period: "undated", Items: 1}}; !slices.Equal(months, want) {
 		t.Fatalf("months in Sydney: %+v", months)
 	}
-	utc := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=day&sort=oldest&kind=image", "", nil, 200))
-	if utc[0] != (store.GalleryPeriod{Period: "2026-01-31", Items: 1}) || utc[len(utc)-1].Period != "undated" {
+	utc := apitest.ReadJSON[[]listing.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=day&sort=oldest&kind=image", "", nil, 200))
+	if utc[0] != (listing.GalleryPeriod{Period: "2026-01-31", Items: 1}) || utc[len(utc)-1].Period != "undated" {
 		t.Fatalf("days in UTC: %+v", utc)
 	}
 	apitest.Exec(t, f, "UPDATE media SET viewed_at = 1 WHERE id = ?", listed[0])
-	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	counts := apitest.ReadJSON[listing.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
 	if review := apitest.IDs(t, f, "/api/media?kind=image&review=pending&verdict=neutral&viewed=false"); counts.Review != len(review) || counts.Review != 2 {
 		t.Fatalf("the Review badge should count what Review opens on: %d, %v", counts.Review, review)
 	}
-	if timeline := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?kind=image", "", nil, 200)); counts.All != sumItems(timeline) {
+	if timeline := apitest.ReadJSON[[]listing.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?kind=image", "", nil, 200)); counts.All != sumItems(timeline) {
 		t.Fatalf("image page counts disagree with the timeline: %+v", counts)
 	}
 	apitest.Request(t, f, "GET", "/api/gallery/counts", "", nil, 400).Body.Close()
 	apitest.Request(t, f, "GET", "/api/gallery/timeline?sort=starred", "", nil, 400).Body.Close()
 	apitest.Request(t, f, "GET", "/api/gallery/timeline?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
 
-	facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
-	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 2, Label: "film-grain"}, {Value: "watercolour", Count: 1, Label: "watercolour"}}) ||
-		!slices.Equal(facets.Tags, []store.FacetValue{{Value: "coast", Count: 1}, {Value: "night", Count: 1}}) ||
-		!slices.Equal(facets.Sizes, []store.FacetValue{{Value: "up-to-1k", Count: 1, Label: "Up to 1K"}, {Value: "1k-1.5k", Count: 2, Label: "1K–1.5K"}, {Value: "over-2k", Count: 1, Label: "Over 2K"}}) ||
-		!slices.Equal(facets.Aspects, []store.FacetValue{{Value: "landscape", Count: 2, Label: "Landscape"}, {Value: "portrait", Count: 1, Label: "Portrait"}, {Value: "square", Count: 1, Label: "Square"}}) ||
-		!slices.Equal(facets.Origins, []store.FacetValue{{Value: "chat", Count: 1}, {Value: "composer", Count: 3}, {Value: "dream", Count: 1}}) {
+	facets := apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	if !slices.Equal(facets.LoRAs, []listing.FacetValue{{Value: "film-grain", Count: 2, Label: "film-grain"}, {Value: "watercolour", Count: 1, Label: "watercolour"}}) ||
+		!slices.Equal(facets.Tags, []listing.FacetValue{{Value: "coast", Count: 1}, {Value: "night", Count: 1}}) ||
+		!slices.Equal(facets.Sizes, []listing.FacetValue{{Value: "up-to-1k", Count: 1, Label: "Up to 1K"}, {Value: "1k-1.5k", Count: 2, Label: "1K–1.5K"}, {Value: "over-2k", Count: 1, Label: "Over 2K"}}) ||
+		!slices.Equal(facets.Aspects, []listing.FacetValue{{Value: "landscape", Count: 2, Label: "Landscape"}, {Value: "portrait", Count: 1, Label: "Portrait"}, {Value: "square", Count: 1, Label: "Square"}}) ||
+		!slices.Equal(facets.Origins, []listing.FacetValue{{Value: "chat", Count: 1}, {Value: "composer", Count: 3}, {Value: "dream", Count: 1}}) {
 		t.Fatalf("facets: %+v", facets)
 	}
 	// A chosen LoRA leaves the other one to pick beside it, while the other facets narrow to it.
-	chosen := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?lora=watercolour", "", nil, 200))
+	chosen := apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?lora=watercolour", "", nil, 200))
 	if len(chosen.LoRAs) != 2 || len(chosen.Sizes)+len(chosen.Aspects) >= len(facets.Sizes)+len(facets.Aspects) {
 		t.Fatalf("facets with a LoRA chosen: %+v", chosen)
 	}
 
-	view := apitest.ReadJSON[store.View](t, apitest.Request(t, f, "POST", "/api/gallery/views",
+	view := apitest.ReadJSON[listing.View](t, apitest.Request(t, f, "POST", "/api/gallery/views",
 		`{"name":"Grain","filters":{"loras":["film-grain"],"sort":"starred"}}`, nil, 201))
-	views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
+	views := apitest.ReadJSON[[]listing.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
 	if view.Count != 2 || len(views) != 1 || views[0].Count != 2 {
 		t.Fatalf("view counts: %+v %+v", view, views)
 	}
 	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/media/", listed[0]), "", nil, 204).Body.Close()
-	if views = apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200)); views[0].Count != 1 {
+	if views = apitest.ReadJSON[[]listing.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200)); views[0].Count != 1 {
 		t.Fatalf("view count kept a deleted item: %+v", views)
 	}
-	facets = apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	facets = apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 	if counted := facets.Origins[0].Count + facets.Origins[1].Count + facets.Origins[2].Count; counted != 4 {
 		t.Fatalf("facets kept from before a change: %+v", facets.Origins)
 	}
 	apitest.Exec(t, f, `UPDATE media SET tags = (WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<250)
 		SELECT json_group_array('tag-' || i) FROM n) WHERE id = ?`, listed[1])
 	// A gallery of many tags lists the most used, the chosen beside them, and finds the rest by name.
-	if facets = apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200)); len(facets.Tags) != store.TagLimit || !facets.MoreTags {
+	if facets = apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200)); len(facets.Tags) != listing.TagLimit || !facets.MoreTags {
 		t.Fatalf("listed %d tags of 250: more %v", len(facets.Tags), facets.MoreTags)
 	}
-	last := store.FacetValue{Value: "tag-99", Count: 1}
-	if facets = apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?tag=tag-99", "", nil, 200)); len(facets.Tags) != store.TagLimit+1 || facets.Tags[store.TagLimit] != last {
+	last := listing.FacetValue{Value: "tag-99", Count: 1}
+	if facets = apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?tag=tag-99", "", nil, 200)); len(facets.Tags) != listing.TagLimit+1 || facets.Tags[listing.TagLimit] != last {
 		t.Fatalf("a chosen tag outside the most used: %d tags, last %+v", len(facets.Tags), facets.Tags[len(facets.Tags)-1])
 	}
-	if found := apitest.ReadJSON[[]store.FacetValue](t, apitest.Request(t, f, "GET", "/api/gallery/tags?search=AG-24", "", nil, 200)); len(found) != 11 || found[0].Value != "tag-24" {
+	if found := apitest.ReadJSON[[]listing.FacetValue](t, apitest.Request(t, f, "GET", "/api/gallery/tags?search=AG-24", "", nil, 200)); len(found) != 11 || found[0].Value != "tag-24" {
 		t.Fatalf("searched tags: %+v", found)
 	}
 }
@@ -491,13 +492,13 @@ func TestGalleryHidesHiddenItems(t *testing.T) {
 	if all := apitest.ReadJSON[struct{ IDs []int64 }](t, apitest.Request(t, f, "GET", "/api/media?ids=true", "", nil, 200)); !slices.Equal(all.IDs, items[1:]) {
 		t.Fatalf("ids=true listed %v", all.IDs)
 	}
-	days := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=day", "", nil, 200))
-	facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	days := apitest.ReadJSON[[]listing.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=day", "", nil, 200))
+	facets := apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 	if len(days) != 1 || days[0].Items != 1 || len(facets.Models) != 1 || facets.Models[0].Count != 1 {
 		t.Fatalf("hidden counted: %+v %+v", days, facets)
 	}
 	apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Kept","filters":{}}`, nil, 201).Body.Close()
-	if views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
+	if views := apitest.ReadJSON[[]listing.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200)); len(views) != 1 || views[0].Count != 1 {
 		t.Fatalf("saved view counted hidden: %+v", views)
 	}
 }
@@ -636,7 +637,7 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 		t.Fatalf("standalone after comparing media: %v", got)
 	}
 	// The View menu counts the comparisons and the tiles Runs and Chats list, and Filters the compared items.
-	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	counts := apitest.ReadJSON[listing.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
 	runs := apitest.IDs(t, f, "/api/media?kind=image&folded=1")
 	chats := apitest.IDs(t, f, "/api/media?kind=image&chats=1")
 	// Comparisons lists each comparison by its newest item, which carries the comparison and its count.
@@ -670,8 +671,8 @@ func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
 	apitest.Exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[3])
 	apitest.Exec(t, f, "UPDATE media SET hidden = 1 WHERE id = ?", items[4])
 	apitest.Request(t, f, "POST", "/api/gallery/views", `{"name":"Images","filters":{"kind":"image"}}`, nil, 201).Body.Close()
-	views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
-	months := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=month&kind=image", "", nil, 200))
+	views := apitest.ReadJSON[[]listing.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
+	months := apitest.ReadJSON[[]listing.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=month&kind=image", "", nil, 200))
 	if got := apitest.IDs(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[1], items[0]}) || views[0].Count != 2 || len(months) != 1 || months[0].Items != 2 {
 		t.Fatalf("gallery %v, view %+v, timeline %+v", got, views, months)
 	}
@@ -713,7 +714,7 @@ func TestImportedItemsStayOutOfDefaultGallery(t *testing.T) {
 	if got := apitest.IDs(t, f, "/api/media?kind=image&origin=civitai"); !slices.Equal(got, []int64{items[4], items[3]}) {
 		t.Errorf("civitai: got %v", got)
 	}
-	counts := apitest.ReadJSON[store.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	counts := apitest.ReadJSON[listing.GalleryCounts](t, apitest.Request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
 	if counts.All != 1 || counts.Imported != 5 || counts.Civitai != 2 || counts.Reddit != 1 || counts.Uploads != 2 {
 		t.Errorf("counts: got %+v, want all=1 imported=5 civitai=2 reddit=1 uploads=2", counts)
 	}
@@ -827,7 +828,7 @@ func mediaIDs(items []struct{ ID int64 }) []int64 {
 	return ids
 }
 
-func sumItems(periods []store.GalleryPeriod) (n int) {
+func sumItems(periods []listing.GalleryPeriod) (n int) {
 	for _, p := range periods {
 		n += p.Items
 	}
@@ -846,7 +847,7 @@ func TestStatsBucketDaysInTheNamedTimeZone(t *testing.T) {
 	apitest.Exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','done',0,0)`)
 	apitest.Exec(t, f, "UPDATE media SET job_id = (SELECT max(id) FROM jobs) WHERE id IN (?, ?)", items[0], items[1])
 	stats := apitest.ReadJSON[store.AccountStats](t, apitest.Request(t, f, "GET", "/api/stats?timeZone=Australia/Sydney", "", nil, 200))
-	days := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?sort=oldest&timeZone=Australia/Sydney", "", nil, 200))
+	days := apitest.ReadJSON[[]listing.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?sort=oldest&timeZone=Australia/Sydney", "", nil, 200))
 	if stats.FirstDay != "2026-04-04" || stats.LongestStreak != 2 || len(days) != 2 || days[0].Period != stats.FirstDay {
 		t.Fatalf("stats %+v, timeline %+v", stats, days)
 	}
@@ -932,12 +933,12 @@ func TestGalleryFiltersByModelFamily(t *testing.T) {
 	if ids := apitest.ReadJSON[struct{ IDs []int64 }](t, apitest.Request(t, f, "GET", "/api/media?ids=true&family=sdxl", "", nil, 200)); !slices.Equal(ids.IDs, []int64{items[0], items[1]}) {
 		t.Fatalf("ids=true&family=sdxl: %v", ids.IDs)
 	}
-	if days := apitest.ReadJSON[[]store.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=day&family=sdxl", "", nil, 200)); len(days) != 1 || days[0].Items != 2 {
+	if days := apitest.ReadJSON[[]listing.GalleryPeriod](t, apitest.Request(t, f, "GET", "/api/gallery/timeline?period=day&family=sdxl", "", nil, 200)); len(days) != 1 || days[0].Items != 2 {
 		t.Fatalf("timeline family=sdxl: %+v", days)
 	}
 
-	facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
-	wantFamilies := []store.FacetValue{
+	facets := apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	wantFamilies := []listing.FacetValue{
 		{Value: "sdxl", Count: 2, Label: "SDXL"},
 		{Value: "flux2", Count: 1, Label: "Flux 2"},
 		{Value: "grok-imagine", Count: 1, Label: "Grok Imagine"},
@@ -946,14 +947,14 @@ func TestGalleryFiltersByModelFamily(t *testing.T) {
 		t.Fatalf("facets.Families: got %+v, want %+v", facets.Families, wantFamilies)
 	}
 	// Selecting one family narrows Models to it while keeping sibling families selectable.
-	narrowed := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?family=sdxl", "", nil, 200))
+	narrowed := apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters?family=sdxl", "", nil, 200))
 	if !slices.Equal(narrowed.Families, wantFamilies) || len(narrowed.Models) != 2 {
 		t.Fatalf("facets with family=sdxl: families=%+v models=%+v", narrowed.Families, narrowed.Models)
 	}
 
-	view := apitest.ReadJSON[store.View](t, apitest.Request(t, f, "POST", "/api/gallery/views",
+	view := apitest.ReadJSON[listing.View](t, apitest.Request(t, f, "POST", "/api/gallery/views",
 		`{"name":"SDXL & Cloud","filters":{"families":["sdxl","grok-imagine"]}}`, nil, 201))
-	views := apitest.ReadJSON[[]store.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
+	views := apitest.ReadJSON[[]listing.View](t, apitest.Request(t, f, "GET", "/api/gallery/views", "", nil, 200))
 	if view.Count != 3 || len(views) != 1 || views[0].Count != 3 {
 		t.Fatalf("saved view count by family: %+v %+v", view, views)
 	}
@@ -981,8 +982,8 @@ func TestGalleryJoinsFamiliesThatReadTheSame(t *testing.T) {
 	apitest.Exec(t, f, "UPDATE media SET model = 'h3-a' WHERE id = ?", items[0])
 	apitest.Exec(t, f, "UPDATE media SET model = 'h3-b' WHERE id = ?", items[1])
 	for query, value := range map[string]string{"": "h3", "?family=h3": "h3", "?family=minimax-h3": "minimax-h3"} {
-		facets := apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters"+query, "", nil, 200))
-		if want := []store.FacetValue{{Value: value, Count: 2, Label: "MiniMax H3"}}; !slices.Equal(facets.Families, want) {
+		facets := apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters"+query, "", nil, 200))
+		if want := []listing.FacetValue{{Value: value, Count: 2, Label: "MiniMax H3"}}; !slices.Equal(facets.Families, want) {
 			t.Errorf("families for %q: got %+v, want %+v", query, facets.Families, want)
 		}
 		if got := apitest.IDs(t, f, "/api/media"+query); len(got) != 2 {

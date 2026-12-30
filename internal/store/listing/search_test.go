@@ -1,4 +1,4 @@
-package store
+package listing_test
 
 import (
 	"database/sql"
@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestWordsMeetByTheirForms(t *testing.T) {
@@ -22,15 +24,15 @@ func TestWordsMeetByTheirForms(t *testing.T) {
 	} {
 		for _, a := range same {
 			for _, b := range same {
-				if !slices.Contains(forms(a), b) {
-					t.Errorf("%s doesn't find %s: %v", a, b, forms(a))
+				if !slices.Contains(listing.Forms(a), b) {
+					t.Errorf("%s doesn't find %s: %v", a, b, listing.Forms(a))
 				}
 			}
 		}
 	}
 	for _, apart := range [][2]string{{"party", "part"}, {"wine", "win"}, {"even", "evening"}, {"mile", "mill"}, {"ear", "earring"},
 		{"fairy", "fair"}, {"café", "caf"}, {"red", "reed"}} {
-		if slices.Contains(forms(apart[0]), apart[1]) || slices.Contains(forms(apart[1]), apart[0]) {
+		if slices.Contains(listing.Forms(apart[0]), apart[1]) || slices.Contains(listing.Forms(apart[1]), apart[0]) {
 			t.Errorf("%s and %s meet", apart[0], apart[1])
 		}
 	}
@@ -41,7 +43,7 @@ func TestWordsMeetByTheirForms(t *testing.T) {
 func TestSearchListsBestMatchesFirst(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	s, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	s, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,12 +80,12 @@ func TestSearchListsBestMatchesFirst(t *testing.T) {
 	add(other.ID, "a rainy street at night", "", "")
 	late := add(account.ID, "night falls on the street in the rain", "", "")
 
-	filter := GalleryFilter{Search: "a rainy street at night", Ranked: Ranks("a rainy street at night")}
-	list := func(f GalleryFilter) (ids []int64, close []int64) {
+	filter := listing.GalleryFilter{Search: "a rainy street at night", Ranked: listing.Ranks("a rainy street at night")}
+	list := func(f listing.GalleryFilter) (ids []int64, close []int64) {
 		t.Helper()
 		// Two at a time, so an order must hold across pages.
 		for offset := 0; ; offset += 2 {
-			items, err := s.Gallery(ctx, account.ID, f, &GalleryPosition{Offset: offset}, 2)
+			items, err := s.Listing.Gallery(ctx, account.ID, f, &listing.GalleryPosition{Offset: offset}, 2)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -125,20 +127,20 @@ func TestSearchListsBestMatchesFirst(t *testing.T) {
 		}
 	}
 	// What only counts or selects sees the same items, and exports page them by time.
-	filter = GalleryFilter{Search: filter.Search}
-	if n, err := s.CountGallery(ctx, account.ID, filter); err != nil || n != 5 {
+	filter = listing.GalleryFilter{Search: filter.Search}
+	if n, err := s.Listing.CountGallery(ctx, account.ID, filter); err != nil || n != 5 {
 		t.Errorf("counted %d: %v", n, err)
 	}
-	if ids, err := s.GalleryIDs(ctx, account.ID, filter); err != nil || len(ids) != 5 {
+	if ids, err := s.Listing.GalleryIDs(ctx, account.ID, filter); err != nil || len(ids) != 5 {
 		t.Errorf("selected %v: %v", ids, err)
 	}
-	if days, err := s.Timeline(ctx, account.ID, filter, time.UTC, "day"); err != nil || len(days) != 1 || days[0].Items != 5 {
+	if days, err := s.Listing.Timeline(ctx, account.ID, filter, time.UTC, "day"); err != nil || len(days) != 1 || days[0].Items != 5 {
 		t.Errorf("days %v: %v", days, err)
 	}
-	if facets, err := s.Facets(ctx, account.ID, filter); err != nil || len(facets.Models) != 1 || facets.Models[0].Count != 5 {
+	if facets, err := s.Listing.Facets(ctx, account.ID, filter); err != nil || len(facets.Models) != 1 || facets.Models[0].Count != 5 {
 		t.Errorf("facets %v: %v", facets.Models, err)
 	}
-	if got, err := s.Gallery(ctx, account.ID, filter, &GalleryPosition{Time: 1004, ID: 1 << 40}, 9); err != nil || len(got) != 4 || got[0].ID != most {
+	if got, err := s.Listing.Gallery(ctx, account.ID, filter, &listing.GalleryPosition{Time: 1004, ID: 1 << 40}, 9); err != nil || len(got) != 4 || got[0].ID != most {
 		t.Errorf("by time: %v %v", got, err)
 	}
 	filter.Verdict, filter.Ranked = "star", true
@@ -146,7 +148,7 @@ func TestSearchListsBestMatchesFirst(t *testing.T) {
 		t.Errorf("liked only: %v", got)
 	}
 	// Items asked for by ID, as Dream's discards are, rank too.
-	filter = GalleryFilter{Search: filter.Search, Ranked: true, Chosen: true, IDs: []int64{most, spread, phrase}}
+	filter = listing.GalleryFilter{Search: filter.Search, Ranked: true, Chosen: true, IDs: []int64{most, spread, phrase}}
 	if got, _ := list(filter); !slices.Equal(got, []int64{phrase, spread, most}) {
 		t.Errorf("among chosen: %v", got)
 	}
@@ -156,7 +158,7 @@ func TestSearchListsBestMatchesFirst(t *testing.T) {
 func TestSearchFindsNames(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	s, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	s, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +189,7 @@ func TestSearchFindsNames(t *testing.T) {
 		"krea 2": {1}, "krea": {1}, "watercolour harbour": {2}, "watercolor": {2}, "marlowe": {3}, "harbour with Marlowe Finch": {3},
 		"finches": {3}, "harbours": {4, 3, 2, 1}, "krea marlowe": {}, "the": {},
 	} {
-		items, err := s.Gallery(ctx, account.ID, GalleryFilter{Search: search, Ranked: Ranks(search)}, nil, 9)
+		items, err := s.Listing.Gallery(ctx, account.ID, listing.GalleryFilter{Search: search, Ranked: listing.Ranks(search)}, nil, 9)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -205,12 +207,12 @@ func TestSearchFindsNames(t *testing.T) {
 func TestCloseMatchesHoldMostWords(t *testing.T) {
 	t.Parallel()
 	for words, least := range map[int]int{2: 2, 3: 2, 4: 3, 5: 4, 6: 4, 7: 5, 9: 6, 12: 8} {
-		if got := enough(words); got != least {
+		if got := listing.Enough(words); got != least {
 			t.Errorf("%s need %d, want %d", fmt.Sprint(words, " words"), got, least)
 		}
 	}
 	for search, want := range map[string]bool{"harbour": false, "a harbour": false, "the harbour at": false, "night harbour": true, "harbour Harbour": false, "": false} {
-		if Ranks(search) != want {
+		if listing.Ranks(search) != want {
 			t.Errorf("%q ranks: %v", search, !want)
 		}
 	}
@@ -220,7 +222,7 @@ func TestCloseMatchesHoldMostWords(t *testing.T) {
 func TestSearchFindsAPastedPrompt(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	s, err := openTest(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	s, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +247,7 @@ func TestSearchFindsAPastedPrompt(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	items, err := s.Gallery(ctx, account.ID, GalleryFilter{Search: pasted, Ranked: true}, nil, 10)
+	items, err := s.Listing.Gallery(ctx, account.ID, listing.GalleryFilter{Search: pasted, Ranked: true}, nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,6 @@ import {
   MAX_USERNAME,
   type StoreAdminAccount,
 } from "../../../api/types.gen";
-import { useAdminChange } from "../../../queries/admin";
 import { useSignInInfo } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";
@@ -14,6 +13,7 @@ import { TextField } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { CopyButton } from "../../../ui/notices/copy-button";
 import { Labelled } from "../../../ui/rows/group";
+import { useAdminChange } from "./queries";
 
 export type Dialog = {
   kind:

@@ -13,10 +13,10 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -83,7 +83,7 @@ type Dream interface {
 	Unreviewed(ctx context.Context) (int, error)
 	// Discarded narrows a gallery filter to what the account's deck discarded, newest first, each with
 	// why where Dream set it aside itself.
-	Discarded(ctx context.Context, account int64, f *store.GalleryFilter) error
+	Discarded(ctx context.Context, account int64, f *listing.GalleryFilter) error
 }
 
 // Chats is what Chat offers.

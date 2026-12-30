@@ -19,7 +19,7 @@ import { matches } from "../../../lib/lists/search";
 import { collate, sortedBy } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { bytes, count, long } from "../../../lib/values/format";
-import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
+import { useAdmin } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
@@ -33,6 +33,7 @@ import { type Stat, Stats } from "../../../ui/rows/stat-table";
 import { wholeOver } from "../monitoring/measures";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
+import { useAdminChange, useOwners } from "./queries";
 
 /** The gallery's size and the last 30 days' work. */
 const usage = (o?: StoreOwnerStats): Stat[] =>

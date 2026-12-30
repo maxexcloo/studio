@@ -1,4 +1,4 @@
-package store_test
+package listing_test
 
 import (
 	"fmt"
@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
@@ -59,18 +59,18 @@ func TestMediaNamesResolveEveryLegacySpelling(t *testing.T) {
 		t.Fatalf("unknown: %+v %v", read, err)
 	}
 
-	facets, err := db.Facets(ctx, account.ID, store.GalleryFilter{})
+	facets, err := db.Listing.Facets(ctx, account.ID, listing.GalleryFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(facets.Models, []store.FacetValue{{Value: "lighthouse", Count: 3, Label: "Lighthouse"}, {Value: "custom:old-profile", Count: 1, Label: "custom:old-profile"}}) ||
-		!slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 4, Label: "Film Grain"}, {Value: "removed-style", Count: 1, Label: "removed-style"}}) {
+	if !slices.Equal(facets.Models, []listing.FacetValue{{Value: "lighthouse", Count: 3, Label: "Lighthouse"}, {Value: "custom:old-profile", Count: 1, Label: "custom:old-profile"}}) ||
+		!slices.Equal(facets.LoRAs, []listing.FacetValue{{Value: "film-grain", Count: 4, Label: "Film Grain"}, {Value: "removed-style", Count: 1, Label: "removed-style"}}) {
 		t.Fatalf("facets: %+v %+v", facets.Models, facets.LoRAs)
 	}
-	for filter, want := range map[*store.GalleryFilter]int{
+	for filter, want := range map[*listing.GalleryFilter]int{
 		{Models: []string{"lighthouse"}}: 3, {LoRAs: []string{"film-grain"}}: 4, {Models: []string{"custom:old-profile"}}: 1,
 	} {
-		if items, err := db.Gallery(ctx, account.ID, *filter, nil, 10); err != nil || len(items) != want {
+		if items, err := db.Listing.Gallery(ctx, account.ID, *filter, nil, 10); err != nil || len(items) != want {
 			t.Fatalf("%+v: %d items, %v", *filter, len(items), err)
 		}
 	}

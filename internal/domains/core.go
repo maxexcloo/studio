@@ -8,9 +8,9 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // Offers are the domains one part of Studio keeps, those it doesn't left nil.
@@ -177,7 +177,7 @@ func (NoDream) Origin(context.Context, int64, items.Media, items.Media) []string
 
 func (NoDream) Unreviewed(context.Context) (int, error) { return 0, nil }
 
-func (NoDream) Discarded(context.Context, int64, *store.GalleryFilter) error { return errOff }
+func (NoDream) Discarded(context.Context, int64, *listing.GalleryFilter) error { return errOff }
 
 // NoChats is Chat while it is off, which has no chats.
 type NoChats struct{}

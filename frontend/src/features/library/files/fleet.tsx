@@ -2,7 +2,6 @@ import { createEffect, createSignal, createUniqueId, For, Show, untrack } from "
 
 import type { LibraryFleetModel } from "../../../api/types.gen";
 import { words } from "../../../lib/values/format";
-import { useFleetSuggestion, useSaveFleetModel } from "../../../queries/fleet";
 import { Button } from "../../../ui/buttons/button";
 import { Stepper } from "../../../ui/fields/stepper";
 import { SwitchRow } from "../../../ui/fields/switch";
@@ -11,6 +10,7 @@ import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { ErrorMessage } from "../../../ui/marks/error-message";
 import { CopyButton } from "../../../ui/notices/copy-button";
 import { Labelled } from "../../../ui/rows/group";
+import { useFleetSuggestion, useSaveFleetModel } from "./fleet-queries";
 
 /** What the dialog edits: an entry already in Radiance's fleet file, or a model file to add. */
 export type FleetEdit = { version: string } & (

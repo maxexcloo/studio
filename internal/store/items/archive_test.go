@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -39,7 +39,7 @@ func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *test
 		t.Fatal(err)
 	}
 	collected := add(items.Media{})
-	if _, err := db.SaveCollection(ctx, owner.ID, store.Collection{ID: "c", Name: "Kept"}, &[]int64{collected}); err != nil {
+	if _, err := db.Listing.SaveCollection(ctx, owner.ID, listing.Collection{ID: "c", Name: "Kept"}, &[]int64{collected}); err != nil {
 		t.Fatal(err)
 	}
 	pinned := add(items.Media{})
@@ -68,9 +68,9 @@ func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *test
 	if more, err := db.Items.ArchiveUnrated(ctx, before, 500); err != nil || len(more) != 0 {
 		t.Fatalf("a second pass archived %v, %v", more, err)
 	}
-	listed := func(filter store.GalleryFilter) map[int64]bool {
+	listed := func(filter listing.GalleryFilter) map[int64]bool {
 		t.Helper()
-		items, err := db.Gallery(ctx, owner.ID, filter, nil, 50)
+		items, err := db.Listing.Gallery(ctx, owner.ID, filter, nil, 50)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,10 +80,10 @@ func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *test
 		}
 		return ids
 	}
-	if listed(store.GalleryFilter{})[plain] || !listed(store.GalleryFilter{Review: "archived"})[plain] {
+	if listed(listing.GalleryFilter{})[plain] || !listed(listing.GalleryFilter{Review: "archived"})[plain] {
 		t.Fatal("an archived item should list only in Archived")
 	}
-	if item, _, err := db.Items.Rate(ctx, owner.ID, plain, &star); err != nil || item.Review != "reviewed" || !listed(store.GalleryFilter{})[plain] {
+	if item, _, err := db.Items.Rate(ctx, owner.ID, plain, &star); err != nil || item.Review != "reviewed" || !listed(listing.GalleryFilter{})[plain] {
 		t.Fatalf("rating an archived item should bring it back: %+v, %v", item, err)
 	}
 }

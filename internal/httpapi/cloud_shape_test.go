@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -93,7 +93,7 @@ func TestGrokIsSentTheResolutionAndShapeAskedFor(t *testing.T) {
 		finished(size, asked{"", shape, ""})
 	}
 	// A liked draft is remade at the largest resolution its model takes, once.
-	items, err := f.DB.Gallery(t.Context(), 1, store.GalleryFilter{}, nil, 1)
+	items, err := f.DB.Listing.Gallery(t.Context(), 1, listing.GalleryFilter{}, nil, 1)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("no draft to like: %v", err)
 	}

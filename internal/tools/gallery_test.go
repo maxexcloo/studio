@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 func TestSearchFiltersByFamilies(t *testing.T) {
@@ -91,7 +92,7 @@ func TestSearchFiltersByFamilies(t *testing.T) {
 	}
 
 	// A view keeps its collection, and says so once that is deleted.
-	coast, err := db.SaveCollection(t.Context(), account.ID, store.Collection{ID: "coast", Name: "Coast"}, &[]int64{1})
+	coast, err := db.Listing.SaveCollection(t.Context(), account.ID, listing.Collection{ID: "coast", Name: "Coast"}, &[]int64{1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +102,7 @@ func TestSearchFiltersByFamilies(t *testing.T) {
 	if got := totalOf(`{"view":"Shore"}`); got != 1 {
 		t.Fatalf("search by a collection's view: got %d, want 1", got)
 	}
-	if err := db.DeleteCollection(t.Context(), account.ID, coast.ID); err != nil {
+	if err := db.Listing.DeleteCollection(t.Context(), account.ID, coast.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.search(t.Context(), account, json.RawMessage(`{"view":"Shore"}`)); err == nil || !strings.Contains(err.Error(), "deleted") {
@@ -166,10 +167,10 @@ func TestDatesAreThePersonsDays(t *testing.T) {
 	t.Parallel()
 	upkeep := services{plugin.Services{Switches: config.Background{Timezone: "Australia/Sydney"}, Enabled: func(string) bool { return true }}}
 	browser := services{plugin.Services{Switches: config.Background{Timezone: "UTC"}, Enabled: func(string) bool { return true }}}
-	filter := func(s services, ctx context.Context, args searchArgs) (store.GalleryFilter, error) {
+	filter := func(s services, ctx context.Context, args searchArgs) (listing.GalleryFilter, error) {
 		search, err := s.named(ctx, accounts.Account{}, args)
 		if err != nil {
-			return store.GalleryFilter{}, err
+			return listing.GalleryFilter{}, err
 		}
 		return s.actions().Filter(search, nil, nil)
 	}
@@ -191,7 +192,7 @@ func TestDatesAreThePersonsDays(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, f := range []store.GalleryFilter{mcp, chat} {
+		for _, f := range []listing.GalleryFilter{mcp, chat} {
 			if f.From == nil || f.Until == nil || *f.From != test.start.UnixMilli() || *f.Until != test.end.UnixMilli() {
 				t.Errorf("%s to %s: got %v to %v", test.from, test.until, f.From, f.Until)
 			}

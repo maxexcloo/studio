@@ -11,9 +11,9 @@ import (
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 type timelineQuery struct {
@@ -22,7 +22,7 @@ type timelineQuery struct {
 	TimeZone string `json:"-" query:"timeZone"`
 }
 
-func (a API) timeline(ctx context.Context, account accounts.Account, in timelineQuery) ([]store.GalleryPeriod, error) {
+func (a API) timeline(ctx context.Context, account accounts.Account, in timelineQuery) ([]listing.GalleryPeriod, error) {
 	filter, err := a.parseGallery(ctx, account.ID, in.filterQuery)
 	zone, zoneErr := time.LoadLocation(cmp.Or(in.TimeZone, "UTC"))
 	if err != nil || zoneErr != nil {
@@ -36,15 +36,15 @@ type kindQuery struct {
 	Kind string `json:"-" query:"kind"`
 }
 
-func (a API) pageCounts(ctx context.Context, account accounts.Account, in kindQuery) (store.GalleryCounts, error) {
+func (a API) pageCounts(ctx context.Context, account accounts.Account, in kindQuery) (listing.GalleryCounts, error) {
 	counts, err := a.actions().Counts(ctx, account.ID, in.Kind)
 	return counts, galleryError(err)
 }
 
-func (a API) facets(ctx context.Context, account accounts.Account, in filterQuery) (store.GalleryFacets, error) {
+func (a API) facets(ctx context.Context, account accounts.Account, in filterQuery) (listing.GalleryFacets, error) {
 	filter, err := a.parseGallery(ctx, account.ID, in)
 	if err != nil {
-		return store.GalleryFacets{}, galleryError(gallery.ErrFilter)
+		return listing.GalleryFacets{}, galleryError(gallery.ErrFilter)
 	}
 	facets, err := a.actions().Facets(ctx, account.ID, filter)
 	return facets, galleryError(err)
@@ -56,12 +56,12 @@ type tagQuery struct {
 }
 
 // tags finds the tags a search names among the items a filter keeps, most used first.
-func (a API) tags(ctx context.Context, account accounts.Account, in tagQuery) ([]store.FacetValue, error) {
+func (a API) tags(ctx context.Context, account accounts.Account, in tagQuery) ([]listing.FacetValue, error) {
 	filter, err := a.parseGallery(ctx, account.ID, in.filterQuery)
 	if err != nil {
 		return nil, galleryError(gallery.ErrFilter)
 	}
-	tags, err := a.DB.Tags(ctx, account.ID, filter, in.Search)
+	tags, err := a.DB.Listing.Tags(ctx, account.ID, filter, in.Search)
 	return tags, galleryError(err)
 }
 
@@ -174,8 +174,8 @@ type collectionID struct {
 	Collection string `json:"-" path:"collection"`
 }
 
-func (a API) collections(ctx context.Context, account accounts.Account, _ plugin.None) ([]store.Collection, error) {
-	rows, err := a.DB.Collections(ctx, account.ID)
+func (a API) collections(ctx context.Context, account accounts.Account, _ plugin.None) ([]listing.Collection, error) {
+	rows, err := a.DB.Listing.Collections(ctx, account.ID)
 	return rows, galleryError(err)
 }
 
@@ -193,7 +193,7 @@ func (a API) collectionsHolding(ctx context.Context, account accounts.Account, i
 	if !items.ValidSelection(ids) {
 		return nil, galleryError(gallery.ErrSelection)
 	}
-	return a.DB.CollectionsHolding(ctx, account.ID, ids)
+	return a.DB.Listing.CollectionsHolding(ctx, account.ID, ids)
 }
 
 func (a API) deleteCollection(ctx context.Context, account accounts.Account, in collectionID) (plugin.None, error) {
@@ -207,7 +207,7 @@ type collectionForm struct {
 }
 
 // saveCollection saves the collection its address names, or a new one.
-func (a API) saveCollection(ctx context.Context, account accounts.Account, in collectionForm) (store.Collection, error) {
+func (a API) saveCollection(ctx context.Context, account accounts.Account, in collectionForm) (listing.Collection, error) {
 	row, err := a.actions().SaveCollection(ctx, account.ID, in.Collection, in.Name, in.MediaIDs)
 	return row, galleryError(err)
 }
@@ -217,18 +217,18 @@ type collectionMediaForm struct {
 	mediaSelection
 }
 
-func (a API) collect(ctx context.Context, account accounts.Account, in collectionMediaForm) (store.Collection, error) {
+func (a API) collect(ctx context.Context, account accounts.Account, in collectionMediaForm) (listing.Collection, error) {
 	return a.changeCollection(ctx, account.ID, in, true)
 }
 
-func (a API) uncollect(ctx context.Context, account accounts.Account, in collectionMediaForm) (store.Collection, error) {
+func (a API) uncollect(ctx context.Context, account accounts.Account, in collectionMediaForm) (listing.Collection, error) {
 	return a.changeCollection(ctx, account.ID, in, false)
 }
 
-func (a API) changeCollection(ctx context.Context, account int64, in collectionMediaForm, add bool) (store.Collection, error) {
+func (a API) changeCollection(ctx context.Context, account int64, in collectionMediaForm, add bool) (listing.Collection, error) {
 	ids, err := a.selected(ctx, account, in.mediaSelection, false)
 	if err != nil {
-		return store.Collection{}, err
+		return listing.Collection{}, err
 	}
 	row, err := a.actions().ChangeCollection(ctx, account, in.Collection, ids, add)
 	return row, galleryError(err)

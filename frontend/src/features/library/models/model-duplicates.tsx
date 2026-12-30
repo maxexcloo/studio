@@ -1,13 +1,13 @@
 import { createSignal, For, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../../api/types.gen";
-import { useDuplicates, useMerge } from "../../../queries/library";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
 import { Select } from "../../../ui/fields/select";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { Empty } from "../../../ui/marks/empty";
 import { Group } from "../../../ui/rows/group";
+import { useDuplicates, useMerge } from "./queries";
 
 /** One group of same-named records: the one to keep, whose settings win, and Merge. */
 function DuplicateGroup(props: {

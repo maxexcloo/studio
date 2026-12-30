@@ -18,7 +18,6 @@ import { dreamQueries } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
 import { useLoraRatings } from "./taste";
-import { sendUpload } from "./uploads";
 
 /** How often recent likes and discards liked each model's and LoRA's results in Dream. */
 export const useLikeRates = (enabled: () => boolean) =>
@@ -64,7 +63,8 @@ type LoraRecord = Partial<
 export const wordsOf = (d: Pick<LoraRecord, "slider" | "triggers">) =>
   d.slider ? [d.slider.positive, d.slider.negative].filter(Boolean) : (d.triggers ?? []);
 
-const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
+/** Reads the Library again, after a change to any of its records. */
+export const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
 
 /** The kinds Studio keeps: records of each are saved under these names. */
 export type LibraryKind = "guides" | "loras" | "models" | "styles";
@@ -85,13 +85,6 @@ export const useLibraryItems = (kind: () => LibraryKind) => {
   );
   return list;
 };
-/** The IDs of a kind's records, as far as they have loaded. */
-export const loadedIds = (kind: LibraryKind) =>
-  new Set(
-    queryClient
-      .getQueryData(libraryQueries.items(kind).queryKey)
-      ?.pages.flatMap((page) => (page.items ?? []).map((e) => e.id)),
-  );
 /** A LoRA's title by its ID, or nothing for one the Library doesn't hold or while it loads. */
 export const useLoraTitles = shared(() => {
   const entries = useLibraryItems(() => "loras");
@@ -195,11 +188,6 @@ export const useLoraNames = (model: () => string | undefined) =>
     select: (listing: { data?: unknown[] | null }) =>
       (listing.data ?? []).map((r) => String((r as { id?: unknown } | null)?.id)),
   }));
-export const useRecordVersions = (kind: () => string, id: () => string) =>
-  useQuery(() => ({
-    ...libraryQueries.versions(kind(), id()),
-    select: (r) => r.versions ?? [],
-  }));
 /** Model and LoRA files beside Radiance, with downloads in flight; their events patch it. Administrators with studio-agent only; it answers empty otherwise. */
 export const useFiles = () => {
   const me = useMe();
@@ -225,16 +213,12 @@ export function preloadModels() {
     settingsQueries.usage(queryClient.getQueryData(meQuery.queryKey)?.id, 30),
   );
 }
-export const useLibraryModels = () =>
-  useQuery(() => ({ ...libraryQueries.models(), select: (r) => r.data ?? [] }));
-export const useDuplicates = (kind: () => string) =>
-  useQuery(() => ({ ...libraryQueries.duplicates(kind()), select: (r) => r ?? {} }));
 
 /**
  * What an administrator saves by hand keeps a reviewed record so; one waiting, never reviewed or
  * changed since, stays waiting until it is read in the Library. An import or Undo Delete does the same.
  */
-const keptReviewed = (item: Pick<LibraryEntry, "reviewed">) =>
+export const keptReviewed = (item: Pick<LibraryEntry, "reviewed">) =>
   !!item.reviewed && !item.reviewed.changed;
 
 /** Saves a record at the version it was loaded at, so a change made elsewhere is refused, not lost. */
@@ -243,13 +227,6 @@ export const saveItem = (item: LibraryEntry) =>
     params: { kind: item.kind, id: item.id },
     body: { ...item, review: item.review ?? keptReviewed(item) },
   });
-/** A form passes `inline` to show its own error. */
-export const useSaveItem = (inline = false) =>
-  useMutation(() => ({
-    meta: { inlineError: inline },
-    mutationFn: saveItem,
-    onSuccess: refresh,
-  }));
 /** Saves a LoRA's default strength on its record as it stands now, leaving the rest of it. */
 export const useSaveStrength = () =>
   useMutation(() => ({
@@ -261,61 +238,11 @@ export const useSaveStrength = () =>
     },
     onSuccess: refresh,
   }));
-/** Puts a built-in template's wording back on its record, keeping whether it is enabled. */
-export const useRestoreStyle = () =>
-  useMutation(() => ({
-    mutationFn: (item: Pick<LibraryEntry, "id" | "reviewed" | "version">) =>
-      api.request("POST /api/library/templates/restore/{id}", {
-        params: { id: item.id },
-        body: { version: item.version, review: keptReviewed(item) },
-      }),
-    onSuccess: refresh,
-  }));
-export const useDeleteItem = () =>
-  useMutation(() => ({
-    mutationFn: async (item: Pick<LibraryEntry, "kind" | "id" | "version">) => {
-      // A LoRA file listed without a record has only the file to delete.
-      if (item.kind === "loras" && !item.version)
-        await api.request("DELETE /api/library/files/{directory}/{name...}", {
-          params: { directory: "loras", name: `${item.id}.safetensors` },
-        });
-      else
-        await api.request("DELETE /api/library/items/{kind}/{id...}", {
-          params: { kind: item.kind, id: item.id },
-          query: { version: String(item.version) },
-        });
-    },
-    onSuccess: refresh,
-  }));
 /** Starts a download, or retries or resumes one with the same name. */
 export const useDownload = () =>
   useMutation(() => ({
     mutationFn: (body: LibraryDownloadFormInput) =>
       api.request("POST /api/library/files", { body }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
-  }));
-/** Installs a model or LoRA from its link, a Civitai one with its details; Activity follows it. */
-export const useInstall = () =>
-  useMutation(() => ({
-    mutationFn: (body: { link: string; kind: "lora" | "model"; modelDir?: string }) =>
-      api.request("POST /api/library/install", { body }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
-  }));
-const uploadRoute = "PUT /api/library/files/{directory}/{name...}";
-/** Sends a file from this device into a folder beside Radiance; Activity shows its progress and any failure. */
-export const useUploadFile = () =>
-  useMutation(() => ({
-    meta: { inlineError: true },
-    mutationFn: (u: { directory: string; modelDir?: string; name: string; file: File }) =>
-      sendUpload(
-        uploadRoute,
-        api.url(uploadRoute, {
-          params: { directory: u.directory, name: u.name },
-          query: { modelDir: u.modelDir },
-        }),
-        u.file,
-        u.name,
-      ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 /** Stops a running download, keeping its partial file; on a stopped, failed or finished one, discards or clears it. */
@@ -325,67 +252,9 @@ export const useStopDownload = () =>
       api.request("DELETE /api/library/downloads/{id}", { params: { id } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
-export const useDeleteFile = () =>
-  useMutation(() => ({
-    mutationFn: (f: { directory: string; modelDir?: string; name: string }) =>
-      api.request("DELETE /api/library/files/{directory}/{name...}", {
-        params: { directory: f.directory, name: f.name },
-        query: { modelDir: f.modelDir },
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
-  }));
 /** Moves a model file to another disk, its fleet entry with it; Activity follows it. */
 export const useMoveFile = () =>
   useMutation(() => ({
     mutationFn: (body: AgentMoveInput) => api.request("POST /api/library/moves", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
-  }));
-export const useRadianceAction = () =>
-  useMutation(() => ({
-    mutationFn: (p: { name: string; action: "load" | "park" | "unload" | "pin" | "unpin" }) =>
-      api.request("POST /api/library/radiance/models/{name}/{action}", { params: p }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.models }),
-  }));
-/** Marks a record reviewed by whoever asks. */
-export const useMarkReviewed = () =>
-  useMutation(() => ({
-    mutationFn: (item: Pick<LibraryEntry, "kind" | "id">) =>
-      api.request("POST /api/library/reviewed/{kind}/{id...}", {
-        params: { kind: item.kind, id: item.id },
-      }),
-    onSuccess: refresh,
-  }));
-/** A LoRA record with its empty fields filled in from its source and file, not saved. */
-export const fillLora = (id: string) =>
-  api.request("POST /api/library/fill/loras/{id...}", { params: { id } });
-export const useFillLora = () => useMutation(() => ({ mutationFn: fillLora }));
-export const useCheckUpdates = () =>
-  useMutation(() => ({
-    mutationFn: () => api.request("POST /api/plugins/civitai/updates/check"),
-  }));
-/** Folds `sources` into `target`, whose own settings win, and deletes the sources. */
-export const useMerge = () =>
-  useMutation(() => ({
-    mutationFn: (p: {
-      kind: string;
-      target: { id: string; version: number };
-      sources: { id: string; version: number }[];
-    }) =>
-      api.request("POST /api/library/merge/{kind}", {
-        params: { kind: p.kind },
-        body: { target: p.target, sources: p.sources },
-      }),
-    onSuccess: refresh,
-  }));
-/** Whether Radiance offers a LoRA for a model, and whether Studio manages its loading. */
-export const useLoraInfo = (id: () => string, model: () => string) =>
-  useQuery(() => libraryQueries.loraInfo(id(), model()));
-/** Loads a Studio-managed LoRA into Radiance, or unloads it. */
-export const useLoraActivation = () =>
-  useMutation(() => ({
-    mutationFn: (p: { id: string; load: boolean }) =>
-      p.load
-        ? api.request("POST /api/library/loras/activation", { body: { id: p.id } })
-        : api.request("DELETE /api/library/loras/activation", { body: { id: p.id } }),
-    onSuccess: refresh,
   }));

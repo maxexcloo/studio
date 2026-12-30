@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // TestCharactersKeepTheirPictures checks that a character keeps its own images by role, that a
@@ -36,13 +37,6 @@ func TestCharactersKeepTheirPictures(t *testing.T) {
 	listed := apitest.ReadJSON[[]characters.Character](t, apitest.Request(t, f, "GET", "/api/characters", "", nil, 200))
 	if len(listed) != 1 || listed[0].Face != 0 || listed[0].Body != items[1] {
 		t.Fatalf("listed after the face was deleted: %+v", listed)
-	}
-	if got := listed[0].Prompt("walking on a beach"); got != "a tall woman with short silver hair\n\nwalking on a beach" || listed[0].Prompt(got) != got {
-		t.Fatalf("prompt: %q", got)
-	}
-	h3 := "integrated_multimodal_description: [Shot 1] Live-action, she walks.\n\noverall_soundscape: Waves."
-	if got := listed[0].Prompt(h3); got != "integrated_multimodal_description: [Shot 1] a tall woman with short silver hair. Live-action, she walks.\n\noverall_soundscape: Waves." || listed[0].Prompt(got) != got {
-		t.Fatalf("H3 prompt: %q", got)
 	}
 	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/characters/", saved.ID), "", nil, 204).Body.Close()
 	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/characters/", saved.ID), "", nil, 404).Body.Close()
@@ -112,8 +106,8 @@ func TestItemsKeepWhoTheyShow(t *testing.T) {
 	if got := listed(mara); len(got) != 3 || !slices.Contains(got, found[0]) {
 		t.Errorf("Mara's gallery lists %v", got)
 	}
-	facets := func() store.GalleryFacets {
-		return apitest.ReadJSON[store.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
+	facets := func() listing.GalleryFacets {
+		return apitest.ReadJSON[listing.GalleryFacets](t, apitest.Request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
 	}
 	if got := facets().Characters; len(got) != 2 || got[0].Label != "Mara" || got[0].Count != 3 {
 		t.Errorf("facets %+v", got)

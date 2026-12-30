@@ -1,10 +1,10 @@
 // The setup steps' own changes: where Radiance runs, a restart that is waited for, and being done.
 import { useMutation } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
-import type { StudioResponse } from "../api/types.gen";
-import { keys } from "../data/cache/queries";
-import { queryClient } from "./client";
+import { api } from "../../api/client";
+import type { StudioResponse } from "../../api/types.gen";
+import { keys } from "../../data/cache/queries";
+import { queryClient } from "../../queries/client";
 
 /** Restarts Studio and waits until it runs with every saved setting. */
 async function restart() {
@@ -60,3 +60,15 @@ export const finishSetup = async () => {
     (me) => me && { ...me, setup: false },
   );
 };
+
+/** Updates the signed-in account's display name without altering its sign-in identity. */
+export const useRenameMe = () =>
+  useMutation(() => ({
+    meta: { inlineError: true },
+    mutationFn: (name: string) => api.request("PATCH /api/me", { body: { name } }),
+    onSuccess: (account) => {
+      queryClient.setQueryData<StudioResponse<"GET /api/me">>(keys.me, (me) =>
+        me ? { ...me, name: account.name } : me,
+      );
+    },
+  }));

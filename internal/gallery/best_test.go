@@ -8,8 +8,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -51,12 +51,12 @@ func TestBestFirstOnlyReorders(t *testing.T) {
 		good = append(good, add("neutral", []float32{1, 0}))
 		bad = append(bad, add("neutral", []float32{0, 1}))
 	}
-	filter := store.GalleryFilter{Kind: "image", Verdict: "neutral", Sort: "best", Seed: "one"}
+	filter := listing.GalleryFilter{Kind: "image", Verdict: "neutral", Sort: "best", Seed: "one"}
 	list := func() []int64 {
 		t.Helper()
 		var ids []int64
 		for offset := 0; ; offset += 10 {
-			page, err := db.Gallery(ctx, a.ID, filter, &store.GalleryPosition{Offset: offset}, 10)
+			page, err := db.Listing.Gallery(ctx, a.ID, filter, &listing.GalleryPosition{Offset: offset}, 10)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,16 +1,16 @@
+// Radiance's fleet file, `radiance.yaml`: its entries, its text and having Radiance read it again.
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api } from "../api/client";
+import { api } from "../../../api/client";
 import type {
   LibraryFleetChangeInput,
   LibraryFleetConfigChangeInput,
-  LibraryFolderFileInput,
-} from "../api/types.gen";
-import { libraryQueries } from "../data/library/library";
-import { libraryKeys } from "../data/library/library-keys";
-import { queryClient, ready } from "./client";
-import { gated } from "./gate";
-import { isAdmin, useDeployment, useMe } from "./settings";
+} from "../../../api/types.gen";
+import { libraryQueries } from "../../../data/library/library";
+import { libraryKeys } from "../../../data/library/library-keys";
+import { queryClient, ready } from "../../../queries/client";
+import { gated } from "../../../queries/gate";
+import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
 
 /** Radiance's fleet file entries: none without an administrator or a fleet file to edit, or while it can't be read. */
 export const useFleet = () => {
@@ -79,20 +79,4 @@ export const useReloadRadiance = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/library/radiance/reload"),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
-  }));
-/** Renames a file or moves a LoRA into a folder, keeping its metadata with it. */
-export const useRenameFile = () =>
-  useMutation(() => ({
-    mutationFn: (p: { directory: string; modelDir?: string; name: string; to: string }) =>
-      api.request("PATCH /api/library/files/{directory}/{name...}", {
-        params: { directory: p.directory, name: p.name },
-        query: { modelDir: p.modelDir },
-        body: { name: p.to },
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
-  }));
-export const useVerifyFile = () =>
-  useMutation(() => ({
-    mutationFn: (f: LibraryFolderFileInput) =>
-      api.request("POST /api/library/checksums", { body: f }),
   }));

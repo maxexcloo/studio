@@ -9,13 +9,6 @@ import type {
 } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/lists/sort";
 import { dateTime } from "../../../lib/values/format";
-import {
-  useBenchmarkDetails,
-  useBenchmarks,
-  useDeleteBenchmark,
-  useRunBenchmark,
-  useStopBenchmark,
-} from "../../../queries/admin";
 import { localModel, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";
 import { Confirm } from "../../../ui/dialogs/confirm";
@@ -30,6 +23,13 @@ import { Group, Preview, RecordRow } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
 import { type Stat, Stats, StatTable, type StatRow } from "../../../ui/rows/stat-table";
 import { benchmarkResult, benchmarkRun } from "./measures";
+import {
+  useBenchmarkDetails,
+  useBenchmarks,
+  useDeleteBenchmark,
+  useRunBenchmark,
+  useStopBenchmark,
+} from "./queries";
 
 export const SUITES: Record<StoreSuite, string> = {
   betterbench: "BetterBench",

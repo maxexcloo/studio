@@ -12,11 +12,10 @@ vi.mock("../../../app/record-editor", () => ({}));
 vi.mock("../../../ui/notices/clipboard", () => ({ copy }));
 vi.mock("../../../ui/notices/undo", () => ({}));
 vi.mock("../../../queries/library", () => ({
-  useDeleteItem: () => ({}),
-  useMarkReviewed: () => ({}),
-  useSaveItem: () => ({}),
   wordsOf: (d: { triggers?: string[] }) => d.triggers ?? [],
 }));
+vi.mock("../list/queries", () => ({ useMarkReviewed: () => ({}) }));
+vi.mock("./queries", () => ({ useDeleteItem: () => ({}), useSaveItem: () => ({}) }));
 vi.mock("../../../ui/dialogs/dialogs", () => ({}));
 vi.mock("../../../ui/marks/icon", () => ({ Icon: () => null }));
 vi.mock("../../composer/draft/library-record", () => ({

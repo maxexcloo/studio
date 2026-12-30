@@ -7,9 +7,7 @@ import type {
 } from "../../../api/types.gen";
 import { collate } from "../../../lib/lists/sort";
 import { long, whole } from "../../../lib/values/format";
-import { useRadianceHistory } from "../../../queries/admin";
 import { noop } from "../../../queries/client";
-import { useFleet, useReloadRadiance } from "../../../queries/fleet";
 import { useModelNameOrId } from "../../../queries/models";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
 import { Button } from "../../../ui/buttons/button";
@@ -20,9 +18,11 @@ import { Menu, MoreButton } from "../../../ui/menus/menu";
 import { toast } from "../../../ui/notices/toast";
 import { Group } from "../../../ui/rows/group";
 import { type Stat, StatTable, Stats } from "../../../ui/rows/stat-table";
+import { useFleet, useReloadRadiance } from "../../library/files/fleet-queries";
 import { RadianceConfigDialog } from "../../library/files/radiance-config";
 import { cardFill, FillCue } from "./card-memory";
 import { gib, wholeOver } from "./measures";
+import { useRadianceHistory } from "./queries";
 
 const WINDOWS = [
   { value: "300", label: "5 Minutes" },

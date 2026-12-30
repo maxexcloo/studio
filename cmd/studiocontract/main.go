@@ -31,8 +31,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/push"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/listing"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
@@ -226,7 +226,7 @@ var limits = []struct {
 	{"DRAFT_THRESHOLD", capability.DraftThreshold},
 	{"IMPORTED_ORIGINS", provenance.ImportedOrigins},
 	{"UPLOADED_ORIGINS", provenance.UploadedOrigins},
-	{"GALLERY_LENGTHS", store.GalleryLengths},
+	{"GALLERY_LENGTHS", listing.GalleryLengths},
 	{"MAX_IMAGE_COUNT", settings.MaxImageCount},
 	{"MAX_ACCOUNT_NAME", accounts.MaxAccountName},
 	{"MAX_SUBJECT", accounts.MaxSubject},

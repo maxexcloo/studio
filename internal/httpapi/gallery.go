@@ -13,9 +13,9 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
+	"github.com/maxexcloo/studio/internal/store/listing"
 )
 
 // actions are the gallery's reads and changes, which the tools share.
@@ -149,7 +149,7 @@ func (q filterQuery) parse() (gallery.Query, error) {
 		return n
 	}
 	seconds := func(value string) (float64, error) { return strconv.ParseFloat(value, 64) }
-	return gallery.Query{Discards: on(q.Discards), Filter: store.GalleryFilter{Kind: q.Kind, Models: q.Models, Families: q.Families, Verdict: q.Verdict,
+	return gallery.Query{Discards: on(q.Discards), Filter: listing.GalleryFilter{Kind: q.Kind, Models: q.Models, Families: q.Families, Verdict: q.Verdict,
 		Search: q.Search, Sort: q.Sort, Seed: q.Seed,
 		OriginRef: q.OriginRef, OriginRefPrefix: q.OriginRefPrefix, Review: q.Review, Collection: q.Collection,
 		LoRAs: q.LoRAs, Tags: q.Tags, Characters: q.Characters, Sizes: q.Sizes, Aspects: q.Aspects, Origins: q.Origins,
@@ -162,7 +162,7 @@ func (q filterQuery) parse() (gallery.Query, error) {
 }
 
 // parseGallery reads an address's filter, readied to query.
-func (a API) parseGallery(ctx context.Context, account int64, in filterQuery) (store.GalleryFilter, error) {
+func (a API) parseGallery(ctx context.Context, account int64, in filterQuery) (listing.GalleryFilter, error) {
 	q, err := in.parse()
 	if err != nil {
 		return q.Filter, err
@@ -242,7 +242,7 @@ func (a API) listMedia(ctx context.Context, account accounts.Account, in mediaLi
 		return result, nil
 	}
 	if in.All == "true" {
-		result.IDs, err = a.DB.GalleryIDs(ctx, account.ID, f)
+		result.IDs, err = a.DB.Listing.GalleryIDs(ctx, account.ID, f)
 		return result, galleryError(err)
 	}
 	result.Ranked = f.Ranked
@@ -333,7 +333,7 @@ func (a API) listSets(ctx context.Context, account accounts.Account, in setListi
 	sort := in.Sort
 	in.Sort = ""
 	f, err := a.parseGallery(ctx, account.ID, in.filterQuery)
-	if err != nil || !store.ValidSetSort(sort) {
+	if err != nil || !listing.ValidSetSort(sort) {
 		return none, plugin.ToolError{Message: "Invalid set filter"}
 	}
 	f.Sort = sort

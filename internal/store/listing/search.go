@@ -1,4 +1,4 @@
-package store
+package listing
 
 import (
 	"context"
@@ -163,7 +163,7 @@ func (s *Store) find(ctx context.Context, account int64, filter *GalleryFilter) 
 
 // matching lists the items of every account the index matches.
 func (s *Store) matching(ctx context.Context, match string) ([]int64, error) {
-	return s.Items.ListIDs(ctx, "SELECT rowid FROM media_search WHERE media_search MATCH ?", match)
+	return s.mediaIDs(ctx, "SELECT rowid FROM media_search WHERE media_search MATCH ?", match)
 }
 
 // findWord lists the items holding a word, or, where none does, the words it is within its typos of.
@@ -180,7 +180,7 @@ func (s *Store) findWord(ctx context.Context, account int64, filter GalleryFilte
 	if typos == 0 {
 		return nil, nil
 	}
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT term FROM media_search_vocab WHERE length(term) BETWEEN ? AND ? AND typo(?, term)", n-typos, n+typos, word.text)
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT term FROM media_search_vocab WHERE length(term) BETWEEN ? AND ? AND typo(?, term)", n-typos, n+typos, word.text)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +213,7 @@ type searchName struct {
 
 // searchNames are the names of the models and LoRAs the library knows and of the account's characters.
 func (s *Store) searchNames(ctx context.Context, account int64) ([]searchName, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT kind, alias, coalesce(nullif(name, ''), id) FROM library_names
+	rows, err := s.db.ReadDB.QueryContext(ctx, `SELECT kind, alias, coalesce(nullif(name, ''), id) FROM library_names
 		UNION ALL SELECT 'character', id, name FROM characters WHERE account_id = ?`, account)
 	if err != nil {
 		return nil, err
@@ -259,7 +259,7 @@ func (s *Store) named(ctx context.Context, account int64, filter GalleryFilter, 
 		if kind == "model" {
 			values = append(values, args...)
 		}
-		ids, err := s.Items.ListIDs(ctx, query, values...)
+		ids, err := s.mediaIDs(ctx, query, values...)
 		if err != nil {
 			return nil, err
 		}

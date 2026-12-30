@@ -10,7 +10,6 @@ import { count } from "../../lib/values/format";
 import { noop } from "../../queries/client";
 import { useModels } from "../../queries/models";
 import { useAppSettings, useDeployment } from "../../queries/settings";
-import { useConnectRadiance, useTestRadiance } from "../../queries/setup";
 import { Button } from "../../ui/buttons/button";
 import { TextLink } from "../../ui/buttons/text-link";
 import { TextField } from "../../ui/fields/text-field";
@@ -19,6 +18,7 @@ import { Icon } from "../../ui/marks/icon";
 import { EnvCallout } from "../../ui/notices/env-callout";
 import { Group } from "../../ui/rows/group";
 import { Row } from "../../ui/rows/row";
+import { useConnectRadiance, useTestRadiance } from "./queries";
 import { Step, type StepProps } from "./step";
 
 /** Where Radiance runs, tested live before saving, starting from an auto-detected address when available. */
