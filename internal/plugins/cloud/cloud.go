@@ -69,6 +69,12 @@ type provider struct {
 	kind string
 }
 
+// The queue goes without what a provider's methods don't offer, so one that no longer fits must not compile.
+var (
+	_ queue.AccountProvider  = provider{}
+	_ queue.FallbackProvider = provider{}
+)
+
 type settings struct {
 	URL        string           `yaml:"url" doc:"OpenAI-compatible gateway for cloud images and videos." example:"https://cloud-gateway.example.org" app:"true" required:"true"`
 	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the media gateway API key." example:"STUDIO_CLOUD_API_KEY"`

@@ -76,15 +76,15 @@ var deadlines = map[string]time.Duration{
 	"audio":   time.Hour,
 }
 
-// startsOnEvent marks a provider whose request waits in Radiance's own queue until its stream's
+// EventProvider marks a provider whose request waits in Radiance's own queue until its stream's
 // first event, so its job stays queued until then (Reporter.started).
-type startsOnEvent interface{ StartsOnEvent() }
+type EventProvider interface{ StartsOnEvent() }
 
 func (q *Queue) start(active *run) (store.Job, error) {
 	active.mu.Lock()
 	defer active.mu.Unlock()
 	job := active.job
-	_, waits := q.providers[job.Route()].(startsOnEvent)
+	_, waits := q.providers[job.Route()].(EventProvider)
 	// Why a job waited to be sent, such as for another model to finish, ends as it goes.
 	sent := job.Status == "queued" && job.RadianceID == "" && job.Waiting != ""
 	if job.Status == "queued" && !waits {
@@ -148,7 +148,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	provider := q.providers[job.Route()]
 	var batch *media.Batch
 	var reporter *Reporter
-	if _, waits := provider.(startsOnEvent); job.Status == "running" || waits && job.Status == "queued" {
+	if _, waits := provider.(EventProvider); job.Status == "running" || waits && job.Status == "queued" {
 		if batch, err = q.files.NewBatch(); err != nil && job.RadianceID == "" && q.storageBack() != nil {
 			// Not sent yet, so it goes back to wait with the rest.
 			active.mu.Lock()
@@ -191,7 +191,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	active.mu.Lock()
 	job = active.job
-	// startsOnEvent providers keep status="queued" until their first event arrives.
+	// An EventProvider's jobs keep status="queued" until their first event arrives.
 	timedOut := err != nil && active.timedOut && (job.Status == "running" || job.Status == "queued")
 	// A video that finished as it was stopped keeps its result.
 	requeue := err != nil && active.requeue && job.Status != "cancelling"

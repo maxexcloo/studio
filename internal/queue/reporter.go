@@ -47,7 +47,7 @@ func (r *Reporter) started() error {
 	return r.queue.update(r.run, job, store.JobProgress)
 }
 
-// Started marks a startsOnEvent job as running once its provider accepts the stream, even when no
+// Started marks an EventProvider's job as running once its provider accepts the stream, even when no
 // intermediate preview events are requested.
 func (r *Reporter) Started() error {
 	r.run.hear()

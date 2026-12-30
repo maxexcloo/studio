@@ -56,14 +56,14 @@ func (o UpscaleOptions) Engine(video bool, scale int) (UpscaleEngine, bool) {
 	return o.Engines[i], true
 }
 
-// upscaler is the provider of upscales, which reads the models the account may use.
-type upscaler interface {
+// CatalogueProvider is the provider of upscales, which reads the models the account may use.
+type CatalogueProvider interface {
 	Catalogue(context.Context, store.Account) ([]radiance.Model, error)
 }
 
 // UpscaleOptions lists the upscalers on the account's catalogue with the standard upscale targets.
 func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOptions, error) {
-	models, err := q.providers["upscale"].(upscaler).Catalogue(ctx, a)
+	models, err := q.providers["upscale"].(CatalogueProvider).Catalogue(ctx, a)
 	if err != nil {
 		return UpscaleOptions{}, err
 	}

@@ -12,6 +12,19 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// The queue takes what each provider can do from its methods and goes without one it lacks, such as a
+// check at admission, so a method that no longer fits must not compile.
+var (
+	_ queue.CheckProvider     = (*audioProvider)(nil)
+	_ queue.FleetProvider     = imageProvider{}
+	_ queue.PreloadProvider   = imageProvider{}
+	_ queue.HoldProvider      = imageProvider{}
+	_ queue.EventProvider     = imageProvider{}
+	_ queue.AccountProvider   = (*Upscale)(nil)
+	_ queue.CheckProvider     = (*Upscale)(nil)
+	_ queue.CatalogueProvider = (*Upscale)(nil)
+)
+
 // Radiance is the providers of images, audio and videos, which ask after a video every videoInterval.
 func Radiance(db *store.Store, files *media.Files, client *radiance.Client, videoInterval time.Duration) map[string]queue.Provider {
 	return map[string]queue.Provider{

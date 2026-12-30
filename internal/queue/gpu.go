@@ -447,17 +447,21 @@ func (q *Queue) SetGroupSpeed(ctx context.Context, account, group int64, speed s
 
 const preloadCooldown = 15 * time.Second
 
-type fleetPreloader interface {
+// PreloadProvider is a provider that asks Radiance to load a model, or to read its fleet afresh.
+type PreloadProvider interface {
 	Preload(context.Context, string) error
 	InvalidateFleet()
+}
+
+// HoldProvider is a provider that says why Radiance holds a model's requests, as fleet.HoldReason does.
+type HoldProvider interface {
+	HoldReason(model string) func(context.Context) (why, failure string)
 }
 
 // holdReason is fleet.HoldReason for model on the queue's own Radiance, nil without one.
 func (q *Queue) holdReason(model string) func(context.Context) (why, failure string) {
 	for _, provider := range q.providers {
-		if p, ok := provider.(interface {
-			HoldReason(string) func(context.Context) (string, string)
-		}); ok {
+		if p, ok := provider.(HoldProvider); ok {
 			return p.HoldReason(model)
 		}
 	}
@@ -466,7 +470,7 @@ func (q *Queue) holdReason(model string) func(context.Context) (why, failure str
 
 func (q *Queue) invalidateFleet() {
 	for _, provider := range q.providers {
-		if fp, ok := provider.(fleetPreloader); ok {
+		if fp, ok := provider.(PreloadProvider); ok {
 			fp.InvalidateFleet()
 			return
 		}
@@ -480,9 +484,9 @@ func (q *Queue) Preload(ctx context.Context, model string) {
 	if q == nil || model == "" || radiance.CloudModel(model) {
 		return
 	}
-	var preloader fleetPreloader
+	var preloader PreloadProvider
 	for _, provider := range q.providers {
-		if fp, ok := provider.(fleetPreloader); ok {
+		if fp, ok := provider.(PreloadProvider); ok {
 			preloader = fp
 			break
 		}

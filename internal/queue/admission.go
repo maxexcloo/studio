@@ -20,8 +20,8 @@ type AccountProvider interface {
 	Admit(context.Context, *sql.Tx, store.Job) error
 }
 
-// checker is a provider that reads a request against its model before the job is admitted.
-type checker interface {
+// CheckProvider is a provider that reads a request against its model before the job is admitted.
+type CheckProvider interface {
 	Check(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error
 }
 
@@ -237,7 +237,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 	if params == nil {
 		params = map[string]json.RawMessage{}
 	}
-	if provider, ok := q.providers[job.Route()].(checker); ok {
+	if provider, ok := q.providers[job.Route()].(CheckProvider); ok {
 		if err := provider.Check(ctx, a, job, params); err != nil {
 			return job, err
 		}
