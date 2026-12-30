@@ -19,14 +19,25 @@ export function highlight(list: HTMLElement[], at: number) {
   list[at]?.scrollIntoView({ block: "nearest" });
 }
 
+/** The frame that highlights what a search found, once it is drawn; 0 when none waits. */
+let settling = 0;
+const settle = (within: HTMLElement) => {
+  cancelAnimationFrame(settling);
+  settling = 0;
+  highlight(options(within), 0);
+};
+
 /** Spread on the element that holds a picker's search field and its options. */
 export const pickerKeys = {
   onInput: (e: Within) => {
     const within = e.currentTarget;
-    requestAnimationFrame(() => highlight(options(within), 0));
+    cancelAnimationFrame(settling);
+    settling = requestAnimationFrame(() => settle(within));
   },
   onKeyDown: (e: Within & KeyboardEvent) => {
     if (!(e.target instanceof HTMLInputElement)) return;
+    // A key pressed before that frame moves on from the first match too, rather than being undone by it.
+    if (settling) settle(e.currentTarget);
     const list = options(e.currentTarget);
     const at = list.findIndex((o) => o.hasAttribute("data-highlighted"));
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
