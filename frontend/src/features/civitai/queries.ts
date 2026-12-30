@@ -275,9 +275,12 @@ export const civitaiQueries = {
     }),
 };
 
-/** Records read by ID, whatever listing they came from. */
+/**
+ * Records read by ID, whatever listing they came from. Read as plain signals, so a list that keeps the
+ * last ones isn't held once none are left to read.
+ */
 export const useCivitaiSavedModels = (ids: () => number[], enabled = () => true) =>
-  useQuery(() => ({
+  useObserved(() => ({
     ...civitaiQueries.savedModels(ids()),
     enabled: enabled() && ids().length > 0,
   }));
@@ -292,7 +295,7 @@ export const useCivitaiOwnedModels = (
     enabled: enabled() && ids().length > 0,
   }));
 export const useCivitaiSavedMedia = (ids: () => number[], enabled = () => true) =>
-  useQuery(() => ({
+  useObserved(() => ({
     ...civitaiQueries.savedMedia(ids()),
     enabled: enabled() && ids().length > 0,
   }));
