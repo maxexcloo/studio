@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Personal holds an account's own Dream choices.
@@ -32,10 +32,10 @@ type AccountState struct {
 	ResumesAt int64    `json:"resumesAt"`
 	Settings  Personal `json:"settings"`
 	// Defaults are the settings an account that never chose has, for Settings' Use Default.
-	Defaults  Personal           `json:"defaults"`
-	Effective Personal           `json:"effective"`
-	Version   int64              `json:"-"`
-	Work      store.WorkDefaults `json:"-"`
+	Defaults  Personal              `json:"defaults"`
+	Effective Personal              `json:"effective"`
+	Version   int64                 `json:"-"`
+	Work      settings.WorkDefaults `json:"-"`
 	// OwnPause is the account's saved pause; TurnedOff is whether the override turns Dream off.
 	OwnPause, TurnedOff bool `json:"-"`
 	// CloudAllowed is whether cloud generation is available to the account.

@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // choreModel routes mechanical chores off a cloud conversation model onto an idle resident local
@@ -127,7 +127,7 @@ func TestAWriterThatHasToLoad(t *testing.T) {
 			if c.by == own {
 				text = radiancefake.ChatModel
 			}
-			if _, err := s.Store.PatchPreferences(t.Context(), a.ID, store.Preferences{WorkOverrides: store.WorkOverrides{TextModel: &text}}); err != nil {
+			if _, err := s.Store.Settings.PatchPreferences(t.Context(), a.ID, settings.Preferences{WorkOverrides: settings.WorkOverrides{TextModel: &text}}); err != nil {
 				t.Fatal(err)
 			}
 			if c.by == chats {

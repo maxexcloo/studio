@@ -15,10 +15,10 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // The sources a ModelEntry names.
@@ -108,7 +108,7 @@ func squash(name string) string {
 // naming the listed models it resembles. A class (fast or quality) is the account's model for
 // it; a cloud model, and no model, pass as given.
 func (s Service) Model(ctx context.Context, a accounts.Account, kind, model string) (string, error) {
-	if store.IsSpeed(model) && (kind == "image" || kind == "video") {
+	if settings.IsSpeed(model) && (kind == "image" || kind == "video") {
 		r, err := s.ResolveModel(ctx, a, Role(kind), model)
 		return r.Model, err
 	}

@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // deckOrder lists the mix categories furthest below their share of the recent deck first. Videos
@@ -395,7 +396,7 @@ const modifierShare = .25
 
 // modifiers are the Animate modifiers the account ticked.
 func (s *Service) modifiers(ctx context.Context, a accounts.Account) ([]library.Template, error) {
-	p, err := s.Store.Preferences(ctx, a.ID)
+	p, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil || p.Modifiers == nil {
 		return nil, err
 	}
@@ -425,7 +426,7 @@ func (s *Service) Shapes(ctx context.Context, a accounts.Account, kind string, p
 		width, height := radiance.Size(cmp.Or(size, cards[model].DefaultSize))
 		rank := slices.Index(capability.Tiers, cards[model].Tier(int(steps)))
 		out[model] = requests.Shape{Rank: rank, Width: width, Height: height,
-			Quick: cards[model].Speed == store.SpeedFast, Distilled: cards[model].Distilled(int(steps))}
+			Quick: cards[model].Speed == settings.SpeedFast, Distilled: cards[model].Distilled(int(steps))}
 	}
 	return out
 }

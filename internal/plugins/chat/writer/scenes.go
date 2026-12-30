@@ -22,8 +22,8 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -310,11 +310,11 @@ func (s *Service) SceneBrief(ctx context.Context, a accounts.Account, c wire.Con
 		}
 	}
 	if len(args.Characters) > 0 {
-		saved, err := s.Store.Characters(ctx, a.ID)
+		saved, err := s.Store.Characters.All(ctx, a.ID)
 		if err != nil {
 			return brief, err
 		}
-		saved = slices.DeleteFunc(saved, func(c store.Character) bool {
+		saved = slices.DeleteFunc(saved, func(c characters.Character) bool {
 			return !slices.ContainsFunc(args.Characters, func(name string) bool { return strings.EqualFold(c.Name, strings.TrimSpace(name)) })
 		})
 		if len(saved) > 0 {

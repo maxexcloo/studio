@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // pickClass is the model Studio chooses for a class of a kind while it can run, else
@@ -56,7 +57,7 @@ func (s Service) pickSpeed(ctx context.Context, entries []ModelEntry, kind, spee
 		return "", err
 	}
 	ranks := []string{"fast", "turbo"}
-	if speed == store.SpeedQuality {
+	if speed == settings.SpeedQuality {
 		ranks = []string{"quality", "standard"}
 	}
 	proven, err := s.proven(ctx, output)
@@ -95,7 +96,7 @@ func (s Service) cloudAllowed(ctx context.Context, a accounts.Account, kind, mod
 
 // presetRuns reports whether the account may write as a preset with its model, or its fallback, there.
 func (s Service) presetRuns(ctx context.Context, a accounts.Account, id string) bool {
-	p, err := s.Store.Preset(ctx, a, id)
+	p, err := s.Store.Settings.Preset(ctx, a, id)
 	if err != nil {
 		return false
 	}
@@ -119,7 +120,7 @@ func (s Service) pickFrom(ctx context.Context, a accounts.Account, kind, chosen 
 	if edit {
 		kind = "image"
 	}
-	if kind == "chat" && store.IsPreset(chosen) {
+	if kind == "chat" && settings.IsPreset(chosen) {
 		if s.presetRuns(ctx, a, chosen) {
 			return chosen, false, nil
 		}

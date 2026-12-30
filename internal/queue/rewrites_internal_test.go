@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // rewriter is an expand hook that holds each rewrite until the test lets it go, noting the prompts
@@ -75,7 +76,7 @@ func (f affinityFixture) batch(model string, prompts ...string) []store.Job {
 	f.t.Helper()
 	jobs := make([]store.Job, len(prompts))
 	for i, prompt := range prompts {
-		jobs[i] = store.Job{Kind: "image", Model: model, Enhance: store.EnhanceGuides, Request: fmt.Appendf(nil, `{"prompt":%q,"seed":%d}`, prompt, i)}
+		jobs[i] = store.Job{Kind: "image", Model: model, Enhance: settings.EnhanceGuides, Request: fmt.Appendf(nil, `{"prompt":%q,"seed":%d}`, prompt, i)}
 	}
 	if err := f.q.AdmitBatch(f.t.Context(), f.account, jobs, nil); err != nil {
 		f.t.Fatal(err)

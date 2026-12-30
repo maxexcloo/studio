@@ -52,6 +52,17 @@ func OpenStore(t testing.TB) *store.Store {
 	return OpenStoreAt(t, filepath.Join(t.TempDir(), "studio.sqlite"))
 }
 
+// OpenOwned returns a fresh store and the ID of its owner, an administrator.
+func OpenOwned(t testing.TB) (*store.Store, int64) {
+	t.Helper()
+	db := OpenStore(t)
+	owner, err := db.Accounts.SignIn(t.Context(), "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db, owner.ID
+}
+
 // OpenStoreAt opens a store at path, copying the pre-migrated base template when path does not
 // exist yet, and registers db.Close with t.Cleanup.
 func OpenStoreAt(t testing.TB, path string) *store.Store {

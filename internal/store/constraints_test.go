@@ -114,7 +114,7 @@ func TestDreamPolicyMovesToDreamSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	stored, err := db.Settings(t.Context())
+	stored, err := db.Settings.All(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

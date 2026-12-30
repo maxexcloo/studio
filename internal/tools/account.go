@@ -14,13 +14,13 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
-// chatPreferences are the preferences Chat and MCP read and change: store.Preferences' fields with
+// chatPreferences are the preferences Chat and MCP read and change: settings.Preferences' fields with
 // a tool tag, by JSON name, each as its schema.
-var chatPreferences = preferenceFields(reflect.TypeFor[store.Preferences]())
+var chatPreferences = preferenceFields(reflect.TypeFor[settings.Preferences]())
 
 func preferenceFields(t reflect.Type) map[string]map[string]any {
 	out := map[string]map[string]any{}
@@ -59,7 +59,7 @@ func preferenceFields(t reflect.Type) map[string]map[string]any {
 
 // chatPreferencesOf keeps the preferences Chat and MCP work with, leaving out what only the app
 // keeps, such as drafts and what was last seen.
-func (s services) chatPreferencesOf(prefs store.Preferences) (map[string]json.RawMessage, error) {
+func (s services) chatPreferencesOf(prefs settings.Preferences) (map[string]json.RawMessage, error) {
 	raw, err := json.Marshal(prefs)
 	if err != nil {
 		return nil, err
@@ -115,7 +115,7 @@ func (s services) preferences(ctx context.Context, a accounts.Account, raw json.
 	if err := plugin.Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
+	prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -139,11 +139,11 @@ func (s services) setPreferences(ctx context.Context, a accounts.Account, raw js
 		if len(args.Changes) > 0 {
 			return nil, invalid("give changes or reset, not both")
 		}
-		prefs, err := s.Store.ResetPreferences(ctx, a.ID)
+		prefs, err := s.Store.Settings.ResetPreferences(ctx, a.ID)
 		if err != nil {
 			return nil, err
 		}
-		store.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
+		settings.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
 		shown, err := s.chatPreferencesOf(prefs)
 		return map[string]any{"preferences": shown}, err
 	}
@@ -159,30 +159,30 @@ func (s services) setPreferences(ctx context.Context, a accounts.Account, raw js
 	if err != nil {
 		return nil, err
 	}
-	var patch store.Preferences
+	var patch settings.Preferences
 	if err := json.Unmarshal(changes, &patch); err != nil {
 		return nil, invalid(err.Error())
 	}
-	prefs, err := s.Store.PatchPreferences(ctx, a.ID, patch)
-	if errors.Is(err, store.ErrPreferences) {
+	prefs, err := s.Store.Settings.PatchPreferences(ctx, a.ID, patch)
+	if errors.Is(err, settings.ErrPreferences) {
 		return nil, plugin.ToolError{Message: err.Error()}
 	}
 	if err != nil {
 		return nil, err
 	}
-	store.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
+	settings.PreferencesChanged.Publish(s.Publish, a.ID, prefs)
 	shown, err := s.chatPreferencesOf(prefs)
 	return map[string]any{"preferences": shown}, err
 }
 
 type accountArgs struct {
-	Action   string               `json:"action"`
-	Group    *accounts.Group      `json:"group"`
-	GroupID  *string              `json:"group_id"`
-	Account  int64                `json:"account"`
-	Role     *string              `json:"role"`
-	Disabled *bool                `json:"disabled"`
-	Work     *store.WorkOverrides `json:"work"`
+	Action   string                  `json:"action"`
+	Group    *accounts.Group         `json:"group"`
+	GroupID  *string                 `json:"group_id"`
+	Account  int64                   `json:"account"`
+	Role     *string                 `json:"role"`
+	Disabled *bool                   `json:"disabled"`
+	Work     *settings.WorkOverrides `json:"work"`
 }
 
 var accountActions = []string{"list", "work", "save_group", "set_default", "set_user", "set_work"}
@@ -242,15 +242,15 @@ func (s services) changeAccounts(ctx context.Context, a accounts.Account, args a
 		if args.Account <= 0 || args.Work == nil {
 			return nil, invalid("give set_work an account and work")
 		}
-		prefs, err := s.Store.PatchAccountWork(ctx, a.ID, args.Account, *args.Work)
-		if errors.Is(err, store.ErrPreferences) {
+		prefs, err := s.Store.Settings.PatchAccountWork(ctx, a.ID, args.Account, *args.Work)
+		if errors.Is(err, settings.ErrPreferences) {
 			return nil, plugin.ToolError{Message: err.Error()}
 		}
 		if err != nil {
 			return nil, err
 		}
-		store.PreferencesChanged.Publish(s.Publish, args.Account, prefs)
-		return s.Store.AccountWork(ctx, a.ID, args.Account)
+		settings.PreferencesChanged.Publish(s.Publish, args.Account, prefs)
+		return s.Store.Settings.AccountWork(ctx, a.ID, args.Account)
 	case "save_group":
 		if args.Group == nil || !args.Group.Valid() {
 			return nil, plugin.ToolError{Message: "Give the group a name, valid model grants and known features"}

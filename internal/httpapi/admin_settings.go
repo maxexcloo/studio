@@ -17,8 +17,8 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -46,7 +46,7 @@ func (a API) appSettings(ctx context.Context, account accounts.Account, _ plugin
 	if err := administrators(account); err != nil {
 		return nil, err
 	}
-	stored, err := a.DB.Settings(ctx)
+	stored, err := a.DB.Settings.All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func (a API) setAppSetting(ctx context.Context, account accounts.Account, in plu
 	if err := administrators(account); err != nil {
 		return nil, err
 	}
-	stored, err := a.DB.Settings(ctx)
+	stored, err := a.DB.Settings.All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func (a API) setAppSetting(ctx context.Context, account accounts.Account, in plu
 			return nil, plugin.Refuse(http.StatusBadRequest, "Provide an environment variable name such as "+config.Variable(key))
 		}
 	}
-	if text, _ := value.(string); store.IsOwnPreset(text) {
+	if text, _ := value.(string); settings.IsOwnPreset(text) {
 		return nil, plugin.Refuse(http.StatusBadRequest, "Choose a preset offered to everyone for "+key)
 	}
 	if text, _ := value.(string); key == "server.public-url" && text != "" {
@@ -143,15 +143,15 @@ func (a API) setAppSetting(ctx context.Context, account accounts.Account, in plu
 			return nil, err
 		}
 		if value == nil {
-			if err := a.DB.ClearSetting(ctx, account.ID, key); err != nil {
+			if err := a.DB.Settings.ClearSetting(ctx, account.ID, key); err != nil {
 				return nil, adminError(err)
 			}
 		}
 	} else {
 		if value == nil {
-			err = a.DB.ClearSetting(ctx, account.ID, key)
+			err = a.DB.Settings.ClearSetting(ctx, account.ID, key)
 		} else {
-			err = a.DB.SaveSetting(ctx, account.ID, key, value, nil)
+			err = a.DB.Settings.SaveSetting(ctx, account.ID, key, value, nil)
 		}
 		if err != nil {
 			return nil, adminError(err)
@@ -331,7 +331,7 @@ func (a API) exportSettings(w http.ResponseWriter, r *http.Request, account acco
 	if !plugin.Respond(w, administrators(account), "") {
 		return
 	}
-	stored, err := a.DB.Settings(r.Context())
+	stored, err := a.DB.Settings.All(r.Context())
 	if !plugin.Respond(w, err, "") {
 		return
 	}
@@ -362,7 +362,7 @@ func (a API) restart(ctx context.Context, account accounts.Account, _ plugin.Non
 // starts refuses a restart that Studio wouldn't come back from, saying what its settings lack.
 func (a API) starts(ctx context.Context) error {
 	s := a.Settings
-	stored, err := a.DB.Settings(ctx)
+	stored, err := a.DB.Settings.All(ctx)
 	if err != nil {
 		return err
 	}

@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -104,11 +105,11 @@ const animatedSeconds = 8
 // clipSeconds is the length an item is animated for: the account's own, else animatedSeconds where
 // the model makes it in one go, else the model's usual one, 0 when unknown.
 func (s *Service) clipSeconds(ctx context.Context, a accounts.Account, video capability.Set, model string) (float64, error) {
-	work, _, err := s.Store.Work(ctx)
+	work, _, err := s.Store.Settings.Work(ctx)
 	if err != nil {
 		return 0, err
 	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
+	prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -409,7 +410,7 @@ func (s *Service) wantedMotion(ctx context.Context, a accounts.Account, prompt s
 func (s *Service) Animate(ctx context.Context, a accounts.Account, input AnimateInput, run bool) (animateResult, error) {
 	result := animateResult{Prompts: []motionDraft{}, Jobs: []store.Job{}}
 	if !store.ValidSelection(input.IDs) || len(input.IDs) > jobrequest.MaxReuse || len(input.Prompt) > 16384 || len(input.Trail) > 64 ||
-		input.Prompt != "" && len(input.IDs) != 1 || input.Count < 0 || input.Count > store.MaxImageCount {
+		input.Prompt != "" && len(input.IDs) != 1 || input.Count < 0 || input.Count > settings.MaxImageCount {
 		return result, ErrInput
 	}
 	if input.Prompt == "" && !a.Access.Features["promptAssistant"] {

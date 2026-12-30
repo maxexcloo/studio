@@ -4,11 +4,11 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Speeds are the two classes people choose generation models by, fastest first.
-var Speeds = []string{store.SpeedFast, store.SpeedQuality}
+var Speeds = []string{settings.SpeedFast, settings.SpeedQuality}
 
 // Tiers are the finer steps within the Speeds, fastest first, that Studio's own choices rank by.
 var Tiers = []string{"turbo", "fast", "standard", "quality"}
@@ -18,9 +18,9 @@ var Tiers = []string{"turbo", "fast", "standard", "quality"}
 func SpeedOf(tier string) string {
 	switch slices.Index(Tiers, tier) {
 	case 0, 1:
-		return store.SpeedFast
+		return settings.SpeedFast
 	case 2, 3:
-		return store.SpeedQuality
+		return settings.SpeedQuality
 	}
 	return ""
 }
@@ -34,7 +34,7 @@ func (c Set) Tier(steps int) string {
 	switch {
 	case c.Speed == "" || SpeedOf(tier) == c.Speed:
 		return tier
-	case c.Speed == store.SpeedFast:
+	case c.Speed == settings.SpeedFast:
 		return "fast"
 	}
 	return "standard"
@@ -55,7 +55,7 @@ func (c Set) stepTier(steps int) string {
 // Distilled reports whether the model runs at the few steps, or the one count, it was trained for,
 // whatever its Speed: a slow model may still take few steps.
 func (c Set) Distilled(steps int) bool {
-	return c.FixedSteps > 0 || SpeedOf(c.stepTier(steps)) == store.SpeedFast
+	return c.FixedSteps > 0 || SpeedOf(c.stepTier(steps)) == settings.SpeedFast
 }
 
 // classed sets a generation model's Speed: the one stated, else its step count's.

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Submission is a job as a person submits it, with its settings already chosen: a kind, a provider
@@ -46,7 +47,7 @@ func (in Submission) Job() (store.Job, int, error) {
 	if count := in.Request.Count; count != nil && in.Kind == "image" && in.Provider == provenance.ProviderCloud {
 		repeat, in.Request.Count = int(*count), nil
 	}
-	if !ok || repeat < 1 || repeat > store.MaxImageCount || strings.TrimSpace(in.Model) == "" ||
+	if !ok || repeat < 1 || repeat > settings.MaxImageCount || strings.TrimSpace(in.Model) == "" ||
 		!slices.Contains([]string{"audio", "image", "video", "upscale"}, in.Kind) || !slices.Contains([]provenance.Provider{"", provenance.ProviderRadiance, provenance.ProviderCloud}, in.Provider) ||
 		!slices.Contains(provenance.Actions, in.Action) || in.Action != "" && in.ParentID == nil || len(in.Trail) > 64 || len(in.Run) > 64 ||
 		len(in.Title) > store.MaxTitle || in.Title != "" && in.Run == "" ||
@@ -84,7 +85,7 @@ func wildcardJobs(job store.Job, repeat int) []store.Job {
 	_ = json.Unmarshal(request["n"], &count)
 	seeded := json.Unmarshal(request["seed"], &seed) == nil
 	// Admission refuses a count out of range.
-	if count < 1 || count > store.MaxImageCount {
+	if count < 1 || count > settings.MaxImageCount {
 		return jobs
 	}
 	resolved := prompts.Wildcards(prompt, count, rand.New(rand.NewPCG(seed, 0)))

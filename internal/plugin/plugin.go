@@ -134,7 +134,7 @@ func (s Services) OwnWriter(ctx context.Context, a accounts.Account) radiance.Mo
 // OwnWriter first and as it prefers uncensored versions. ctx says already whether anybody waits
 // (radiance.WithBackground).
 func (s Services) WriteFor(ctx context.Context, a accounts.Account) context.Context {
-	versions, err := s.Store.UncensoredVersions(ctx, a)
+	versions, err := s.Store.Settings.UncensoredVersions(ctx, a)
 	if err != nil {
 		slog.Warn("Studio could not read its models' uncensored versions", "error", err)
 	}

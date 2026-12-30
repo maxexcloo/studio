@@ -20,10 +20,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // A job's Enhance names the Improve Prompt style its prompt is rewritten with just before it
-// runs; "off" sends the prompt as written, and store.EnhanceGuides only adapts it to the model's guide.
+// runs; "off" sends the prompt as written, and settings.EnhanceGuides only adapts it to the model's guide.
 const enhanceOff = "off"
 
 // tidyStyle is the lightest level, which adds nothing.
@@ -120,15 +121,15 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *s
 	if strings.TrimSpace(prompt) == "" || job.Kind == "audio" {
 		return nil
 	}
-	var preferences store.Preferences
+	var preferences settings.Preferences
 	follows := typed && allowed
 	if (!chosen || !chosenAddOns) && follows {
 		var err error
-		if preferences, err = s.Store.Preferences(ctx, a.ID); err != nil {
+		if preferences, err = s.Store.Settings.Preferences(ctx, a.ID); err != nil {
 			return err
 		}
 		if !chosen {
-			style = cmp.Or(preferences.Enhance, store.DefaultEnhance)
+			style = cmp.Or(preferences.Enhance, settings.DefaultEnhance)
 		}
 		// Nobody asked for the default level, so a Studio with no text model runs without it.
 		if !chosen && preferences.Enhance == "" {
@@ -147,7 +148,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *s
 		}
 		return nil
 	}
-	if style != "" && style != store.EnhanceGuides {
+	if style != "" && style != settings.EnhanceGuides {
 		if _, err := s.style(ctx, a, "improve", style); err != nil {
 			if chosen || !errors.Is(err, library.ErrTemplate) {
 				return failures.FieldError{Field: "request.enhance", Err: err}
@@ -160,7 +161,7 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *s
 	}
 	kept := []string{}
 	for _, id := range addOns {
-		if id != store.AddOnGuides && id != store.AddOnNegative {
+		if id != settings.AddOnGuides && id != settings.AddOnNegative {
 			if _, err := s.style(ctx, a, "improve", id); err != nil {
 				if chosenAddOns || !errors.Is(err, library.ErrTemplate) {
 					return failures.FieldError{Field: "request.enhanceAddOns", Err: err}
@@ -180,12 +181,12 @@ func (s *Service) PrepareEnhance(ctx context.Context, a accounts.Account, job *s
 }
 
 // writes reports whether an add-on has the writer write something; Follow Guides only steers it.
-func writes(addOn string) bool { return addOn != store.AddOnGuides }
+func writes(addOn string) bool { return addOn != settings.AddOnGuides }
 
 // Enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
 // level or an add-on that writes, just before it runs. A failed rewrite fails the job, saying why,
 // rather than running the prompt as typed. A prompt that is only adapted to its model's guide
-// (store.EnhanceGuides) is finished already, so it runs as written where the model has no guide or the
+// (settings.EnhanceGuides) is finished already, so it runs as written where the model has no guide or the
 // text model can't adapt it. adapted reports whether it was. A motion prompt an assistant already
 // wrote (finishedMotion) runs as it is.
 func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *store.Job, params map[string]json.RawMessage) (adapted bool, err error) {
@@ -194,12 +195,12 @@ func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *store.Jo
 	if style == "" && !adds || json.Unmarshal(params["prompt"], &prompt) != nil {
 		return false, nil
 	}
-	if style != store.EnhanceGuides && s.finishedMotion(ctx, a, *job, prompt) {
+	if style != settings.EnhanceGuides && s.finishedMotion(ctx, a, *job, prompt) {
 		return false, nil
 	}
 	_ = json.Unmarshal(params["negative_prompt"], &negative)
 	target := job.Model
-	if style == store.EnhanceGuides {
+	if style == settings.EnhanceGuides {
 		guide, err := s.guideFor(ctx, a, job.Model, negative != "" || adds)
 		switch {
 		case ctx.Err() != nil:
@@ -213,10 +214,10 @@ func (s *Service) Enhance(ctx context.Context, a accounts.Account, job *store.Jo
 			}
 		}
 	}
-	adapted = style == store.EnhanceGuides
+	adapted = style == settings.EnhanceGuides
 	// The writer hears only of LoRAs with a guide to follow; the Library adds trigger words afterwards.
 	var loras, loraTexts []string
-	if adapted || job.EnhanceAddOns == nil || slices.Contains(job.EnhanceAddOns, store.AddOnGuides) {
+	if adapted || job.EnhanceAddOns == nil || slices.Contains(job.EnhanceAddOns, settings.AddOnGuides) {
 		for _, l := range provenance.LoRAsOf(params) {
 			loras = append(loras, l.Name)
 		}

@@ -31,6 +31,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -325,8 +326,8 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"promptHistory":false,"tileCaptions":"always"}`, nil, 200).Body.Close()
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"tileCaptions":null}`, nil, 200).Body.Close()
-	prefs := apitest.ReadJSON[store.Preferences](t, apitest.Request(t, f, "GET", "/api/preferences", "", nil, 200))
-	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || *prefs.TileCaptions != store.TileShowAlways {
+	prefs := apitest.ReadJSON[settings.Preferences](t, apitest.Request(t, f, "GET", "/api/preferences", "", nil, 200))
+	if prefs.PromptHistory == nil || *prefs.PromptHistory || prefs.TileCaptions == nil || *prefs.TileCaptions != settings.TileShowAlways {
 		t.Fatalf("preferences did not merge: %+v", prefs)
 	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"appearance":{"accent":"teal","density":"compact","preset":"darkroom"}}`, nil, 200).Body.Close()

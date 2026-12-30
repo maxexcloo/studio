@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -127,7 +128,7 @@ func (a Actions) Shown(ctx context.Context, account, id int64, show string) (sto
 // Names are the records an account's items are named by.
 type Names struct {
 	Collections []store.Collection
-	Characters  []store.Character
+	Characters  []characters.Character
 }
 
 // Names reads what Detail names an item's places by.
@@ -135,7 +136,7 @@ func (a Actions) Names(ctx context.Context, account int64) (names Names, err err
 	if names.Collections, err = a.DB.Collections(ctx, account); err != nil {
 		return names, err
 	}
-	names.Characters, err = a.DB.Characters(ctx, account)
+	names.Characters, err = a.DB.Characters.All(ctx, account)
 	return names, err
 }
 

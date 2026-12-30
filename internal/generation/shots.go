@@ -13,13 +13,15 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Shot is one picture to make of characters, or with a Still one clip that starts from it.
 type Shot struct {
 	Prompt     string
-	Characters []store.Character
+	Characters []characters.Character
 	// History is the steps that led to the prompt, empty where they aren't known.
 	History provenance.PromptHistory
 	Still   int64
@@ -67,7 +69,7 @@ func (s Service) Shots(ctx context.Context, a accounts.Account, model, aspect st
 				return nil, err
 			}
 		}
-		pictures := store.CharacterReferences(shot.Characters)
+		pictures := characters.CharacterReferences(shot.Characters)
 		use := kind
 		if kind == "image" && len(pictures) > 0 {
 			use = "edit"
@@ -140,7 +142,7 @@ func (s Service) Shots(ctx context.Context, a accounts.Account, model, aspect st
 	for i, t := range takes {
 		provider := s.Queue.ProviderOf(kind, t.on.model)
 		job := store.JobInput{Settings: t.settings, Prompt: t.prompt, Enhance: "off"}.Job(kind, provider)
-		job.Model, job.History, job.Characters = t.on.model, t.history, store.CharacterIDs(shots[i].Characters)
+		job.Model, job.History, job.Characters = t.on.model, t.history, characters.CharacterIDs(shots[i].Characters)
 		if kind == "video" {
 			job.ParentID, job.Action = &shots[i].Still, "animate"
 		}
@@ -169,7 +171,7 @@ func (s Service) ClipLength(ctx context.Context, a accounts.Account, model strin
 // shotModel is the model named, or its class (fast or quality), once Radiance serves it, else the account's for the kind (image,
 // edit or video), and whether that switched from a default no longer served.
 func (s Service) shotModel(ctx context.Context, a accounts.Account, entries []ModelEntry, kind, named string) (string, bool, error) {
-	if named != "" && !store.IsSpeed(named) {
+	if named != "" && !settings.IsSpeed(named) {
 		output := kind
 		if kind == "edit" {
 			output = "image"

@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -133,9 +134,9 @@ func AvoidHats(t *testing.T, db *store.Store, account int64) {
 	}
 }
 
-func CastCharacter(t *testing.T, db *store.Store, account int64, c store.Character) store.Character {
+func CastCharacter(t *testing.T, db *store.Store, account int64, c characters.Character) characters.Character {
 	t.Helper()
-	saved, err := db.SaveCharacter(t.Context(), account, c)
+	saved, err := db.Characters.SaveCharacter(t.Context(), account, c)
 	if err != nil {
 		t.Fatal(err)
 	}

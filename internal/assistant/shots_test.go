@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 const houseGuide = "House guide: name the lens first."
@@ -40,7 +41,7 @@ func TestVariationsAndStoryboardsReadTheirModelsGuide(t *testing.T) {
 			return err
 		}, []string{"kn0t", "Shipyards at night"}},
 		"storyboard": {`{"title":"Out","shots":[{"prompt":"A sailor casts off.","camera":"wide","seconds":5,"characters":[]}]}`, func(s *Service, a accounts.Account, _ store.Media) error {
-			if err := s.Store.SaveWork(t.Context(), a, store.WorkDefaults{TextModel: "cloud/talker"}, nil); err != nil {
+			if err := s.Store.Settings.SaveWork(t.Context(), a, settings.WorkDefaults{TextModel: "cloud/talker"}, nil); err != nil {
 				return err
 			}
 			_, err := s.writeShots(t.Context(), a, domains.ShotBrief{Brief: "A sailor leaves", Count: 1, ImageModel: radiancefake.ImageModel, VideoModel: radiancefake.VideoModel})
@@ -74,7 +75,7 @@ func TestStoryboardClipsTakeTheirModelsFormat(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	s.Radiance = radiance.New(upstream.URL, "")
-	if err := s.Store.SaveWork(t.Context(), a, store.WorkDefaults{TextModel: "cloud/talker"}, nil); err != nil {
+	if err := s.Store.Settings.SaveWork(t.Context(), a, settings.WorkDefaults{TextModel: "cloud/talker"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {

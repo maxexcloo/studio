@@ -9,7 +9,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // FirstAsked is the message that opened a conversation Studio may still title, or sql.ErrNoRows.
@@ -92,7 +93,7 @@ func (s *Service) ChangeCharacters(ctx context.Context, account int64, id string
 }
 
 // setUp sets a chat up as a preset does.
-func setUp(ctx context.Context, tx *sql.Tx, conversation string, p store.ChatPreset) error {
+func setUp(ctx context.Context, tx *sql.Tx, conversation string, p settings.ChatPreset) error {
 	servers, err := json.Marshal(append([]string{}, p.Servers...))
 	if err != nil {
 		return err
@@ -122,18 +123,18 @@ func setCharacters(ctx context.Context, tx *sql.Tx, account int64, conversation 
 }
 
 // Kept are the characters a conversation keeps, as they are saved now, in the order picked.
-func (s *Service) Kept(ctx context.Context, account int64, id string) ([]store.Character, error) {
+func (s *Service) Kept(ctx context.Context, account int64, id string) ([]characters.Character, error) {
 	c, err := s.Lookup(ctx, account, id)
 	if err != nil || len(c.Characters) == 0 {
 		return nil, err
 	}
-	saved, err := s.Store.Characters(ctx, account)
+	saved, err := s.Store.Characters.All(ctx, account)
 	if err != nil {
 		return nil, err
 	}
-	var out []store.Character
+	var out []characters.Character
 	for _, id := range c.Characters {
-		if at := slices.IndexFunc(saved, func(c store.Character) bool { return c.ID == id }); at >= 0 {
+		if at := slices.IndexFunc(saved, func(c characters.Character) bool { return c.ID == id }); at >= 0 {
 			out = append(out, saved[at])
 		}
 	}

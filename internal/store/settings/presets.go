@@ -1,4 +1,4 @@
-package store
+package settings
 
 import (
 	"context"
@@ -107,7 +107,7 @@ func (s *Store) Preset(ctx context.Context, a accounts.Account, id string) (Chat
 	if a.Access.Features["uncensoredModels"] {
 		return p, nil
 	}
-	restricted, err := s.Models.RestrictedModels(ctx)
+	restricted, err := s.models.RestrictedModels(ctx)
 	if err != nil {
 		return ChatPreset{}, err
 	}

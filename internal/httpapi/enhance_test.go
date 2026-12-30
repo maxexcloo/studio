@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // With no text model chosen, enhancing and a new chat use Studio's Text model, a cloud one included.
@@ -135,7 +136,7 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 		t.Fatalf("a rewrite cut short for another model should say so: %+v", failed)
 	}
 
-	if _, done, prompt := sent("fixture:system", ""); done.Enhance != store.DefaultEnhance || !strings.Contains(prompt, "Resolve ambiguities") {
+	if _, done, prompt := sent("fixture:system", ""); done.Enhance != settings.DefaultEnhance || !strings.Contains(prompt, "Resolve ambiguities") {
 		t.Fatalf("an account that never chose should get the default level and add-ons: %q %q", done.Enhance, prompt)
 	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"enhance":"off"}`, nil, 200).Body.Close()

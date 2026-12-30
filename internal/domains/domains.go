@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -126,7 +127,7 @@ type ClipBrief struct {
 type ShotBrief struct {
 	Brief                  string
 	Count                  int
-	Characters             []store.Character
+	Characters             []characters.Character
 	ImageModel, VideoModel string
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // variantLetter names a 0-based variant position as A..Z, AA..AZ, BA...
@@ -315,7 +316,7 @@ func comparisonJobs(input runInput) ([]store.Job, []store.JobInput, error) {
 			return nil, nil, errInput
 		}
 		in := variant.Settings
-		if in.Count != nil && (*in.Count < 1 || *in.Count > store.MaxImageCount) {
+		if in.Count != nil && (*in.Count < 1 || *in.Count > settings.MaxImageCount) {
 			return nil, nil, errInput
 		}
 		in.Prompt = cmp.Or(in.Prompt, input.Prompt)

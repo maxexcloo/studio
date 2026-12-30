@@ -1,4 +1,6 @@
-package store
+// Package characters holds the people an account keeps the same across runs, with the pictures and
+// words that say who each is.
+package characters
 
 import (
 	"context"
@@ -11,6 +13,12 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
+
+// Store is what the database holds of characters.
+type Store struct{ db *database.DB }
+
+// New is the characters of db.
+func New(db *database.DB) *Store { return &Store{db} }
 
 var (
 	ErrCharacterName    = errors.New("another character has this name")
@@ -99,69 +107,8 @@ func scanCharacter(row interface{ Scan(...any) error }) (Character, error) {
 	return c, err
 }
 
-// mediaCharacters lists who an item shows, reading shown_characters' two sides by the item, which
-// the view can't in a subquery that aggregates.
-const mediaCharacters = `(SELECT json_group_array(id) FROM (SELECT character_id AS id FROM media_characters WHERE media_id = media.id
-	UNION SELECT c.id FROM characters c WHERE c.account_id = media.account_id AND media.id IN (c.face, c.body, c.scene, c.angle, c.expressions, c.turnaround)))`
-
-// showing sets who each item shows, as mediaCharacters lists them, in one read of the characters.
-func showing(ctx context.Context, db database.Querier, items []Media) error {
-	if len(items) == 0 {
-		return nil
-	}
-	ids, at := make([]int64, len(items)), make(map[int64]*Media, len(items))
-	var accounts []int64
-	for i := range items {
-		m := &items[i]
-		ids[i], at[m.ID] = m.ID, m
-		if !slices.Contains(accounts, m.AccountID) {
-			accounts = append(accounts, m.AccountID)
-		}
-	}
-	rows, err := db.QueryContext(ctx, "SELECT media_id, character_id FROM media_characters WHERE media_id IN (SELECT value FROM json_each(?))", jsonIDs(ids))
-	if err != nil {
-		return err
-	}
-	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
-		var media, character int64
-		if err := rows.Scan(&media, &character); err != nil {
-			return none, err
-		}
-		at[media].Characters = append(at[media].Characters, character)
-		return none, nil
-	}); err != nil {
-		return err
-	}
-	// A character's own pictures show it too.
-	rows, err = db.QueryContext(ctx, `SELECT id, account_id, coalesce(face, 0), coalesce(body, 0), coalesce(scene, 0), coalesce(angle, 0), coalesce(expressions, 0), coalesce(turnaround, 0)
-		FROM characters WHERE account_id IN (SELECT value FROM json_each(?))`, jsonIDs(accounts))
-	if err != nil {
-		return err
-	}
-	if _, err := database.Collect(rows, func(rows *sql.Rows) (none struct{}, err error) {
-		var character, account int64
-		var pictures [6]int64
-		if err := rows.Scan(&character, &account, &pictures[0], &pictures[1], &pictures[2], &pictures[3], &pictures[4], &pictures[5]); err != nil {
-			return none, err
-		}
-		for _, picture := range pictures {
-			if m := at[picture]; m != nil && m.AccountID == account {
-				m.Characters = append(m.Characters, character)
-			}
-		}
-		return none, nil
-	}); err != nil {
-		return err
-	}
-	for i := range items {
-		slices.Sort(items[i].Characters)
-		items[i].Characters = slices.Compact(items[i].Characters)
-	}
-	return nil
-}
-
-// shown reads the account's characters among chosen, in their order, then those the items show.
-func shown(ctx context.Context, tx *sql.Tx, account int64, chosen, items []int64) ([]int64, error) {
+// Shown reads the account's characters among chosen, in their order, then those the items show.
+func Shown(ctx context.Context, tx *sql.Tx, account int64, chosen, items []int64) ([]int64, error) {
 	if len(chosen)+len(items) == 0 {
 		return []int64{}, nil
 	}
@@ -177,59 +124,14 @@ func shown(ctx context.Context, tx *sql.Tx, account int64, chosen, items []int64
 	return append([]int64{}, ids...), err
 }
 
-// ShownCharacters are the characters a job shows: those chosen for it, its parent's where none were
-// said, and those in the pictures and clips it is made from.
-func (s *Store) ShownCharacters(ctx context.Context, j Job) (ids []int64, err error) {
-	var items []int64
-	if j.Characters == nil && j.ParentID != nil {
-		items = append(items, *j.ParentID)
-	}
-	for _, ref := range j.References {
-		if ref.Role != "audio" && ref.Role != "song" {
-			items = append(items, ref.ID)
-		}
-	}
-	err = s.Read(ctx, func(tx *sql.Tx) error {
-		ids, err = shown(ctx, tx, j.AccountID, j.Characters, items)
-		return err
-	})
-	return ids, err
-}
-
-// keepCharacters records who a new item shows: what its job said, else, for one no job made, such as
-// a frame, cut or joined clip, those of the items it came from.
-func keepCharacters(ctx context.Context, tx *sql.Tx, m *Media) ([]int64, error) {
-	var items []int64
-	if m.Characters == nil {
-		if m.ParentID != nil {
-			items = append(items, *m.ParentID)
-		} else {
-			for _, ref := range m.Settings.References {
-				items = append(items, ref.ID)
-			}
-		}
-	}
-	ids, err := shown(ctx, tx, m.AccountID, m.Characters, items)
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO media_characters(media_id, character_id) VALUES (?, ?)", m.ID, id); err != nil {
-			return nil, err
-		}
-	}
-	slices.Sort(ids)
-	return ids, nil
-}
-
-// countAgain has the gallery count its filters afresh, as who its items show may have changed.
-func countAgain(ctx context.Context, tx *sql.Tx, account int64) error {
+// CountAgain has the gallery count its filters afresh, as who its items show may have changed.
+func CountAgain(ctx context.Context, tx *sql.Tx, account int64) error {
 	_, err := tx.ExecContext(ctx, "INSERT INTO media_revisions VALUES (?, 1) ON CONFLICT DO UPDATE SET revision = revision + 1", account)
 	return err
 }
 
-func (s *Store) Characters(ctx context.Context, account int64) ([]Character, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? ORDER BY name,id", account)
+func (s *Store) All(ctx context.Context, account int64) ([]Character, error) {
+	rows, err := s.db.ReadDB.QueryContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? ORDER BY name,id", account)
 	if err != nil {
 		return nil, err
 	}
@@ -252,12 +154,12 @@ func CharactersByID(ctx context.Context, tx *sql.Tx, account int64, ids []int64)
 
 // CharacterNamed finds one of the account's characters by its name, in any case.
 func (s *Store) CharacterNamed(ctx context.Context, account int64, name string) (Character, error) {
-	return scanCharacter(s.ReadDB.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? AND name=?", account, strings.TrimSpace(name)))
+	return scanCharacter(s.db.ReadDB.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE account_id=? AND name=?", account, strings.TrimSpace(name)))
 }
 
 // SaveCharacter adds the character, or changes the account's one of its ID.
 func (s *Store) SaveCharacter(ctx context.Context, account int64, c Character) (saved Character, err error) {
-	err = s.Write(ctx, func(tx *sql.Tx) error {
+	err = s.db.Write(ctx, func(tx *sql.Tx) error {
 		saved, err = PutCharacter(ctx, tx, account, c)
 		return err
 	})
@@ -304,17 +206,17 @@ func PutCharacter(ctx context.Context, tx *sql.Tx, account int64, c Character) (
 	if err != nil {
 		return saved, err
 	}
-	if err := countAgain(ctx, tx, account); err != nil {
+	if err := CountAgain(ctx, tx, account); err != nil {
 		return saved, err
 	}
 	return scanCharacter(tx.QueryRowContext(ctx, "SELECT "+characterColumns+" FROM characters c WHERE id=?", c.ID))
 }
 
 func (s *Store) DeleteCharacter(ctx context.Context, account, id int64) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "DELETE FROM characters WHERE account_id=? AND id=? RETURNING id", account, id).Scan(&id); err != nil {
 			return err
 		}
-		return countAgain(ctx, tx, account)
+		return CountAgain(ctx, tx, account)
 	})
 }

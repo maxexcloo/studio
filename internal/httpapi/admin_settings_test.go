@@ -412,7 +412,7 @@ func TestEnvVarLocksSettingAndExposesEnvVar(t *testing.T) {
 	}
 
 	// Non-env settings write cleanly to studio.yaml and reset cleanly from both YAML and SQLite.
-	if err := db.SaveSetting(t.Context(), 1, "models.embedding", "stale-db", nil); err != nil {
+	if err := db.Settings.SaveSetting(t.Context(), 1, "models.embedding", "stale-db", nil); err != nil {
 		t.Fatal(err)
 	}
 	apitest.Request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"from-ui"}`, nil, 200).Body.Close()
@@ -458,7 +458,7 @@ library:
 	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
 	// Trigger single-user account creation, then store an app setting in SQLite.
 	apitest.Request(t, f, "GET", "/api/admin/settings", "", nil, 200).Body.Close()
-	if err := db.SaveSetting(t.Context(), 1, "models.vision", "vision-db", nil); err != nil {
+	if err := db.Settings.SaveSetting(t.Context(), 1, "models.vision", "vision-db", nil); err != nil {
 		t.Fatal(err)
 	}
 

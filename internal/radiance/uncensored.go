@@ -24,7 +24,7 @@ func WithPreferred(ctx context.Context, model Model) context.Context {
 type versionsKey struct{}
 
 // WithVersions has the Vision model read images made with ctx as its uncensored version
-// (store.UncensoredVersions), where that is on Radiance.
+// (settings.UncensoredVersions), where that is on Radiance.
 func WithVersions(ctx context.Context, versions map[string]string) context.Context {
 	return context.WithValue(ctx, versionsKey{}, versions)
 }
@@ -120,12 +120,12 @@ func (a *Assistant) Prefers(ctx context.Context, client Catalogue, db *store.Sto
 	if a == nil {
 		return Model{}
 	}
-	prefs, err := db.Preferences(ctx, account.ID)
+	prefs, err := db.Settings.Preferences(ctx, account.ID)
 	if err != nil {
 		slog.Warn("Studio could not read an account's text model", "error", err)
 		return Model{}
 	}
-	versions, err := db.UncensoredVersions(ctx, account)
+	versions, err := db.Settings.UncensoredVersions(ctx, account)
 	if err != nil {
 		slog.Warn("Studio could not read the uncensored versions of its text models", "error", err)
 	}

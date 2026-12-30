@@ -26,7 +26,7 @@ func (s *Service) Create(ctx context.Context, a accounts.Account, in wire.NewCon
 	if in.Instructions != nil {
 		c.Instructions = *in.Instructions
 	} else {
-		prefs, err := s.Store.Preferences(ctx, a.ID)
+		prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 		if err != nil {
 			return c, err
 		}

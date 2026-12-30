@@ -19,15 +19,16 @@ import (
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Recipe is a saved recipe as it runs now. Gone says, for people, which of its model and LoRAs
 // Radiance no longer lists and what Closest, the recipe on the nearest it does, uses instead;
 // Closest is nil where no other model can take its place.
 type Recipe struct {
-	store.Recipe
-	Gone    string        `json:"gone,omitempty"`
-	Closest *store.Recipe `json:"closest,omitempty"`
+	settings.Recipe
+	Gone    string           `json:"gone,omitempty"`
+	Closest *settings.Recipe `json:"closest,omitempty"`
 }
 
 // likedRecipe is a model and LoRAs the account likes clearly more often than it likes anything, at
@@ -138,7 +139,7 @@ func (o *offered) missing(ctx context.Context, kind, model string, loras []prove
 }
 
 // now is a recipe as it runs now. LoRAs alone are for the model they run on to judge.
-func (o *offered) now(ctx context.Context, r store.Recipe) (Recipe, error) {
+func (o *offered) now(ctx context.Context, r settings.Recipe) (Recipe, error) {
 	out, target := Recipe{Recipe: r}, r.Model
 	if r.Model == "" {
 		return out, nil
@@ -212,7 +213,7 @@ func (o *offered) now(ctx context.Context, r store.Recipe) (Recipe, error) {
 // nearest is the working model closest to a recipe's that the account may use: its family's first,
 // then one that takes LoRAs where the recipe has some, the most alike by name and as the queue
 // ranks them (queue.Nearest), with the cloud's last. Empty without one.
-func (o *offered) nearest(ctx context.Context, r store.Recipe) string {
+func (o *offered) nearest(ctx context.Context, r settings.Recipe) string {
 	ids := o.Queue.Nearest(ctx, r.Kind, r.Model)
 	var clouds []string
 	for id, card := range o.cards {
@@ -243,7 +244,7 @@ func (o *offered) nearest(ctx context.Context, r store.Recipe) string {
 
 // onModel is a recipe's settings on another model: its shape and length within the model's card,
 // without what was tuned for the old one.
-func (o *offered) onModel(r store.Recipe, card capability.Set, model string) provenance.Settings {
+func (o *offered) onModel(r settings.Recipe, card capability.Set, model string) provenance.Settings {
 	old := r.Settings
 	s := provenance.Settings{Seconds: old.Seconds, Sound: old.Sound, LoRAs: old.LoRAs}
 	if card.Transparent {
@@ -315,7 +316,7 @@ func andList(names []string) string {
 
 // Recipes are the account's saved recipes as they run now, by name.
 func Recipes(ctx context.Context, s plugin.Services, a accounts.Account) ([]Recipe, error) {
-	saved, err := s.Store.Recipes(ctx, a.ID)
+	saved, err := s.Store.Settings.Recipes(ctx, a.ID)
 	if err != nil || len(saved) == 0 {
 		return []Recipe{}, err
 	}
@@ -326,7 +327,7 @@ func Recipes(ctx context.Context, s plugin.Services, a accounts.Account) ([]Reci
 	return o.recipes(ctx, saved)
 }
 
-func (o *offered) recipes(ctx context.Context, saved []store.Recipe) ([]Recipe, error) {
+func (o *offered) recipes(ctx context.Context, saved []settings.Recipe) ([]Recipe, error) {
 	out := []Recipe{}
 	for _, r := range saved {
 		if !o.allows(r.Kind, r.Model, r.Settings.LoRAs) {
@@ -344,38 +345,38 @@ func (o *offered) recipes(ctx context.Context, saved []store.Recipe) ([]Recipe, 
 // RecipeNamed is the account's recipe of a name, in any case, for a tool to run: with closest, its
 // closest replacement where something it uses is gone, which is otherwise refused; with lorasOnly,
 // its LoRAs alone.
-func RecipeNamed(ctx context.Context, s plugin.Services, a accounts.Account, name string, closest, lorasOnly bool) (store.Recipe, error) {
-	saved, err := s.Store.Recipes(ctx, a.ID)
+func RecipeNamed(ctx context.Context, s plugin.Services, a accounts.Account, name string, closest, lorasOnly bool) (settings.Recipe, error) {
+	saved, err := s.Store.Settings.Recipes(ctx, a.ID)
 	if err != nil {
-		return store.Recipe{}, err
+		return settings.Recipe{}, err
 	}
-	saved = slices.DeleteFunc(saved, func(r store.Recipe) bool { return !strings.EqualFold(r.Name, strings.TrimSpace(name)) })
+	saved = slices.DeleteFunc(saved, func(r settings.Recipe) bool { return !strings.EqualFold(r.Name, strings.TrimSpace(name)) })
 	if lorasOnly {
 		for i, r := range saved {
 			if len(r.Settings.LoRAs) == 0 {
-				return store.Recipe{}, plugin.InputError("the recipe " + r.Name + " has no LoRAs")
+				return settings.Recipe{}, plugin.InputError("the recipe " + r.Name + " has no LoRAs")
 			}
 			saved[i] = r.LoRAsOnly()
 		}
 	}
 	o, err := newOffered(ctx, s, a)
 	if err != nil {
-		return store.Recipe{}, err
+		return settings.Recipe{}, err
 	}
 	list, err := o.recipes(ctx, saved)
 	switch {
 	case err != nil:
-		return store.Recipe{}, err
+		return settings.Recipe{}, err
 	case len(list) == 0:
-		return store.Recipe{}, plugin.InputError("no recipe is named " + name + "; recipes lists them")
+		return settings.Recipe{}, plugin.InputError("no recipe is named " + name + "; recipes lists them")
 	case list[0].Gone == "":
 		return list[0].Recipe, nil
 	case closest && list[0].Closest != nil:
 		return *list[0].Closest, nil
 	case list[0].Closest != nil:
-		return store.Recipe{}, plugin.InputError(list[0].Gone + " Ask the user before running it with recipe_closest")
+		return settings.Recipe{}, plugin.InputError(list[0].Gone + " Ask the user before running it with recipe_closest")
 	}
-	return store.Recipe{}, plugin.InputError(list[0].Gone)
+	return settings.Recipe{}, plugin.InputError(list[0].Gone)
 }
 
 // likelyRate is the like rate a combination's ratings put it above with 95% confidence (the Wilson
@@ -442,7 +443,7 @@ func combination(kind, model string, loras []provenance.LoRA) string {
 // recipes lists the account's recipes and the combinations it may like to save.
 func (l library) recipes(ctx context.Context, a accounts.Account, _ plugin.None) (recipeList, error) {
 	out := recipeList{Items: []Recipe{}, Suggestions: []likedRecipe{}}
-	saved, err := l.Store.Recipes(ctx, a.ID)
+	saved, err := l.Store.Settings.Recipes(ctx, a.ID)
 	if err != nil {
 		return out, err
 	}
@@ -471,13 +472,13 @@ func (l library) recipes(ctx context.Context, a accounts.Account, _ plugin.None)
 	return out, nil
 }
 
-func (l library) saveRecipe(ctx context.Context, a accounts.Account, in store.Recipe) (store.Recipe, error) {
-	saved, err := l.Store.SaveRecipe(ctx, a.ID, in)
-	if errors.Is(err, store.ErrRecipe) {
+func (l library) saveRecipe(ctx context.Context, a accounts.Account, in settings.Recipe) (settings.Recipe, error) {
+	saved, err := l.Store.Settings.SaveRecipe(ctx, a.ID, in)
+	if errors.Is(err, settings.ErrRecipe) {
 		return saved, plugin.InputError(err.Error())
 	}
 	if err == nil {
-		store.RecipesChanged.Publish(l.Publish, a.ID, struct{}{})
+		settings.RecipesChanged.Publish(l.Publish, a.ID, struct{}{})
 	}
 	return saved, err
 }
@@ -487,10 +488,10 @@ type recipeName struct {
 }
 
 func (l library) deleteRecipe(ctx context.Context, a accounts.Account, in recipeName) (plugin.None, error) {
-	if err := l.Store.DeleteRecipe(ctx, a.ID, in.Name); err != nil {
+	if err := l.Store.Settings.DeleteRecipe(ctx, a.ID, in.Name); err != nil {
 		return plugin.None{}, plugin.Missing(err, "Recipe not found")
 	}
-	store.RecipesChanged.Publish(l.Publish, a.ID, struct{}{})
+	settings.RecipesChanged.Publish(l.Publish, a.ID, struct{}{})
 	return plugin.None{}, nil
 }
 
@@ -536,7 +537,7 @@ func (l library) recipesTool(ctx context.Context, a accounts.Account, raw json.R
 	case "", "list":
 		return l.recipes(ctx, a, plugin.None{})
 	case "save":
-		r := store.Recipe{Name: args.Name, Kind: cmp.Or(args.Kind, "image"), Model: args.Model}
+		r := settings.Recipe{Name: args.Name, Kind: cmp.Or(args.Kind, "image"), Model: args.Model}
 		if args.ID != 0 {
 			item, err := l.Store.Media(ctx, a.ID, args.ID)
 			if err != nil {

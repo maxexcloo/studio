@@ -10,13 +10,14 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Preset is a preset someone chose in place of a text model, with the ID that names it. Its setup
 // holds for its model and its fallback alone: work that moves to any other model leaves it behind.
 type Preset struct {
 	ID string
-	store.ChatPreset
+	settings.ChatPreset
 }
 
 // Variety tells a writer how far a batch's prompts should differ, by a chat's or preset's Variety.
@@ -117,7 +118,7 @@ func Prepared(ctx context.Context, model string, messages []ChatMessage) (contex
 // chosen is the model a setting comes to, with the preset where it names one. A preset that is gone
 // or, like a model, that the call's account may not use counts as unset.
 func (a *Assistant) chosen(ctx context.Context, id string) (string, *Preset) {
-	if !store.IsPreset(id) {
+	if !settings.IsPreset(id) {
 		if account := accountOf(ctx); id != "" && account.ID != 0 && !account.Access.Features["uncensoredModels"] &&
 			(models.NamedUncensored(id) || a.Restricted != nil && a.Restricted(ctx, id)) {
 			return "", nil
@@ -129,7 +130,7 @@ func (a *Assistant) chosen(ctx context.Context, id string) (string, *Preset) {
 	}
 	p, err := a.Presets(ctx, accountOf(ctx), id)
 	if err != nil {
-		if !errors.Is(err, store.ErrPreset) {
+		if !errors.Is(err, settings.ErrPreset) {
 			slog.Warn("Studio could not read a text model preset", "error", err)
 		}
 		return "", nil

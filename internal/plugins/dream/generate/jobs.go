@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -35,7 +36,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 		}
 	}
 	var p *wire.Project
-	var characters []store.Character
+	var cast []characters.Character
 	var scores map[string]float64
 	var loras library.LoRAs
 	var m learn.Mix
@@ -59,7 +60,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 		if loras, err = library.ReadLoRAs(ctx, tx); err != nil {
 			return err
 		}
-		if characters, err = store.CharactersByID(ctx, tx, a.ID, in.Characters); err != nil {
+		if cast, err = characters.CharactersByID(ctx, tx, a.ID, in.Characters); err != nil {
 			return err
 		}
 		if m, err = learn.ReadMix(ctx, tx, a.ID, c.Kind); err != nil {
@@ -189,7 +190,7 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 		if c.Kind == "video" {
 			requests.ClipSettings(params, cards[memberModel], seconds)
 		}
-		people := projects.CastReferences(c.Kind, characters, cards[memberModel])
+		people := projects.CastReferences(c.Kind, cast, cards[memberModel])
 		if _, sized := params["size"]; c.Kind == "image" && len(people) > 0 && !sized && cards[memberModel].DefaultSize != "" {
 			// An edit that names no size takes its last reference's shape, such as a turnaround's.
 			params["size"] = cards[memberModel].DefaultSize
@@ -208,8 +209,8 @@ func (s *Service) MakeJobs(ctx context.Context, a accounts.Account, c wire.Card,
 			job.References = append(job.References, ref)
 		}
 		job.References = append(job.References, people...)
-		if len(characters) > 0 {
-			job.Characters = store.CharacterIDs(characters)
+		if len(cast) > 0 {
+			job.Characters = characters.CharacterIDs(cast)
 		}
 		if c.ProjectID != nil {
 			job.OriginRef = strconv.FormatInt(*c.ProjectID, 10)

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -212,7 +213,7 @@ func (s *Service) replyOf(ctx context.Context, m radiance.Model, messages []radi
 // card is the chat model id, or only its ID where the account isn't granted it: a fallback model
 // still writes, unfitted.
 func (s *Service) card(ctx context.Context, a accounts.Account, id string) radiance.Model {
-	if store.IsPreset(id) {
+	if settings.IsPreset(id) {
 		// The account's text model may be a preset, whose fallback writes while its own model can't.
 		if own := s.OwnWriter(ctx, a); own.Named() == id {
 			return own

@@ -8,7 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // A chat's prompts are adapted only for models whose guide they weren't written to: the one the chat is
@@ -22,10 +22,10 @@ func TestChatAdaptsPromptsOnlyForOtherGuides(t *testing.T) {
 	}{
 		"default": {map[string]any{"prompt": pictures[0]}, map[string]string{radiancefake.ImageModel: ""}},
 		"several models": {map[string]any{"prompt": pictures[0], "models": both},
-			map[string]string{radiancefake.ImageModel: "", radiancefake.InpaintModel: store.EnhanceGuides}},
-		"another model": {map[string]any{"prompt": pictures[0], "models": both[:1]}, map[string]string{radiancefake.InpaintModel: store.EnhanceGuides}},
+			map[string]string{radiancefake.ImageModel: "", radiancefake.InpaintModel: settings.EnhanceGuides}},
+		"another model": {map[string]any{"prompt": pictures[0], "models": both[:1]}, map[string]string{radiancefake.InpaintModel: settings.EnhanceGuides}},
 		"scenes": {map[string]any{"prompt": "People at work", "scenes": 1, "models": both},
-			map[string]string{radiancefake.ImageModel: store.EnhanceGuides, radiancefake.InpaintModel: ""}},
+			map[string]string{radiancefake.ImageModel: settings.EnhanceGuides, radiancefake.InpaintModel: ""}},
 		"off": {map[string]any{"prompt": pictures[0], "models": both, "enhance": "off"}, map[string]string{radiancefake.ImageModel: "", radiancefake.InpaintModel: ""}},
 	} {
 		t.Run(name, func(t *testing.T) {

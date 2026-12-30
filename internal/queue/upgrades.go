@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // upgradesSince is how far back a liked draft is still upgraded, and upgradeAgain how long one that
@@ -85,11 +86,11 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 		if err != nil {
 			return err
 		}
-		prefs, err := q.db.Preferences(ctx, id)
+		prefs, err := q.db.Settings.Preferences(ctx, id)
 		if err != nil {
 			return err
 		}
-		if prefs.DraftUpgrade() == store.DraftModeOff {
+		if prefs.DraftUpgrade() == settings.DraftModeOff {
 			continue
 		}
 		if q.upgradeHold != nil && q.upgradeHold(ctx, a) {
@@ -118,12 +119,12 @@ func (q *Queue) UpgradeLiked(ctx context.Context, idle time.Duration) error {
 
 // upgrade queues a liked draft's upgrade as the account's preferences choose, reporting whether it
 // could.
-func (q *Queue) upgrade(ctx context.Context, a accounts.Account, prefs store.Preferences, id int64) (bool, error) {
+func (q *Queue) upgrade(ctx context.Context, a accounts.Account, prefs settings.Preferences, id int64) (bool, error) {
 	item, err := q.db.Media(ctx, a.ID, id)
 	if err != nil {
 		return false, err
 	}
-	if prefs.DraftUpgrade() == store.DraftModeRemake {
+	if prefs.DraftUpgrade() == settings.DraftModeRemake {
 		if started, err := q.remakeLiked(ctx, a, item); err != nil || started {
 			return started, err
 		}

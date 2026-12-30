@@ -15,8 +15,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -199,7 +199,7 @@ func tryAdded(ctx context.Context, tx *sql.Tx, account int64, p wire.Project, f 
 		at := func(name string, w float64) wire.Side {
 			return wire.Side{Label: name + " " + strconv.FormatFloat(w, 'f', -1, 64), Params: map[string]any{"loras": []wire.LoRA{{Name: name, Weight: w}}}}
 		}
-		characters, err := store.CharactersByID(ctx, tx, account, p.Cast.Characters)
+		characters, err := characters.CharactersByID(ctx, tx, account, p.Cast.Characters)
 		if err != nil {
 			return false, err
 		}

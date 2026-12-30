@@ -328,7 +328,7 @@ func TestChatRemembersAcrossChats(t *testing.T) {
 	})
 	say(t, s, a, turns, "Remember that I live in Sydney")
 	s.wait()
-	prefs, err := s.Store.Preferences(t.Context(), a.ID)
+	prefs, err := s.Store.Settings.Preferences(t.Context(), a.ID)
 	if err != nil || prefs.ChatMemory == nil || *prefs.ChatMemory != "Lives in Sydney" {
 		t.Fatalf("saved %v, %v", prefs.ChatMemory, err)
 	}

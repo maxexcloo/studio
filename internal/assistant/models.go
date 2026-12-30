@@ -14,9 +14,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -26,7 +26,7 @@ func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (rad
 	if id == "" {
 		return radiance.Model{}, ErrModel
 	}
-	if store.IsPreset(id) {
+	if settings.IsPreset(id) {
 		p, err := s.preset(ctx, a, id)
 		if err != nil {
 			return radiance.Model{}, err
@@ -54,8 +54,8 @@ func (s *Service) Model(ctx context.Context, a accounts.Account, id string) (rad
 }
 
 func (s *Service) preset(ctx context.Context, a accounts.Account, id string) (*radiance.Preset, error) {
-	p, err := s.Store.Preset(ctx, a, id)
-	if errors.Is(err, store.ErrPreset) {
+	p, err := s.Store.Settings.Preset(ctx, a, id)
+	if errors.Is(err, settings.ErrPreset) {
 		err = ErrModel
 	}
 	return &radiance.Preset{ID: id, ChatPreset: p}, err
@@ -63,7 +63,7 @@ func (s *Service) preset(ctx context.Context, a accounts.Account, id string) (*r
 
 // modelID is the model an ID names itself or as a preset, or "" for a preset the account can't use.
 func (s *Service) modelID(ctx context.Context, a accounts.Account, id string) string {
-	if !store.IsPreset(id) {
+	if !settings.IsPreset(id) {
 		return id
 	}
 	p, err := s.preset(ctx, a, id)
@@ -97,7 +97,7 @@ func (s *Service) CloudModels(ctx context.Context, a accounts.Account) ([]radian
 
 // Chat answers with a cloud model through the Cloud plugin's gateway, else with Radiance.
 func (s *Service) Chat(ctx context.Context, model string, messages []radiance.ChatMessage, tools []radiance.ChatTool, delta func(string)) (radiance.ChatMessage, error) {
-	if store.IsPreset(model) {
+	if settings.IsPreset(model) {
 		return radiance.ChatMessage{}, ErrModel
 	}
 	if !radiance.CloudModel(model) {
@@ -171,7 +171,7 @@ type listedPreset struct {
 // withPresets adds the account's presets to its text models, each as its own model's entry; one whose
 // model isn't listed is left out.
 func (s *Service) withPresets(ctx context.Context, a accounts.Account, list []any) ([]any, error) {
-	presets, err := s.Store.OfferedPresets(ctx, a)
+	presets, err := s.Store.Settings.OfferedPresets(ctx, a)
 	if err != nil {
 		return nil, err
 	}

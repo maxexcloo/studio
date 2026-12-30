@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -83,11 +84,11 @@ type CharacterInput struct {
 	// Tried is when Dream last started making them.
 	Tried int64 `json:"tried,omitempty"`
 	// Saved is the character as the card's verdict saved them, for its undo.
-	Saved *store.Character `json:"saved,omitempty"`
+	Saved *characters.Character `json:"saved,omitempty"`
 }
 
 // CharacterOf is whom a character card holds, with the pictures made so far, or nil for another card.
-func CharacterOf(c Card) *store.Character {
+func CharacterOf(c Card) *characters.Character {
 	if c.Source != "character" {
 		return nil
 	}
@@ -96,7 +97,7 @@ func CharacterOf(c Card) *store.Character {
 	if in.Character == nil {
 		return nil
 	}
-	out := store.Character{Name: in.Character.Name, Appearance: in.Character.Appearance}
+	out := characters.Character{Name: in.Character.Name, Appearance: in.Character.Appearance}
 	if in.Character.Saved != nil {
 		out.ID = in.Character.Saved.ID
 	}
@@ -141,7 +142,7 @@ type Card struct {
 	Inputs  json.RawMessage `json:"inputs"`
 	Choices []memberState   `json:"choices"`
 	// Character is whom a character card holds, with the ID they were saved under once kept.
-	Character *store.Character `json:"character,omitempty"`
+	Character *characters.Character `json:"character,omitempty"`
 	// Parent is what the first result was made from, shown as its original.
 	Parent *store.Media `json:"parent,omitempty"`
 	// Clip is what a video card's motion writer is given while it is proposed.

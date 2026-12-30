@@ -12,9 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // guideKept is how long an MCP conversation is taken to still hold a guide it was sent.
@@ -72,7 +72,7 @@ func (s Service) guided(ctx context.Context, a accounts.Account, guides []string
 func (s Service) adapting(ctx context.Context, a accounts.Account, args Request, entries []ModelEntry, models []string) (map[string]string, error) {
 	out := map[string]string{}
 	if args.Enhance != "" || args.Kind == "audio" || !a.Access.Features["promptAssistant"] ||
-		args.EnhanceAddOns != nil && !slices.Contains(*args.EnhanceAddOns, store.AddOnGuides) {
+		args.EnhanceAddOns != nil && !slices.Contains(*args.EnhanceAddOns, settings.AddOnGuides) {
 		return out, nil
 	}
 	guides, known := map[string]string{}, map[string]bool{}
@@ -91,7 +91,7 @@ func (s Service) adapting(ctx context.Context, a accounts.Account, args Request,
 	}
 	for model, guide := range guides {
 		if len(known) != 1 || !known[guide] {
-			out[model] = store.EnhanceGuides
+			out[model] = settings.EnhanceGuides
 		}
 	}
 	return out, nil

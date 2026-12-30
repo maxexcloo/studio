@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // rewriteLimit is how many of a run's prompts are rewritten at once where nothing says how many the
@@ -94,7 +95,7 @@ func rewriteOf(job store.Job) (rewriteRun, rewriteKey) {
 	}
 	// One that can't be read fails as it is rewritten.
 	_ = json.Unmarshal(job.Request, &params)
-	writes := job.Enhance != "" || slices.ContainsFunc(job.EnhanceAddOns, func(id string) bool { return id != store.AddOnGuides })
+	writes := job.Enhance != "" || slices.ContainsFunc(job.EnhanceAddOns, func(id string) bool { return id != settings.AddOnGuides })
 	return rewriteRun{job.RewriteRun(), writes}, rewriteKey{job.Model, job.Enhance, strings.Join(job.EnhanceAddOns, ","), params.Prompt, params.Negative}
 }
 
