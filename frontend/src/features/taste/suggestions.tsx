@@ -3,7 +3,6 @@ import { For, Show } from "solid-js";
 
 import type { TasteAsk, TasteRef, TasteSuggestion } from "../../api/types.gen";
 import { ago } from "../../lib/format";
-import { undoable } from "../../lib/undo";
 import { settle } from "../../queries/client";
 import {
   undoSuggestion,
@@ -17,6 +16,7 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Section } from "../../ui/section";
 import { toast } from "../../ui/toast";
+import { undoable } from "../../ui/undo";
 import { useRefName } from "./names";
 
 /** Taste's suggestions: what to avoid everywhere, then tidy-ups of its own lists, each with why, what it changes and its preview. */

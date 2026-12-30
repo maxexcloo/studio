@@ -3,6 +3,7 @@ import { Dynamic, type JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
 import { browsing } from "../../app/browsing";
+import { Guard } from "../../app/guard";
 import { beneath, setLayerTitle } from "../../app/pages";
 import { leave } from "../../lib/back";
 import { documentScroller } from "../../lib/document-scroll";
@@ -12,7 +13,6 @@ import { desktop, inApp, touchOnly } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
-import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";

@@ -1,7 +1,7 @@
 import { createEffect } from "solid-js";
 
 import { usePreferences, useSavePreferences } from "../queries/settings";
-import { paintTheme, type Theme } from "./presets";
+import { paintTheme, type Theme } from "../theme/presets";
 
 /** Follows the account's saved theme, so a change on another device arrives here too. */
 export function useThemeSync() {

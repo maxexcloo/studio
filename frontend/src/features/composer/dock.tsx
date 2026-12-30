@@ -15,6 +15,7 @@ import {
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { choices, galleryPage, kindAt } from "../../app/gallery-state";
+import { Guard } from "../../app/guard";
 import { composing, masking, setComposing, setMasking, useOverViewer } from "../../app/over";
 import { barPage, front, page, setPage } from "../../app/pages";
 import { selecting } from "../../app/selected";
@@ -32,7 +33,6 @@ import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { DropHint, Spinner } from "../../ui/empty";
 import { Fold } from "../../ui/fold";
-import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { clipSlots, slots } from "../models/profile";

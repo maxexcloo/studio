@@ -7,7 +7,7 @@ afterAll(() => {
   vi.resetModules();
   vi.useRealTimers();
 });
-vi.mock("../theme/motion", () => ({
+vi.mock("../lib/motion", () => ({
   FOLDING: 160,
   motionScale: () => 1,
   reducedMotion: { matches: false },

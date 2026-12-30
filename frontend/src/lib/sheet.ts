@@ -1,5 +1,5 @@
-import { animate, reducedMotion, SLIDE_IN, SLIDE_OUT, SNAP } from "../theme/motion";
 import { drag, flung, pullDown, type Drag } from "./drag";
+import { animate, reducedMotion, SLIDE_IN, SLIDE_OUT, SNAP } from "./motion";
 
 const FRAME_MS = 16;
 

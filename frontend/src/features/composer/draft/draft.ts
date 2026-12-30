@@ -11,10 +11,10 @@ import type {
   StoreSettings,
 } from "../../../api/types.gen";
 import { persisted } from "../../../lib/persisted";
-import { undoable } from "../../../lib/undo";
 import { fetchItem } from "../../../queries/media";
 import type { MediaModel } from "../../../queries/models";
 import { toast } from "../../../ui/toast";
+import { undoable } from "../../../ui/undo";
 import {
   aspectOf as nearestAspect,
   composerKind,

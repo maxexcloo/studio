@@ -13,6 +13,7 @@ import {
   galleryPage,
   type Kind,
 } from "../../app/gallery-state";
+import { Guard } from "../../app/guard";
 import { page, scrollers } from "../../app/pages";
 import { clearSelection, selecting, setSelecting } from "../../app/selected";
 import { useDismiss } from "../../lib/back";
@@ -24,7 +25,6 @@ import { queryClient } from "../../queries/client";
 import { usePageCounts, useTimeline } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { DropHint, LoadingState } from "../../ui/empty";
-import { Guard } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";

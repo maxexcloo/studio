@@ -1,4 +1,4 @@
-import { toast } from "../ui/toast";
+import { toast } from "./toast";
 
 /** Copies text, resolving to whether it worked and reporting when it didn't; callers show success in place. */
 export async function copy(text: string) {

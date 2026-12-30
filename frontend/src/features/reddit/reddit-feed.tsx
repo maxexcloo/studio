@@ -1,12 +1,12 @@
 import { Copy, FolderInput, Trash2 } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
-import { copy } from "../../lib/clipboard";
 import { byName, collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
+import { copy } from "../../ui/clipboard";
 import { taken } from "../../ui/dialogs";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";

@@ -4,6 +4,7 @@ import { Save, X } from "lucide";
 import { createMemo, Loading, Show } from "solid-js";
 
 import type { CompareComparison, StoreMedia } from "../../api/types.gen";
+import { Guard } from "../../app/guard";
 import { useOpenComposer } from "../../app/over";
 import { page } from "../../app/pages";
 import { openShortcuts } from "../../app/sheets";
@@ -26,7 +27,6 @@ import { useModelName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { group } from "../../ui/menu-items";

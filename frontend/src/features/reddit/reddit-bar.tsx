@@ -13,16 +13,16 @@ import {
 } from "lucide";
 import { Show } from "solid-js";
 
-import { copy } from "../../lib/clipboard";
-import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
+import { copy } from "../../ui/clipboard";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byLabel, group } from "../../ui/menu-items";
 import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
+import { undoable } from "../../ui/undo";
 import { BrowseSort } from "../browse/sort";
 import { type RedditSubredditInfo, useDeleteCollection, useRenameCollection } from "./queries";
 import { setAsking, type Reddit } from "./reddit-actions";

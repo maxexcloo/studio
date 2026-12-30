@@ -2,16 +2,16 @@ import { useNavigate } from "@solidjs/router";
 import { ArrowLeft } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
+import { setHandover } from "../../app/handover";
 import { page, scrollers } from "../../app/pages";
 import { leave } from "../../lib/back";
-import { setHandover } from "../../lib/handover";
 import { leftAt, onLeave } from "../../lib/left";
+import { fadeIn, motionScale, reducedMotion } from "../../lib/motion";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { goingTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { unavailableModels, useChatModels } from "../../queries/assistant";
 import { queryClient, reportError } from "../../queries/client";
-import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";

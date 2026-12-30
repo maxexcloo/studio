@@ -4,8 +4,8 @@ import { createEffect, For, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../api/media";
 import { follow } from "../lib/link";
+import { reducedMotion } from "../lib/motion";
 import { attached } from "../lib/ref";
-import { reducedMotion } from "../theme/motion";
 import { Icon } from "../ui/icon";
 import { Poster } from "../ui/tile-media";
 import { useOpenViewer } from "./viewer-link";

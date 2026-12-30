@@ -4,9 +4,9 @@ import { X } from "lucide";
 import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import { holdHeight } from "../lib/held";
+import { reducedMotion } from "../lib/motion";
 import { createSheetMotion } from "../lib/sheet";
 import { desktop, keyboard } from "../lib/viewport";
-import { reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { Modal } from "./modal";

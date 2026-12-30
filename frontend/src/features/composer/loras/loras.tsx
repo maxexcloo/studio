@@ -2,7 +2,6 @@ import { Layers, Sparkles } from "lucide";
 import { createSignal, Show, untrack } from "solid-js";
 
 import { loraStrength } from "../../../data/models";
-import { undoable } from "../../../lib/undo";
 import { reportError } from "../../../queries/client";
 import { askAssistant, useAssistantModel } from "../../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../../queries/library";
@@ -12,6 +11,7 @@ import { Icon } from "../../../ui/icon";
 import { PickerChip } from "../../../ui/picker-chip";
 import { PickerColumns, PickerSwitch } from "../../../ui/picker-columns";
 import { toast } from "../../../ui/toast";
+import { undoable } from "../../../ui/undo";
 import { editing, useCurrent } from "../draft/current";
 import { draft, MAX_LORAS, updateDraft } from "../draft/draft";
 import { Recipes } from "../settings/recipes";

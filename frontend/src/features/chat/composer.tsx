@@ -17,7 +17,7 @@ import {
   setupOf,
   withPreset,
 } from "../../app/chat-presets";
-import { handover, setHandover } from "../../lib/handover";
+import { handover, setHandover } from "../../app/handover";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { useMcpServers } from "../../queries/account";
 import { ready } from "../../queries/client";

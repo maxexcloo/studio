@@ -1,4 +1,4 @@
-import { toast } from "../ui/toast";
+import { toast } from "./toast";
 
 /** A notification with Undo that stays long enough to reach. */
 export const undoable = (message: string, undo: () => void) =>

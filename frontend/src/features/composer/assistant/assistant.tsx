@@ -2,7 +2,6 @@ import { CircleMinus, PenLine, WandSparkles } from "lucide";
 import { flush, For, Show, snapshot } from "solid-js";
 
 import { useReviewFirst } from "../../../app/review-first";
-import { undoable } from "../../../lib/undo";
 import { useAssistantModel } from "../../../queries/composer";
 import { useMe } from "../../../queries/settings";
 import { askText } from "../../../ui/dialogs";
@@ -10,6 +9,7 @@ import { Spinner } from "../../../ui/empty";
 import { PickerHeading } from "../../../ui/grouped-picker";
 import { Icon } from "../../../ui/icon";
 import { CHOICES, Choice, PickerChip } from "../../../ui/picker-chip";
+import { undoable } from "../../../ui/undo";
 import { changeDraft, draft, updateDraft } from "../draft/draft";
 import { shortened, stepped } from "../draft/prompt-steps";
 import { NEGATIVE, useEnhance } from "../prompt/enhance";
