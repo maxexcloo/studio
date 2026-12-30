@@ -1,7 +1,13 @@
 import type { StorePreferences } from "../../../api/types.gen";
 import type { Scope } from "../../../app/gallery-state";
-import type { MenuItem } from "../../../ui/menu";
-import { layoutRows, showRows, tileShown, type Layout, type TileShow } from "../../../ui/tile-view";
+import {
+  layoutRows,
+  showRows,
+  tileShown,
+  type Layout,
+  type TileShow,
+} from "../../../ui/media/tile-view";
+import type { MenuItem } from "../../../ui/menus/menu";
 
 /** What the gallery's tiles show. */
 export const galleryShow = (p?: StorePreferences) =>

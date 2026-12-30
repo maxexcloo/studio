@@ -4,10 +4,10 @@ import { deviceName } from "../../../lib/device";
 import { dateTime } from "../../../lib/format";
 import { useSessions, useSignOutSession } from "../../../queries/account";
 import { signOut as signOutHere } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { Group, Preview } from "../../../ui/group";
-import { Row } from "../../../ui/row";
+import { Button } from "../../../ui/buttons/button";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { Group, Preview } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 
 /** Where this account was signed in most recently, each named by its browser, this device first; Sign Out Others ends the rest. */
 export function Sessions() {

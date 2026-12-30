@@ -8,11 +8,11 @@ import { matches } from "../../../lib/search";
 import { desktop } from "../../../lib/viewport";
 import { useCharacters } from "../../../queries/characters";
 import { ready } from "../../../queries/client";
-import { Button } from "../../../ui/button";
-import { Empty } from "../../../ui/empty";
-import { Icon } from "../../../ui/icon";
-import { PickerChip } from "../../../ui/picker-chip";
-import { SearchField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { SearchField } from "../../../ui/fields/text-field";
+import { Empty } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { PickerChip } from "../../../ui/pickers/picker-chip";
 import { picturesOf } from "../draft/character-prompt";
 import { CharacterGrid } from "./reference-characters";
 

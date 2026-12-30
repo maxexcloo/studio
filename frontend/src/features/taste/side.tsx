@@ -2,10 +2,10 @@ import { Show, createEffect, createSignal, untrack } from "solid-js";
 
 import type { TasteRef, TasteSide } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
-import { Chip } from "../../ui/chips";
-import { Group } from "../../ui/group";
-import { TagList } from "../../ui/tag-list";
-import { TextArea } from "../../ui/text-field";
+import { Chip } from "../../ui/buttons/chips";
+import { TextArea } from "../../ui/fields/text-field";
+import { Group } from "../../ui/rows/group";
+import { TagList } from "../../ui/rows/tag-list";
 import { AddRefs } from "./add-refs";
 import { KIND, sameRef, TRAITS, useRefName } from "./names";
 

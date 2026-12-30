@@ -1,9 +1,9 @@
 import { SquareDashed } from "lucide";
 import { createEffect, createSignal, lazy, Loading, Show, useContext } from "solid-js";
 
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
-import { CompactChips } from "../../../ui/picker-chip";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import { CompactChips } from "../../../ui/pickers/picker-chip";
 import { useCurrent } from "../draft/current";
 import { draft, updateDraft } from "../draft/draft";
 import { maskAsked, setMaskAsked } from "./mask-ask";

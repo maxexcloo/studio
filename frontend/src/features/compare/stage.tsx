@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { sound } from "../../lib/sound";
-import { Empty } from "../../ui/empty";
+import { Empty } from "../../ui/marks/empty";
 import type { Side as SideOf } from "../viewer/compare/compare-sides";
 import { Split } from "../viewer/compare/compare-split";
 import type { Layout } from "./compare";

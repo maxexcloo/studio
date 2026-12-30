@@ -4,8 +4,8 @@ import { chosen, selection, setSelecting, setSelection } from "../../../app/sele
 import { count } from "../../../lib/format";
 import { noop } from "../../../queries/client";
 import { useBulk } from "../../../queries/media";
-import { toast } from "../../../ui/toast";
-import { undoable } from "../../../ui/undo";
+import { toast } from "../../../ui/notices/toast";
+import { undoable } from "../../../ui/notices/undo";
 
 const DONE = { star: "liked", hide: "disliked", neutral: "unrated", delete: "deleted" };
 

@@ -6,8 +6,8 @@ import { count } from "../../../lib/format";
 import { isRecord } from "../../../lib/is-record";
 import { queryClient } from "../../../queries/client";
 import { saveItem } from "../../../queries/library";
-import { confirmAction } from "../../../ui/dialogs";
-import { toast } from "../../../ui/toast";
+import { confirmAction } from "../../../ui/dialogs/dialogs";
+import { toast } from "../../../ui/notices/toast";
 
 /** Reads the record Download saved, or the list Export saved, all of one kind. */
 export async function readRecords(

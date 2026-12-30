@@ -13,8 +13,10 @@ vi.mock("../../../queries/client", () => ({
 }));
 vi.mock("../../../queries/models", () => ({}));
 vi.mock("../../../queries/settings", () => ({}));
-vi.mock("../../../ui/dialogs", () => ({ confirmAction: (c: { run: () => void }) => c.run() }));
-vi.mock("../../../ui/toast", () => ({
+vi.mock("../../../ui/dialogs/dialogs", () => ({
+  confirmAction: (c: { run: () => void }) => c.run(),
+}));
+vi.mock("../../../ui/notices/toast", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), loading: vi.fn(), success: vi.fn() }),
 }));
 

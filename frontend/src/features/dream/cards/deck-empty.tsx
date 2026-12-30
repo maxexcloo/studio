@@ -2,8 +2,8 @@ import { Match, Switch } from "solid-js";
 
 import { count as counted, timeLabel } from "../../../lib/format";
 import { useDreamCount, useDreamState } from "../../../queries/dream";
-import { Button } from "../../../ui/button";
-import { Empty, LoadingState } from "../../../ui/empty";
+import { Button } from "../../../ui/buttons/button";
+import { Empty, LoadingState } from "../../../ui/marks/empty";
 import { prefs, savePrefs } from "./deck-prefs";
 import { activeFilters } from "./state";
 

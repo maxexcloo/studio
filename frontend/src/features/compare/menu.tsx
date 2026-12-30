@@ -24,10 +24,10 @@ import {
   useRenameComparison,
 } from "../../queries/compare";
 import { type MediaModel, offered, useMediaModels } from "../../queries/models";
-import { askText } from "../../ui/dialogs";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { byHeading, menuSection } from "../../ui/menu-items";
+import { askText } from "../../ui/dialogs/dialogs";
+import { Icon } from "../../ui/marks/icon";
+import type { MenuItem } from "../../ui/menus/menu";
+import { byHeading, menuSection } from "../../ui/menus/menu-items";
 import { recreate } from "../composer/draft/draft";
 import { ABOUT } from "../items/menus/about";
 import { comparisonDraft } from "./draft";

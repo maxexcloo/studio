@@ -23,9 +23,9 @@ import { useReadsImages } from "../../../queries/assistant";
 import { noop, ready } from "../../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../../queries/edits";
 import { offered, useMediaModels, useModelName } from "../../../queries/models";
-import { askText } from "../../../ui/dialogs";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
+import { askText } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
 import {
   byHeading,
   byLabel,
@@ -34,7 +34,7 @@ import {
   group,
   menuSection,
   onEach,
-} from "../../../ui/menu-items";
+} from "../../../ui/menus/menu-items";
 import { useTakesReferences } from "../../composer/draft/current";
 import { composer } from "../../composer/draft/draft";
 import { type Fix, openFix } from "../dialogs/dialogs";

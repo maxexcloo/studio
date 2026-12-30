@@ -5,7 +5,7 @@ import { fadeIn } from "../../lib/motion";
 import { pick } from "../../lib/pick";
 import { attached } from "../../lib/ref";
 import { createVirtualizer } from "../../lib/virtual";
-import { ContextMenu } from "../../ui/context-menu";
+import { ContextMenu } from "../../ui/menus/context-menu";
 import { createPlaced, Masonry } from "../browse/masonry";
 import type { RedditPost } from "./queries";
 import type { Reddit } from "./reddit-actions";

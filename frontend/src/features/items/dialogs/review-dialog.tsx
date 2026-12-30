@@ -4,14 +4,14 @@ import { Plus, X } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { desktop } from "../../../lib/viewport";
-import { Button } from "../../../ui/button";
-import { LoadingState } from "../../../ui/empty";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { DialogFooter } from "../../../ui/modal";
-import { Select } from "../../../ui/select";
-import { Sheet } from "../../../ui/sheet";
-import { TextArea } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { Select } from "../../../ui/fields/select";
+import { TextArea } from "../../../ui/fields/text-field";
+import { DialogFooter } from "../../../ui/layers/modal";
+import { Sheet } from "../../../ui/layers/sheet";
+import { LoadingState } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
 import type { Checked, Review, Written } from "./review-prompt";
 
 function Failure(props: { title: string; error: Error | null }) {

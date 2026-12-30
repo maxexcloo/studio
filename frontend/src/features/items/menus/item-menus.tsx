@@ -18,10 +18,10 @@ import { offered, useMediaModels } from "../../../queries/models";
 import { runTitle } from "../../../queries/runs";
 import { useMe } from "../../../queries/settings";
 import { useModelClasses } from "../../../queries/work";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { choice, shared } from "../../../ui/menu-items";
-import { toast } from "../../../ui/toast";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { choice, shared } from "../../../ui/menus/menu-items";
+import { toast } from "../../../ui/notices/toast";
 import {
   addItemReference,
   addVoices,

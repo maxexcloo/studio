@@ -7,8 +7,8 @@ import { useChatModels } from "../../queries/assistant";
 import { shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";
 import { useModelName } from "../../queries/models";
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { Button } from "../../ui/buttons/button";
+import { Icon } from "../../ui/marks/icon";
 import type { PromptSteps } from "../composer/draft/prompt-steps";
 import { JobPromptHistory } from "../viewer/details/prompt-history";
 

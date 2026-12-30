@@ -15,11 +15,11 @@ import {
   useSaveNotifications,
 } from "../../../queries/account";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { Group } from "../../../ui/group";
-import { Row } from "../../../ui/row";
-import { SwitchRow } from "../../../ui/switch";
+import { Button } from "../../../ui/buttons/button";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 
 const EVENTS: {
   key: keyof PushPreferences;

@@ -59,22 +59,25 @@ const globs: Record<string, { valid: string[][]; invalid: string[][] }> = {
   "feature-layers": {
     valid: [
       // The tests that read every file's source.
-      [
-        "parts.test.ts",
-        `import.meta.glob<string>(["./features/**/*.{ts,tsx}", "./data/plugins/*.ts"], ${TEXT});`,
-      ],
+      ["parts.test.ts", `import.meta.glob<string>("./**/*.{ts,tsx}", ${TEXT});`],
       ["rules.test.ts", `import.meta.glob<string>("./**/*.{ts,tsx}", ${TEXT});`],
-      ["ui/menu-descriptions.test.ts", `import.meta.glob<string>("../**/*.{ts,tsx}", ${TEXT});`],
-      ["ui/fold.tsx", 'import.meta.glob(["../{lib,ui}/**/*.ts", "!../ui/menu*"]);'],
+      [
+        "ui/menus/menu-descriptions.test.ts",
+        `import.meta.glob<string>("../../**/*.{ts,tsx}", ${TEXT});`,
+      ],
+      ["ui/rows/fold.tsx", 'import.meta.glob(["../../{lib,ui}/**/*.ts", "!../menus/**"]);'],
     ],
     invalid: [
-      ["ui/fold.tsx", 'import.meta.glob("../**/*.{ts,tsx}");'],
-      ["ui/fold.tsx", 'import.meta.glob("/src/features/dream/*.ts");'],
+      ["ui/rows/fold.tsx", 'import.meta.glob("../../**/*.{ts,tsx}");'],
+      ["ui/rows/fold.tsx", 'import.meta.glob("/src/features/dream/*.ts");'],
       ["features/gallery/toolbar.tsx", 'import.meta.glob("../*/viewer.tsx");'],
     ],
   },
   "feature-parts": {
-    valid: [["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/draft.*");']],
+    valid: [
+      ["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/draft.*");'],
+      ["features/chat/tool.tsx", 'import.meta.glob("../../ui/fields/switch.*");'],
+    ],
     invalid: [
       ["features/chat/tool.tsx", 'import.meta.glob("../composer/draft/*.ts");'],
       ["features/chat/tool.tsx", 'import.meta.glob("../*/draft/*.ts");'],
@@ -101,10 +104,10 @@ for (const [rule, { valid, invalid }] of Object.entries(globs)) {
 test("what sits beneath the features imports one way", () => {
   const of = (from: string, to: string, root = "/repo") =>
     !upward(`${root}/frontend/src/${from}`, `${root}/frontend/src/${to}`);
-  expect(of("ui/fold.tsx", "lib/motion")).toBe(true);
-  expect(of("ui/fold.tsx", "queries/client")).toBe(false);
-  expect(of("ui/fold.tsx", "api/media")).toBe(false);
-  expect(of("lib/link.ts", "ui/toast")).toBe(false);
+  expect(of("ui/rows/fold.tsx", "lib/motion")).toBe(true);
+  expect(of("ui/rows/fold.tsx", "queries/client")).toBe(false);
+  expect(of("ui/rows/fold.tsx", "api/media")).toBe(false);
+  expect(of("lib/link.ts", "ui/notices/toast")).toBe(false);
   expect(of("data/sync.ts", "queries/client")).toBe(false);
   expect(of("queries/client.ts", "data/core")).toBe(true);
   expect(of("queries/client.ts", "app/pages")).toBe(false);
@@ -115,7 +118,7 @@ test("what sits beneath the features imports one way", () => {
   expect(of("main.tsx", "features/shell/app")).toBe(true);
   expect(of("app/pages.ts", "main")).toBe(false);
   // A checkout under a folder named `src` reads the same.
-  expect(of("ui/fold.tsx", "lib/motion", "/home/src/studio")).toBe(true);
-  expect(of("ui/fold.tsx", "queries/client", "/home/src/studio")).toBe(false);
+  expect(of("ui/rows/fold.tsx", "lib/motion", "/home/src/studio")).toBe(true);
+  expect(of("ui/rows/fold.tsx", "queries/client", "/home/src/studio")).toBe(false);
   expect(of("main.tsx", "queries/client", "/home/src/studio")).toBe(true);
 });

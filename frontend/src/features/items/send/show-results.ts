@@ -10,7 +10,7 @@ import {
   showSimilar,
 } from "../../../app/gallery-state";
 import type { MediaFilter } from "../../../data/core";
-import { toast } from "../../../ui/toast";
+import { toast } from "../../../ui/notices/toast";
 
 /** The newest item a filter keeps. */
 const first = (query: MediaFilter): Promise<StoreMedia | undefined> =>

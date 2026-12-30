@@ -1,6 +1,6 @@
 import { collate } from "../../../lib/sort";
 import { KINDS, type MediaModel } from "../../../queries/models";
-import { familyOrder, headingOf } from "../../../ui/menu-items";
+import { familyOrder, headingOf } from "../../../ui/menus/menu-items";
 
 const KIND_LABELS: Record<string, string> = { image: "Images", video: "Videos" };
 

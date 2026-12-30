@@ -3,9 +3,9 @@ import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
 import { useOpenViewer } from "../../../app/viewer-link";
-import { Icon } from "../../../ui/icon";
-import { Menu, MoreButton } from "../../../ui/menu";
-import { Sheet } from "../../../ui/sheet";
+import { Sheet } from "../../../ui/layers/sheet";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu, MoreButton } from "../../../ui/menus/menu";
 import { divide, useItemActions } from "../../items/menus/actions";
 import { Details } from "./details";
 

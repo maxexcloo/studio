@@ -3,9 +3,9 @@ import { Show } from "solid-js";
 import type { DreamCast } from "../../../api/types.gen";
 import { openCharacter } from "../../../app/characters";
 import { useCharacters } from "../../../queries/characters";
-import { Button } from "../../../ui/button";
-import { Group } from "../../../ui/group";
-import { familyGroups } from "../../../ui/many-picker";
+import { Button } from "../../../ui/buttons/button";
+import { familyGroups } from "../../../ui/pickers/many-picker";
+import { Group } from "../../../ui/rows/group";
 import { NamePicker } from "./project-limits";
 
 /** The people a project keeps: saved characters, or anyone while none is chosen. */

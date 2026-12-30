@@ -7,7 +7,7 @@ import { useShortcuts } from "../../lib/shortcuts";
 import { wide } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { cachedMedia, useRating } from "../../queries/media";
-import { copy } from "../../ui/clipboard";
+import { copy } from "../../ui/notices/clipboard";
 import { chatKeys, type Thread } from "./cache";
 import { shown } from "./current";
 import { focusChatSearch } from "./list";

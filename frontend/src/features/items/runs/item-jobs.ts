@@ -30,10 +30,10 @@ import {
   useModels,
 } from "../../../queries/models";
 import { useMe } from "../../../queries/settings";
-import { chooseModels, chooseRows } from "../../../ui/dialogs";
-import type { MenuItem } from "../../../ui/menu";
-import { type Batch, byHeading, each, forSeveral } from "../../../ui/menu-items";
-import { toast } from "../../../ui/toast";
+import { chooseModels, chooseRows } from "../../../ui/dialogs/dialogs";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { type Batch, byHeading, each, forSeveral } from "../../../ui/menus/menu-items";
+import { toast } from "../../../ui/notices/toast";
 import { type PromptSteps, shortened } from "../../composer/draft/prompt-steps";
 import { plain, recipeRequest, rerunRequest, takesSource } from "./rerun";
 import { itemContext } from "./suggestions";

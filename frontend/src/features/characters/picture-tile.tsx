@@ -15,9 +15,9 @@ import { Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreJob } from "../../api/types.gen";
 import { usePreviews } from "../../queries/jobs";
-import { GeneratingPreview } from "../../ui/generating-preview";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { GeneratingPreview } from "../../ui/marks/generating-preview";
+import { Icon } from "../../ui/marks/icon";
+import { Menu, type MenuItem } from "../../ui/menus/menu";
 
 /**
  * One picture of a character, whose tap lists what can be done with it: seen, made, chosen,

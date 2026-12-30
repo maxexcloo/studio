@@ -1,7 +1,7 @@
 import { displayUrl, fileUrl, placeholderUrl, posterUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { desktop } from "../../../lib/viewport";
-import type { DeckMedia } from "../../../ui/deck-card";
+import type { DeckMedia } from "../../../ui/deck/deck-card";
 
 // Clips held whole, oldest first: bounded tighter on phones to prevent iOS WebContent jetsam reloads.
 const keepLimit = () => (desktop() ? 8 : 3);

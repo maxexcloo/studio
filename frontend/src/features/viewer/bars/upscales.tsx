@@ -2,8 +2,8 @@ import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
 import { desktop } from "../../../lib/viewport";
-import { Button } from "../../../ui/button";
-import { Menu } from "../../../ui/menu";
+import { Button } from "../../../ui/buttons/button";
+import { Menu } from "../../../ui/menus/menu";
 import { PREPARE_AFTER } from "../../items/menus/action-menus";
 import { useUpscaleNames, useUpscaleVersions } from "../../items/menus/upscales";
 

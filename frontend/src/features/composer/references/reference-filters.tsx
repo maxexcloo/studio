@@ -3,13 +3,13 @@ import { Show } from "solid-js";
 
 import { type Sort, sortsWhere } from "../../../app/gallery-state";
 import { useFacets } from "../../../queries/media";
-import { Button } from "../../../ui/button";
-import { type FilterFacet, FilterFacets } from "../../../ui/filter-facets";
-import { FilterPopup, RATING_OPTIONS } from "../../../ui/filter-popup";
-import { Icon } from "../../../ui/icon";
-import { SortMenu } from "../../../ui/sort-menu";
-import { SearchField } from "../../../ui/text-field";
-import { Controls } from "../../../ui/toolbar";
+import { Controls } from "../../../ui/bars/toolbar";
+import { Button } from "../../../ui/buttons/button";
+import { SearchField } from "../../../ui/fields/text-field";
+import { type FilterFacet, FilterFacets } from "../../../ui/filters/filter-facets";
+import { FilterPopup, RATING_OPTIONS } from "../../../ui/filters/filter-popup";
+import { Icon } from "../../../ui/marks/icon";
+import { SortMenu } from "../../../ui/menus/sort-menu";
 
 export type PickerFilter = {
   source: "gallery" | "uploads";

@@ -24,12 +24,12 @@ import {
   useSaveItem,
   wordsOf,
 } from "../../../queries/library";
-import { copy } from "../../../ui/clipboard";
-import { confirmAction } from "../../../ui/dialogs";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { byLabel, copyMenu, group, menuSection } from "../../../ui/menu-items";
-import { undoable } from "../../../ui/undo";
+import { confirmAction } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { byLabel, copyMenu, group, menuSection } from "../../../ui/menus/menu-items";
+import { copy } from "../../../ui/notices/clipboard";
+import { undoable } from "../../../ui/notices/undo";
 import { usable, useLoraInComposer } from "../../composer/draft/library-record";
 import { ABOUT } from "../../items/menus/about";
 import { save as saveFile } from "../../items/send/share";

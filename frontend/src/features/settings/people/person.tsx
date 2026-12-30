@@ -3,9 +3,9 @@ import { Show } from "solid-js";
 import type { StoreAdminAccount } from "../../../api/types.gen";
 import { useAccountPreferences } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Group } from "../../../ui/group";
-import { Modal } from "../../../ui/modal";
-import { SwitchRow } from "../../../ui/switch";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { Modal } from "../../../ui/layers/modal";
+import { Group } from "../../../ui/rows/group";
 import { TastePreferences } from "../../taste/preferences";
 import { DefaultsGroup } from "../models/default-rows";
 

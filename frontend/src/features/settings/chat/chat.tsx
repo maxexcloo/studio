@@ -2,10 +2,10 @@ import { Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS } from "../../../api/types.gen";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { askText } from "../../../ui/dialogs";
-import { Group } from "../../../ui/group";
-import { Row, RowValue } from "../../../ui/row";
+import { Button } from "../../../ui/buttons/button";
+import { askText } from "../../../ui/dialogs/dialogs";
+import { Group } from "../../../ui/rows/group";
+import { Row, RowValue } from "../../../ui/rows/row";
 import { OwnPresets } from "./chat-presets";
 import { Servers } from "./mcp-servers";
 

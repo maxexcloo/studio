@@ -2,8 +2,8 @@
 // the item as Studio would import it, which import it only once a row is chosen.
 import type { StoreLoRA, StoreMedia } from "../../api/types.gen";
 import { playing } from "../../app/browsing";
-import type { MenuItem } from "../../ui/menu";
-import { toast } from "../../ui/toast";
+import type { MenuItem } from "../../ui/menus/menu";
+import { toast } from "../../ui/notices/toast";
 import { useItemMenus } from "../items/menus/action-menus";
 import { useItemJobs } from "../items/runs/item-jobs";
 

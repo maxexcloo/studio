@@ -9,16 +9,16 @@ afterAll(() => void vi.resetModules());
 vi.mock("@solidjs/router", () => ({ useNavigate: () => () => {} }));
 vi.mock("@tanstack/solid-query", () => ({}));
 vi.mock("../../../app/record-editor", () => ({}));
-vi.mock("../../../ui/clipboard", () => ({ copy }));
-vi.mock("../../../ui/undo", () => ({}));
+vi.mock("../../../ui/notices/clipboard", () => ({ copy }));
+vi.mock("../../../ui/notices/undo", () => ({}));
 vi.mock("../../../queries/library", () => ({
   useDeleteItem: () => ({}),
   useMarkReviewed: () => ({}),
   useSaveItem: () => ({}),
   wordsOf: (d: { triggers?: string[] }) => d.triggers ?? [],
 }));
-vi.mock("../../../ui/dialogs", () => ({}));
-vi.mock("../../../ui/icon", () => ({ Icon: () => null }));
+vi.mock("../../../ui/dialogs/dialogs", () => ({}));
+vi.mock("../../../ui/marks/icon", () => ({ Icon: () => null }));
 vi.mock("../../composer/draft/library-record", () => ({
   usable: (e: LibraryEntry) => e.kind === "loras",
   useLoraInComposer: () => () => {},
@@ -29,7 +29,7 @@ vi.mock("./import-records", () => ({}));
 vi.mock("../list/review", () => ({ unreviewed: () => false, waiting: () => true }));
 
 const { useRecordMenu } = await import("./menu");
-const { sectionsOf } = await import("../../../ui/menu-rows.fixture");
+const { sectionsOf } = await import("../../../ui/menus/menu-rows.fixture");
 
 const record = (kind: string, data = {}): LibraryEntry => ({
   id: "ink",

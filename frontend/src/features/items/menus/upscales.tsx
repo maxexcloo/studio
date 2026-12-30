@@ -7,8 +7,8 @@ import { ago, dateTime } from "../../../lib/format";
 import { ready } from "../../../queries/client";
 import { useUpscalers } from "../../../queries/edits";
 import { fetchUpscales, useCachedUpscales, useShowUpscale } from "../../../queries/media";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
 
 /**
  * Names each upscale by its upscaler and size, as "RealPLKSR · 4096×4096", with its time when

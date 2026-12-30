@@ -1,11 +1,11 @@
 import { BookmarkPlus, Pencil, Plus, Trash2 } from "lucide";
 import { createMemo } from "solid-js";
 
-import { askText, confirmAction, taken } from "../../ui/dialogs";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { byLabel, group } from "../../ui/menu-items";
-import { undoable } from "../../ui/undo";
+import { askText, confirmAction, taken } from "../../ui/dialogs/dialogs";
+import { Icon } from "../../ui/marks/icon";
+import type { MenuItem } from "../../ui/menus/menu";
+import { byLabel, group } from "../../ui/menus/menu-items";
+import { undoable } from "../../ui/notices/undo";
 import { useHides } from "../browse/hides";
 import { hiddenPlace, titled } from "../browse/place-menu";
 import type { Saved } from "./civitai-lists";

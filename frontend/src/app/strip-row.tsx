@@ -6,8 +6,8 @@ import { thumbUrl } from "../api/media";
 import { follow } from "../lib/link";
 import { reducedMotion } from "../lib/motion";
 import { attached } from "../lib/ref";
-import { Icon } from "../ui/icon";
-import { Poster } from "../ui/tile-media";
+import { Icon } from "../ui/marks/icon";
+import { Poster } from "../ui/media/tile-media";
 import { useOpenViewer } from "./viewer-link";
 
 export const THUMB = "3.25rem";

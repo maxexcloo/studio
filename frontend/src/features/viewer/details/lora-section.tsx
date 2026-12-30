@@ -7,9 +7,9 @@ import { ready } from "../../../queries/client";
 import { useLibraryItems, wordsOf } from "../../../queries/library";
 import { useFamilyName } from "../../../queries/models";
 import { isAdmin, useMe } from "../../../queries/settings";
-import { DetailSection } from "../../../ui/detail-section";
-import { DetailLink } from "../../../ui/row";
-import { NameOrId } from "../../../ui/stored-id";
+import { NameOrId } from "../../../ui/marks/stored-id";
+import { DetailSection } from "../../../ui/rows/detail-section";
+import { DetailLink } from "../../../ui/rows/row";
 import type { FactLink } from "./detail-parts";
 
 /** A LoRA, or a model beside them, that something was made with. */

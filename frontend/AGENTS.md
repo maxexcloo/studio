@@ -4,7 +4,7 @@
 
 - Check UI changes against the Owner's Rules in [`DESIGN.md`](DESIGN.md) first.
 - Beside Solid 2, Tailwind 4, Kobalte and `lucide`, add no primitive or styling framework. Only custom media tools (masking, zoom, comparison, virtualised layouts) bypass `src/ui/`.
-- `src/ui/` holds one component per job, added when two screens need it; `src/app/` what features share; `scripts/parts.ts` features' folders and what each opens.
+- `src/ui/` holds one component per job, added when two screens need it; `src/app/` what features share; `scripts/parts.ts` folders and doors, `scripts/lint.js` import order.
 - Account events patch the query cache (`src/data/`, `features/*/events.ts`); screens never refetch or poll.
 - Use `lib/persisted.ts` for saved UI state, `lib/viewport.ts` not width media queries in components, `lib/document-scroll.ts` for phone scrolling.
 - Tag device- and engine-independent browser specs `@shared`.

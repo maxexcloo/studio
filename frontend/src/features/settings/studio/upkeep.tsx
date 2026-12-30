@@ -15,10 +15,10 @@ import {
   useUpkeep,
 } from "../../../queries/admin";
 import { useAppSettings, useDeployment } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
-import { Row } from "../../../ui/row";
-import { TextLink } from "../../../ui/text-link";
+import { Button } from "../../../ui/buttons/button";
+import { TextLink } from "../../../ui/buttons/text-link";
+import { Confirm } from "../../../ui/dialogs/confirm";
+import { Row } from "../../../ui/rows/row";
 import { Placed } from "../config/placed";
 import Metadata from "./metadata";
 

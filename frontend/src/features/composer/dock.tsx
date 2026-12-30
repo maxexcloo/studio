@@ -29,12 +29,12 @@ import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
 import { rereadModels, useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { swallowClick } from "../../ui/backdrop";
-import { Button } from "../../ui/button";
-import { DropHint, Spinner } from "../../ui/empty";
-import { Fold } from "../../ui/fold";
-import { Icon } from "../../ui/icon";
-import { TextArea } from "../../ui/text-field";
+import { Button } from "../../ui/buttons/button";
+import { TextArea } from "../../ui/fields/text-field";
+import { swallowClick } from "../../ui/layers/backdrop";
+import { DropHint, Spinner } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { Fold } from "../../ui/rows/fold";
 import { clipSlots, slots } from "../models/profile";
 import {
   AssistStatus,

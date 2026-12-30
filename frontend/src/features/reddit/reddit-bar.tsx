@@ -14,15 +14,15 @@ import {
 import { Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { Button } from "../../ui/button";
-import { copy } from "../../ui/clipboard";
-import { askText, confirmAction, taken } from "../../ui/dialogs";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { byLabel, group } from "../../ui/menu-items";
-import { Popup } from "../../ui/popup";
-import { Segmented } from "../../ui/segmented";
-import { undoable } from "../../ui/undo";
+import { Button } from "../../ui/buttons/button";
+import { Segmented } from "../../ui/buttons/segmented";
+import { askText, confirmAction, taken } from "../../ui/dialogs/dialogs";
+import { Popup } from "../../ui/layers/popup";
+import { Icon } from "../../ui/marks/icon";
+import type { MenuItem } from "../../ui/menus/menu";
+import { byLabel, group } from "../../ui/menus/menu-items";
+import { copy } from "../../ui/notices/clipboard";
+import { undoable } from "../../ui/notices/undo";
 import { BrowseSort } from "../browse/sort";
 import { type RedditSubredditInfo, useDeleteCollection, useRenameCollection } from "./queries";
 import { setAsking, type Reddit } from "./reddit-actions";

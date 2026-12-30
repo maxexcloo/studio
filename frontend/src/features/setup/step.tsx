@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { onSettled, Show } from "solid-js";
 
-import { Button } from "../../ui/button";
-import { Page } from "../../ui/page";
+import { Button } from "../../ui/buttons/button";
+import { Page } from "../../ui/pages/page";
 
 export type StepDirection = "forward" | "back";
 

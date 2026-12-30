@@ -4,9 +4,9 @@ import { For, Show } from "solid-js";
 import type { DreamModelQuality, DreamQualityFinding } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { useQuality } from "../../queries/dream";
-import { Empty } from "../../ui/empty";
-import { Group, RecordRow } from "../../ui/group";
-import { type Stat, StatTable } from "../../ui/stat-table";
+import { Empty } from "../../ui/marks/empty";
+import { Group, RecordRow } from "../../ui/rows/group";
+import { type Stat, StatTable } from "../../ui/rows/stat-table";
 
 const mark = (label: string, value: number): Stat => [label, value.toFixed(1), value];
 const marks = (m: DreamModelQuality): Stat[] => [

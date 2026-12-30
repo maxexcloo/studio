@@ -10,7 +10,7 @@ import { useSubmit } from "../../../queries/jobs";
 import { useLoraNames } from "../../../queries/library";
 import { likeSources } from "../../../queries/media";
 import { type MediaModel, rereadModels } from "../../../queries/models";
-import { toast } from "../../../ui/toast";
+import { toast } from "../../../ui/notices/toast";
 import {
   clipReferences,
   sentPictures,

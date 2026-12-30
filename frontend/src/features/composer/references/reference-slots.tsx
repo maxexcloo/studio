@@ -4,9 +4,9 @@ import { For, Show } from "solid-js";
 import { thumbUrl } from "../../../api/media";
 import { reorder } from "../../../lib/reorder";
 import { fetchItem } from "../../../queries/media";
-import { Icon } from "../../../ui/icon";
-import { Menu } from "../../../ui/menu";
-import { SQUARE } from "../../../ui/tile-corners";
+import { Icon } from "../../../ui/marks/icon";
+import { SQUARE } from "../../../ui/media/tile-corners";
+import { Menu } from "../../../ui/menus/menu";
 import {
   draft,
   droppedId,

@@ -3,14 +3,14 @@ import { createEffect, createSignal, createUniqueId, For, Show, untrack } from "
 import type { LibraryFleetModel } from "../../../api/types.gen";
 import { words } from "../../../lib/format";
 import { useFleetSuggestion, useSaveFleetModel } from "../../../queries/fleet";
-import { Button } from "../../../ui/button";
-import { CopyButton } from "../../../ui/copy-button";
-import { ErrorMessage } from "../../../ui/error-message";
-import { Labelled } from "../../../ui/group";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { Stepper } from "../../../ui/stepper";
-import { SwitchRow } from "../../../ui/switch";
-import { TextArea, TextField } from "../../../ui/text-field";
+import { Button } from "../../../ui/buttons/button";
+import { Stepper } from "../../../ui/fields/stepper";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { TextArea, TextField } from "../../../ui/fields/text-field";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { ErrorMessage } from "../../../ui/marks/error-message";
+import { CopyButton } from "../../../ui/notices/copy-button";
+import { Labelled } from "../../../ui/rows/group";
 
 /** What the dialog edits: an entry already in Radiance's fleet file, or a model file to add. */
 export type FleetEdit = { version: string } & (

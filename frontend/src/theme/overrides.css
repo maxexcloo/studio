@@ -251,7 +251,7 @@ html[data-phone] .page-view[data-peek]:has([data-anchored]) > .h-full {
   transition: none;
 }
 /*
- * A composer's part that opens and shuts by its height (`ui/fold.tsx`). It clips only while it moves
+ * A composer's part that opens and shuts by its height (`ui/rows/fold.tsx`). It clips only while it moves
  * or is shut, so focus rings and popups show whole once it is open. Open, it says nothing of its
  * visibility, which would show it in a dock that is hidden.
  */

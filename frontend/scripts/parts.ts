@@ -1,13 +1,113 @@
-// The features divided into folders, each folder with the one job it does. A feature's folders go
-// from lowest to highest: each imports only from those before it, and `.`, the files beside them,
-// puts them together. `open` is a folder's front door, the modules other features may import, and
-// `events` the plugin catalogue (`src/data/plugins/catalogue.ts`); all else in it is its own. They
-// are the modules themselves rather than files re-exporting them, so importing one loads nothing
-// more. `studio/feature-parts` (`lint.js`) holds imports to this, and `src/parts.test.ts` this to
-// the folders.
+// The features, and `src/ui` beneath them, divided into folders, each with the one job it does. An
+// area's folders go from lowest to highest: each imports only from those before it, and `.`, the
+// files beside them, puts them together. `open` is a folder's front door, the modules the rest of
+// Studio may import, and `events` the plugin catalogue (`src/data/plugins/catalogue.ts`); all else
+// in it is its own. They are the modules themselves rather than files re-exporting them, so
+// importing one loads nothing more. `studio/feature-parts` (`lint.js`) holds imports to this, and
+// `src/parts.test.ts` this to the folders.
 export type Part = { job: string; open: string[] };
 
 export const PARTS: Record<string, Record<string, Part>> = {
+  ui: {
+    marks: {
+      job: "What is only looked at: icons, spinners, progress, ticks, empty and failed states, a stored name and text cut to fit.",
+      open: [
+        "clamped-text",
+        "empty",
+        "error-message",
+        "generating-preview",
+        "icon",
+        "loading-sign",
+        "progress",
+        "selection-marks",
+        "stored-id",
+        "studio-mark",
+      ],
+    },
+    buttons: {
+      job: "What is pressed: buttons, links, chips and a segmented choice, with the indicator that slides between tabs.",
+      open: ["button", "chips", "segmented", "tab-indicator", "text-link"],
+    },
+    notices: {
+      job: "Tells the person something: toasts with Undo, the place they show, copying, and notices that wait for an answer.",
+      open: [
+        "clipboard",
+        "copy-button",
+        "env-callout",
+        "new-pill",
+        "notice-slot",
+        "toast",
+        "undo",
+        "update-notice",
+      ],
+    },
+    layers: {
+      job: "What opens over the page: dialogs, sheets, popups and full screens, how each closes and what it covers.",
+      open: ["backdrop", "modal", "overlay", "popup", "screen", "sheet"],
+    },
+    menus: {
+      job: "Menus of every kind and the one order their rows keep, from a button, a right click or a Sort.",
+      open: ["context-menu", "menu", "menu-items", "menu-rows.fixture", "sort-menu"],
+    },
+    rows: {
+      job: "What a page lists: sections, setting and record rows, facts, tables, tags, folds and dragging rows into order.",
+      open: [
+        "detail-section",
+        "fold",
+        "group",
+        "reorder",
+        "row",
+        "section",
+        "stat-table",
+        "tag-list",
+      ],
+    },
+    fields: {
+      job: "What a form takes: text, a choice, a switch, a number and a colour.",
+      open: [
+        "checkbox",
+        "select",
+        "slider",
+        "stepper",
+        "swatches",
+        "switch",
+        "text-field",
+        "written-area",
+      ],
+    },
+    text: {
+      job: "Longer words: Markdown with its code, a long text cut short, and the words a change replaced.",
+      open: ["long-text", "markdown", "markdown-code"],
+    },
+    pickers: {
+      job: "Choosing from a long list: its chip, its popup's two parts, and picking one or many by group.",
+      open: ["grouped-picker", "many-picker", "picker-chip", "picker-columns"],
+    },
+    filters: {
+      job: "A list's filters: the popup, its facets and the chips of those in use.",
+      open: ["active-filters", "filter-facets", "filter-popup"],
+    },
+    dialogs: {
+      job: "Dialogs opened by a call rather than kept by a screen: confirming, naming, picking.",
+      open: ["confirm", "dialogs", "dialogs-view"],
+    },
+    bars: {
+      job: "The bars over a list or an item: search and sort, actions, a selection's, and tile size.",
+      open: ["action-bar", "selection-bar", "toolbar", "zoom"],
+    },
+    pages: {
+      job: "A page's frame: its scroller, sidebar, layers of sections, pulling to refresh and reading more.",
+      open: ["layer", "load-more", "page", "pull-to-refresh", "sidebar"],
+    },
+    media: {
+      job: "Media as tiles and players: what a tile draws and its corners, playing a video and its controls.",
+      open: ["tile-corners", "tile-media", "tile-view", "video-controls"],
+    },
+    deck: {
+      job: "The swipe deck Dream, Review, Storyboard and Browse share: its cards, gestures, keys and bar.",
+      open: ["deck-actions", "deck-card", "deck-clip", "deck-frame", "deck-stack", "deck-swipe"],
+    },
+  },
   models: {
     ".": {
       job: "Media and chat models as every screen lists and picks them, and what a model's card allows.",
@@ -241,23 +341,28 @@ export const PARTS: Record<string, Record<string, Part>> = {
   },
 };
 
-/** What is wrong with a file importing another, by the folders PARTS divides their features into; undefined when nothing is. */
+/** Where a file under `src/` sits: its feature, or its folder beneath them, the folder in that and its module. */
+export const placeOf = (path: string) => {
+  const [, area = "", folder = ".", module = ""] =
+    /\/frontend\/src\/(?:features\/)?([^/]+)\/(?:([^/]+)\/)?(.+?)(?:\.tsx?)?$/.exec(path) ?? [];
+  return { area, folder, module };
+};
+
+/** What is wrong with a file importing another, by the folders PARTS divides their areas into; undefined when nothing is. */
 export const inward = (from: string, to: string) => {
-  const of = (path: string) =>
-    /\/src\/features\/([^/]+)\/(?:([^/]+)\/)?(.+?)(?:\.tsx?)?$/.exec(path)?.slice(1) ?? [];
-  const [feature, folder = ".", module] = of(to),
-    [source, own = "."] = of(from);
-  const parts = PARTS[feature];
+  const { area, folder, module } = placeOf(to),
+    { area: source, folder: own } = placeOf(from);
+  const parts = PARTS[area];
   if (!parts) return undefined;
-  const where = folder === "." ? feature : `${feature}/${folder}`;
-  for (const name of source === feature ? [own, folder] : [folder])
-    if (!parts[name]) return `Give ${feature}/${name} its place in PARTS (scripts/parts.ts).`;
-  if (source !== feature)
+  const where = folder === "." ? area : `${area}/${folder}`;
+  for (const name of source === area ? [own, folder] : [folder])
+    if (!parts[name]) return `Give ${area}/${name} its place in PARTS (scripts/parts.ts).`;
+  if (source !== area)
     return parts[folder].open.includes(module)
       ? undefined
-      : `${where}/${module} is ${feature}'s own: import what PARTS (scripts/parts.ts) opens, or open it there.`;
+      : `${where}/${module} is ${area}'s own: import what PARTS (scripts/parts.ts) opens, or open it there.`;
   const order = Object.keys(parts);
   return order.indexOf(folder) > order.indexOf(own)
-    ? `${feature}/${own} sits below ${folder === "." ? `${feature}'s own files` : where}, so it can't import from it (scripts/parts.ts).`
+    ? `${area}/${own} sits below ${folder === "." ? `${area}'s own files` : where}, so it can't import from it (scripts/parts.ts).`
     : undefined;
 };
