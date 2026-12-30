@@ -14,7 +14,7 @@ import (
 // parts are Chat's packages in the order they may import one another, each only those before it. The
 // root, which wires them, may import any, and test helpers what they need, though no shipped code
 // imports those.
-var parts = []string{"wire/chat", "migrations", "files", "conversations"}
+var parts = []string{"wire/chat", "migrations", "files", "conversations", "presets", "calls", "origin"}
 
 func TestPartsImportOnlyThoseBefore(t *testing.T) {
 	t.Parallel()

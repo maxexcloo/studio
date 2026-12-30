@@ -1,4 +1,4 @@
-package chat
+package origin
 
 import (
 	"context"
@@ -53,14 +53,14 @@ func madeAt(ctx context.Context, tx *sql.Tx, account int64, chat string, media i
 	return id, turn, err
 }
 
-// chatOrigin is what Chat knows of an item whose origin is a chat or an Iterate trail, for
+// Origin is what Chat knows of an item whose origin is a chat or an Iterate trail, for
 // domains.Chats.
-func (s *service) chatOrigin(ctx context.Context, account int64, item, origin store.Media) []string {
+func (s *Service) Origin(ctx context.Context, account int64, item, origin store.Media) []string {
 	var parts []string
 	var err error
 	switch {
 	case origin.Origin == "chat" && origin.OriginRef != "":
-		parts, err = s.chatContext(ctx, account, origin.OriginRef, item.ID, origin.ID)
+		parts, err = s.Direction(ctx, account, origin.OriginRef, item.ID, origin.ID)
 	case strings.HasPrefix(origin.OriginRef, "trail:"):
 		parts, err = s.TrailContext(ctx, account, origin.OriginRef, origin.ID)
 	}
@@ -70,10 +70,10 @@ func (s *service) chatOrigin(ctx context.Context, account int64, item, origin st
 	return parts
 }
 
-// chatContext is a chat's direction for a writer: its instructions, its characters, what was asked
+// Direction is a chat's direction for a writer: its instructions, its characters, what was asked
 // on the way to made, a result of the chat, or to now for 0, the reply that made it, what the person
 // said next and the results they turned down but item.
-func (s *service) chatContext(ctx context.Context, account int64, chat string, item, made int64) ([]string, error) {
+func (s *Service) Direction(ctx context.Context, account int64, chat string, item, made int64) ([]string, error) {
 	var title, instructions, summary, reply string
 	var summaryTo int64
 	var asked, followed []wire.Message
@@ -197,7 +197,7 @@ func recentRequests(requests []string, room int) int {
 
 // request is a person's message on one line with what it attached: its pictures by what they show,
 // a short text file whole and any other file by name.
-func (s *service) request(ctx context.Context, account int64, m wire.Message) string {
+func (s *Service) request(ctx context.Context, account int64, m wire.Message) string {
 	words := strings.Join(strings.Fields(m.Content), " ")
 	var attached []string
 	for _, id := range m.Images {
@@ -226,8 +226,8 @@ func (s *service) request(ctx context.Context, account int64, m wire.Message) st
 	return words
 }
 
-// madeInChat lists the titles of what a chat has made, newest first.
-func (s *service) madeInChat(ctx context.Context, account int64, chat string) ([]string, error) {
+// Made lists the titles of what a chat has made, newest first.
+func (s *Service) Made(ctx context.Context, account int64, chat string) ([]string, error) {
 	var titles []string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT s.title FROM sets s JOIN media m ON m.set_id=s.id

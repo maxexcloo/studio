@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -17,6 +17,10 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
+
+// keptHolds tells a model that calls tools how the characters a chat keeps reach what it makes.
+const keptHolds = " Studio itself adds the kept characters' appearance and pictures to every generate call, so write prompts of what they do, where and how it looks, without describing them again, and tell several apart by a few words of their look rather than by name. " +
+	"What the person asks for in a request wins: pass generate's characters as [] for a result without them, or name those it shows."
 
 // liveNote sets what Studio adds after the person's latest message apart from their words.
 const liveNote = "\n\nFrom Studio, not the person:"
@@ -188,7 +192,7 @@ func (t *turnState) assemble(ctx context.Context) (context.Context, error) {
 	}
 	for _, m := range t.records {
 		for _, call := range m.Calls {
-			t.found = discovered(t.found, call.Function.Name)
+			t.found = calls.Discovered(t.found, call.Function.Name)
 		}
 	}
 	return ctx, nil
@@ -218,59 +222,17 @@ func (t *turnState) join(ctx context.Context) error {
 	return nil
 }
 
-// turnStep is what one round offers the account's model: the tools it is sent, all it may call, those
-// find_tools finds and the built-in ones among them, and the thread cut to what it still needs.
+// turnStep is what one round offers the account's model, and the thread cut to what it still needs.
 type turnStep struct {
-	a                  store.Account
-	offered            []radiance.ChatTool
-	usable, searchable map[string]plugin.Tool
-	deferredBuiltins   []string
-	trimmed            []radiance.ChatMessage
+	a store.Account
+	calls.Offer
+	trimmed []radiance.ChatMessage
 }
 
 // offer picks the tools a round offers the account's model, none without tools.
 func (t *turnState) offer(a store.Account, withTools bool) turnStep {
 	s := t.s
-	step := turnStep{a: a, offered: []radiance.ChatTool{}, usable: map[string]plugin.Tool{}, searchable: map[string]plugin.Tool{}}
-	if t.model.Capabilities.Tools && withTools {
-		allowedBuiltins := map[string]plugin.Tool{}
-		for name, tool := range s.Tools {
-			if !allowedTool(name, tool, a) || tool.ReturnsImages && !t.model.Capabilities.ImageInput {
-				continue
-			}
-			allowedBuiltins[name] = tool
-		}
-		deferBuiltins := len(allowedBuiltins) > fewTools
-		for _, name := range slices.Sorted(maps.Keys(allowedBuiltins)) {
-			tool := allowedBuiltins[name]
-			step.usable[name] = tool
-			if deferBuiltins && (!coreTools[name] || name == "taste" && !t.tasteOn) {
-				step.searchable[name] = tool
-				step.deferredBuiltins = append(step.deferredBuiltins, name)
-				continue
-			}
-			step.offered = append(step.offered, offeredTool(name, tool, a))
-		}
-		step.offered = append(step.offered, standingDefinition, charactersDefinition, memoryDefinition, askDefinition, planDefinition)
-		// Past a handful, infrequent built-in and connected tools are found by search rather than all sent each step.
-		manyOutside := len(t.outside) > fewTools
-		if deferBuiltins || manyOutside {
-			step.offered = append(step.offered, findDefinition)
-		}
-		for _, name := range slices.Sorted(maps.Keys(t.outside)) {
-			step.usable[name] = t.outside[name]
-			step.searchable[name] = t.outside[name]
-			if !manyOutside {
-				step.offered = append(step.offered, offeredTool(name, t.outside[name], a))
-			}
-		}
-		for _, name := range t.found {
-			_, theirs := t.outside[name]
-			if tool, ok := step.searchable[name]; ok && (!theirs || manyOutside) {
-				step.offered = append(step.offered, offeredTool(name, tool, a))
-			}
-		}
-	}
+	step := turnStep{a: a, Offer: s.calls.Offer(a, t.model.Capabilities, withTools, t.outside, t.found, t.tasteOn)}
 	step.trimmed = trim(t.records, func(name string) bool { return s.Tools[name].Mutates || t.outside[name].Mutates })
 	return step
 }
@@ -278,14 +240,14 @@ func (t *turnState) offer(a store.Account, withTools bool) turnStep {
 // prompt is what a round sends the model of the thread from the message at start.
 func (t *turnState) prompt(step turnStep, start int) []radiance.ChatMessage {
 	history := []radiance.ChatMessage{t.system}
-	if len(step.deferredBuiltins) > 0 {
-		history[0].Content += "\nAdditional Studio tools available via find_tools: " + strings.Join(step.deferredBuiltins, ", ") + "."
+	if len(step.DeferredBuiltins) > 0 {
+		history[0].Content += "\nAdditional Studio tools available via find_tools: " + strings.Join(step.DeferredBuiltins, ", ") + "."
 	}
 	now := t.live
 	if start > 0 && t.summary != "" {
 		now = earlier + t.summary + now
 	}
-	if t.model.Capabilities.Tools && len(step.offered) == 0 {
+	if t.model.Capabilities.Tools && len(step.Offered) == 0 {
 		now += lastRound
 	}
 	latest := 0
@@ -331,7 +293,7 @@ func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held t
 	s := t.s
 	start := 0
 	if round > 0 && t.countedStart == 0 && !radiance.CloudModel(t.c.Model) && t.limit > 0 {
-		if est, estErr := estimateTokens(t.prompt(step, 0), step.offered); estErr == nil && est*3/2 <= contextRoom(t.limit) {
+		if est, estErr := estimateTokens(t.prompt(step, 0), step.Offered); estErr == nil && est*3/2 <= contextRoom(t.limit) {
 			start = 0
 		} else {
 			t.countedStart = -1
@@ -341,9 +303,9 @@ func (t *turnState) fitted(ctx context.Context, step turnStep, round int, held t
 		var err error
 		start, err = fit(t.records, t.limit, func(start int) (int, error) {
 			if radiance.CloudModel(t.c.Model) {
-				return estimateTokens(t.prompt(step, start), step.offered)
+				return estimateTokens(t.prompt(step, start), step.Offered)
 			}
-			return s.inputTokens(ctx, t.account, t.c, t.opening, held, t.prompt(step, start), step.offered)
+			return s.inputTokens(ctx, t.account, t.c, t.opening, held, t.prompt(step, start), step.Offered)
 		})
 		if err != nil {
 			s.conversations.Wait(t.account, t.c.ID, "")

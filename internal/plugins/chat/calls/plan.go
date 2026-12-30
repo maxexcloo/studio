@@ -1,4 +1,4 @@
-package chat
+package calls
 
 import (
 	"encoding/json"

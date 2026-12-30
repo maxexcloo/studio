@@ -1,4 +1,4 @@
-package chat
+package calls
 
 import (
 	"encoding/json"
@@ -18,7 +18,7 @@ func TestAssistantArgumentsKeepNamedModelsAndMakeOne(t *testing.T) {
 		{"generate", `{"prompt":"a"}`, `{"count":1,"prompt":"a"}`},
 		{"generate", `{"prompt":"a","kind":"video","count":2}`, `{"count":2,"kind":"video","prompt":"a"}`},
 	} {
-		if got := string(assistantArguments(c.name, json.RawMessage(c.in))); got != c.want {
+		if got := string(Tidied(c.name, json.RawMessage(c.in))); got != c.want {
 			t.Errorf("%s %s = %s, want %s", c.name, c.in, got, c.want)
 		}
 	}
@@ -34,7 +34,7 @@ func TestACallNamingAnArgumentTwiceIsRefused(t *testing.T) {
 		`not JSON`:                               true,
 		``:                                       false,
 	} {
-		if got := unclear(args); got != want {
+		if got := Unclear(args); got != want {
 			t.Errorf("unclear(%s) = %v", args, got)
 		}
 	}

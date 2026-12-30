@@ -43,7 +43,7 @@ func TestChatLeavesTasteAloneWhereOff(t *testing.T) {
 		s.Enabled = func(id string) bool { return id == "taste" }
 		s.Core = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: steering}})
 		s.Tools = map[string]plugin.Tool{"taste": {Description: "Read the user's taste", InputSchema: json.RawMessage(`{"type":"object"}`)}}
-		for i := range fewTools {
+		for i := range 20 {
 			s.Tools[fmt.Sprintf("extra_tool_%02d", i)] = plugin.Tool{Description: "Extra tool", InputSchema: json.RawMessage(`{"type":"object"}`)}
 		}
 		say(t, s, a, turns, "Hello")

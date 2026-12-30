@@ -2,68 +2,19 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
-
-// held is what the model hears of a tool call that waits for the person to allow it.
-const held = "Not run yet: this tool changes things, so it waits for the person to allow it. Their answer comes as their next message; once they allow it, call it again."
-
-// heldResult is a held call's result as saved.
-var heldResult = map[string]string{"held": held}
-
-// allowance is what allowing a call lets run: an outside tool's next call, or one of Studio's own only
-// with the arguments the person saw.
-func allowance(name, args string) string {
-	if strings.Contains(name, "__") {
-		return name
-	}
-	var same any
-	_ = json.Unmarshal([]byte(args), &same)
-	tidy, _ := json.Marshal(same)
-	return name + " " + string(tidy)
-}
-
-// asks reports whether a call of one of Studio's own tools waits for the person.
-func asks(tool plugin.Tool, args string) bool {
-	return tool.Asks != nil && tool.Asks(json.RawMessage(args))
-}
-
-// unclear reports whether a call names one argument twice in different capitals, at any depth, which
-// Go reads as the same, or isn't one JSON value: what is checked, shown and run could differ.
-func unclear(args string) bool {
-	if strings.TrimSpace(args) == "" {
-		return false
-	}
-	var value any
-	return json.Unmarshal([]byte(args), &value) != nil || clashes(value)
-}
-
-func clashes(value any) bool {
-	switch value := value.(type) {
-	case []any:
-		return slices.ContainsFunc(value, clashes)
-	case map[string]any:
-		names := slices.Collect(maps.Keys(value))
-		for i, name := range names {
-			if clashes(value[name]) || slices.ContainsFunc(names[i+1:], func(other string) bool { return strings.EqualFold(name, other) }) {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 // allowCall answers a held call: Allow lets its next call run, Always Allow lets every call of an
 // outside tool run without asking, which Studio's own never do. The answer joins the thread as the person's message, and the
@@ -88,7 +39,7 @@ func (s *service) allowCall(ctx context.Context, a store.Account, in wire.AllowR
 		}
 	}
 	outside := strings.Contains(name, "__") && s.Servers != nil && s.Servers.Allow != nil
-	if !outside && (in.Always || !asks(s.Tools[name], args)) {
+	if !outside && (in.Always || !calls.Asks(s.Tools[name], args)) {
 		return c, assistant.ErrInput
 	}
 	if in.Always {
@@ -102,5 +53,5 @@ func (s *service) allowCall(ctx context.Context, a store.Account, in wire.AllowR
 	if in.Always {
 		answer = "Always Allow"
 	}
-	return s.begin(ctx, a, c.ID, "", nil, conversations.Allowing(a.ID, allowance(name, args), answer))
+	return s.begin(ctx, a, c.ID, "", nil, conversations.Allowing(a.ID, calls.Allowance(name, args), answer))
 }

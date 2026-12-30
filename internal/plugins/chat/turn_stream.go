@@ -108,7 +108,7 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 				return
 			}
 			if t.early == nil {
-				if tool, ok := step.usable["generate"]; ok {
+				if tool, ok := step.Usable["generate"]; ok {
 					t.early = s.streamedBatch(ctx, step.a, t.c, call, given, tool, t.records, t.asked, written.String(), saved, stopReply)
 				}
 			}
@@ -142,12 +142,12 @@ func (t *turnState) write(ctx context.Context, step turnStep, history []radiance
 					begins.before(func() { s.conversations.Wait(t.account, t.c.ID, "Waiting for "+radiance.CloudModelName(t.c.Model)) })
 				}
 			})
-			out.reply, out.err = s.Chat(replying, t.c.Model, history, step.offered, write)
+			out.reply, out.err = s.Chat(replying, t.c.Model, history, step.Offered, write)
 			close(done)
 			slow.Wait()
 			s.conversations.Wait(t.account, t.c.ID, "")
 		} else {
-			out.reply, out.err = s.localReply(replying, t.account, t.c, t.opening, held, history, step.offered, write, begins)
+			out.reply, out.err = s.localReply(replying, t.account, t.c, t.opening, held, history, step.Offered, write, begins)
 			if out.err == nil {
 				t.opening = ""
 			} else if radiance.MadeWay(out.err) {

@@ -1,63 +1,117 @@
-package chat
+package origin
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/domains"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest/story"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
+	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// longBrief is past what context once kept of each request.
-var longBrief = "A picture book about a lighthouse keeper's winter. " + strings.Repeat("Every page is hand painted in gouache with soft edges. ", 8) + "The last page is always at dawn."
+// testOrigin is a service whose one conversation, "c", has said nothing.
+func testOrigin(t *testing.T) (*Service, store.Account) {
+	shared, a := chattest.New(t, nil, func(string, any) {})
+	f := files.New(shared)
+	return New(shared, conversations.New(shared, f), f), a
+}
 
-// storied fills the chat "c" with a long brief, a character and a change of mind, and returns the
-// picture its second request made. The person asks for a harbour after it.
-func storied(t *testing.T, s *service, a store.Account) store.Media {
+// told tells the story in "c", which an item's context then reads, and returns the picture it made.
+func told(t *testing.T, s *Service, a store.Account) store.Media {
 	t.Helper()
+	item := story.Fill(t, s.Store, a)
+	s.Core = domains.New(domains.Offers{Chats: s})
+	return item
+}
+
+func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
+	t.Parallel()
+	s, a := testOrigin(t)
 	ctx := t.Context()
-	var made int64
+	conv := wire.Conversation{ID: "conv-1", Turn: "t1"}
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE chat_conversations SET instructions=? WHERE id='c'`, strings.Repeat("Keep to a winter palette. ", 20)+"Never show snowmen."); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,instructions,updated_at)
+			VALUES (?,?,?,'cloud/talker','idle','','t1',?,1)`, conv.ID, a.ID, "Culture Shock Series", "Candid slice-of-life film feel."); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO characters(id,account_id,name,appearance) VALUES (1,?,'Maren','a tall keeper with a grey braid and a yellow oilskin coat')`, a.ID); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO chat_characters(conversation_id,character_id) VALUES ('c',1)`); err != nil {
-			return err
-		}
-		var job int64
-		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
-			VALUES (?,'image','m','{}','done',0,0) RETURNING id`, a.ID).Scan(&job); err != nil {
-			return err
-		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,job_id,origin,origin_ref)
-			VALUES (?,'image','x',1,1,0,'image/png','Maren trims the lamp','m',0,?,'chat','c') RETURNING id`, a.ID, job).Scan(&made); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,origin_ref,verdict)
-			VALUES (?,'image','y',1,1,0,'image/png','Maren in a red scarf','m',0,'chat','c','hide')`, a.ID); err != nil {
-			return err
-		}
-		for _, turn := range [][]radiance.ChatMessage{
-			{{Role: "user", Content: longBrief}, {Role: "assistant", Content: "A lovely idea."}},
-			{{Role: "user", Content: "Actually no scarf, give Maren a lantern"}, {Role: "assistant"},
-				{Role: "tool", Content: fmt.Sprintf(`{"jobs":[{"id":%d,"status":"queued"}]}`, job)}, {Role: "assistant", Content: "Maren has her lantern."}},
-			{{Role: "user", Content: "Next a harbour"}, {Role: "assistant", Content: "Queued a harbour."}},
+		for _, m := range []radiance.ChatMessage{
+			{Role: "user", Content: "Start a series of candid slice-of-life scenes in Tokyo"},
+			{Role: "assistant", Content: "Setting up natural candid hotel and street scenes."},
+			{Role: "user", Content: "Round 2 in a neon arcade"},
+			{Role: "user", Content: "Round 3 in a busy Tokyo hotel lobby"},
 		} {
-			for _, m := range turn {
-				if _, err := conversations.AppendMessages(ctx, tx, wire.Conversation{ID: "c", Turn: turn[0].Content}, wire.Message{ChatMessage: m}); err != nil {
+			if _, err := conversations.AppendMessages(ctx, tx, conv, wire.Message{ChatMessage: m}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.Core = domains.New(domains.Offers{Chats: s})
+	got := s.ItemContext(ctx, a.ID, store.Media{
+		ID:        99,
+		Origin:    "chat",
+		OriginRef: conv.ID,
+		SetTitle:  "Round 3 Hotel Lobby",
+	})
+	for _, want := range []string{
+		"Round 3 Hotel Lobby",
+		"Culture Shock Series",
+		"Candid slice-of-life film feel.",
+		"User request in chat: Start a series of candid slice-of-life scenes in Tokyo",
+		"Round 3 in a busy Tokyo hotel lobby",
+		"Setting up natural candid hotel and street scenes.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("the item's context is missing %q:\n%s", want, got)
+		}
+	}
+}
+
+// A picture brings the requests that led to it and the reply that made it, not the chat's latest.
+func TestChatOriginReadsTheTurnsThatMadeAPicture(t *testing.T) {
+	t.Parallel()
+	s, a := testOrigin(t)
+	ctx := t.Context()
+	var made, edited store.Media
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var asked, retried int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (?,'image','m','{}','failed',0,0) RETURNING id`, a.ID).Scan(&asked); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at,retry_of)
+			VALUES (?,'image','m','{}','done',0,0,?) RETURNING id`, a.ID, asked).Scan(&retried); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,job_id)
+			VALUES (?,'image','x',1,1,0,'image/png','p','m',0,?) RETURNING id`, a.ID, retried).Scan(&made.ID); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,parent_id)
+			VALUES (?,'image','y',1,1,0,'image/png','p','m',0,?) RETURNING id`, a.ID, made.ID).Scan(&edited.ID); err != nil {
+			return err
+		}
+		for _, turn := range []struct {
+			id       string
+			messages []radiance.ChatMessage
+		}{
+			{"t1", []radiance.ChatMessage{{Role: "user", Content: "Harbours at dawn"}, {Role: "assistant", Content: "Harbours it is."}}},
+			{"t2", []radiance.ChatMessage{{Role: "user", Content: "Add a red boat"}, {Role: "assistant"},
+				{Role: "tool", Content: fmt.Sprintf(`{"jobs":[{"id":%d,"status":"queued"}]}`, asked)}, {Role: "assistant", Content: "Queued the red boat."}}},
+			{"t3", []radiance.ChatMessage{{Role: "user", Content: "Now a desert"}, {Role: "assistant", Content: "Queued a desert."}}},
+		} {
+			for _, m := range turn.messages {
+				if _, err := conversations.AppendMessages(ctx, tx, wire.Conversation{ID: "c", Turn: turn.id}, wire.Message{ChatMessage: m}); err != nil {
 					return err
 				}
 			}
@@ -66,22 +120,23 @@ func storied(t *testing.T, s *service, a store.Account) store.Media {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.Core = domains.New(domains.Offers{Chats: offered{s}})
-	item, err := s.Store.Media(ctx, a.ID, made)
-	if err != nil {
-		t.Fatal(err)
+	for _, item := range []store.Media{made, edited} {
+		item.Origin, item.OriginRef = "chat", "c"
+		got := strings.Join(s.Origin(ctx, a.ID, item, item), "\n")
+		want := "Source chat: Talk\nUser request in chat: Harbours at dawn\nUser request in chat: Add a red boat\nAssistant context in chat: Queued the red boat.\n" +
+			plugin.ChatFollowed + "Now a desert"
+		if got != want {
+			t.Errorf("the picture's context = %q, want %q", got, want)
+		}
 	}
-	return item
 }
-
-var storiedParts = []string{longBrief, "Never show snowmen.", "a tall keeper with a grey braid", "no scarf, give Maren a lantern", "Maren in a red scarf"}
 
 // Writers of what an item becomes read this context (internal/assistant).
 func TestItemContextHoldsTheChatThatMadeIt(t *testing.T) {
 	t.Parallel()
-	s, a, _ := replying(t)
-	got := s.ItemContext(t.Context(), a.ID, storied(t, s, a))
-	for _, want := range storiedParts {
+	s, a := testOrigin(t)
+	got := s.ItemContext(t.Context(), a.ID, told(t, s, a))
+	for _, want := range story.Parts {
 		if !strings.Contains(got, want) {
 			t.Errorf("the item's context is missing %q:\n%s", want, got)
 		}
@@ -98,8 +153,8 @@ func TestItemContextHoldsTheChatThatMadeIt(t *testing.T) {
 // chat no longer shown.
 func TestWhatFollowsAResultIsBounded(t *testing.T) {
 	t.Parallel()
-	s, a, _ := replying(t)
-	item := storied(t, s, a)
+	s, a := testOrigin(t)
+	item := told(t, s, a)
 	exec := func(query string, args ...any) {
 		t.Helper()
 		if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error { _, err := tx.ExecContext(t.Context(), query, args...); return err }); err != nil {
@@ -143,11 +198,11 @@ func TestWhatFollowsAResultIsBounded(t *testing.T) {
 // Dream finds the account's latest chats that hold something the person said.
 func TestRecentConversationsAreTheAccountsOwnWithMessages(t *testing.T) {
 	t.Parallel()
-	s, a, _ := replying(t)
+	s, a := testOrigin(t)
 	recent := func(account, since int64, limit int) (ids []string) {
 		t.Helper()
 		if err := s.Store.Read(t.Context(), func(tx *sql.Tx) error {
-			chats, err := recentConversations(t.Context(), tx, account, since, limit)
+			chats, err := s.RecentConversations(t.Context(), tx, account, since, limit)
 			for _, c := range chats {
 				ids = append(ids, c.ID)
 			}
@@ -195,8 +250,8 @@ func TestRecentConversationsAreTheAccountsOwnWithMessages(t *testing.T) {
 
 func TestItemContextFollowsAnItemToItsFirst(t *testing.T) {
 	t.Parallel()
-	s, a, _ := replying(t)
-	item := storied(t, s, a)
+	s, a := testOrigin(t)
+	item := told(t, s, a)
 	parent := item.ID
 	for range 6 {
 		if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
@@ -210,7 +265,7 @@ func TestItemContextFollowsAnItemToItsFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.ItemContext(t.Context(), a.ID, last); !strings.Contains(got, longBrief) {
+	if got := s.ItemContext(t.Context(), a.ID, last); !strings.Contains(got, story.Long) {
 		t.Errorf("a picture made from another lost its first one's chat:\n%s", got)
 	}
 	// An item shared with another account keeps its origin, but not what that chat says.
@@ -219,35 +274,9 @@ func TestItemContextFollowsAnItemToItsFirst(t *testing.T) {
 	}
 }
 
-func TestSuggestedMessagesKnowTheChat(t *testing.T) {
-	t.Parallel()
-	s, a, _ := replying(t)
-	storied(t, s, a)
-	var given string
-	s.Assistant = &radiance.Assistant{Model: "cloud/writer", CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
-		given = messages[len(messages)-1].Content
-		return `{"next":["Make it stormy","Animate it"]}`, nil
-	}}
-	c, err := s.conversations.Lookup(t.Context(), a.ID, "c")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.offerNext(t.Context(), a, c, "Queued a harbour.")
-	for _, want := range append([]string{"Next a harbour"}, storiedParts...) {
-		if !strings.Contains(given, want) {
-			t.Errorf("suggested messages weren't given %q:\n%s", want, given)
-		}
-	}
-	// A turn that a later one has replaced asks for none.
-	given, c.Turn = "", "earlier"
-	if s.offerNext(t.Context(), a, c, "Queued a harbour."); given != "" {
-		t.Errorf("a replaced turn asked for messages with %q", given)
-	}
-}
-
 func TestLongChatsDropTheOldestRequestsWhole(t *testing.T) {
 	t.Parallel()
-	s, a, _ := replying(t)
+	s, a := testOrigin(t)
 	var ids []int64
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
 		for i := range 30 {
@@ -263,7 +292,7 @@ func TestLongChatsDropTheOldestRequestsWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func() string {
-		parts, err := s.chatContext(t.Context(), a.ID, "c", 0, 0)
+		parts, err := s.Direction(t.Context(), a.ID, "c", 0, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -288,28 +317,5 @@ func TestLongChatsDropTheOldestRequestsWhole(t *testing.T) {
 	}
 	if got = read(); !strings.Contains(got, "They settled on gouache.") || whole(got, 24) || !whole(got, 25) {
 		t.Errorf("want the summary, then the requests it doesn't cover:\n%s", got)
-	}
-}
-
-// offerLoRA connects s to a fake Radiance and gives its adapter a reviewed Library record.
-func offerLoRA(t *testing.T, s *service) {
-	t.Helper()
-	upstream := httptest.NewServer(radiancefake.New())
-	t.Cleanup(upstream.Close)
-	s.Radiance = radiance.New(upstream.URL, "key")
-	if err := library.Migrate(t.Context(), s.Store); err != nil {
-		t.Fatal(err)
-	}
-	if err := library.Import(t.Context(), s.Store, []library.Entry{
-		{Kind: "loras", ID: radiancefake.Adapter, Name: "Soft Glow", Data: []byte(`{}`)},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// An imported record waits for review, and only reviewed LoRAs are suggested.
-	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), "UPDATE library_items SET reviewed_at=1")
-		return err
-	}); err != nil {
-		t.Fatal(err)
 	}
 }

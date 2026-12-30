@@ -1,4 +1,4 @@
-package chat
+package calls
 
 import (
 	"encoding/json"
@@ -7,16 +7,16 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
-// askTool shows the person one question with choices to press under it, and ends the reply until
+// AskTool shows the person one question with choices to press under it, and ends the reply until
 // they answer. It belongs to the thread, so Chat offers it itself: an MCP client asks in its own
 // words.
-const askTool = "ask"
+const AskTool = "ask"
 
-var askDefinition = radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{Name: askTool,
+var askDefinition = radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{Name: AskTool,
 	Description: "Ask the person one question whose answer changes the result, with two to five choices they can press; they can also type. It ends your reply until they answer, so call it last and don't repeat the question in your text. Never ask what you can decide yourself.",
 	Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"question":{"type":"string","description":"One short question."},"choices":{"type":"array","items":{"type":"string"},"description":"Two to five short answers, each a few words in the person's voice."}},"required":["question","choices"]}`)}}
 
-// question checks an askTool call: a question and two to five distinct short choices.
+// question checks an AskTool call: a question and two to five distinct short choices.
 func question(raw string) (map[string]string, bool) {
 	var args struct {
 		Question string

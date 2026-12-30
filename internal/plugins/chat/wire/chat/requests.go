@@ -205,3 +205,6 @@ type RegenerateRequest struct {
 	Model     string `json:"model,omitempty"`
 	Continue  bool   `json:"continue,omitempty"`
 }
+
+// Rerunnable are the tools that queue work, whose calls a person may run again from their card.
+var Rerunnable = map[string]bool{"animate": true, "edit": true, "generate": true, "more_like_this": true, "reuse": true}

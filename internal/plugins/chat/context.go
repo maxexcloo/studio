@@ -54,7 +54,7 @@ func trim(records []wire.Message, mutates func(tool string) bool) []radiance.Cha
 		}
 		call := calls[m.ToolCallID]
 		switch {
-		case rerunnable[call.Name]:
+		case wire.Rerunnable[call.Name]:
 			out[i].Content = withoutPrompts(m.Content, generatePrompts(call.Arguments))
 		// Taste holds for the rest of a chat once read.
 		case i < previous && len(m.Content) > longLookup && call.Name != "taste" && !mutates(call.Name):
