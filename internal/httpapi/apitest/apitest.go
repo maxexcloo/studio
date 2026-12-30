@@ -228,8 +228,11 @@ func Progress(t *testing.T, reader *bufio.Reader, wanted string) {
 // OpenDB opens a store at path, starting a new one from a copy of one already migrated with
 // Library, since migrating from nothing costs more than the rest of most tests.
 func OpenDB(ctx context.Context, path string) (*store.Store, error) {
-	return testsqlite.OpenKeyed(ctx, path, "library", library.Migrate)
+	return testsqlite.OpenLayered(ctx, path, libraryLayer)
 }
+
+// libraryLayer is under every fixture's database: Library's records cost more to write than any plugin's tables.
+var libraryLayer = testsqlite.Layer{Key: "library", Migrate: library.Migrate}
 
 // Main, called from a package's TestMain, gives every test the same stand-in ffmpeg and fixture
 // secrets, so tests can run in parallel instead of each setting the process environment.
