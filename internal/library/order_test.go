@@ -14,10 +14,14 @@ import (
 // parts are Library's packages in the order they may import one another, each only those before it. The root,
 // which wires them, may import any, and test helpers what they need, though no shipped code imports those.
 // None imports a plugin.
-var parts = []string{"migrations", "records", "names", "core"}
+var parts = []string{"migrations", "writer", "records", "names", "core", "guides", "templates", "modelrecords", "loras", "recipes"}
 
 // open are the parts the rest of Studio may import beside the root. The others are Library's own.
-var open = []string{"records"}
+var open = []string{"records", "guides", "templates", "modelrecords", "loras", "recipes"}
+
+// barred is what writer may not import, nor anything below it, so what text models are told can be lifted out
+// of Library whole: any other part, storage, routes and jobs.
+var barred = []string{root, "database/sql", "net/http", module + "/internal/plugin", module + "/internal/queue", module + "/internal/store/database"}
 
 const (
 	module = "github.com/maxexcloo/studio"
@@ -70,6 +74,9 @@ func TestPartsImportOnlyThoseBefore(t *testing.T) {
 			return
 		}
 		for _, name := range names {
+			if dir == "writer" && slices.ContainsFunc(barred, func(path string) bool { return name == path || strings.HasPrefix(name, path+"/") }) {
+				t.Errorf("%s imports %s, which what text models are told goes without", path, name)
+			}
 			if name == root {
 				t.Errorf("%s imports the root", path)
 			} else if strings.HasPrefix(name, module+"/internal/plugins/") {

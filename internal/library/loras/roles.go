@@ -1,4 +1,4 @@
-package library
+package loras
 
 import (
 	"cmp"
@@ -10,12 +10,48 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
+
+// closest is the candidate most like a LoRA by name and trigger words, one of its role first among
+// equals, or "" when none resembles it.
+func (k LoRAs) Closest(name string, candidates []string) string {
+	was, best, most := k.Of(name), "", 0
+	for _, id := range candidates {
+		l := k.Of(id)
+		n := 2 * (Alike(append([]string{name}, was.names...), append([]string{id}, l.names...)) + 2*Alike(was.triggers, l.triggers))
+		if n > 0 && l.Role == was.Role {
+			n++
+		}
+		if n > most {
+			best, most = id, n
+		}
+	}
+	return best
+}
+
+// Alike counts the telling words two sets of names share.
+func Alike(a, b []string) int {
+	telling := func(names []string) map[string]bool {
+		out := map[string]bool{}
+		for _, name := range names {
+			for _, w := range wordsOf(name) {
+				if len(w) >= 3 && w != "style" && !slices.Contains(plainWords, w) {
+					out[w] = true
+				}
+			}
+		}
+		return out
+	}
+	n, other := 0, telling(b)
+	for w := range telling(a) {
+		if other[w] {
+			n++
+		}
+	}
+	return n
+}
 
 // Role is the job a LoRA does in an image or a clip.
 type Role string
@@ -35,18 +71,6 @@ const (
 
 // Roles are the roles a LoRA record may state.
 var Roles = []Role{RoleCharacter, RoleConcept, RoleEdit, RoleEnhancer, RoleMotion, RolePose, RoleSpeed, RoleStyle}
-
-// roleMeanings say what each role is to the text model that suggests one.
-var roleMeanings = map[Role]string{
-	RoleCharacter: "one particular person or creature",
-	RoleConcept:   "a kind of subject, object, garment, place or act",
-	RoleEdit:      "changes to a given picture",
-	RoleEnhancer:  "detail, realism or light",
-	RoleMotion:    "how a video's subject or camera moves",
-	RolePose:      "a stance or arrangement of bodies",
-	RoleSpeed:     "fewer steps",
-	RoleStyle:     "a medium or look",
-}
 
 // A stack holds at most one LoRA of each exclusive role: two of them would do the same job.
 var exclusive = []Role{RoleEnhancer, RoleMotion, RolePose, RoleSpeed, RoleStyle}
@@ -130,10 +154,10 @@ const maxStrength = 16
 
 func applied(strength float64) float64 { return min(max(strength, -maxStrength), maxStrength) }
 
-// ReadLoRAs reads the shared LoRA records: a record's role and compareOnOff decide over its names,
+// Read reads the shared LoRA records: a record's role and compareOnOff decide over its names,
 // which are the only sign of a role. Tags and triggers are no sign, as character LoRAs often carry
 // "realistic" or "detailed" too.
-func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
+func Read(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id,name,description,data FROM library_items WHERE owner_id=0 AND kind='loras'`)
 	if err != nil {
 		return nil, err
@@ -204,9 +228,9 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 	return out, rows.Err()
 }
 
-// LoadLoRAs reads the shared LoRA records (ReadLoRAs).
-func LoadLoRAs(ctx context.Context, db *store.Store) (k LoRAs, err error) {
-	return k, db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = ReadLoRAs(ctx, tx); return err })
+// Load reads the shared LoRA records (Read).
+func Load(ctx context.Context, db *store.Store) (k LoRAs, err error) {
+	return k, db.Read(ctx, func(tx *sql.Tx) (err error) { k, err = Read(ctx, tx); return err })
 }
 
 // Of is what Studio knows of a LoRA: its record, or else what its Radiance name says.
@@ -303,7 +327,7 @@ func (k LoRAs) Combine(names []string, prompt string, fits func([]string) bool) 
 // sense together for a prompt on it, from the shared LoRA records where the Library is on and
 // otherwise from their names.
 func Combination(ctx context.Context, db *store.Store, client *radiance.Client, names []string, prompt, model string) ([]string, error) {
-	k, err := LoadLoRAs(ctx, db)
+	k, err := Load(ctx, db)
 	if err != nil {
 		return nil, err
 	}
@@ -311,72 +335,4 @@ func Combination(ctx context.Context, db *store.Store, client *radiance.Client, 
 		fits, _ := client.LoRAFits(ctx, model, stack...)
 		return fits
 	}), nil
-}
-
-// Capabilities are what Studio can send to each model, by model ID, adjusted for the Library.
-func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model) (map[string]capability.Set, error) {
-	defaults, err := ModelDefaults(ctx, db)
-	if err != nil {
-		return nil, err
-	}
-	promptings, err := db.Models.Promptings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]capability.Set, len(models))
-	for _, m := range models {
-		out[m.ID] = capability.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps, defaults[m.ID].Size, defaults[m.ID].Speed)
-		if c := out[m.ID]; c.Kind == "video" {
-			c.Cuts = promptings.Of(radiance.Kin(models, m.ID)).Cuts
-			out[m.ID] = c
-		}
-	}
-	return out, nil
-}
-
-// Generation is what Studio can send to a generation model, local or cloud, and whether id names
-// one among models and the Cloud plugin's.
-func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, models []radiance.Model, id string) (capability.Set, bool, error) {
-	cards, err := Capabilities(ctx, db, models)
-	if err != nil {
-		return capability.Set{}, false, err
-	}
-	if c := cards[id]; c.Generates() {
-		return c, true, nil
-	}
-	if cloud != nil && cloud.Generation != nil {
-		if c, ok := cloud.Generation(id); ok {
-			prompting, err := db.Models.Prompting(ctx, radiance.Kin(models, id))
-			c.Cuts = prompting.Cuts
-			return c, true, err
-		}
-	}
-	return capability.Set{}, false, nil
-}
-
-// ModelName names a Radiance model whose card is in hand as radiance.NameOfModel names it from its
-// ID: its Library record's name (saved, from ModelNames), then its card's, then its ID read as words.
-func ModelName(m radiance.Model, saved string) string {
-	return cmp.Or(saved, m.Metadata.Name, radiance.ModelName(m.ID))
-}
-
-// ModelNames are the names the Library's shared model records give Radiance models, by model ID.
-func ModelNames(ctx context.Context, db *store.Store) (map[string]string, error) {
-	names := map[string]string{}
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id,name FROM library_items WHERE owner_id=0 AND kind=? AND name!=''", records.ModelKind)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id, name string
-			if err := rows.Scan(&id, &name); err != nil {
-				return err
-			}
-			names[id] = name
-		}
-		return rows.Err()
-	})
-	return names, err
 }

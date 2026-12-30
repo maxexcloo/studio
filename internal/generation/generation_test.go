@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/prompts"
 
@@ -141,7 +142,7 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"steps":4,"loras":[{"name":"slider"},{"name":"off","strength":0}]}`), &reused); err != nil {
 		t.Fatal(err)
 	}
-	known, _ := library.LoadLoRAs(t.Context(), db)
+	known, _ := libraryloras.Load(t.Context(), db)
 	if named, err := loras(known, reused.LoRAs); err != nil || !reflect.DeepEqual(named, []provenance.LoRA{{Name: "slider", Strength: 0.6}}) || *reused.Steps != 4 {
 		t.Fatalf("reuse's LoRAs %+v, %v", named, err)
 	}

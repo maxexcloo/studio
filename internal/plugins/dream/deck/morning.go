@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -90,7 +90,7 @@ func (s *Service) Morning(ctx context.Context, a accounts.Account, _ plugin.None
 		return out, err
 	}
 	nameOf := radiance.ModelNamer(ctx, s.Store.Models)
-	nameCards(out.Cards, library.LoadModelFamilies(ctx, s.Radiance, s.Store), nameOf)
+	nameCards(out.Cards, modelrecords.LoadFamilies(ctx, s.Radiance, s.Store), nameOf)
 	out.Learnt = append(out.Learnt, built.Learnt...)
 	for i, l := range out.Learnt {
 		if l.Kind == "model" {

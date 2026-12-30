@@ -1,4 +1,4 @@
-package library
+package loras
 
 import (
 	"context"
@@ -24,26 +24,23 @@ type keptListing struct {
 
 // installedFiles is studio-agent's listing as it was at most listingKept ago. Nothing may change it,
 // and its downloads may have moved on.
-func (l library) installedFiles(ctx context.Context) (agent.Listing, error) {
-	if l.installed == nil {
-		return l.Agent.List(ctx)
-	}
-	changes := l.Agent.Changes()
-	l.installed.mu.Lock()
-	kept, fresh := l.installed.listing, l.installed.changes == changes && time.Now().Before(l.installed.until)
-	l.installed.mu.Unlock()
+func (s *Service) installedFiles(ctx context.Context) (agent.Listing, error) {
+	changes := s.Agent.Changes()
+	s.installed.mu.Lock()
+	kept, fresh := s.installed.listing, s.installed.changes == changes && time.Now().Before(s.installed.until)
+	s.installed.mu.Unlock()
 	if fresh {
 		return kept, nil
 	}
-	listing, err := l.Agent.List(ctx)
+	listing, err := s.Agent.List(ctx)
 	if err != nil {
 		return listing, err
 	}
-	l.installed.mu.Lock()
-	defer l.installed.mu.Unlock()
+	s.installed.mu.Lock()
+	defer s.installed.mu.Unlock()
 	// One asked for before a change never replaces one asked for after it.
-	if changes >= l.installed.changes {
-		l.installed.listing, l.installed.until, l.installed.changes = listing, time.Now().Add(listingKept), changes
+	if changes >= s.installed.changes {
+		s.installed.listing, s.installed.until, s.installed.changes = listing, time.Now().Add(listingKept), changes
 	}
 	return listing, nil
 }

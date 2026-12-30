@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
@@ -223,7 +223,7 @@ func (s *Service) installedLoRAs(ctx context.Context, a accounts.Account, m Save
 			refs.Hashes = append(refs.Hashes, r.Hash)
 		}
 	}
-	found, err := library.ImportedVersions(ctx, s.Store, versions, a.Access.Features["uncensoredModels"])
+	found, err := loras.ImportedVersions(ctx, s.Store, versions, a.Access.Features["uncensoredModels"])
 	if err != nil {
 		return nil, err
 	}

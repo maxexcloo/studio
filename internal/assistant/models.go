@@ -10,7 +10,7 @@ import (
 	"net"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -227,7 +227,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 		}
 		slog.Warn("Radiance isn't answering, so only cloud chat models are listed", "error", down)
 	}
-	names, err := library.ModelNames(ctx, s.Store)
+	names, err := modelrecords.Names(ctx, s.Store)
 	if err != nil {
 		return textModels{}, err
 	}
@@ -259,7 +259,7 @@ func (s *Service) ServeModels(ctx context.Context, a accounts.Account, _ plugin.
 		if pool, ok := poolOf[m.ID]; ok {
 			named = pool
 		}
-		card["name"] = library.ModelName(named, names[named.ID])
+		card["name"] = modelrecords.Name(named, names[named.ID])
 		card["member"] = m.Member
 		// Pickers leave out a model turned off or no administrator has reviewed unless it is the one chosen.
 		card["unreviewed"], card["disabled"] = unreviewed[m.ID], disabled[m.ID]

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -276,22 +276,22 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		return recreation{}, err
 	}
 	candidates := []string{}
-	var k library.LoRAs
+	var k loras.LoRAs
 	if c.LoRAs && a.Access.Features["loras"] {
 		available, err := s.Radiance.LoRANames(ctx, model)
 		if err != nil {
 			return recreation{}, err
 		}
-		if k, err = library.LoadLoRAs(ctx, s.Store); err != nil {
+		if k, err = loras.Load(ctx, s.Store); err != nil {
 			return recreation{}, err
 		}
-		restricted, err := library.Unoffered(ctx, s.Store, a)
+		restricted, err := loras.Unoffered(ctx, s.Store, a)
 		if err != nil {
 			return recreation{}, err
 		}
 		available = slices.DeleteFunc(available, func(name string) bool { return restricted[name] })
 		for _, name := range available[:min(100, len(available))] {
-			if k.Of(name).Role != library.RoleEdit {
+			if k.Of(name).Role != loras.RoleEdit {
 				candidates = append(candidates, name)
 			}
 		}
@@ -367,7 +367,7 @@ func (s *Service) writePrompt(ctx context.Context, a accounts.Account, models []
 		chosen = append(chosen, pick.Name)
 	}
 	if len(chosen) > 0 {
-		kept, err := library.Combination(ctx, s.Store, s.Radiance, chosen, out.Prompt, model)
+		kept, err := loras.Combination(ctx, s.Store, s.Radiance, chosen, out.Prompt, model)
 		if err != nil {
 			return recreation{}, err
 		}

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -39,7 +40,7 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 			}
 		}
 	}
-	for _, x := range ComparisonAxes(source, []string{"a"}, catalogue, nil, Learnt{LoRAs: library.LoRAs{"add_detail": {}, "ink": {OnOff: true}}}, dreamtest.Seeded()) {
+	for _, x := range ComparisonAxes(source, []string{"a"}, catalogue, nil, Learnt{LoRAs: loras.LoRAs{"add_detail": {}, "ink": {OnOff: true}}}, dreamtest.Seeded()) {
 		if x.Name == "strength" && x.Subject != "strength:add_detail" {
 			t.Fatalf("Compare as On/Off in the Library should decide: %+v", x)
 		}
@@ -204,7 +205,7 @@ func derefSide(s *wire.Side) []wire.Side {
 // Dream never chooses an acceleration or edit LoRA.
 func TestDreamChoosesLoRAsMadeForTheModel(t *testing.T) {
 	t.Parallel()
-	k := library.LoRAs{"ink": {Role: library.RoleStyle}, "dmd": {Role: library.RoleSpeed}, "widen": {Role: library.RoleEdit}}
+	k := loras.LoRAs{"ink": {Role: loras.RoleStyle}, "dmd": {Role: loras.RoleSpeed}, "widen": {Role: loras.RoleEdit}}
 	got := Suited(map[string][]string{"m": {"ink", "dmd", "unrecorded", "widen"}}, k)
 	if fmt.Sprint(got["m"]) != "[ink unrecorded]" {
 		t.Fatalf("wrong LoRAs to choose from: %v", got)
@@ -218,7 +219,7 @@ func TestRequestsKeepOnlyLoRAsTheirModelTakes(t *testing.T) {
 	fits := func(stack []string) bool { return !slices.Contains(stack, "other_base") }
 	for family, want := range map[string]int{"krea2": 2, "": 0} {
 		params := map[string]any{"loras": []wire.LoRA{{Name: "ink", Weight: 1}, {Name: "unrecorded", Weight: 1}, {Name: "other_base", Weight: 1}}}
-		FitLoRAs(params, library.LoRAs{}, "a gum tree", family, fits)
+		FitLoRAs(params, loras.LoRAs{}, "a gum tree", family, fits)
 		raw, _ := json.Marshal(params["loras"])
 		var kept []wire.LoRA
 		_ = json.Unmarshal(raw, &kept)
@@ -232,7 +233,7 @@ func TestRequestsKeepOnlyLoRAsTheirModelTakes(t *testing.T) {
 // Dream compares.
 func TestLoRAStrengthsKeepToTheRecordsRange(t *testing.T) {
 	t.Parallel()
-	k := library.LoRAs{"grain": {StrengthRange: []float64{.4, .8}}, "detail": {Strength: .5}}
+	k := loras.LoRAs{"grain": {StrengthRange: []float64{.4, .8}}, "detail": {Strength: .5}}
 	l := Learnt{LoRAs: k}
 	if l.Recorded("grain").Weight != .8 || l.Recorded("detail").Weight != .5 || l.Recorded("plain").Weight != 1 {
 		t.Fatalf("defaults: %v %v %v", l.Recorded("grain"), l.Recorded("detail"), l.Recorded("plain"))
@@ -254,7 +255,7 @@ func TestLoRAsStartFromTheAccountsOwnUse(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	k := Learnt{LoRAs: library.LoRAs{"grain": {Strength: 1}, "glow": {StrengthRange: []float64{.4, .8}}}}
+	k := Learnt{LoRAs: loras.LoRAs{"grain": {Strength: 1}, "glow": {StrengthRange: []float64{.4, .8}}}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, m := range []struct {
 			origin, model, lora string

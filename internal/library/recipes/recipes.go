@@ -1,4 +1,6 @@
-package library
+// Package recipes is a person's recipes, each a model, LoRAs and settings under a name, as they run now: what
+// takes the place of a part Radiance no longer lists, and the combinations worth saving.
+package recipes
 
 import (
 	"cmp"
@@ -11,6 +13,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -21,6 +26,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/store/settings"
 )
+
+// Service lists, saves and deletes recipes for the people and models who ask.
+type Service struct{ *core.Service }
+
+func New(c *core.Service) *Service { return &Service{c} }
 
 // Recipe is a saved recipe as it runs now. Gone says, for people, which of its model and LoRAs
 // Radiance no longer lists and what Closest, the recipe on the nearest it does, uses instead;
@@ -69,7 +79,7 @@ type offered struct {
 func newOffered(ctx context.Context, s plugin.Services, a accounts.Account) (*offered, error) {
 	o := &offered{Services: s, account: a, cards: map[string]capability.Set{}, unread: map[provenance.Provider]bool{}, loras: map[string][]string{}}
 	var err error
-	if o.restricted, err = RestrictedLoRAs(ctx, s.Store, a); err != nil {
+	if o.restricted, err = loras.Restricted(ctx, s.Store, a); err != nil {
 		return nil, err
 	}
 	if !a.Access.Features["uncensoredModels"] {
@@ -80,7 +90,7 @@ func newOffered(ctx context.Context, s plugin.Services, a accounts.Account) (*of
 	if models, err := s.Radiance.Catalogue(ctx, s.Store.Models, a); err != nil {
 		slog.Warn("Studio could not check recipes against Radiance", "error", err)
 		o.unread[provenance.ProviderRadiance] = true
-	} else if o.cards, err = Capabilities(ctx, s.Store, models); err != nil {
+	} else if o.cards, err = modelrecords.Capabilities(ctx, s.Store, models); err != nil {
 		return nil, err
 	}
 	if o.cloud() {
@@ -150,7 +160,7 @@ func (o *offered) now(ctx context.Context, r settings.Recipe) (Recipe, error) {
 	} else if gone = o.missing(ctx, r.Kind, r.Model, r.Settings.LoRAs); len(gone) == 0 {
 		return out, nil
 	}
-	known, err := LoadLoRAs(ctx, o.Store)
+	known, err := loras.Load(ctx, o.Store)
 	if err != nil {
 		return out, err
 	}
@@ -176,7 +186,7 @@ func (o *offered) now(ctx context.Context, r settings.Recipe) (Recipe, error) {
 	}
 	absent := o.missing(ctx, r.Kind, target, r.Settings.LoRAs)
 	closest.Settings.LoRAs = nil
-	unoffered, err := Unoffered(ctx, o.Store, o.account)
+	unoffered, err := loras.Unoffered(ctx, o.Store, o.account)
 	if err != nil {
 		return out, err
 	}
@@ -186,7 +196,7 @@ func (o *offered) now(ctx context.Context, r settings.Recipe) (Recipe, error) {
 	}
 	for _, l := range r.Settings.LoRAs {
 		if slices.Contains(absent, l.Name) {
-			name := known.closest(l.Name, slices.DeleteFunc(slices.Clone(o.loras[target]), func(n string) bool { return unoffered[n] || used[n] }))
+			name := known.Closest(l.Name, slices.DeleteFunc(slices.Clone(o.loras[target]), func(n string) bool { return unoffered[n] || used[n] }))
 			if name == "" {
 				leaves = append(leaves, known.Name(l.Name))
 				continue
@@ -226,10 +236,10 @@ func (o *offered) nearest(ctx context.Context, r settings.Recipe) string {
 	if len(ids) == 0 {
 		return ""
 	}
-	families := LoadModelFamilies(ctx, o.Radiance, o.Store)
+	families := modelrecords.LoadFamilies(ctx, o.Radiance, o.Store)
 	family := families.Family(r.Model)
 	score := func(id string) int {
-		n := alike([]string{r.Model}, []string{id})
+		n := loras.Alike([]string{r.Model}, []string{id})
 		if family != "" && families.Family(id) == family {
 			n += 1000
 		}
@@ -267,64 +277,12 @@ func (o *offered) onModel(r settings.Recipe, card capability.Set, model string) 
 	return s
 }
 
-// closest is the candidate most like a LoRA by name and trigger words, one of its role first among
-// equals, or "" when none resembles it.
-func (k LoRAs) closest(name string, candidates []string) string {
-	was, best, most := k.Of(name), "", 0
-	for _, id := range candidates {
-		l := k.Of(id)
-		n := 2 * (alike(append([]string{name}, was.names...), append([]string{id}, l.names...)) + 2*alike(was.triggers, l.triggers))
-		if n > 0 && l.Role == was.Role {
-			n++
-		}
-		if n > most {
-			best, most = id, n
-		}
-	}
-	return best
-}
-
-// alike counts the telling words two sets of names share.
-func alike(a, b []string) int {
-	telling := func(names []string) map[string]bool {
-		out := map[string]bool{}
-		for _, name := range names {
-			for _, w := range wordsOf(name) {
-				if len(w) >= 3 && w != "style" && !slices.Contains(plainWords, w) {
-					out[w] = true
-				}
-			}
-		}
-		return out
-	}
-	n, other := 0, telling(b)
-	for w := range telling(a) {
-		if other[w] {
-			n++
-		}
-	}
-	return n
-}
-
 // andList reads names as "A, B and C".
 func andList(names []string) string {
 	if last := len(names) - 1; last > 0 {
 		return strings.Join(names[:last], ", ") + " and " + names[last]
 	}
 	return names[0]
-}
-
-// Recipes are the account's saved recipes as they run now, by name.
-func Recipes(ctx context.Context, s plugin.Services, a accounts.Account) ([]Recipe, error) {
-	saved, err := s.Store.Settings.Recipes(ctx, a.ID)
-	if err != nil || len(saved) == 0 {
-		return []Recipe{}, err
-	}
-	o, err := newOffered(ctx, s, a)
-	if err != nil {
-		return nil, err
-	}
-	return o.recipes(ctx, saved)
 }
 
 func (o *offered) recipes(ctx context.Context, saved []settings.Recipe) ([]Recipe, error) {
@@ -342,10 +300,10 @@ func (o *offered) recipes(ctx context.Context, saved []settings.Recipe) ([]Recip
 	return out, nil
 }
 
-// RecipeNamed is the account's recipe of a name, in any case, for a tool to run: with closest, its
+// Named is the account's recipe of a name, in any case, for a tool to run: with closest, its
 // closest replacement where something it uses is gone, which is otherwise refused; with lorasOnly,
 // its LoRAs alone.
-func RecipeNamed(ctx context.Context, s plugin.Services, a accounts.Account, name string, closest, lorasOnly bool) (settings.Recipe, error) {
+func Named(ctx context.Context, s plugin.Services, a accounts.Account, name string, closest, lorasOnly bool) (settings.Recipe, error) {
 	saved, err := s.Store.Settings.Recipes(ctx, a.ID)
 	if err != nil {
 		return settings.Recipe{}, err
@@ -440,18 +398,18 @@ func combination(kind, model string, loras []provenance.LoRA) string {
 	return strings.Join(append([]string{kind, model}, names...), "\n")
 }
 
-// recipes lists the account's recipes and the combinations it may like to save.
-func (l library) recipes(ctx context.Context, a accounts.Account, _ plugin.None) (recipeList, error) {
+// List lists the account's recipes and the combinations it may like to save.
+func (s *Service) List(ctx context.Context, a accounts.Account, _ plugin.None) (recipeList, error) {
 	out := recipeList{Items: []Recipe{}, Suggestions: []likedRecipe{}}
-	saved, err := l.Store.Settings.Recipes(ctx, a.ID)
+	saved, err := s.Store.Settings.Recipes(ctx, a.ID)
 	if err != nil {
 		return out, err
 	}
-	liked, err := likedRecipes(ctx, l.Store, a.ID)
+	liked, err := likedRecipes(ctx, s.Store, a.ID)
 	if err != nil || len(saved)+len(liked) == 0 {
 		return out, err
 	}
-	o, err := newOffered(ctx, l.Services, a)
+	o, err := newOffered(ctx, s.Services, a)
 	if err != nil {
 		return out, err
 	}
@@ -472,13 +430,14 @@ func (l library) recipes(ctx context.Context, a accounts.Account, _ plugin.None)
 	return out, nil
 }
 
-func (l library) saveRecipe(ctx context.Context, a accounts.Account, in settings.Recipe) (settings.Recipe, error) {
-	saved, err := l.Store.Settings.SaveRecipe(ctx, a.ID, in)
+// Save saves a recipe over any of its name.
+func (s *Service) Save(ctx context.Context, a accounts.Account, in settings.Recipe) (settings.Recipe, error) {
+	saved, err := s.Store.Settings.SaveRecipe(ctx, a.ID, in)
 	if errors.Is(err, settings.ErrRecipe) {
 		return saved, plugin.InputError(err.Error())
 	}
 	if err == nil {
-		settings.RecipesChanged.Publish(l.Publish, a.ID, struct{}{})
+		settings.RecipesChanged.Publish(s.Publish, a.ID, struct{}{})
 	}
 	return saved, err
 }
@@ -487,41 +446,43 @@ type recipeName struct {
 	Name string `json:"-" query:"name"`
 }
 
-func (l library) deleteRecipe(ctx context.Context, a accounts.Account, in recipeName) (plugin.None, error) {
-	if err := l.Store.Settings.DeleteRecipe(ctx, a.ID, in.Name); err != nil {
+// Delete deletes a recipe.
+func (s *Service) Delete(ctx context.Context, a accounts.Account, in recipeName) (plugin.None, error) {
+	if err := s.Store.Settings.DeleteRecipe(ctx, a.ID, in.Name); err != nil {
 		return plugin.None{}, plugin.Missing(err, "Recipe not found")
 	}
-	settings.RecipesChanged.Publish(l.Publish, a.ID, struct{}{})
+	settings.RecipesChanged.Publish(s.Publish, a.ID, struct{}{})
 	return plugin.None{}, nil
 }
 
-func (l library) recipeTools() map[string]plugin.Tool {
+// Tools are the recipes' tools.
+func (s *Service) Tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
-		"recipes": {Title: "Recipes", Mutates: true, Call: l.recipesTool, InputSchema: plugin.Schema(readAction(`"list","save"`, "list (default) the user's recipes and the combinations they like most, or save one, over any of the same name; save only when asked.")+`,
+		"recipes": {Title: "Recipes", Mutates: true, Call: s.recipesTool, InputSchema: plugin.Schema(core.ReadAction(`"list","save"`, "list (default) the user's recipes and the combinations they like most, or save one, over any of the same name; save only when asked.")+`,
 "name":{"type":"string","maxLength":60,"description":"save: the recipe's name."},
 "id":{"type":"integer","description":"save: a gallery item whose model, LoRAs and settings to keep."},
 "kind":{"enum":["image","video","audio"],"description":"save without id: what it makes; image when left out."},
 "model":{"type":"string","description":"save without id: the model's ID from models."},
 "settings":{"type":"object","description":"save: settings by Studio's names, over the item's: size, seconds, steps, guidance, sampler, scheduler, quality, loras as [{name, strength}]."}`, ""),
 			Description: "List or save the user's recipes: a model, LoRAs, strengths and settings under a name, without a prompt or seed; one without a model is LoRAs for any model. Run one by passing its name as recipe to generate or reuse."},
-		"delete_recipe": {Title: "Delete Recipe", Mutates: true, Destructive: true, MCPOnly: true, Call: l.deleteRecipeTool,
+		"delete_recipe": {Title: "Delete Recipe", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteRecipeTool,
 			InputSchema: plugin.Schema(`"name":{"type":"string","description":"The recipe."}`, `"name"`),
 			Description: "Delete a saved recipe. Only when the user asks."},
 	}
 }
 
-func (l library) deleteRecipeTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
+func (s *Service) deleteRecipeTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct{ Name string }
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if _, err := l.deleteRecipe(ctx, a, recipeName{args.Name}); err != nil {
+	if _, err := s.Delete(ctx, a, recipeName{args.Name}); err != nil {
 		return nil, err
 	}
 	return map[string]string{"deleted": args.Name}, nil
 }
 
-func (l library) recipesTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
+func (s *Service) recipesTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action   string          `json:"action"`
 		Name     string          `json:"name"`
@@ -535,11 +496,11 @@ func (l library) recipesTool(ctx context.Context, a accounts.Account, raw json.R
 	}
 	switch args.Action {
 	case "", "list":
-		return l.recipes(ctx, a, plugin.None{})
+		return s.List(ctx, a, plugin.None{})
 	case "save":
 		r := settings.Recipe{Name: args.Name, Kind: cmp.Or(args.Kind, "image"), Model: args.Model}
 		if args.ID != 0 {
-			item, err := l.Store.Items.Media(ctx, a.ID, args.ID)
+			item, err := s.Store.Items.Media(ctx, a.ID, args.ID)
 			if err != nil {
 				return nil, plugin.Missing(err, "Gallery item not found")
 			}
@@ -550,7 +511,7 @@ func (l library) recipesTool(ctx context.Context, a accounts.Account, raw json.R
 				return nil, err
 			}
 		}
-		o, err := newOffered(ctx, l.Services, a)
+		o, err := newOffered(ctx, s.Services, a)
 		if err != nil {
 			return nil, err
 		}
@@ -560,7 +521,7 @@ func (l library) recipesTool(ctx context.Context, a accounts.Account, raw json.R
 		if gone := o.missing(ctx, r.Kind, r.Model, r.Settings.LoRAs); len(gone) > 0 {
 			return nil, plugin.InputError(r.Model + " has no LoRA named " + strings.Join(gone, " or ") + "; choose from loras")
 		}
-		return l.saveRecipe(ctx, a, r)
+		return s.Save(ctx, a, r)
 	}
 	return nil, plugin.Choose([]string{"list", "save"})
 }

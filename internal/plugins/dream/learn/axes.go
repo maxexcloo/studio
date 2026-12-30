@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 )
@@ -39,7 +39,7 @@ type Axis struct {
 }
 
 // Why is why a comparison varies the axis on what it starts from ("a clip you liked"), in one line.
-func (x Axis) Why(on string, k library.LoRAs) string {
+func (x Axis) Why(on string, k loras.LoRAs) string {
 	_, id, _ := strings.Cut(x.Subject, ":")
 	switch x.Name {
 	case "model":
@@ -64,7 +64,7 @@ type Learnt struct {
 	Subjects map[string]subjectRecord
 	// Spread is how far apart each axis's next comparison reaches (SubjectRecords).
 	Spread map[string]int
-	LoRAs  library.LoRAs
+	LoRAs  loras.LoRAs
 	// Own is how the account's own work loads each LoRA (OwnLoRAs).
 	Own      map[string]loraUse
 	Families map[string]string
@@ -300,7 +300,7 @@ func ComparisonAxes(b Base, models []string, catalogue map[string][]string, p *w
 
 // oneDifference keeps a comparison's sides one change apart: a third side further from either
 // side is left out, as is a second side further from the first, and each is logged.
-func oneDifference(x Axis, k library.LoRAs) Axis {
+func oneDifference(x Axis, k loras.LoRAs) Axis {
 	if Differences(x.sides[0], x.sides[1], k) > 1 {
 		slog.Info("Dream reshaped a comparison", "subject", x.Subject, "left out", cmp.Or(x.sides[1].Label, x.sides[1].Model),
 			"reason", "it differs from "+cmp.Or(x.sides[0].Label, x.sides[0].Model)+" in more than one way")
@@ -319,7 +319,7 @@ func oneDifference(x Axis, k library.LoRAs) Axis {
 
 // Differences counts the changes between two sides: the model, each other setting, each LoRA
 // added, removed or restrengthened, and a LoRA in place of one doing its job counts once.
-func Differences(a, b wire.Side, k library.LoRAs) int {
+func Differences(a, b wire.Side, k loras.LoRAs) int {
 	n := 0
 	if a.Model != b.Model {
 		n++

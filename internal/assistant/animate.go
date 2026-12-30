@@ -13,7 +13,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/ideas"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -185,7 +186,7 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 			return brief, err
 		}
 		if style.Modifier {
-			return brief, library.ErrTemplate
+			return brief, templates.ErrUnknown
 		}
 		brief.picks = style.Pick
 		if brief.Theme, err = style.Direction(ctx, s.Store, a, "", Seeded()); err != nil {
@@ -211,13 +212,13 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 			brief.Theme += "\nThe person adds: " + input.Instruction
 		}
 	}
-	var kept []library.Template
+	var kept []templates.Template
 	for i, id := range input.Modifiers {
 		if slices.Contains(input.Modifiers[:i], id) {
 			continue
 		}
 		style, err := s.style(ctx, a, "animate", id)
-		if errors.Is(err, library.ErrTemplate) {
+		if errors.Is(err, templates.ErrUnknown) {
 			// An account may still have a retired modifier ticked.
 			continue
 		}
@@ -225,7 +226,7 @@ func (s *Service) animateBrief(ctx context.Context, a accounts.Account, models [
 			return brief, err
 		}
 		if !style.Modifier {
-			return brief, library.ErrTemplate
+			return brief, templates.ErrUnknown
 		}
 		if slices.ContainsFunc(kept, style.Clashes) || !style.Suits(video) {
 			continue
@@ -467,7 +468,7 @@ func (s *Service) Animate(ctx context.Context, a accounts.Account, input Animate
 		}
 	}
 	brief.Fresh = true
-	guide, err := library.GuideName(ctx, s.Store, a, radiance.Kin(models, input.GenerationModel))
+	guide, err := guides.Name(ctx, s.Store, a, radiance.Kin(models, input.GenerationModel))
 	if err != nil {
 		return result, err
 	}

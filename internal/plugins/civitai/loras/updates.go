@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
+	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
@@ -70,7 +70,7 @@ func (s *Service) checkUpdates(ctx context.Context) {
 // recordUpdates keeps, for each Civitai LoRA record, the newest version of its model on the
 // installed version's base model that anyone can download: one in early access isn't an update yet.
 func (s *Service) recordUpdates(ctx context.Context) error {
-	loras, err := library.CivitaiLoras(ctx, s.Store)
+	loras, err := libraryloras.FromCivitai(ctx, s.Store)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (s *Service) recordUpdates(ctx context.Context) error {
 		for _, v := range m.Versions {
 			if browse.Weights(v) != nil && !browse.Early(v) && (base == "" || v.BaseModel == base) {
 				latest := records.LatestVersion{VersionID: v.ID, Name: v.Name, CheckedAt: time.Now().UnixMilli()}
-				if err := library.RecordLatest(ctx, s.Store, lora.ID, latest); err != nil {
+				if err := libraryloras.RecordLatest(ctx, s.Store, lora.ID, latest); err != nil {
 					return err
 				}
 				break

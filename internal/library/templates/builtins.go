@@ -1,4 +1,4 @@
-package library
+package templates
 
 // How each family of built-in templates ends, after the one direction a template names: landed, filmed,
 // together and lively for a direction that is itself brisk, carried, timed and shared for any other.
@@ -28,7 +28,7 @@ const (
 )
 
 // systemTemplates are the built-in Improve Prompt, Animate and Edit & Recreate change templates, each
-// taking one direction. Each is seeded as a Library record that can be edited and restored (seedTemplates).
+// taking one direction. Each is seeded as a Library record that can be edited and restored (Seed).
 var systemTemplates = []Template{
 	// Improve Prompt
 	{ID: "improve:tidy", Name: "Tidy", Description: "Cleans up wording, adds nothing.", Kind: "improve",

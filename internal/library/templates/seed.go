@@ -1,4 +1,4 @@
-package library
+package templates
 
 import (
 	"bytes"
@@ -69,11 +69,11 @@ func withWording(record, original records.Entry) records.Entry {
 	return original
 }
 
-// seedTemplates keeps a Library record of each built-in template: it adds one the first time Studio
+// Seed keeps a Library record of each built-in template: it adds one the first time Studio
 // knows it, moves one still worded as it was seeded to the current wording, and removes any retired
 // built-in that nobody edited. A record someone edited keeps its words and gains only what the
 // built-in newly says it is made for (gain), and one someone deleted stays deleted.
-func seedTemplates(ctx context.Context, db *store.Store) error {
+func Seed(ctx context.Context, db *store.Store) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {
 		// Retire built-ins removed from systemTemplates when their Library record is still unedited;
 		// user-edited records stay as custom templates.
@@ -205,8 +205,8 @@ func gain(ctx context.Context, tx *sql.Tx, record, before, current records.Entry
 	return err
 }
 
-// markCustomised says, on each built-in template's record, whether it differs from the built-in.
-func markCustomised(items []records.Entry) {
+// MarkCustomised says, on each built-in template's record, whether it differs from the built-in.
+func MarkCustomised(items []records.Entry) {
 	for n, e := range items {
 		if original, ok := builtIn(e.ID); ok {
 			items[n].Customised = new(!sameWording(e, original))
@@ -214,16 +214,17 @@ func markCustomised(items []records.Entry) {
 	}
 }
 
-type restoreForm struct {
+// RestoreForm names a built-in template and the version of its record last read.
+type RestoreForm struct {
 	ID      string `json:"-" path:"id"`
 	Version int64  `json:"version"`
 	// Review marks what is restored reviewed by whoever restores it.
 	Review bool `json:"review,omitempty"`
 }
 
-// restoreTemplate saves a built-in template's wording as its record's next version, or recreates a
+// Restore saves a built-in template's wording as its record's next version, or recreates a
 // deleted one at version 0; whether it is enabled stays.
-func (l library) restoreTemplate(ctx context.Context, a accounts.Account, in restoreForm) (records.Entry, error) {
+func (s *Service) Restore(ctx context.Context, a accounts.Account, in RestoreForm) (records.Entry, error) {
 	if a.Role != accounts.Administrator {
 		return records.Entry{}, accounts.ErrForbidden
 	}
@@ -232,7 +233,7 @@ func (l library) restoreTemplate(ctx context.Context, a accounts.Account, in res
 		return records.Entry{}, plugin.Refuse(http.StatusNotFound, "Choose a built-in template")
 	}
 	var restored records.Entry
-	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		record, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+" FROM library_items WHERE owner_id=0 AND kind='styles' AND id=?", original.ID))
 		if errors.Is(err, sql.ErrNoRows) {
 			record, err = records.Entry{Data: json.RawMessage("{}")}, nil
@@ -251,6 +252,6 @@ func (l library) restoreTemplate(ctx context.Context, a accounts.Account, in res
 	if err != nil {
 		return records.Entry{}, plugin.Missing(err, records.NotFound)
 	}
-	l.Changed(ctx, core.ItemSaved, restored)
+	s.Changed(ctx, core.ItemSaved, restored)
 	return restored, nil
 }

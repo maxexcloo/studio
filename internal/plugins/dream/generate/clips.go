@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -272,7 +272,7 @@ func (b builder) animating(bases []learn.Base, from string) (wire.Card, error) {
 			return wire.Card{}, nil
 		}
 		prompt := core.TrimPrompt(source.Prompt)
-		var theme library.Template
+		var theme templates.Template
 		if p != nil {
 			if len(p.Constraints.Models) > 0 {
 				models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })
@@ -303,7 +303,7 @@ func (b builder) animating(bases []learn.Base, from string) (wire.Card, error) {
 			}
 		}
 		// A clip without a project's theme sometimes tries a modifier ticked in the Animate menu.
-		fitting := slices.DeleteFunc(slices.Clone(b.modifiers), func(t library.Template) bool { return !t.Suits(b.cards[in.Model]) })
+		fitting := slices.DeleteFunc(slices.Clone(b.modifiers), func(t templates.Template) bool { return !t.Suits(b.cards[in.Model]) })
 		if theme.Instruction == "" && len(fitting) > 0 && b.rng.Float64() < modifierShare {
 			modifier := fitting[b.rng.IntN(len(fitting))]
 			c.Clip.Modifier = modifier.Instruction

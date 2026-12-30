@@ -140,7 +140,7 @@ func (l library) revert(ctx context.Context, a accounts.Account, form revertForm
 
 // recordQuery asks for a page of a collection's records that match Query.
 type recordQuery struct {
-	collection
+	core.Collection
 	Query string `json:"-" query:"q"`
 	After string `json:"-" query:"after"`
 }

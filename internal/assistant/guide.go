@@ -6,7 +6,8 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -37,7 +38,7 @@ func (s *Service) DraftGuideTool(ctx context.Context, a accounts.Account, body j
 		return Refused(nil, err)
 	}
 	kin := radiance.Kin(models, args.GenerationModel)
-	existing, err := library.GuideTexts(ctx, s.Store, a, kin)
+	existing, err := guides.Texts(ctx, s.Store, a, kin)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +68,7 @@ func (s *Service) DraftGuideTool(ctx context.Context, a accounts.Account, body j
 
 // Guides are the instructions of a generation model's prompting guide, or else its family's.
 func (s *Service) Guides(ctx context.Context, a accounts.Account, models []radiance.Model, model string) ([]string, error) {
-	return library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, model))
+	return guides.Texts(ctx, s.Store, a, radiance.Kin(models, model))
 }
 
 // aboutModel is what a prompt writer is told of the model it writes for, as the Library has it: what
@@ -80,7 +81,7 @@ func (s *Service) aboutModel(ctx context.Context, a accounts.Account, models []r
 	if err != nil {
 		return "", err
 	}
-	strengths, err := library.Strengths(ctx, s.Store, a, model)
+	strengths, err := modelrecords.Strengths(ctx, s.Store, a, model)
 	return prompts.Lines(prompts.Strengths(model, strengths), prompts.GuideIn(model, guides, run)), err
 }
 

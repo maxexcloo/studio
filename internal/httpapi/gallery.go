@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/gallery"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -21,7 +21,7 @@ import (
 // actions are the gallery's reads and changes, which the tools share.
 func (a API) actions() gallery.Actions {
 	actions := gallery.Actions{DB: a.DB, Files: a.Media, Publish: a.Events.Publish, Models: a.Gallery,
-		Families: func(ctx context.Context) gallery.Families { return library.LoadModelFamilies(ctx, a.Radiance, a.DB) }}
+		Families: func(ctx context.Context) gallery.Families { return modelrecords.LoadFamilies(ctx, a.Radiance, a.DB) }}
 	_, actions.Compare = a.Plugins["compare"]
 	if dream := a.Plugins["dream"].Dream; dream != nil {
 		actions.Discarded = dream.Discarded

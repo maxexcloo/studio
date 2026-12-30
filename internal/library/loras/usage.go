@@ -1,4 +1,4 @@
-package library
+package loras
 
 import (
 	"context"
@@ -20,13 +20,13 @@ type loraUses struct {
 	Items []loraUse `json:"items"`
 }
 
-// loraUsage lists the account's LoRA use, for the composer's previews and Most Used sort.
-func (l library) loraUsage(ctx context.Context, a accounts.Account, _ plugin.None) (loraUses, error) {
+// Usage lists the account's LoRA use, for the composer's previews and Most Used sort.
+func (s *Service) Usage(ctx context.Context, a accounts.Account, _ plugin.None) (loraUses, error) {
 	if !a.Access.Features["loras"] {
 		return loraUses{}, accounts.ErrForbidden
 	}
 	list := []loraUse{}
-	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT l.name,count(*),max(m.id) FROM media_loras l JOIN media m ON m.id=l.media_id
 			WHERE l.account_id=? AND m.hidden=0 AND m.deleted_at IS NULL GROUP BY l.name ORDER BY l.name`, a.ID)
 		if err != nil {

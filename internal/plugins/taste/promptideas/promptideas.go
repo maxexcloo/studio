@@ -11,7 +11,8 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/ideas"
-	"github.com/maxexcloo/studio/internal/library"
+	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/taste/writer"
@@ -50,7 +51,7 @@ func (s *Service) draftKind(ctx context.Context, a accounts.Account, generation,
 	if err != nil {
 		return "", false, err
 	}
-	c, _, err := library.Generation(ctx, s.Store, s.Cloud, models, generation)
+	c, _, err := modelrecords.Generation(ctx, s.Store, s.Cloud, models, generation)
 	for _, m := range models {
 		if m.ID == writer {
 			reads = m.Capabilities.ImageInput
@@ -176,11 +177,11 @@ func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.B
 		return "", err
 	}
 	kin := radiance.Kin(models, model)
-	guides, err := library.GuideTexts(ctx, s.Store, a, kin)
+	guides, err := libraryguides.Texts(ctx, s.Store, a, kin)
 	if err != nil {
 		return "", err
 	}
-	strengths, err := library.Strengths(ctx, s.Store, a, model)
+	strengths, err := modelrecords.Strengths(ctx, s.Store, a, model)
 	if err != nil {
 		return "", err
 	}
@@ -192,5 +193,5 @@ func (s *Service) ideasGuide(ctx context.Context, a accounts.Account, b *ideas.B
 	if b.Kind == "video" && motion.Structured(prompting) {
 		b.Check = ideas.Checks(b.Unwanted, func(prompt string) string { return motion.FormProblem(prompt, prompting) })
 	}
-	return library.GuideName(ctx, s.Store, a, kin)
+	return libraryguides.Name(ctx, s.Store, a, kin)
 }

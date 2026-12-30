@@ -9,7 +9,7 @@ import (
 	"math/rand/v2"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/library"
+	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -68,7 +68,7 @@ func (s *Service) WriteLovePrompts(ctx context.Context, a accounts.Account, c *w
 	for i := range c.Members {
 		target := selected[(start+i)%len(selected)]
 		sides[i] = wire.Side{Model: target}
-		if guides[i], err = library.GuideName(ctx, s.Store, a, radiance.Kin(models, target)); err != nil {
+		if guides[i], err = libraryguides.Name(ctx, s.Store, a, radiance.Kin(models, target)); err != nil {
 			return err
 		}
 		change := writer.FreshLead + in.Ideas[i].Prompt + p.Within()

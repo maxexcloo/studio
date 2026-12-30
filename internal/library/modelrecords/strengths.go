@@ -1,4 +1,4 @@
-package library
+package modelrecords
 
 import (
 	"context"
@@ -8,13 +8,10 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library/records"
-	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/library/writer"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
-
-// strengthCharacters bounds what a model's record tells a writer.
-const strengthCharacters = 1200
 
 // Strengths are what a model's Library record says it does best, for a prompt writer to play to: its
 // description, tags, trigger words and guidance, "" where it says nothing or the account may not use
@@ -43,18 +40,12 @@ func Strengths(ctx context.Context, db *store.Store, a accounts.Account, model s
 		return strings.Join(out, ", ")
 	}
 	guidance, _ := data["guidance"].(string)
-	var parts []string
-	for _, part := range [][2]string{{"", e.Description}, {"tags: ", words("tags")}, {"triggers: ", words("triggers")}, {"guidance: ", guidance}} {
-		if text := strings.TrimSpace(part[1]); text != "" {
-			parts = append(parts, part[0]+text)
-		}
-	}
-	return radiance.Line(strings.Join(parts, "; "), strengthCharacters), nil
+	return writer.Strengths(e.Description, words("tags"), words("triggers"), guidance), nil
 }
 
-// ModelsAdded is when each model's shared record was first saved or, where later, last turned back
+// Added is when each model's shared record was first saved or, where later, last turned back
 // on, in Unix milliseconds by model ID.
-func ModelsAdded(ctx context.Context, tx *sql.Tx) (map[string]int64, error) {
+func Added(ctx context.Context, tx *sql.Tx) (map[string]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id,saved_at,coalesce(data->>'enabled',1) FROM library_item_versions
 		WHERE owner_id=0 AND kind=? ORDER BY id,version`, records.ModelKind)
 	if err != nil {

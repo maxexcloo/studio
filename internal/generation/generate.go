@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/recipes"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
@@ -553,7 +553,7 @@ func (s Service) ModelOf(ctx context.Context, a accounts.Account, req Request) (
 // and the kind of a call that names none.
 func (s Service) settle(ctx context.Context, a accounts.Account, args *Request) error {
 	if args.Recipe != "" {
-		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.RecipeClosest, args.RecipeLoRAs)
+		recipe, err := recipes.Named(ctx, s.Services, a, args.Recipe, args.RecipeClosest, args.RecipeLoRAs)
 		if err != nil {
 			return err
 		}

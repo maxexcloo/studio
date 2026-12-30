@@ -3,7 +3,6 @@ package library
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -11,9 +10,10 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
@@ -29,35 +29,27 @@ const (
 	userKinds  = `"models","styles","guides","loras"`
 )
 
-func readAction(actions, about string) string {
-	return `"action":{"enum":[` + actions + `],"description":"` + about + `"}`
-}
-
 func (l library) tools() map[string]plugin.Tool {
 	lookup := func(kinds string) json.RawMessage {
 		return plugin.Schema(`"kind":{"enum":[`+kinds+`],"description":"The collection; styles hold the templates: Improve Prompt (data.kind improve), Animate with its modifiers (data.kind animate) and change (data.kind change). Animate and change templates sit in a folder, data.group, unless data.open leads the menu above them and finds its idea in the picture; data.dynamic adapts one to each picture, data.fresh also keeps apart from recent work, and data.pick chooses among its folder's. An Animate template's data.speech says who talks (open leaves it to the scene, talk, silent, or asked as its words say; unset reads its words); a modifier's data.needs is cuts or sound, which the video model must have, and data.opposes the ID of a modifier it can't join; a change template's data.aspect is the shape Recreate makes, such as 9:16."},
 `+queryField+`,
 "id":{"type":"string","description":"Read one record with its version history."},
-`+readAction(`"duplicates","unreviewed","export"`, "Leave out to search or read; duplicates lists models sharing a name; unreviewed lists records no administrator has reviewed yet, which choosers leave out; export links the collection's records as a file.")+``, `"kind"`)
+`+core.ReadAction(`"duplicates","unreviewed","export"`, "Leave out to search or read; duplicates lists models sharing a name; unreviewed lists records no administrator has reviewed yet, which choosers leave out; export links the collection's records as a file.")+``, `"kind"`)
 	}
 	tools := map[string]plugin.Tool{
 		"library": {Title: "Library", Call: l.tool(l.lookup), InputSchema: lookup(userKinds),
 			Description: "Search Studio Library, read one record with its history, list duplicate models or export a collection: model definitions, Improve Prompt, Animate and change templates, guides and LoRAs."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(l.edit),
-			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","merge","restore_template","normalise","fill","review"`, "save, patch or delete a record at the version you read; review marks it reviewed after the user has read it through; revert restores an older version; fill reads a LoRA's file and source, then has the text model suggest what they leave out, and returns its record with empty fields filled, unsaved, to save at the version it returns; merge folds the duplicate models library lists (sources) into the record; restore_template puts a built-in template's own wording back at the version you read; normalise maps every record's metadata to Radiance's catalogue names.")+`,
+			InputSchema: plugin.Schema(core.ReadAction(`"save","patch","delete","revert","merge","restore_template","normalise","fill","review"`, "save, patch or delete a record at the version you read; review marks it reviewed after the user has read it through; revert restores an older version; fill reads a LoRA's file and source, then has the text model suggest what they leave out, and returns its record with empty fields filled, unsaved, to save at the version it returns; merge folds the duplicate models library lists (sources) into the record; restore_template puts a built-in template's own wording back at the version you read; normalise maps every record's metadata to Radiance's catalogue names.")+`,
 "kind":{"enum":[`+userKinds+`],"description":"The collection."},
 `+recordFields+`,
 "uncensored":{"type":"boolean","description":"Only for accounts with Uncensored Models."},
 "from":{"type":"integer","description":"revert: the older version to restore."},
 "sources":{"type":"array","maxItems":20,"description":"merge: the duplicates to fold in.","items":{"type":"object","additionalProperties":false,"properties":{`+recordID+`,`+recordVersion+`},"required":["id","version"]}}`, `"action"`),
 			Description: "Change Library records for everyone. Only when the user asks, after reading the record. patch merges data into the record's (null removes a key) and returns what changed."},
-		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info"`, "list the LoRAs of one or more models, or read one LoRA in full.")+`,
-"model":{"type":"string","description":"list and info: the generation model."},
-"models":{"type":"array","items":{"type":"string"},"description":"list: several generation models at once, in place of model. Returns families, each with its models and its LoRAs once (a LoRA only some of them take names those in models), and skipped, the models without LoRAs."},
-"name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
-			Description: "List the LoRAs models can use, or read one. For several models, pass them all as models in one list call, never one call each."},
 	}
-	maps.Copy(tools, l.recipeTools())
+	maps.Copy(tools, l.recipes.Tools())
+	maps.Copy(tools, l.loras.Tools())
 	tools["fleet"] = plugin.Tool{Title: "Fleet", Admin: true, Mutates: true, Call: l.fleetTool, InputSchema: plugin.Schema(`
 "action":{"enum":["load","park","unload","pin","unpin","lora_on","lora_off","reload"],"description":"Load, park, unload, pin or unpin a Radiance model, turn a LoRA Studio manages on or off in Radiance, or reload Radiance's fleet file."},
 "name":{"type":"string","description":"The model or LoRA (not needed for reload)."}`, `"action"`),
@@ -76,7 +68,7 @@ func (l library) tools() map[string]plugin.Tool {
 "repo":{"type":"string","description":"files: the repository, as owner/name."}`, `"action"`),
 			Description: "Search Hugging Face for a model or LoRA, then list a repository's files, as Library's New does; install one by its link with install."}
 		tools["library_files"] = plugin.Tool{Title: "Library Files", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.filesTool,
-			InputSchema: plugin.Schema(readAction(`"list","download","cancel","remove","rename","move","checksum","fleet","suggest_fleet","set_fleet","remove_fleet","radiance_config"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download or move; remove deletes a file for good; rename renames one; move takes a model file to another models folder, its fleet entry with it; checksum reads its SHA-256; fleet reads Radiance's fleet file; suggest_fleet works out an entry for a file in the models folder, by its path, from its size and the cards; set_fleet adds or edits one entry; remove_fleet removes one; radiance_config reads the full radiance.yaml text, or validates, writes and reloads it when text and version are given.")+`,
+			InputSchema: plugin.Schema(core.ReadAction(`"list","download","cancel","remove","rename","move","checksum","fleet","suggest_fleet","set_fleet","remove_fleet","radiance_config"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download or move; remove deletes a file for good; rename renames one; move takes a model file to another models folder, its fleet entry with it; checksum reads its SHA-256; fleet reads Radiance's fleet file; suggest_fleet works out an entry for a file in the models folder, by its path, from its size and the cards; set_fleet adds or edits one entry; remove_fleet removes one; radiance_config reads the full radiance.yaml text, or validates, writes and reloads it when text and version are given.")+`,
 `+queryField+`,
 "url":{"type":"string","description":"download: an HTTPS link, such as a Hugging Face or Civitai file's."},
 "directory":{"enum":["loras","models"],"description":"download, remove, rename and checksum: the file's folder."},
@@ -111,7 +103,7 @@ func (l library) fleetTool(ctx context.Context, a accounts.Account, raw json.Raw
 	case "reload":
 		return l.reloadRadiance(ctx, a, plugin.None{})
 	case "lora_on", "lora_off":
-		return l.setAdapter(ctx, a, args.Name, args.Action == "lora_on")
+		return l.loras.SetAdapter(ctx, a, args.Name, args.Action == "lora_on")
 	}
 	if args.Name == "" {
 		return nil, plugin.ToolError{Message: "Name the model or LoRA"}
@@ -205,7 +197,7 @@ type recordArgs struct {
 	Sources     []mergeEntry    `json:"sources"`
 }
 
-func (args recordArgs) ref() recordRef { return recordRef{collection{args.Kind}, args.ID} }
+func (args recordArgs) ref() recordRef { return recordRef{core.Collection{Kind: args.Kind}, args.ID} }
 
 // tool reads a record tool's arguments.
 func (l library) tool(call func(context.Context, accounts.Account, recordArgs) (any, error)) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
@@ -228,7 +220,7 @@ func (l library) lookup(ctx context.Context, a accounts.Account, args recordArgs
 	}
 	switch args.Action {
 	case "duplicates":
-		return l.duplicates(ctx, a, collection{args.Kind})
+		return l.duplicates(ctx, a, core.Collection{Kind: args.Kind})
 	case "unreviewed":
 		return records.Unreviewed(ctx, l.Store, owner, args.Kind, a)
 	case "export":
@@ -251,11 +243,11 @@ func (l library) edit(ctx context.Context, a accounts.Account, args recordArgs) 
 	case "patch":
 		return l.patch(ctx, a, args)
 	case "merge":
-		return l.merge(ctx, a, mergeForm{collection{args.Kind}, mergeEntry{ID: args.ID, Version: args.Version}, args.Sources})
+		return l.merge(ctx, a, mergeForm{core.Collection{Kind: args.Kind}, mergeEntry{ID: args.ID, Version: args.Version}, args.Sources})
 	case "revert":
 		return l.revert(ctx, a, revertForm{args.ref(), args.Version, args.From})
 	case "restore_template":
-		return l.restoreTemplate(ctx, a, restoreForm{ID: args.ID, Version: args.Version})
+		return l.templates.Restore(ctx, a, templates.RestoreForm{ID: args.ID, Version: args.Version})
 	case "normalise":
 		return l.Names.Apply(ctx, a, plugin.None{})
 	case "fill":
@@ -356,41 +348,6 @@ func flatten(path string, value any, out map[string]string) {
 	for key, child := range object {
 		flatten(strings.TrimPrefix(path+"."+key, "."), child, out)
 	}
-}
-
-// ModelDefault is the default size and steps of a model Library defines, and its guidance, the
-// larger of guidance_scale and true_cfg_scale; 0 where it sets none. Speed is the class it gives the
-// model over its card's, empty to leave it.
-type ModelDefault struct {
-	Size     string
-	Steps    int
-	Guidance float64
-	Speed    string
-}
-
-// ModelDefaults reads the defaults of every model Library defines.
-func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefault, error) {
-	out := map[string]ModelDefault{}
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,coalesce(data->>'$.defaults.size',''),coalesce(data->>'$.defaults.num_inference_steps',0),
-			max(coalesce(data->>'$.defaults.guidance_scale',0),coalesce(data->>'$.defaults.true_cfg_scale',0)),
-			coalesce(data->>'$.speed','')
-			FROM library_items WHERE owner_id=0 AND kind=?`, records.ModelKind)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			var d ModelDefault
-			if err := rows.Scan(&id, &d.Size, &d.Steps, &d.Guidance, &d.Speed); err != nil {
-				return err
-			}
-			out[id] = d
-		}
-		return rows.Err()
-	})
-	return out, err
 }
 
 func (l library) hubTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {

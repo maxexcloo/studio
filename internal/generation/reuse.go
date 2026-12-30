@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/recipes"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/items"
@@ -76,7 +76,7 @@ func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseReques
 	}
 	whole := false
 	if args.Recipe != "" {
-		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.Closest, args.RecipeLoRAs)
+		recipe, err := recipes.Named(ctx, s.Services, a, args.Recipe, args.Closest, args.RecipeLoRAs)
 		if err != nil {
 			return nil, nil, err
 		}

@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/gallery"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
@@ -122,7 +122,7 @@ func (s services) searchSchema() json.RawMessage {
 // actions are the gallery's reads and changes, which the app's routes share.
 func (s services) actions() gallery.Actions {
 	actions := gallery.Actions{DB: s.Store, Files: s.Media, Publish: s.Publish, Models: s.Gallery, Compare: s.On("compare"),
-		Families: func(ctx context.Context) gallery.Families { return library.LoadModelFamilies(ctx, s.Radiance, s.Store) }}
+		Families: func(ctx context.Context) gallery.Families { return modelrecords.LoadFamilies(ctx, s.Radiance, s.Store) }}
 	if s.On("dream") {
 		actions.Discarded = s.Dream().Discarded
 	}

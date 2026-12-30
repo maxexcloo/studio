@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	libraryloras "github.com/maxexcloo/studio/internal/library/loras"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -116,7 +116,7 @@ func (s Service) fitLoRAs(ctx context.Context, model string, loras []provenance.
 
 // loras are the LoRAs a tool names, each at the strength asked, else its Library record's, else
 // full, as Radiance applies it. Zero leaves one out.
-func loras(known library.LoRAs, asked []AskedLoRA) ([]provenance.LoRA, error) {
+func loras(known libraryloras.LoRAs, asked []AskedLoRA) ([]provenance.LoRA, error) {
 	var out []provenance.LoRA
 	for _, lora := range asked {
 		if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
@@ -140,7 +140,7 @@ func (s Service) NamedLoRAs(ctx context.Context, model string, asked []AskedLoRA
 	if asked == nil {
 		return nil, nil
 	}
-	known, err := library.LoadLoRAs(ctx, s.Store)
+	known, err := libraryloras.Load(ctx, s.Store)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func (s Service) NamedLoRAs(ctx context.Context, model string, asked []AskedLoRA
 
 // strengthsFit refuses, naming each, LoRA strengths outside the range their Library records give,
 // else outside -2 to 2. Zero, which leaves a LoRA out, always fits.
-func strengthsFit(known library.LoRAs, loras []provenance.LoRA) error {
+func strengthsFit(known libraryloras.LoRAs, loras []provenance.LoRA) error {
 	var problems []string
 	for _, lora := range loras {
 		low, high := known.Of(lora.Name).Range()

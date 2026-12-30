@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -298,6 +298,6 @@ Current settings, as data: `+string(current), input.Change)
 }
 
 // style finds a built-in style, or a Library one when Library is enabled.
-func (s *Service) style(ctx context.Context, a accounts.Account, kind, id string) (library.Template, error) {
-	return library.FindTemplate(ctx, s.Store, a, kind, id)
+func (s *Service) style(ctx context.Context, a accounts.Account, kind, id string) (templates.Template, error) {
+	return templates.Find(ctx, s.Store, a, kind, id)
 }

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -36,13 +36,13 @@ func (s Service) guidesOf(ctx context.Context, a accounts.Account, entries []Mod
 	if i := slices.IndexFunc(entries, func(e ModelEntry) bool { return e.ID == model }); i >= 0 {
 		kin = entries[i].kin
 	}
-	return library.GuideTexts(ctx, s.Store, a, kin)
+	return guides.Texts(ctx, s.Store, a, kin)
 }
 
 type guidedKey struct{}
 
 // WithGuides names the prompting guides whoever writes the prompts queued under ctx was given, each
-// as library.GuideTexts gives a model's, in place of any named before.
+// as guides.Texts gives a model's, in place of any named before.
 func WithGuides(ctx context.Context, guides ...[]string) context.Context {
 	known := map[string]bool{}
 	for _, texts := range guides {

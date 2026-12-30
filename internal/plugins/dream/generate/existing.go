@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
+	librarytemplates "github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/requests"
@@ -205,10 +205,10 @@ func (b builder) change() (wire.Card, error) {
 	if b.kind != "image" || b.provider != provenance.ProviderRadiance {
 		return wire.Card{}, nil
 	}
-	templates, err := library.Templates(b.ctx, b.s.Store, b.account, "change")
+	templates, err := librarytemplates.List(b.ctx, b.s.Store, b.account, "change")
 	// Dream picks among the templates an administrator has reviewed.
 	// Its own draw stands in for Pick for Me.
-	templates = slices.DeleteFunc(templates, func(t library.Template) bool { return t.Unreviewed || t.Pick })
+	templates = slices.DeleteFunc(templates, func(t librarytemplates.Template) bool { return t.Unreviewed || t.Pick })
 	if err != nil || len(templates) == 0 {
 		return wire.Card{}, err
 	}

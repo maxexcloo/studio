@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -143,7 +143,7 @@ func TestOnlyDirectChangesSeeTastesLimitsAlone(t *testing.T) {
 func TestAChangeKeepsTheSubject(t *testing.T) {
 	t.Parallel()
 	s, a, asked := tasted(t, `{"prompt":"one"}`, `{"prompt":"two"}`)
-	paparazzi, err := library.FindTemplate(t.Context(), nil, a, "change", "change:paparazzi")
+	paparazzi, err := templates.Find(t.Context(), nil, a, "change", "change:paparazzi")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,8 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/ideas"
-	"github.com/maxexcloo/studio/internal/library"
+	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -76,7 +77,7 @@ type Input struct {
 	// Offered are the labels suggest already showed, which a refresh moves away from.
 	Offered []string `json:"offered,omitempty"`
 	// template is the change template Change came from.
-	template library.Template
+	template templates.Template
 	// Variants is how many prompts vary writes, and lets ask-change answer a request to vary with that many.
 	Variants int `json:"variants,omitempty"`
 }
@@ -146,7 +147,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 			return Draft{}, err
 		}
 		if input.Mode != "" && !template.Allows(string(input.Mode)) {
-			return Draft{}, library.ErrTemplate
+			return Draft{}, templates.ErrUnknown
 		}
 		if kind == "change" {
 			if input.Change, err = template.Direction(ctx, s.Store, a, string(input.Mode), Seeded()); err != nil {
@@ -343,7 +344,7 @@ func (s *Service) Assist(ctx context.Context, a accounts.Account, input Input) (
 	}
 	var draft Draft
 	if followed {
-		if draft.Guide, err = library.GuideName(ctx, s.Store, a, radiance.Kin(models, input.GenerationModel)); err != nil {
+		if draft.Guide, err = libraryguides.Name(ctx, s.Store, a, radiance.Kin(models, input.GenerationModel)); err != nil {
 			return Draft{}, err
 		}
 	}

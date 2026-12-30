@@ -1,4 +1,4 @@
-package library
+package templates
 
 import (
 	"database/sql"
@@ -17,7 +17,7 @@ func TestBuiltInTemplatesFollowNewWordingUnlessEdited(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if err := Migrate(ctx, db); err != nil {
+	if err := migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	kept, edited := systemTemplates[0], systemTemplates[1]
@@ -34,14 +34,14 @@ func TestBuiltInTemplatesFollowNewWordingUnlessEdited(t *testing.T) {
 	systemTemplates = append([]Template(nil), before...)
 	t.Cleanup(func() { systemTemplates = before })
 	systemTemplates[0].Instruction, systemTemplates[1].Instruction = "Newer wording.", "Newer wording."
-	if err := Migrate(ctx, db); err != nil {
+	if err := migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	items, err := records.Entries(ctx, db, 0, "styles", "", "", accounts.Account{}, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	markCustomised(items)
+	MarkCustomised(items)
 	for _, e := range items {
 		style, _ := templateOf(e)
 		switch e.ID {
@@ -77,10 +77,10 @@ func TestAnEditedBuiltInGainsWhatItIsMadeForOnce(t *testing.T) {
 	}
 	read := func() Template {
 		t.Helper()
-		if err := seedTemplates(ctx, db); err != nil {
+		if err := Seed(ctx, db); err != nil {
 			t.Fatal(err)
 		}
-		found, err := FindTemplate(ctx, db, accounts.Account{}, "animate", id)
+		found, err := Find(ctx, db, accounts.Account{}, "animate", id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +104,7 @@ func TestRetiredBuiltInsRemoveUneditedAndKeepCustomAndNonBuiltIns(t *testing.T) 
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if err := Migrate(ctx, db); err != nil {
+	if err := migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	account, err := db.Accounts.Account(ctx, "owner", "Owner")
@@ -134,7 +134,7 @@ func TestRetiredBuiltInsRemoveUneditedAndKeepCustomAndNonBuiltIns(t *testing.T) 
 	before := systemTemplates
 	systemTemplates = append([]Template(nil), before[2:]...)
 	t.Cleanup(func() { systemTemplates = before })
-	if err := Migrate(ctx, db); err != nil {
+	if err := migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	all := accounts.Account{Access: accounts.Access{Features: map[string]bool{"uncensoredModels": true}}}

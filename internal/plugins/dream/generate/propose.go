@@ -12,7 +12,9 @@ import (
 	"math/rand/v2"
 	"slices"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/loras"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
+	"github.com/maxexcloo/studio/internal/library/templates"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
@@ -121,7 +123,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 			return wire.Card{}, err
 		}
 	}
-	var modifiers []library.Template
+	var modifiers []templates.Template
 	if kind == "video" {
 		if modifiers, err = s.modifiers(ctx, a); err != nil {
 			return wire.Card{}, err
@@ -170,7 +172,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 			if b.learnt.Subjects, b.learnt.Spread, err = learn.SubjectRecords(ctx, tx, a.ID); err != nil {
 				return err
 			}
-			if b.learnt.LoRAs, err = library.ReadLoRAs(ctx, tx); err != nil {
+			if b.learnt.LoRAs, err = loras.Read(ctx, tx); err != nil {
 				return err
 			}
 			if b.learnt.Own, err = learn.OwnLoRAs(ctx, tx, a.ID); err != nil {
@@ -180,7 +182,7 @@ func (s *Service) Propose(ctx context.Context, a accounts.Account, state wire.Ac
 			if b.mix, err = learn.ReadMix(ctx, tx, a.ID, kind); err != nil {
 				return err
 			}
-			if b.mix.Added, err = library.ModelsAdded(ctx, tx); err != nil {
+			if b.mix.Added, err = modelrecords.Added(ctx, tx); err != nil {
 				return err
 			}
 			if err = s.learn.KeepRun(ctx, tx, a.ID, kind, &b.mix); err != nil {
@@ -395,13 +397,13 @@ const cloudPreferredShare = .3
 const modifierShare = .25
 
 // modifiers are the Animate modifiers the account ticked.
-func (s *Service) modifiers(ctx context.Context, a accounts.Account) ([]library.Template, error) {
+func (s *Service) modifiers(ctx context.Context, a accounts.Account) ([]templates.Template, error) {
 	p, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil || p.Modifiers == nil {
 		return nil, err
 	}
-	styles, err := library.Templates(ctx, s.Store, a, "animate")
-	var out []library.Template
+	styles, err := templates.List(ctx, s.Store, a, "animate")
+	var out []templates.Template
 	for _, t := range styles {
 		if t.Modifier && slices.Contains(*p.Modifiers, t.ID) {
 			out = append(out, t)

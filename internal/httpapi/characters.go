@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/modelrecords"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -92,7 +92,7 @@ func (a API) createCharacterPicture(ctx context.Context, account accounts.Accoun
 	if err != nil {
 		return jobs.Job{}, plugin.UpstreamError(err)
 	}
-	caps, ok, err := library.Generation(ctx, a.DB, a.Plugins["cloud"].Cloud, models, in.Model)
+	caps, ok, err := modelrecords.Generation(ctx, a.DB, a.Plugins["cloud"].Cloud, models, in.Model)
 	if err != nil {
 		return jobs.Job{}, itemError(err)
 	}

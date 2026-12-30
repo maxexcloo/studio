@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	libraryguides "github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -37,11 +37,11 @@ func (s *Service) WriteSaved(ctx context.Context, a accounts.Account, c *wire.Ca
 		return err
 	}
 	kin := radiance.Kin(models, w.Model)
-	guides, err := library.GuideTexts(ctx, s.Store, a, kin)
+	guides, err := libraryguides.Texts(ctx, s.Store, a, kin)
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.Model, "error", err)
 	}
-	named, err := library.GuideName(ctx, s.Store, a, kin)
+	named, err := libraryguides.Name(ctx, s.Store, a, kin)
 	if err != nil {
 		return err
 	}

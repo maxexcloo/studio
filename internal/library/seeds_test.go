@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/library/migrations"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -30,7 +32,7 @@ func defaultSteps(t *testing.T, db *store.Store, id string) (steps *int, e recor
 
 func TestTheQwenSeedLeavesStepsToItsCard(t *testing.T) {
 	t.Parallel()
-	db := templateStore(t)
+	db := librarytest.Store(t)
 	if err := Seed(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
@@ -99,5 +101,25 @@ func TestTheQwenStepsMigrationLeavesEditedRecords(t *testing.T) {
 				t.Fatalf("the seed waits for review: %v", err)
 			}
 		})
+	}
+}
+
+// Every template and model a new Studio starts with could be saved again as it is.
+func TestWhatStudioStartsWithIsValid(t *testing.T) {
+	t.Parallel()
+	db := librarytest.Store(t)
+	if err := Seed(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{records.ModelKind, "styles"} {
+		list, err := records.AllVisible(t.Context(), db, 0, kind, accounts.Account{Access: accounts.Access{AllModels: true}})
+		if err != nil || len(list) == 0 {
+			t.Fatalf("%d %s: %v", len(list), kind, err)
+		}
+		for _, e := range list {
+			if err := validate(&e); err != nil {
+				t.Errorf("%s: %v", e.ID, err)
+			}
+		}
 	}
 }

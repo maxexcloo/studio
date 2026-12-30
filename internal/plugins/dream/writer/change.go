@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/guides"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
@@ -73,7 +73,7 @@ func (s *Service) WriteMoments(ctx context.Context, a accounts.Account, c *wire.
 	if in.Ideas, err = s.Moments(choosing, a, models, w, goal, n); err != nil {
 		return err
 	}
-	guide, err := library.GuideName(ctx, s.Store, a, radiance.Kin(models, w.Model))
+	guide, err := guides.Name(ctx, s.Store, a, radiance.Kin(models, w.Model))
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (s
 		slog.Warn("Dream's writer could not read Radiance's models", "error", err)
 		return "", err
 	}
-	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, w.Model))
+	guides, err := guides.Texts(ctx, s.Store, a, radiance.Kin(models, w.Model))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", w.Model, "error", err)
 	}
@@ -137,7 +137,7 @@ func (s *Service) Changed(ctx context.Context, a accounts.Account, w Writing) (s
 // variations, rerun), it writes the loved idea anew in targetModel's format, told where it came from
 // (origin, "" for nothing).
 func (s *Service) AdaptPrompt(ctx context.Context, a accounts.Account, models []radiance.Model, sourcePrompt, targetModel string, never []string, change, origin string) (string, error) {
-	guides, err := library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, targetModel))
+	guides, err := guides.Texts(ctx, s.Store, a, radiance.Kin(models, targetModel))
 	if err != nil {
 		slog.Warn("Dream's writer could not read the model's prompting guide", "model", targetModel, "error", err)
 	}

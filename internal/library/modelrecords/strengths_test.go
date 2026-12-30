@@ -1,27 +1,19 @@
-package library
+package modelrecords
 
 import (
 	"database/sql"
-	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/librarytest"
 	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/store/accounts"
-	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // A model's record says what it does best, and when it joined the Library or was last turned back on.
 func TestAModelsRecordSaysWhatItDoesBestAndWhenItJoined(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if err := Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	db := librarytest.Store(t)
 	if err := records.Import(ctx, db, []records.Entry{
 		{Kind: "models", ID: "harbour", Name: "Harbour", Description: "Boats and weather", Data: []byte(`{"kind":"image","tags":["fog","rope"],"guidance":"Name the light."}`)},
 		{Kind: "models", ID: "bare", Name: "Bare", Data: []byte(`{"kind":"image"}`)},
@@ -52,7 +44,7 @@ func TestAModelsRecordSaysWhatItDoesBestAndWhenItJoined(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { added, err = ModelsAdded(ctx, tx); return err }); err != nil {
+	if err := db.Read(ctx, func(tx *sql.Tx) (err error) { added, err = Added(ctx, tx); return err }); err != nil {
 		t.Fatal(err)
 	}
 	if added["harbour"] != 10 || added["bare"] != 30 {
