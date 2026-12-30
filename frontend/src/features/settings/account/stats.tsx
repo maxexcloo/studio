@@ -1,9 +1,9 @@
 import { Show } from "solid-js";
 
 import { count, long, shortDate } from "../../../lib/values/format";
-import { useStats } from "../../../queries/account";
 import { Group } from "../../../ui/rows/group";
 import { Facts } from "../../../ui/rows/row";
+import { useStats } from "./queries";
 
 /** "6 Dec 2026" from a date as Studio sends it, read in this time zone. */
 const day = (date?: string) =>

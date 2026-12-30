@@ -19,9 +19,9 @@ import {
 } from "../../app/chat-presets";
 import { handover, setHandover } from "../../app/handover";
 import { desktop, touchOnly } from "../../lib/screen/viewport";
-import { useMcpServers } from "../../queries/account";
 import { ready } from "../../queries/client";
 import { connection } from "../../queries/events";
+import { useMcpServers } from "../../queries/mcp";
 import { offered } from "../../queries/models";
 import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/buttons/button";

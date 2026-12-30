@@ -4,10 +4,10 @@ import { createSignal, Show } from "solid-js";
 import { lockReason } from "../../../app/locked";
 import { confirmRestart } from "../../../app/restart";
 import { settingsQueries } from "../../../data/cache/settings";
-import { useRestart } from "../../../queries/admin";
 import { noop } from "../../../queries/client";
-import { useFleet, useReloadRadiance } from "../../../queries/fleet";
 import { UpdateNotice } from "../../../ui/notices/update-notice";
+import { useFleet, useReloadRadiance } from "../../library/files/fleet-queries";
+import { useRestart } from "./queries";
 
 const [dismissedRestart, setDismissedRestart] = createSignal("");
 const [dismissedFleet, setDismissedFleet] = createSignal("");

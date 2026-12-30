@@ -6,14 +6,6 @@ import type { GalleryStatus, GalleryTask, UpdaterStatus } from "../../../api/typ
 import { confirmRestart } from "../../../app/restart";
 import { follow } from "../../../lib/history/link";
 import { dayLabel, timeLabel, whole } from "../../../lib/values/format";
-import {
-  useApplyUpdate,
-  useCatchUp,
-  useCheckUpdate,
-  useRestart,
-  useUpdateStatus,
-  useUpkeep,
-} from "../../../queries/admin";
 import { useAppSettings, useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/buttons/button";
 import { TextLink } from "../../../ui/buttons/text-link";
@@ -21,6 +13,14 @@ import { Confirm } from "../../../ui/dialogs/confirm";
 import { Row } from "../../../ui/rows/row";
 import { Placed } from "../config/placed";
 import Metadata from "./metadata";
+import {
+  useApplyUpdate,
+  useCatchUp,
+  useCheckUpdate,
+  useRestart,
+  useUpdateStatus,
+  useUpkeep,
+} from "./queries";
 
 /** What Catch Up has to run. */
 const left = (u: GalleryStatus) =>

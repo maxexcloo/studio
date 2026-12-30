@@ -7,7 +7,7 @@ import { modelState } from "../../../data/models/models";
 import { byName } from "../../../lib/lists/sort";
 import { noop } from "../../../queries/client";
 import { useCompareRun } from "../../../queries/composer";
-import { useLoraActivation, useLoraInfo, wordsOf } from "../../../queries/library";
+import { wordsOf } from "../../../queries/library";
 import { localModel, makes, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";
 import { Select } from "../../../ui/fields/select";
@@ -17,6 +17,7 @@ import { byHeading } from "../../../ui/menus/menu-items";
 import { Labelled } from "../../../ui/rows/group";
 import { strengthSweep } from "../../composer/compare/compare";
 import { switchKind, updateDraft } from "../../composer/draft/draft";
+import { useLoraActivation, useLoraInfo } from "./queries";
 
 /** Test a LoRA: compares its strengths on a local image model, at once or set up in the composer. */
 export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: () => void }) {

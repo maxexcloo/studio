@@ -1,7 +1,7 @@
 import { Plug } from "lucide";
 import { For, Show } from "solid-js";
 
-import { useMcpServers } from "../../queries/account";
+import { useMcpServers } from "../../queries/mcp";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/marks/icon";
 import { CHOICES, Choice, PickerChip } from "../../ui/pickers/picker-chip";

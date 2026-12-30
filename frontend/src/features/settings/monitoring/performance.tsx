@@ -5,7 +5,6 @@ import { matches } from "../../../lib/lists/search";
 import { collate } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { count } from "../../../lib/values/format";
-import { usePerformance } from "../../../queries/admin";
 import { KINDS, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
@@ -24,6 +23,7 @@ import {
   useResultSuites,
 } from "./benchmarks";
 import { averages, fleetTimes, JOBS, traffic } from "./measures";
+import { usePerformance } from "./queries";
 
 type Sort = "name" | "runs" | "average" | "slow";
 const SORTS: SortChoice<Sort>[][] = [

@@ -9,7 +9,6 @@ import { leave, pushEntry } from "../../lib/history/back";
 import { useShortcuts } from "../../lib/keys/shortcuts";
 import { reportError } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
-import { finishSetup } from "../../queries/setup";
 import { Button } from "../../ui/buttons/button";
 import { closeScreen, Screen } from "../../ui/layers/screen";
 import { LoadingState } from "../../ui/marks/empty";
@@ -18,6 +17,7 @@ import { Progress } from "../../ui/marks/progress";
 import { NoticeSlot } from "../../ui/notices/notice-slot";
 import { AccountStep, ModelsStep, PluginsStep } from "./choices";
 import { PictureStep } from "./picture";
+import { finishSetup } from "./queries";
 import { RadianceStep } from "./radiance";
 import type { StepDirection, StepProps } from "./step";
 

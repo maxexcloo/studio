@@ -1,6 +1,5 @@
 import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 
-import { useFleetConfig, useSaveFleetConfig } from "../../../queries/fleet";
 import { Button } from "../../../ui/buttons/button";
 import { TextArea } from "../../../ui/fields/text-field";
 import { DialogFooter, Modal } from "../../../ui/layers/modal";
@@ -8,6 +7,7 @@ import { Empty, LoadingState } from "../../../ui/marks/empty";
 import { ErrorMessage } from "../../../ui/marks/error-message";
 import { CopyButton } from "../../../ui/notices/copy-button";
 import { toast } from "../../../ui/notices/toast";
+import { useFleetConfig, useSaveFleetConfig } from "./fleet-queries";
 
 /** View, edit, validate and hot-reload Radiance's `radiance.yaml` file. */
 export function RadianceConfigDialog(props: { open: boolean; onClose: () => void }) {

@@ -4,7 +4,6 @@ import type { LibraryEntry, LibraryFilled } from "../../../api/types.gen";
 import { ROLES } from "../../../app/library-data";
 import { dataOf, FIELDS, type RecordData } from "../../../app/library-data";
 import { count } from "../../../lib/values/format";
-import { fillLora, useSaveItem } from "../../../queries/library";
 import { useFamilyName } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";
 import { Checkbox } from "../../../ui/fields/checkbox";
@@ -12,6 +11,8 @@ import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { ErrorMessage } from "../../../ui/marks/error-message";
 import { Progress } from "../../../ui/marks/progress";
 import { Group } from "../../../ui/rows/group";
+import { useSaveItem } from "../record/queries";
+import { fillLora } from "./queries";
 
 type Row = {
   id: string;

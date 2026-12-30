@@ -14,7 +14,7 @@ import { MAX_GROUP_NAME, type StoreFeature, type StoreGroup } from "../../../api
 import { matches } from "../../../lib/lists/search";
 import { sortedBy } from "../../../lib/lists/sort";
 import { count } from "../../../lib/values/format";
-import { useAdmin, useAdminChange } from "../../../queries/admin";
+import { useAdmin } from "../../../queries/admin";
 import { localModel, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Toolbar } from "../../../ui/bars/toolbar";
@@ -30,6 +30,7 @@ import { Group, RecordRow, Reveal } from "../../../ui/rows/group";
 import { Stats } from "../../../ui/rows/stat-table";
 import { Dot } from "../../models/model-list";
 import { modelGroups } from "./model-groups";
+import { useAdminChange } from "./queries";
 
 /** The features a group can grant here: none whose plugin is off. */
 function useOffered() {

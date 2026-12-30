@@ -362,7 +362,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     files: {
       job: "Administration › Files, New File and its search of Civitai and Hugging Face, and Radiance's own file of the models it serves.",
-      open: ["files", "radiance-config"],
+      open: ["files", "fleet-queries", "radiance-config"],
     },
     loras: {
       job: "Administration › LoRAs, and what it does to them: filling in details, checking each not reviewed, testing strengths and bulk actions.",
@@ -408,7 +408,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
     },
     studio: {
       job: "Studio itself: its plugins, the services it reaches, its upkeep, its release and the notice that it needs a restart.",
-      open: ["restart-banner"],
+      open: ["queries", "restart-banner"],
     },
     shortcuts: {
       job: "Every surface's keyboard shortcuts, as Settings and the ? sheet list them.",

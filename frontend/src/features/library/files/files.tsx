@@ -17,8 +17,7 @@ import { collate } from "../../../lib/lists/sort";
 import { persisted } from "../../../lib/saved/persisted";
 import { useRevealed } from "../../../lib/screen/reveal";
 import { count, bytes, dayLabel } from "../../../lib/values/format";
-import { useFleet, useRenameFile, useVerifyFile } from "../../../queries/fleet";
-import { useDeleteFile, useFiles, useLibraryItems, useMoveFile } from "../../../queries/library";
+import { useFiles, useLibraryItems, useMoveFile } from "../../../queries/library";
 import {
   KINDS,
   useDistinctFamilyName,
@@ -49,6 +48,8 @@ import { BulkButton, selectable, SelectButton, Selected, useSelection } from "..
 import { blank } from "../record/editor";
 import { AddFile } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
+import { useFleet } from "./fleet-queries";
+import { useDeleteFile, useRenameFile, useVerifyFile } from "./queries";
 import { diskOf } from "./source-search";
 
 const DIRS = Object.keys(FOLDERS);

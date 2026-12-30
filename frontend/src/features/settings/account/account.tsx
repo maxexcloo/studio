@@ -2,7 +2,6 @@ import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
 import { touchOnly } from "../../../lib/screen/viewport";
-import { changePassword, changeUsername, useResetPreferences } from "../../../queries/account";
 import {
   hasPlugin,
   isAdmin,
@@ -22,6 +21,7 @@ import { DialogFooter, Modal } from "../../../ui/layers/modal";
 import { Group } from "../../../ui/rows/group";
 import { Row } from "../../../ui/rows/row";
 import { useEnhance } from "../../composer/prompt/enhance";
+import { changePassword, changeUsername, useResetPreferences } from "./queries";
 import { Sessions } from "./sessions";
 import { SharedLinks } from "./shared-links";
 
