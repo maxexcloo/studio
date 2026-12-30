@@ -9,7 +9,7 @@ import { Row } from "../../ui/row";
 import { TextArea } from "../../ui/text-field";
 import { composer, draft, switchKind, updateDraft } from "../composer/draft/draft";
 import { error, useGenerate } from "../composer/submit/submit";
-import { NothingYet } from "../gallery/nothing-yet";
+import { NothingYet } from "../gallery/grid/nothing-yet";
 import { ModelSelect } from "../models/model-select";
 import { Step, type StepProps } from "./step";
 

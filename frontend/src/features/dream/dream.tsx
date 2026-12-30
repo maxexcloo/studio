@@ -16,7 +16,7 @@ import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
 import { Toolbar } from "../../ui/toolbar";
-import { DeckUndo } from "../gallery/deck-undo";
+import { DeckUndo } from "../gallery/review/deck-undo";
 import { DreamStatus, useStatusActions } from "./allocation";
 import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
 import { prefs, randomSeed, savePrefs } from "./deck-prefs";

@@ -32,7 +32,7 @@ import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { openActivity } from "../activity/activity";
-import { TilePlay, TileThumbs } from "../gallery/tile-actions";
+import { TilePlay, TileThumbs } from "../gallery/tile/tile-actions";
 import { useItemActions } from "../items/menus/actions";
 import { ratio } from "../models/profile";
 import { CardActions, without } from "./card-actions";

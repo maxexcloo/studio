@@ -6,8 +6,8 @@ import { queries } from "../../data/core";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, meQuery } from "../../queries/settings";
 import { preloadActivity } from "../activity/activity";
-import { FilterBody } from "../gallery/filter-preload";
-import { listFilter } from "../gallery/filters";
+import { FilterBody } from "../gallery/filters/filter-preload";
+import { listFilter } from "../gallery/filters/filters";
 import {
   data,
   docks,

@@ -13,7 +13,7 @@ import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
 import type { Fling } from "../../ui/deck-swipe";
 import { Icon, LIKE } from "../../ui/icon";
 import { MEDIA_CONTROL } from "../../ui/video-controls";
-import { warmDeckImages } from "../gallery/image-ahead";
+import { warmDeckImages } from "../gallery/review/image-ahead";
 import { deckMedia, pinClip } from "./clip-ahead";
 import { Corners, type Sides } from "./corners";
 import { DeckBar } from "./deck-bar";

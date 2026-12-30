@@ -33,7 +33,7 @@ import { Sheet } from "../../ui/sheet";
 import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
-import { TileThumbs } from "../gallery/tile-actions";
+import { TileThumbs } from "../gallery/tile/tile-actions";
 import { showResults } from "../items/send/show-results";
 import { castNames, limitBadges, NO_MODEL } from "./limits";
 import { ProjectChanges } from "./project-changes";

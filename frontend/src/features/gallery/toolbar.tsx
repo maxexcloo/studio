@@ -25,16 +25,16 @@ import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar as ToolbarShell } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
-import { DeckUndo, reviewUndo } from "./deck-undo";
-import { FilterChips } from "./filter-chips";
-import { FilterBody } from "./filter-preload";
-import { activeCount } from "./filters";
+import { FilterChips } from "./filters/filter-chips";
+import { FilterBody } from "./filters/filter-preload";
+import { activeCount } from "./filters/filters";
 import { ImportMenu } from "./import";
-import { useSaveViewAs } from "./save-view";
-import { DisplayMenu, ViewMenu } from "./view-menu";
+import { DeckUndo, reviewUndo } from "./review/deck-undo";
+import { useSaveViewAs } from "./views/save-view";
+import { DisplayMenu, ViewMenu } from "./views/view-menu";
 
 const ReviewMoreMenu = lazy(() =>
-  import("./review-more").then((m) => ({ default: m.ReviewMoreMenu })),
+  import("./review/review-more").then((m) => ({ default: m.ReviewMoreMenu })),
 );
 /** The gallery's toolbar: the View menu, the shared controls and, on desktop, the active filters. */
 export function Toolbar(props: {

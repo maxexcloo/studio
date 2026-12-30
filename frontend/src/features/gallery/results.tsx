@@ -42,18 +42,20 @@ import { useMe, usePreferences } from "../../queries/settings";
 import { useCollections } from "../../queries/views";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { differences, lineOf } from "./differences";
-import { galleryShow } from "./display-rows";
-import { filterOf, narrowed, pileFilter } from "./filters";
-import { Grid, type GridApi } from "./grid";
-import type { Place } from "./hold-place";
-import { CLOSE, type Cell } from "./layout";
-import { NothingYet } from "./nothing-yet";
-import { Skeleton } from "./skeleton";
+import { filterOf, narrowed, pileFilter } from "./filters/filters";
+import { Grid, type GridApi } from "./grid/grid";
+import { NothingYet } from "./grid/nothing-yet";
+import { Skeleton } from "./grid/skeleton";
+import type { Place } from "./layout/hold-place";
+import { CLOSE, type Cell } from "./layout/layout";
+import { differences, lineOf } from "./tile/differences";
+import { galleryShow } from "./views/display-rows";
 
 // The scrubber shows only on long lists by date, so its code waits for one.
-const Scrubber = lazy(() => import("./scrubber").then((m) => ({ default: m.Scrubber })));
-const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
+const Scrubber = lazy(() => import("./grid/scrubber").then((m) => ({ default: m.Scrubber })));
+const SelectionBar = lazy(() =>
+  import("./selection/selection").then((m) => ({ default: m.SelectionBar })),
+);
 /** A list as a reload finds it again: the tile it held, how much had loaded in all and from that tile on, and any date jump. */
 type Left = Place & { list: string; loaded: number; rest: number; jump: Transient["jump"] };
 /** The list without a date jump, which moves where it starts rather than what it holds. */
@@ -184,7 +186,7 @@ export function Results(props: {
       at = all.findIndex((m) => m.id === opened()?.id);
     return at < 0 ? all : [...all.slice(0, at + 1), ...fanned(), ...all.slice(at + 1)];
   });
-  // A pile folds as the list changes under it; Back and Escape (`keys.tsx`) fold it too.
+  // A pile folds as the list changes under it; Back and Escape (`selection/keys.tsx`) fold it too.
   createEffect(
     () => JSON.stringify(filterOf(props.kind, c(), transient(props.kind))),
     (_, was) => void (was && setPile(props.kind)),

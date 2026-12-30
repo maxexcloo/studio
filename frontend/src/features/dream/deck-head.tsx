@@ -20,7 +20,7 @@ import { Menu } from "../../ui/menu";
 import { familyOrder } from "../../ui/menu-items";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SHOW_TRIGGER } from "../../ui/toolbar";
-import { LENGTHS } from "../gallery/filters";
+import { LENGTHS } from "../gallery/filters/filters";
 import { readyOf } from "./deck-empty";
 import { prefs, randomSeed, savePrefs } from "./deck-prefs";
 import {

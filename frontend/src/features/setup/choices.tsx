@@ -20,7 +20,7 @@ import { Group } from "../../ui/group";
 import { Locked, Row } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
-import { NothingYet } from "../gallery/nothing-yet";
+import { NothingYet } from "../gallery/grid/nothing-yet";
 import { useSettingChoices } from "../settings/sections/config-choices";
 import { Placed } from "../settings/sections/plugins";
 import { Step, type StepProps } from "./step";

@@ -37,13 +37,13 @@ import { SelectionBar } from "../../ui/selection-bar";
 import { SwitchRow } from "../../ui/switch";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
-import { galleryShow } from "../gallery/display-rows";
-import { FilterChips } from "../gallery/filter-chips";
-import { FilterBody } from "../gallery/filter-preload";
-import { listFilter, narrowed } from "../gallery/filters";
-import { Grid } from "../gallery/grid";
-import { CLOSE, type Cell } from "../gallery/layout";
-import { DisplayMenu } from "../gallery/view-menu";
+import { FilterChips } from "../gallery/filters/filter-chips";
+import { FilterBody } from "../gallery/filters/filter-preload";
+import { listFilter, narrowed } from "../gallery/filters/filters";
+import { Grid } from "../gallery/grid/grid";
+import { CLOSE, type Cell } from "../gallery/layout/layout";
+import { galleryShow } from "../gallery/views/display-rows";
+import { DisplayMenu } from "../gallery/views/view-menu";
 import { type Reason, REASONS } from "./state";
 
 const KINDS = [

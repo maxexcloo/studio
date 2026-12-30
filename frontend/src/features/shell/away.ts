@@ -12,8 +12,8 @@ import type { Away } from "../../data/core";
 import { count } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { away } from "../../queries/events";
-import { activeCount } from "../gallery/filters";
-import { highlight, revealTile } from "../gallery/reveal";
+import { activeCount } from "../gallery/filters/filters";
+import { highlight, revealTile } from "../gallery/tile/reveal";
 
 const NOUNS: Record<Kind, string> = {
   image: "New Image",

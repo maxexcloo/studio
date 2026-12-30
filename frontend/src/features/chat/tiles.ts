@@ -1,5 +1,5 @@
 import type { StoreMedia } from "../../api/types.gen";
-import { type Box, layout } from "../gallery/layout";
+import { type Box, layout } from "../gallery/layout/layout";
 
 /** The widths a card's tiles are laid out at: [phone, desktop]. They scale to the width it has. */
 const WIDTH = [340, 700] as const;
