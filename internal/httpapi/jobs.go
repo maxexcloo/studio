@@ -16,9 +16,9 @@ import (
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -325,7 +325,7 @@ func (a API) preview(w http.ResponseWriter, r *http.Request, account store.Accou
 	}
 }
 
-func (a API) upscaleOptions(ctx context.Context, account store.Account, _ plugin.None) (queue.UpscaleOptions, error) {
+func (a API) upscaleOptions(ctx context.Context, account store.Account, _ plugin.None) (jobrequest.UpscaleOptions, error) {
 	options, err := a.Queue.UpscaleOptions(ctx, account)
 	return options, itemError(err)
 }

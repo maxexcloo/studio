@@ -18,8 +18,8 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/capability"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
@@ -406,7 +406,7 @@ func (s *Service) wantedMotion(ctx context.Context, a store.Account, prompt stri
 // in one batch. With run false it only writes the prompts for review.
 func (s *Service) Animate(ctx context.Context, a store.Account, input AnimateInput, run bool) (animateResult, error) {
 	result := animateResult{Prompts: []motionDraft{}, Jobs: []store.Job{}}
-	if !store.ValidSelection(input.IDs) || len(input.IDs) > queue.MaxReuse || len(input.Prompt) > 16384 || len(input.Trail) > 64 ||
+	if !store.ValidSelection(input.IDs) || len(input.IDs) > jobrequest.MaxReuse || len(input.Prompt) > 16384 || len(input.Trail) > 64 ||
 		input.Prompt != "" && len(input.IDs) != 1 || input.Count < 0 || input.Count > store.MaxImageCount {
 		return result, ErrInput
 	}

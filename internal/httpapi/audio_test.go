@@ -14,7 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -182,7 +182,7 @@ func TestSpeechClonesTheVoicesOfItsReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, _, err := f.Queue.Recreate(t.Context(), a, []int64{result.ID}, queue.Reuse{})
+	again, _, err := f.Queue.Recreate(t.Context(), a, []int64{result.ID}, jobrequest.Reuse{})
 	if err != nil {
 		t.Fatal(err)
 	}

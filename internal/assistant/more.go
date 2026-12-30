@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/prompts"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -99,7 +98,7 @@ func (s *Service) More(ctx context.Context, a store.Account, input MoreInput) ([
 	}
 	jobs := []store.Job{}
 	for _, idea := range variations {
-		job, err := s.Queue.ReuseJob(ctx, item, queue.Reuse{Prompt: &idea.Prompt, Model: input.GenerationModel, Enhance: enhanceOff,
+		job, err := jobrequest.NewReuser(s.Store, s.Queue.ProviderOf).Job(ctx, item, jobrequest.Reuse{Prompt: &idea.Prompt, Model: input.GenerationModel, Enhance: enhanceOff,
 			History: func(prompt string) store.PromptHistory {
 				history := made.LedTo(item.Prompt, item.Settings.Negative)
 				for _, step := range idea.Steps {

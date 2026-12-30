@@ -1702,7 +1702,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: QueueUpscaleOptions;
+    response: JobrequestUpscaleOptions;
     transport: "json";
   };
   "GET /api/usage-statistics": {
@@ -4079,6 +4079,10 @@ export type HttpapiVoices = { "voices": Array<string> | null; };
 
 export type HttpapiWorkFormInput = { "imageCount": number; "videoSeconds": number; };
 
+export type JobrequestUpscaleEngine = { "id": string; "maxVideoSide": number; "name": string; "scales": Array<number> | null; "strength": boolean; "targets": Array<number> | null; "videoMultiple": number; "videos": boolean; };
+
+export type JobrequestUpscaleOptions = { "engines": Array<JobrequestUpscaleEngine> | null; };
+
 export type LibraryAdapterFormInput = { "id": string; };
 
 export type LibraryChecksum = { "sha256": string; };
@@ -4274,10 +4278,6 @@ export type QueuePausedModels = { "models": Array<QueuePausedModel> | null; "tri
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
 export type QueueStep = { "id": number; "phase"?: string; "progress": number; };
-
-export type QueueUpscaleEngine = { "id": string; "maxVideoSide": number; "name": string; "scales": Array<number> | null; "strength": boolean; "targets": Array<number> | null; "videoMultiple": number; "videos": boolean; };
-
-export type QueueUpscaleOptions = { "engines": Array<QueueUpscaleEngine> | null; };
 
 export type RadianceAdapterAction = { "action": string; "in_flight"?: number; "lora_name": string; };
 

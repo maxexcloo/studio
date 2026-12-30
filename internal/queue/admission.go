@@ -157,7 +157,9 @@ func (q *Queue) likeAnimated(ctx context.Context, a store.Account, jobs []store.
 			if err != nil || item.Kind != "image" || item.Verdict == "star" || item.Hidden && item.Action == "frame" {
 				continue
 			}
-			_, _, _ = q.Rate(ctx, a, id, &star)
+			if item, _, err := q.db.Rate(ctx, a.ID, id, &star); err == nil {
+				store.MediaVerdict.Publish(q.hub.Publish, a.ID, item)
+			}
 		}
 	}
 }

@@ -117,7 +117,7 @@ func (s services) searchSchema() json.RawMessage {
 
 // actions are the gallery's reads and changes, which the app's routes share.
 func (s services) actions() gallery.Actions {
-	actions := gallery.Actions{DB: s.Store, Files: s.Media, Queue: s.Queue, Publish: s.Publish, Models: s.Gallery, Compare: s.On("compare"),
+	actions := gallery.Actions{DB: s.Store, Files: s.Media, Publish: s.Publish, Models: s.Gallery, Compare: s.On("compare"),
 		Families: func(ctx context.Context) gallery.Families { return library.LoadModelFamilies(ctx, s.Radiance, s.Store) }}
 	if s.On("dream") {
 		actions.Discarded = s.Dream().Discarded

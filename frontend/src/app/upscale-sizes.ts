@@ -1,4 +1,4 @@
-import type { QueueUpscaleEngine } from "../api/types.gen";
+import type { JobrequestUpscaleEngine } from "../api/types.gen";
 
 /** An upscale's size: a scale, a long side to reach, or a clip's largest that its upscaler makes. */
 export type Size = { scale: number } | { target: number } | { largest: true };
@@ -39,7 +39,7 @@ export function resultSize(m: Dimensions, s: { scale: number } | { target: numbe
  * reaches above the image's own. Radiance restores at the smallest of 1×, 2× and 4× that covers the
  * result, so the upscaler must offer that scale.
  */
-export const imageSizes = (m: Dimensions, e: QueueUpscaleEngine) =>
+export const imageSizes = (m: Dimensions, e: JobrequestUpscaleEngine) =>
   [
     ...[2, 4].map((scale) => ({ scale })),
     ...(e.targets ?? [])
@@ -57,7 +57,7 @@ export const imageSizes = (m: Dimensions, e: QueueUpscaleEngine) =>
  * The scales an upscaler makes of a clip, smallest first: Radiance upscales clips by a whole scale
  * only, to at most its longest side and to sides that are a multiple of its own.
  */
-export const videoFits = (m: Dimensions, e: QueueUpscaleEngine): Fit[] =>
+export const videoFits = (m: Dimensions, e: JobrequestUpscaleEngine): Fit[] =>
   [2, 4]
     .filter((scale) => e.scales?.includes(scale))
     .map((scale) => ({ scale, width: scale * m.width, height: scale * m.height }))
@@ -68,7 +68,7 @@ export const videoFits = (m: Dimensions, e: QueueUpscaleEngine): Fit[] =>
     );
 
 /** The fit an upscaler makes of a clip for a size: that scale when it fits, else the largest that does. */
-export function videoFit(m: Dimensions, e: QueueUpscaleEngine, s: Size): Fit | undefined {
+export function videoFit(m: Dimensions, e: JobrequestUpscaleEngine, s: Size): Fit | undefined {
   const fits = videoFits(m, e);
   return ("scale" in s && fits.find((f) => f.scale === s.scale)) || fits.at(-1);
 }

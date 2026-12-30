@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -71,7 +72,7 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 	if _, err := f.q.db.IngestMedia(ctx, picture.Path, &picture); err != nil {
 		t.Fatal(err)
 	}
-	again, err := f.q.ReuseJob(ctx, picture, Reuse{})
+	again, err := f.q.reuser.Job(ctx, picture, jobrequest.Reuse{})
 	if err != nil {
 		t.Fatal(err)
 	}

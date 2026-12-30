@@ -1,4 +1,4 @@
-package queue
+package jobrequest
 
 import (
 	"context"
@@ -9,8 +9,6 @@ import (
 
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/queue/jobrequest"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -44,36 +42,23 @@ type Reuse struct {
 // MaxReuse caps the items one reuse request names.
 const MaxReuse = 50
 
-// SetCloud sets what names the kind of media a cloud model makes, empty for any other model, and
-// the resolutions it takes, smallest first, none where it lists none.
-func (q *Queue) SetCloud(kind func(model string) string, resolutions func(model string) []string) {
-	q.cloudKind, q.cloudResolutions = kind, resolutions
+// Reuser builds the requests that run gallery items again. It reads the database, and which provider
+// makes a kind of media with a model.
+type Reuser struct {
+	db         *store.Store
+	providerOf func(kind, model string) store.Provider
 }
 
-// cloudMakes is the kind of media a cloud model makes, by its name for one only the cloud serves and
-// else as the gateway lists it, "" for a local one.
-func (q *Queue) cloudMakes(model string) string {
-	if kind := radiance.HostedKind(model); kind != "" || q == nil || q.cloudKind == nil {
-		return kind
-	}
-	return q.cloudKind(model)
+func NewReuser(db *store.Store, providerOf func(kind, model string) store.Provider) Reuser {
+	return Reuser{db, providerOf}
 }
 
-// ProviderOf is the provider that makes a kind of media with a model: the cloud for one only it serves
-// and those its gateway lists.
-func (q *Queue) ProviderOf(kind, model string) store.Provider {
-	if q.cloudMakes(model) == kind {
-		return store.ProviderCloud
-	}
-	return store.ProviderRadiance
-}
-
-// ReuseJob builds the request for one item, which keeps the pictures and clips it was made from, as
+// Job builds the request for one item, which keeps the pictures and clips it was made from, as
 // an edit or animated clip is nothing without its source. The item's settings carry over only to the
 // same model; another of its kind takes its negative prompt, shape and length, fitted to that model,
 // and another kind none of them. The seed carries over only for Same Seed. A count sets an image job's result
 // count; without one the item's count carries over.
-func (q *Queue) ReuseJob(ctx context.Context, item store.Media, r Reuse) (store.Job, error) {
+func (u Reuser) Job(ctx context.Context, item store.Media, r Reuse) (store.Job, error) {
 	kind, model, prompt := item.Kind, item.Model, item.Prompt
 	if r.Kind != "" {
 		kind = r.Kind
@@ -99,7 +84,7 @@ func (q *Queue) ReuseJob(ctx context.Context, item store.Media, r Reuse) (store.
 		in.Settings = item.Settings
 		in.LoRAs, in.References = slices.Clone(item.Settings.LoRAs), slices.Clone(item.Settings.References)
 	case !r.Reference:
-		moved, err := q.moved(ctx, item.Settings, model)
+		moved, err := u.moved(ctx, item.Settings, model)
 		if err != nil {
 			return store.Job{}, err
 		}
@@ -127,7 +112,7 @@ func (q *Queue) ReuseJob(ctx context.Context, item store.Media, r Reuse) (store.
 		in.References = []store.Reference{{ID: item.ID}}
 	}
 	// The cloud makes one result a job, so Recreate repeats its job instead.
-	provider := q.ProviderOf(kind, model)
+	provider := u.providerOf(kind, model)
 	if r.Count > 0 {
 		count := int64(r.Count)
 		in.Count = &count
@@ -152,16 +137,16 @@ func (q *Queue) ReuseJob(ctx context.Context, item store.Media, r Reuse) (store.
 
 // moved are what an item's run on another model of its kind keeps of its settings, within what that
 // model makes.
-func (q *Queue) moved(ctx context.Context, was store.Settings, model string) (store.Settings, error) {
+func (u Reuser) moved(ctx context.Context, was store.Settings, model string) (store.Settings, error) {
 	out := store.Settings{Negative: was.Negative, Seed: was.Seed, Size: was.Size, Aspect: was.Aspect, Seconds: was.Seconds, References: slices.Clone(was.References)}
-	card, _, err := jobrequest.KnownCard(ctx, q.db, model)
+	card, _, err := KnownCard(ctx, u.db, model)
 	if err != nil {
 		return out, err
 	}
 	params := map[string]json.RawMessage{}
 	if out.Size != "" {
 		params["size"], _ = json.Marshal(out.Size)
-		jobrequest.Resize(card, params)
+		Resize(card, params)
 		out.Size = ""
 		_ = json.Unmarshal(params["size"], &out.Size)
 	}
@@ -173,21 +158,21 @@ func (q *Queue) moved(ctx context.Context, was store.Settings, model string) (st
 	return out, nil
 }
 
-// Recreate queues reuse runs of the account's items in one batch, skipping those it can't run again,
+// Jobs are the reuse runs of the account's items, skipping those it can't run again,
 // such as uploads with no prompt or model and those whose source is deleted, unless it skips them all. A video run, or a cloud run,
 // makes one result per job, so a count repeats the job.
-func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
+func (u Reuser) Jobs(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
 	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > store.MaxImageCount || len(r.Prompts) > store.MaxImageCount {
 		return nil, nil, failures.ErrInvalidJob
 	}
 	jobs, skipped, none := []store.Job{}, []int64{}, failures.ErrInvalidJob
 	for _, id := range ids {
-		item, err := q.db.Media(ctx, a.ID, id)
+		item, err := u.db.Media(ctx, a.ID, id)
 		if err != nil {
 			return nil, nil, err
 		}
 		if !r.Reference && (r.Kind == "" || r.Kind == item.Kind) && len(r.Settings.References) == 0 {
-			if err := jobrequest.SourceKept(ctx, q.db, a.ID, item); errors.Is(err, failures.ErrSourceGone) {
+			if err := SourceKept(ctx, u.db, a.ID, item); errors.Is(err, failures.ErrSourceGone) {
 				skipped, none = append(skipped, id), err
 				continue
 			} else if err != nil {
@@ -208,7 +193,7 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 		}
 		before := len(jobs)
 		for _, run := range runs {
-			job, err := q.ReuseJob(ctx, item, run)
+			job, err := u.Job(ctx, item, run)
 			if errors.Is(err, failures.ErrInvalidJob) {
 				continue
 			}
@@ -230,5 +215,5 @@ func (q *Queue) Recreate(ctx context.Context, a store.Account, ids []int64, r Re
 	if len(jobs) == 0 {
 		return nil, nil, none
 	}
-	return jobs, skipped, q.AdmitBatch(ctx, a, jobs, nil)
+	return jobs, skipped, nil
 }

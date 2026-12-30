@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -57,13 +57,13 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	events := apitest.Stream(t, f, "")
 	source := madeImage(t, f, events)
 
-	options := apitest.ReadJSON[queue.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200))
+	options := apitest.ReadJSON[jobrequest.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200))
 	if fmt.Sprint(options.Engines) != "[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false 0 0 false} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048 4096] true 64 4 true}]" {
 		t.Fatalf("upscale options: %v", options)
 	}
 	// The account's chosen upscaler comes first, so it is the default everywhere.
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":"fixture-seedvr2"}`, nil, 200)
-	if options := apitest.ReadJSON[queue.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200)); options.Engines[0].ID != "fixture-seedvr2" {
+	if options := apitest.ReadJSON[jobrequest.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200)); options.Engines[0].ID != "fixture-seedvr2" {
 		t.Fatalf("the chosen upscaler is not first: %v", options)
 	}
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":null}`, nil, 200)
@@ -244,7 +244,7 @@ func TestUpscaleIsOffWhileNoModelUpscales(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := apitest.Studio(t, t.TempDir(), upstream.URL)
-	if options := apitest.ReadJSON[queue.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200)); len(options.Engines) != 0 {
+	if options := apitest.ReadJSON[jobrequest.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200)); len(options.Engines) != 0 {
 		t.Fatalf("upscale options: %v", options)
 	}
 }
