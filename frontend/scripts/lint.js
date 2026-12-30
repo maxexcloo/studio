@@ -59,7 +59,7 @@ export const LAYERS = [
  * - `theme`: the look an account chose.
  * - `ui`: components, one per job, knowing nothing of features, data or routes.
  * - `pwa`: the service worker, updates and push.
- * - `data`: the cache: its keys and reads, and how events change it.
+ * - `data`: the cache, over query-core alone: its keys and reads, and how events change it.
  * - `queries`: the hooks and changes screens call, over `data`.
  * - `app`: what features share that neither can import from the other.
  */

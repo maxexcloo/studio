@@ -1,7 +1,7 @@
 // The text models the assistant and Chat write with, and which Studio picks where nobody chose one.
 import { useQuery } from "@tanstack/solid-query";
 
-import { assistantQueries } from "../data/cache/assistant";
+import { assistantQueries } from "../data/prompts/assistant";
 import { queryClient, shared } from "./client";
 import { answered, unanswered, useModels } from "./models";
 

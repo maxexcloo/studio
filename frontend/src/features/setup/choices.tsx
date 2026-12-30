@@ -3,7 +3,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 import type { PluginAppSetting } from "../../api/types.gen";
 import { lockReason } from "../../app/locked";
 import { confirmRestart, movesTo } from "../../app/restart";
-import { firstReady } from "../../data/models";
+import { firstReady } from "../../data/models/models";
 import { useRenameMe } from "../../queries/account";
 import { noop, reportError } from "../../queries/client";
 import { useModels } from "../../queries/models";

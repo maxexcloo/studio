@@ -16,7 +16,7 @@ import type { LibraryTemplate, StoreMedia } from "../../../api/types.gen";
 import { useItemChoices } from "../../../app/item-choices";
 import { useReviewFirst } from "../../../app/review-first";
 import { allows, templateGroups } from "../../../app/template-menu";
-import { firstReady } from "../../../data/models";
+import { firstReady } from "../../../data/models/models";
 import { SHORTCUTS } from "../../../lib/keys/shortcut-keys";
 import { keyHint } from "../../../lib/keys/shortcuts";
 import { useReadsImages } from "../../../queries/assistant";

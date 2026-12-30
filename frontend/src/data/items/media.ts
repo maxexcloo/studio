@@ -15,9 +15,9 @@ import {
   remove,
   replace,
   type Pages,
-} from "./lists.ts";
-import { keys, type MediaFilter } from "./queries.ts";
-import { equal } from "./share.ts";
+} from "../cache/lists.ts";
+import { keys, type MediaFilter } from "../cache/queries.ts";
+import { equal } from "../cache/share.ts";
 
 /** What the Imported view lists (the server's rule): every item brought in from outside Studio. */
 const imported = (item: StoreMedia) =>

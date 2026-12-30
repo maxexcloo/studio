@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { media, pages } from "../data/fixtures";
+import { media, pages } from "../data/items/fixtures";
 
 vi.mock("./events", () => ({ onEvent: () => {} }));
 vi.mock("./models", () => ({ useVisionModel: () => () => undefined }));

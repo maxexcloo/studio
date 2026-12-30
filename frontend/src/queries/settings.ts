@@ -7,11 +7,11 @@ import type {
   StudioRequest,
   StudioResponse,
 } from "../api/types.gen";
-import { assistantKeys } from "../data/cache/assistant";
-import { composerQueries } from "../data/cache/composer";
 import { queryOptions } from "../data/cache/options";
 import { keys, queries } from "../data/cache/queries";
 import { settingsKeys, settingsQueries } from "../data/cache/settings";
+import { assistantKeys } from "../data/prompts/assistant";
+import { composerQueries } from "../data/prompts/composer";
 import { appPath } from "../lib/history/link";
 import { adopt, wasSignedIn } from "../lib/saved/account";
 import { noop, optimistic, queryClient, reportError, shared } from "./client";

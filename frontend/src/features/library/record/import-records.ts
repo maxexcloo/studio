@@ -1,7 +1,7 @@
 // Library records read back from the files Download and Export save.
 import { api } from "../../../api/client";
 import type { LibraryEntry } from "../../../api/types.gen";
-import { libraryKeys } from "../../../data/cache/library-keys";
+import { libraryKeys } from "../../../data/library/library-keys";
 import { count } from "../../../lib/values/format";
 import { isRecord } from "../../../lib/values/is-record";
 import { queryClient } from "../../../queries/client";

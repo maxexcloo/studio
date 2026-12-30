@@ -1,9 +1,9 @@
 // Chat's events keep the conversation list, open threads, and streaming replies current.
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
-import { assistantKeys } from "../../data/cache/assistant.ts";
 import { invalidate, patch, queriesUnder } from "../../data/cache/lists.ts";
 import type { StudioPlugin } from "../../data/plugins/define.ts";
+import { assistantKeys } from "../../data/prompts/assistant.ts";
 import {
   changedWhileReading,
   chatKeys,

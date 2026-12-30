@@ -4,7 +4,7 @@ import { placeholderOf, thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
 import { originOf } from "../../../app/origins";
 import { useOpenViewer } from "../../../app/viewer-link";
-import { named } from "../../../data/models";
+import { named } from "../../../data/models/models";
 import { follow } from "../../../lib/history/link";
 import { reducedMotion } from "../../../lib/screen/motion";
 import { ready } from "../../../queries/client";

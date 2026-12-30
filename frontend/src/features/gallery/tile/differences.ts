@@ -2,7 +2,7 @@
 // settings that differ within its run, in a fixed order. Desktop writes them under the tile
 // ("0.8 Detail · CFG 4"); a phone tile shows the shortest of them as a badge.
 import type { StoreMedia } from "../../../api/types.gen";
-import { named } from "../../../data/models";
+import { named } from "../../../data/models/models";
 import { stepsLabel, strengthFirst } from "../../../lib/values/format";
 import type { Cell } from "../layout/layout";
 

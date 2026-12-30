@@ -2,7 +2,7 @@ import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
 
 import type { StudioEvent } from "../../api/types.gen.ts";
-import { createQueryClient } from "../sync.ts";
+import { createQueryClient } from "../cache/client.ts";
 import { applyAssistantEvent, assistantKeys, assistantQueries } from "./assistant.ts";
 
 test("next steps written in the background fill the item's menu for their mode", () => {

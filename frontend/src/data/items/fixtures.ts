@@ -1,8 +1,8 @@
 // Test fixtures shared by unit tests.
 import type { QueryClient } from "@tanstack/query-core";
 
-import type { StoreGallerySet, StoreJob, StoreMedia } from "../api/types.gen.ts";
-import type { Pages } from "./cache/lists.ts";
+import type { StoreGallerySet, StoreJob, StoreMedia } from "../../api/types.gen.ts";
+import type { Pages } from "../cache/lists.ts";
 
 export const media = (id: number, extra: Partial<StoreMedia> = {}): StoreMedia => ({
   caption: "",

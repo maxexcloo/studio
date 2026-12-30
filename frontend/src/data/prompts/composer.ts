@@ -4,10 +4,10 @@ import { type QueryClient } from "@tanstack/query-core";
 
 import { api } from "../../api/client.ts";
 import type { StudioEvent } from "../../api/types.gen.ts";
-import { noteModelWait } from "../model-wait.ts";
-import { invalidate, refreshSoon } from "./lists.ts";
-import { queryOptions } from "./options.ts";
-import { keys } from "./queries.ts";
+import { invalidate, refreshSoon } from "../cache/lists.ts";
+import { queryOptions } from "../cache/options.ts";
+import { keys } from "../cache/queries.ts";
+import { noteModelWait } from "../models/model-wait.ts";
 
 /** The prompt or the negative prompt, which keep their own Recent. */
 export type PromptField = "negative" | "prompt";

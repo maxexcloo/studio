@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { named } from "../../../data/models";
+import { named } from "../../../data/models/models";
 import { useLoraTitles } from "../../../queries/library";
 import type { Model } from "../../../queries/models";
 import { isAdmin, useMe } from "../../../queries/settings";

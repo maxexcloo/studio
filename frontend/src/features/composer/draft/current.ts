@@ -1,7 +1,7 @@
 // The model the draft runs on and what the run asks of it, which the composer's chips read and Generate sends.
 import { createContext, createMemo, useContext } from "solid-js";
 
-import { firstReady } from "../../../data/models";
+import { firstReady } from "../../../data/models/models";
 import { ready } from "../../../queries/client";
 import { type MediaModel, useMediaModels } from "../../../queries/models";
 import { type ClassKind, isClass, useModelClasses, useWorkDefaults } from "../../../queries/work";

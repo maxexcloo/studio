@@ -12,14 +12,15 @@ import { EventSource } from "eventsource";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreMedia } from "../src/api/types.gen.ts";
-import type { Preview } from "../src/data/cache/jobs.ts";
+import { createQueryClient } from "../src/data/cache/client.ts";
 import type { Pages } from "../src/data/cache/lists.ts";
-import { submitMutation } from "../src/data/cache/mutations.ts";
 import { keys, queries } from "../src/data/cache/queries.ts";
-import { createQueryClient, startSync, type Sync } from "../src/data/sync.ts";
+import { submitMutation } from "../src/data/changes/mutations.ts";
+import { startSync, type Sync } from "../src/data/changes/sync.ts";
+import type { Preview } from "../src/data/items/jobs.ts";
 
 // Node has no page to hide or take offline.
-vi.mock("../src/data/events/stream.ts", async (original) => ({
+vi.mock("../src/data/changes/stream.ts", async (original) => ({
   ...(await original()),
   pageLifecycle: { online: () => true, subscribe: () => () => {}, visible: () => true },
 }));

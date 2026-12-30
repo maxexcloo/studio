@@ -4,7 +4,7 @@ import type { DreamCard, DreamFeedbackInput, StoreMedia } from "../../../api/typ
 import { ROLES } from "../../../app/characters";
 import { page } from "../../../app/pages";
 import { setKeeping } from "../../../app/viewer-link";
-import { named } from "../../../data/models";
+import { named } from "../../../data/models/models";
 import {
   cardGone,
   mediaOf,

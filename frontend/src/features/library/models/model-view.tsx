@@ -1,4 +1,4 @@
-import { modelState } from "../../../data/models";
+import { modelState } from "../../../data/models/models";
 import { KINDS } from "../../../queries/models";
 import { Button } from "../../../ui/buttons/button";
 import { FacetChips } from "../../../ui/filters/active-filters";

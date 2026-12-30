@@ -1,7 +1,7 @@
 import { api } from "../../api/client.ts";
 import type { StudioResponse } from "../../api/types.gen.ts";
+import { infiniteQueryOptions, queryOptions } from "../cache/options.ts";
 import { downloadsQuery, libraryKeys } from "./library-keys.ts";
-import { infiniteQueryOptions, queryOptions } from "./options.ts";
 
 type LibraryPage = StudioResponse<"GET /api/library/items/{kind}">;
 

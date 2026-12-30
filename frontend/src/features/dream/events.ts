@@ -1,6 +1,6 @@
 import { invalidate, patch, refreshSoon } from "../../data/cache/lists.ts";
-import { refreshDiscards, upsertMedia } from "../../data/cache/media.ts";
 import { keys, queries } from "../../data/cache/queries.ts";
+import { refreshDiscards, upsertMedia } from "../../data/items/media.ts";
 import type { StudioPlugin } from "../../data/plugins/define.ts";
 import {
   cardGone,

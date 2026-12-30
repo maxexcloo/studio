@@ -10,8 +10,8 @@ import type {
   DreamPersonal,
   StudioResponse,
 } from "../api/types.gen";
-import { refreshDiscards } from "../data/cache/media";
 import { infiniteQueryOptions, queryOptions } from "../data/cache/options";
+import { refreshDiscards } from "../data/items/media";
 // Dream: its cache keys and reads, deck counts and state, and the card deck per kind.
 import { onAccountReset } from "../lib/saved/account-reset";
 import { queryClient } from "./client";

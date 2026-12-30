@@ -14,8 +14,8 @@ import type {
 } from "../../../api/types.gen";
 import { useItemChoices } from "../../../app/item-choices";
 import { imageSizes, type Size, sizeKey, videoFit } from "../../../app/upscale-sizes";
-import { modelWaitShort } from "../../../data/model-wait";
-import { canRun } from "../../../data/models";
+import { modelWaitShort } from "../../../data/models/model-wait";
+import { canRun } from "../../../data/models/models";
 import { onAccountReset } from "../../../lib/saved/account-reset";
 import { noop, ready, reportError } from "../../../queries/client";
 import { useAssistantModel } from "../../../queries/composer";

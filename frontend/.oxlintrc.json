@@ -82,7 +82,7 @@
         "playwright.tour.config.ts",
         "scripts/**",
         "src/**/*.test.ts",
-        "src/data/fixtures.ts",
+        "src/data/items/fixtures.ts",
         "test/**",
         "vite.config.ts",
         "vitest.config.ts"

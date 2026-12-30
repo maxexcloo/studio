@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
-import { finished } from "../../data/cache/jobs";
+import { finished } from "../../data/items/jobs";
 import { useChatModels } from "../../queries/assistant";
 import { shared } from "../../queries/client";
 import { same } from "../../queries/job-batch";

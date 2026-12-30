@@ -1,5 +1,5 @@
 import type { StudioResponse, TasteProfile } from "../../api/types.gen";
-import { likeRateMinimum } from "../../data/models";
+import { likeRateMinimum } from "../../data/models/models";
 import { count } from "../../lib/values/format";
 
 type LikeRatesData = StudioResponse<"GET /api/plugins/dream/like-rates">;

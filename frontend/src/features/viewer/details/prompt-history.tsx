@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/solid-query";
 import { createMemo, For, Show } from "solid-js";
 
 import type { StoreJob, StorePromptStep } from "../../../api/types.gen";
-import { finished } from "../../../data/cache/jobs";
 import { queries } from "../../../data/cache/queries";
+import { finished } from "../../../data/items/jobs";
 import { count } from "../../../lib/values/format";
 import { ready } from "../../../queries/client";
 import { useDetail } from "../../../queries/media";

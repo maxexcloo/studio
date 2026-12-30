@@ -3,8 +3,9 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { StudioError } from "../../api/client.ts";
 import type { StoreJob, StoreMedia } from "../../api/types.gen.ts";
-import { ids, job, media, pages } from "../fixtures.ts";
-import type { Pages } from "./lists.ts";
+import type { Pages } from "../cache/lists.ts";
+import { keys } from "../cache/queries.ts";
+import { ids, job, media, pages } from "../items/fixtures.ts";
 import {
   cancelMutation,
   deleteMutation,
@@ -15,7 +16,6 @@ import {
   submitMutation,
   verdictMutation,
 } from "./mutations.ts";
-import { keys } from "./queries.ts";
 
 /** Holds every request open until the test answers it. */
 function pending() {

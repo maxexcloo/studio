@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { StoreJob, StoreQueueState } from "../api/types.gen";
 import { keys } from "../data/cache/queries";
-import { job, queueState } from "../data/fixtures";
+import { job, queueState } from "../data/items/fixtures";
 
 Object.assign(globalThis, { window: globalThis });
 const { createRoot, flush } = await import("solid-js");

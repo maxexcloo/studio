@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { job, media } from "../../data/fixtures";
+import { job, media } from "../../data/items/fixtures";
 import type { Pending } from "../composer/prompt/trail";
 import { holdJobs, joinSteps } from "./join";
 

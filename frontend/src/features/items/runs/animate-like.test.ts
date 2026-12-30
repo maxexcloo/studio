@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { media } from "../../../data/fixtures";
+import { media } from "../../../data/items/fixtures";
 
 vi.mock("../../../queries/events", () => ({ connection: () => "live", onEvent: () => {} }));
 // Unit tests compile no JSX, and Animate shows none of these.

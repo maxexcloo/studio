@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../../../api/types.gen.ts";
-import { media } from "../../../data/fixtures.ts";
+import { media } from "../../../data/items/fixtures.ts";
 import { contrast } from "./contrast.ts";
 import { captionLoras, differences, lineOf, unsaidLoras } from "./differences.ts";
 

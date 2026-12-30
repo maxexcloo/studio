@@ -1,10 +1,10 @@
 import { hashKey, type QueryClient } from "@tanstack/query-core";
 
 import type { StoreJob, StoreQueueState, StudioEventMap } from "../../api/types.gen.ts";
-import { dropProgress, liveJob, noteProgress } from "./job-progress.ts";
-import { invalidate, patch, queriesUnder } from "./lists.ts";
-import { keys, queueStatuses } from "./queries.ts";
-import { sameBut } from "./share.ts";
+import { dropProgress, liveJob, noteProgress } from "../cache/job-progress.ts";
+import { invalidate, patch, queriesUnder } from "../cache/lists.ts";
+import { keys, queueStatuses } from "../cache/queries.ts";
+import { sameBut } from "../cache/share.ts";
 
 export type Preview = { index: number; step: number; url: string };
 

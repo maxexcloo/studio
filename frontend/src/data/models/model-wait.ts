@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-import type { StoreModelWaiting } from "../api/types.gen.ts";
+import type { StoreModelWaiting } from "../../api/types.gen.ts";
 
 /** How long a wait shows without word from the server, which repeats it every two seconds. */
 const STALE = 10_000;

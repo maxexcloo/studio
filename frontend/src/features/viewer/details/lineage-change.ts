@@ -1,6 +1,6 @@
 import type { StoreMedia } from "../../../api/types.gen";
 import { faultOf } from "../../../app/origins";
-import { named } from "../../../data/models";
+import { named } from "../../../data/models/models";
 import { plainModelName } from "../../items/facts/facts";
 
 const DONE: Record<string, string> = {

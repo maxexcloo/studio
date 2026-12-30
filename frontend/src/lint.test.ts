@@ -59,7 +59,7 @@ const globs: Record<string, { valid: string[][]; invalid: string[][] }> = {
   "feature-layers": {
     valid: [
       // The tests that read every file's source.
-      ["parts.test.ts", `import.meta.glob<string>("./**/*.{ts,tsx}", ${TEXT});`],
+      ["parts.test.ts", `import.meta.glob<string>(["./**/*.{ts,tsx}", "../test/*.ts"], ${TEXT});`],
       ["rules.test.ts", `import.meta.glob<string>("./**/*.{ts,tsx}", ${TEXT});`],
       [
         "ui/menus/menu-descriptions.test.ts",
@@ -108,8 +108,8 @@ test("what sits beneath the features imports one way", () => {
   expect(of("ui/rows/fold.tsx", "queries/client")).toBe(false);
   expect(of("ui/rows/fold.tsx", "api/media")).toBe(false);
   expect(of("lib/history/link.ts", "ui/notices/toast")).toBe(false);
-  expect(of("data/sync.ts", "queries/client")).toBe(false);
-  expect(of("queries/client.ts", "data/sync")).toBe(true);
+  expect(of("data/changes/sync.ts", "queries/client")).toBe(false);
+  expect(of("queries/client.ts", "data/changes/sync")).toBe(true);
   expect(of("queries/client.ts", "app/pages")).toBe(false);
   expect(of("app/pages.ts", "queries/client")).toBe(true);
   expect(of("app/pages.ts", "features/dream/dream")).toBe(false);
