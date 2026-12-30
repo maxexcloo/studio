@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Plus } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
+import { coverUrl } from "../../api/media";
 import { drafting, setDrafting } from "../../app/storyboard-draft";
 import { kept } from "../../lib/entry";
 import { ago } from "../../lib/format";
@@ -51,7 +52,7 @@ export function Storyboards(props: { back: () => void }) {
                 {(b) => (
                   <RecordRow
                     name={nameOf(b())}
-                    cover={b().cover}
+                    cover={coverUrl(b().cover)}
                     meta={`${lengthOf(b().shots, b().length)} · ${ago(b().updatedAt)}`}
                     onOpen={() => navigate(`/storyboard/${b().id}`)}
                     menu={() => [deleteItem(b())]}
