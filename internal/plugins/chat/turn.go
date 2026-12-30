@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
-	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
+	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
@@ -67,7 +68,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		s.mu.Unlock()
 		s.finish(work, a, c, last, err)
 		s.learn(a.ID, c)
-		if err == nil || errors.Is(context.Cause(work), errStopped) {
+		if err == nil || errors.Is(context.Cause(work), answering.ErrStopped) {
 			s.next(a.ID, c.ID, loading)
 			// Titling follows, so the next queued message needn't wait for it.
 			if last != nil {
@@ -151,13 +152,7 @@ type turnState struct {
 	// records are the thread's messages and what the turn adds to them, and asked the person's latest.
 	records []wire.Message
 	asked   string
-	// system stays the same from turn to turn, and live follows the person's latest message.
-	system radiance.ChatMessage
-	live   string
-	// tasteOn is whether the person has their taste on for Chats, not only its rules.
-	tasteOn bool
-	// outside are the tools of the chat's MCP servers.
-	outside map[string]plugin.Tool
+	briefing.Brief
 	// summary is the gist of the messages up to summaryTo, and summarised whether this turn wrote it.
 	summary    string
 	summaryTo  int64
@@ -232,14 +227,14 @@ func (s *service) turn(ctx context.Context, account int64, c wire.Conversation, 
 			if out.interrupted {
 				continue
 			}
-			retryAfter, transient := transientChatError(ctx, err)
+			retryAfter, transient := answering.Transient(ctx, err)
 			if !transient || t.continued {
 				return nil, err
 			}
 			t.continued = true
 			slog.Warn("Chat stream dropped after prompts queued; continuing once", "conversation", t.c.ID, "model", t.c.Model, "queued", len(t.early.shared.Jobs()), "error", err)
-			s.conversations.Wait(t.account, t.c.ID, s.retryLine(ctx, t.c, err))
-			waitErr := sleepCtx(ctx, retryDelay(0, retryAfter))
+			s.conversations.Wait(t.account, t.c.ID, s.answering.RetryLine(ctx, t.c, err))
+			waitErr := answering.Sleep(ctx, answering.RetryDelay(0, retryAfter))
 			s.conversations.Wait(t.account, t.c.ID, "")
 			if waitErr != nil {
 				return nil, waitErr
@@ -250,17 +245,17 @@ func (s *service) turn(ctx context.Context, account int64, c wire.Conversation, 
 		// saves what arrived and continues once automatically instead of stopping mid-sentence.
 		if err != nil && out.text != "" {
 			if !t.continued && round+1 < maxRounds {
-				if retryAfter, transient := transientChatError(ctx, err); transient {
+				if retryAfter, transient := answering.Transient(ctx, err); transient {
 					t.continued = true
 					partial := wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: out.text}, Stats: out.stats}
 					if saveErr := s.conversations.Save(ctx, t.account, t.c, &t.records, partial); saveErr != nil {
 						return nil, saveErr
 					}
-					t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: continueNudge}})
-					delay := retryDelay(0, retryAfter)
+					t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: briefing.ContinueNudge}})
+					delay := answering.RetryDelay(0, retryAfter)
 					slog.Warn("Chat stream dropped mid-reply; continuing once", "conversation", t.c.ID, "model", t.c.Model, "delay", delay, "trace", radiance.Trace(ctx), "error", err)
-					s.conversations.Wait(t.account, t.c.ID, s.retryLine(ctx, t.c, err))
-					if waitErr := sleepCtx(ctx, delay); waitErr != nil {
+					s.conversations.Wait(t.account, t.c.ID, s.answering.RetryLine(ctx, t.c, err))
+					if waitErr := answering.Sleep(ctx, delay); waitErr != nil {
 						s.conversations.Wait(t.account, t.c.ID, "")
 						return nil, waitErr
 					}
@@ -270,7 +265,7 @@ func (s *service) turn(ctx context.Context, account int64, c wire.Conversation, 
 			}
 			return &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: out.text}, Stats: out.stats}, err
 		}
-		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && !t.refitted && t.limit > 0 && ok && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message) {
+		if refused, ok := errors.AsType[*radiance.HTTPError](err); err != nil && !t.refitted && t.limit > 0 && ok && refused.Status == http.StatusBadRequest && answering.TooLong.MatchString(refused.Message) {
 			t.refitted, t.limit, t.countedStart = true, t.limit/2, -1
 			continue
 		}
@@ -279,8 +274,8 @@ func (s *service) turn(ctx context.Context, account int64, c wire.Conversation, 
 		}
 		// The model has seen the images the tools returned, so later rounds leave them out.
 		for i := range t.records {
-			if t.records[i].ID == 0 && t.records[i].Content == reviewed {
-				t.records[i].Images, t.records[i].Content = nil, reviewedEarlier
+			if t.records[i].ID == 0 && t.records[i].Content == briefing.Reviewed {
+				t.records[i].Images, t.records[i].Content = nil, briefing.ReviewedEarlier
 			}
 		}
 		if len(out.reply.Calls) == 0 && strings.TrimSpace(out.reply.Content) == "" {
@@ -290,17 +285,17 @@ func (s *service) turn(ctx context.Context, account int64, c wire.Conversation, 
 				return nil, errBlank
 			}
 			t.blank = true
-			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: blankNudge}})
+			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: briefing.BlankNudge}})
 			continue
 		}
 		if len(out.reply.Calls) == 0 {
 			// A reply that says it made something in a turn that called no tool gets one more round to
 			// make it, while that round still offers the generation tool.
-			if _, generates := step.Usable["generate"]; generates && !t.called && !t.nudged && round+1 < maxRounds-1 && claimsResults(out.reply.Content) {
+			if _, generates := step.Usable["generate"]; generates && !t.called && !t.nudged && round+1 < maxRounds-1 && briefing.ClaimsResults(out.reply.Content) {
 				t.nudged = true
 				t.records = append(t.records,
 					wire.Message{ChatMessage: out.reply},
-					wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: unmadeNudge}})
+					wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: briefing.UnmadeNudge}})
 				continue
 			}
 			return &wire.Message{ChatMessage: out.reply, Stats: out.stats}, nil
@@ -316,7 +311,7 @@ func (s *service) turn(ctx context.Context, account int64, c wire.Conversation, 
 		}
 		if len(seen) > 0 {
 			// Unsaved, it has no ID, so a later round never starts its context here.
-			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: reviewed, Images: seen}})
+			t.records = append(t.records, wire.Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: briefing.Reviewed, Images: seen}})
 		}
 	}
 	return nil, errToolRounds

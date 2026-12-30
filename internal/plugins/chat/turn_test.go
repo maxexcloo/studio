@@ -7,8 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -17,6 +15,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
+	"github.com/maxexcloo/studio/internal/plugins/chat/briefing"
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
@@ -168,23 +168,6 @@ func TestChatLeavesAModelNoLongerOffered(t *testing.T) {
 	}
 }
 
-// Only a reply claiming media no tool made goes back to make it; a plain answer opening "Here are" stands.
-func TestClaimsResultsOnlyForMedia(t *testing.T) {
-	t.Parallel()
-	for reply, claims := range map[string]bool{
-		"Here are 20 all-new ones.":                                     true,
-		"Here’s your image of the harbour.":                             true,
-		"I've queued four more.":                                        true,
-		"Here's a breakdown of the differences between the two styles.": false,
-		"Here are a few ideas for your next prompt:":                    false,
-		"Here are 3 tips for sharper hands.":                            false,
-	} {
-		if claimsResults(reply) != claims {
-			t.Errorf("%q claims results: want %v", reply, claims)
-		}
-	}
-}
-
 // A model without tool calls is told it can't generate, so it says so rather than that no tool is offered.
 func TestChatWithoutToolsSaysItCantGenerate(t *testing.T) {
 	t.Parallel()
@@ -220,7 +203,7 @@ func TestChatKeepsStandingInstructions(t *testing.T) {
 	systems := make(chan string, 4)
 	turns := make(chan plugin.ChatTurn, 8)
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
-		if strings.HasPrefix(messages[0].Content, titleInstruction) {
+		if strings.HasPrefix(messages[0].Content, "Title this conversation") {
 			return radiance.ChatMessage{Role: "assistant", Content: "Portraits"}, nil
 		}
 		systems <- messages[0].Content
@@ -374,7 +357,7 @@ func TestChatEmptyReplyAsksOnceThenFails(t *testing.T) {
 		}
 	})
 	turn := say(t, s, a, turns, "Hi")
-	if turn.Status != "failed" || turn.Error != errBlank.Error() || len(asked) != 2 || asked[1] != blankNudge {
+	if turn.Status != "failed" || turn.Error != errBlank.Error() || len(asked) != 2 || asked[1] != briefing.BlankNudge {
 		t.Fatalf("an empty reply should be asked for once, then fail: %v %q", turn, asked)
 	}
 }
@@ -550,22 +533,8 @@ func TestResumedTurnRemembersCallsAndNudgesCutoff(t *testing.T) {
 	if last.Status != "idle" || len(seen) != 1 {
 		t.Fatalf("resumed turn should finish in one round without unmadeNudge: status=%v rounds=%d", last, len(seen))
 	}
-	if end := seen[0][len(seen[0])-1]; end.Role != "user" || end.Content != continueNudge {
+	if end := seen[0][len(seen[0])-1]; end.Role != "user" || end.Content != briefing.ContinueNudge {
 		t.Fatalf("resumed cut-off reply should end with continueNudge, got %+v", end)
-	}
-}
-
-// Chat mentions a plugin's tools in its system instruction only while that plugin is on.
-func TestChatInstructionMentionsPluginsOnlyWhenEnabled(t *testing.T) {
-	t.Parallel()
-	check := func(enabled ...string) string {
-		s := newService(assistant.New(plugin.Services{Enabled: func(id string) bool { return slices.Contains(enabled, id) }}))
-		return s.instruction()
-	}
-	none := strings.ToLower(check())
-	// Taste's tool isn't offered while Taste is off.
-	if strings.Contains(none, "call taste") || !strings.Contains(check("taste"), "call taste") {
-		t.Fatalf("the instruction should send Chat to Taste only while it is on: %q", none)
 	}
 }
 
@@ -677,9 +646,9 @@ func TestChatCivitaiInstallAndVisionLookTools(t *testing.T) {
 // Transient cloud gateway errors retry with visible status before succeeding, non-retryable 400/401
 // fail immediately, cancellation stops retry cleanly, and a mid-stream drop continues once.
 func TestChatRetriesTransientFailures(t *testing.T) {
-	savedDelays := RetryDelays
-	RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
-	t.Cleanup(func() { RetryDelays = savedDelays })
+	savedDelays := answering.RetryDelays
+	answering.RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { answering.RetryDelays = savedDelays })
 
 	t.Run("transient_then_succeeds", func(t *testing.T) {
 		var mu sync.Mutex
@@ -764,14 +733,14 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 		})
 		end := say(t, s, a, turns, "Write a sentence")
 		s.wg.Wait()
-		if end.Status != "idle" || calls != 2 || lastPrompts[1] != continueNudge {
+		if end.Status != "idle" || calls != 2 || lastPrompts[1] != briefing.ContinueNudge {
 			t.Fatalf("status=%v calls=%d prompts=%q", end, calls, lastPrompts)
 		}
 	})
 
 	t.Run("stop_cancels_retry_sleep", func(t *testing.T) {
-		RetryDelays = []time.Duration{5 * time.Second}
-		defer func() { RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond} }()
+		answering.RetryDelays = []time.Duration{5 * time.Second}
+		defer func() { answering.RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond} }()
 		retrying := make(chan struct{}, 1)
 		turns := make(chan plugin.ChatTurn, 8)
 		calls := 0
@@ -801,7 +770,7 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 		s.mu.Lock()
 		cancel := s.running["c"]
 		s.mu.Unlock()
-		cancel(errStopped)
+		cancel(answering.ErrStopped)
 		var end plugin.ChatTurn
 		for end.Status != "stopped" && end.Status != "failed" && end.Status != "idle" {
 			end = <-turns
@@ -884,51 +853,6 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 	}
 	if !directCalled || !foundCalled {
 		t.Fatalf("directCalled=%v foundCalled=%v, want both true", directCalled, foundCalled)
-	}
-}
-
-// choreModel routes mechanical chores off a cloud conversation model onto an idle resident local
-// model when free, else the configured assistant model, while keeping a local conversation model.
-func TestChoreModelRouting(t *testing.T) {
-	t.Parallel()
-	fleetBusy := false
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1/models":
-			fmt.Fprint(w, `{"data":[{"id":"qwen-local","capabilities":{"chat":true},"state":"resident"}]}`)
-		case "/admin/fleet":
-			if fleetBusy {
-				fmt.Fprint(w, `{"models":[{"id":"flux","state":"resident","in_flight":1}]}`)
-			} else {
-				fmt.Fprint(w, `{"models":[{"id":"qwen-local","state":"resident","in_flight":0}]}`)
-			}
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(srv.Close)
-
-	s, a := testChat(t, nil, func(string, any) {})
-	a.Access.AllModels = true
-	s.Radiance = radiance.New(srv.URL, "")
-	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
-		talker := radiance.Model{ID: "cloud/talker"}
-		talker.Capabilities.Chat, talker.Capabilities.Tools = true, true
-		writer := radiance.Model{ID: "cloud/writer"}
-		writer.Capabilities.Chat = true
-		return []radiance.Model{talker, writer}, nil
-	}
-
-	if _, got := s.choreModel(t.Context(), a, "qwen-local"); got != "qwen-local" {
-		t.Fatalf("local conversation model: got %q, want qwen-local", got)
-	}
-	if _, got := s.choreModel(t.Context(), a, "cloud/talker"); got != "qwen-local" {
-		t.Fatalf("idle resident local model: got %q, want qwen-local", got)
-	}
-	fleetBusy = true
-	s.Radiance = radiance.New(srv.URL, "")
-	if _, got := s.choreModel(t.Context(), a, "cloud/talker"); got != "cloud/writer" {
-		t.Fatalf("busy fleet fallback to assistant model: got %q, want cloud/writer", got)
 	}
 }
 

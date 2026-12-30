@@ -76,7 +76,7 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 	}
 	ask("Remove the hat")
 	if got := ask("Another sailor"); !strings.Contains(got, "Never include these or anything equivalent, not even negated: hat") ||
-		!strings.Contains(got, prompts.Dislikes) || !strings.Contains(got, tasteHolds) || !strings.Contains(got, "What the person asks for in this chat wins over their taste.") {
+		!strings.Contains(got, prompts.Dislikes) || !strings.Contains(got, "Once asked to follow their taste, keep it in force") || !strings.Contains(got, "What the person asks for in this chat wins over their taste.") {
 		t.Fatalf("the chat wasn't given what it learnt: %s", got)
 	}
 	if len(changes) != 1 || <-changes != "taste.changed" {

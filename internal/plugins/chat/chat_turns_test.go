@@ -13,18 +13,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
+
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
-	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // A chat turn sends a message's images to a model that reads them, stops on request keeping what
 // it wrote, and reruns after a regenerate or an edit, removing the messages it replaces.
 func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
-	savedDelays := chat.RetryDelays
-	chat.RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
-	t.Cleanup(func() { chat.RetryDelays = savedDelays })
+	savedDelays := answering.RetryDelays
+	answering.RetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { answering.RetryDelays = savedDelays })
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":

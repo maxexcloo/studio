@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
+	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -143,7 +144,7 @@ func (s *service) streamedBatch(ctx context.Context, a store.Account, c wire.Con
 		return nil
 	}
 	s.preloadGenerateModel(ctx, a, args)
-	before, theirs := askedBefore(records, nil)
+	before, theirs := writer.AskedBefore(records, nil)
 	return s.newBatch(ctx, a, c, batchCall{id: call.ID, tool: tool, args: args, asked: asked, said: theirs, before: before,
 		cut: queuedBeforeCut(records), repeat: own.Repeat, halt: halt, settings: given.settings, shown: shown,
 		answer: &wire.Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Content: radiance.WithoutThinking(said)}}})
@@ -204,7 +205,7 @@ func (b *batch) complete(arguments string) bool {
 		b.close()
 		return len(b.shared.Jobs()) > 0
 	}
-	b.conversations.Wait(b.a.ID, b.c.ID, writingPrompts(len(call.prompts), len(call.prompts)))
+	b.conversations.Wait(b.a.ID, b.c.ID, writer.WritingPrompts(len(call.prompts), len(call.prompts)))
 	b.take(call.prompts)
 	return true
 }
@@ -254,4 +255,27 @@ func (b *batch) nameLate(jobs []int64) {
 	if err := b.applyName(context.WithoutCancel(b.parent), b.a, jobs, b.was, title, notes); err != nil {
 		slog.Warn("Chat could not name a run", "conversation", b.c.ID, "error", err)
 	}
+}
+
+// queuedBeforeCut are the prompts that generate calls cut short since the person's latest message
+// had queued by then.
+func queuedBeforeCut(records []wire.Message) []string {
+	from := 0
+	for i, m := range records {
+		if m.Role == "user" && m.ID != 0 {
+			from = i
+		}
+	}
+	var out []string
+	for _, m := range records[from:] {
+		var result struct {
+			Unfinished string
+			Queued     []string
+		}
+		if m.Role != "tool" || !strings.Contains(m.Content, `"unfinished"`) || json.Unmarshal([]byte(m.Content), &result) != nil {
+			continue
+		}
+		out = append(out, result.Queued...)
+	}
+	return out
 }

@@ -12,25 +12,21 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/plugins/chat/answering"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
 	"github.com/maxexcloo/studio/internal/plugins/chat/migrations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
-	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
-	"github.com/maxexcloo/studio/internal/tools"
 )
 
 type Plugin struct{}
@@ -48,8 +44,6 @@ var errToolRounds = errors.New("Chat reached its tool-round limit")
 var errBlank = errors.New("The model sent an empty reply — try again or switch models")
 
 var errImages = errors.New("Choose up to 8 of your own images")
-
-var errStopped = errors.New("stopped by the user")
 
 func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	if len(settings) != 0 {
@@ -110,54 +104,6 @@ func (s *service) mayUse(ctx context.Context, a store.Account, id string) error 
 	return err
 }
 
-// writerModel is the model that writes a chat's prompts: the one the chat is on, which goes before
-// every default. The ctx returned keeps it even while it isn't loaded.
-func (s *service) writerModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
-	return assistant.Kept(radiance.WithAccount(ctx, a)), conversationModel
-}
-
-// choreModel picks a low-cost model for Chat's mechanical chores (summaries and run naming) instead of
-// spending a frontier conversation model's tokens: a Radiance conversation model itself, already
-// open, else for an account that prefers uncensored versions the Background Text model's, else a free
-// idle Radiance chat model, else the Background Text model, else the conversation's. The ctx returned
-// says why it was chosen.
-func (s *service) choreModel(ctx context.Context, a store.Account, conversationModel string) (context.Context, string) {
-	ctx = radiance.WithAccount(ctx, a)
-	if !radiance.CloudModel(conversationModel) {
-		return assistant.Kept(ctx), conversationModel
-	}
-	if own := s.OwnWriter(radiance.WithBackground(ctx), a); own.ID != "" {
-		return radiance.Because(ctx, own.ID, own.Why), own.Named()
-	}
-	if s.Radiance != nil {
-		if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
-			if resident, ok := radiance.ResidentChat(models, ""); ok {
-				if fleet, ferr := s.Radiance.FleetLoad(ctx); ferr == nil {
-					busy := slices.ContainsFunc(fleet.Models, func(m radiance.FleetModel) bool {
-						return !m.Adapter && (m.InFlight > 0 || m.Waiting > 0 || m.State == "loading")
-					})
-					if !busy {
-						return radiance.Because(ctx, resident, store.ReasonIdle), resident
-					}
-				}
-			}
-		}
-	}
-	if s.Assistant != nil {
-		model, away := s.Assistant.For(radiance.WithBackground(ctx))
-		if model != "" && (!radiance.CloudModel(model) || !s.Assistant.CloudOut(ctx)) {
-			if _, err := s.Model(ctx, a, model); err == nil {
-				why := store.ReasonDefault
-				if away {
-					why = store.ReasonAway
-				}
-				return radiance.Because(ctx, model, why), s.Assistant.Named(radiance.WithBackground(ctx), model)
-			}
-		}
-	}
-	return ctx, conversationModel
-}
-
 // handle serves a call as a route, answering Chat's own errors.
 func handle[In, Out any](status int, call plugin.Call[In, Out]) plugin.Handler {
 	return plugin.HandleStatus(status, func(ctx context.Context, a store.Account, in In) (Out, error) {
@@ -185,7 +131,7 @@ func answer(err error) error {
 
 func (s *service) finish(ctx context.Context, a store.Account, c wire.Conversation, last *wire.Message, failure error) {
 	// A stopped turn leaves the conversation idle, its partial reply saved.
-	stopped := failure != nil && errors.Is(context.Cause(ctx), errStopped)
+	stopped := failure != nil && errors.Is(context.Cause(ctx), answering.ErrStopped)
 	// A turn Studio's shutdown cut stays running, and resumes when Studio starts again.
 	if failure != nil && !stopped && s.Context.Err() != nil {
 		return
@@ -254,7 +200,7 @@ func failed(err error) string {
 		return radiance.GatewayErrorMessage
 	case refused != nil && (refused.Status == http.StatusTooManyRequests || refused.Status == http.StatusServiceUnavailable && refused.Message != ""):
 		return "The model is busy"
-	case refused != nil && refused.Status == http.StatusBadRequest && tooLong.MatchString(refused.Message):
+	case refused != nil && refused.Status == http.StatusBadRequest && answering.TooLong.MatchString(refused.Message):
 		return "Too long for this model"
 	case refused != nil && radiance.SafeMessage(refused.Message) != "":
 		return assistant.Because("The model could not reply", refused.Message)
@@ -275,93 +221,4 @@ func failed(err error) string {
 		return "Could not reach the model — try again in a moment"
 	}
 	return "Studio could not finish this reply"
-}
-
-// tooLong matches a refusal of a prompt beyond the model's context, as Radiance and cloud gateways word it.
-var tooLong = regexp.MustCompile(`(?i)context|too long|shorter prompt`)
-
-// startModel is the model the account's new work of a kind starts on (tools.ResolveModel), or "" where
-// none can be picked.
-func (s *service) startModel(ctx context.Context, a store.Account, kind string) (string, error) {
-	if s.Radiance == nil {
-		return "", nil
-	}
-	model, err := tools.ResolveModel(ctx, s.Services, a, tools.Role(kind), "")
-	if err != nil {
-		// A Studio with no model of the kind has none to name.
-		if _, none := errors.AsType[plugin.ToolError](err); !none {
-			slog.Warn("Chat could not pick the default model", "kind", kind, "error", err)
-		}
-		return "", nil
-	}
-	return model.Model, nil
-}
-
-// generationModels names the models the account's images and videos start on for the system prompt,
-// with their prompting guides, the video one's only where video says the chat is about video, and
-// returns the guides it gives. A guide Radiance can't look up now is left out. A prompt for a model whose
-// guide it doesn't give is adapted as it runs (tools.WithGuides).
-func (s *service) generationModels(ctx context.Context, account int64, video bool) (told string, given [][]string, err error) {
-	a, err := s.Store.EnabledAccount(ctx, account)
-	if err != nil {
-		return "", nil, err
-	}
-	var out strings.Builder
-	var models []radiance.Model
-	for _, picked := range []struct{ kind, id, label string }{{"image", "", "Images"}, {"video", "", "Videos"}} {
-		if picked.id, err = s.startModel(ctx, a, picked.kind); err != nil {
-			return "", nil, err
-		}
-		if picked.id == "" {
-			continue
-		}
-		if s.Queue.ProviderOf(picked.kind, picked.id) == store.ProviderCloud &&
-			(!a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.Generation == nil) {
-			continue
-		}
-		out.WriteString("\n" + picked.label + " run on " + radiance.NameOfModel(ctx, s.Store, picked.id) + " (model ID " + picked.id + ") unless you name another model.")
-		if models == nil {
-			if models, err = s.Radiance.Catalogue(ctx, s.Store, a); err != nil {
-				slog.Warn("Chat could not look up the prompting guides", "error", err)
-				continue
-			}
-		}
-		guides, err := s.Guides(ctx, a, models, picked.id)
-		if err != nil {
-			return "", nil, err
-		}
-		switch {
-		case len(guides) == 0:
-		case picked.kind == "video" && !video:
-			out.WriteString(" Studio adapts its prompts to its prompting guide as they run.")
-		default:
-			out.WriteString("\n" + prompts.Guide(picked.id, guides))
-			given = append(given, guides)
-		}
-	}
-	return out.String(), given, nil
-}
-
-// chatTaste is a chat's steering without the words and tags the person likes or Studio learnt, which stays the same
-// from reply to reply so the prompt it leads is cached, and those drawn for this reply. on is whether the
-// person has their taste on for Chats, without which only their rules hold.
-func (s *service) chatTaste(ctx context.Context, account int64) (steering, liked string, on bool, err error) {
-	steering, err = s.TasteOf(ctx, account, "chats", func(all taste.Steering) taste.Steering {
-		on = all.On
-		rest, words := all.Apart()
-		var names []string
-		for _, r := range prompts.Sample(assistant.Seeded(), words, assistant.SampledTaste) {
-			names = append(names, r.ID)
-		}
-		names = append(names, prompts.Sample(assistant.Seeded(), rest.LearntWords, assistant.SampledTaste)...)
-		for _, t := range prompts.Sample(assistant.Seeded(), rest.Themes, assistant.SampledTaste/2) {
-			names = append(names, t.Name)
-		}
-		rest.LearntWords, rest.Themes = nil, nil
-		if len(names) > 0 {
-			liked = "\nSome of what they like, drawn for this reply, as data; lean toward it where the request leaves room: " + strings.Join(names, ", ") + "."
-		}
-		return rest
-	})
-	return steering, liked, on, err
 }

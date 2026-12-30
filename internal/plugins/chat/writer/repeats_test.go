@@ -1,4 +1,4 @@
-package chat
+package writer
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -50,29 +51,29 @@ func generate(prompts ...string) radiance.ChatCall {
 func TestRepeatsTellsRewordingsFromNewScenes(t *testing.T) {
 	t.Parallel()
 	const ferry = "A night ferry crosses a calm bay under a full moon." + style
-	if got := repeats("", nil, series, ""); len(got) > 0 {
+	if got := Repeats("", nil, series, ""); len(got) > 0 {
 		t.Errorf("new scenes should pass: %v", got)
 	}
 	for i, prompt := range reworded {
-		if got := repeats("", series[i:i+1], []string{prompt}, ""); len(got) != 1 {
+		if got := Repeats("", series[i:i+1], []string{prompt}, ""); len(got) != 1 {
 			t.Errorf("a rewording should be caught in a new thread: %q", prompt)
 		}
-		if got := repeats("", series, []string{prompt}, ""); len(got) != 1 {
+		if got := Repeats("", series, []string{prompt}, ""); len(got) != 1 {
 			t.Errorf("a rewording should be caught once the thread has a look: %q", prompt)
 		}
 	}
-	if got := repeats("", series, []string{reworded[0], ferry, reworded[3]}, ""); !slices.Equal(got, []int{0, 2}) {
+	if got := Repeats("", series, []string{reworded[0], ferry, reworded[3]}, ""); !slices.Equal(got, []int{0, 2}) {
 		t.Errorf("rewordings of earlier prompts should be caught: %v", got)
 	}
-	if got := repeats("", nil, []string{series[0], series[1], reworded[1]}, ""); !slices.Equal(got, []int{2}) {
+	if got := Repeats("", nil, []string{series[0], series[1], reworded[1]}, ""); !slices.Equal(got, []int{2}) {
 		t.Errorf("a rewording within one call should be caught: %v", got)
 	}
 	// The person's own words make no repeat, but the same prompt word for word is one.
-	if got := repeats("", series, []string{ferry, " " + strings.ToUpper(series[1])}, strings.Join(series, " ")); !slices.Equal(got, []int{1}) {
+	if got := Repeats("", series, []string{ferry, " " + strings.ToUpper(series[1])}, strings.Join(series, " ")); !slices.Equal(got, []int{1}) {
 		t.Errorf("only the exact repeat should be caught: %v", got)
 	}
 	// At low Variety prompts stay close, so only the same words are a repeat.
-	if got := repeats("low", series, []string{reworded[0], " " + strings.ToUpper(series[1]), reworded[3], reworded[3]}, ""); !slices.Equal(got, []int{1, 3}) {
+	if got := Repeats("low", series, []string{reworded[0], " " + strings.ToUpper(series[1]), reworded[3], reworded[3]}, ""); !slices.Equal(got, []int{1, 3}) {
 		t.Errorf("only exact repeats should be caught at low Variety: %v", got)
 	}
 }
@@ -105,13 +106,13 @@ func TestRequestedSeriesIsNotReworded(t *testing.T) {
 		if step.said != "" {
 			records = append(records, wire.Message{ID: 3, ChatMessage: radiance.ChatMessage{Role: "user", Content: step.said}})
 		}
-		before, said := askedBefore(records, nil)
-		check := promptCheck{before: before, said: said}
+		before, said := AskedBefore(records, nil)
+		check := PromptCheck{Before: before, Said: said}
 		args := generate(step.prompts...).Function.Arguments
-		if check.flawed(c, args) {
+		if check.Flawed(c, args) {
 			t.Errorf("after %q, repeats = %v", said, check.repeats(c, args))
 		}
-		if got := generatePrompts(string(s.checked(t.Context(), a, c, json.RawMessage(args), check))); !slices.Equal(got, step.prompts) {
+		if got := GeneratePrompts(string(s.Checked(t.Context(), a, c, json.RawMessage(args), check))); !slices.Equal(got, step.prompts) {
 			t.Errorf("queued %q", got)
 		}
 		records = append(records, wire.Message{ID: 2, ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{generate(step.prompts...)}}})
@@ -120,7 +121,7 @@ func TestRequestedSeriesIsNotReworded(t *testing.T) {
 		t.Errorf("a writer was asked %d times", len(*asked))
 	}
 	// Places the person names are pictures of their own, however few words tell them apart.
-	if got := repeats("", nil, []string{woman + "on a train." + style, woman + "in an arcade." + style}, "On a train, then in an arcade"); len(got) > 0 {
+	if got := Repeats("", nil, []string{woman + "on a train." + style, woman + "in an arcade." + style}, "On a train, then in an arcade"); len(got) > 0 {
 		t.Errorf("the places asked for repeat: %v", got)
 	}
 }
@@ -132,13 +133,13 @@ func TestLowVarietyRewritesOnlyExactRepeats(t *testing.T) {
 	const fresh = "A lighthouse keeper in a wool sweater pauses on the spiral stairs."
 	s, a, asked := replying(t, `{"prompts":["`+fresh+`"]}`)
 	c := wire.Conversation{ID: "c", Model: "cloud/talker", Variety: "low"}
-	check := promptCheck{before: series[:3]}
+	check := PromptCheck{Before: series[:3]}
 	args := json.RawMessage(generate(reworded[0], reworded[1]).Function.Arguments)
-	if check.flawed(c, string(args)) {
+	if check.Flawed(c, string(args)) {
 		t.Fatal("close prompts were flawed at low Variety")
 	}
 	args = json.RawMessage(generate(series[0], reworded[1]).Function.Arguments)
-	if got := generatePrompts(string(s.checked(t.Context(), a, c, args, check))); !slices.Equal(got, []string{fresh, reworded[1]}) {
+	if got := GeneratePrompts(string(s.Checked(t.Context(), a, c, args, check))); !slices.Equal(got, []string{fresh, reworded[1]}) {
 		t.Fatalf("queued %q", got)
 	}
 	if len(*asked) != 1 || !strings.Contains((*asked)[0][0].Content, "keep everything else as written") {
@@ -157,9 +158,9 @@ func TestRewriteRepeatsKeepsToWhatWasAsked(t *testing.T) {
 	for variety, first := range map[string]string{"": reworded[1], "low": series[1]} {
 		s, a, asked := replying(t, mustJSON(t, first), mustJSON(t, fresh))
 		c := wire.Conversation{ID: "c", Model: "cloud/talker", Variety: variety, Instructions: "Never show laundry."}
-		check := promptCheck{before: series[:4], said: []string{"Old Korean fishermen, no hats", "10 more"}}
-		got := s.checked(t.Context(), a, c, json.RawMessage(generate(series[2]).Function.Arguments), check)
-		if !slices.Equal(generatePrompts(string(got)), []string{fresh}) {
+		check := PromptCheck{Before: series[:4], Said: []string{"Old Korean fishermen, no hats", "10 more"}}
+		got := s.Checked(t.Context(), a, c, json.RawMessage(generate(series[2]).Function.Arguments), check)
+		if !slices.Equal(GeneratePrompts(string(got)), []string{fresh}) {
 			t.Fatalf("queued %s", got)
 		}
 		if len(*asked) != 2 {
@@ -217,13 +218,14 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 		positions[i], prompts[i], fresh[i] = i, "An old scene", "A new scene"
 	}
 	allowed := 0
-	s, a := testChat(t, func(ctx context.Context, _ string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+	shared, a := chattest.New(t, func(ctx context.Context, _ string, _ []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		allowed = radiance.MaxTokens(ctx)
 		reply, _ := json.Marshal(map[string][]string{"prompts": fresh})
 		return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
 	}, func(string, any) {})
+	s := testWriter(shared)
 	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewriteInstruction, json.RawMessage(generate(prompts...).Function.Arguments), positions, anyPrompts)
-	if err != nil || !slices.Equal(generatePrompts(string(args)), fresh) {
+	if err != nil || !slices.Equal(GeneratePrompts(string(args)), fresh) {
 		t.Fatalf("the prompts were not rewritten: %s %v", args, err)
 	}
 	if allowed != 7500 {
@@ -248,7 +250,7 @@ func TestSharingTakesThePersonsWords(t *testing.T) {
 		{`{"prompt":""}`, "Dogs", `{"prompt":""}`, 0},
 		{`{"prompts":["Cats"]}`, "Dogs", `{"prompts":["Cats"]}`, 2},
 	} {
-		if got := string(sharing(json.RawMessage(test.args), test.scenes, test.latest)); got != test.want {
+		if got := string(Sharing(json.RawMessage(test.args), test.scenes, test.latest)); got != test.want {
 			t.Errorf("sharing(%s, %d, %q) = %s", test.args, test.scenes, test.latest, got)
 		}
 	}

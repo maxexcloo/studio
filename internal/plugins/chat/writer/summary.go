@@ -1,4 +1,4 @@
-package chat
+package writer
 
 import (
 	"context"
@@ -14,14 +14,11 @@ import (
 var summaryInstruction = prompts.Lines("Condense this earlier part of a conversation between a person and the Studio assistant into a brief of at most 150 words for carrying it on: what the person asked for and still wants, such as models, shapes, looks and exclusions, what they decided, and what was made. Record a count only when they asked for it to hold from now on; otherwise each count belonged to its own request.",
 	prompts.Data("the supplied text"), "Reply with the brief only.")
 
-// earlier introduces the summary of the messages a turn leaves out of its model's context.
-const earlier = "\n\nEarlier in this conversation, before the messages you can see: "
-
-// summarise folds the messages a turn leaves out, from start back to the summary's end, into the
-// rolling summary. It runs ahead to the user message halfway through what is still sent, so the
-// next turns' trims fall inside it and it is written once a stretch rather than every turn. A
-// failure keeps the summary as it was.
-func (s *service) summarise(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, summary string, to int64) (string, int64) {
+// Summary folds the messages a turn leaves out, from start back to the summary's end, into the
+// rolling summary, and returns it with the message it runs to, or false for a failure. It runs ahead to
+// the user message halfway through what is still sent, so the next turns' trims fall inside it and it is
+// written once a stretch rather than every turn.
+func (s *Service) Summary(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, summary string, to int64) (string, int64, bool) {
 	ctx = radiance.WithJob(ctx, "summary")
 	var cuts []int
 	for i := start; i < len(records); i++ {
@@ -66,11 +63,7 @@ func (s *service) summarise(ctx context.Context, account int64, c wire.Conversat
 		if ctx.Err() == nil {
 			slog.Warn("Summarise a chat's earlier messages", "conversation", c.ID, "error", err)
 		}
-		return summary, to
+		return "", 0, false
 	}
-	to = records[end].ID
-	if err = s.conversations.SetSummary(ctx, account, c.ID, reply, to); err != nil {
-		slog.Warn("Save a chat's summary", "conversation", c.ID, "error", err)
-	}
-	return reply, to
+	return reply, records[end].ID, true
 }

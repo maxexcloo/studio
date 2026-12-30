@@ -1,4 +1,4 @@
-package chat
+package writer
 
 import (
 	"context"
@@ -7,15 +7,14 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// writings are who wrote the prompts of one of a chat's calls: the steps that led to each, by its
+// Writings are who wrote the prompts of one of a chat's calls: the steps that led to each, by its
 // words, which its jobs keep, and the models that answered.
-type writings struct {
+type Writings struct {
 	// model is the text model whose reply made the call.
 	model   string
 	writers *radiance.Writers
@@ -25,23 +24,29 @@ type writings struct {
 
 type writingsKey struct{}
 
-// withWritings gathers what is written for a call the model's reply made, under the ctx it returns.
-func withWritings(ctx context.Context, model string) (context.Context, *writings) {
-	w := &writings{model: model, steps: map[string]store.PromptHistory{}}
+// WritingsOf are those gathered for the call of ctx, or nil.
+func WritingsOf(ctx context.Context) *Writings {
+	w, _ := ctx.Value(writingsKey{}).(*Writings)
+	return w
+}
+
+// WithWritings gathers what is written for a call the model's reply made, under the ctx it returns.
+func WithWritings(ctx context.Context, model string) (context.Context, *Writings) {
+	w := &Writings{model: model, steps: map[string]store.PromptHistory{}}
 	ctx, w.writers = radiance.WithWriters(ctx)
 	ctx = prompthistory.WithSteps(prompthistory.WithWriter(ctx, model), w.led)
 	return context.WithValue(ctx, writingsKey{}, w), w
 }
 
-func (w *writings) led(prompt string) store.PromptHistory {
+func (w *Writings) led(prompt string) store.PromptHistory {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return slices.Clone(w.steps[prompt])
 }
 
-// wrote records that a prompt of ctx's call became another, by the step made, whose prompt that is.
-func wrote(ctx context.Context, from, to string, made store.PromptStep) {
-	w, _ := ctx.Value(writingsKey{}).(*writings)
+// Wrote records that a prompt of ctx's call became another, by the step made, whose prompt that is.
+func Wrote(ctx context.Context, from, to string, made store.PromptStep) {
+	w := WritingsOf(ctx)
 	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
 	if w == nil || from == to || to == "" {
 		return
@@ -56,16 +61,16 @@ func wrote(ctx context.Context, from, to string, made store.PromptStep) {
 	w.steps[to] = steps.With(made)
 }
 
-// models are those that wrote the prompts of a call to a tool that makes something: the chat's own
+// Models are those that wrote the prompts of a call to a tool that makes something: the chat's own
 // where the call gives them, then any that wrote or reworded them.
-func (w *writings) models(name, arguments string) []string {
-	if w == nil || !calls.Rerunnable[name] {
+func (w *Writings) Models(arguments string) []string {
+	if w == nil {
 		return nil
 	}
 	out := w.writers.All()
 	var own struct{ Scenes int }
 	_ = json.Unmarshal([]byte(arguments), &own)
-	if own.Scenes == 0 && len(generatePrompts(arguments)) > 0 && w.model != "" {
+	if own.Scenes == 0 && len(GeneratePrompts(arguments)) > 0 && w.model != "" {
 		out = append([]string{w.model}, slices.DeleteFunc(out, func(m string) bool { return m == w.model })...)
 	}
 	return out

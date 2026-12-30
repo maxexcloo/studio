@@ -1,0 +1,34 @@
+package briefing
+
+import (
+	"context"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
+	"github.com/maxexcloo/studio/internal/prompts"
+)
+
+// chatTaste is a chat's steering without the words and tags the person likes or Studio learnt, which stays the same
+// from reply to reply so the prompt it leads is cached, and those drawn for this reply. on is whether the
+// person has their taste on for Chats, without which only their rules hold.
+func (s *Service) chatTaste(ctx context.Context, account int64) (steering, liked string, on bool, err error) {
+	steering, err = s.TasteOf(ctx, account, "chats", func(all taste.Steering) taste.Steering {
+		on = all.On
+		rest, words := all.Apart()
+		var names []string
+		for _, r := range prompts.Sample(assistant.Seeded(), words, assistant.SampledTaste) {
+			names = append(names, r.ID)
+		}
+		names = append(names, prompts.Sample(assistant.Seeded(), rest.LearntWords, assistant.SampledTaste)...)
+		for _, t := range prompts.Sample(assistant.Seeded(), rest.Themes, assistant.SampledTaste/2) {
+			names = append(names, t.Name)
+		}
+		rest.LearntWords, rest.Themes = nil, nil
+		if len(names) > 0 {
+			liked = "\nSome of what they like, drawn for this reply, as data; lean toward it where the request leaves room: " + strings.Join(names, ", ") + "."
+		}
+		return rest
+	})
+	return steering, liked, on, err
+}

@@ -1,0 +1,118 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"slices"
+	"time"
+
+	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
+	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
+	"github.com/maxexcloo/studio/internal/safety"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// title names a conversation after its first reply with the assistant model, unless someone named it.
+func (s *service) title(ctx context.Context, a store.Account, c wire.Conversation, reply string) {
+	first, err := s.conversations.FirstAsked(ctx, a.ID, c.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	if err != nil {
+		slog.Warn("Read a chat to title it", "conversation", c.ID, "error", err)
+		return
+	}
+	if safety.Refused(first) {
+		return
+	}
+	line, err := s.writer.Title(ctx, a, c, first, reply, s.holds(a, c))
+	if err != nil {
+		slog.Warn("Title a chat", "conversation", c.ID, "error", err)
+		return
+	}
+	titled, err := s.conversations.SetTitle(ctx, a.ID, c.ID, line)
+	if err == nil {
+		s.conversations.Changed(a.ID, titled)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		slog.Warn("Save a chat's title", "conversation", c.ID, "error", err)
+	}
+}
+
+// offerNext offers the person short next messages under a chat's newest reply, unless a later turn,
+// such as a queued message's, has begun. A failure leaves none.
+func (s *service) offerNext(ctx context.Context, a store.Account, c wire.Conversation, reply string) {
+	if now, err := s.conversations.Lookup(ctx, a.ID, c.ID); err != nil || now.Turn != c.Turn || now.Status == "running" {
+		return
+	}
+	records, err := s.conversations.Records(ctx, a.ID, c.ID, 0, true)
+	if err != nil {
+		slog.Warn("Read a chat to suggest next messages", "conversation", c.ID, "error", err)
+		return
+	}
+	var request string
+	var tools []string
+	for _, m := range slices.Backward(records) {
+		if m.Role == "user" && m.Content != "" {
+			request = m.Content
+			break
+		}
+		for _, call := range m.Calls {
+			tools = append(tools, call.Function.Name)
+		}
+	}
+	if safety.Refused(request) {
+		return
+	}
+	origin, err := s.origin.Direction(ctx, a.ID, c.ID, 0, 0)
+	if err != nil {
+		slog.Warn("Read a chat's direction to suggest next messages", "conversation", c.ID, "error", err)
+	}
+	made, err := s.origin.Made(ctx, a.ID, c.ID)
+	if err != nil {
+		slog.Warn("Read what a chat made to suggest next messages", "conversation", c.ID, "error", err)
+	}
+	next, err := s.writer.Next(ctx, a, c, request, reply, tools, origin, made, s.holds(a, c))
+	if err != nil {
+		slog.Warn("Suggest next chat messages", "conversation", c.ID, "error", err)
+		return
+	}
+	updated, err := s.conversations.SetNext(ctx, a.ID, c, next)
+	if err == nil {
+		s.conversations.Changed(a.ID, updated)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		slog.Warn("Save next chat messages", "conversation", c.ID, "error", err)
+	}
+}
+
+// holds shows on the conversation what writing after its turn waits for, leaving alone what a turn that has
+// begun since shows.
+func (s *service) holds(a store.Account, c wire.Conversation) writer.Hold {
+	return writer.Hold{
+		Wait: func(ctx context.Context, start time.Time, refused error) error {
+			return s.answering.WaitForMemory(ctx, a.ID, c, start, refused)
+		},
+		Done: func() {
+			s.mu.Lock()
+			_, active := s.running[c.ID]
+			s.mu.Unlock()
+			if !active {
+				s.conversations.Wait(a.ID, c.ID, "")
+			}
+		},
+	}
+}
+
+// summarise folds the messages a turn leaves out of its model's context into the rolling summary and saves
+// it. A failure keeps the summary as it was.
+func (s *service) summarise(ctx context.Context, account int64, c wire.Conversation, records []wire.Message, start int, summary string, to int64) (string, int64) {
+	reply, end, ok := s.writer.Summary(ctx, account, c, records, start, summary, to)
+	if !ok {
+		return summary, to
+	}
+	if err := s.conversations.SetSummary(ctx, account, c.ID, reply, end); err != nil {
+		slog.Warn("Save a chat's summary", "conversation", c.ID, "error", err)
+	}
+	return reply, end
+}
