@@ -8,14 +8,14 @@ import { collate } from "../../../lib/sort";
 import { usePerformance } from "../../../queries/admin";
 import { KINDS, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { FacetChips } from "../../../ui/active-filters";
-import { type FilterFacet, FilterFacets } from "../../../ui/filter-facets";
-import { FilterPopup } from "../../../ui/filter-popup";
-import { Group } from "../../../ui/group";
-import { byLabel } from "../../../ui/menu-items";
-import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
-import { StatTable, type StatRow } from "../../../ui/stat-table";
-import { ShowMenu, Toolbar } from "../../../ui/toolbar";
+import { ShowMenu, Toolbar } from "../../../ui/bars/toolbar";
+import { FacetChips } from "../../../ui/filters/active-filters";
+import { type FilterFacet, FilterFacets } from "../../../ui/filters/filter-facets";
+import { FilterPopup } from "../../../ui/filters/filter-popup";
+import { byLabel } from "../../../ui/menus/menu-items";
+import { SortMenu, type SortChoice } from "../../../ui/menus/sort-menu";
+import { Group } from "../../../ui/rows/group";
+import { StatTable, type StatRow } from "../../../ui/rows/stat-table";
 import {
   BenchmarkResults,
   RunBenchmark,

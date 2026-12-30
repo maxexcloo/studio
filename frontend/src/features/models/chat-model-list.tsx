@@ -10,9 +10,9 @@ import {
   useChatModels,
 } from "../../queries/assistant";
 import { answered, offered, unanswered } from "../../queries/models";
-import { GroupedPicker } from "../../ui/grouped-picker";
-import { familyOrder } from "../../ui/menu-items";
-import { Choice } from "../../ui/picker-chip";
+import { familyOrder } from "../../ui/menus/menu-items";
+import { GroupedPicker } from "../../ui/pickers/grouped-picker";
+import { Choice } from "../../ui/pickers/picker-chip";
 
 /** Chat models to pick from: a search, the current and recent models, then families A–Z, Other and
  * Cloud, each by name with its presets among them. Picking a preset gives its ID. */

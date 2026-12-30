@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
@@ -812,7 +813,7 @@ func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (ma
 		}
 		// The gallery's counts leave archived items out, and review alone doesn't move the revision they are kept by.
 		for account := range out {
-			if err := countAgain(ctx, tx, account); err != nil {
+			if err := characters.CountAgain(ctx, tx, account); err != nil {
 				return err
 			}
 		}

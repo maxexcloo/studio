@@ -6,7 +6,7 @@ import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { deleted } from "../../queries/media";
-import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
+import { tileShown, type Layout, type TileShow } from "../../ui/media/tile-view";
 import type { RedditPost } from "./queries";
 import type { SavedSort } from "./reddit-bar";
 import {

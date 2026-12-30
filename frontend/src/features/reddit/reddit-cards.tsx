@@ -2,10 +2,10 @@ import { ArrowBigUp, EyeOff, Images, Link as LinkIcon, MessageSquare, Play, Type
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { compact, duration } from "../../lib/format";
-import { Icon } from "../../ui/icon";
-import { Ring, Tick } from "../../ui/selection-bar";
-import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
-import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
+import { Ring, Tick } from "../../ui/bars/selection-bar";
+import { Icon } from "../../ui/marks/icon";
+import { PILL, TileFoot, TileHead, TileMore } from "../../ui/media/tile-corners";
+import { HoverClip, useHoverPlay, Poster } from "../../ui/media/tile-media";
 import { CardLink } from "../browse/card-link";
 import { FeedActions, Posted } from "../browse/feed-actions";
 import { InlineGallery } from "../browse/inline-gallery";
@@ -173,7 +173,7 @@ export type CardProps = {
 };
 
 /**
- * A post as a tile, in the one tile layout (`ui/tile-corners.tsx`): badges top left, `⋯` top right, and Like
+ * A post as a tile, in the one tile layout (`ui/media/tile-corners.tsx`): badges top left, `⋯` top right, and Like
  * and Dislike bottom right. `square` crops it to a grid's square; a masonry keeps the picture's
  * own shape. Its link covers the tile, and the corners keep their own press.
  */

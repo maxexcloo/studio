@@ -6,9 +6,9 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { api, StudioError } from "../../api/client";
 import type { SharesSharedChat, SharesSharedItem } from "../../api/types.gen";
-import { Button } from "../../ui/button";
-import { Empty, LoadingState } from "../../ui/empty";
-import { Markdown } from "../../ui/markdown";
+import { Button } from "../../ui/buttons/button";
+import { Empty, LoadingState } from "../../ui/marks/empty";
+import { Markdown } from "../../ui/text/markdown";
 
 const token = location.pathname.split("/").at(-1)!;
 const [chat, setChat] = createSignal<SharesSharedChat>();

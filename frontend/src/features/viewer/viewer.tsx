@@ -32,7 +32,7 @@ import {
   warmDetails,
 } from "../../queries/media";
 import { useModels } from "../../queries/models";
-import { SKIP, skip } from "../../ui/video-controls";
+import { SKIP, skip } from "../../ui/media/video-controls";
 import { recreate } from "../composer/draft/draft";
 import { listFilter } from "../gallery/filters/filters";
 import { followNow, followTile, revealTile } from "../gallery/tile/reveal";

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // A chat's run is a group for each model, yet models that share a prompting guide share one
@@ -39,7 +40,7 @@ func TestAChatsModelsShareTheirGuidesAdaptation(t *testing.T) {
 		var wg sync.WaitGroup
 		for i, model := range models {
 			wg.Go(func() {
-				job := store.Job{ID: set*10 + int64(i), GroupID: set*10 + int64(i), SetID: &set, Origin: "chat", Kind: "image", Model: model, Enhance: store.EnhanceGuides}
+				job := store.Job{ID: set*10 + int64(i), GroupID: set*10 + int64(i), SetID: &set, Origin: "chat", Kind: "image", Model: model, Enhance: settings.EnhanceGuides}
 				params := map[string]json.RawMessage{"prompt": json.RawMessage(`"a gum tree at dusk"`)}
 				if adapted, err := s.Enhance(t.Context(), a, &job, params); err != nil || !adapted || string(params["prompt"]) != `"gum tree, dusk"` {
 					t.Errorf("%s adapted %t to %s: %v", model, adapted, params["prompt"], err)
@@ -103,7 +104,7 @@ func TestAComparisonsLoRAsShareARewriteUnlessTheyGuideIt(t *testing.T) {
 		return radiance.ChatMessage{Role: "assistant", Content: fmt.Sprintf(`{"text":"gum tree %d"}`, len(systems))}, nil
 	}
 	group := int64(0)
-	for _, style := range []string{tidyStyle, store.EnhanceGuides} {
+	for _, style := range []string{tidyStyle, settings.EnhanceGuides} {
 		for name, c := range map[string]struct {
 			sides []string
 			want  int

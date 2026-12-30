@@ -20,7 +20,7 @@ import { returning } from "../../lib/back";
 import { InPage } from "../../lib/shortcuts";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
-import { LoadingState } from "../../ui/empty";
+import { LoadingState } from "../../ui/marks/empty";
 import { pageSwipe } from "./page-swipe";
 import { screens } from "./preload";
 import { readBy } from "./shown-queries";

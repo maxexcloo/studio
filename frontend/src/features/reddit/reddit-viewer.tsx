@@ -2,7 +2,7 @@ import { ArrowBigUp, MessageSquare } from "lucide";
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 
 import { ago, compact } from "../../lib/format";
-import { Icon } from "../../ui/icon";
+import { Icon } from "../../ui/marks/icon";
 import { type ExternalItem, ExternalViewer, useGrowingList } from "../browse/external-viewer";
 import type { RedditPost } from "./queries";
 import type { Reddit } from "./reddit-actions";

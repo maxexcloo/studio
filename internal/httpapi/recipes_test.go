@@ -7,17 +7,17 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type listedRecipes struct {
 	Items []struct {
-		store.Recipe
+		settings.Recipe
 		Gone    string
-		Closest *store.Recipe
+		Closest *settings.Recipe
 	}
 	Suggestions []struct {
-		store.Recipe
+		settings.Recipe
 		Liked, Rated int
 	}
 }

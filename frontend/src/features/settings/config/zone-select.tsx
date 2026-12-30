@@ -1,8 +1,8 @@
 import { matches } from "../../../lib/search";
-import { GroupedPicker } from "../../../ui/grouped-picker";
-import { familyOrder } from "../../../ui/menu-items";
-import { Choice as PickerChoice, PickerChip } from "../../../ui/picker-chip";
-import type { Choice } from "../../../ui/select";
+import type { Choice } from "../../../ui/fields/select";
+import { familyOrder } from "../../../ui/menus/menu-items";
+import { GroupedPicker } from "../../../ui/pickers/grouped-picker";
+import { Choice as PickerChoice, PickerChip } from "../../../ui/pickers/picker-chip";
 
 /** A time zone setting: a search over the zones under their regions; Use Default clears a chosen one. */
 export function ZoneSelect(props: {

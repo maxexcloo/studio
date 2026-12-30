@@ -6,9 +6,9 @@ import { openCharacter } from "../../../app/characters";
 import { useOpenComposer } from "../../../app/over";
 import { useCharacters } from "../../../queries/characters";
 import { awaiting, ready } from "../../../queries/client";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { toast } from "../../../ui/toast";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { toast } from "../../../ui/notices/toast";
 import { characterShape } from "./character-shape";
 import { composeWith } from "./reference-characters";
 

@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/dreamtest"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 func TestProjectKeepsItsCastThroughEditsAndDeletion(t *testing.T) {
@@ -23,8 +23,8 @@ func TestProjectKeepsItsCastThroughEditsAndDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newService(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil), Scheduler: core.NewScheduler(), Publish: func(int64, string, any) error { return nil }})
-	mara := dreamtest.CastCharacter(t, db, a.ID, store.Character{Name: "Mara", Appearance: "a tall sailor with a grey braid"})
-	theirs := dreamtest.CastCharacter(t, db, other.ID, store.Character{Name: "Tom", Appearance: "a baker with round glasses"})
+	mara := dreamtest.CastCharacter(t, db, a.ID, characters.Character{Name: "Mara", Appearance: "a tall sailor with a grey braid"})
+	theirs := dreamtest.CastCharacter(t, db, other.ID, characters.Character{Name: "Tom", Appearance: "a baker with round glasses"})
 	in := wire.ProjectInput{Name: "Reef", Enabled: true, Brief: wire.Brief{Description: "a moonlit reef"}, Cast: wire.Cast{Characters: []int64{mara.ID}}}
 	p, err := s.projects.CreateProject(ctx, a, in)
 	if err != nil || !slices.Equal(p.Cast.Characters, []int64{mara.ID}) {
@@ -51,10 +51,10 @@ func TestProjectKeepsItsCastThroughEditsAndDeletion(t *testing.T) {
 	}
 
 	// Deleted, the character is no one, and the project still saves; their ID never names another.
-	if err := db.DeleteCharacter(ctx, a.ID, mara.ID); err != nil {
+	if err := db.Characters.DeleteCharacter(ctx, a.ID, mara.ID); err != nil {
 		t.Fatal(err)
 	}
-	if next := dreamtest.CastCharacter(t, db, a.ID, store.Character{Name: "Ines", Appearance: "a potter"}); next.ID == mara.ID {
+	if next := dreamtest.CastCharacter(t, db, a.ID, characters.Character{Name: "Ines", Appearance: "a potter"}); next.ID == mara.ID {
 		t.Fatal("a new character took a deleted one's ID")
 	}
 	if got := lines(); len(got) != 0 {

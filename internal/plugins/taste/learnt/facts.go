@@ -6,8 +6,8 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // everyModel reads the whole catalogue: facts describe what an account made, whatever it may use now.
@@ -51,9 +51,9 @@ func ReadFacts(ctx context.Context, deps plugin.Services) (taste.Facts, error) {
 			f.ModelTraits[m.ID][0] = "uncensored"
 		}
 		switch cards[m.ID].Speed {
-		case store.SpeedFast:
+		case settings.SpeedFast:
 			f.ModelTraits[m.ID] = append(f.ModelTraits[m.ID], "fast")
-		case store.SpeedQuality:
+		case settings.SpeedQuality:
 			// Accounts' choices are saved by this trait's first name, slow; people see Quality.
 			f.ModelTraits[m.ID] = append(f.ModelTraits[m.ID], "slow")
 		}

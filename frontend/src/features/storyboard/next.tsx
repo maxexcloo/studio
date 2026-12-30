@@ -3,7 +3,7 @@ import { Match, Switch } from "solid-js";
 import type { StoryboardStoryboard } from "../../api/types.gen";
 import { useOpenViewer } from "../../app/viewer-link";
 import { noop } from "../../queries/client";
-import { Button } from "../../ui/button";
+import { Button } from "../../ui/buttons/button";
 import { useMakeStills, useMakeVideo } from "./queries";
 import { nextStep } from "./stills";
 

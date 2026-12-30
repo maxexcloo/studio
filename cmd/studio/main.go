@@ -45,6 +45,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 	"github.com/maxexcloo/studio/internal/updater"
 )
@@ -164,11 +165,11 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	}
 	defer db.Close()
 	if settings != nil {
-		stored, err := db.Settings(ctx)
+		stored, err := db.Settings.All(ctx)
 		if err != nil {
 			return err
 		}
-		if err := db.KeepSettings(ctx, settings.File.Kept(settings.List, stored)); err != nil {
+		if err := db.Settings.KeepSettings(ctx, settings.File.Kept(settings.List, stored)); err != nil {
 			return err
 		}
 		if cfg, err = settings.File.Resolve(settings.List, stored); err != nil {
@@ -273,7 +274,7 @@ func serveWith(ctx context.Context, cfg config.Config, open func(context.Context
 	services := plugin.Services{Ideas: ideas.NewMemory(), Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
 		SingleUser: signIn.SingleUser(),
 		Models:     cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Models.Text, Away: cfg.Models.BackgroundText, Vision: cfg.Models.Vision,
-			Presets: db.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended,
+			Presets: db.Settings.Preset, LocalChat: radiance.LocalChat(client, db), Unattended: jobs.Unattended,
 			Restricted: func(ctx context.Context, model string) bool {
 				restricted, err := db.Models.RestrictedModel(ctx, model)
 				return err != nil || restricted
@@ -458,12 +459,12 @@ func (t *taskGroup) names() []string {
 
 // resolveStored resolves the file together with any settings already stored in SQLite, without
 // migrating it, as Studio may be running.
-func resolveStored(ctx context.Context, settings *httpapi.Settings, dataDir string) (config.Config, error) {
-	stored, err := store.StoredSettings(ctx, filepath.Join(dataDir, "studio.sqlite"))
+func resolveStored(ctx context.Context, app *httpapi.Settings, dataDir string) (config.Config, error) {
+	stored, err := settings.StoredSettings(ctx, filepath.Join(dataDir, "studio.sqlite"))
 	if err != nil {
 		return config.Config{}, err
 	}
-	return settings.File.Resolve(settings.List, stored)
+	return app.File.Resolve(app.List, stored)
 }
 
 // checkStored checks the file with the settings stored in its database, if there is one yet, as
@@ -492,9 +493,9 @@ func takeModels(ctx context.Context, db *store.Store, settings *httpapi.Settings
 
 // publishWork tells everyone new work starts on other models.
 func publishWork(ctx context.Context, db *store.Store, hub *events.Hub) {
-	work, version, err := db.Work(ctx)
+	work, version, err := db.Settings.Work(ctx)
 	if err == nil {
-		err = db.PublishWork(ctx, hub.Publish, store.SavedWork{Work: work, Version: version})
+		err = db.Settings.PublishWork(ctx, hub.Publish, settings.SavedWork{Work: work, Version: version})
 	}
 	if err != nil {
 		slog.Error("Studio could not say its models changed", "error", err)
@@ -558,7 +559,7 @@ func createAdmin(ctx context.Context, settings *httpapi.Settings, dataDir, usern
 		return err
 	}
 	defer db.Close()
-	stored, err := db.Settings(ctx)
+	stored, err := db.Settings.All(ctx)
 	if err != nil {
 		return err
 	}

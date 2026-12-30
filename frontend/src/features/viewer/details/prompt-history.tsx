@@ -6,9 +6,9 @@ import { finished, queries } from "../../../data/core";
 import { count } from "../../../lib/format";
 import { ready } from "../../../queries/client";
 import { useDetail } from "../../../queries/media";
-import { CopyButton } from "../../../ui/copy-button";
-import { DetailSection } from "../../../ui/detail-section";
-import { LongText, Words } from "../../../ui/long-text";
+import { CopyButton } from "../../../ui/notices/copy-button";
+import { DetailSection } from "../../../ui/rows/detail-section";
+import { LongText, Words } from "../../../ui/text/long-text";
 import { promptSteps } from "./prompt-steps";
 
 const COPY =

@@ -5,7 +5,7 @@ import { named } from "../../../data/core";
 import { useLoraTitles } from "../../../queries/library";
 import type { Model } from "../../../queries/models";
 import { isAdmin, useMe } from "../../../queries/settings";
-import { NameOrId } from "../../../ui/stored-id";
+import { NameOrId } from "../../../ui/marks/stored-id";
 import { headingParts, mediaLoraNames, plainModelName } from "../../items/facts/facts";
 
 /**

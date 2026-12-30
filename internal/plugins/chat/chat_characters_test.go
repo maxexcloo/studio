@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -27,7 +28,7 @@ func TestChatKeepsCharacters(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
 	character := func(name string) int64 {
-		return apitest.ReadJSON[store.Character](t, apitest.Request(t, f, "POST", "/api/characters", fmt.Sprintf(`{"name":%q,"appearance":"a cook"}`, name), nil, 200)).ID
+		return apitest.ReadJSON[characters.Character](t, apitest.Request(t, f, "POST", "/api/characters", fmt.Sprintf(`{"name":%q,"appearance":"a cook"}`, name), nil, 200)).ID
 	}
 	ada, ben := character("Ada"), character("Ben")
 	apitest.Exec(t, f, `INSERT INTO accounts(id,subject,name) VALUES (900,'other','Other')`)

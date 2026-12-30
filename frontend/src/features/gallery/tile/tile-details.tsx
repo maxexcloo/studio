@@ -2,8 +2,8 @@ import { Info } from "lucide";
 import { createSignal, lazy, Loading, Show } from "solid-js";
 
 import type { StoreMedia } from "../../../api/types.gen";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
 import type { Differs } from "./differences";
 
 const DetailsSheet = lazy(() =>

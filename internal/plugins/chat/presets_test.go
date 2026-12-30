@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Administrators keep the presets offered to everyone; others only read them, without uncensored
@@ -21,7 +21,7 @@ func TestSharedPresets(t *testing.T) {
 	names := func(method, path, body string) []string {
 		t.Helper()
 		out := []string{}
-		for _, p := range apitest.ReadJSON[[]store.ChatPreset](t, apitest.Request(t, f, method, path, body, nil, 200)) {
+		for _, p := range apitest.ReadJSON[[]settings.ChatPreset](t, apitest.Request(t, f, method, path, body, nil, 200)) {
 			out = append(out, p.Name)
 		}
 		return out

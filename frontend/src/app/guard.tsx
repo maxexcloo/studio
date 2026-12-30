@@ -4,8 +4,8 @@ import { createSignal, Errored, Match, onCleanup, Switch } from "solid-js";
 import { StudioError } from "../api/client";
 import { chunkFailed, reloadForChunk, update } from "../pwa/register";
 import { refetchFailed } from "../queries/client";
-import { Button } from "../ui/button";
-import { Empty } from "../ui/empty";
+import { Button } from "../ui/buttons/button";
+import { Empty } from "../ui/marks/empty";
 
 /**
  * How a boundary recovers: `again` tries what failed once more, by itself too once back online, and

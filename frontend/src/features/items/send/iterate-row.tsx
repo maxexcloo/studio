@@ -4,8 +4,8 @@ import { IterationCw } from "lucide";
 
 import { setBrowsing } from "../../../app/browsing";
 import { newTrailPath } from "../../../app/trails";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
 
 /** Its row for a picture. `take` gives the picture's ID, importing it first where it must. */
 export function useIterateRow() {

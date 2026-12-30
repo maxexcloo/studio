@@ -13,10 +13,11 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 const (
@@ -355,8 +356,8 @@ func (t *shotInput) tidy() error {
 	if err := within("camera", t.Camera, maxCamera); err != nil {
 		return err
 	}
-	if t.Seconds < 1 || t.Seconds > store.MaxVideoSeconds {
-		return plugin.InputError(fmt.Sprintf("Keep each shot between 1 and %d seconds", store.MaxVideoSeconds))
+	if t.Seconds < 1 || t.Seconds > settings.MaxVideoSeconds {
+		return plugin.InputError(fmt.Sprintf("Keep each shot between 1 and %d seconds", settings.MaxVideoSeconds))
 	}
 	return nil
 }
@@ -442,12 +443,12 @@ func setShotCast(ctx context.Context, tx *sql.Tx, account, shot int64, character
 
 // owned refuses characters that aren't the account's.
 func owned(ctx context.Context, tx *sql.Tx, account int64, ids []int64) error {
-	found, err := store.CharactersByID(ctx, tx, account, ids)
+	found, err := characters.CharactersByID(ctx, tx, account, ids)
 	if err != nil {
 		return err
 	}
 	for _, id := range ids {
-		if !slices.ContainsFunc(found, func(c store.Character) bool { return c.ID == id }) {
+		if !slices.ContainsFunc(found, func(c characters.Character) bool { return c.ID == id }) {
 			return plugin.InputError("Choose your own saved characters")
 		}
 	}

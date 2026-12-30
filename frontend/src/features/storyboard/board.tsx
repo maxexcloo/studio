@@ -11,20 +11,26 @@ import { desktop } from "../../lib/viewport";
 import { noop, ready } from "../../queries/client";
 import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { hasPlugin, patchCached, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
-import { Chip } from "../../ui/chips";
-import { Empty, LoadingState } from "../../ui/empty";
-import { ErrorMessage } from "../../ui/error-message";
-import { GeneratingPreview } from "../../ui/generating-preview";
-import { RecordRow } from "../../ui/group";
-import { Icon } from "../../ui/icon";
-import { LongText } from "../../ui/long-text";
-import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { menuSection } from "../../ui/menu-items";
-import { Page } from "../../ui/page";
-import { createReorder, type Drag, Grip, type MoveActions, MoveButtons } from "../../ui/reorder";
-import { Poster } from "../../ui/tile-media";
-import { Toolbar } from "../../ui/toolbar";
+import { Toolbar } from "../../ui/bars/toolbar";
+import { Button } from "../../ui/buttons/button";
+import { Chip } from "../../ui/buttons/chips";
+import { Empty, LoadingState } from "../../ui/marks/empty";
+import { ErrorMessage } from "../../ui/marks/error-message";
+import { GeneratingPreview } from "../../ui/marks/generating-preview";
+import { Icon } from "../../ui/marks/icon";
+import { Poster } from "../../ui/media/tile-media";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menus/menu";
+import { menuSection } from "../../ui/menus/menu-items";
+import { Page } from "../../ui/pages/page";
+import { RecordRow } from "../../ui/rows/group";
+import {
+  createReorder,
+  type Drag,
+  Grip,
+  type MoveActions,
+  MoveButtons,
+} from "../../ui/rows/reorder";
+import { LongText } from "../../ui/text/long-text";
 import { ratio } from "../models/profile";
 import { type StoryboardDraft, StoryboardForm } from "./form";
 import { Header, lengthOf } from "./header";

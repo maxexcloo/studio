@@ -1,9 +1,9 @@
 import { Check, Sparkles } from "lucide";
 import { Show } from "solid-js";
 
-import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { ICON_PILL, PILL, TileButton } from "../../ui/tile-corners";
-import type { Shown } from "../../ui/tile-view";
+import { DISLIKE, Icon, LIKE } from "../../ui/marks/icon";
+import { ICON_PILL, PILL, TileButton } from "../../ui/media/tile-corners";
+import type { Shown } from "../../ui/media/tile-view";
 
 /**
  * Like and Dislike, a browsed tile's buttons where the gallery's sit: Like saves it and Dislike hides

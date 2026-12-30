@@ -3,13 +3,13 @@ import { For, Show, untrack } from "solid-js";
 
 import { reorder } from "../../../lib/reorder";
 import type { Lora as LibraryLora } from "../../../queries/library";
-import { Button } from "../../../ui/button";
-import { ToggleChip } from "../../../ui/chips";
-import { Empty } from "../../../ui/empty";
-import { Icon } from "../../../ui/icon";
-import { ChosenHeading, SCROLLS } from "../../../ui/picker-columns";
-import { Slider } from "../../../ui/slider";
-import { Switch } from "../../../ui/switch";
+import { Button } from "../../../ui/buttons/button";
+import { ToggleChip } from "../../../ui/buttons/chips";
+import { Slider } from "../../../ui/fields/slider";
+import { Switch } from "../../../ui/fields/switch";
+import { Empty } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { ChosenHeading, SCROLLS } from "../../../ui/pickers/picker-columns";
 import { draft, MAX_LORAS, updateDraft, type Lora } from "../draft/draft";
 
 /**

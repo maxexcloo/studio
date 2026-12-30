@@ -4,9 +4,9 @@ import type { StoreJob } from "../../api/types.gen";
 import { SPEEDS } from "../../lib/speed";
 import { useSetSpeed } from "../../queries/jobs";
 import { useModels } from "../../queries/models";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { choice } from "../../ui/menu-items";
+import { Icon } from "../../ui/marks/icon";
+import type { MenuItem } from "../../ui/menus/menu";
+import { choice } from "../../ui/menus/menu-items";
 
 /** How a running or waiting local job shares GPUs, when its model can run both ways. */
 export function speedLabel(job: StoreJob, twoWays: boolean): string | undefined {

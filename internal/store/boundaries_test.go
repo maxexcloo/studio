@@ -16,7 +16,7 @@ import (
 
 // The store's parts import only those before them here, so each is read and tested without the rest;
 // "." is the store itself, which opens them. A new part takes its place in this list.
-var parts = []string{"database", "provenance", "models", "accounts", "."}
+var parts = []string{"database", "provenance", "models", "accounts", "characters", "settings", "."}
 
 func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 	t.Parallel()
@@ -69,6 +69,10 @@ var shared = map[string][]string{
 	// Erasing an account spans every part, so the store does it, ending with the account itself.
 	"accounts":         {"accounts", "."},
 	"deleted_accounts": {"accounts", "."},
+	// Who an item shows is part of it, so changing a character counts as changing the gallery.
+	"media_revisions": {"characters", "."},
+	// Dream's hold is kept as a runtime setting, and the queue both sets it and reads it in its line.
+	"studio_settings": {"settings", "."},
 }
 
 // unnamed is a write whose table is joined on, so the statement doesn't say which it is.

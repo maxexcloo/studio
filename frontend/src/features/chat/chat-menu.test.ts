@@ -16,7 +16,7 @@ vi.mock("@tanstack/solid-query", () => ({ useQuery: () => ({}) }));
 vi.mock("../../api/client", () => ({ api: {} }));
 vi.mock("../../api/media", () => ({}));
 vi.mock("../../data/cache/queries", () => ({ shareKeys: {} }));
-vi.mock("../../ui/clipboard", () => ({}));
+vi.mock("../../ui/notices/clipboard", () => ({}));
 vi.mock("../../app/handover", () => ({}));
 vi.mock("../../lib/link", () => ({}));
 vi.mock("../../lib/shortcut-keys", () => ({}));
@@ -27,15 +27,15 @@ vi.mock("../../queries/settings", () => ({
   hasPlugin: (_: unknown, id: string) => plugins.includes(id),
   useMe: () => ({}),
 }));
-vi.mock("../../ui/button", () => ({}));
-vi.mock("../../ui/context-menu", () => ({}));
-vi.mock("../../ui/dialogs", () => ({}));
-vi.mock("../../ui/empty", () => ({}));
-vi.mock("../../ui/icon", () => ({ Icon: () => null }));
-vi.mock("../../ui/load-more", () => ({}));
-vi.mock("../../ui/menu", () => ({ newTab: () => [{ label: "Open in New Tab" }] }));
-vi.mock("../../ui/selection-bar", () => ({}));
-vi.mock("../../ui/toast", () => ({}));
+vi.mock("../../ui/buttons/button", () => ({}));
+vi.mock("../../ui/menus/context-menu", () => ({}));
+vi.mock("../../ui/dialogs/dialogs", () => ({}));
+vi.mock("../../ui/marks/empty", () => ({}));
+vi.mock("../../ui/marks/icon", () => ({ Icon: () => null }));
+vi.mock("../../ui/pages/load-more", () => ({}));
+vi.mock("../../ui/menus/menu", () => ({ newTab: () => [{ label: "Open in New Tab" }] }));
+vi.mock("../../ui/bars/selection-bar", () => ({}));
+vi.mock("../../ui/notices/toast", () => ({}));
 vi.mock("../items/send/show-results", () => ({}));
 vi.mock("./current", () => ({}));
 vi.mock("./export", () => ({}));
@@ -45,7 +45,7 @@ vi.mock("./queries", () => ({}));
 vi.mock("./unread", () => ({}));
 
 const { chatMenu } = await import("./rows");
-const { sectionsOf } = await import("../../ui/menu-rows.fixture");
+const { sectionsOf } = await import("../../ui/menus/menu-rows.fixture");
 
 const chat = { id: "a", title: "Wattles", status: "idle" } as ChatConversation;
 const menu = (row: boolean, change: Partial<ChatConversation> = {}) =>

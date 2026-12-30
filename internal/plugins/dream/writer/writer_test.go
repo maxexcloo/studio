@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
@@ -250,12 +251,12 @@ func TestWriteIdeaUsesAPresetAsItsWriter(t *testing.T) {
 	for _, out := range []bool{false, true} {
 		services, a, sent := dreamtest.FakeChat(t, "cold", `{"prompt":"A lighthouse keeper repairs a lamp in a storm."}`)
 		s := New(&core.Service{Services: services})
-		presets := []store.ChatPreset{{Name: "Helper", Model: "cloud/writer", FallbackModel: "cloud/spare", Instructions: "Favor quiet scenes."}}
-		if err := s.Store.SaveSetting(t.Context(), a.ID, store.PresetsKey, presets, nil); err != nil {
+		presets := []settings.ChatPreset{{Name: "Helper", Model: "cloud/writer", FallbackModel: "cloud/spare", Instructions: "Favor quiet scenes."}}
+		if err := s.Store.Settings.SaveSetting(t.Context(), a.ID, settings.PresetsKey, presets, nil); err != nil {
 			t.Fatal(err)
 		}
 		var used []string
-		s.Assistant = &radiance.Assistant{Away: "preset:everyone:Helper", Presets: s.Store.Preset, CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
+		s.Assistant = &radiance.Assistant{Away: "preset:everyone:Helper", Presets: s.Store.Settings.Preset, CloudChat: func(ctx context.Context, model string, messages []radiance.ChatMessage) (string, error) {
 			used = append(used, model)
 			if _, messages = radiance.Prepared(ctx, model, messages); !strings.Contains(messages[0].Content, "Favor quiet scenes.") {
 				t.Errorf("%s wrote without the preset's instructions", model)

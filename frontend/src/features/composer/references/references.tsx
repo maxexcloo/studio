@@ -16,14 +16,19 @@ import type { HttpapiUploadResult, StoreMedia } from "../../../api/types.gen";
 import { ReferencePreview } from "../../../app/slots";
 import { createSearch } from "../../../lib/search";
 import { useUploadReferences } from "../../../queries/composer";
-import { LoadingState } from "../../../ui/empty";
-import { ErrorMessage } from "../../../ui/error-message";
-import { Icon } from "../../../ui/icon";
-import { PickerChip } from "../../../ui/picker-chip";
-import { ChosenHeading, PickerColumns, PickerSwitch, SCROLLS } from "../../../ui/picker-columns";
-import { Segmented } from "../../../ui/segmented";
-import { Stepper } from "../../../ui/stepper";
-import { TextArea } from "../../../ui/text-field";
+import { Segmented } from "../../../ui/buttons/segmented";
+import { Stepper } from "../../../ui/fields/stepper";
+import { TextArea } from "../../../ui/fields/text-field";
+import { LoadingState } from "../../../ui/marks/empty";
+import { ErrorMessage } from "../../../ui/marks/error-message";
+import { Icon } from "../../../ui/marks/icon";
+import { PickerChip } from "../../../ui/pickers/picker-chip";
+import {
+  ChosenHeading,
+  PickerColumns,
+  PickerSwitch,
+  SCROLLS,
+} from "../../../ui/pickers/picker-columns";
 import { clipSlots, lengths, slots, takesBoth, type VideoMode } from "../../models/profile";
 import { useCurrent, useTakesReferences } from "../draft/current";
 import {

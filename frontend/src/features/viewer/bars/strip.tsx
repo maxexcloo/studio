@@ -14,10 +14,10 @@ import { persisted } from "../../../lib/persisted";
 import { useQueueJobs } from "../../../queries/jobs";
 import { useVersions } from "../../../queries/media";
 import { hasPlugin, useMe } from "../../../queries/settings";
-import { Button } from "../../../ui/button";
-import { Spinner } from "../../../ui/empty";
-import { Icon } from "../../../ui/icon";
-import { Menu } from "../../../ui/menu";
+import { Button } from "../../../ui/buttons/button";
+import { Spinner } from "../../../ui/marks/empty";
+import { Icon } from "../../../ui/marks/icon";
+import { Menu } from "../../../ui/menus/menu";
 import { stripShown } from "../stage/layout";
 
 type Source = "results" | "run" | "compare" | "versions";

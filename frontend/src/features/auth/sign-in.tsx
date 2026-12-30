@@ -5,11 +5,11 @@ import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 import { appPath } from "../../lib/link";
 import { queryClient } from "../../queries/client";
 import { DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
-import { Mark } from "../../ui/brand-marks";
-import { Button } from "../../ui/button";
-import { LoadingState } from "../../ui/empty";
-import { ErrorMessage } from "../../ui/error-message";
-import { TextField } from "../../ui/text-field";
+import { Button } from "../../ui/buttons/button";
+import { TextField } from "../../ui/fields/text-field";
+import { LoadingState } from "../../ui/marks/empty";
+import { ErrorMessage } from "../../ui/marks/error-message";
+import { Mark } from "../../ui/marks/studio-mark";
 
 // What went wrong, as Studio's single sign-on callback reports it in `sign-in`; any outcome, a
 // sign-out or a session that ended in an open tab too, stops the automatic redirect.

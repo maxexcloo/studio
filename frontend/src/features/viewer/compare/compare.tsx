@@ -7,7 +7,7 @@ import { ready } from "../../../queries/client";
 import { useComparison } from "../../../queries/compare";
 import { useLoraTitles } from "../../../queries/library";
 import { useModelName } from "../../../queries/models";
-import { LoadingState, Spinner } from "../../../ui/empty";
+import { LoadingState, Spinner } from "../../../ui/marks/empty";
 import { showResults, showSides } from "../bars/strip";
 import { bars } from "../stage/layout";
 import { sidesOf } from "./compare-sides";

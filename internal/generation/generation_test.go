@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func isInvalid(err error) bool {
@@ -66,7 +67,7 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 // TestSizesKeepToTheModelsFewestPixels checks a model that makes only about four megapixels: every
 // shape takes them, and a resolution or size under them is refused with what to ask for instead.
 func TestSizesKeepToTheModelsFewestPixels(t *testing.T) {
-	card := capability.Set{Kind: "image", Speed: store.SpeedFast, DefaultSize: "2048x2048", MinPixels: 2048 * 2048, MaxPixels: 2048 * 2048, SizeMultiple: 32}
+	card := capability.Set{Kind: "image", Speed: settings.SpeedFast, DefaultSize: "2048x2048", MinPixels: 2048 * 2048, MaxPixels: 2048 * 2048, SizeMultiple: 32}
 	for _, c := range []struct {
 		args Request
 		want string

@@ -3,7 +3,7 @@ import { Loading, Show } from "solid-js";
 
 import { useThemeSync } from "../../app/theme-sync";
 import { useMe, usePreferences } from "../../queries/settings";
-import { LoadingState } from "../../ui/empty";
+import { LoadingState } from "../../ui/marks/empty";
 
 /**
  * The shell waits only for the account; the page already painted this device's last theme, and the

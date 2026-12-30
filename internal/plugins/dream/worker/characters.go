@@ -27,8 +27,10 @@ import (
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 const (
@@ -46,7 +48,7 @@ const (
 )
 
 // characterRoles are the pictures of the earliest stage a character lacks any of.
-func characterRoles(c *store.Character) []string {
+func characterRoles(c *characters.Character) []string {
 	var roles []string
 	stage := 0
 	for _, picture := range prompts.Cards.Cards {
@@ -207,21 +209,21 @@ func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snap
 	if takers := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return !m.Cards[id].Edit && m.Cards[id].References == 0 }); len(takers) > 0 {
 		models = takers
 	}
-	prefs, err := s.Store.Preferences(ctx, a.ID)
+	prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 	if err != nil {
 		return m, err
 	}
-	work, err := s.Store.ShownWork(ctx, a, v.state.Work)
+	work, err := s.Store.Settings.ShownWork(ctx, a, v.state.Work)
 	if err != nil {
 		return m, err
 	}
-	versions, err := s.Store.UncensoredVersions(ctx, a)
+	versions, err := s.Store.Settings.UncensoredVersions(ctx, a)
 	if err != nil {
 		return m, err
 	}
 	work = work.For(prefs).Prefer(versions, func(_, model string) bool { return slices.Contains(models, model) })
-	usual := cmp.Or(work.ImageModel, store.SpeedFast)
-	if store.IsSpeed(usual) {
+	usual := cmp.Or(work.ImageModel, settings.SpeedFast)
+	if settings.IsSpeed(usual) {
 		class := slices.DeleteFunc(slices.Clone(models), func(id string) bool { return m.Cards[id].Speed != usual })
 		if usual = work.OfSpeed("image", usual); !slices.Contains(models, usual) && len(class) > 0 {
 			usual, models = "", class
@@ -414,7 +416,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 	if s.Assistant == nil {
 		return none, radiance.ErrNoModel
 	}
-	saved, err := s.Store.Characters(ctx, a.ID)
+	saved, err := s.Store.Characters.All(ctx, a.ID)
 	if err != nil {
 		return none, err
 	}
@@ -425,7 +427,7 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 		if err != nil {
 			return err
 		}
-		declined, err := database.Collect(rows, func(rows *sql.Rows) (c store.Character, err error) { return c, rows.Scan(&c.Name, &c.Appearance) })
+		declined, err := database.Collect(rows, func(rows *sql.Rows) (c characters.Character, err error) { return c, rows.Scan(&c.Name, &c.Appearance) })
 		known = slices.Concat(known, declined)
 		return err
 	}); err != nil {
@@ -473,14 +475,16 @@ func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words 
 			return `Your reply needs a "name" and an "appearance".`
 		case !adult(c.Appearance):
 			return `State an adult's age in years in "appearance", and nothing that reads as younger than 18.`
-		case slices.ContainsFunc(known, func(k store.Character) bool { return strings.EqualFold(k.Name, c.Name) }):
+		case slices.ContainsFunc(known, func(k characters.Character) bool { return strings.EqualFold(k.Name, c.Name) }):
 			return "They already have or turned down someone named " + c.Name + "; choose another name."
 		}
 		if i := slices.IndexFunc(never, func(phrase string) bool { return core.Excluded(c.Appearance, []string{phrase}) }); i >= 0 {
 			return `Your appearance includes "` + never[i] + `", which their taste says never to include.`
 		}
 		// Someone from Taste's old cast is kept, whoever they are like.
-		if words == "" && slices.ContainsFunc(known, func(k store.Character) bool { return prompts.Overlap(k.Appearance, c.Appearance, "") >= characterAlike }) {
+		if words == "" && slices.ContainsFunc(known, func(k characters.Character) bool {
+			return prompts.Overlap(k.Appearance, c.Appearance, "") >= characterAlike
+		}) {
 			return "They are too like someone they already have or turned down; make up someone clearly different."
 		}
 		return ""

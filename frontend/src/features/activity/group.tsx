@@ -11,13 +11,13 @@ import {
   usePauseGroup,
 } from "../../queries/jobs";
 import { useModelName, useModels } from "../../queries/models";
-import { Button } from "../../ui/button";
-import { Reveal } from "../../ui/group";
-import { Icon } from "../../ui/icon";
-import { Menu, MoreButton, type MenuItem } from "../../ui/menu";
-import { group, menuSection } from "../../ui/menu-items";
-import { createReorder, Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
-import { LinkIcon } from "../../ui/text-link";
+import { Button } from "../../ui/buttons/button";
+import { LinkIcon } from "../../ui/buttons/text-link";
+import { Icon } from "../../ui/marks/icon";
+import { Menu, MoreButton, type MenuItem } from "../../ui/menus/menu";
+import { group, menuSection } from "../../ui/menus/menu-items";
+import { Reveal } from "../../ui/rows/group";
+import { createReorder, Grip, moveItems, type Drag, type MoveActions } from "../../ui/rows/reorder";
 import { useOriginThread } from "../viewer/details/origin";
 import { pauseRun } from "./about";
 import { isDreamHeld, placedBlock, runModels, runTitle, type Entry } from "./model";

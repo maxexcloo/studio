@@ -1,6 +1,6 @@
 import { createEffect } from "solid-js";
 
-import type { Pages } from "../../ui/load-more";
+import type { Pages } from "../../ui/pages/load-more";
 
 /** A listing's pages as Review reads them: `paused` once the grid would stop and offer Search More. */
 export type ReviewPages = { more: Pages; paused: boolean };

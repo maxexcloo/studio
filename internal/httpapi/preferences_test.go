@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // An account without uncensored models neither sees nor saves its own uncensored presets, which are
@@ -18,7 +18,7 @@ func TestUncensoredPresetsHideWithoutAccess(t *testing.T) {
 	const path = "/api/preferences"
 	want := func(method, body string, want ...string) {
 		t.Helper()
-		prefs := apitest.ReadJSON[store.Preferences](t, apitest.Request(t, f, method, path, body, nil, 200))
+		prefs := apitest.ReadJSON[settings.Preferences](t, apitest.Request(t, f, method, path, body, nil, 200))
 		var got []string
 		for _, p := range *prefs.ChatPresets {
 			got = append(got, p.Name)

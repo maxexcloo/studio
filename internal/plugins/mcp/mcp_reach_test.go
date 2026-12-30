@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // MCP's reach: URL-only clients, the upload page, links and estimates, repeated and large generate
@@ -84,14 +85,14 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 		}
 		Gallery string
 	}
-	generate := fmt.Sprintf(`{"prompt":"a gum tree","models":[%q],"count":%d,"title":"Gum Trees"}`, radiancefake.ImageModel, store.MaxImageCount+2)
+	generate := fmt.Sprintf(`{"prompt":"a gum tree","models":[%q],"count":%d,"title":"Gum Trees"}`, radiancefake.ImageModel, settings.MaxImageCount+2)
 	var first, again queued
 	call("generate", generate, &first)
 	call("generate", generate, &again)
 	if len(first.Jobs) != 2 || first.Gallery != f.URL+"/images" || fmt.Sprint(again) != fmt.Sprint(first) {
 		t.Fatalf("two more than a job makes should queue as two jobs once: %+v then %+v", first, again)
 	}
-	if n := string(apitest.RequestOf(t, f, first.Jobs[0].ID)["n"]) + string(apitest.RequestOf(t, f, first.Jobs[1].ID)["n"]); n != fmt.Sprintf("%d2", store.MaxImageCount) {
+	if n := string(apitest.RequestOf(t, f, first.Jobs[0].ID)["n"]) + string(apitest.RequestOf(t, f, first.Jobs[1].ID)["n"]); n != fmt.Sprintf("%d2", settings.MaxImageCount) {
 		t.Fatalf("the jobs make %s images", n)
 	}
 	var listed struct {

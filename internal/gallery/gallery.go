@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 type Radiance interface {
@@ -105,7 +106,7 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 	if switches.Captions || embedding != "" {
 		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue, or
 		// Studio's models changing.
-		for _, event := range []string{store.WorkSaved.Name(), store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
+		for _, event := range []string{settings.WorkSaved.Name(), store.MediaCreated.Name(), "dream.card", store.JobDone.Name(), store.JobFailed.Name(), store.JobCancelled.Name()} {
 			hub.Observe(event, func(int64, any) { s.signal() })
 		}
 	}

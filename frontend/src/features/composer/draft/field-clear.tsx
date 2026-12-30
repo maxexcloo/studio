@@ -1,8 +1,8 @@
 import { Undo2, X } from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import { Button } from "../../../ui/button";
-import { Icon } from "../../../ui/icon";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
 
 /** Clears a field and becomes Undo until the field changes again; an empty field has neither. */
 export function FieldClear(props: {

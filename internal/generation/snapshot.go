@@ -35,7 +35,7 @@ func (s Service) Once(ctx context.Context, a accounts.Account) Service {
 	kept.entries = sync.OnceValues(func() ([]ModelEntry, error) { return listEntries(kept.models, kept.offered) })
 	// Its defaults check what runs against the same entries.
 	kept.defaults = sync.OnceValues(func() (defaultModels, error) {
-		prefs, err := s.Store.Preferences(ctx, a.ID)
+		prefs, err := s.Store.Settings.Preferences(ctx, a.ID)
 		if err != nil {
 			return defaultModels{}, err
 		}

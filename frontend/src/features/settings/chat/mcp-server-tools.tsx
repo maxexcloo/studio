@@ -2,10 +2,10 @@ import { For, Match, Switch } from "solid-js";
 
 import type { McpOutsideServer } from "../../../api/types.gen";
 import { useChooseServerTools, useServerTools } from "../../../queries/account";
-import { Button } from "../../../ui/button";
-import { Empty, LoadingState } from "../../../ui/empty";
-import { Modal } from "../../../ui/modal";
-import { SwitchRow } from "../../../ui/switch";
+import { Button } from "../../../ui/buttons/button";
+import { SwitchRow } from "../../../ui/fields/switch";
+import { Modal } from "../../../ui/layers/modal";
+import { Empty, LoadingState } from "../../../ui/marks/empty";
 
 /** A server's tools, read from it as the dialog opens, each one Chat may call unless turned off. */
 export function ServerTools(props: {

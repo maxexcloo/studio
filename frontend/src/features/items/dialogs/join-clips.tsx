@@ -5,11 +5,11 @@ import type { StoreMedia } from "../../../api/types.gen";
 import { duration } from "../../../lib/format";
 import { noop } from "../../../queries/client";
 import { useJoinClips } from "../../../queries/edits";
-import { Button } from "../../../ui/button";
-import { ErrorMessage } from "../../../ui/error-message";
-import { RecordRow } from "../../../ui/group";
-import { DialogFooter, Modal } from "../../../ui/modal";
-import { createReorder, Grip, MoveButtons } from "../../../ui/reorder";
+import { Button } from "../../../ui/buttons/button";
+import { DialogFooter, Modal } from "../../../ui/layers/modal";
+import { ErrorMessage } from "../../../ui/marks/error-message";
+import { RecordRow } from "../../../ui/rows/group";
+import { createReorder, Grip, MoveButtons } from "../../../ui/rows/reorder";
 import { joinOpen, setJoinOpen } from "./dialogs";
 
 /** Join Clips: the chosen clips in playing order, to rearrange before they become one new video. */

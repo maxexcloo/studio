@@ -15,9 +15,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func (s *Service) List(ctx context.Context, a accounts.Account, in wire.ConversationQuery) (wire.ConversationPage, error) {
@@ -296,7 +296,7 @@ func (s *Service) Fork(ctx context.Context, a accounts.Account, in wire.ForkRequ
 // SetUnsent saves the message the person is writing in a conversation, so another device opens
 // the chat with it.
 func (s *Service) SetUnsent(ctx context.Context, a accounts.Account, in wire.UnsentMessage) (plugin.None, error) {
-	if len(in.Unsent) > store.MaxChatDraft {
+	if len(in.Unsent) > settings.MaxChatDraft {
 		return plugin.None{}, assistant.ErrInput
 	}
 	return plugin.None{}, s.SaveUnsent(ctx, a.ID, in.ID, in.Unsent)

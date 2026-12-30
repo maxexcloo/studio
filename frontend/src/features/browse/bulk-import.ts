@@ -1,6 +1,6 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
-import { toast } from "../../ui/toast";
+import { toast } from "../../ui/notices/toast";
 
 /**
  * Imports several things three at a time, counting them off in a toast, and returns what arrived

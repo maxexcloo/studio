@@ -2,9 +2,9 @@ import { Show } from "solid-js";
 
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { useLoraRatings, useRateLora } from "../../../queries/taste";
-import { Button } from "../../../ui/button";
-import { DISLIKE, LIKE, Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
+import { Button } from "../../../ui/buttons/button";
+import { DISLIKE, LIKE, Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
 
 /** Like or dislike a LoRA in Taste, as buttons; tapping the same one again clears it. Hidden while Taste is off. */
 export function LoraRating(props: { name: string }) {

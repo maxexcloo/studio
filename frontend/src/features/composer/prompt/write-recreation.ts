@@ -14,7 +14,7 @@ import { queryClient } from "../../../queries/client";
 import { useMediaModels } from "../../../queries/models";
 import { useMe } from "../../../queries/settings";
 import { useModelClasses, useWorkDefaults } from "../../../queries/work";
-import { notice, toast } from "../../../ui/toast";
+import { notice, toast } from "../../../ui/notices/toast";
 import { composer, referenceOf, stageRecreation } from "../draft/draft";
 
 const done = (data?: Recreation): data is AssistantRecreation => !!data && !("status" in data);

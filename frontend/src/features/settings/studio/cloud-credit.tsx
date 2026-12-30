@@ -3,9 +3,9 @@ import { For, Show } from "solid-js";
 import { dayLabel } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useTextCredits } from "../../../queries/admin";
-import { Button } from "../../../ui/button";
-import { Group } from "../../../ui/group";
-import { Row } from "../../../ui/row";
+import { Button } from "../../../ui/buttons/button";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 
 /** Each cloud provider's remaining credit, or a link to its dashboard where it isn't reported. */
 export function CloudCredit() {

@@ -7,12 +7,12 @@ import type { StoreMedia } from "../../../api/types.gen";
 import { openReport } from "../../../app/report";
 import { useOpenViewer } from "../../../app/viewer-link";
 import { useRating } from "../../../queries/media";
-import { CardFace, Still } from "../../../ui/deck-card";
-import { Clip } from "../../../ui/deck-clip";
-import { createDeck, DeckFrame, type FaceState } from "../../../ui/deck-frame";
-import type { Fling } from "../../../ui/deck-swipe";
-import { Icon, LIKE } from "../../../ui/icon";
-import { MEDIA_CONTROL } from "../../../ui/video-controls";
+import { CardFace, Still } from "../../../ui/deck/deck-card";
+import { Clip } from "../../../ui/deck/deck-clip";
+import { createDeck, DeckFrame, type FaceState } from "../../../ui/deck/deck-frame";
+import type { Fling } from "../../../ui/deck/deck-swipe";
+import { Icon, LIKE } from "../../../ui/marks/icon";
+import { MEDIA_CONTROL } from "../../../ui/media/video-controls";
 import { warmDeckImages } from "../../gallery/review/image-ahead";
 import { deckMedia, pinClip } from "./clip-ahead";
 import { Corners, type Sides } from "./corners";
@@ -102,7 +102,7 @@ export type Judged = {
 };
 
 /**
- * Dream's and gallery Review's deck (`ui/deck-frame.tsx`): judge the top card with Dislike, Like
+ * Dream's and gallery Review's deck (`ui/deck/deck-frame.tsx`): judge the top card with Dislike, Like
  * or Accept. The caller turns each verdict into its own change.
  */
 export function Deck(props: {

@@ -33,6 +33,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func main() {
@@ -225,13 +226,13 @@ var limits = []struct {
 	{"IMPORTED_ORIGINS", provenance.ImportedOrigins},
 	{"UPLOADED_ORIGINS", provenance.UploadedOrigins},
 	{"GALLERY_LENGTHS", store.GalleryLengths},
-	{"MAX_IMAGE_COUNT", store.MaxImageCount},
+	{"MAX_IMAGE_COUNT", settings.MaxImageCount},
 	{"MAX_ACCOUNT_NAME", accounts.MaxAccountName},
 	{"MAX_SUBJECT", accounts.MaxSubject},
 	{"MAX_GROUP_NAME", accounts.MaxGroupName},
-	{"MAX_CHAT_INSTRUCTIONS", store.MaxChatInstructions},
-	{"DEFAULT_ENHANCE", store.DefaultEnhance},
-	{"DEFAULT_ADD_ONS", store.DefaultAddOns},
+	{"MAX_CHAT_INSTRUCTIONS", settings.MaxChatInstructions},
+	{"DEFAULT_ENHANCE", settings.DefaultEnhance},
+	{"DEFAULT_ADD_ONS", settings.DefaultAddOns},
 	{"MAX_USERNAME", auth.MaxUsername},
 	{"MAX_ENTRY_ID", library.MaxEntryID},
 	{"MAX_ENTRY_NAME", library.MaxEntryName},

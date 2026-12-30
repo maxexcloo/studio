@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // cloudRest is how long the assistant stays on Radiance after its cloud model is out: long enough
@@ -47,9 +48,9 @@ type Assistant struct {
 	// LocalModels is Radiance's models an account may use, so its pictures only go to a cloud model nobody
 	// chose where none of these reads them; nil without them.
 	LocalModels func(ctx context.Context, account accounts.Account) ([]Model, error)
-	// Presets is the preset an ID names for an account, or store.ErrPreset, and LocalChat has a
+	// Presets is the preset an ID names for an account, or settings.ErrPreset, and LocalChat has a
 	// Radiance model the account may use answer as a preset's fallback; nil without either.
-	Presets   func(ctx context.Context, account accounts.Account, id string) (store.ChatPreset, error)
+	Presets   func(ctx context.Context, account accounts.Account, id string) (settings.ChatPreset, error)
 	LocalChat func(ctx context.Context, account accounts.Account, model string, messages []ChatMessage) (string, error)
 	// Restricted reports whether Library marks a model uncensored, which an account without Uncensored
 	// Models never writes with; nil tells by its name alone.

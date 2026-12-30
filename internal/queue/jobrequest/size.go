@@ -28,7 +28,7 @@ func (f Fitter) applyDraftSize(ctx context.Context, a accounts.Account, job *sto
 		if job.Background() {
 			return nil
 		}
-		prefs, err := f.db.Preferences(ctx, a.ID)
+		prefs, err := f.db.Settings.Preferences(ctx, a.ID)
 		if err != nil {
 			return err
 		}

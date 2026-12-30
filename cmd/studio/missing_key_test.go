@@ -41,7 +41,7 @@ plugins:
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = db.KeepSettings(t.Context(), map[string]json.RawMessage{
+	err = db.Settings.KeepSettings(t.Context(), map[string]json.RawMessage{
 		"models.text":           json.RawMessage(`"cloud/text-model"`),
 		"plugins.cloud.enabled": json.RawMessage("true"),
 	})

@@ -15,8 +15,8 @@ import { noop, ready } from "../../../queries/client";
 import { useFamilyName, useModelName } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { useCollections, useSaveView, useViews } from "../../../queries/views";
-import { askText, taken } from "../../../ui/dialogs";
-import { RATINGS } from "../../../ui/filter-popup";
+import { askText, taken } from "../../../ui/dialogs/dialogs";
+import { RATINGS } from "../../../ui/filters/filter-popup";
 import { RANGES, ratingOf, viewFilters } from "../filters/filters";
 
 /** The views saved in a gallery, but for those that list what a plugin that is off made. */

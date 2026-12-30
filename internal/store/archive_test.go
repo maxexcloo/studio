@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *testing.T) {
@@ -42,7 +44,7 @@ func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *test
 		t.Fatal(err)
 	}
 	characterPic := add(Media{})
-	if _, err := db.SaveCharacter(ctx, owner.ID, Character{Name: "Hero", Face: characterPic}); err != nil {
+	if _, err := db.Characters.SaveCharacter(ctx, owner.ID, characters.Character{Name: "Hero", Face: characterPic}); err != nil {
 		t.Fatal(err)
 	}
 	parent := add(Media{})

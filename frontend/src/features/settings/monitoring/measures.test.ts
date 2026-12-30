@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { elapsed } from "../../../lib/format.ts";
-import type { Stat } from "../../../ui/stat-table.tsx";
+import type { Stat } from "../../../ui/rows/stat-table.tsx";
 import { averages, benchmarkResult } from "./measures.ts";
 
 /** The figures with a value, as the table shows them. */

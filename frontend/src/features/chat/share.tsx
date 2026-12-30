@@ -7,12 +7,12 @@ import { shareKeys } from "../../data/cache/queries";
 import { onAccountReset } from "../../lib/account-reset";
 import { queryClient, ready, reportError, shared } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { copy } from "../../ui/clipboard";
-import { confirmAction } from "../../ui/dialogs";
-import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
-import { copyMenu } from "../../ui/menu-items";
-import { toast } from "../../ui/toast";
+import { confirmAction } from "../../ui/dialogs/dialogs";
+import { Icon } from "../../ui/marks/icon";
+import type { MenuItem } from "../../ui/menus/menu";
+import { copyMenu } from "../../ui/menus/menu-items";
+import { copy } from "../../ui/notices/clipboard";
+import { toast } from "../../ui/notices/toast";
 
 /** The account's public chat links, read once for every chat's menu; none while Shares is off. */
 export const useChatLinks = shared(() => {

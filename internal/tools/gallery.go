@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -351,11 +352,11 @@ func (s services) named(ctx context.Context, a accounts.Account, args searchArgs
 	default:
 		return search, invalid("verdict is liked, disliked or unrated")
 	}
-	characters, err := s.cast(ctx, a, args.Characters)
+	cast, err := s.cast(ctx, a, args.Characters)
 	if err != nil {
 		return search, err
 	}
-	for _, id := range store.CharacterIDs(characters) {
+	for _, id := range characters.CharacterIDs(cast) {
 		filter.Characters = append(filter.Characters, strconv.FormatInt(id, 10))
 	}
 	return search, nil

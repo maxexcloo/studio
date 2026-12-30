@@ -21,11 +21,11 @@ import {
   useCollectionsHolding,
   useRemoveFromCollection,
 } from "../../../queries/views";
-import { askText, taken } from "../../../ui/dialogs";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { type Batch, forSeveral, shared } from "../../../ui/menu-items";
-import { undoable } from "../../../ui/undo";
+import { askText, taken } from "../../../ui/dialogs/dialogs";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { type Batch, forSeveral, shared } from "../../../ui/menus/menu-items";
+import { undoable } from "../../../ui/notices/undo";
 import { JOIN_MOST, openJoin } from "../dialogs/dialogs";
 import { ABOUT } from "./about";
 import type { useItemActions } from "./actions";

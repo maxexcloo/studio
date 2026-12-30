@@ -12,12 +12,12 @@ import { useFirstFrame, useVisited } from "../../lib/reveal";
 import { desktop, inApp, touchOnly } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
-import { LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/layer";
-import { Page } from "../../ui/page";
-import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
-import { SectionHeading, SectionTitle, Toolbar } from "../../ui/toolbar";
+import { SectionHeading, SectionTitle, Toolbar } from "../../ui/bars/toolbar";
+import { LoadingState } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
+import { HEADER_ROW, Layer, NavItem, SectionMenu } from "../../ui/pages/layer";
+import { Page } from "../../ui/pages/page";
+import { PullIndicator, usePullToRefresh } from "../../ui/pages/pull-to-refresh";
 import { MOVED, useMoved } from "./moved";
 import type { Section } from "./sections";
 

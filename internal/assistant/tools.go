@@ -9,9 +9,9 @@ import (
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -51,7 +51,7 @@ func (s *Service) tools() map[string]plugin.Tool {
 		"animate": {Title: "Animate & Extend", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Images to animate or videos to extend from their last frame."},
 "generation_model":{"type":"string","description":"The video model; omit for the default video model, or to extend videos on the model that made them."},
-"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Videos per item for this request; omit for one."},
+"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(settings.MaxImageCount)+`,"description":"Videos per item for this request; omit for one."},
 "theme":{"type":"string","description":"An Animate theme id from library (styles of kind animate), or custom; animate:best-fit follows the picture and animate:surprise-me takes it somewhere unexpected."},
 "instruction":{"type":"string","description":"What should happen; required for custom."},
 "modifiers":{"type":"array","items":{"type":"string"},"maxItems":3,"description":"Animate modifier ids from library to fold in."},
@@ -66,7 +66,7 @@ func (s *Service) tools() map[string]plugin.Tool {
 "area":{"type":"object","additionalProperties":false,"description":"Change only this part of an image, in percent from its top left corner, as inspect_image finds a fault: the rest stays as it is, and change is the prompt as given, so write it as a direct instruction, not a description: name the thing by how it looks and where it is, then the finished result, for lettering both the wrong and the right word in quotes with the right one spelled out letter by letter, and end with `+KeepRest+`","properties":{"left":{"type":"number"},"top":{"type":"number"},"right":{"type":"number"},"bottom":{"type":"number"}},"required":["left","top","right","bottom"]},
 "mode":{"enum":["edit","recreate"],"description":"edit keeps the item as a reference; recreate reruns its prompt with the same seed."},
 "generation_model":{"type":"string","description":"The model to run the change on; defaults to the Edit menu's model for an image's edit, else the item's model. A video's edit needs a video model that takes a clip (models' videoClips)."},
-"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results to make for this request; omit to keep the image's own count."},
+"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(settings.MaxImageCount)+`,"description":"Results to make for this request; omit to keep the image's own count."},
 `+tools.LoRASchema, `"id"`),
 			Description: "Change a gallery image or video with a change template or the user's words: Studio rewrites its prompt in place and queues an edit of the item or a recreation with its seed. To fix one faulty part, find it with inspect_image and give its area."},
 		"more_like_this": {Title: "More Like This", Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,

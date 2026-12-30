@@ -1,8 +1,8 @@
 import { Redo2, Undo2, X } from "lucide";
 
-import { Button } from "../../../ui/button";
-import { ContextMenu } from "../../../ui/context-menu";
-import { Icon } from "../../../ui/icon";
+import { Button } from "../../../ui/buttons/button";
+import { Icon } from "../../../ui/marks/icon";
+import { ContextMenu } from "../../../ui/menus/context-menu";
 import { draftIsFresh, history, redoDraft, undoDraft } from "./draft";
 
 /**

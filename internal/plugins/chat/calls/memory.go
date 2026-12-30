@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // memoryTool saves what the person asks Chat to remember across chats, which Settings › Models
@@ -24,14 +24,14 @@ func (s *Service) keepMemory(ctx context.Context, account int64, raw string) (an
 		return map[string]string{"error": "Send the memory as a string"}, nil
 	}
 	memory := strings.TrimSpace(args.Memory)
-	if len(memory) > store.MaxChatInstructions {
+	if len(memory) > settings.MaxChatInstructions {
 		return map[string]string{"error": "Keep the memory shorter"}, nil
 	}
-	patch := store.Preferences{ChatMemory: &memory}
-	prefs, err := s.Store.PatchPreferences(ctx, account, patch)
+	patch := settings.Preferences{ChatMemory: &memory}
+	prefs, err := s.Store.Settings.PatchPreferences(ctx, account, patch)
 	if err != nil {
 		return nil, err
 	}
-	store.PreferencesPatched.Publish(s.Publish, account, prefs.Only(patch))
+	settings.PreferencesPatched.Publish(s.Publish, account, prefs.Only(patch))
 	return map[string]string{"saved": memory}, nil
 }

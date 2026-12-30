@@ -7,7 +7,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	"github.com/maxexcloo/studio/internal/plugins/dream/writer"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 // history fills in what the writer learns from the account's taste and Dream's latest work.
@@ -46,7 +46,7 @@ func (b builder) history(w *writer.Writing) error {
 		if w.Sources, err = projects.SourceLines(b.ctx, b.tx, b.account.ID, w.Project.ID); err != nil {
 			return err
 		}
-		if w.Characters, err = store.CharactersByID(b.ctx, b.tx, b.account.ID, w.Project.Cast.Characters); err != nil {
+		if w.Characters, err = characters.CharactersByID(b.ctx, b.tx, b.account.ID, w.Project.Cast.Characters); err != nil {
 			return err
 		}
 	}

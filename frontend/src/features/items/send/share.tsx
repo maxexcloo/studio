@@ -12,10 +12,10 @@ import { desktop } from "../../../lib/viewport";
 import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../../queries/media";
 import { useModelName } from "../../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../../queries/settings";
-import { copy } from "../../../ui/clipboard";
-import { Icon } from "../../../ui/icon";
-import type { MenuItem } from "../../../ui/menu";
-import { toast } from "../../../ui/toast";
+import { Icon } from "../../../ui/marks/icon";
+import type { MenuItem } from "../../../ui/menus/menu";
+import { copy } from "../../../ui/notices/clipboard";
+import { toast } from "../../../ui/notices/toast";
 import { outputRows, plainModelName, settingRows, timingRows } from "../facts/facts";
 
 /** Saves a file under its own name. */

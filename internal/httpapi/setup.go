@@ -17,11 +17,11 @@ func (a API) needsSetup(ctx context.Context, account accounts.Account) (bool, er
 		return false, nil
 	}
 	done := false
-	_, err := a.DB.Setting(ctx, setupKey, &done)
+	_, err := a.DB.Settings.Setting(ctx, setupKey, &done)
 	return !done, err
 }
 
 // finishSetup keeps the setup steps from opening by themselves again.
 func (a API) finishSetup(ctx context.Context, account accounts.Account, _ plugin.None) (plugin.None, error) {
-	return plugin.None{}, adminError(a.DB.SaveSetting(ctx, account.ID, setupKey, true, nil))
+	return plugin.None{}, adminError(a.DB.Settings.SaveSetting(ctx, account.ID, setupKey, true, nil))
 }

@@ -10,8 +10,8 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
+	"github.com/maxexcloo/studio/internal/store/characters"
 )
 
 // writeCharacter names a character and writes their appearance from the person's words, pictures of
@@ -95,7 +95,7 @@ func (s *Service) inventPerson(ctx context.Context, a accounts.Account, input In
 	if err != nil {
 		return "", err
 	}
-	have, err := s.Store.Characters(ctx, a.ID)
+	have, err := s.Store.Characters.All(ctx, a.ID)
 	if err != nil {
 		return "", err
 	}
@@ -114,7 +114,7 @@ func (s *Service) inventPerson(ctx context.Context, a accounts.Account, input In
 }
 
 // Described lists characters by name and appearance for a writer.
-func Described(characters []store.Character) string {
+func Described(characters []characters.Character) string {
 	var b strings.Builder
 	for _, c := range characters {
 		b.WriteString("- " + c.Name + ": " + radiance.Line(c.Appearance, 2000) + "\n")

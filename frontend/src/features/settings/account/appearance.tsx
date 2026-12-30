@@ -15,10 +15,10 @@ import {
   WIDTHS,
   type Theme,
 } from "../../../theme/presets";
-import { Group } from "../../../ui/group";
-import { Row } from "../../../ui/row";
-import { Segmented } from "../../../ui/segmented";
-import { Swatches } from "../../../ui/swatches";
+import { Segmented } from "../../../ui/buttons/segmented";
+import { Swatches } from "../../../ui/fields/swatches";
+import { Group } from "../../../ui/rows/group";
+import { Row } from "../../../ui/rows/row";
 
 /** Appearance: the theme on top, then its colours, sizes, layout and motion A–Z, all saved to the account. */
 export default function Appearance() {

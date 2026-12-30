@@ -18,9 +18,9 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 // Service answers requests for prompt ideas.
@@ -84,9 +84,9 @@ func (s *Service) Write(ctx context.Context, a accounts.Account, in promptsForm)
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ctx = radiance.WithAccount(ctx, a)
 	var preset *radiance.Preset
-	if store.IsPreset(in.Model) {
-		p, err := s.Store.Preset(ctx, a, in.Model)
-		if errors.Is(err, store.ErrPreset) {
+	if settings.IsPreset(in.Model) {
+		p, err := s.Store.Settings.Preset(ctx, a, in.Model)
+		if errors.Is(err, settings.ErrPreset) {
 			return promptIdeas{}, plugin.ToolError{Message: "Choose an available text model"}
 		}
 		if err != nil {

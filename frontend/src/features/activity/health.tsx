@@ -7,9 +7,9 @@ import { connection } from "../../queries/events";
 import { usePauseQueue, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
+import { Button } from "../../ui/buttons/button";
+import { Spinner } from "../../ui/marks/empty";
+import { Icon } from "../../ui/marks/icon";
 
 /** Radiance's services in Studio's order, two to a row in Activity: Images and Videos, then Cloud and Text. */
 export const KINDS: Record<string, string> = {

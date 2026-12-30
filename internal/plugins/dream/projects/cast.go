@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -18,13 +18,13 @@ var ErrCharacter = plugin.ToolError{Message: "Choose the project's characters fr
 
 // castOwned refuses characters newly added to a project that aren't the account's.
 func castOwned(ctx context.Context, tx *sql.Tx, account int64, c, before wire.Cast) error {
-	characters, err := store.CharactersByID(ctx, tx, account, c.Characters)
+	owned, err := characters.CharactersByID(ctx, tx, account, c.Characters)
 	if err != nil {
 		return err
 	}
 	for _, id := range c.Characters {
 		if !slices.Contains(before.Characters, id) &&
-			!slices.ContainsFunc(characters, func(x store.Character) bool { return x.ID == id }) {
+			!slices.ContainsFunc(owned, func(x characters.Character) bool { return x.ID == id }) {
 			return ErrCharacter
 		}
 	}
@@ -33,7 +33,7 @@ func castOwned(ctx context.Context, tx *sql.Tx, account int64, c, before wire.Ca
 
 // CastLines are a cast, as it stands now, as a model reads it after the brief.
 func CastLines(ctx context.Context, tx *sql.Tx, account int64, c wire.Cast) ([]string, error) {
-	characters, err := store.CharactersByID(ctx, tx, account, c.Characters)
+	characters, err := characters.CharactersByID(ctx, tx, account, c.Characters)
 	if err != nil || len(characters) == 0 {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func OptionLines(ctx context.Context, tx *sql.Tx, account int64, raw []byte) ([]
 }
 
 // Describe names each character with their appearance.
-func Describe(characters []store.Character) []string {
+func Describe(characters []characters.Character) []string {
 	lines := make([]string, len(characters))
 	for i, c := range characters {
 		lines[i] = c.Name + ": " + strings.Join(strings.Fields(c.Appearance), " ")
@@ -60,7 +60,7 @@ func Describe(characters []store.Character) []string {
 
 // CastReferences are the characters' pictures a model takes as references: everyone's first, then
 // their second, up to the model's limit, and none on a model that takes none.
-func CastReferences(kind string, characters []store.Character, card capability.Set) []provenance.Reference {
+func CastReferences(kind string, characters []characters.Character, card capability.Set) []provenance.Reference {
 	limit := card.References
 	if kind == "video" {
 		limit = card.VideoReferences

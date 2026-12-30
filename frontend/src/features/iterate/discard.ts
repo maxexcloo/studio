@@ -8,7 +8,7 @@ import { count } from "../../lib/format";
 import { noop, queryClient, reportError } from "../../queries/client";
 import { useCancel } from "../../queries/jobs";
 import { useBulk, useDelete } from "../../queries/media";
-import { confirmAction } from "../../ui/dialogs";
+import { confirmAction } from "../../ui/dialogs/dialogs";
 import { dropStep, leaveTrail } from "../composer/prompt/trail";
 import type { Step } from "./join";
 import type { Trail } from "./steps";

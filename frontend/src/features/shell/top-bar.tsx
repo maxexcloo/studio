@@ -26,6 +26,7 @@ import {
   TABS,
   usePages,
 } from "../../app/pages";
+import { CivitaiLogo, CivitaiMark, RedditLogo, RedditMark } from "../../app/site-marks";
 import { iteratePath } from "../../app/trails";
 import { follow } from "../../lib/link";
 import { reducedMotion } from "../../lib/motion";
@@ -35,13 +36,13 @@ import { tapToTop } from "../../lib/taps";
 import { desktop, touchOnly, wide } from "../../lib/viewport";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { CivitaiLogo, CivitaiMark, Mark, RedditLogo, RedditMark } from "../../ui/brand-marks";
-import { Button, CountBadge } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
-import { NoticeSlot } from "../../ui/notice-slot";
-import { closeScreen } from "../../ui/screen";
-import { NAV_TAB, NAV_TAB_CROWDED, NavPill } from "../../ui/tab-indicator";
+import { Button, CountBadge } from "../../ui/buttons/button";
+import { NAV_TAB, NAV_TAB_CROWDED, NavPill } from "../../ui/buttons/tab-indicator";
+import { closeScreen } from "../../ui/layers/screen";
+import { Icon } from "../../ui/marks/icon";
+import { Mark } from "../../ui/marks/studio-mark";
+import { Menu, type MenuItem } from "../../ui/menus/menu";
+import { NoticeSlot } from "../../ui/notices/notice-slot";
 import { Activity } from "../activity/activity";
 import { chatAtList, shown as shownChat } from "../chat/current";
 import { AccountMenu } from "./account-menu";

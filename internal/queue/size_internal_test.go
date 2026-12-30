@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
+	"github.com/maxexcloo/studio/internal/store/settings"
 )
 
 func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
@@ -66,7 +67,7 @@ func TestAnImageNeverRunsUnderItsModelsFewestPixels(t *testing.T) {
 		t.Fatal(err)
 	}
 	bulk := 10
-	if _, err := f.q.db.PatchPreferences(ctx, f.account.ID, store.Preferences{DraftBulkMin: &bulk}); err != nil {
+	if _, err := f.q.db.Settings.PatchPreferences(ctx, f.account.ID, settings.Preferences{DraftBulkMin: &bulk}); err != nil {
 		t.Fatal(err)
 	}
 	picture := store.Media{AccountID: f.account.ID, Kind: "image", Path: "old.png", Width: 832, Height: 1248, MIME: "image/png", Model: "warm", Prompt: "a gum tree",

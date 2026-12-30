@@ -1,10 +1,10 @@
 import { desktop } from "../../lib/viewport";
-import { ActiveFilters, FilterChip } from "../../ui/active-filters";
-import { FilterFacets } from "../../ui/filter-facets";
-import { FilterPopup } from "../../ui/filter-popup";
-import type { MenuItem } from "../../ui/menu";
-import { choice } from "../../ui/menu-items";
-import { layoutRows, showRows } from "../../ui/tile-view";
+import { ActiveFilters, FilterChip } from "../../ui/filters/active-filters";
+import { FilterFacets } from "../../ui/filters/filter-facets";
+import { FilterPopup } from "../../ui/filters/filter-popup";
+import { layoutRows, showRows } from "../../ui/media/tile-view";
+import type { MenuItem } from "../../ui/menus/menu";
+import { choice } from "../../ui/menus/menu-items";
 import { prefs, savePrefs, shown, type Veil } from "./reddit-state";
 
 // From all of a post to none of it.

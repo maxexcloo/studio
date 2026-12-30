@@ -14,6 +14,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/characters"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -37,8 +38,8 @@ func TestCastPicturesJoinJobsWithinTheModelsLimit(t *testing.T) {
 	}
 	s := New(&core.Service{Store: db, Core: dreamtest.Tasted(db, nil)})
 	face, sheet, second := castPicture(t, db, a.ID), castPicture(t, db, a.ID), castPicture(t, db, a.ID)
-	mara := dreamtest.CastCharacter(t, db, a.ID, store.Character{Name: "Mara", Appearance: "a sailor", Face: face, Turnaround: sheet})
-	ines := dreamtest.CastCharacter(t, db, a.ID, store.Character{Name: "Ines", Appearance: "a potter", Face: second})
+	mara := dreamtest.CastCharacter(t, db, a.ID, characters.Character{Name: "Mara", Appearance: "a sailor", Face: face, Turnaround: sheet})
+	ines := dreamtest.CastCharacter(t, db, a.ID, characters.Character{Name: "Ines", Appearance: "a potter", Face: second})
 	raw, _ := json.Marshal(wire.Inputs{Model: "m", Characters: []int64{mara.ID, ines.ID}})
 	for _, test := range []struct {
 		name, kind string
