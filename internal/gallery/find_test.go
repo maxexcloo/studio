@@ -57,11 +57,11 @@ func TestFindingByNameStaysWithinTheAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	mine, err := db.SignIn(ctx, "local", "Studio", true)
+	mine, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := db.Account(ctx, "other", "Other")
+	other, err := db.Accounts.Account(ctx, "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}

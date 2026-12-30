@@ -7,7 +7,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/updater"
 )
 
@@ -18,7 +18,7 @@ func (a API) PublishUpdate(ctx context.Context, status updater.Status) {
 	if a.DB == nil || a.Events == nil {
 		return
 	}
-	ids, err := a.DB.Administrators(ctx)
+	ids, err := a.DB.Accounts.Administrators(ctx)
 	if err != nil {
 		return
 	}
@@ -28,7 +28,7 @@ func (a API) PublishUpdate(ctx context.Context, status updater.Status) {
 }
 
 // standalone refuses an account that isn't an administrator, and an update where Studio can't make one.
-func (a API) standalone(account store.Account) error {
+func (a API) standalone(account accounts.Account) error {
 	if err := administrators(account); err != nil {
 		return err
 	}
@@ -48,14 +48,14 @@ func updateError(err error) error {
 	return plugin.Refuse(http.StatusBadGateway, err.Error())
 }
 
-func (a API) updateStatus(_ context.Context, account store.Account, _ plugin.None) (updater.Status, error) {
+func (a API) updateStatus(_ context.Context, account accounts.Account, _ plugin.None) (updater.Status, error) {
 	if err := a.standalone(account); err != nil {
 		return updater.Status{}, err
 	}
 	return a.Updater.Status(), nil
 }
 
-func (a API) checkUpdate(ctx context.Context, account store.Account, _ plugin.None) (updater.Status, error) {
+func (a API) checkUpdate(ctx context.Context, account accounts.Account, _ plugin.None) (updater.Status, error) {
 	if err := a.standalone(account); err != nil {
 		return updater.Status{}, err
 	}
@@ -63,7 +63,7 @@ func (a API) checkUpdate(ctx context.Context, account store.Account, _ plugin.No
 	return status, updateError(err)
 }
 
-func (a API) applyUpdate(ctx context.Context, account store.Account, _ plugin.None) (updater.Status, error) {
+func (a API) applyUpdate(ctx context.Context, account accounts.Account, _ plugin.None) (updater.Status, error) {
 	if err := a.standalone(account); err != nil {
 		return updater.Status{}, err
 	}

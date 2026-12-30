@@ -128,7 +128,7 @@ func TestABadlyPlacedImageIsSetAsideAndMadeOnceMore(t *testing.T) {
 	s.Scheduler, s.Proposals, s.Publish = core.NewScheduler(), &proposals, func(int64, string, any) error { return nil }
 	// A verdict reads Taste's tables.
 	db := dreamtest.NewScreenStore(t)
-	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "fixture-owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}

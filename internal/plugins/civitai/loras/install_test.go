@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestInstallRefusesFlaggedFiles(t *testing.T) {
@@ -41,7 +41,7 @@ func TestInstallRefusesFlaggedFiles(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/versions/"+id+"/install", nil)
 		r.SetPathValue("id", id)
-		plugin.HandleStatus(202, s.Install).Serve(w, r, store.Account{Role: store.Administrator})
+		plugin.HandleStatus(202, s.Install).Serve(w, r, accounts.Account{Role: accounts.Administrator})
 		if w.Code != 422 || !strings.Contains(w.Body.String(), why) {
 			t.Fatalf("version %s should be refused with 422, got %d: %s", id, w.Code, w.Body)
 		}

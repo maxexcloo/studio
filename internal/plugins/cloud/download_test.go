@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -82,7 +83,7 @@ func TestADroppedCloudDownloadNeverBuysTheVideoAgain(t *testing.T) {
 
 // cloudVideos opens Studio's queue in dir with a gateway's cloud videos, retrying a failed job at
 // once and giving up on a request after timeout, and returns what stops it as a restart does.
-func cloudVideos(t *testing.T, dir, gateway string, timeout time.Duration) (*queue.Queue, *store.Store, store.Account, func()) {
+func cloudVideos(t *testing.T, dir, gateway string, timeout time.Duration) (*queue.Queue, *store.Store, accounts.Account, func()) {
 	t.Helper()
 	client, err := remote.New(gateway, "key", timeout)
 	if err != nil {
@@ -107,7 +108,7 @@ func cloudVideos(t *testing.T, dir, gateway string, timeout time.Duration) (*que
 		db.Close()
 	})
 	t.Cleanup(stop)
-	account, err := db.SignIn(ctx, "fixture", "Fixture", true)
+	account, err := db.Accounts.SignIn(ctx, "fixture", "Fixture", true)
 	if err != nil {
 		t.Fatal(err)
 	}

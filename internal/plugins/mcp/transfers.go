@@ -16,7 +16,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -70,7 +70,7 @@ func (s *service) verifyLink(w http.ResponseWriter, r *http.Request, kind, objec
 		http.NotFound(w, r)
 		return 0, false
 	}
-	if _, err := s.Store.EnabledAccount(r.Context(), account); err != nil {
+	if _, err := s.Store.Accounts.EnabledAccount(r.Context(), account); err != nil {
 		http.NotFound(w, r)
 		return 0, false
 	}
@@ -83,7 +83,7 @@ func (s *service) export(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	account, err := s.Store.EnabledAccount(r.Context(), id)
+	account, err := s.Store.Accounts.EnabledAccount(r.Context(), id)
 	if err != nil || s.Admin == nil || s.Admin.Export == nil {
 		http.NotFound(w, r)
 		return
@@ -101,7 +101,7 @@ func (s *service) libraryExport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	account, err := s.Store.EnabledAccount(r.Context(), id)
+	account, err := s.Store.Accounts.EnabledAccount(r.Context(), id)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -110,10 +110,10 @@ func (s *service) libraryExport(w http.ResponseWriter, r *http.Request) {
 	s.Library().Export(w, r, account)
 }
 
-func (s *service) uploadLink(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) uploadLink(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	p, ok := ctx.Value(authKey{}).(principal)
 	if !ok || p.account.ID != a.ID {
-		return nil, store.ErrForbidden
+		return nil, accounts.ErrForbidden
 	}
 	var args struct {
 		Upload string `json:"upload"`

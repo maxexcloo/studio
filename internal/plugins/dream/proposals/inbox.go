@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -48,7 +48,7 @@ type InboxQuery struct {
 	Status string `json:"-" query:"status"`
 }
 
-func (s *Service) Inbox(ctx context.Context, a store.Account, in InboxQuery) (wire.ProposalList, error) {
+func (s *Service) Inbox(ctx context.Context, a accounts.Account, in InboxQuery) (wire.ProposalList, error) {
 	status := cmp.Or(in.Status, "pending")
 	if status != "pending" && status != "accepted" && status != "dismissed" {
 		return wire.ProposalList{}, plugin.ToolError{Message: "Invalid proposal status"}
@@ -101,7 +101,7 @@ func addProposal(ctx context.Context, tx *sql.Tx, account int64, p wire.Proposal
 
 func validReason(reason string) bool { return utf8.RuneCountInString(reason) <= maxReason }
 
-func (s *Service) DecideProposal(ctx context.Context, a store.Account, in wire.ProposalForm) (wire.Proposal, error) {
+func (s *Service) DecideProposal(ctx context.Context, a accounts.Account, in wire.ProposalForm) (wire.Proposal, error) {
 	if in.Action != "accept" && in.Action != "dismiss" || !validReason(in.Reason) || (in.Draft != nil && in.Action != "accept") {
 		return wire.Proposal{}, plugin.ToolError{Message: "Choose accept, with optional edits, or dismiss with a reason of up to 200 characters"}
 	}
@@ -163,7 +163,7 @@ func (s *Service) DecideProposal(ctx context.Context, a store.Account, in wire.P
 }
 
 // ClearInbox dismisses every pending proposal, snoozing each.
-func (s *Service) ClearInbox(ctx context.Context, a store.Account, in wire.InboxReason) (wire.Dismissed, error) {
+func (s *Service) ClearInbox(ctx context.Context, a accounts.Account, in wire.InboxReason) (wire.Dismissed, error) {
 	if !validReason(in.Reason) {
 		return wire.Dismissed{}, plugin.ToolError{Message: "Say why in at most 200 characters"}
 	}
@@ -183,7 +183,7 @@ func (s *Service) ClearInbox(ctx context.Context, a store.Account, in wire.Inbox
 	return wire.Dismissed{Dismissed: len(ids), IDs: ids}, err
 }
 
-func (s *Service) UndoProposal(ctx context.Context, a store.Account, in wire.Named) (wire.Proposal, error) {
+func (s *Service) UndoProposal(ctx context.Context, a accounts.Account, in wire.Named) (wire.Proposal, error) {
 	var p wire.Proposal
 	var reverted *wire.Project
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {

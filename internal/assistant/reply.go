@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -19,7 +20,7 @@ var ErrReply = radiance.ErrUnusable
 
 // assistantModel is the text model the assistant writes with, unless it failed to load and the cloud
 // can't write instead (spare).
-func (s *Service) assistantModel(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
+func (s *Service) assistantModel(ctx context.Context, a accounts.Account, id string) (radiance.Model, error) {
 	writer, err := s.Model(ctx, a, id)
 	if err != nil || writer.State != "failed" {
 		return writer, err
@@ -35,7 +36,7 @@ func (s *Service) assistantModel(ctx context.Context, a store.Account, id string
 	return writer, err
 }
 
-func (s *Service) Write(ctx context.Context, a store.Account, model, instruction, text string) (string, error) {
+func (s *Service) Write(ctx context.Context, a accounts.Account, model, instruction, text string) (string, error) {
 	return s.reply(ctx, a, s.card(ctx, a, model), []radiance.ChatMessage{{Role: "system", Content: instruction}, {Role: "user", Content: text}})
 }
 
@@ -47,7 +48,7 @@ func Kept(ctx context.Context) context.Context { return context.WithValue(ctx, k
 
 // named is kept for a Radiance model someone named to write with, and ctx for one Studio chose
 // itself, which the browser names in its calls too.
-func (s *Service) named(ctx context.Context, a store.Account, model string) context.Context {
+func (s *Service) named(ctx context.Context, a accounts.Account, model string) context.Context {
 	if model == "" || radiance.CloudModel(model) {
 		return ctx
 	}
@@ -62,7 +63,7 @@ func (s *Service) named(ctx context.Context, a store.Account, model string) cont
 
 // spare is the cloud model that writes for the account while Radiance's model m isn't ready, and why
 // it would: the account's own writer, else Studio's. It is empty where m is kept or the cloud's, or no cloud model the account may use is there and answering.
-func (s *Service) spare(ctx context.Context, a store.Account, m radiance.Model) (radiance.Model, store.ModelReason) {
+func (s *Service) spare(ctx context.Context, a accounts.Account, m radiance.Model) (radiance.Model, store.ModelReason) {
 	if radiance.CloudModel(m.ID) || ctx.Value(keptKey{}) != nil || s.Assistant == nil || s.Cloud == nil || s.Cloud.Converse == nil || !a.Access.Features["cloudModels"] {
 		return radiance.Model{}, ""
 	}
@@ -82,7 +83,7 @@ func (s *Service) spare(ctx context.Context, a store.Account, m radiance.Model) 
 // reply answers a writer's messages with m, as the preset that chose it sets it up where one did. Such
 // a preset's fallback answers where m fails or refuses, or where m isn't ready and nobody named it.
 // Only once neither can does Studio's usual order go on (answer).
-func (s *Service) reply(ctx context.Context, a store.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
+func (s *Service) reply(ctx context.Context, a accounts.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	p := m.Preset
 	if p == nil {
 		return s.answer(ctx, a, m, messages)
@@ -130,7 +131,7 @@ func sightless(m radiance.Model, messages []radiance.ChatMessage) []radiance.Cha
 // answer has m answer a writer's messages. A Radiance model that isn't loaded, is slow to begin or
 // fails gives way to the cloud (spare), and is waited for only while the cloud is out or there is
 // none, or where the account chose it, up to radiance.LoadLimit. Studio's text model answers when m is the account's own writer and is out.
-func (s *Service) answer(ctx context.Context, a store.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
+func (s *Service) answer(ctx context.Context, a accounts.Account, m radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx, done := radiance.WithCall(ctx)
 	defer done()
 	own := s.OwnWriter(ctx, a)
@@ -210,7 +211,7 @@ func (s *Service) replyOf(ctx context.Context, m radiance.Model, messages []radi
 
 // card is the chat model id, or only its ID where the account isn't granted it: a fallback model
 // still writes, unfitted.
-func (s *Service) card(ctx context.Context, a store.Account, id string) radiance.Model {
+func (s *Service) card(ctx context.Context, a accounts.Account, id string) radiance.Model {
 	if store.IsPreset(id) {
 		// The account's text model may be a preset, whose fallback writes while its own model can't.
 		if own := s.OwnWriter(ctx, a); own.Named() == id {
@@ -229,7 +230,7 @@ func (s *Service) card(ctx context.Context, a store.Account, id string) radiance
 
 // WriteAs has the chat model id answer a writer's messages in a JSON object, read into T and
 // checked by check (radiance.Write).
-func WriteAs[T any](ctx context.Context, s *Service, a store.Account, id string, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
+func WriteAs[T any](ctx context.Context, s *Service, a accounts.Account, id string, messages []radiance.ChatMessage, check func(*T) string) (T, error) {
 	m := s.card(ctx, a, id)
 	return radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		return s.reply(ctx, a, m, messages)
@@ -239,7 +240,7 @@ func WriteAs[T any](ctx context.Context, s *Service, a store.Account, id string,
 // LocalModel is the Radiance model, or the preset that chose it by its ID, that writes while the cloud assistant model is out, preferring
 // the person's: a resident chat model, or a Radiance away model when it fits in free memory or
 // no request is running that loading it could hold up.
-func (s *Service) LocalModel(ctx context.Context, a store.Account, preferred string) (string, error) {
+func (s *Service) LocalModel(ctx context.Context, a accounts.Account, preferred string) (string, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return "", err
@@ -260,7 +261,7 @@ func (s *Service) LocalModel(ctx context.Context, a store.Account, preferred str
 	return s.Assistant.Named(ctx, model), nil
 }
 
-func Written(a store.Account, instruction, text string) []radiance.ChatMessage {
+func Written(a accounts.Account, instruction, text string) []radiance.ChatMessage {
 	return []radiance.ChatMessage{{Role: "system", Content: instruction + "\n" + prompts.Lines(prompts.Content(a.Access.Features["uncensoredModels"]), prompts.AmericanEnglish)}, {Role: "user", Content: text}}
 }
 

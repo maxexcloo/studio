@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -74,7 +75,7 @@ func TestDeleteUserErasesEverythingOfTheirs(t *testing.T) {
 		func(s *plugin.Services) { s.DataDir = t.TempDir() })
 	ctx := t.Context()
 	account := func(subject string) int64 {
-		a, err := f.DB.SignIn(ctx, subject, subject, false)
+		a, err := f.DB.Accounts.SignIn(ctx, subject, subject, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,10 +158,10 @@ func TestDeleteUserErasesEverythingOfTheirs(t *testing.T) {
 	}
 
 	apitest.Request(t, f, "DELETE", path, "", nil, 404).Body.Close()
-	if _, err := f.DB.SignIn(ctx, "leaver", "leaver", false); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := f.DB.Accounts.SignIn(ctx, "leaver", "leaver", false); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("the deleted account signed back in: %v", err)
 	}
-	if _, err := f.DB.SaveAdminAccount(ctx, 1, store.AdminAccount{Subject: "leaver", Name: "Back", Role: store.User}); err != nil {
+	if _, err := f.DB.Accounts.SaveAdminAccount(ctx, 1, accounts.AdminAccount{Subject: "leaver", Name: "Back", Role: accounts.User}); err != nil {
 		t.Fatal(err)
 	}
 	if back := account("leaver"); back == leaver || rowsOf(t, f, back)["media"] != 0 {
@@ -168,7 +169,7 @@ func TestDeleteUserErasesEverythingOfTheirs(t *testing.T) {
 	}
 
 	// A stop part way through is finished at the next start, which leaves everyone else alone.
-	if err := f.DB.DeleteAccount(ctx, 1, stayer); err != nil {
+	if err := f.DB.Accounts.DeleteAccount(ctx, 1, stayer); err != nil {
 		t.Fatal(err)
 	}
 	httpapi.API{DB: f.DB, Media: f.Files, Queue: f.Queue, Events: events.New()}.EraseDeleted(context.WithoutCancel(ctx))

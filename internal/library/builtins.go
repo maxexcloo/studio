@@ -11,6 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func builtInEntry(s Template) Entry {
@@ -220,9 +221,9 @@ type restoreForm struct {
 
 // restoreTemplate saves a built-in template's wording as its record's next version, or recreates a
 // deleted one at version 0; whether it is enabled stays.
-func (l library) restoreTemplate(ctx context.Context, a store.Account, in restoreForm) (Entry, error) {
-	if a.Role != store.Administrator {
-		return Entry{}, store.ErrForbidden
+func (l library) restoreTemplate(ctx context.Context, a accounts.Account, in restoreForm) (Entry, error) {
+	if a.Role != accounts.Administrator {
+		return Entry{}, accounts.ErrForbidden
 	}
 	original, ok := builtIn(in.ID)
 	if !ok {

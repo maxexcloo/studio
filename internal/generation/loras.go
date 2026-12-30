@@ -11,7 +11,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue/capability"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -24,7 +24,7 @@ type AskedLoRA struct {
 // loraModel is the chosen model when it lists every named LoRA or runs in the cloud, else the
 // kind's model that lists them all, of the class when one is asked for, as firstFit prefers. The
 // chosen one stays when none does, for fitLoRAs to say why.
-func (s Service) loraModel(ctx context.Context, a store.Account, kind, tier, chosen string, loras []string) (string, error) {
+func (s Service) loraModel(ctx context.Context, a accounts.Account, kind, tier, chosen string, loras []string) (string, error) {
 	edit := kind == "edit"
 	if edit {
 		kind = "image"

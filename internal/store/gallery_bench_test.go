@@ -21,7 +21,7 @@ func galleryBench(b testing.TB, n int) (*store.Store, int64) {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { db.Close() })
-	account, err := db.Account(ctx, "bench", "Bench")
+	account, err := db.Accounts.Account(ctx, "bench", "Bench")
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -152,12 +152,12 @@ func TestPageCountsMatchTheirPages(t *testing.T) {
 // item whose file it serves.
 func BenchmarkRequestReads(b *testing.B) {
 	db, account := galleryBench(b, 1000)
-	if err := db.SaveSession(b.Context(), account, "bench", ""); err != nil {
+	if err := db.Accounts.SaveSession(b.Context(), account, "bench", ""); err != nil {
 		b.Fatal(err)
 	}
 	b.Run("Session", func(b *testing.B) {
 		for b.Loop() {
-			if _, _, err := db.Session(b.Context(), "bench"); err != nil {
+			if _, _, err := db.Accounts.Session(b.Context(), "bench"); err != nil {
 				b.Fatal(err)
 			}
 		}

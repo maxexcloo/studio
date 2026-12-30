@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/madewith"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type Item struct {
@@ -74,7 +74,7 @@ type MediaFilters struct {
 }
 
 // Browse lists images or videos: those Civitai's filters match, or with ids those asked for.
-func (s *Service) Browse(ctx context.Context, a store.Account, in MediaFilters) (mediaPage, error) {
+func (s *Service) Browse(ctx context.Context, a accounts.Account, in MediaFilters) (mediaPage, error) {
 	query := in.listing(100)
 	levels, ok := site.RatingLevels(in.Rating, a)
 	if !ok {
@@ -119,7 +119,7 @@ func (s *Service) Browse(ctx context.Context, a store.Account, in MediaFilters) 
 }
 
 // shownMedia marks what the account has imported and makes the page's thumbnails ahead of its tiles.
-func (s *Service) shownMedia(ctx context.Context, a store.Account, result mediaPage) (mediaPage, error) {
+func (s *Service) shownMedia(ctx context.Context, a accounts.Account, result mediaPage) (mediaPage, error) {
 	keys := make([]string, len(result.Items))
 	for i, media := range result.Items {
 		keys[i] = IngestKey(a.ID, media.ID)
@@ -146,7 +146,7 @@ type MediaRef struct {
 }
 
 // FindMedia reads one Civitai image or video, as the account may see it.
-func (s *Service) FindMedia(ctx context.Context, a store.Account, id int64) (Item, error) {
+func (s *Service) FindMedia(ctx context.Context, a accounts.Account, id int64) (Item, error) {
 	if err := CheckID(id, "Civitai media"); err != nil {
 		return Item{}, err
 	}
@@ -169,7 +169,7 @@ type MediaMetadata struct {
 }
 
 // Metadata says how an image or video was made.
-func (s *Service) Metadata(ctx context.Context, a store.Account, in MediaRef) (MediaMetadata, error) {
+func (s *Service) Metadata(ctx context.Context, a accounts.Account, in MediaRef) (MediaMetadata, error) {
 	record, err := s.FindMedia(ctx, a, in.ID)
 	if err != nil {
 		return MediaMetadata{}, err
@@ -181,7 +181,7 @@ func (s *Service) Metadata(ctx context.Context, a store.Account, in MediaRef) (M
 // MadeWith is how an item was made: what its post says, what an image's own file (Automatic1111's or
 // ComfyUI's) adds, and the names Civitai gives its models and LoRAs. It is nil when neither says, and
 // false when one couldn't be read just now.
-func (s *Service) MadeWith(ctx context.Context, a store.Account, record Item) (*madewith.Generation, bool) {
+func (s *Service) MadeWith(ctx context.Context, a accounts.Account, record Item) (*madewith.Generation, bool) {
 	var g madewith.Generation
 	if record.Generation != nil {
 		g = *record.Generation
@@ -203,7 +203,7 @@ func (s *Service) MadeWith(ctx context.Context, a store.Account, record Item) (*
 }
 
 // MetadataRoute answers metadata, for the browser to keep for a day once all of it was read.
-func (s *Service) MetadataRoute(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) MetadataRoute(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	id, ok := plugin.PathID(w, r, "id", "Civitai media")
 	if !ok {
 		return

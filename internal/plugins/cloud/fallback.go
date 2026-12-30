@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -27,7 +28,7 @@ import (
 // model they chose through Grok's low credits. It names the
 // local model the cloud model's Library record gives, which the queue tries first, then picks one
 // itself. The job keeps its references; the queue declines a model that can't take them.
-func (p provider) Fallback(ctx context.Context, _ store.Account, j store.Job, reason string) (store.Job, bool) {
+func (p provider) Fallback(ctx context.Context, _ accounts.Account, j store.Job, reason string) (store.Job, bool) {
 	asked := reason == queue.FallbackRefused || reason == queue.FallbackAsked
 	if !asked && !limited(j) && reason != "quota" {
 		return j, false

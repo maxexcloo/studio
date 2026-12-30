@@ -19,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/provider"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -54,11 +55,11 @@ func TestPromptHistoryHoldsThePromptAClipWasSentWith(t *testing.T) {
 			client := radiance.New(server.URL, "")
 			client.Fits = q.Store()
 			q.SetProvider("video", provider.Radiance(q.Store(), q.Files(), client, time.Millisecond)["video"])
-			q.SetPrepare(func(_ context.Context, _ store.Account, job *store.Job, _ map[string]json.RawMessage) error {
+			q.SetPrepare(func(_ context.Context, _ accounts.Account, job *store.Job, _ map[string]json.RawMessage) error {
 				job.InParts = c.parts != nil
 				return nil
 			})
-			q.SetExpand(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
+			q.SetExpand(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
 				if parts := jobrequest.ClipParts(params); len(parts) > 0 {
 					for i := range parts {
 						parts[i].Prompt = c.parts[i]

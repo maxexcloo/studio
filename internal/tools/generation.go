@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/generation"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -18,6 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -126,7 +128,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 	}
 }
 
-func (s services) generate(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) generate(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args generation.Request
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -154,7 +156,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	return out, nil
 }
 
-func (s services) models(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) models(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Kind   string `json:"kind"`
 		Guides bool   `json:"guides"`
@@ -222,7 +224,7 @@ func queued(ctx context.Context, report *generation.Report) map[string]any {
 	return result
 }
 
-func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) reuse(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args generation.ReuseRequest
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -238,7 +240,7 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 	return out, nil
 }
 
-func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) upscale(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args generation.UpscaleRequest
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -250,7 +252,7 @@ func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMess
 	return queued(ctx, report), nil
 }
 
-func (s services) characters(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) characters(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action      string `json:"action"`
 		Name        string `json:"name"`
@@ -307,15 +309,15 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 }
 
 // character is the account's character of a name, and cast those of several.
-func (s services) character(ctx context.Context, a store.Account, name string) (store.Character, error) {
+func (s services) character(ctx context.Context, a accounts.Account, name string) (store.Character, error) {
 	return told(s.generation().Character(ctx, a, name))
 }
 
-func (s services) cast(ctx context.Context, a store.Account, names []string) ([]store.Character, error) {
+func (s services) cast(ctx context.Context, a accounts.Account, names []string) ([]store.Character, error) {
 	return told(s.generation().Cast(ctx, a, names))
 }
 
-func (s services) deleteCharacter(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s services) deleteCharacter(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Name string `json:"name"`
 	}
@@ -329,6 +331,6 @@ func (s services) deleteCharacter(ctx context.Context, a store.Account, raw json
 	if err := s.Store.DeleteCharacter(ctx, a.ID, character.ID); err != nil {
 		return nil, err
 	}
-	store.CharacterDeleted.Publish(s.Publish, a.ID, store.RemovedID{ID: character.ID})
+	store.CharacterDeleted.Publish(s.Publish, a.ID, events.RemovedID{ID: character.ID})
 	return map[string]any{"deleted": character.Name}, nil
 }

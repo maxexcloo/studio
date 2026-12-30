@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
@@ -33,7 +34,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	for range RecentIdeas {
 		w.Recent = append(w.Recent, long)
 	}
-	messages := w.Messages(store.Account{}, strings.Repeat("g", 10))
+	messages := w.Messages(accounts.Account{}, strings.Repeat("g", 10))
 	system, user := messages[0].Content, messages[1].Content
 	for _, want := range []string{"image model image-model", "American English", "gggggggggg"} {
 		if !strings.Contains(system, want) {
@@ -65,11 +66,11 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	if !slices.Contains(named.Beside, "Clowns") || !strings.Contains(named.Context, "Working harbours") || !slices.Equal(named.Likes, []string{"A harbour in mist"}) {
 		t.Errorf("the idea should have the brief, likes and what was passed on: %+v", named)
 	}
-	if w.Project = nil; !strings.Contains(w.Messages(store.Account{}, "")[1].Content, "Explore fresh ground") {
+	if w.Project = nil; !strings.Contains(w.Messages(accounts.Account{}, "")[1].Content, "Explore fresh ground") {
 		t.Error("an idea outside a project should choose a new subject")
 	}
 	w.Basis = long
-	built := w.Messages(store.Account{}, "")
+	built := w.Messages(accounts.Account{}, "")
 	if !strings.Contains(built[1].Content, "Build on the liked prompt marked as the basis") || strings.Contains(built[1].Content, "Explore fresh ground") ||
 		!strings.Contains(built[1].Content, "- Basis: a quiet harbour") || !strings.Contains(built[1].Content, "Rendered: A harbour in mist") {
 		t.Errorf("a taste idea should build on its liked prompt, shown with its caption:\n%s\n%s", built[0].Content, built[1].Content)
@@ -78,15 +79,15 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	// providers' prefix caches hold it.
 	other := w
 	other.Basis = ""
-	if built[0].Content != other.Messages(store.Account{}, "")[0].Content {
+	if built[0].Content != other.Messages(accounts.Account{}, "")[0].Content {
 		t.Error("ideas for one model should share the instruction")
 	}
 	other.Model = "other-model"
-	if shared, _, _ := strings.Cut(built[0].Content, "image-model"); !strings.HasPrefix(other.Messages(store.Account{}, "")[0].Content, shared) || len(shared) < 1000 {
+	if shared, _, _ := strings.Cut(built[0].Content, "image-model"); !strings.HasPrefix(other.Messages(accounts.Account{}, "")[0].Content, shared) || len(shared) < 1000 {
 		t.Error("ideas for different models should share the instruction up to the model")
 	}
 	w.Basis, w.Kind = "", "video"
-	if video := w.Messages(store.Account{}, "guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
+	if video := w.Messages(accounts.Account{}, "guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
 		strings.HasSuffix(video, "\nguide") {
 		t.Errorf("a video idea's opening scene should follow their taste, without the model's format:\n%s", video)
 	}
@@ -335,7 +336,7 @@ func TestWriteIdeaReportsNoIdeaWithoutAUsableReply(t *testing.T) {
 	}
 	s := New(&core.Service{})
 	c := wire.Card{Prompt: "A new idea exploring a new concept."}
-	if s.WriteIdea(t.Context(), store.Account{}, &c, Writing{Template: c.Prompt}) == nil {
+	if s.WriteIdea(t.Context(), accounts.Account{}, &c, Writing{Template: c.Prompt}) == nil {
 		t.Error("without an assistant the writer should report no idea")
 	}
 }
@@ -531,7 +532,7 @@ func TestWriterRejectsCollagesAndLists(t *testing.T) {
 func TestTasteIdeasMakeUpNewPeople(t *testing.T) {
 	t.Parallel()
 	w := Writing{Template: "A new idea from a liked prompt.", Kind: "image", Model: "m", Basis: "A potter", Saved: []string{"a tall man with a beard"}}
-	messages := w.Messages(store.Account{}, "")
+	messages := w.Messages(accounts.Account{}, "")
 	asked := messages[0].Content + messages[1].Content
 	for _, want := range []string{"make up someone new", "a tall man with a beard"} {
 		if !strings.Contains(asked, want) {

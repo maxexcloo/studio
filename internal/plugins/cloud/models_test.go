@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -121,11 +121,11 @@ func TestEmbeddingModelsReadTextAndImages(t *testing.T) {
 	}
 	c := &cloud{embedders: shared.Embedders}
 	for role, want := range map[string]string{
-		store.Administrator: `{"data":[{"id":"cloud/both-embed","name":"Both Embed"}]}`,
-		"user":              "Administrator access required",
+		accounts.Administrator: `{"data":[{"id":"cloud/both-embed","name":"Both Embed"}]}`,
+		"user":                 "Administrator access required",
 	} {
 		w := httptest.NewRecorder()
-		plugin.Handle(c.embeddingModels).Serve(w, httptest.NewRequest("GET", "/", nil), store.Account{Role: role})
+		plugin.Handle(c.embeddingModels).Serve(w, httptest.NewRequest("GET", "/", nil), accounts.Account{Role: role})
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s: %s", role, w.Body)
 		}
@@ -189,9 +189,9 @@ func TestDynamicMediaModelsAndRestrictedEnforcement(t *testing.T) {
 		t.Fatalf("CloudFamilyOf(grok) = %q", fam)
 	}
 	// Restricted models are hidden from GET /models and refused by Authorize when uncensoredModels is false.
-	censored := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": false}}}
-	uncensored := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": true}}}
-	var modelsHandler func(http.ResponseWriter, *http.Request, store.Account)
+	censored := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": false}}}
+	uncensored := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true, "uncensoredModels": true}}}
+	var modelsHandler func(http.ResponseWriter, *http.Request, accounts.Account)
 	for _, r := range part.Routes {
 		if r.Path == "/models" {
 			modelsHandler = r.Handler.Serve
@@ -211,7 +211,7 @@ func TestDynamicMediaModelsAndRestrictedEnforcement(t *testing.T) {
 	if len(reply.Data) != 3 {
 		t.Fatalf("censored account got %d models, want 3: %+v", len(reply.Data), reply.Data)
 	}
-	if err := part.Jobs["image"].(provider).Authorize(t.Context(), censored, "gpt-image-1"); !errors.Is(err, store.ErrModelAccess) {
+	if err := part.Jobs["image"].(provider).Authorize(t.Context(), censored, "gpt-image-1"); !errors.Is(err, accounts.ErrModelAccess) {
 		t.Fatalf("censored Authorize(gpt-image-1) = %v, want ErrModelAccess", err)
 	}
 	if err := part.Jobs["image"].(provider).Authorize(t.Context(), uncensored, "gpt-image-1"); err != nil {
@@ -350,14 +350,14 @@ func TestChatOnlyCloudModeWithoutMediaURL(t *testing.T) {
 		t.Fatalf("chat-only Chat = %q %v", reply, err)
 	}
 	// GET /models returns an empty list rather than panicking when no media gateway is configured.
-	var modelsHandler func(http.ResponseWriter, *http.Request, store.Account)
+	var modelsHandler func(http.ResponseWriter, *http.Request, accounts.Account)
 	for _, r := range part.Routes {
 		if r.Path == "/models" {
 			modelsHandler = r.Handler.Serve
 		}
 	}
 	w := httptest.NewRecorder()
-	modelsHandler(w, httptest.NewRequest("GET", "/models", nil), store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}})
+	modelsHandler(w, httptest.NewRequest("GET", "/models", nil), accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true}}})
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"data":[]}` {
 		t.Fatalf("chat-only GET /models = %d %s, want 200 {\"data\":[]}", w.Code, w.Body.String())
 	}

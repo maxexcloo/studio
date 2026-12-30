@@ -13,11 +13,12 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/migrations"
 	"github.com/maxexcloo/studio/internal/plugins/dream/quality"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 // migratedBefore is a store with Dream's migrations before the named one, and the rest of them.
-func migratedBefore(t *testing.T, before string) (*store.Store, store.Account, fs.FS) {
+func migratedBefore(t *testing.T, before string) (*store.Store, accounts.Account, fs.FS) {
 	t.Helper()
 	ctx := t.Context()
 	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
@@ -35,7 +36,7 @@ func migratedBefore(t *testing.T, before string) (*store.Store, store.Account, f
 	if err := db.MigratePlugin(ctx, "dream", testsqlite.MigrationsBefore(t, migrations.Files, before)); err != nil {
 		t.Fatal(err)
 	}
-	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
+	a, err := db.Accounts.SignIn(ctx, "fixture-owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestAutomaticUpscalingTurnsOff(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a, sub := migratedBefore(t, "163")
-	b, err := db.SignIn(ctx, "fixture-other", "Other", false)
+	b, err := db.Accounts.SignIn(ctx, "fixture-other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestAutomaticUpscalingTurnsOff(t *testing.T) {
 	}
 	s := newService(&core.Service{Store: db, Enabled: func(string) bool { return false }})
 	for _, want := range []struct {
-		account store.Account
+		account accounts.Account
 		upscale string
 	}{{a, "off"}, {b, "4x"}} {
 		if err := db.Read(ctx, func(tx *sql.Tx) error {

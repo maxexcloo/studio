@@ -252,7 +252,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("an area off still needs only what must never appear: %+v %v", steering, err)
 	}
 
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}

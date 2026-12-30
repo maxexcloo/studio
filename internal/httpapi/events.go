@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // streamStart is where a stream resumes from.
@@ -18,7 +18,7 @@ type streamStart struct {
 	Age   string `json:"-" query:"age"`
 }
 
-func (a API) stream(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) stream(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	if r.Method == http.MethodHead {
 		w.Header().Set("Allow", "GET")
 		w.WriteHeader(http.StatusMethodNotAllowed)

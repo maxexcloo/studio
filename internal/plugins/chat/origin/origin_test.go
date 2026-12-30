@@ -15,17 +15,18 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // testOrigin is a service whose one conversation, "c", has said nothing.
-func testOrigin(t *testing.T) (*Service, store.Account) {
+func testOrigin(t *testing.T) (*Service, accounts.Account) {
 	shared, a := chattest.New(t, nil, func(string, any) {})
 	f := files.New(shared)
 	return New(shared, conversations.New(shared, f), f), a
 }
 
 // told tells the story in "c", which an item's context then reads, and returns the picture it made.
-func told(t *testing.T, s *Service, a store.Account) store.Media {
+func told(t *testing.T, s *Service, a accounts.Account) store.Media {
 	t.Helper()
 	item := story.Fill(t, s.Store, a)
 	s.Core = domains.New(domains.Offers{Chats: s})

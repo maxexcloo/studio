@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -40,7 +41,7 @@ type runChange struct {
 var runChanged = events.Of[runChange]("shares.run.changed")
 
 // links lists every link the account has shared that still opens something, newest first.
-func (s *service) links(ctx context.Context, a store.Account, _ plugin.None) ([]sharedLink, error) {
+func (s *service) links(ctx context.Context, a accounts.Account, _ plugin.None) ([]sharedLink, error) {
 	chats, err := s.chats(ctx, a, plugin.None{})
 	if err != nil {
 		return nil, err
@@ -107,7 +108,7 @@ type sharedLinkRef struct {
 }
 
 // revokeLink ends any of the account's links, whatever it opens.
-func (s *service) revokeLink(ctx context.Context, a store.Account, in sharedLinkRef) (plugin.None, error) {
+func (s *service) revokeLink(ctx context.Context, a accounts.Account, in sharedLinkRef) (plugin.None, error) {
 	var published func()
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var media int64
@@ -134,7 +135,7 @@ func (s *service) revokeLink(ctx context.Context, a store.Account, in sharedLink
 
 // revokeAllLinks ends every link the account has shared, those to hidden items and spent runs
 // included, with one event for the lot.
-func (s *service) revokeAllLinks(ctx context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
+func (s *service) revokeAllLinks(ctx context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for _, query := range []string{
 			`DELETE FROM media_shares WHERE media_id IN (SELECT id FROM media WHERE id=media_shares.media_id AND account_id=?)`,
@@ -153,7 +154,7 @@ func (s *service) revokeAllLinks(ctx context.Context, a store.Account, _ plugin.
 	return plugin.None{}, err
 }
 
-func (s *service) linksTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) linksTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action string `json:"action"`
 		Link   string `json:"link"`

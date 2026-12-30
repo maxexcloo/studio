@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Upscale runs upscale jobs, an image's on Radiance's /v1/images/edits and a clip's on /v1/videos,
@@ -41,7 +42,7 @@ func NewUpscale(db *store.Store, files *media.Files, client *radiance.Client, in
 }
 
 // Catalogue reads the models the account may use, logging why it can't: the refusal reaches screens.
-func (p *Upscale) Catalogue(ctx context.Context, a store.Account) ([]radiance.Model, error) {
+func (p *Upscale) Catalogue(ctx context.Context, a accounts.Account) ([]radiance.Model, error) {
 	models, err := p.client.Catalogue(ctx, p.db, a)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -53,12 +54,12 @@ func (p *Upscale) Catalogue(ctx context.Context, a store.Account) ([]radiance.Mo
 }
 
 // Authorize lets Check refuse a model, since it reads the model's card anyway.
-func (p *Upscale) Authorize(context.Context, store.Account, string) error { return nil }
+func (p *Upscale) Authorize(context.Context, accounts.Account, string) error { return nil }
 
 func (p *Upscale) Admit(context.Context, *sql.Tx, store.Job) error { return nil }
 
 // Check reads an upscale's request and source and that its model can make it.
-func (p *Upscale) Check(ctx context.Context, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+func (p *Upscale) Check(ctx context.Context, a accounts.Account, job store.Job, params map[string]json.RawMessage) error {
 	if job.ParentID == nil {
 		return failures.FieldError{Field: "parentId", Err: fmt.Errorf("%w: choose the image to upscale", failures.ErrInvalidJob)}
 	}
@@ -184,7 +185,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *queue.Report
 	}
 	// A job queued before a release, or before Radiance changed its fleet, is checked again, so
 	// only a model that upscales is ever asked.
-	account, err := p.db.EnabledAccount(ctx, job.AccountID)
+	account, err := p.db.Accounts.EnabledAccount(ctx, job.AccountID)
 	if err != nil {
 		return err
 	}

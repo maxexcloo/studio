@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -22,7 +23,7 @@ const (
 
 // openStudio is a tasted service with a Library holding a LoRA, a video and image model's guides
 // and, in the gallery, a calm picture beside an earlier picture and clip.
-func openStudio(t *testing.T, replies ...string) (*Service, store.Account, store.Media, *[][]radiance.ChatMessage) {
+func openStudio(t *testing.T, replies ...string) (*Service, accounts.Account, store.Media, *[][]radiance.ChatMessage) {
 	t.Helper()
 	s, a, asked := tasted(t, replies...)
 	a.Access.Features["promptAssistant"], a.Access.AllModels = true, true

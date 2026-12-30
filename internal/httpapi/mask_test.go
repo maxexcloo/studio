@@ -28,6 +28,7 @@ import (
 	radianceapi "github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // madeImage runs an image job on the fake Radiance and returns its 64×48 result.
@@ -192,7 +193,7 @@ func TestTheChosenMaskModelMasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	client, everyone := radianceapi.New(upstream.URL, ""), store.Account{Access: store.Access{AllModels: true}}
+	client, everyone := radianceapi.New(upstream.URL, ""), accounts.Account{Access: accounts.Access{AllModels: true}}
 	var picture bytes.Buffer
 	if err := pngcodec.Encode(&picture, image.NewGray(image.Rect(0, 0, 64, 64))); err != nil {
 		t.Fatal(err)

@@ -1,4 +1,4 @@
-package store
+package accounts
 
 import (
 	"context"
@@ -134,12 +134,12 @@ func scanAccount(row database.Scanner) (Account, error) {
 	return a, nil
 }
 
-func fetchAccount(ctx context.Context, tx *sql.Tx, id int64) (Account, error) {
+func FetchAccount(ctx context.Context, tx *sql.Tx, id int64) (Account, error) {
 	return scanAccount(tx.QueryRowContext(ctx, "SELECT "+accountFields+
 		" FROM accounts a LEFT JOIN account_groups g ON g.id=a.group_id WHERE a.id=? AND "+enabledAccount, id))
 }
 
-func requireAdmin(ctx context.Context, tx *sql.Tx, actor int64) error {
+func RequireAdmin(ctx context.Context, tx *sql.Tx, actor int64) error {
 	var allowed bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND role='administrator' AND disabled=0 AND deleted=0)`, actor).Scan(&allowed)
 	if err == nil && !allowed {
@@ -150,7 +150,7 @@ func requireAdmin(ctx context.Context, tx *sql.Tx, actor int64) error {
 
 func (s *Store) SignIn(ctx context.Context, subject, name string, bootstrap bool) (Account, error) {
 	var account Account
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		var id int64
 		var deleted bool
 		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM deleted_accounts WHERE subject_hash=?)", TokenHash(subject)).Scan(&deleted)
@@ -174,7 +174,7 @@ func (s *Store) SignIn(ctx context.Context, subject, name string, bootstrap bool
 				return err
 			}
 		}
-		account, err = fetchAccount(ctx, tx, id)
+		account, err = FetchAccount(ctx, tx, id)
 		return err
 	})
 	return account, err
@@ -186,12 +186,12 @@ func (s *Store) SetPersonalFeatures(ctx context.Context, id int64, off map[strin
 	if err != nil {
 		return a, err
 	}
-	err = s.Write(ctx, func(tx *sql.Tx) error {
+	err = s.db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE accounts SET feature_off=? WHERE id=?", string(data), id); err != nil {
 			return err
 		}
 		var err error
-		a, err = fetchAccount(ctx, tx, id)
+		a, err = FetchAccount(ctx, tx, id)
 		return err
 	})
 	return a, err
@@ -200,12 +200,12 @@ func (s *Store) SetPersonalFeatures(ctx context.Context, id int64, off map[strin
 // RenameAccount updates an account's display name without changing its sign-in identity.
 func (s *Store) RenameAccount(ctx context.Context, id int64, name string) (Account, error) {
 	var a Account
-	err := s.Write(ctx, func(tx *sql.Tx) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE accounts SET name=? WHERE id=? AND deleted=0", name, id); err != nil {
 			return err
 		}
 		var err error
-		a, err = fetchAccount(ctx, tx, id)
+		a, err = FetchAccount(ctx, tx, id)
 		return err
 	})
 	return a, err
@@ -220,7 +220,7 @@ func (s *Store) CheckModel(ctx context.Context, a Account, model string) error {
 	if a.Access.Features["uncensoredModels"] {
 		return nil
 	}
-	restricted, err := s.Models.RestrictedModel(ctx, model)
+	restricted, err := s.models.RestrictedModel(ctx, model)
 	if err != nil {
 		return err
 	}
@@ -231,6 +231,6 @@ func (s *Store) CheckModel(ctx context.Context, a Account, model string) error {
 }
 
 func (s *Store) EnabledAccount(ctx context.Context, id int64) (Account, error) {
-	return scanAccount(s.ReadDB.QueryRowContext(ctx, "SELECT "+accountFields+
+	return scanAccount(s.db.ReadDB.QueryRowContext(ctx, "SELECT "+accountFields+
 		" FROM accounts a LEFT JOIN account_groups g ON g.id=a.group_id WHERE a.id=? AND "+enabledAccount, id))
 }

@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -64,7 +64,7 @@ type placeChange struct {
 
 // ListPlaces answers what an account saved, A–Z. Studio keeps it itself: Civitai's public API has no
 // follow of its own.
-func (s *Service) ListPlaces(ctx context.Context, a store.Account, _ plugin.None) (placeList, error) {
+func (s *Service) ListPlaces(ctx context.Context, a accounts.Account, _ plugin.None) (placeList, error) {
 	var list placeList
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT kind,key,name FROM civitai_places
@@ -83,7 +83,7 @@ func (s *Service) ListPlaces(ctx context.Context, a store.Account, _ plugin.None
 }
 
 // SavePlace saves a creator, model or search, or renames a saved search.
-func (s *Service) SavePlace(ctx context.Context, a store.Account, in PlaceForm) (placeList, error) {
+func (s *Service) SavePlace(ctx context.Context, a accounts.Account, in PlaceForm) (placeList, error) {
 	p := savedPlace{placeRef{in.Kind, in.Key}, strings.TrimSpace(in.Name)}
 	switch p.Kind {
 	case "creator":
@@ -144,7 +144,7 @@ func (s *Service) SavePlace(ctx context.Context, a store.Account, in PlaceForm) 
 	return s.ListPlaces(ctx, a, plugin.None{})
 }
 
-func (s *Service) RemovePlace(ctx context.Context, a store.Account, in PlaceKey) (placeList, error) {
+func (s *Service) RemovePlace(ctx context.Context, a accounts.Account, in PlaceKey) (placeList, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "DELETE FROM civitai_places WHERE account_id=? AND kind=? AND key=?", a.ID, in.Kind, in.Key)
 		return err
@@ -178,7 +178,7 @@ func PositiveID(value string) bool {
 }
 
 // renamePlaces keeps saved models under the names Civitai gives them now.
-func (s *Service) renamePlaces(ctx context.Context, a store.Account, models []Model) error {
+func (s *Service) renamePlaces(ctx context.Context, a accounts.Account, models []Model) error {
 	saved, err := s.ListPlaces(ctx, a, plugin.None{})
 	if err != nil {
 		return err

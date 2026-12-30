@@ -49,7 +49,7 @@ func TestExtensionJoinsItsClip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	account, err := db.Account(t.Context(), "fixture", "Fixture")
+	account, err := db.Accounts.Account(t.Context(), "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}

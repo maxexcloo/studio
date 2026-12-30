@@ -53,7 +53,7 @@ func (s *Service) Summary(ctx context.Context, account int64, c wire.Conversatio
 		written = strings.ToValidUTF8(written[len(written)-30000:], "")
 	}
 	model := c.Model
-	a, aerr := s.Store.EnabledAccount(ctx, account)
+	a, aerr := s.Store.Accounts.EnabledAccount(ctx, account)
 	if aerr == nil {
 		ctx, model = s.choreModel(ctx, a, c.Model)
 	}

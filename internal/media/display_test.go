@@ -44,7 +44,7 @@ func TestDisplayCopy(t *testing.T) {
 		made++
 		return display(ctx, input, output)
 	}
-	a, err := db.Account(ctx, "local", "Studio")
+	a, err := db.Accounts.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestMakeDisplaysAhead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.Account(ctx, "local", "Studio")
+	a, err := db.Accounts.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestDisplayRequestWaitsForCopyBeingMade(t *testing.T) {
 	files.thumbnail = func(_ context.Context, _, output string) error {
 		return os.WriteFile(output, []byte("fixture thumb"), 0o600)
 	}
-	a, err := db.Account(ctx, "local", "Studio")
+	a, err := db.Accounts.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestDisplayCopyOfUnreadableImageIsTriedOnce(t *testing.T) {
 		made++
 		return display(ctx, input, output)
 	}
-	a, err := db.Account(ctx, "local", "Studio")
+	a, err := db.Accounts.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestDisplayWaiterRemakesAfterCancelledMaker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer files.Close()
-	a, err := db.Account(ctx, "local", "Studio")
+	a, err := db.Accounts.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}

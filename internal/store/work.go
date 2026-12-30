@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // SpeedFast and SpeedQuality are the classes people choose image and video models by
@@ -65,7 +67,7 @@ type SavedWork struct {
 }
 
 // ShownWork is defaults as the account may see them: without the models it may not use.
-func (s *Store) ShownWork(ctx context.Context, a Account, w WorkDefaults) (WorkDefaults, error) {
+func (s *Store) ShownWork(ctx context.Context, a accounts.Account, w WorkDefaults) (WorkDefaults, error) {
 	if a.Access.Features["uncensoredModels"] {
 		return w, nil
 	}
@@ -89,16 +91,16 @@ type savedWork struct {
 
 // SaveWork saves the starting image count and video length for an administrator. The models are
 // Administration › Models' settings.
-func (s *Store) SaveWork(ctx context.Context, a Account, work WorkDefaults, version *int64) error {
+func (s *Store) SaveWork(ctx context.Context, a accounts.Account, work WorkDefaults, version *int64) error {
 	return s.SaveSetting(ctx, a.ID, "work", savedWork{work.ImageCount, work.VideoSeconds}, version)
 }
 
 // PublishWork tells every account of changed defaults, each as it may see them.
 func (s *Store) PublishWork(ctx context.Context, publish func(int64, string, any) error, saved SavedWork) error {
-	ids, err := s.AccessRecipients(ctx, 0, "*")
+	ids, err := s.Accounts.AccessRecipients(ctx, 0, "*")
 	for _, id := range ids {
 		// An account that can't be read has no access, so it is sent none of the uncensored models.
-		a, _ := s.EnabledAccount(ctx, id)
+		a, _ := s.Accounts.EnabledAccount(ctx, id)
 		work, werr := s.ShownWork(ctx, a, saved.Work)
 		if werr != nil {
 			return werr
@@ -211,7 +213,7 @@ func (w WorkDefaults) Valid() bool {
 // UncensoredVersions is the uncensored version each model's Library record names, by the model, for
 // an account that prefers them (WorkOverrides.PreferUncensored) and may use them. It is nil for any other, and
 // leaves out versions turned off. Whether one can run is its caller's to check.
-func (s *Store) UncensoredVersions(ctx context.Context, a Account) (map[string]string, error) {
+func (s *Store) UncensoredVersions(ctx context.Context, a accounts.Account) (map[string]string, error) {
 	if !a.Access.Features["uncensoredModels"] {
 		return nil, nil
 	}

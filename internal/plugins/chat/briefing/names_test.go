@@ -50,7 +50,7 @@ func TestChatIsToldWhatItStartsOnWithNoDefault(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	account, err := s.Store.EnabledAccount(t.Context(), a.ID)
+	account, err := s.Store.Accounts.EnabledAccount(t.Context(), a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

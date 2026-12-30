@@ -16,7 +16,7 @@ import (
 
 // The store's parts import only those before them here, so each is read and tested without the rest;
 // "." is the store itself, which opens them. A new part takes its place in this list.
-var parts = []string{"database", "provenance", "models", "."}
+var parts = []string{"database", "provenance", "models", "accounts", "."}
 
 func TestPartsImportOnlyThoseBeforeThem(t *testing.T) {
 	t.Parallel()
@@ -65,10 +65,14 @@ var writes = regexp.MustCompile(`(?i)\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\
 
 // shared are the tables more than one part writes, with why. Any part may read any table, but one
 // part writes each, so what a row may hold is said in one place.
-var shared = map[string][]string{}
+var shared = map[string][]string{
+	// Erasing an account spans every part, so the store does it, ending with the account itself.
+	"accounts":         {"accounts", "."},
+	"deleted_accounts": {"accounts", "."},
+}
 
-// unnamed is a write whose table is joined on, so the literal doesn't say which it is.
-var unnamed = regexp.MustCompile("(?:INTO|DELETE\\s+FROM|UPDATE)\\s*[%\"`]")
+// unnamed is a write whose table is joined on, so the statement doesn't say which it is.
+var unnamed = regexp.MustCompile("(?i)\\b(?:(?:INSERT\\s+(?:OR\\s+\\w+\\s+)?|REPLACE\\s+)INTO|DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?)(?:\\s*[%\"`\x00]|\\s+$)")
 
 // joined are the functions that write such a table, each with where the table comes from.
 var joined = []string{
@@ -76,6 +80,93 @@ var joined = []string{
 	"ClearGroupHold",
 	// It empties whatever refers to an account, which the schema says.
 	"EraseAccount",
+}
+
+// written is every table text names as written.
+func written(text string) []string {
+	tables := []string{}
+	for _, m := range writes.FindAllStringSubmatch(text, -1) {
+		// An upsert's DO UPDATE SET names no table, nor does an UPDATE OR whose table is joined on.
+		if table := strings.ToLower(m[1]); table != "set" && table != "or" {
+			tables = append(tables, table)
+		}
+	}
+	return tables
+}
+
+// statements calls each with every string in n, as it reads once its parts are joined, and the function
+// it is in. A NUL stands for a part that isn't written out.
+func statements(n ast.Node, in string, each func(in, text string)) {
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncDecl:
+			in = n.Name.Name
+		case *ast.BasicLit:
+			if n.Kind == token.STRING {
+				text, _ := strconv.Unquote(n.Value)
+				each(in, text)
+			}
+		case *ast.BinaryExpr:
+			if n.Op != token.ADD {
+				return true
+			}
+			var join func(ast.Expr) string
+			join = func(e ast.Expr) string {
+				switch e := e.(type) {
+				case *ast.ParenExpr:
+					return join(e.X)
+				case *ast.BinaryExpr:
+					if e.Op == token.ADD {
+						return join(e.X) + join(e.Y)
+					}
+				case *ast.BasicLit:
+					if e.Kind == token.STRING {
+						text, _ := strconv.Unquote(e.Value)
+						return text
+					}
+				}
+				statements(e, in, each)
+				return "\x00"
+			}
+			each(in, join(n))
+			return false
+		}
+		return true
+	})
+}
+
+func TestStatementsAreReadHoweverTheyAreWritten(t *testing.T) {
+	t.Parallel()
+	for code, want := range map[string]string{
+		`"DELETE FROM jobs"`:                     "jobs",
+		`"delete " + "from " + "jobs"`:           "jobs",
+		`"UPDATE OR IGNORE jobs SET a=" + a`:     "jobs",
+		`f("INSERT INTO jobs " + g("x")) + "y"`:  "jobs",
+		`"UPDATE OR IGNORE " + t`:                "?",
+		`"delete from " + t`:                     "?",
+		`"DELETE " + "FROM " + t`:                "?",
+		`("INSERT OR REPLACE " + "INTO ") + t`:   "?",
+		`"SELECT 1; REPLACE INTO " + t + " (a)"`: "?",
+		"`DELETE FROM \"` + t":                   "?",
+		`fmt.Sprintf("UPDATE %s SET a=1", t)`:    "?",
+		`"INSERT INTO "`:                         "?",
+		`"SELECT a FROM " + t`:                   "",
+	} {
+		e, err := parser.ParseExpr(code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		statements(e, "", func(_, text string) {
+			if unnamed.MatchString(text) {
+				got += "?"
+			}
+			got += strings.Join(written(text), " ")
+		})
+		if got != want {
+			t.Errorf("%s writes %q, not %q", code, got, want)
+		}
+	}
 }
 
 func TestEachTableIsWrittenByOnePart(t *testing.T) {
@@ -94,28 +185,18 @@ func TestEachTableIsWrittenByOnePart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			in := ""
-			ast.Inspect(f, func(n ast.Node) bool {
-				if f, ok := n.(*ast.FuncDecl); ok {
-					in = f.Name.Name
-				}
-				text, ok := n.(*ast.BasicLit)
-				if !ok || text.Kind != token.STRING {
-					return true
-				}
-				if unnamed.MatchString(text.Value) {
+			statements(f, "", func(in, text string) {
+				if unnamed.MatchString(text) {
 					joins = append(joins, in)
 					if !slices.Contains(joined, in) {
 						t.Errorf("%s: %s writes a table its statement doesn't name", file, in)
 					}
 				}
-				for _, m := range writes.FindAllStringSubmatch(text.Value, -1) {
-					// An upsert's DO UPDATE SET names no table.
-					if table := strings.ToLower(m[1]); table != "set" && !slices.Contains(by[table], part) {
+				for _, table := range written(text) {
+					if !slices.Contains(by[table], part) {
 						by[table] = append(by[table], part)
 					}
 				}
-				return true
 			})
 		}
 	}

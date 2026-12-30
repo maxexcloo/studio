@@ -17,7 +17,7 @@ func TestCompletedJobRecordsItsResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "local", "Studio", true)
+	a, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestUpscaleOfRetiredParentDropsOrphanCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.SignIn(ctx, "local", "Studio", true)
+	a, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}

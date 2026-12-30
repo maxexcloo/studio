@@ -12,7 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -48,7 +48,7 @@ func TestLoRAsListOncePerFamilyAndSkipModelsWithoutThem(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
-	a := store.Account{Role: store.Administrator, Access: store.Access{AllModels: true, Features: map[string]bool{"loras": true, "uncensoredModels": true}}}
+	a := accounts.Account{Role: accounts.Administrator, Access: accounts.Access{AllModels: true, Features: map[string]bool{"loras": true, "uncensoredModels": true}}}
 	for arguments, want := range map[string]string{
 		`{"action":"list","models":["krea-a","krea-b","krea-a","plain","grok-imagine-image","lone","missing"]}`: `{"families":[` +
 			`{"family":"krea2","models":["krea-a","krea-b"],"loras":[{"name":"ink","description":"Ink wash."},{"name":"grain","models":["krea-b"]}]},` +

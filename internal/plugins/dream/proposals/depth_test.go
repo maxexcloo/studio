@@ -20,7 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/plugins/dream/projects"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestRuleProposals(t *testing.T) {
@@ -125,7 +125,7 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Undo leaves the suggestion waiting and still acceptable, until the project changes under it.
-	for _, decide := range []func(http.ResponseWriter, *http.Request, store.Account){plugin.Handle(s.UndoProposal).Serve, plugin.Handle(s.DecideProposal).Serve, plugin.Handle(s.UndoProposal).Serve} {
+	for _, decide := range []func(http.ResponseWriter, *http.Request, accounts.Account){plugin.Handle(s.UndoProposal).Serve, plugin.Handle(s.DecideProposal).Serve, plugin.Handle(s.UndoProposal).Serve} {
 		w, r := httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "PUT", "/", strings.NewReader(`{"action":"accept"}`))
 		r.SetPathValue("id", strconv.FormatInt(made[0].ID, 10))
 		if decide(w, r, a); w.Code != 200 {

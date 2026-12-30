@@ -13,7 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestFeedPathsFollowRedlibsRoutes(t *testing.T) {
@@ -176,7 +176,7 @@ func TestShareLinksResolveToTheirPost(t *testing.T) {
 		"subreddit=bi/rds&code=AbC12":    "Choose a Reddit share link",
 	} {
 		rec := httptest.NewRecorder()
-		plugin.Handle(s.share).Serve(rec, httptest.NewRequest("GET", "/share?"+query, nil), store.Account{})
+		plugin.Handle(s.share).Serve(rec, httptest.NewRequest("GET", "/share?"+query, nil), accounts.Account{})
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("share(%q) = %d %s; want %s", query, rec.Code, rec.Body.String(), want)
 		}

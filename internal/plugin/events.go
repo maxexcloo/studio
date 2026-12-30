@@ -2,12 +2,11 @@ package plugin
 
 import (
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 // The events one plugin publishes and another observes. A plugin's own sit beside what publishes them.
 var (
-	ChatDeleted       = events.Of[store.Removed]("chat.conversation.deleted")
+	ChatDeleted       = events.Of[events.Removed]("chat.conversation.deleted")
 	ChatTurnEnded     = events.Of[ChatTurn]("chat.turn")
 	DreamCardChanged  = events.Of[DreamCard]("dream.card")
 	DreamStateChanged = events.Of[DreamState]("dream.state")

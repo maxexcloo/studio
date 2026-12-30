@@ -19,12 +19,13 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // settleFixture is Dream with one generating card whose only job has ended, and no step running.
 type settleFixture struct {
 	*Service
-	account store.Account
+	account accounts.Account
 	mu      sync.Mutex
 	told    []string
 }

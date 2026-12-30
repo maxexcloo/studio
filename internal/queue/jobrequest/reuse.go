@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -162,7 +163,7 @@ func (u Reuser) moved(ctx context.Context, was provenance.Settings, model string
 // Jobs are the reuse runs of the account's items, skipping those it can't run again,
 // such as uploads with no prompt or model and those whose source is deleted, unless it skips them all. A video run, or a cloud run,
 // makes one result per job, so a count repeats the job.
-func (u Reuser) Jobs(ctx context.Context, a store.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
+func (u Reuser) Jobs(ctx context.Context, a accounts.Account, ids []int64, r Reuse) ([]store.Job, []int64, error) {
 	if !store.ValidSelection(ids) || len(ids) > MaxReuse || r.Count < 0 || r.Count > store.MaxImageCount || len(r.Prompts) > store.MaxImageCount {
 		return nil, nil, failures.ErrInvalidJob
 	}

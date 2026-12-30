@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -99,7 +100,7 @@ type Outcome struct {
 // call is one generate call as its steps settle it, in the order Generate takes them.
 type call struct {
 	Service
-	a     store.Account
+	a     accounts.Account
 	req   Request
 	batch batchCall
 	speed string
@@ -132,7 +133,7 @@ type call struct {
 // Generate queues a request's jobs, or, in a dry run or a batch's check (Batch.Checking), says what
 // it would. The same request in the same run, told by the raw arguments it came as, answers with
 // what the first queued.
-func (s Service) Generate(ctx context.Context, a store.Account, req Request, raw []byte) (Outcome, error) {
+func (s Service) Generate(ctx context.Context, a accounts.Account, req Request, raw []byte) (Outcome, error) {
 	c := &call{Service: s, a: a, req: req}
 	c.batch, _ = ctx.Value(batchKey{}).(batchCall)
 	for _, step := range []func(context.Context) error{c.read, c.screen, c.settled, c.choose, c.prepare, c.build} {
@@ -530,7 +531,7 @@ func (c *call) queue(ctx context.Context, raw []byte) (Outcome, error) {
 
 // ModelOf is the ID of the model a request runs on, the first where it names several, for what a
 // caller readies before it.
-func (s Service) ModelOf(ctx context.Context, a store.Account, req Request) (string, error) {
+func (s Service) ModelOf(ctx context.Context, a accounts.Account, req Request) (string, error) {
 	if err := s.settle(ctx, a, &req); err != nil {
 		return "", err
 	}
@@ -547,7 +548,7 @@ func (s Service) ModelOf(ctx context.Context, a store.Account, req Request) (str
 
 // settle applies a generate call's recipe, its model, kind and settings under those the call names,
 // and the kind of a call that names none.
-func (s Service) settle(ctx context.Context, a store.Account, args *Request) error {
+func (s Service) settle(ctx context.Context, a accounts.Account, args *Request) error {
 	if args.Recipe != "" {
 		recipe, err := library.RecipeNamed(ctx, s.Services, a, args.Recipe, args.RecipeClosest, args.RecipeLoRAs)
 		if err != nil {
@@ -575,7 +576,7 @@ func (s Service) settle(ctx context.Context, a store.Account, args *Request) err
 }
 
 // Cast are the saved characters a call names.
-func (s Service) Cast(ctx context.Context, a store.Account, names []string) ([]store.Character, error) {
+func (s Service) Cast(ctx context.Context, a accounts.Account, names []string) ([]store.Character, error) {
 	if len(names) > capability.MaxReferences {
 		return nil, invalid(fmt.Sprintf("name at most %d characters", capability.MaxReferences))
 	}
@@ -590,7 +591,7 @@ func (s Service) Cast(ctx context.Context, a store.Account, names []string) ([]s
 }
 
 // Character is the account's character of a name.
-func (s Service) Character(ctx context.Context, a store.Account, name string) (store.Character, error) {
+func (s Service) Character(ctx context.Context, a accounts.Account, name string) (store.Character, error) {
 	c, err := s.Store.CharacterNamed(ctx, a.ID, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = invalid("no character is named " + name + "; characters lists them")
@@ -600,7 +601,7 @@ func (s Service) Character(ctx context.Context, a store.Account, name string) (s
 
 // unnamedModel is the model of a settled generate call that names none, pictured where its
 // characters have pictures, and whether it switched from a default Radiance no longer serves.
-func (s Service) unnamedModel(ctx context.Context, a store.Account, args Request, pictured bool) (string, bool, error) {
+func (s Service) unnamedModel(ctx context.Context, a accounts.Account, args Request, pictured bool) (string, bool, error) {
 	kind := args.Kind
 	if kind == "image" && (len(args.References) > 0 || pictured) {
 		kind = "edit"
@@ -629,7 +630,7 @@ func (s Service) unnamedModel(ctx context.Context, a store.Account, args Request
 // drafts reports whether an image call that names no model makes drafts: it asks for Fast, or for no
 // tier while the account's default (an edit's its Edit Model) is Fast or unset. A model chosen by name,
 // in the call or as the default, runs at its stock size.
-func (s Service) drafts(ctx context.Context, a store.Account, args Request, pictured bool) (bool, error) {
+func (s Service) drafts(ctx context.Context, a accounts.Account, args Request, pictured bool) (bool, error) {
 	if args.Tier != "" {
 		return capability.SpeedOf(args.Tier) == store.SpeedFast, nil
 	}

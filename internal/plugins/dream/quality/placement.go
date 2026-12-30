@@ -46,7 +46,7 @@ func (s *Service) remake(ctx context.Context, account, id int64, model, fault st
 	}
 	prompt := ""
 	if !c.remade {
-		a, err := s.Store.EnabledAccount(ctx, account)
+		a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

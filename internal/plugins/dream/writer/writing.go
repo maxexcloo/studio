@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Writing is what a new idea's writer is given. Template is the card's drafted prompt, which the
@@ -138,7 +139,7 @@ func (w Writing) aims() (idea []string) {
 
 // Messages are the writer's instruction and what it is given, all bounded, but for the idea to write
 // (writes), which ends the last one.
-func (w Writing) Messages(a store.Account, guide string) []radiance.ChatMessage {
+func (w Writing) Messages(a accounts.Account, guide string) []radiance.ChatMessage {
 	// What never changes comes first and what changes with each idea last, so providers' prefix
 	// caches hold the start of every writer call.
 	system := []string{
@@ -351,7 +352,7 @@ func (w Writing) run() prompts.GuideRun {
 }
 
 // ChangeMessages ask the writer to apply a change card's template to its source prompt.
-func (w Writing) ChangeMessages(a store.Account, guide string) []radiance.ChatMessage {
+func (w Writing) ChangeMessages(a accounts.Account, guide string) []radiance.ChatMessage {
 	carried := "The model makes the image again from your prompt with the same seed and settings, so change only what the change asks for."
 	opening := "You apply one change to the prompt of an image a person liked, for the " + w.Kind + " model " + w.Model + ". "
 	switch w.Mode {

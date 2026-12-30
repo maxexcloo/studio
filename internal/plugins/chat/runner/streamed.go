@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // StreamedCall is as much of a generate call's arguments as has come.
@@ -130,7 +131,7 @@ var errLate = errors.New("The call gave settings after its prompts")
 // Early starts queueing the prompts of a generate call its model is still writing, as the
 // person's request, with the text the reply has said. It returns nil for a call that queues once
 // it is whole, as one that needs the person's word does.
-func (s *Service) Early(ctx context.Context, a store.Account, c wire.Conversation, call radiance.ChatCall, given StreamedCall, tool plugin.Tool,
+func (s *Service) Early(ctx context.Context, a accounts.Account, c wire.Conversation, call radiance.ChatCall, given StreamedCall, tool plugin.Tool,
 	records []wire.Message, asked, said string, shown *atomic.Bool, halt func(error)) *Batch {
 	raw, err := json.Marshal(given.settings)
 	if err != nil || !given.queues() || !calls.Allowed("generate", tool, a) || calls.Asks(tool, string(raw)) {

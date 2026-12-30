@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -135,7 +136,7 @@ func TestRunAllBenchmarksQueuesWhatFitsTheModel(t *testing.T) {
 	t.Cleanup(runner.Stop)
 	api := httpapi.API{DB: f.DB, Radiance: client, Benchmarks: runner}
 	run := func(model string) (benchmark.Status, error) {
-		got, err := api.Admin().RunBenchmark(t.Context(), store.Account{ID: 1, Role: store.Administrator, Access: store.Access{AllModels: true}}, benchmark.Request{Model: model, Quick: true})
+		got, err := api.Admin().RunBenchmark(t.Context(), accounts.Account{ID: 1, Role: accounts.Administrator, Access: accounts.Access{AllModels: true}}, benchmark.Request{Model: model, Quick: true})
 		status, _ := got.(benchmark.Status)
 		return status, err
 	}

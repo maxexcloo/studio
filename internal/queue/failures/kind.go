@@ -8,7 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Permanent marks a failure no rerun gets past, such as a prompt a provider's moderation refused.
@@ -75,11 +75,11 @@ func Breaks(err error) bool {
 
 // Refusal reports whether err says why Studio refused a job in words the person can act on.
 func Refusal(err error) bool {
-	_, feature := errors.AsType[store.FeatureError](err)
+	_, feature := errors.AsType[accounts.FeatureError](err)
 	_, field := errors.AsType[FieldError](err)
 	return errors.Is(err, ErrFinishing) || errors.Is(err, ErrInvalidJob) || errors.Is(err, ErrJobState) ||
 		errors.Is(err, ErrLinkedJob) || errors.Is(err, ErrReference) || errors.Is(err, ErrUnknownKind) ||
-		errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrModelAccess) ||
+		errors.Is(err, accounts.ErrForbidden) || errors.Is(err, accounts.ErrModelAccess) ||
 		feature || field
 }
 

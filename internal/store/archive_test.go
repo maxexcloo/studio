@@ -15,7 +15,7 @@ func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *test
 		t.Fatal(err)
 	}
 	defer db.Close()
-	owner, err := db.SignIn(ctx, "owner", "Owner", true)
+	owner, err := db.Accounts.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
 	}

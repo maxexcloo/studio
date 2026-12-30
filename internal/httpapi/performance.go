@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -49,7 +50,7 @@ type GatewayPerformance struct {
 	Models    []plugin.Traffic `json:"models"`
 }
 
-func (a API) performance(ctx context.Context, account store.Account, in plugin.PeriodQuery) (Performance, error) {
+func (a API) performance(ctx context.Context, account accounts.Account, in plugin.PeriodQuery) (Performance, error) {
 	if err := administrators(account); err != nil {
 		return Performance{}, err
 	}
@@ -143,7 +144,7 @@ type CardModel struct {
 
 // cards answers each accelerator's memory and fleet wait pressure for Administration › Workers,
 // empty while Radiance doesn't answer.
-func (a API) cards(ctx context.Context, account store.Account, _ plugin.None) (Cards, error) {
+func (a API) cards(ctx context.Context, account accounts.Account, _ plugin.None) (Cards, error) {
 	out := Cards{Cards: []Card{}}
 	if err := administrators(account); err != nil {
 		return out, err
@@ -180,7 +181,7 @@ type Benchmarks struct {
 	Runner  benchmark.Status  `json:"runner"`
 }
 
-func (a API) listBenchmarks(ctx context.Context, account store.Account, in plugin.BenchmarkQuery) (Benchmarks, error) {
+func (a API) listBenchmarks(ctx context.Context, account accounts.Account, in plugin.BenchmarkQuery) (Benchmarks, error) {
 	if err := administrators(account); err != nil {
 		return Benchmarks{}, err
 	}
@@ -192,7 +193,7 @@ func (a API) listBenchmarks(ctx context.Context, account store.Account, in plugi
 	return Benchmarks{results, a.benchmarkRuns(ctx)}, err
 }
 
-func (a API) benchmarkDetails(ctx context.Context, account store.Account, in plugin.BenchmarkID) (store.BenchmarkDetails, error) {
+func (a API) benchmarkDetails(ctx context.Context, account accounts.Account, in plugin.BenchmarkID) (store.BenchmarkDetails, error) {
 	if err := administrators(account); err != nil {
 		return store.BenchmarkDetails{}, err
 	}
@@ -226,7 +227,7 @@ type benchmarkFile struct {
 
 // addBenchmark takes a results file exactly as BetterBench, microBenchmark or QualityBench wrote it, or a result
 // in Studio's own form, as MediaBench's are.
-func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account store.Account) {
+func (a API) addBenchmark(w http.ResponseWriter, r *http.Request, account accounts.Account) {
 	if !plugin.Respond(w, administrators(account), "") {
 		return
 	}
@@ -301,7 +302,7 @@ func invalidBenchmark(b store.Benchmark) string {
 	return ""
 }
 
-func (a API) deleteBenchmark(ctx context.Context, account store.Account, in plugin.BenchmarkID) (plugin.None, error) {
+func (a API) deleteBenchmark(ctx context.Context, account accounts.Account, in plugin.BenchmarkID) (plugin.None, error) {
 	if err := administrators(account); err != nil {
 		return plugin.None{}, err
 	}
@@ -311,7 +312,7 @@ func (a API) deleteBenchmark(ctx context.Context, account store.Account, in plug
 // runBenchmark queues a suite against one of Radiance's chat models, or one of Studio's own media
 // tests against one of its image or video models; without a suite, every installed one that runs the
 // model, one after another while it is loaded.
-func (a API) runBenchmark(ctx context.Context, account store.Account, form benchmark.Request) (benchmark.Status, error) {
+func (a API) runBenchmark(ctx context.Context, account accounts.Account, form benchmark.Request) (benchmark.Status, error) {
 	if err := administrators(account); err != nil {
 		return benchmark.Status{}, err
 	}
@@ -345,7 +346,7 @@ func (a API) runBenchmark(ctx context.Context, account store.Account, form bench
 	return a.benchmarkRuns(ctx), nil
 }
 
-func (a API) stopBenchmark(_ context.Context, account store.Account, _ plugin.None) (plugin.None, error) {
+func (a API) stopBenchmark(_ context.Context, account accounts.Account, _ plugin.None) (plugin.None, error) {
 	if err := administrators(account); err != nil {
 		return plugin.None{}, err
 	}

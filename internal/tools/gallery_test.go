@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestSearchFiltersByFamilies(t *testing.T) {
@@ -38,7 +39,7 @@ func TestSearchFiltersByFamilies(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	account, err := db.Account(t.Context(), "owner", "Owner")
+	account, err := db.Accounts.Account(t.Context(), "owner", "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func TestSearchMarksCloseMatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	account, err := db.Account(t.Context(), "owner", "Owner")
+	account, err := db.Accounts.Account(t.Context(), "owner", "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestDatesAreThePersonsDays(t *testing.T) {
 	upkeep := services{plugin.Services{Switches: config.Background{Timezone: "Australia/Sydney"}, Enabled: func(string) bool { return true }}}
 	browser := services{plugin.Services{Switches: config.Background{Timezone: "UTC"}, Enabled: func(string) bool { return true }}}
 	filter := func(s services, ctx context.Context, args searchArgs) (store.GalleryFilter, error) {
-		search, err := s.named(ctx, store.Account{}, args)
+		search, err := s.named(ctx, accounts.Account{}, args)
 		if err != nil {
 			return store.GalleryFilter{}, err
 		}

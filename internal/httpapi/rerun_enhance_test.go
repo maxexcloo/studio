@@ -36,7 +36,7 @@ func TestRunningAgainKeepsEnhanceOffAndTheTitle(t *testing.T) {
 		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 	})
 	apitest.Request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:tidy","enhanceAddOns":["negative"]}`, nil, 200).Body.Close()
-	account, err := f.DB.EnabledAccount(t.Context(), 1)
+	account, err := f.DB.Accounts.EnabledAccount(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -157,7 +157,7 @@ func dreamImage(w http.ResponseWriter) {
 func TestDreamNamesTheMissingFeature(t *testing.T) {
 	t.Parallel()
 	f := dreamFixture(t, "http://127.0.0.1:1", 1)
-	if _, err := f.DB.SetPersonalFeatures(t.Context(), 1, map[string]bool{"dream": true}); err != nil {
+	if _, err := f.DB.Accounts.SetPersonalFeatures(t.Context(), 1, map[string]bool{"dream": true}); err != nil {
 		t.Fatal(err)
 	}
 	refusal := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, f, "GET", dreamAPI+"/cards", "", nil, 403))
@@ -748,7 +748,7 @@ func TestDreamJudgesACardMissingADeletedResult(t *testing.T) {
 func TestAdministratorSetsAccountTasteAndDream(t *testing.T) {
 	t.Parallel()
 	f := dreamFixture(t, "", 4)
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}

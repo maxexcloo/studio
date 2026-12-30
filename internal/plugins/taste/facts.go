@@ -7,10 +7,11 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // everyModel reads the whole catalogue: facts describe what an account made, whatever it may use now.
-var everyModel = store.Account{Access: store.Access{AllModels: true, Features: map[string]bool{"uncensoredModels": true}}}
+var everyModel = accounts.Account{Access: accounts.Access{AllModels: true, Features: map[string]bool{"uncensoredModels": true}}}
 
 // ReadFacts reads the facts of every model Radiance lists and every LoRA.
 func ReadFacts(ctx context.Context, deps plugin.Services) (taste.Facts, error) {

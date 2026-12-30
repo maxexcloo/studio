@@ -16,13 +16,13 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // drafts are the proposals the account's text model writes, checked against its projects (overlaps),
 // with those written before one failed.
-func (s *Service) drafts(ctx context.Context, a store.Account) ([]wire.Proposal, error) {
+func (s *Service) drafts(ctx context.Context, a accounts.Account) ([]wire.Proposal, error) {
 	written, err := s.writeDrafts(ctx, a)
 	checked, failed := s.overlaps(ctx, a, written)
 	return checked, errors.Join(err, failed)
@@ -30,7 +30,7 @@ func (s *Service) drafts(ctx context.Context, a store.Account) ([]wire.Proposal,
 
 // writeDrafts writes the proposals the account's text model makes: brief edits for projects whose
 // reviewed results keep missing, and new projects from themes recurring in liked results.
-func (s *Service) writeDrafts(ctx context.Context, a store.Account) ([]wire.Proposal, error) {
+func (s *Service) writeDrafts(ctx context.Context, a accounts.Account) ([]wire.Proposal, error) {
 	// A brief edit to ask for: from results that missed the brief, or from those kept.
 	type miss struct {
 		project wire.Project
@@ -363,7 +363,7 @@ const whySpelling = "Write the brief's fields in American English and \"why\" in
 
 // askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
 // checked by check (radiance.Write). What the account never wants is ruled out of every draft.
-func askDraft[T any](ctx context.Context, s *Service, a store.Account, instruction string, check func(*T) string) (T, error) {
+func askDraft[T any](ctx context.Context, s *Service, a accounts.Account, instruction string, check func(*T) string) (T, error) {
 	if s.Assistant == nil || s.Radiance == nil {
 		return *new(T), radiance.ErrNoModel
 	}

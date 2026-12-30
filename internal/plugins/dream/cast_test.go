@@ -18,7 +18,7 @@ func TestProjectKeepsItsCastThroughEditsAndDeletion(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamtest.DreamStore(t)
-	other, err := db.SignIn(ctx, "fixture-other", "Other", false)
+	other, err := db.Accounts.SignIn(ctx, "fixture-other", "Other", false)
 	if err != nil {
 		t.Fatal(err)
 	}

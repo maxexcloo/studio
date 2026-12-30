@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -69,7 +70,7 @@ func completed(ctx context.Context, always taste.Steering, prompt string) string
 // others and none takes on their sentence skeleton. missed is why the prompt at i should be written
 // again, once, though it could be used, or "". wrote takes each as it comes, with the model that wrote it, from several calls at once. One that
 // can't be written keeps those not begun from being asked for.
-func (s *Service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, missed func(i int, prompt string) string, wrote func(i int, prompt, model string)) error {
+func (s *Service) eachPrompt(ctx context.Context, a accounts.Account, model string, messages [][]radiance.ChatMessage, missed func(i int, prompt string) string, wrote func(i int, prompt, model string)) error {
 	ctx = radiance.WithPrompts(radiance.WithJob(ctx, "chat-prompts"), 1)
 	_, unwanted, err := s.Writing(ctx, a.ID, "chats")
 	if err != nil {
@@ -134,7 +135,7 @@ func (s *Service) eachPrompt(ctx context.Context, a store.Account, model string,
 
 // progress shows on the conversation that total prompts are being written, and returns what to call
 // as each is.
-func (s *Service) progress(a store.Account, c wire.Conversation, total int) func() {
+func (s *Service) progress(a accounts.Account, c wire.Conversation, total int) func() {
 	var mu sync.Mutex
 	done := 0
 	s.shows.Wait(a.ID, c.ID, WritingPrompts(done, total))
@@ -148,7 +149,7 @@ func (s *Service) progress(a store.Account, c wire.Conversation, total int) func
 
 // ideas chooses what each of n pictures of a brief shows, all in one call so no two are alike. Where
 // fewer can be used it asks once more, apart from those it has.
-func (s *Service) ideas(ctx context.Context, a store.Account, model string, brief SceneBrief, n int) (ideas.Plan, error) {
+func (s *Service) ideas(ctx context.Context, a accounts.Account, model string, brief SceneBrief, n int) (ideas.Plan, error) {
 	compiler := s.IdeasBy(ctx, a, model)
 	plan, err := compiler.Choose(ctx, brief.wanted, n)
 	if short := n - len(plan.Ideas); err == nil && short > 0 && !plan.Listed {
@@ -167,7 +168,7 @@ func (s *Service) ideas(ctx context.Context, a store.Account, model string, brie
 // ideas, as of a request that lists fewer things, are other takes of them. One whose prompt plainly
 // passes over its idea is asked for once more. The steps from the request to each prompt are kept for
 // its Prompt History.
-func (s *Service) EachScene(ctx context.Context, a store.Account, c wire.Conversation, brief SceneBrief, scenes int, add func(i int, prompt string)) error {
+func (s *Service) EachScene(ctx context.Context, a accounts.Account, c wire.Conversation, brief SceneBrief, scenes int, add func(i int, prompt string)) error {
 	progressed := s.progress(a, c, scenes)
 	ctx, model := s.writerModel(ctx, a, c.Model)
 	alike, plan := strings.TrimSpace(radiance.Variety["low"]), ideas.Plan{}
@@ -210,7 +211,7 @@ func (s *Service) EachScene(ctx context.Context, a store.Account, c wire.Convers
 
 // writeScenes replaces the shared prompt of a generate call asking for scenes with a prompt for
 // each scene.
-func (s *Service) writeScenes(ctx context.Context, a store.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
+func (s *Service) writeScenes(ctx context.Context, a accounts.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (json.RawMessage, error) {
 	if scenes < 1 {
 		return arguments, nil
 	}
@@ -274,7 +275,7 @@ func (b SceneBrief) ask(idea string, take int) string {
 
 // SceneBrief gathers what the writers of a generate call's scenes are told, each writing one alone,
 // and what their ideas are asked for with.
-func (s *Service) SceneBrief(ctx context.Context, a store.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (brief SceneBrief, err error) {
+func (s *Service) SceneBrief(ctx context.Context, a accounts.Account, c wire.Conversation, arguments json.RawMessage, scenes int) (brief SceneBrief, err error) {
 	var args struct {
 		Prompt     string
 		Characters []string

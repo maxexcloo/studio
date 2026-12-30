@@ -21,7 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // newService makes Chat's parts and the turns that draw on them.
@@ -34,7 +34,7 @@ func newService(a *assistant.Service) *Service {
 }
 
 // replying is a chat service as chattest.Replying makes one.
-func replying(t *testing.T, replies ...string) (*Service, store.Account, *[][]radiance.ChatMessage) {
+func replying(t *testing.T, replies ...string) (*Service, accounts.Account, *[][]radiance.ChatMessage) {
 	shared, a, asked := chattest.Replying(t, replies...)
 	s := newService(shared)
 	t.Cleanup(s.wait)

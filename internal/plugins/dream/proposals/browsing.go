@@ -13,7 +13,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // browsedLeast things saved in Civitai and Reddit let Dream suggest a project from them; it reads
@@ -26,7 +26,7 @@ const (
 // fromBrowsing suggests at most one new project from what the account saved while browsing Civitai
 // and Reddit, from the sites its Dream settings learn from. Only the phrases Taste learnt from those
 // saves reach the text model.
-func (s *Service) fromBrowsing(ctx context.Context, a store.Account, names, taken []string) ([]wire.Proposal, error) {
+func (s *Service) fromBrowsing(ctx context.Context, a accounts.Account, names, taken []string) ([]wire.Proposal, error) {
 	var browsed []taste.Browsed
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		state, err := s.ReadState(ctx, tx, a)

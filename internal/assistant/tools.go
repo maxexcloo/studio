@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -85,8 +86,8 @@ func asksArea(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &args) == nil && args.Area != nil
 }
 
-func (s *Service) writingTool(action string) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, body json.RawMessage) (any, error) {
+func (s *Service) writingTool(action string) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a accounts.Account, body json.RawMessage) (any, error) {
 		var args struct {
 			Model           string    `json:"model"`
 			Prompt          string    `json:"prompt"`
@@ -117,7 +118,7 @@ func (s *Service) writingTool(action string) func(context.Context, store.Account
 	}
 }
 
-func (s *Service) inspectTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) inspectTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ID    int64  `json:"id"`
 		Fault string `json:"fault"`
@@ -128,7 +129,7 @@ func (s *Service) inspectTool(ctx context.Context, a store.Account, raw json.Raw
 	return Refused(s.Inspect(ctx, a, args.ID, args.Fault))
 }
 
-func (s *Service) animateTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) animateTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Model           string   `json:"model"`
 		IDs             []int64  `json:"ids"`
@@ -182,7 +183,7 @@ func (s *Service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 
 // clipModel is the video model that made every one of the items, so extending them stays on it,
 // or "" when they aren't all one model's videos or it is no longer listed.
-func (s *Service) clipModel(ctx context.Context, a store.Account, ids []int64) string {
+func (s *Service) clipModel(ctx context.Context, a accounts.Account, ids []int64) string {
 	model := ""
 	for i, id := range ids {
 		item, err := s.Store.Media(ctx, a.ID, id)
@@ -201,7 +202,7 @@ func (s *Service) clipModel(ctx context.Context, a store.Account, ids []int64) s
 	return model
 }
 
-func (s *Service) editTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) editTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Model           string `json:"model"`
 		ID              int64  `json:"id"`
@@ -242,7 +243,7 @@ func (s *Service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count, LoRAs: named, Area: args.Area}))
 }
 
-func (s *Service) moreTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *Service) moreTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var input struct {
 		ID              int64  `json:"id"`
 		Scope           string `json:"scope"`
@@ -268,7 +269,7 @@ func (s *Service) moreTool(ctx context.Context, a store.Account, raw json.RawMes
 	return Refused(s.More(ctx, a, args))
 }
 
-func (s *Service) wantedAnimate(ctx context.Context, a store.Account, model string, ids []int64, loras []provenance.LoRA) error {
+func (s *Service) wantedAnimate(ctx context.Context, a accounts.Account, model string, ids []int64, loras []provenance.LoRA) error {
 	card := s.ModelCard(ctx, a, model)
 	if len(ids) == 0 {
 		return tools.WantedSettings(ctx, s.Services, a, model, provenance.Settings{LoRAs: loras}, card)
@@ -289,7 +290,7 @@ func (s *Service) wantedAnimate(ctx context.Context, a store.Account, model stri
 	return nil
 }
 
-func (s *Service) wantedItem(ctx context.Context, a store.Account, id int64, model string, imageEdit bool, loras *[]provenance.LoRA) error {
+func (s *Service) wantedItem(ctx context.Context, a accounts.Account, id int64, model string, imageEdit bool, loras *[]provenance.LoRA) error {
 	item, err := s.Store.Media(ctx, a.ID, id)
 	if err != nil {
 		return err

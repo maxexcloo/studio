@@ -48,6 +48,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
@@ -125,14 +126,14 @@ func (s Services) StudioModels() models.Roles {
 
 // OwnWriter is the text model the account's writing goes to before Studio's: its own, or an
 // uncensored version it prefers; empty where Studio's writes (radiance.Assistant.Prefers).
-func (s Services) OwnWriter(ctx context.Context, a store.Account) radiance.Model {
+func (s Services) OwnWriter(ctx context.Context, a accounts.Account) radiance.Model {
 	return s.Assistant.Prefers(ctx, s.Radiance, s.Store, a)
 }
 
 // WriteFor has the assistant's calls made with ctx write and read images for the account, with its
 // OwnWriter first and as it prefers uncensored versions. ctx says already whether anybody waits
 // (radiance.WithBackground).
-func (s Services) WriteFor(ctx context.Context, a store.Account) context.Context {
+func (s Services) WriteFor(ctx context.Context, a accounts.Account) context.Context {
 	versions, err := s.Store.UncensoredVersions(ctx, a)
 	if err != nil {
 		slog.Warn("Studio could not read its models' uncensored versions", "error", err)
@@ -142,7 +143,7 @@ func (s Services) WriteFor(ctx context.Context, a store.Account) context.Context
 
 // OwnWriterOut reports whether err is an outage of the account's OwnWriter, model, which then rests so
 // Studio's writes.
-func (s Services) OwnWriterOut(ctx context.Context, a store.Account, model string, err error) bool {
+func (s Services) OwnWriterOut(ctx context.Context, a accounts.Account, model string, err error) bool {
 	return err != nil && ctx.Err() == nil && s.OwnWriter(ctx, a).ID == model && s.Assistant.Rest(model, err)
 }
 
@@ -218,23 +219,23 @@ type Traffic struct {
 // Installs lets Library install from a site's link without depending on its plugin.
 type Installs struct {
 	// Civitai installs what a Civitai page or download link names, for Library's install.
-	Civitai func(ctx context.Context, a store.Account, link *url.URL) (agent.Download, error)
+	Civitai func(ctx context.Context, a accounts.Account, link *url.URL) (agent.Download, error)
 }
 
 // Posts lets core tools import a site's post from its link without depending on its plugin.
 type Posts struct {
 	// Import saves the images and videos of the post a link names, and whether the link names one.
 	// Items beside an error are those that arrived while others failed.
-	Import func(ctx context.Context, a store.Account, link string) ([]store.Media, bool, error)
+	Import func(ctx context.Context, a accounts.Account, link string) ([]store.Media, bool, error)
 }
 
 // Servers lets Chat call the tools of an account's outside MCP servers.
 type Servers struct {
 	// Tools are the tools of the account's servers among ids, by the names Chat offers them under,
 	// and the names of the servers that didn't answer.
-	Tools func(ctx context.Context, a store.Account, ids []string) (tools map[string]Tool, away []string, err error)
+	Tools func(ctx context.Context, a accounts.Account, ids []string) (tools map[string]Tool, away []string, err error)
 	// Allow lets Chat call the tool it offers by name among ids's servers without asking first.
-	Allow func(ctx context.Context, a store.Account, ids []string, name string) error
+	Allow func(ctx context.Context, a accounts.Account, ids []string, name string) error
 }
 
 type Contribution struct {
@@ -309,7 +310,7 @@ type Tool struct {
 	InputSchema   json.RawMessage
 	// AdminSchema replaces InputSchema for administrators, who may name more.
 	AdminSchema json.RawMessage
-	Call        func(context.Context, store.Account, json.RawMessage) (any, error)
+	Call        func(context.Context, accounts.Account, json.RawMessage) (any, error)
 }
 
 // Schema is the input schema an account sees.
@@ -333,8 +334,8 @@ type Image struct {
 }
 
 // Allowed reports whether an account may see and call a tool.
-func (t Tool) Allowed(a store.Account) bool {
-	return !t.Admin || a.Role == store.Administrator
+func (t Tool) Allowed(a accounts.Account) bool {
+	return !t.Admin || a.Role == accounts.Administrator
 }
 
 // Load configures the enabled plugins, offering Studio's core tools beside theirs.

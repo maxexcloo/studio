@@ -11,7 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/saves"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // toolPage is the most models or media a tool lists at once.
@@ -120,7 +120,7 @@ type toolMedia struct {
 	MediaID int64 `json:"mediaId,omitempty"`
 }
 
-func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) readTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action    string `json:"action"`
 		ID        int64  `json:"id"`
@@ -216,7 +216,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 }
 
 // liked is a page of what the account likes, the first beside its collections.
-func (s *service) liked(ctx context.Context, a store.Account, cursor string) (any, error) {
+func (s *service) liked(ctx context.Context, a accounts.Account, cursor string) (any, error) {
 	all, err := s.saves.Bookmarks(ctx, a, plugin.None{})
 	if err != nil {
 		return nil, err
@@ -234,7 +234,7 @@ func (s *service) liked(ctx context.Context, a store.Account, cursor string) (an
 	return page, nil
 }
 
-func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) saveTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action   string  `json:"action"`
 		Kind     string  `json:"kind"`
@@ -319,7 +319,7 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 
 // mediaPrompt is what a Civitai image or video was made from, which the screen sends with a bookmark
 // so Taste learns from it, or "" when Civitai doesn't say.
-func (s *service) mediaPrompt(ctx context.Context, a store.Account, id int64) string {
+func (s *service) mediaPrompt(ctx context.Context, a accounts.Account, id int64) string {
 	if m := s.saves.SavedMedia(ctx, a, []int64{id})[id]; m != nil {
 		return m.Prompt
 	}

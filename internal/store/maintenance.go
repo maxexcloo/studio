@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -30,7 +31,7 @@ type AccountJob struct {
 func (s *Store) OpenJobs(ctx context.Context, actor int64) ([]AccountJob, error) {
 	names := map[int64]string{}
 	err := s.Read(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT id,name FROM accounts")

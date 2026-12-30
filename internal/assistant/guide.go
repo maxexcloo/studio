@@ -10,12 +10,12 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // DraftGuideTool drafts a prompting guide for a generation model that has none, as a Library
 // guides record. It saves nothing: a guide shapes everyone's prompts, so a person approves it first.
-func (s *Service) DraftGuideTool(ctx context.Context, a store.Account, body json.RawMessage) (any, error) {
+func (s *Service) DraftGuideTool(ctx context.Context, a accounts.Account, body json.RawMessage) (any, error) {
 	ctx = radiance.WithJob(ctx, "guide")
 	var args struct {
 		Model           string `json:"model"`
@@ -66,13 +66,13 @@ func (s *Service) DraftGuideTool(ctx context.Context, a store.Account, body json
 }
 
 // Guides are the instructions of a generation model's prompting guide, or else its family's.
-func (s *Service) Guides(ctx context.Context, a store.Account, models []radiance.Model, model string) ([]string, error) {
+func (s *Service) Guides(ctx context.Context, a accounts.Account, models []radiance.Model, model string) ([]string, error) {
 	return library.GuideTexts(ctx, s.Store, a, radiance.Kin(models, model))
 }
 
 // aboutModel is what a prompt writer is told of the model it writes for, as the Library has it: what
 // it does best and the parts of its prompting guide that apply to run.
-func (s *Service) aboutModel(ctx context.Context, a store.Account, models []radiance.Model, model string, run prompts.GuideRun) (string, error) {
+func (s *Service) aboutModel(ctx context.Context, a accounts.Account, models []radiance.Model, model string, run prompts.GuideRun) (string, error) {
 	if model == "" {
 		return "", nil
 	}
@@ -86,7 +86,7 @@ func (s *Service) aboutModel(ctx context.Context, a store.Account, models []radi
 
 // known is the catalogue for looking up guides, or nil where Radiance doesn't answer: a guide found
 // by the model's own ID alone still serves.
-func (s *Service) known(ctx context.Context, a store.Account) []radiance.Model {
+func (s *Service) known(ctx context.Context, a accounts.Account) []radiance.Model {
 	if s.Radiance == nil {
 		return nil
 	}

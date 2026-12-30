@@ -14,7 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -24,7 +24,7 @@ func TestAnimateEnforcesNeverAndCarriesWritingTasteNotes(t *testing.T) {
 	ctx := t.Context()
 	s, a, asked := replying(t, `{"prompt":"A sailor in a wide hat walks down a sunlit pier."}`,
 		`{"prompt":"A sailor walks down a sunlit pier as waves roll in."}`)
-	a.Role = store.Administrator
+	a.Role = accounts.Administrator
 	a.Access.AllModels = true
 	a.Access.Features["promptAssistant"] = true
 	upstream := httptest.NewServer(radiancefake.New())

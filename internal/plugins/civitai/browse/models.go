@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 type Model struct {
@@ -198,7 +198,7 @@ type modelPage struct {
 	Next    string  `json:"nextCursor"`
 }
 
-func (s *Service) Models(ctx context.Context, a store.Account, in ModelFilters) (modelPage, error) {
+func (s *Service) Models(ctx context.Context, a accounts.Account, in ModelFilters) (modelPage, error) {
 	levels, ok := site.RatingLevels(in.Rating, a)
 	if !ok {
 		return modelPage{}, plugin.ToolError{Message: "Choose rating levels your account can see"}
@@ -300,7 +300,7 @@ func listed(m Model) Model {
 	return tile
 }
 
-func (s *Service) load(ctx context.Context, a store.Account, id int64) (Model, error) {
+func (s *Service) load(ctx context.Context, a accounts.Account, id int64) (Model, error) {
 	var m Model
 	if err := CheckID(id, "Civitai model"); err != nil {
 		return m, err
@@ -327,7 +327,7 @@ type baseModels struct {
 }
 
 // Enums lists Civitai's base models for the browse filters.
-func (s *Service) Enums(ctx context.Context, _ store.Account, _ plugin.None) (baseModels, error) {
+func (s *Service) Enums(ctx context.Context, _ accounts.Account, _ plugin.None) (baseModels, error) {
 	var reply struct {
 		Active []string `json:"ActiveBaseModel"`
 		All    []string `json:"BaseModel"`
@@ -349,7 +349,7 @@ type ModelRef struct {
 	ID int64 `json:"-" path:"id" label:"Civitai model"`
 }
 
-func (s *Service) Detail(ctx context.Context, a store.Account, in ModelRef) (Model, error) {
+func (s *Service) Detail(ctx context.Context, a accounts.Account, in ModelRef) (Model, error) {
 	m, err := s.load(ctx, a, in.ID)
 	if err != nil {
 		return Model{}, err

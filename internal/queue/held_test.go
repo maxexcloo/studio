@@ -50,7 +50,7 @@ func TestALargeRunHoldsAModelThatRefusesItsFirstJobs(t *testing.T) {
 		q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 	if err != nil {
 		t.Fatal(err)
 	}

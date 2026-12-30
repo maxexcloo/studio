@@ -238,7 +238,7 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 		"dream": {Enabled: true, Settings: map[string]any{"daily-limit-images": 1}},
 		"taste": {Enabled: true},
 	}), radiancefake.ImageModel, "grok-imagine-image")
-	if _, err := f.DB.SetPersonalFeatures(t.Context(), 1, map[string]bool{"cloudModels": true}); err != nil {
+	if _, err := f.DB.Accounts.SetPersonalFeatures(t.Context(), 1, map[string]bool{"cloudModels": true}); err != nil {
 		t.Fatal(err)
 	}
 	events := apitest.Stream(t, f, "")

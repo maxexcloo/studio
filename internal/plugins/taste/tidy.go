@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -369,7 +370,7 @@ func (t *tidying) candidates() []Suggestion {
 
 // generalising asks the text model for one wider entry in place of several narrow ones on a side
 // that share an idea, or none. Only plain words and tags, not rules, generalise.
-func (s *service) generalising(ctx context.Context, a store.Account, t *tidying, side string) (Suggestion, bool, error) {
+func (s *service) generalising(ctx context.Context, a accounts.Account, t *tidying, side string) (Suggestion, bool, error) {
 	var narrow []entry
 	for _, e := range t.entries {
 		if e.side == side && e.words() && !e.ref.Always && !e.ref.Never {
@@ -453,7 +454,7 @@ func andList(items []string) string {
 
 // askWriter has the assistant model answer an instruction in a JSON object, read into T and
 // checked by check (radiance.Write).
-func askWriter[T any](ctx context.Context, s *service, a store.Account, job, instruction string, check func(*T) string) (T, error) {
+func askWriter[T any](ctx context.Context, s *service, a accounts.Account, job, instruction string, check func(*T) string) (T, error) {
 	ctx = radiance.WithJob(radiance.WithBackground(ctx), job)
 	ask := s.write
 	if ask == nil {

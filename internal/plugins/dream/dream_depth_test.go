@@ -322,7 +322,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	other, err := f.DB.Account(t.Context(), "other", "Other")
+	other, err := f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	// Another account's Dream job does not hold Dream's idle delay.
 	f.Stop()
 	f = depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1, "idle-minutes": 120})
-	other, err = f.DB.Account(t.Context(), "other", "Other")
+	other, err = f.DB.Accounts.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)
 	}

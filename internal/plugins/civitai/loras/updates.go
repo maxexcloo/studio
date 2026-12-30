@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 var (
@@ -36,8 +36,8 @@ func (s *Service) CheckDaily(ctx context.Context) {
 }
 
 // CheckNow starts an update check for an administrator; the event says when it is done.
-func (s *Service) CheckNow(_ context.Context, a store.Account, _ plugin.None) (plugin.None, error) {
-	if a.Role != store.Administrator {
+func (s *Service) CheckNow(_ context.Context, a accounts.Account, _ plugin.None) (plugin.None, error) {
+	if a.Role != accounts.Administrator {
 		return plugin.None{}, plugin.Refuse(403, "Administrator access required")
 	}
 	s.goTask(func() { s.checkUpdates(s.Context) })
@@ -59,7 +59,7 @@ func (s *Service) checkUpdates(ctx context.Context) {
 			slog.Warn("Studio could not look its LoRAs up on Civitai", "error", err)
 		}
 	}
-	if recipients, err := s.Store.AccessRecipients(ctx, 0, "*"); err == nil {
+	if recipients, err := s.Store.Accounts.AccessRecipients(ctx, 0, "*"); err == nil {
 		for _, account := range recipients {
 			updatesChecked.Publish(s.Publish, account, struct{}{})
 		}

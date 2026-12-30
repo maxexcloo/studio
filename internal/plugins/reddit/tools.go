@@ -9,7 +9,7 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // The actions of Reddit's tools.
@@ -88,7 +88,7 @@ func shortPost(p post, text int) toolPost {
 	return out
 }
 
-func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) readTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action    string `json:"action"`
 		Path      string `json:"path"`
@@ -176,7 +176,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	return nil, plugin.Choose(readActions)
 }
 
-func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) saveTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Action    string `json:"action"`
 		Kind      string `json:"kind"`
@@ -233,7 +233,7 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 
 // importWholePost saves all of a post's media for a tool: the item itself where it has one, else
 // those that arrived and how many didn't.
-func (s *service) importWholePost(ctx context.Context, a store.Account, id, subreddit string) (any, error) {
+func (s *service) importWholePost(ctx context.Context, a accounts.Account, id, subreddit string) (any, error) {
 	if !postID.MatchString(id) || (subreddit != "" && !community.MatchString(subreddit)) {
 		return nil, plugin.ToolError{Message: "Choose a Reddit post"}
 	}
@@ -274,7 +274,7 @@ type lookMedia struct {
 	Image   string `json:"image,omitempty"`
 }
 
-func (s *service) lookTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) lookTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		ID        string   `json:"id"`
 		Subreddit string   `json:"subreddit"`
@@ -334,7 +334,7 @@ func (s *service) lookTool(ctx context.Context, a store.Account, raw json.RawMes
 	return plugin.Images{Value: map[string]any{"posts": []lookPost{record}}, Images: images}, nil
 }
 
-func (s *service) lookPosts(ctx context.Context, a store.Account, rawIDs []string) (any, error) {
+func (s *service) lookPosts(ctx context.Context, a accounts.Account, rawIDs []string) (any, error) {
 	seen := map[string]bool{}
 	ids := make([]string, 0, len(rawIDs))
 	for _, id := range rawIDs {

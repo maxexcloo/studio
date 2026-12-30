@@ -22,7 +22,7 @@ func TestActionsTellPagesOnlyOfChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	account, err := db.SignIn(ctx, "local", "Studio", true)
+	account, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,8 +43,8 @@ func TestActionsTellPagesOnlyOfChanges(t *testing.T) {
 	for _, event := range []events.Kind[store.Media]{store.MediaMarked, store.MediaUpdated, store.MediaVerdict, store.ReferenceSaved} {
 		event.Observe(hub, func(int64, store.Media) { told = append(told, event.Name()) })
 	}
-	for _, event := range []events.Kind[store.IDs]{store.GalleryViewed, store.GalleryUnviewed} {
-		event.Observe(hub, func(int64, store.IDs) { told = append(told, event.Name()) })
+	for _, event := range []events.Kind[events.IDs]{store.GalleryViewed, store.GalleryUnviewed} {
+		event.Observe(hub, func(int64, events.IDs) { told = append(told, event.Name()) })
 	}
 	store.CollectionSaved.Observe(hub, func(int64, store.Collection) { told = append(told, store.CollectionSaved.Name()) })
 	store.ViewSaved.Observe(hub, func(int64, store.View) { told = append(told, store.ViewSaved.Name()) })
@@ -131,7 +131,7 @@ func TestPageAndMatching(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	account, err := db.SignIn(ctx, "local", "Studio", true)
+	account, err := db.Accounts.SignIn(ctx, "local", "Studio", true)
 	if err != nil {
 		t.Fatal(err)
 	}

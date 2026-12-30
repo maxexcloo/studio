@@ -36,7 +36,7 @@ func TestReceiveMeasuresJPEGWithLargeMetadata(t *testing.T) {
 	files.thumbnail = func(_ context.Context, _, output string) error {
 		return os.WriteFile(output, []byte("thumb"), 0o600)
 	}
-	account, err := db.Account(ctx, "local", "Studio")
+	account, err := db.Accounts.Account(ctx, "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}

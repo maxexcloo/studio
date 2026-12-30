@@ -38,7 +38,7 @@ func cleaner(t *testing.T) (*Files, func(name string, data []byte) store.Media) 
 	files.thumbnail = func(_ context.Context, _, output string) error {
 		return os.WriteFile(output, []byte("fixture thumb"), 0o600)
 	}
-	a, err := db.Account(t.Context(), "local", "Studio")
+	a, err := db.Accounts.Account(t.Context(), "local", "Studio")
 	if err != nil {
 		t.Fatal(err)
 	}

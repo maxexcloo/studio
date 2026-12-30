@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -28,10 +29,10 @@ var newTasteStore = testsqlite.Template(func(ctx context.Context, db *store.Stor
 	return db.MigratePlugin(ctx, "taste", sub)
 })
 
-func tasteStore(t testing.TB) (*service, store.Account) {
+func tasteStore(t testing.TB) (*service, accounts.Account) {
 	t.Helper()
 	db := newTasteStore(t)
-	a, err := db.Account(t.Context(), "person", "Person")
+	a, err := db.Accounts.Account(t.Context(), "person", "Person")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestRepeatedAvoidanceIsLearntUntilRemoved(t *testing.T) {
 		r := httptest.NewRequest(http.MethodDelete, "/", nil)
 		r.SetPathValue("id", fmt.Sprint(id))
 		w := httptest.NewRecorder()
-		plugin.Handle(s.dismissAsk).Serve(w, r, store.Account{ID: account})
+		plugin.Handle(s.dismissAsk).Serve(w, r, accounts.Account{ID: account})
 		return w.Code
 	}
 	if code := dismiss(a.ID+1, p.Asks[0].ID); code != 404 {

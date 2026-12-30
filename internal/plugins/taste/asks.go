@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -372,7 +373,7 @@ type askNamed struct {
 }
 
 // dismissAsk removes a learnt pattern for good.
-func (s *service) dismissAsk(ctx context.Context, a store.Account, in askNamed) (plugin.None, error) {
+func (s *service) dismissAsk(ctx context.Context, a accounts.Account, in askNamed) (plugin.None, error) {
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var kind, key string
 		if err := tx.QueryRowContext(ctx, `SELECT a.kind,coalesce(al.into_key,a.key) FROM taste_asks a

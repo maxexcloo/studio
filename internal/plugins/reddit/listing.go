@@ -17,7 +17,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // Redlib's RSS (REDLIB_ENABLE_RSS) carries each post's title, author, link, date and media, built
@@ -298,7 +298,7 @@ type listingQuery struct {
 // listing answers a Redlib listing page (`path`, as the browser's place menu names it) after a
 // post (`after`), with the first picture of each post warming as a thumbnail. A user's profile
 // that lists nothing, as a hidden or suspended one does, answers with a search for their posts.
-func (s *service) listing(ctx context.Context, a store.Account, in listingQuery) (listingPage, error) {
+func (s *service) listing(ctx context.Context, a accounts.Account, in listingQuery) (listingPage, error) {
 	raw, after := in.Path, in.After
 	author, searched := "", false
 	if page, err := url.Parse(raw); err == nil {
@@ -452,7 +452,7 @@ func (s *service) read(ctx context.Context, raw, after string) (listingPage, int
 }
 
 // markImported names the gallery item of each image and video the account has imported.
-func (s *service) markImported(ctx context.Context, a store.Account, posts []post) error {
+func (s *service) markImported(ctx context.Context, a accounts.Account, posts []post) error {
 	var keys []string
 	for _, p := range posts {
 		for i := range p.Media {
@@ -487,7 +487,7 @@ type thumbQuery struct {
 	Range string `json:"-" header:"Range"`
 }
 
-func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ store.Account) {
+func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ accounts.Account) {
 	path := r.URL.Query().Get("path")
 	if !validPath(mediaPath, path) {
 		plugin.Problem(w, 400, "Choose a Reddit image or video")
@@ -510,7 +510,7 @@ type fileRef struct {
 
 // file streams one of Redlib's media files, ranges included. A playlist's relative parts resolve
 // under the same route.
-func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) {
+func (s *service) file(w http.ResponseWriter, r *http.Request, _ accounts.Account) {
 	path := "/" + r.PathValue("path")
 	if r.URL.RawQuery != "" {
 		path += "?" + r.URL.RawQuery
@@ -571,7 +571,7 @@ type postPage struct {
 // post answers one post, as a pasted link names it, with its comments: its own feed on Redlib
 // (`/r/<subreddit>/comments/<id>.rss`) and the page beside it, whose comments are threaded, best
 // first unless `sort` names another order.
-func (s *service) post(ctx context.Context, a store.Account, in postQuery) (postPage, error) {
+func (s *service) post(ctx context.Context, a accounts.Account, in postQuery) (postPage, error) {
 	if !postID.MatchString(in.ID) || (in.Subreddit != "" && !community.MatchString(in.Subreddit)) {
 		return postPage{}, plugin.ToolError{Message: "Choose a Reddit post"}
 	}
@@ -667,7 +667,7 @@ type postMetadata struct {
 
 // metadata says whether a post's image carries generation metadata (Automatic1111 or ComfyUI), and
 // what it says, reading only the head of the file, where PNG writers put it.
-func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ store.Account) {
+func (s *service) metadata(w http.ResponseWriter, r *http.Request, _ accounts.Account) {
 	path := r.URL.Query().Get("path")
 	if !validPath(mediaPath, path) {
 		plugin.Problem(w, 400, "Choose a Reddit image")
@@ -728,7 +728,7 @@ type sharedPost struct {
 
 // share resolves a Reddit share link, /r/<subreddit>/s/<code>, to its post: Redlib follows Reddit's
 // redirect for it and answers with the post's own address.
-func (s *service) share(ctx context.Context, _ store.Account, in shareQuery) (sharedPost, error) {
+func (s *service) share(ctx context.Context, _ accounts.Account, in shareQuery) (sharedPost, error) {
 	if !community.MatchString(in.Subreddit) || !shareCode.MatchString(in.Code) {
 		return sharedPost{}, plugin.ToolError{Message: "Choose a Reddit share link"}
 	}

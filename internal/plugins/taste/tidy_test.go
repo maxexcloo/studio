@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
@@ -48,7 +48,7 @@ func pending(t *testing.T, s *service, account int64) []Suggestion {
 	return p.Suggestions
 }
 
-func decide(t *testing.T, s *service, a store.Account, id int64, action string) {
+func decide(t *testing.T, s *service, a accounts.Account, id int64, action string) {
 	t.Helper()
 	if _, err := s.tidyTool(t.Context(), a, fmt.Appendf(nil, `{"suggestion":%d,"action":%q}`, id, action)); err != nil {
 		t.Fatal(err)

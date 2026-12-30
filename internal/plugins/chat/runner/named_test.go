@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A run its call left unnamed queues before it is named, already under the person's words, which a
@@ -33,7 +34,7 @@ func TestARunIsNamedAfterItQueues(t *testing.T) {
 			}, func(string, any) {})
 			talk := conversations.New(shared, files.New(shared))
 			s := New(shared, talk, calls.New(shared, talk), writer.New(shared, talk))
-			tool := plugin.Tool{Call: func(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
+			tool := plugin.Tool{Call: func(ctx context.Context, a accounts.Account, _ json.RawMessage) (any, error) {
 				defer close(queued)
 				jobs, err := s.Store.CreateJobBatch(ctx, []store.Job{{AccountID: a.ID, Kind: "image", Model: "m", Request: []byte(`{"prompt":"fog"}`),
 					Origin: "chat", Run: jobrequest.Run(ctx), SetTitle: jobrequest.RunTitle(ctx)}}, nil, nil)

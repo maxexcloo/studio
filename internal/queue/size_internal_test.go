@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -22,7 +23,7 @@ func TestDefaultSizeTakesAnEditsLastPictureShape(t *testing.T) {
 	if _, err := f.q.db.IngestMedia(ctx, picture.Path, &picture); err != nil {
 		t.Fatal(err)
 	}
-	f.q.SetPrepare(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	f.q.SetPrepare(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
 		if params["size"] == nil {
 			params["size"] = json.RawMessage(`"1024x1024"`)
 		}

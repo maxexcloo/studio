@@ -17,7 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // listedFile is a file beside Radiance; Item is the ID of the Library model or LoRA it holds, where there is one, and Orphaned marks a model file no fleet entry loads, known
@@ -89,7 +89,7 @@ func (l library) titled(ctx context.Context, downloads []agent.Download) []title
 
 // downloads lists only the downloads in flight, for Activity, without matching each file to the
 // fleet and Library as files does.
-func (l library) downloads(ctx context.Context, a store.Account, _ plugin.None) (downloadListing, error) {
+func (l library) downloads(ctx context.Context, a accounts.Account, _ plugin.None) (downloadListing, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return downloadListing{}, err
 	}
@@ -104,7 +104,7 @@ func (l library) downloads(ctx context.Context, a store.Account, _ plugin.None) 
 // has type "lora" and its record's family, matched by the file's stem. A model file is matched to
 // the fleet model that names it, or by its stem while the fleet can't be read, and takes the type
 // its Library record names, else the kind of the card Studio last saw, and its card's family.
-func (l library) files(ctx context.Context, a store.Account, _ plugin.None) (fileListing, error) {
+func (l library) files(ctx context.Context, a accounts.Account, _ plugin.None) (fileListing, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return fileListing{}, err
 	}
@@ -214,7 +214,7 @@ type downloadForm struct {
 
 // addFile downloads an HTTPS link, such as a Hugging Face or Civitai one. Radiance finds a LoRA in its lora-dir on
 // the next request that names it, so a finished download is usable without a restart.
-func (l library) addFile(ctx context.Context, a store.Account, in downloadForm) (agent.Download, error) {
+func (l library) addFile(ctx context.Context, a accounts.Account, in downloadForm) (agent.Download, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return agent.Download{}, err
 	}
@@ -241,7 +241,7 @@ type fileUpload struct {
 
 // uploadFile streams a file from the browser onto Radiance's disks, which may take far longer
 // than the server's usual read deadline.
-func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	if !plugin.Respond(w, l.MayManageFiles(a), "") {
 		return
 	}
@@ -274,7 +274,7 @@ type folderFile struct {
 	Name      string `json:"name"`
 }
 
-func (l library) removeFile(ctx context.Context, a store.Account, in namedFile) (folderFile, error) {
+func (l library) removeFile(ctx context.Context, a accounts.Account, in namedFile) (folderFile, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return folderFile{}, err
 	}
@@ -302,7 +302,7 @@ type downloadID struct {
 }
 
 // cancelDownload stops a download in flight, or clears a finished one from the list.
-func (l library) cancelDownload(ctx context.Context, a store.Account, in downloadID) (agent.Download, error) {
+func (l library) cancelDownload(ctx context.Context, a accounts.Account, in downloadID) (agent.Download, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return agent.Download{}, err
 	}
@@ -444,7 +444,7 @@ func (l library) announce(ctx context.Context, d agent.Download) {
 }
 
 func (l library) administrators(ctx context.Context) []int64 {
-	ids, err := l.Store.AccessRecipients(ctx, 0, "")
+	ids, err := l.Store.Accounts.AccessRecipients(ctx, 0, "")
 	if err != nil {
 		slog.Error("find download event recipients", "error", err)
 	}
@@ -458,7 +458,7 @@ type renameForm struct {
 
 // renameFile moves a model or LoRA file to another name in its folder; a LoRA's metadata and
 // record and a model's fleet entries move with it.
-func (l library) renameFile(ctx context.Context, a store.Account, in renameForm) (agent.File, error) {
+func (l library) renameFile(ctx context.Context, a accounts.Account, in renameForm) (agent.File, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return agent.File{}, err
 	}
@@ -488,7 +488,7 @@ type checksum struct {
 }
 
 // checksum reads a file through for its SHA-256, to compare with the one its source publishes.
-func (l library) checksum(ctx context.Context, a store.Account, in folderFile) (checksum, error) {
+func (l library) checksum(ctx context.Context, a accounts.Account, in folderFile) (checksum, error) {
 	if err := l.MayManageFiles(a); err != nil {
 		return checksum{}, err
 	}

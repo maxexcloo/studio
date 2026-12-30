@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -34,10 +35,10 @@ var newStore = testsqlite.Template(func(ctx context.Context, db *store.Store) er
 })
 
 // testService is a service with one account, whose cloud model "cloud/talker" converse answers.
-func testService(t *testing.T, converse func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error)) (*Service, store.Account) {
+func testService(t *testing.T, converse func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error)) (*Service, accounts.Account) {
 	t.Helper()
 	db := newStore(t)
-	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
+	a := accounts.Account{Access: accounts.Access{Features: map[string]bool{"cloudModels": true}}}
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(t.Context(), "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID)
 	}); err != nil {
@@ -56,7 +57,7 @@ func testService(t *testing.T, converse func(context.Context, string, []radiance
 }
 
 // replying is a service whose writer gives each reply in turn, and the messages it was asked with.
-func replying(t *testing.T, replies ...string) (*Service, store.Account, *[][]radiance.ChatMessage) {
+func replying(t *testing.T, replies ...string) (*Service, accounts.Account, *[][]radiance.ChatMessage) {
 	t.Helper()
 	asked, written := &[][]radiance.ChatMessage{}, 0
 	var mu sync.Mutex
@@ -82,7 +83,7 @@ func replying(t *testing.T, replies ...string) (*Service, store.Account, *[][]ra
 
 // compiling is a service whose text model names list where asked for ideas and writes each as write
 // says, and what it was asked.
-func compiling(t *testing.T, list []string, write func(idea string) string) (*Service, store.Account, func() [][]radiance.ChatMessage) {
+func compiling(t *testing.T, list []string, write func(idea string) string) (*Service, accounts.Account, func() [][]radiance.ChatMessage) {
 	t.Helper()
 	var mu sync.Mutex
 	var asked [][]radiance.ChatMessage

@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -41,7 +42,7 @@ type ReuseRequest struct {
 }
 
 // Reuse runs gallery items, or a set's, again with the changes asked, and names the items it skipped.
-func (s Service) Reuse(ctx context.Context, a store.Account, args ReuseRequest) (*Report, []int64, error) {
+func (s Service) Reuse(ctx context.Context, a accounts.Account, args ReuseRequest) (*Report, []int64, error) {
 	var err error
 	if args.Model, err = s.Model(ctx, a, args.Kind, args.Model); err != nil {
 		return nil, nil, err
@@ -122,7 +123,7 @@ func (s Service) Reuse(ctx context.Context, a store.Account, args ReuseRequest) 
 }
 
 // inSet names the items of the set a request gives in place of IDs, one result each.
-func (s Service) inSet(ctx context.Context, a store.Account, args *ReuseRequest) error {
+func (s Service) inSet(ctx context.Context, a accounts.Account, args *ReuseRequest) error {
 	if args.Set == 0 {
 		return nil
 	}
@@ -148,7 +149,7 @@ func (s Service) inSet(ctx context.Context, a store.Account, args *ReuseRequest)
 }
 
 // change is how a request rewrites each item's prompt, by its swap then its addition; nil for neither.
-func (s Service) change(ctx context.Context, a store.Account, args ReuseRequest) (func(string) string, error) {
+func (s Service) change(ctx context.Context, a accounts.Account, args ReuseRequest) (func(string) string, error) {
 	var change func(string) string
 	if args.Swap != nil {
 		if args.Swap.From == "" {
@@ -190,7 +191,7 @@ type UpscaleRequest struct {
 }
 
 // Upscale queues an upscale of a gallery image or video with the account's upscaler.
-func (s Service) Upscale(ctx context.Context, a store.Account, args UpscaleRequest) (*Report, error) {
+func (s Service) Upscale(ctx context.Context, a accounts.Account, args UpscaleRequest) (*Report, error) {
 	source, err := s.Store.Media(ctx, a.ID, args.ID)
 	if err != nil {
 		return nil, invalid("choose an image or video in the gallery")

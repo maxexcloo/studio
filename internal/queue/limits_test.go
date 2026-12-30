@@ -63,7 +63,7 @@ func TestLimitRunsCapsInFlightPerRoute(t *testing.T) {
 			q.Wait()
 			db.Close()
 		}()
-		account, err := db.Account(ctx, "fixture", "Fixture")
+		account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,7 @@ func dreamVideoYields(t *testing.T, untaken bool, progress int, yields bool) {
 			q.Wait()
 			db.Close()
 		}()
-		account, err := db.Account(ctx, "fixture", "Fixture")
+		account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -232,7 +232,7 @@ func TestDreamWaitsOutTheQuietAfterOwnWork(t *testing.T) {
 			q.Wait()
 			db.Close()
 		}()
-		account, err := db.Account(ctx, "fixture", "Fixture")
+		account, err := db.Accounts.Account(ctx, "fixture", "Fixture")
 		if err != nil {
 			t.Fatal(err)
 		}

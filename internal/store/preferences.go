@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -341,8 +342,8 @@ func (p Preferences) AddOns(level string) []string {
 // ErrPresetHidden refuses a preset named as one the account can't see.
 var ErrPresetHidden = errors.New("An uncensored preset your account can't use has this name")
 
-// Shown are the presets the account may see and use.
-func (a Account) Shown(presets []ChatPreset) []ChatPreset {
+// ShownPresets are the presets the account may see and use.
+func ShownPresets(a accounts.Account, presets []ChatPreset) []ChatPreset {
 	return slices.DeleteFunc(slices.Clone(presets), func(p ChatPreset) bool {
 		return p.Uncensored && !a.Access.Features["uncensoredModels"]
 	})
@@ -411,13 +412,13 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 	if err != nil || !slices.ContainsFunc(deref(out.ChatPresets), uncensored) && !out.prefersUncensored() {
 		return out, err
 	}
-	a, err := s.EnabledAccount(ctx, account)
+	a, err := s.Accounts.EnabledAccount(ctx, account)
 	// An account turned off keeps its settings but has no access.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return out, err
 	}
 	if out.ChatPresets != nil {
-		out.ChatPresets = new(a.Shown(*out.ChatPresets))
+		out.ChatPresets = new(ShownPresets(a, *out.ChatPresets))
 	}
 	if !a.Access.Features["uncensoredModels"] {
 		out.PreferUncensored = nil
@@ -430,12 +431,12 @@ func uncensored(p ChatPreset) bool { return p.Uncensored }
 // keepHidden is an account's new list of presets with those it can't see kept, as it was never
 // shown them to send back.
 func keepHidden(ctx context.Context, tx *sql.Tx, account int64, presets []ChatPreset) ([]ChatPreset, error) {
-	a, err := fetchAccount(ctx, tx, account)
+	a, err := accounts.FetchAccount(ctx, tx, account)
 	if err != nil || a.Access.Features["uncensoredModels"] {
 		return presets, err
 	}
 	if slices.ContainsFunc(presets, uncensored) {
-		return nil, FeatureError("uncensoredModels")
+		return nil, accounts.FeatureError("uncensoredModels")
 	}
 	var raw string
 	err = tx.QueryRowContext(ctx, `SELECT value FROM account_preferences WHERE account_id=?`, account).Scan(&raw)
@@ -479,7 +480,7 @@ func (s *Store) AccountWork(ctx context.Context, admin, account int64) (AccountW
 	if err != nil {
 		return AccountWork{}, err
 	}
-	a, err := s.EnabledAccount(ctx, account)
+	a, err := s.Accounts.EnabledAccount(ctx, account)
 	// An account turned off keeps its settings but has no access.
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return AccountWork{}, err
@@ -498,7 +499,7 @@ func (s *Store) PatchAccountWork(ctx context.Context, admin, account int64, patc
 // adminOf refuses an actor who isn't an administrator and an account that doesn't exist.
 func (s *Store) adminOf(ctx context.Context, admin, account int64) error {
 	return s.Read(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, admin); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, admin); err != nil {
 			return err
 		}
 		var found int
@@ -515,12 +516,12 @@ func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Prefe
 	}
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		if patch.prefersUncensored() {
-			a, err := fetchAccount(ctx, tx, account)
+			a, err := accounts.FetchAccount(ctx, tx, account)
 			if err != nil {
 				return err
 			}
 			if !a.Access.Features["uncensoredModels"] {
-				return FeatureError("uncensoredModels")
+				return accounts.FeatureError("uncensoredModels")
 			}
 		}
 		if patch.ChatPresets != nil {
@@ -559,54 +560,6 @@ func (s *Store) ResetPreferences(ctx context.Context, account int64) (Preference
 	}
 	_, err = s.WriteDB.ExecContext(ctx, `UPDATE account_preferences SET value=? WHERE account_id=?`, string(raw), account)
 	return kept, err
-}
-
-type SessionDevice struct {
-	ID        string `json:"id"`
-	CreatedAt int64  `json:"createdAt"`
-	UsedAt    int64  `json:"usedAt"`
-	UserAgent string `json:"userAgent"`
-	Current   bool   `json:"current"`
-}
-
-func (s *Store) SessionDevices(ctx context.Context, account int64, current string) ([]SessionDevice, error) {
-	rows, err := s.ReadDB.QueryContext(ctx, `SELECT public_id,created_at,used_at,user_agent,token_hash=? FROM sessions
-		WHERE account_id=? ORDER BY created_at DESC,public_id`, current, account)
-	if err != nil {
-		return nil, err
-	}
-	return database.Collect(rows, func(rows *sql.Rows) (SessionDevice, error) {
-		var d SessionDevice
-		err := rows.Scan(&d.ID, &d.CreatedAt, &d.UsedAt, &d.UserAgent, &d.Current)
-		return d, err
-	})
-}
-
-func (s *Store) RevokeSessionDevice(ctx context.Context, account int64, id string) (string, error) {
-	defer s.Wrote()
-	var hash string
-	err := s.WriteDB.QueryRowContext(ctx, `DELETE FROM sessions WHERE account_id=? AND public_id=? RETURNING token_hash`, account, id).Scan(&hash)
-	return hash, err
-}
-
-// RevokeOtherSessions ends every session of the account except the one whose token hashes to
-// current, returning each ended session's public ID and token hash.
-func (s *Store) RevokeOtherSessions(ctx context.Context, account int64, current string) (map[string]string, error) {
-	defer s.Wrote()
-	rows, err := s.WriteDB.QueryContext(ctx, `DELETE FROM sessions WHERE account_id=? AND token_hash<>? RETURNING public_id,token_hash`, account, current)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	ended := map[string]string{}
-	for rows.Next() {
-		var id, hash string
-		if err := rows.Scan(&id, &hash); err != nil {
-			return nil, err
-		}
-		ended[id] = hash
-	}
-	return ended, rows.Err()
 }
 
 type PromptRecord struct {

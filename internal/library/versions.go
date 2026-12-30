@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -40,7 +41,7 @@ type history struct {
 	Before   int64          `json:"before"`
 }
 
-func (l library) versions(ctx context.Context, a store.Account, in historyQuery) (history, error) {
+func (l library) versions(ctx context.Context, a accounts.Account, in historyQuery) (history, error) {
 	kind, id := in.Kind, in.ID
 	owner, err := l.owner(ctx, a, in.recordRef, false)
 	if err != nil {
@@ -94,7 +95,7 @@ type revertForm struct {
 	From    int64 `json:"from"`
 }
 
-func (l library) revert(ctx context.Context, a store.Account, form revertForm) (Entry, error) {
+func (l library) revert(ctx context.Context, a accounts.Account, form revertForm) (Entry, error) {
 	kind, id := form.Kind, form.ID
 	owner, err := l.owner(ctx, a, form.recordRef, true)
 	if err != nil {
@@ -147,11 +148,11 @@ type exported struct {
 	Entries []Entry `json:"entries"`
 }
 
-func (l library) export(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (l library) export(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	kind := r.PathValue("kind")
 	owner, ok := l.scope(kind, a)
 	if !ok {
-		plugin.Respond(w, store.ErrForbidden, notFound)
+		plugin.Respond(w, accounts.ErrForbidden, notFound)
 		return
 	}
 	result, err := allVisible(r.Context(), l.Store, owner, kind, a)
@@ -162,7 +163,7 @@ func (l library) export(w http.ResponseWriter, r *http.Request, a store.Account)
 	plugin.JSON(w, 200, exported{result})
 }
 
-func allVisible(ctx context.Context, db *store.Store, owner int64, kind string, a store.Account) ([]Entry, error) {
+func allVisible(ctx context.Context, db *store.Store, owner int64, kind string, a accounts.Account) ([]Entry, error) {
 	result := []Entry{}
 	after := ""
 	for {

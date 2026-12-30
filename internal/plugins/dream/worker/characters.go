@@ -26,6 +26,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -78,7 +79,7 @@ func openCharacters(ctx context.Context, tx *sql.Tx, account int64) (cards []wir
 // characterStep takes the account's character card one step on: the next pictures of the one being
 // made, else a new one a day after the last, those of Taste's old cast first, while nobody is here
 // and none waits to be judged. It reports whether it did anything, after which the step is over.
-func (s *Service) characterStep(ctx context.Context, a store.Account, v snapshot, now time.Time) (bool, error) {
+func (s *Service) characterStep(ctx context.Context, a accounts.Account, v snapshot, now time.Time) (bool, error) {
 	id, p := a.ID, v.state.Effective
 	if s.Radiance == nil || s.Queue == nil || !s.Runs(ctx, "image", provenance.ProviderRadiance) {
 		return false, nil
@@ -151,7 +152,7 @@ func (s *Service) characterStep(ctx context.Context, a store.Account, v snapshot
 
 // continueCharacter makes a character's next pictures once its last ones are done, or gives up on
 // one a picture of which failed for good.
-func (s *Service) continueCharacter(ctx context.Context, a store.Account, v snapshot, c wire.Card, now time.Time) (bool, error) {
+func (s *Service) continueCharacter(ctx context.Context, a accounts.Account, v snapshot, c wire.Card, now time.Time) (bool, error) {
 	if slices.ContainsFunc(c.Jobs, func(j wire.CardJob) bool {
 		return slices.Contains([]string{"queued", "running", "cancelling"}, j.Status)
 	}) {
@@ -188,7 +189,7 @@ type pictureMaker struct {
 // characterMaker chooses the model for a character: the one named, which made their earlier
 // pictures, else one that takes pictures, so each looks like the last: the account's image model
 // or one already open first.
-func (s *Service) characterMaker(ctx context.Context, a store.Account, v snapshot, model string, now time.Time) (pictureMaker, error) {
+func (s *Service) characterMaker(ctx context.Context, a accounts.Account, v snapshot, model string, now time.Time) (pictureMaker, error) {
 	m := pictureMaker{RadianceModels: &core.RadianceModels{Account: a, OthersBusy: v.othersBusy}}
 	models, err := m.Selectable(ctx, s.Service, "image", provenance.ProviderRadiance)
 	if err != nil || len(models) == 0 {
@@ -242,7 +243,7 @@ func (s *Service) characterMaker(ctx context.Context, a store.Account, v snapsho
 // newCharacter writes a card's character: the person its words describe, or without a card someone
 // made up, whose card it adds. It answers no card after withdrawing one whose words describe
 // someone under 18.
-func (s *Service) newCharacter(ctx context.Context, a store.Account, c wire.Card, m pictureMaker) (wire.Card, error) {
+func (s *Service) newCharacter(ctx context.Context, a accounts.Account, c wire.Card, m pictureMaker) (wire.Card, error) {
 	var in wire.Inputs
 	_ = json.Unmarshal(c.Inputs, &in)
 	if in.Character == nil {
@@ -277,7 +278,7 @@ func (s *Service) newCharacter(ctx context.Context, a store.Account, c wire.Card
 
 // makePictures queues the next of a character's pictures and marks the card generating, or ready
 // once it has them all.
-func (s *Service) makePictures(ctx context.Context, a store.Account, version int64, c wire.Card, m pictureMaker, now time.Time) (bool, error) {
+func (s *Service) makePictures(ctx context.Context, a accounts.Account, version int64, c wire.Card, m pictureMaker, now time.Time) (bool, error) {
 	id, roles := a.ID, characterRoles(c.Character)
 	set, err := s.generate.CardSet(ctx, id, c.ID)
 	if err != nil {
@@ -408,7 +409,7 @@ type writtenCharacter struct{ Name, Appearance string }
 // writeCharacter names a character and writes their appearance on a local text model, from words
 // about them or, without any, as someone new inside what the account likes. Each is an adult,
 // unlike the characters it saved and turned down.
-func (s *Service) writeCharacter(ctx context.Context, a store.Account, words string, m pictureMaker) (writtenCharacter, error) {
+func (s *Service) writeCharacter(ctx context.Context, a accounts.Account, words string, m pictureMaker) (writtenCharacter, error) {
 	var none writtenCharacter
 	if s.Assistant == nil {
 		return none, radiance.ErrNoModel
@@ -487,7 +488,7 @@ func (s *Service) writeCharacter(ctx context.Context, a store.Account, words str
 }
 
 // localReply answers with a Radiance text model alone, but for the fallback of a preset that chose it.
-func (s *Service) localReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
+func (s *Service) localReply(ctx context.Context, a accounts.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx = s.writer.Writing(ctx, a)
 	model, ok := s.Assistant.Local(ctx, models, "", false)
 	if !ok {

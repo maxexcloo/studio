@@ -8,11 +8,11 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
-func (s *Service) State(ctx context.Context, a store.Account, _ plugin.None) (wire.StateView, error) {
+func (s *Service) State(ctx context.Context, a accounts.Account, _ plugin.None) (wire.StateView, error) {
 	rules := s.Settings
 	now := time.Now()
 	start, tomorrow := core.LocalDay(now)

@@ -1,4 +1,4 @@
-package store_test
+package accounts_test
 
 import (
 	"database/sql"
@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -18,19 +18,19 @@ func TestSaveSessionCapsNewestFiftyPerAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	a, err := db.Account(t.Context(), "a", "A")
+	a, err := db.Accounts.Account(t.Context(), "a", "A")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := db.Account(t.Context(), "b", "B")
+	b, err := db.Accounts.Account(t.Context(), "b", "B")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Each session was last used a second after the one before, all before the next starts.
 	base := time.Now().Add(-time.Hour).Unix()
 	for i := range 55 {
-		hash := store.TokenHash(fmt.Sprintf("a-%02d", i))
-		if err := db.SaveSession(t.Context(), a.ID, hash, ""); err != nil {
+		hash := accounts.TokenHash(fmt.Sprintf("a-%02d", i))
+		if err := db.Accounts.SaveSession(t.Context(), a.ID, hash, ""); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.Write(t.Context(), func(tx *sql.Tx) error {
@@ -40,20 +40,20 @@ func TestSaveSessionCapsNewestFiftyPerAccount(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.SaveSession(t.Context(), b.ID, store.TokenHash("b-0"), ""); err != nil {
+	if err := db.Accounts.SaveSession(t.Context(), b.ID, accounts.TokenHash("b-0"), ""); err != nil {
 		t.Fatal(err)
 	}
-	devices, err := db.SessionDevices(t.Context(), a.ID, "")
+	devices, err := db.Accounts.SessionDevices(t.Context(), a.ID, "")
 	if err != nil || len(devices) != 50 {
 		t.Fatalf("account a sessions = %d (%v), want 50", len(devices), err)
 	}
-	if _, _, err := db.Session(t.Context(), store.TokenHash("a-00")); err == nil {
+	if _, _, err := db.Accounts.Session(t.Context(), accounts.TokenHash("a-00")); err == nil {
 		t.Error("oldest session should have been evicted")
 	}
-	if _, _, err := db.Session(t.Context(), store.TokenHash("a-54")); err != nil {
+	if _, _, err := db.Accounts.Session(t.Context(), accounts.TokenHash("a-54")); err != nil {
 		t.Errorf("newest session missing: %v", err)
 	}
-	if _, _, err := db.Session(t.Context(), store.TokenHash("b-0")); err != nil {
+	if _, _, err := db.Accounts.Session(t.Context(), accounts.TokenHash("b-0")); err != nil {
 		t.Errorf("other account session evicted: %v", err)
 	}
 }

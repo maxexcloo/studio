@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func readAllocation(ctx context.Context, tx *sql.Tx, account int64) (wire.Allocation, error) {
@@ -100,7 +100,7 @@ func (s *Service) OwnAllowance(ctx context.Context, tx *sql.Tx, account int64, k
 
 func validLimit(n int) bool { return n >= 0 && n <= 10_000 }
 
-func (s *Service) SetAllocation(ctx context.Context, a store.Account, in wire.Allocation) (wire.Allocation, error) {
+func (s *Service) SetAllocation(ctx context.Context, a accounts.Account, in wire.Allocation) (wire.Allocation, error) {
 	if (in.ImageLimit != nil && !validLimit(*in.ImageLimit)) || (in.VideoLimit != nil && !validLimit(*in.VideoLimit)) {
 		return wire.Allocation{}, plugin.ToolError{Message: "Dream allocations must be between zero and 10,000"}
 	}
@@ -116,7 +116,7 @@ func (s *Service) SetAllocation(ctx context.Context, a store.Account, in wire.Al
 	return in, err
 }
 
-func (s *Service) ResetLimit(ctx context.Context, a store.Account, in wire.KindForm) (wire.Quota, error) {
+func (s *Service) ResetLimit(ctx context.Context, a accounts.Account, in wire.KindForm) (wire.Quota, error) {
 	if in.Kind != "image" && in.Kind != "video" {
 		return wire.Quota{}, plugin.ToolError{Message: "Choose image or video"}
 	}

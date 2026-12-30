@@ -358,7 +358,7 @@ func (s *service) themeNames(ctx context.Context, account int64, unnamed []int, 
 	if s.write == nil && (s.Assistant == nil || s.Radiance == nil) {
 		return nil, radiance.ErrNoModel
 	}
-	a, err := s.Store.EnabledAccount(ctx, account)
+	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if err != nil {
 		return nil, err
 	}

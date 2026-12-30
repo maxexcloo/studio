@@ -18,6 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -30,7 +31,7 @@ func unserved(job store.Job, err error) bool {
 
 // movable reports whether another working model can take a failed job as it was asked.
 func (q *Queue) movable(job store.Job) bool {
-	a, err := q.db.EnabledAccount(q.ctx, job.AccountID)
+	a, err := q.db.Accounts.EnabledAccount(q.ctx, job.AccountID)
 	if err != nil {
 		return false
 	}
@@ -118,8 +119,8 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 	ctx := context.WithoutCancel(q.ctx)
 	err := q.db.SetRetry(ctx, job.ID, 0, job.RetryAttempts)
 	if err == nil {
-		var account store.Account
-		if account, err = q.db.EnabledAccount(ctx, job.AccountID); err == nil {
+		var account accounts.Account
+		if account, err = q.db.Accounts.EnabledAccount(ctx, job.AccountID); err == nil {
 			// A job a person already retried or cleared is archived, so its claim fails.
 			if _, err = q.retry(ctx, account, job.ID, job.RetryAttempts+1, switches); err == nil {
 				return
@@ -141,7 +142,7 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 // skips a model paused after repeated failures or that failed to load, keeps the job's LoRAs within
 // its family, fits its size to the model and says on the job where it went. Any allowed models are
 // the only Radiance ones it may move a Radiance job to.
-func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job, allowed []string) (store.Job, bool) {
+func (q *Queue) Closest(ctx context.Context, a accounts.Account, job store.Job, allowed []string) (store.Job, bool) {
 	if _, cloud := q.providers[job.Route()].(FallbackProvider); cloud {
 		// The provider says why it ran locally.
 		return q.fallback(ctx, a, job, FallbackAsked)

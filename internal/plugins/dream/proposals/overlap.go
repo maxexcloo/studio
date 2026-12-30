@@ -15,7 +15,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -73,7 +73,7 @@ func examples(list []string) []string {
 // waiting or declined goes, one like an archived project suggests bringing it back and one like
 // another project suggests widening that one. One naming what the account never wants goes too.
 // Then two projects grown alike suggest a merge.
-func (s *Service) overlaps(ctx context.Context, a store.Account, drafted []wire.Proposal) ([]wire.Proposal, error) {
+func (s *Service) overlaps(ctx context.Context, a accounts.Account, drafted []wire.Proposal) ([]wire.Proposal, error) {
 	steering, err := s.Taste().Steering(ctx, a.ID, "dream")
 	if err != nil {
 		return nil, err
@@ -187,7 +187,7 @@ func (s *Service) overlaps(ctx context.Context, a store.Account, drafted []wire.
 
 // merging suggests folding the most alike two projects that aren't archived into one, the older
 // keeping its settings with a brief that holds both; none while no two are mergeAlike.
-func (s *Service) merging(ctx context.Context, a store.Account, known []wire.Project, vectors [][]float32) (wire.Proposal, bool, error) {
+func (s *Service) merging(ctx context.Context, a accounts.Account, known []wire.Project, vectors [][]float32) (wire.Proposal, bool, error) {
 	keep, fold, score := -1, -1, mergeAlike
 	for i := range known {
 		for j := i + 1; j < len(known); j++ {

@@ -29,7 +29,7 @@ func TestAnimatingAPictureLikesIt(t *testing.T) {
 		map[string]config.Plugin{"chat": {Enabled: true}, "taste": {Enabled: true},
 			"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
 	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201)).Token
-	account, err := f.DB.EnabledAccount(t.Context(), 1)
+	account, err := f.DB.Accounts.EnabledAccount(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

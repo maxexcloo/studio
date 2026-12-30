@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 //go:embed migrations/*.sql
@@ -143,8 +144,8 @@ func (s *service) dreamChanged(account int64, value any) {
 // Administration › Users does.
 const account = `,"account":{"type":"integer","description":"An administrator's: another account's taste, by its ID from accounts."}`
 
-func (s *service) tasteTool(action string) func(context.Context, store.Account, json.RawMessage) (any, error) {
-	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) tasteTool(action string) func(context.Context, accounts.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 		var args struct {
 			Account int64 `json:"account"`
 		}
@@ -189,7 +190,7 @@ func tasteEditSchema(chat, dream, cloud bool) string {
 ` + noteSchema(dream)
 }
 
-func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) editTasteTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var edit struct {
 		preferenceEdit
 		Note    *noteAction `json:"note"`
@@ -213,7 +214,7 @@ func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.R
 	return s.editProfile(ctx, a, edit.preferenceEdit)
 }
 
-func (s *service) resetTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) resetTasteTool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Ask        int64 `json:"ask"`
 		Everything bool  `json:"everything"`
@@ -238,7 +239,7 @@ func (s *service) resetTasteTool(ctx context.Context, a store.Account, raw json.
 	return s.resetLearnt(ctx, a, plugin.None{})
 }
 
-func (s *service) rateLoRATool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+func (s *service) rateLoRATool(ctx context.Context, a accounts.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		Name   string `json:"name"`
 		Rating string `json:"rating"`

@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -25,12 +26,12 @@ var guidesSent = struct {
 	at map[string]time.Time
 }{at: map[string]time.Time{}}
 
-func (s Service) guideSentKey(ctx context.Context, a store.Account, guides []string) string {
+func (s Service) guideSentKey(ctx context.Context, a accounts.Account, guides []string) string {
 	return fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, jobrequest.From(ctx).Ref, strings.Join(guides, "\x00"))
 }
 
 // guidesOf are the prompting guides of a model among entries, or of a cloud model they leave out.
-func (s Service) guidesOf(ctx context.Context, a store.Account, entries []ModelEntry, model string) ([]string, error) {
+func (s Service) guidesOf(ctx context.Context, a accounts.Account, entries []ModelEntry, model string) ([]string, error) {
 	kin := radiance.Kin(nil, model)
 	if i := slices.IndexFunc(entries, func(e ModelEntry) bool { return e.ID == model }); i >= 0 {
 		kin = entries[i].kin
@@ -54,7 +55,7 @@ func WithGuides(ctx context.Context, guides ...[]string) context.Context {
 
 // guided reports whether the writer of a call's prompts was given a model's guides: Chat's say so
 // (WithGuides), and an MCP conversation's came with an earlier call's reply (newGuides, models).
-func (s Service) guided(ctx context.Context, a store.Account, guides []string) bool {
+func (s Service) guided(ctx context.Context, a accounts.Account, guides []string) bool {
 	if known, ok := ctx.Value(guidedKey{}).(map[string]bool); ok {
 		return known[strings.Join(guides, "\x00")]
 	}
@@ -68,7 +69,7 @@ func (s Service) guided(ctx context.Context, a store.Account, guides []string) b
 // a prompting guide the prompts weren't written to. A prompt has one form, so where the writer knows
 // the guides of several of the models, and they differ, it is adapted for each. A call that chooses its
 // own enhance, or leaves guides out of its add-ons, keeps to that.
-func (s Service) adapting(ctx context.Context, a store.Account, args Request, entries []ModelEntry, models []string) (map[string]string, error) {
+func (s Service) adapting(ctx context.Context, a accounts.Account, args Request, entries []ModelEntry, models []string) (map[string]string, error) {
 	out := map[string]string{}
 	if args.Enhance != "" || args.Kind == "audio" || !a.Access.Features["promptAssistant"] ||
 		args.EnhanceAddOns != nil && !slices.Contains(*args.EnhanceAddOns, store.AddOnGuides) {
@@ -99,7 +100,7 @@ func (s Service) adapting(ctx context.Context, a store.Account, args Request, en
 // newGuides are the prompting guides of the models an MCP conversation hasn't had in the last
 // half hour, by model, so a guide comes with its model's first use and again once a client has
 // likely summarised it away.
-func (s Service) newGuides(ctx context.Context, a store.Account, entries []ModelEntry, kind string, models []string) (map[string]string, error) {
+func (s Service) newGuides(ctx context.Context, a accounts.Account, entries []ModelEntry, kind string, models []string) (map[string]string, error) {
 	if entries == nil && slices.ContainsFunc(models, func(m string) bool { return s.Queue.ProviderOf(kind, m) != provenance.ProviderCloud }) {
 		var err error
 		if entries, err = s.catalogue(ctx, a, kind); err != nil {

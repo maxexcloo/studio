@@ -13,12 +13,13 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // Uncensored is what Chat's parts share where the cloud lists a writer and its uncensored version, with the
 // account's access as given and, with on, the account preferring uncensored versions. asked lists each model asked to write.
-func Uncensored(t *testing.T, access, on bool, fail func(model string) error) (*assistant.Service, store.Account, func() []string) {
+func Uncensored(t *testing.T, access, on bool, fail func(model string) error) (*assistant.Service, accounts.Account, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
 	var asked []string

@@ -23,6 +23,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -36,7 +37,7 @@ var errSteered = errors.New("The person sent a message")
 type Batch struct {
 	s *Service
 	batchCall
-	a store.Account
+	a accounts.Account
 	c wire.Conversation
 
 	// parent is the turn's context; ctx also ends when a steer cuts the batch short.
@@ -109,7 +110,7 @@ type batchCall struct {
 	halt     func(error)
 }
 
-func (s *Service) newBatch(ctx context.Context, a store.Account, c wire.Conversation, call batchCall) *Batch {
+func (s *Service) newBatch(ctx context.Context, a accounts.Account, c wire.Conversation, call batchCall) *Batch {
 	b := &Batch{s: s, batchCall: call, a: a, c: c, parent: ctx, was: cmp.Or(assistant.MenuText(call.asked, 60), c.Title),
 		ready: make(chan int, promptlist.Max), worked: make(chan struct{}), rejected: map[int]string{}, copies: map[string]int{}}
 	if b.written = writer.WritingsOf(ctx); b.written == nil {

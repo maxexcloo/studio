@@ -9,12 +9,13 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 var noHats = domains.New(domains.Offers{Taste: domainstest.Taste{Steers: taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "hats", Never: true}}}}}})
 
 // neverHats is a service whose account never wants hats, with its writer's replies.
-func neverHats(t *testing.T, replies ...string) (*Service, store.Account, func() []string) {
+func neverHats(t *testing.T, replies ...string) (*Service, accounts.Account, func() []string) {
 	s, a, asked := replying(t, replies...)
 	s.Enabled = func(id string) bool { return id == "taste" }
 	s.Core = noHats
@@ -36,14 +37,14 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 		plain  = `{"prompt":"a sailor at dusk"}`
 	)
 	image := capability.Set{Kind: "image"}
-	change := func(mode ChangeAction) func(*Service, store.Account, Input) (string, error) {
-		return func(s *Service, a store.Account, input Input) (string, error) {
+	change := func(mode ChangeAction) func(*Service, accounts.Account, Input) (string, error) {
+		return func(s *Service, a accounts.Account, input Input) (string, error) {
 			input.Mode = mode
 			draft, err := s.askChange(t.Context(), a, input, nil, image)
 			return string(draft.Patch["prompt"]), err
 		}
 	}
-	for name, write := range map[string]func(*Service, store.Account, Input) (string, error){
+	for name, write := range map[string]func(*Service, accounts.Account, Input) (string, error){
 		"recreate": change(ActionRecreate),
 		"edit":     change(ActionEdit),
 	} {
@@ -78,13 +79,13 @@ func TestNeverCoversWhatStudioWrites(t *testing.T) {
 // what the prompt they start from or the person's own change holds.
 func TestIdeasKeepToNever(t *testing.T) {
 	t.Parallel()
-	iterate := func(change string) func(*testing.T, *Service, store.Account, string) (string, error) {
-		return func(t *testing.T, s *Service, a store.Account, prompt string) (string, error) {
+	iterate := func(change string) func(*testing.T, *Service, accounts.Account, string) (string, error) {
+		return func(t *testing.T, s *Service, a accounts.Account, prompt string) (string, error) {
 			draft, err := s.vary(t.Context(), a, Input{Model: "cloud/talker", Prompt: prompt, Change: change, Variants: 2}, nil, capability.Set{Kind: "image"}, nil)
 			return strings.Join(draft.Variations, " "), err
 		}
 	}
-	more := func(t *testing.T, s *Service, a store.Account, prompt string) (string, error) {
+	more := func(t *testing.T, s *Service, a accounts.Account, prompt string) (string, error) {
 		a.Access.Features["promptAssistant"], a.Access.AllModels = true, true
 		queueing(t, s)
 		item := store.Media{AccountID: a.ID, Kind: "image", MIME: "image/png", Width: 8, Height: 8, Path: "p.png", Prompt: prompt, Model: "m"}
@@ -100,7 +101,7 @@ func TestIdeasKeepToNever(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		prompt string
-		write  func(*testing.T, *Service, store.Account, string) (string, error)
+		write  func(*testing.T, *Service, accounts.Account, string) (string, error)
 		stands bool
 	}{
 		"iterate, the writer's word": {"a sailor", iterate("make it moodier"), false},

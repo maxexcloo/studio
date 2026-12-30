@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -105,7 +106,7 @@ type bookmarkPage struct {
 	Items []bookmark `json:"items"`
 }
 
-func (s *service) bookmarks(ctx context.Context, a store.Account, in bookmarkQuery) (bookmarkPage, error) {
+func (s *service) bookmarks(ctx context.Context, a accounts.Account, in bookmarkQuery) (bookmarkPage, error) {
 	list := strings.TrimSpace(in.List)
 	if len(list) > maxCollectionName {
 		return bookmarkPage{}, plugin.ToolError{Message: badList}
@@ -152,7 +153,7 @@ type saveForm struct {
 }
 
 // saveRoute serves save, whose body may be left out.
-func (s *service) saveRoute(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *service) saveRoute(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	var in saveForm
 	if r.ContentLength != 0 && !plugin.Decode(w, r, &in) {
 		return
@@ -164,7 +165,7 @@ func (s *service) saveRoute(w http.ResponseWriter, r *http.Request, a store.Acco
 }
 
 // save likes a post or follows a subreddit or user.
-func (s *service) save(ctx context.Context, a store.Account, in saveForm) (plugin.None, error) {
+func (s *service) save(ctx context.Context, a accounts.Account, in saveForm) (plugin.None, error) {
 	if err := in.normalise(); err != nil {
 		return plugin.None{}, err
 	}
@@ -205,7 +206,7 @@ func (s *service) save(ctx context.Context, a store.Account, in saveForm) (plugi
 }
 
 // unsave unlikes a post or unfollows a subreddit or user; a post leaving one collection stays liked.
-func (s *service) unsave(ctx context.Context, a store.Account, in place) (plugin.None, error) {
+func (s *service) unsave(ctx context.Context, a accounts.Account, in place) (plugin.None, error) {
 	if err := in.normalise(); err != nil {
 		return plugin.None{}, err
 	}
@@ -251,7 +252,7 @@ type collectionRename struct {
 }
 
 // renameCollection moves a collection's posts to another name, joining the one that has it.
-func (s *service) renameCollection(ctx context.Context, a store.Account, in collectionRename) (plugin.None, error) {
+func (s *service) renameCollection(ctx context.Context, a accounts.Account, in collectionRename) (plugin.None, error) {
 	from, to := in.Name, strings.TrimSpace(in.To)
 	if strings.EqualFold(from, likedList) || strings.EqualFold(to, likedList) {
 		return plugin.None{}, plugin.ToolError{Message: "Liked cannot be renamed"}
@@ -277,7 +278,7 @@ func (s *service) renameCollection(ctx context.Context, a store.Account, in coll
 }
 
 // deleteCollection removes a collection, whose posts stay liked.
-func (s *service) deleteCollection(ctx context.Context, a store.Account, in collection) (plugin.None, error) {
+func (s *service) deleteCollection(ctx context.Context, a accounts.Account, in collection) (plugin.None, error) {
 	name := in.Name
 	if strings.EqualFold(name, likedList) {
 		return plugin.None{}, plugin.ToolError{Message: "Liked cannot be deleted"}

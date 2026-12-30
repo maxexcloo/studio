@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/fleet"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -74,7 +75,7 @@ type TrailStepStarted struct {
 
 // ServeTrailStep checks an Iterate step and answers 202, then writes and queues it apart from the
 // request, so it finishes whatever becomes of the page. A "trail-step" event brings the outcome.
-func (s *Service) ServeTrailStep(w http.ResponseWriter, r *http.Request, a store.Account) {
+func (s *Service) ServeTrailStep(w http.ResponseWriter, r *http.Request, a accounts.Account) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	// A job's request may carry an inpainting mask, as POST /api/jobs takes.
 	var input TrailStepInput
@@ -96,9 +97,9 @@ func (s *Service) ServeTrailStep(w http.ResponseWriter, r *http.Request, a store
 }
 
 // checkTrailStep refuses a step that could not be written or run, before any writing starts.
-func (s *Service) checkTrailStep(ctx context.Context, a store.Account, input TrailStepInput) error {
+func (s *Service) checkTrailStep(ctx context.Context, a accounts.Account, input TrailStepInput) error {
 	if !a.Access.Features["promptAssistant"] {
-		return store.FeatureError("promptAssistant")
+		return accounts.FeatureError("promptAssistant")
 	}
 	if !strings.HasPrefix(input.Trail, "trail:") || len(input.Trail) > 64 || len(input.Key) > 64 ||
 		strings.TrimSpace(input.BasePrompt) == "" || len(input.BasePrompt) > 16384 ||
@@ -133,7 +134,7 @@ func (s *Service) checkTrailStep(ctx context.Context, a store.Account, input Tra
 }
 
 // trailJob is the step's job with the written settings in place of its own.
-func (s *Service) trailJob(ctx context.Context, a store.Account, input TrailStepInput, written map[string]json.RawMessage) (store.Job, error) {
+func (s *Service) trailJob(ctx context.Context, a accounts.Account, input TrailStepInput, written map[string]json.RawMessage) (store.Job, error) {
 	job := input.Job.Request.Job(input.Job.Kind, input.Job.Provider)
 	job.Model, job.OriginRef = input.Job.Model, input.Trail
 	// A step still shows who the one it changes or varies did, beside anyone the composer adds.
@@ -194,7 +195,7 @@ func asText(text string) json.RawMessage {
 }
 
 // backgroundTrailStep writes and queues a step, and tells the account's pages how it went.
-func (s *Service) backgroundTrailStep(a store.Account, input TrailStepInput) {
+func (s *Service) backgroundTrailStep(a accounts.Account, input TrailStepInput) {
 	ctx, cancel := context.WithTimeout(radiance.WithTrace(s.Context), trailStepBudget)
 	defer cancel()
 	ctx = fleet.ShowLoads(ctx, s.Publish, s.Radiance, s.Store, a)
@@ -210,7 +211,7 @@ func (s *Service) backgroundTrailStep(a store.Account, input TrailStepInput) {
 	trailStepReady.Publish(s.Publish, a.ID, out)
 }
 
-func (s *Service) writeTrailStep(ctx context.Context, a store.Account, input TrailStepInput) (trailStepWritten, error) {
+func (s *Service) writeTrailStep(ctx context.Context, a accounts.Account, input TrailStepInput) (trailStepWritten, error) {
 	ctx = radiance.WithJob(ctx, "vary")
 	ctx = radiance.WithUncensored(ctx, a.Access.Features["uncensoredModels"])
 	ask := Input{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,

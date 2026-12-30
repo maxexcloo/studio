@@ -15,7 +15,7 @@ func (s *Service) outside(ctx context.Context, account int64, c wire.Conversatio
 	if len(c.Servers) == 0 || !model.Capabilities.Tools || s.Servers == nil || s.Servers.Tools == nil {
 		return nil, "", nil
 	}
-	a, err := s.Store.EnabledAccount(ctx, account)
+	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if err != nil {
 		return nil, "", err
 	}

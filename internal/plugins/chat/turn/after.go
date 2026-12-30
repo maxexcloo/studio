@@ -11,11 +11,11 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/plugins/chat/writer"
 	"github.com/maxexcloo/studio/internal/safety"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // title names a conversation after its first reply with the assistant model, unless someone named it.
-func (s *Service) title(ctx context.Context, a store.Account, c wire.Conversation, reply string) {
+func (s *Service) title(ctx context.Context, a accounts.Account, c wire.Conversation, reply string) {
 	first, err := s.conversations.FirstAsked(ctx, a.ID, c.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return
@@ -42,7 +42,7 @@ func (s *Service) title(ctx context.Context, a store.Account, c wire.Conversatio
 
 // offerNext offers the person short next messages under a chat's newest reply, unless a later turn,
 // such as a queued message's, has begun. A failure leaves none.
-func (s *Service) offerNext(ctx context.Context, a store.Account, c wire.Conversation, reply string) {
+func (s *Service) offerNext(ctx context.Context, a accounts.Account, c wire.Conversation, reply string) {
 	if now, err := s.conversations.Lookup(ctx, a.ID, c.ID); err != nil || now.Turn != c.Turn || now.Status == "running" {
 		return
 	}
@@ -88,7 +88,7 @@ func (s *Service) offerNext(ctx context.Context, a store.Account, c wire.Convers
 
 // holds shows on the conversation what writing after its turn waits for, leaving alone what a turn that has
 // begun since shows.
-func (s *Service) holds(a store.Account, c wire.Conversation) writer.Hold {
+func (s *Service) holds(a accounts.Account, c wire.Conversation) writer.Hold {
 	return writer.Hold{
 		Wait: func(ctx context.Context, start time.Time, refused error) error {
 			return s.answering.WaitForMemory(ctx, a.ID, c, start, refused)

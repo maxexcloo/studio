@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // A clip longer than its model makes in one go is made in parts, each with its own prompt and from
@@ -30,11 +31,11 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	if _, err := q.Admit(t.Context(), a, job); err == nil || !strings.Contains(err.Error(), "up to 1.00 seconds") {
 		t.Fatalf("a long clip with nothing to write its parts: %v", err)
 	}
-	q.SetPrepare(func(_ context.Context, _ store.Account, job *store.Job, _ map[string]json.RawMessage) error {
+	q.SetPrepare(func(_ context.Context, _ accounts.Account, job *store.Job, _ map[string]json.RawMessage) error {
 		job.InParts = true
 		return nil
 	})
-	q.SetExpand(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
 		parts := jobrequest.ClipParts(params)
 		for i := range parts {
 			parts[i].Prompt = []string{"leaves", "crosses", "lands"}[i]
@@ -104,7 +105,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	check(admitted, "crosses", "lands")
 
 	// The word check reads every part's prompt together, before any part is sent.
-	q.SetExpand(func(_ context.Context, _ store.Account, _ *store.Job, params map[string]json.RawMessage) error {
+	q.SetExpand(func(_ context.Context, _ accounts.Account, _ *store.Job, params map[string]json.RawMessage) error {
 		parts := jobrequest.ClipParts(params)
 		for i := range parts {
 			parts[i].Prompt = []string{"leaves", "a teen crosses", "wearing lingerie"}[i]
@@ -124,7 +125,7 @@ func TestLongClipIsMadeInParts(t *testing.T) {
 	}
 
 	// Parts nobody could write fail the job, in Studio's own words.
-	q.SetExpand(func(context.Context, store.Account, *store.Job, map[string]json.RawMessage) error { return nil })
+	q.SetExpand(func(context.Context, accounts.Account, *store.Job, map[string]json.RawMessage) error { return nil })
 	if admitted, err = q.Admit(t.Context(), a, job); err != nil {
 		t.Fatal(err)
 	}

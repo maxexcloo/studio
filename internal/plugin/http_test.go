@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/queue/failures"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 func TestRespondMapsSharedErrors(t *testing.T) {
@@ -18,8 +18,8 @@ func TestRespondMapsSharedErrors(t *testing.T) {
 		body   string
 	}{
 		{sql.ErrNoRows, 404, "Card not found"},
-		{store.ErrModelAccess, 403, store.ErrModelAccess.Error()},
-		{store.FeatureError("dream"), 403, "Dream"},
+		{accounts.ErrModelAccess, 403, accounts.ErrModelAccess.Error()},
+		{accounts.FeatureError("dream"), 403, "Dream"},
 		{failures.FieldError{Field: "size", Err: failures.ErrInvalidJob}, 400, `"field":"size"`},
 		{ToolError{Message: "Name a model"}, 400, "Name a model"},
 		{errors.New("disk full"), 500, "Studio could not complete the request"},

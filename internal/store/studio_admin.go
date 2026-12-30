@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 )
 
@@ -41,7 +42,7 @@ func (s *Store) SaveSetting(ctx context.Context, actor int64, key string, value 
 		return err
 	}
 	return s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		if version != nil {
@@ -111,7 +112,7 @@ func (s *Store) KeepSettings(ctx context.Context, values map[string]json.RawMess
 // ClearSetting removes an administrator's runtime setting.
 func (s *Store) ClearSetting(ctx context.Context, actor int64, key string) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM studio_settings WHERE key=?", key)
@@ -146,7 +147,7 @@ type Recent struct {
 func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, error) {
 	out := []OwnerStats{}
 	err := s.Read(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT a.id,a.name,
@@ -193,7 +194,7 @@ type PurgedMedia struct {
 func (s *Store) PurgeGalleryBatch(ctx context.Context, actor, account int64, limit int) ([]PurgedMedia, error) {
 	var out []PurgedMedia
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id=?", account).Scan(&account); err != nil {
@@ -264,7 +265,7 @@ func (s *Store) SetMediaSizes(ctx context.Context, sizes map[int64]int64) error 
 func (s *Store) FailedCounts(ctx context.Context, actor int64) (map[int64]int64, error) {
 	counts := map[int64]int64{}
 	err := s.Read(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT account_id,count(*) FROM jobs
@@ -290,7 +291,7 @@ func (s *Store) FailedCounts(ctx context.Context, actor int64) (map[int64]int64,
 func (s *Store) ClearFailed(ctx context.Context, actor int64, owner *int64) (map[int64]int64, error) {
 	cleared := map[int64]int64{}
 	err := s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
+		if err := accounts.RequireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `UPDATE jobs SET archived_at=?1 WHERE status IN ('failed','cancelled')

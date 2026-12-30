@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
@@ -140,7 +141,7 @@ func (s *Service) rerun(ctx context.Context, account int64) (tried []int64, err 
 	if err != nil || len(failed) == 0 {
 		return tried, err
 	}
-	a, err := s.Store.EnabledAccount(ctx, account)
+	a, err := s.Store.Accounts.EnabledAccount(ctx, account)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tried, nil
 	}
@@ -176,7 +177,7 @@ func (s *Service) rerun(ctx context.Context, account int64) (tried []int64, err 
 }
 
 // readmit queues a failed member's job again in its place on its card, as its reruns-th rerun.
-func (s *Service) readmit(ctx context.Context, a store.Account, card int64, label string, reruns int, old store.Job) error {
+func (s *Service) readmit(ctx context.Context, a accounts.Account, card int64, label string, reruns int, old store.Job) error {
 	jobs := []store.Job{{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
 		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, ResultTitle: old.ResultTitle, Fallback: old.Fallback, Characters: old.Characters, History: old.History.Before(), ParentID: old.ParentID, SetID: old.SetID,
 		GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action}}

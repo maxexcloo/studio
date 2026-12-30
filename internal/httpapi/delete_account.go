@@ -7,21 +7,21 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/accounts"
 )
 
 // stopWithin is how long erasing an account waits for its running jobs to stop.
 const stopWithin = 30 * time.Second
 
 // deleteAccount signs a user out for good, then erases everything that was theirs.
-func (a API) deleteAccount(ctx context.Context, account store.Account, in plugin.AccountID) (plugin.None, error) {
+func (a API) deleteAccount(ctx context.Context, account accounts.Account, in plugin.AccountID) (plugin.None, error) {
 	if err := administrators(account); err != nil {
 		return plugin.None{}, err
 	}
-	if err := a.DB.DeleteAccount(ctx, account.ID, in.ID); err != nil {
+	if err := a.DB.Accounts.DeleteAccount(ctx, account.ID, in.ID); err != nil {
 		return plugin.None{}, adminError(err)
 	}
-	a.notifyAccess(ctx, store.AccountChanged, in.ID, "")
+	a.notifyAccess(ctx, accounts.AccountChanged, in.ID, "")
 	a.Events.DeleteAccount(in.ID)
 	// Closing the page doesn't stop it.
 	if err := a.eraseAccount(context.WithoutCancel(ctx), in.ID); err != nil {
@@ -33,7 +33,7 @@ func (a API) deleteAccount(ctx context.Context, account store.Account, in plugin
 
 // EraseDeleted finishes erasing the accounts a stop of Studio left partly erased, once, at start.
 func (a API) EraseDeleted(ctx context.Context) {
-	accounts, err := a.DB.ErasingAccounts(ctx)
+	accounts, err := a.DB.Accounts.ErasingAccounts(ctx)
 	if err != nil {
 		slog.Error("Find the deleted accounts to erase", "error", err)
 	}
@@ -50,7 +50,7 @@ func (a API) eraseAccount(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.Queue.StopAll(ctx, store.Account{ID: id}); err != nil {
+	if _, err := a.Queue.StopAll(ctx, accounts.Account{ID: id}); err != nil {
 		return err
 	}
 	// One that won't stop can't save its results once the account is gone.
