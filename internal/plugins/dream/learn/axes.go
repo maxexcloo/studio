@@ -483,13 +483,6 @@ const (
 	Reworded   = "Describe the same picture in new words: keep every subject, action, setting, light and framing, and change only the wording and structure, as the model's prompting guide prefers."
 )
 
-// How much two images share for one to carry on the other: at least followOverlap of their prompts'
-// words, or embeddings at most followDistance apart.
-const (
-	followOverlap  = .2
-	followDistance = .3
-)
-
 // spreadHistory is how many of an axis's latest comparisons set its spread, and maxSpread the
 // widest it gets: guidance three thirds either way, a far model or a LoRA axis three times as
 // likely.

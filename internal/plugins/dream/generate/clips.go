@@ -59,8 +59,8 @@ func (b builder) keyframes() []string {
 	return slices.DeleteFunc(slices.Clone(b.models), func(m string) bool { return !b.cards[m].EndFrame })
 }
 
-// between is a clip from one picture to another, whose prompt it starts from, on one of models its
-// project allows, or none where it allows none.
+// between is a clip from one picture, its source, to another, whose prompt it starts from, on one of
+// models its project allows, or none where it allows none.
 func (b builder) between(models []string, start, end int64, prompt string, projectID *int64, reason string) (wire.Card, error) {
 	p, err := b.project(projectID)
 	if err != nil {
@@ -72,12 +72,12 @@ func (b builder) between(models []string, start, end int64, prompt string, proje
 	if len(models) == 0 {
 		return wire.Card{}, nil
 	}
-	c := wire.Card{Source: "animate", SourceID: &end, Reason: reason, Prompt: core.TrimPrompt(prompt)}
+	c := wire.Card{Source: "animate", SourceID: &start, Reason: reason, Prompt: core.TrimPrompt(prompt)}
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
 	c.Clip = wire.ClipWriting{Opening: start, Closing: end}
-	return wire.WithInputs(c, wire.Inputs{SourceID: end, Model: b.mix.Model(b.drafts(models), b.learnt.Scores, b.rng),
+	return wire.WithInputs(c, wire.Inputs{SourceID: start, Model: b.mix.Model(b.drafts(models), b.learnt.Scores, b.rng),
 		References: []int64{start, end}, Roles: []string{"start", "end"}}), nil
 }
 
@@ -114,8 +114,8 @@ func (b builder) chatBases() ([]learn.Base, error) {
 	return b.usable(slices.DeleteFunc(bases, func(x learn.Base) bool { return x.Standing == learn.MadeStanding })), err
 }
 
-// sequence joins an image of a chat to the next one there that carries it on, on a model that starts
-// and ends on a picture.
+// sequence joins an image of a chat to the next one there made from it (learn.Base.Follows), on a
+// model that starts and ends on a picture.
 func (b builder) sequence(bases []learn.Base) (wire.Card, error) {
 	keyframes := b.keyframes()
 	if len(keyframes) == 0 {
@@ -124,18 +124,18 @@ func (b builder) sequence(bases []learn.Base) (wire.Card, error) {
 	for _, start := range bases {
 		var end learn.Base
 		for _, x := range bases {
-			if x.Chat == start.Chat && x.ID > start.ID && (end.ID == 0 || x.ID < end.ID) {
+			if x.Chat == start.Chat && x.ID > start.ID && (end.ID == 0 || x.ID < end.ID) && x.Follows(start) {
 				end = x
 			}
 		}
-		if end.ID == 0 || !end.Follows(start) {
+		if end.ID == 0 {
 			continue
 		}
 		standing := start.Standing
 		if end.Standing != standing {
 			standing = "kept"
 		}
-		c, err := b.between(keyframes, start.ID, end.ID, end.Prompt, start.ProjectID, "Animating from one image you "+standing+" in a recent chat to the next")
+		c, err := b.between(keyframes, start.ID, end.ID, end.Prompt, start.ProjectID, "Animating from one image you "+standing+" in a recent chat to the next made from it")
 		if err != nil || c.Prompt != "" {
 			return c, err
 		}

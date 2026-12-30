@@ -63,7 +63,7 @@ func TestAFixedScheduleVideoGoesWithoutSteps(t *testing.T) {
 	defer server.Close()
 	p := videoProvider{client: radiance.New(server.URL, "")}
 	request := map[string]json.RawMessage{"model": json.RawMessage(`"fast"`), "num_inference_steps": json.RawMessage("8")}
-	video, err := p.start(t.Context(), store.Job{Model: "fast"}, request)
+	video, err := p.start(t.Context(), store.Job{Model: "fast"}, request, func(map[string]json.RawMessage) error { return nil })
 	if err != nil || video.ID != "video-1" || len(sent) != 2 || sent[0] != "8" || sent[1] != "" || request["num_inference_steps"] != nil {
 		t.Fatalf("sent steps %q and kept %s: %+v %v", sent, request["num_inference_steps"], video, err)
 	}

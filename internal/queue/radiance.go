@@ -493,7 +493,10 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 		return p.runParts(ctx, job, request, parts, reporter, reason)
 	}
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
-		return p.start(ctx, job, request)
+		return p.start(ctx, job, request, func(sent map[string]json.RawMessage) error {
+			prompt, _ := words(sent)
+			return reporter.sending(ctx, job, prompt)
+		})
 	})
 	id := job.RadianceID
 	if id == "" {
@@ -507,11 +510,15 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	})
 }
 
-// start sends a video request. A model's card states its fixed schedule only once the model has
-// opened, so a job admitted before then may name a step count, which it goes again without.
-func (p videoProvider) start(ctx context.Context, job store.Job, request map[string]json.RawMessage) (radiance.Video, error) {
+// start sends a video request, once sending has recorded it. A model's card states its fixed schedule
+// only once the model has opened, so a job admitted before then may name a step count, which it goes
+// again without.
+func (p videoProvider) start(ctx context.Context, job store.Job, request map[string]json.RawMessage, sending func(sent map[string]json.RawMessage) error) (radiance.Video, error) {
 	sent, err := p.alignFrames(ctx, job, request)
 	if err != nil {
+		return radiance.Video{}, err
+	}
+	if err := sending(sent); err != nil {
 		return radiance.Video{}, err
 	}
 	video, err := p.client.StartVideo(ctx, sent)
@@ -525,8 +532,8 @@ func (p videoProvider) start(ctx context.Context, job store.Job, request map[str
 }
 
 // alignFrames is the request sent for a clip with a start or end picture on a model that takes its
-// prompts in sections: its prompt led by the line for those pictures (h3.Aligned). The job keeps the
-// prompt as written.
+// prompts in sections: its prompt led by the line for those pictures (h3.Aligned). The job and
+// its result keep the prompt as written; Prompt History says what was sent.
 func (p videoProvider) alignFrames(ctx context.Context, job store.Job, request map[string]json.RawMessage) (map[string]json.RawMessage, error) {
 	var start, end bool
 	var refImages int

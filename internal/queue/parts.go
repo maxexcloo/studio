@@ -120,6 +120,7 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 	if len(made) > 0 && made[len(made)-1].ID == id {
 		id = ""
 	}
+	noted := false
 	for i := len(made); i < len(parts); i++ {
 		var part store.Job
 		var sent map[string]json.RawMessage
@@ -131,7 +132,17 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 		}
 		reporter.part, reporter.parts = i, len(parts)
 		submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
-			return p.start(ctx, part, sent)
+			return p.start(ctx, part, sent, func(map[string]json.RawMessage) error {
+				if noted {
+					return nil
+				}
+				prompt, err := p.partsPrompt(ctx, job, request, parts)
+				if err == nil {
+					err = reporter.sending(ctx, job, prompt)
+				}
+				noted = err == nil
+				return err
+			})
 		})
 		if id == "" {
 			if id, err = submit(); err != nil {
@@ -165,6 +176,41 @@ func (p videoProvider) runParts(ctx context.Context, job store.Job, request map[
 	})
 }
 
+// partsPrompt is the prompts a long clip's parts are sent with (alignFrames), in turn, those an
+// earlier run made included.
+func (p videoProvider) partsPrompt(ctx context.Context, job store.Job, request map[string]json.RawMessage, parts []ClipPart) (string, error) {
+	aligned := slices.Clone(parts)
+	for i, part := range parts {
+		one, sent := job, maps.Clone(request)
+		one.References = partReferences(job.References, i, len(parts))
+		sent["prompt"], _ = json.Marshal(part.Prompt)
+		sent["seconds"], _ = json.Marshal(part.Seconds)
+		sent, err := p.alignFrames(ctx, one, sent)
+		if err != nil {
+			return "", err
+		}
+		_ = json.Unmarshal(sent["prompt"], &aligned[i].Prompt)
+	}
+	all := map[string]json.RawMessage{}
+	SetClipParts(all, aligned)
+	prompt, _ := words(all)
+	return prompt, nil
+}
+
+// partReferences are the references part i of n goes with: only the last ends as the clip does, and
+// each after the first starts from the frame before it alone.
+func partReferences(refs []store.Reference, i, n int) []store.Reference {
+	refs = slices.Clone(refs)
+	if i < n-1 {
+		refs = slices.DeleteFunc(refs, func(ref store.Reference) bool { return ref.Role == "end" })
+	}
+	if i > 0 {
+		refs = slices.DeleteFunc(refs, func(ref store.Reference) bool { return ref.Role != "end" })
+		refs = append(refs, store.Reference{Role: "start"})
+	}
+	return refs
+}
+
 // part is the job and request of the part after those made: the first starts as the clip does, and
 // each later one only from the last frame before it. The last ends as the clip does.
 func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, request map[string]json.RawMessage, parts []ClipPart, made []media.Part) (store.Job, map[string]json.RawMessage, error) {
@@ -172,10 +218,8 @@ func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, reques
 	sent := maps.Clone(request)
 	sent["prompt"], _ = json.Marshal(parts[i].Prompt)
 	sent["seconds"], _ = json.Marshal(parts[i].Seconds)
-	refs := slices.Clone(job.References)
 	if i < len(parts)-1 {
 		delete(sent, "last_frame")
-		refs = slices.DeleteFunc(refs, func(ref store.Reference) bool { return ref.Role == "end" })
 	}
 	if i > 0 {
 		var seed int64
@@ -185,8 +229,6 @@ func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, reques
 		maps.DeleteFunc(sent, func(key string, _ json.RawMessage) bool {
 			return key == "first_frame" || key == "input_reference" || key == "task" || strings.HasPrefix(key, "ref_")
 		})
-		refs = slices.DeleteFunc(refs, func(ref store.Reference) bool { return ref.Role != "end" })
-		refs = append(refs, store.Reference{Role: "start"})
 		picture, err := q.files.EndPicture(ctx, made[i-1])
 		if err != nil {
 			return job, nil, err
@@ -202,7 +244,7 @@ func (p videoProvider) part(ctx context.Context, q *Queue, job store.Job, reques
 			sent["input_reference"], _ = json.Marshal(map[string]string{"image_url": url})
 		}
 	}
-	job.References = refs
+	job.References = partReferences(job.References, i, len(parts))
 	return job, sent, nil
 }
 

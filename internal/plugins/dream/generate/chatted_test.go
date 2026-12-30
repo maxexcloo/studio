@@ -89,20 +89,36 @@ func TestAClipJoinsTwoImagesOfOneChat(t *testing.T) {
 		second func(g dreamtest.Shelf, first int64) int64
 		want   bool
 	}{
-		"the next image": {func(g dreamtest.Shelf, _ int64) int64 { return g.Image(keeperLights, dreamtest.InChat("c", nil)) }, true},
+		"another scene of the same character": {func(g dreamtest.Shelf, _ int64) int64 { return g.Image(keeperLights, dreamtest.InChat("c", nil)) }, false},
+		"another scene of the same set": {func(g dreamtest.Shelf, first int64) int64 {
+			set := g.Add("sets", map[string]any{"origin": "chat", "created_at": 0})
+			g.Exec("UPDATE media SET set_id=? WHERE id=?", set, first)
+			return g.Image(keeperLights, dreamtest.InChat("c", map[string]any{"set_id": set}))
+		}, false},
+		"one made with it as a reference": {func(g dreamtest.Shelf, first int64) int64 {
+			return g.Image(keeperLights, dreamtest.InChat("c", map[string]any{"job_id": g.Job("image", "done", first, 0)}))
+		}, true},
+		"one made from it after another scene": {func(g dreamtest.Shelf, first int64) int64 {
+			g.Image(keeperLights, dreamtest.InChat("c", nil))
+			return g.Image("dawn", dreamtest.InChat("c", map[string]any{"parent_id": first}))
+		}, true},
 		"one made from it": {func(g dreamtest.Shelf, first int64) int64 {
 			return g.Image("dawn", dreamtest.InChat("c", map[string]any{"parent_id": first}))
 		}, true},
 		"another subject": {func(g dreamtest.Shelf, _ int64) int64 {
 			return g.Image("a tram crosses an empty market square at noon", dreamtest.InChat("c", nil))
 		}, false},
-		"the same prompt": {func(g dreamtest.Shelf, _ int64) int64 { return g.Image(keeperClimbs, dreamtest.InChat("c", nil)) }, false},
-		"another chat's":  {func(g dreamtest.Shelf, _ int64) int64 { return g.Image(keeperLights, dreamtest.InChat("d", nil)) }, false},
-		"another shape": {func(g dreamtest.Shelf, _ int64) int64 {
-			return g.Image(keeperLights, dreamtest.InChat("c", map[string]any{"width": 2}))
+		"the same prompt": {func(g dreamtest.Shelf, first int64) int64 {
+			return g.Image(keeperClimbs, dreamtest.InChat("c", map[string]any{"parent_id": first}))
 		}, false},
-		"one animated once": {func(g dreamtest.Shelf, _ int64) int64 {
-			id := g.Image(keeperLights, dreamtest.InChat("c", nil))
+		"another chat's": {func(g dreamtest.Shelf, first int64) int64 {
+			return g.Image(keeperLights, dreamtest.InChat("d", map[string]any{"parent_id": first}))
+		}, false},
+		"another shape": {func(g dreamtest.Shelf, first int64) int64 {
+			return g.Image(keeperLights, dreamtest.InChat("c", map[string]any{"parent_id": first, "width": 2}))
+		}, false},
+		"one animated once": {func(g dreamtest.Shelf, first int64) int64 {
+			id := g.Image(keeperLights, dreamtest.InChat("c", map[string]any{"parent_id": first}))
 			g.Clip(id, nil)
 			return id
 		}, false},
@@ -119,7 +135,7 @@ func TestAClipJoinsTwoImagesOfOneChat(t *testing.T) {
 				}
 				return
 			}
-			if got.Clip.Opening != first || got.Clip.Closing != second || !slices.Equal(in.References, []int64{first, second}) ||
+			if got.SourceID == nil || *got.SourceID != first || in.SourceID != first || got.Clip.Opening != first || got.Clip.Closing != second || !slices.Equal(in.References, []int64{first, second}) ||
 				!slices.Equal(in.Roles, []string{"start", "end"}) || !strings.Contains(got.Reason, "recent chat") {
 				t.Fatalf("want a clip from %d to %d: %+v %+v", first, second, got, in)
 			}

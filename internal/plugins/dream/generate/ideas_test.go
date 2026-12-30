@@ -409,7 +409,7 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 		t.Fatalf("without a keyframe model there is nothing to bridge: %+v", c)
 	}
 	c, in := bridge(map[string]queue.Capabilities{"keys": {StartFrame: true, EndFrame: true}})
-	if c.Source != "animate" || *c.SourceID != edit || in.Model != "keys" || !slices.Equal(in.References, []int64{source, edit}) ||
+	if c.Source != "animate" || *c.SourceID != source || in.SourceID != source || c.Clip.Opening != source || c.Clip.Closing != edit || in.Model != "keys" || !slices.Equal(in.References, []int64{source, edit}) ||
 		!slices.Equal(in.Roles, []string{"start", "end"}) {
 		t.Fatalf("a liked edit should animate from its source to itself on a keyframe model: %+v %+v", c, in)
 	}
