@@ -39,6 +39,7 @@ import {
   setFront,
   setMember,
   takeOff,
+  withPicks,
 } from "./state";
 
 const KINDS = [
@@ -48,10 +49,17 @@ const KINDS = [
 ] as const;
 
 /** Images or Videos, or All while a project's Show in Dream deals both, each with its live count. */
-export function KindMenu() {
+export function KindMenu(props: {
+  /** The Morning Picks still to judge. */
+  picks: DreamCard[];
+  /** Their line shows beneath, where a bare 0 would contradict it. */
+  announced: boolean;
+}) {
   const count = useDreamCount();
   const deck = useDeckPage(() => prefs);
-  const shownCount = (): number | undefined => {
+  const readyIn = (kind: DeckView["kind"]) =>
+    withPicks(readyOf(count.data, kind), props.picks, kind);
+  const listed = (): number | undefined => {
     if (activeFilters(prefs)) {
       if (!deck.isSuccess) return undefined;
       const cards = deck.data.cards ?? [];
@@ -60,8 +68,9 @@ export function KindMenu() {
       const back = revivedShown().filter((c) => !cards.some((x) => x.id === c.id)).length;
       return Math.max(0, base - gone + back);
     }
-    return count.isSuccess ? readyOf(count.data) : undefined;
+    return count.isSuccess ? readyIn(prefs.kind) : undefined;
   };
+  const shownCount = () => (props.announced && !listed() ? undefined : listed());
   return (
     <Menu
       label="Show"
@@ -69,7 +78,7 @@ export function KindMenu() {
       items={() =>
         KINDS.filter((k) => k.value || !prefs.kind).map((k) => ({
           label: k.label,
-          hint: count.isSuccess ? String(readyOf(count.data, k.value)) : undefined,
+          hint: count.isSuccess ? String(readyIn(k.value)) : undefined,
           checked: k.value === prefs.kind,
           onSelect: () => savePrefs({ kind: k.value }),
         }))

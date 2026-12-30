@@ -27,7 +27,7 @@ type SheetProps = {
   tall?: boolean;
   /** Of fixed height, for content that fills it: the height it had or, while the keyboard is up, all the room above that. */
   fill?: boolean;
-  /** Its content changes at a press, as a wizard's steps: a desktop's modal keeps its top edge. */
+  /** Its content changes at a press, as a wizard's steps: a desktop's modal keeps its top edge, a phone's sheet all the room there is. */
   steps?: boolean;
   /** No title row: the title names it for assistive tech alone. */
   untitled?: boolean;
@@ -154,12 +154,12 @@ function Panel(
         class={[
           "boxed pointer-events-auto relative flex max-h-[calc(var(--visual-viewport-height)-2.5rem)] w-full flex-col rounded-t-[min(32px,var(--radius-2xl))] bg-overlay shadow-overlay outline-none will-change-transform md:mb-6 md:rounded-3xl",
           { "pointer-events-none": props.exiting },
-          props.fill
-            ? keyboard()
-              ? "h-[calc(var(--visual-viewport-height)-2.5rem)]"
-              : "h-[min(var(--held),calc(var(--visual-viewport-height)-2.5rem))]"
-            : props.tall &&
-              "min-h-[min(max(20rem,var(--held,0px)),calc(var(--visual-viewport-height)-2.5rem))]",
+          props.steps || (props.fill && keyboard())
+            ? "h-[calc(var(--visual-viewport-height)-2.5rem)]"
+            : props.fill
+              ? "h-[min(var(--held),calc(var(--visual-viewport-height)-2.5rem))]"
+              : props.tall &&
+                "min-h-[min(max(20rem,var(--held,0px)),calc(var(--visual-viewport-height)-2.5rem))]",
           props.wide ? "md:max-w-(--composer-width)" : "md:max-w-xl",
         ]}
       >

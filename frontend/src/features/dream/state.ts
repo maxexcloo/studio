@@ -38,6 +38,10 @@ export const NO_FILTERS = {
   project: "",
 } as const;
 
+/** Ready cards of a kind (`""` both), never fewer than its Morning Picks, which are among them. */
+export const withPicks = (ready: number, picks: DreamCard[], kind: DeckView["kind"]) =>
+  Math.max(ready, picks.filter((c) => !kind || c.kind === kind).length);
+
 /** How many filters narrow the deck beyond kind and sort. */
 export const activeFilters = (p: DeckView) =>
   [p.aspect, p.family, p.format, p.length, p.lora, p.source, p.model, p.project].filter(Boolean)

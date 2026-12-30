@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TasteProfile } from "../../api/types.gen";
-import { learntOf } from "./leanings";
+import { learntOf, themesNote } from "./leanings";
 
 const profile = {
   asks: [
@@ -53,4 +53,14 @@ describe("learntOf", () => {
     });
     expect(away.at(-1)).toMatchObject({ id: "b" });
   });
+});
+
+it("says what of the themes fell back only once there are some", () => {
+  const lost = "These themes may be out of date.";
+  const learnt = { ...profile.learnt, lost };
+  expect(themesNote({ ...profile, learnt })).toBeUndefined();
+  for (const side of ["liked", "disliked"] as const) {
+    const themes = [{ kind: "themes", name: "Harbours", score: 2 }];
+    expect(themesNote({ ...profile, learnt: { ...learnt, [side]: themes } })).toBe(lost);
+  }
 });

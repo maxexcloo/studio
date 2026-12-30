@@ -11,6 +11,7 @@ import { firstLine, recordLine } from "../../lib/record-line";
 import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
+import { desktop } from "../../lib/viewport";
 import { optimistic } from "../../queries/client";
 import {
   useDeleteItem,
@@ -222,6 +223,8 @@ export function Templates() {
         primary={
           <Button
             variant="secondary"
+            // An icon beside a desktop's search, which its name would leave too little room.
+            label={desktop() ? "New Template" : undefined}
             onClick={() =>
               openEditor({
                 entry: {
@@ -233,7 +236,7 @@ export function Templates() {
             }
           >
             <Icon of={Plus} />
-            New Template
+            {!desktop() && "New Template"}
           </Button>
         }
         sort={

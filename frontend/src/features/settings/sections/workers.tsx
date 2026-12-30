@@ -29,7 +29,7 @@ import { KINDS, running, ServiceState } from "../../activity/health";
 import { cardFill, FillCue } from "./card-memory";
 import { gib } from "./measures";
 
-/** The kind of job each Radiance service that Studio pauses and stops runs, and of model each serves. */
+/** The kind of job each Radiance service that Studio pauses runs, and of model each serves. */
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };
 const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
@@ -50,8 +50,6 @@ export default function Workers() {
   const model = useModelAction();
   const paused = usePausedModels();
   const resume = useResumeModel();
-  const runningOn = (kind: string) =>
-    jobs.data?.some((j) => j.status === "running" && j.provider === "radiance" && j.kind === kind);
   const inUse = (service: string) =>
     (models.data ?? [])
       .filter(
@@ -139,44 +137,24 @@ export default function Workers() {
                     <ServiceState service={s()} />
                   </span>
                   <Show when={JOB_KINDS[s().id]}>
-                    {(kind) => (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          aria-label={`${s().paused ? "Resume" : "Pause"} ${KINDS[s().id]}`}
-                          title={
-                            s().paused
-                              ? "Starts the waiting jobs again, in order."
-                              : "Pauses new jobs while running ones finish."
-                          }
-                          onClick={() =>
-                            act.mutate({
-                              service: s().id,
-                              action: s().paused ? "resume" : "pause",
-                            })
-                          }
-                        >
-                          {s().paused ? "Resume" : "Pause"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          aria-label={`Stop ${KINDS[s().id]}`}
-                          title="Stops every job running on this service."
-                          // Greyed rather than hidden, so Pause never moves from under a press.
-                          disabled={!runningOn(kind()) || !s().resident}
-                          onClick={() =>
-                            act.mutate({
-                              service: s().id,
-                              action: "stop",
-                            })
-                          }
-                        >
-                          Stop
-                        </Button>
-                      </>
-                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label={`${s().paused ? "Resume" : "Pause"} ${KINDS[s().id]}`}
+                      title={
+                        s().paused
+                          ? "Starts the waiting jobs again, in order."
+                          : "Pauses new jobs while running ones finish."
+                      }
+                      onClick={() =>
+                        act.mutate({
+                          service: s().id,
+                          action: s().paused ? "resume" : "pause",
+                        })
+                      }
+                    >
+                      {s().paused ? "Resume" : "Pause"}
+                    </Button>
                   </Show>
                 </Row>
                 <For each={inUse(s().id)} keyed={(m) => m.id}>
