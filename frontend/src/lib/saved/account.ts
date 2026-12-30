@@ -18,9 +18,12 @@ export function reload() {
   location.reload();
 }
 
+/** The number of the account this page is for, empty until known. */
+export const pageAccount = () => scope;
 /** Where an account's own state is kept: each account on a shared device keeps its own. */
 export const accountKey = (name: string) => `studio:${scope}:${name}`;
 
+let leaving = false;
 /**
  * A device's first account takes over the state this page kept before it was known, in place. Another
  * account than the one this page loaded for empties what modules hold (`onAccountReset`) and reloads,
@@ -28,9 +31,11 @@ export const accountKey = (name: string) => `studio:${scope}:${name}`;
  */
 export function adopt(id: number) {
   signedIn = true;
-  if (String(id) === scope) return;
+  // Several requests may each bring word of the other account before the reload.
+  if (String(id) === scope || leaving) return;
   localStorage.setItem(KEY, String(id));
   if (scope) {
+    leaving = true;
     resetAccountState();
     return location.reload();
   }

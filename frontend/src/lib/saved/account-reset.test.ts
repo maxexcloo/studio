@@ -47,6 +47,9 @@ test("another account empties what the last one left, then reloads; the device's
   expect(held.size).toBe(0);
   expect(failed).toHaveBeenCalledOnce();
   expect(reload).toHaveBeenCalledOnce();
+  // Each request under way may bring word of the other account.
+  adopt(2);
+  expect(reload).toHaveBeenCalledOnce();
   // This page still belongs to the first until it reloads, so nothing late is saved under the second.
   expect(accountKey("x")).toBe("studio:1:x");
 });

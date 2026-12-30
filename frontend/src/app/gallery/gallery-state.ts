@@ -1,11 +1,10 @@
 // Each gallery's choices, remembered per output: the view, sort, facets and tile size; search is not.
 // Review keeps its own filters and sort apart. Transient narrowing (a run) is not remembered.
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createSignal } from "solid-js";
 
-import type { StoreMedia } from "../../api/types.gen";
 import { onAccountReset } from "../../lib/saved/account-reset";
 import { persisted } from "../../lib/saved/persisted";
-import { type Columns, columnsOn, withColumns } from "../../lib/screen/columns";
+import type { Columns } from "../../lib/screen/columns";
 import { ios } from "../../lib/screen/viewport";
 import type { Layout } from "../../ui/media/tile-view";
 import type { SortChoice } from "../../ui/menus/sort-menu";
@@ -133,8 +132,8 @@ export const choose = (kind: Scope, patch: Partial<Choices>) => {
     ...patch,
   });
 };
-// What a filter can narrow by, so Use Default can put each back as its page starts.
-const FILTERS = [
+/** What a filter can narrow by, so Use Default can put each back as its page starts. */
+export const FILTERS = [
   "date",
   "rating",
   "viewed",
@@ -144,13 +143,10 @@ const FILTERS = [
   ...FACETS,
 ] as const;
 /** The filters the page starts with: Review deals unrated, unviewed items; the rest, everything. */
-const unfiltered = (kind: Scope) => {
+export const unfiltered = (kind: Scope) => {
   const start = inReview(kind) ? reviewing() : fresh();
   return Object.fromEntries(FILTERS.map((k) => [k, start[k]])) as Partial<Choices>;
 };
-/** Puts every filter back as the page starts and, unless one is given to keep, clears the search. */
-export const clearFilters = (kind: Scope, q = "") =>
-  choose(kind, { q, ...unfiltered(kind), saved: undefined, edited: undefined });
 /**
  * Turns the gallery to All with only the filters in `patch`, out of Review, whose own filters it
  * leaves alone. One write, as a second would still read the view the first one left.
@@ -165,24 +161,6 @@ export const showAll = (kind: Kind, patch: Partial<Choices> = {}) => {
     edited: undefined,
     ...patch,
   });
-};
-/** Whether the view is an origin already (Dream, Civitai, Reddit), so Origin neither shows nor counts there. */
-export const viewIsOrigin = (c: Pick<Choices, "view">) =>
-  c.view === "dream" || c.view === "civitai" || c.view === "reddit";
-/** Whether the view is a rating already (Liked, Disliked), so Rating neither shows nor counts there. */
-export const viewIsRating = (c: Choices) => c.view === "liked" || c.view === "disliked";
-/** How many filters differ from how the page starts, each value of one that holds several counting: the Filters button's badge. */
-export const filtersChanged = (kind: Scope) => {
-  const start = unfiltered(kind);
-  const c = choices(kind);
-  // View › Liked and Disliked are ratings already, so Rating neither shows nor counts there.
-  const off = (k: (typeof FILTERS)[number]) =>
-    (k === "rating" && viewIsRating(c)) || (k === "origin" && viewIsOrigin(c));
-  return FILTERS.reduce((n, k) => {
-    const value = c[k];
-    if (off(k) || String(value) === String(start[k])) return n;
-    return n + (Array.isArray(value) ? value.length || 1 : 1);
-  }, 0);
 };
 
 /** Run narrowing: kept in memory only, so a reload or Back drops it. */
@@ -252,11 +230,6 @@ export const setTransient = (kind: Scope, t: Transient) => {
 };
 /** Whether a narrowing holds a place in history (`memory.ts`). */
 export const narrowedWithEntry = (kind: Scope) => hasNarrowing(transient(kind));
-const piles = perKind(() => createSignal<StoreMedia>());
-/** The folded run or chat each gallery has dealt out in place (View › Runs, View › Chats), until it folds. */
-export const pile = (kind: Kind) => piles[kind][0]();
-/** Deals `m` out in place, folding any other, or folds the gallery's pile without one. */
-export const setPile = (kind: Kind, m?: StoreMedia) => piles[kind][1](m);
 /** The depth in history of the entry each gallery's narrowing lives on. */
 export const floors: Partial<Record<Scope, number>> = {};
 /** The galleries whose narrowing comes with a navigation, and so shares its entry. */
@@ -267,7 +240,6 @@ onAccountReset(() => {
     delete before[kind];
     delete floors[kind];
     arrivals[kind][1](false);
-    piles[kind][1](undefined);
     transients[kind][1]({});
   }
 });
@@ -403,34 +375,3 @@ export function sortsWhere(applies: (sort: Sort) => boolean): SortChoice<Sort>[]
 
 /** How alike Similar's items are, closest first. */
 export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as const;
-/** Whether the gallery is in Review at its default filters with no search or narrowing. */
-export const unfilteredReview = (kind: Kind) => {
-  const c = choices(kind);
-  return c.view === "review" && !filtersChanged(kind) && !c.q.trim() && !narrowedWithEntry(kind);
-};
-/** The grid's columns on this device; a feed has one. Discards shows in a dialog. */
-export const columnsOf = (kind: Scope) => {
-  const c = choices(kind);
-  return c.layout === "feed" ? 1 : columnsOn(c.columns, kind === "discards");
-};
-/** Whether the grid heads each day, as it does sorted by date. */
-export const byDay = (c: Choices) => c.sort === "newest" || c.sort === "oldest";
-/** Sets the grid's columns on this device, within its range. */
-export const setColumns = (kind: Scope, n: number) =>
-  choose(kind, { columns: withColumns(choices(kind).columns, n) });
-
-/** A list's search as it is typed: typing stays local, and the list follows a moment later. */
-export function useTypedSearch(kind: () => Scope) {
-  const saved = () => choices(kind()).q;
-  const [text, setText] = createSignal(saved);
-  let timer = 0;
-  createEffect(saved, () => clearTimeout(timer));
-  onCleanup(() => clearTimeout(timer));
-  const type = (v: string) => {
-    setText(v);
-    clearTimeout(timer);
-    const of = kind();
-    timer = window.setTimeout(() => choose(of, { q: v }), 250);
-  };
-  return [text, type] as const;
-}

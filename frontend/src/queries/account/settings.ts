@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
-import { api, ProxySignedOut, StudioError } from "../../api/client";
+import { api, ProxySignedOut, servePage, StudioError } from "../../api/client";
 import type {
   PluginAppSetting,
   StorePreferences,
@@ -13,10 +13,11 @@ import { settingsKeys, settingsQueries } from "../../data/cache/settings";
 import { assistantKeys } from "../../data/prompts/assistant";
 import { composerQueries } from "../../data/prompts/composer";
 import { appPath } from "../../lib/history/link";
-import { adopt, wasSignedIn } from "../../lib/saved/account";
+import { adopt, pageAccount, wasSignedIn } from "../../lib/saved/account";
 import { noop, optimistic, queryClient, reportError, shared } from "../client/client";
 
 type Me = StudioResponse<"GET /api/me">;
+servePage(pageAccount, adopt);
 type PreferencesPatch = StudioRequest<"PATCH /api/preferences">;
 
 const SIGN_IN = "sign-in";

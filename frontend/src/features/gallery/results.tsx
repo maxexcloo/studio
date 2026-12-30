@@ -13,12 +13,8 @@ import {
 import { warmPlaceholders } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import {
-  byDay,
   choices,
   GALLERIES,
-  columnsOf,
-  pile,
-  setPile,
   setTransient,
   transient,
   type Kind,
@@ -46,8 +42,10 @@ import { filterOf, narrowed, pileFilter } from "./filters/filters";
 import { Grid, type GridApi } from "./grid/grid";
 import { NothingYet } from "./grid/nothing-yet";
 import { Skeleton } from "./grid/skeleton";
+import { byDay, columnsOf } from "./layout/columns";
 import type { Place } from "./layout/hold-place";
 import { CLOSE, type Cell } from "./layout/layout";
+import { pile, setPile } from "./layout/pile";
 import { differences, lineOf } from "./tile/differences";
 import { galleryShow } from "./views/display-rows";
 

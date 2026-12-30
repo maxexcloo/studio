@@ -4,13 +4,14 @@ import { Show } from "solid-js";
 
 import { thumbUrl } from "../../../api/media";
 import type { StoreMedia } from "../../../api/types.gen";
-import { pile, setPile, type Kind } from "../../../app/gallery/gallery-state";
+import type { Kind } from "../../../app/gallery/gallery-state";
 import { queries } from "../../../data/cache/queries";
 import { count } from "../../../lib/values/format";
 import { queryClient } from "../../../queries/client/client";
 import { Icon } from "../../../ui/marks/icon";
 import { PILL } from "../../../ui/media/tile-corners";
 import { comparisonOf, ofChats } from "../../items/facts/stands-for";
+import { pile, setPile } from "../layout/pile";
 
 /**
  * A stack reads as a pile: below its tile show the edges of two cards, each narrower and fainter,

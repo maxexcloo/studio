@@ -1,13 +1,10 @@
 // Save View, offered by the gallery's Show menu and its Filters panel.
 import type { StoreGalleryFilterInput } from "../../../api/types.gen";
-import { isImportedView } from "../../../app/gallery/gallery-link";
 import {
   choices,
   choose,
-  filtersChanged,
   galleryPage,
   transient,
-  viewIsRating,
   type Kind,
 } from "../../../app/gallery/gallery-state";
 import { TABS } from "../../../app/pages/pages";
@@ -17,6 +14,8 @@ import { useCollections } from "../../../queries/media/collections";
 import { useFamilyName, useModelName } from "../../../queries/models/models";
 import { askText, taken } from "../../../ui/dialogs/dialogs";
 import { RATINGS } from "../../../ui/filters/filter-popup";
+import { filtersChanged, viewIsRating } from "../filters/defaults";
+import { isImportedView } from "../filters/facets";
 import { RANGES, ratingOf, viewFilters } from "../filters/filters";
 import { useSaveView, useViews } from "./queries";
 

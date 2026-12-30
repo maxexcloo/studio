@@ -4,6 +4,7 @@ import { createSignal, flush, snapshot, untrack } from "solid-js";
 
 import { useReviewFirst } from "../../../app/items/review-first";
 import { firstReady } from "../../../data/models/models";
+import { onAccountReset } from "../../../lib/saved/account-reset";
 import { ready } from "../../../queries/client/client";
 import { useSubmit } from "../../../queries/jobs/jobs";
 import { uploading } from "../../../queries/jobs/references";
@@ -293,6 +294,10 @@ export function useGenerate() {
           updateDraft(typed);
           restoreMode();
         };
+        const answered = onAccountReset(() => {
+          putBack();
+          flush();
+        });
         await sendStep(
           { ...body, parentId: null },
           (job) => submit.mutate(job),
@@ -301,10 +306,12 @@ export function useGenerate() {
             putBack();
             setError(why);
           },
-        ).catch((e) => {
-          putBack();
-          throw e;
-        });
+        )
+          .catch((e) => {
+            putBack();
+            throw e;
+          })
+          .finally(answered);
       } else {
         // Studio checks the request as it admits it, so a refusal comes back as this call's error.
         await submit.mutate({

@@ -1,6 +1,16 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { api, createClient, ProxySignedOut, retryWindow, StudioError } from "./client.ts";
+import {
+  api,
+  createClient,
+  ProxySignedOut,
+  retryWindow,
+  servePage,
+  studioEvents,
+  studioFetch,
+  StudioError,
+  upload,
+} from "./client.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -172,4 +182,111 @@ test("a proxy's sign-in ends a request at once, as signed out rather than out of
   }
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(fetcher.mock.calls[0]![1]).toMatchObject({ redirect: "manual" });
+});
+
+/** Runs `check` with the page as account 7's, hearing which account it was handed to. */
+async function asAccount7(check: (other: ReturnType<typeof vi.fn>) => Promise<void>) {
+  const other = vi.fn();
+  servePage(() => "7", other);
+  try {
+    await check(other);
+  } finally {
+    servePage(
+      () => "",
+      () => {},
+    );
+    vi.unstubAllGlobals();
+  }
+}
+const refusal = { error: "Studio is signed in as someone else", code: "other-account", account: 8 };
+/** An upload answered with `status` and `response`, noting the headers it set. */
+const stubUpload = (status: number, response: unknown) => {
+  const headers: Record<string, string> = {};
+  vi.stubGlobal(
+    "XMLHttpRequest",
+    class {
+      upload = {};
+      status = status;
+      response = response;
+      onload = () => {};
+      open() {}
+      setRequestHeader(name: string, value: string) {
+        headers[name] = value;
+      }
+      send() {
+        queueMicrotask(() => this.onload());
+      }
+    },
+  );
+  return headers;
+};
+const send = () => upload("POST /api/media/import", "/api/media/import", new Blob(), () => {});
+
+test("every kind of request names the page's account once it is known", async () => {
+  const fetched = vi.fn<typeof fetch>(async () => Response.json({}));
+  const opened: string[] = [];
+  const Source = class {
+    constructor(url: string) {
+      opened.push(url);
+    }
+  };
+  const stub = () => {
+    vi.stubGlobal("fetch", fetched);
+    vi.stubGlobal("EventSource", Source);
+    return stubUpload(200, []);
+  };
+  const ask = async () => {
+    await api.request("PATCH /api/preferences", { body: { chatDraft: "Hello" } });
+    await studioFetch("/api/media/1/file", { priority: "low" });
+    studioEvents("/api/events?age=1");
+    await send();
+  };
+  const named = () =>
+    fetched.mock.calls.map(([, init]) => new Headers(init?.headers).get("Studio-Account"));
+  const before = stub();
+  await ask();
+  expect([named(), before, opened]).toEqual([[null, null], {}, ["/api/events?age=1"]]);
+  fetched.mockClear();
+  await asAccount7(async () => {
+    const headers = stub();
+    await ask();
+    expect(named()).toEqual(["7", "7"]);
+    expect(new Headers(fetched.mock.calls[0]![1]!.headers).get("Content-Type")).toBe(
+      "application/json",
+    );
+    expect(headers).toEqual({ "Studio-Account": "7" });
+    expect(opened.at(-1)).toBe("/api/events?age=1&studio-account=7");
+  });
+});
+
+test("a request refused as another account's hands the page over, and is never answered or sent again", async () => {
+  vi.useFakeTimers();
+  await asAccount7(async (other) => {
+    const fetched = vi.fn<typeof fetch>(async () => Response.json(refusal, { status: 409 }));
+    vi.stubGlobal("fetch", fetched);
+    stubUpload(409, refusal);
+    const settled = vi.fn();
+    // A PUT is one the client would send again.
+    void api
+      .request("PUT /api/media/{id}/verdict", { params: { id: "1" }, body: { verdict: "star" } })
+      .then(settled, settled);
+    void send().then(settled, settled);
+    await vi.advanceTimersByTimeAsync(retryWindow * 2);
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(other.mock.calls).toEqual([[8], [8]]);
+    expect(settled).not.toHaveBeenCalled();
+  });
+});
+
+test("any other conflict is told as it was", async () => {
+  await asAccount7(async (other) => {
+    vi.stubGlobal("fetch", async () => Response.json({ error: "Name taken" }, { status: 409 }));
+    stubUpload(409, { error: "Name taken" });
+    await expect(api.request("GET /api/me")).rejects.toMatchObject({
+      message: "Name taken",
+      status: 409,
+    });
+    await expect(send()).rejects.toMatchObject({ message: "Name taken", status: 409 });
+    expect(other).not.toHaveBeenCalled();
+  });
 });

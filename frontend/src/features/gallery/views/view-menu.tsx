@@ -4,7 +4,7 @@ import { Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import type { StoreCollection } from "../../../api/types.gen";
-import { hasView, IMPORTED_VIEWS, isImportedView, VIEWS } from "../../../app/gallery/gallery-link";
+import { hasView, VIEWS } from "../../../app/gallery/gallery-link";
 import {
   choices,
   choose,
@@ -12,7 +12,6 @@ import {
   setTransient,
   showAll,
   transient,
-  viewIsOrigin,
   type Kind,
   type Scope,
 } from "../../../app/gallery/gallery-state";
@@ -40,6 +39,8 @@ import { byLabel, group } from "../../../ui/menus/menu-items";
 import { undoable } from "../../../ui/notices/undo";
 import { HANDED, useChatAboutThese } from "../../items/menus/selection-menus";
 import { listToAdd, useAddToProject } from "../../items/send/add-to-project";
+import { viewIsOrigin } from "../filters/defaults";
+import { IMPORTED_VIEWS, isImportedView } from "../filters/facets";
 import { filterOf, narrowed, openView, viewFilters } from "../filters/filters";
 import { preloadReview } from "../review/review-preload";
 import { displayRows } from "./display-rows";
