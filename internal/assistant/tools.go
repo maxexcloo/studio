@@ -244,14 +244,16 @@ func (s *Service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 
 func (s *Service) moreTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var input struct {
-		MoreInput
+		ID              int64  `json:"id"`
+		Scope           string `json:"scope"`
+		Count           int    `json:"count"`
+		Model           string `json:"model"`
 		GenerationModel string `json:"generation_model"`
 	}
 	if err := plugin.Arguments(raw, &input); err != nil {
 		return nil, err
 	}
-	args := input.MoreInput
-	args.GenerationModel = input.GenerationModel
+	args := MoreInput(input)
 	model, err := s.Writer(ctx, a, args.Model)
 	if err != nil {
 		return Refused(nil, err)
