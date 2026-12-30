@@ -72,7 +72,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 	}
 	name := call.Function.Name
 	tool, ok := s.Tools[name]
-	if !ok || !wire.Rerunnable[name] || !calls.Allowed(name, tool, a) {
+	if !ok || !calls.Rerunnable[name] || !calls.Allowed(name, tool, a) {
 		return c, assistant.ErrInput
 	}
 	args := json.RawMessage(call.Function.Arguments)

@@ -111,7 +111,7 @@ func (s *Service) List(_ context.Context, a store.Account, _ plugin.None) (map[s
 			continue
 		}
 		schema := tool.Schema(a.Role == store.Administrator)
-		out[name] = wire.ListedTool{ToolDefinition: radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}, Title: tool.Title, Rerun: wire.Rerunnable[name]}
+		out[name] = wire.ListedTool{ToolDefinition: radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}, Title: tool.Title, Rerun: Rerunnable[name]}
 	}
 	return out, nil
 }
