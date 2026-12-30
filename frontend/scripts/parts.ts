@@ -1,10 +1,10 @@
-// The features, and the other folders of `src` beneath them, divided into folders, each with the one job it does. An
-// area's folders go from lowest to highest: each imports only from those before it, and `.`, the
-// files beside them, puts them together. `open` is a folder's front door, the modules the rest of
-// Studio may import, and `events` the plugin catalogue (`src/data/plugins/catalogue.ts`); all else
-// in it is its own. They are the modules themselves rather than files re-exporting them, so
-// importing one loads nothing more. `studio/feature-parts` (`lint.js`) holds imports to this, and
-// `src/parts.test.ts` this to the folders.
+// The features, and the other folders of `src` beneath them, divided into folders, each with the
+// one job it does. An area's folders go from lowest to highest: each imports only from those before
+// it, and `.`, the files beside them, puts them together. `open` is a folder's front door, the
+// modules the rest of Studio may import, and `events` the plugin catalogue
+// (`src/data/plugins/catalogue.ts`); all else in it is its own. They are the modules themselves
+// rather than files re-exporting them, so importing one loads nothing more. `studio/feature-parts`
+// (`lint.js`) holds imports to this, and `src/parts.test.ts` this to the folders.
 export type Part = { job: string; open: string[] };
 
 export const PARTS: Record<string, Record<string, Part>> = {
@@ -251,8 +251,8 @@ export const PARTS: Record<string, Record<string, Part>> = {
       job: "What a Library record holds and how a list words it, and templates in the folders every menu shows them under.",
       open: ["library-data", "record-line", "template-menu"],
     },
-    // A module here says what is open or handed over, and opens it. The screen, its form and its requests stay
-    // with the feature that owns them, and so does an opener no other feature calls.
+    // A module here says what is open or handed over, and opens it. The screen, its form and its
+    // requests stay with the feature that owns them, and so does an opener no other feature calls.
     openers: {
       job: "Opening something that belongs to a feature higher up: a character, New Project, a record, Report, a storyboard, an Iterate session, a chat or Suggestions.",
       open: [
@@ -301,7 +301,7 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["mask-ask", "mask-editor"],
     },
     settings: {
-      job: "The chips for what else a run takes: its model, recipe, size, count, length, voice, seed, sampling and upscale.",
+      job: "The chips for what else a run takes: its model, recipe, size, count, length, voice, seed, sampling, Speed and upscale.",
       open: ["recipes", "size-chip", "speeds"],
     },
     loras: {
