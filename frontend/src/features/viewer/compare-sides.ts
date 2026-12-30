@@ -1,5 +1,5 @@
 import type { CompareComparison, CompareVariant, StoreMedia } from "../../api/types.gen";
-import { contrast } from "../gallery/contrast";
+import { contrast } from "../gallery/tile/contrast";
 
 /** One side: a result of a variant, or the variant alone while it has none. */
 export type Side = {

@@ -81,6 +81,40 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["about", "action-menus", "actions", "recreate-menu", "selection-menus", "upscales"],
     },
   },
+  gallery: {
+    layout: {
+      job: "Where every tile goes, and how the grid holds its place and deals a pile as that changes.",
+      open: ["layout"],
+    },
+    tile: {
+      job: "One tile: its picture, stack, buttons and details, what sets it apart from those beside it, and bringing it into view.",
+      open: ["contrast", "reveal", "tile-actions"],
+    },
+    grid: {
+      job: "The virtualised grid of tiles: its input and date scrubber, and what stands in its place while it loads or is empty.",
+      open: ["grid", "nothing-yet"],
+    },
+    filters: {
+      job: "The filters: the list query they make, their panel and the chips of those in use.",
+      open: ["filter-chips", "filter-preload", "filters"],
+    },
+    review: {
+      job: "What the gallery adds to Review's deck: its Undo, Mark Viewed and reading ahead.",
+      open: ["deck-undo", "image-ahead"],
+    },
+    views: {
+      job: "What the gallery shows and how: its views, saved views and collections, and its tiles' layout.",
+      open: ["display-rows", "view-menu"],
+    },
+    selection: {
+      job: "The selection bar, what it does to many items at once, and the gallery's keys.",
+      open: [],
+    },
+    ".": {
+      job: "Images, Videos and Audio themselves: the toolbar, importing, the results and where each list was left.",
+      open: ["gallery"],
+    },
+  },
 };
 
 /** What is wrong with a file importing another, by the folders PARTS divides their features into; undefined when nothing is. */

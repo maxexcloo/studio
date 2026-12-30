@@ -34,8 +34,8 @@ import {
 import { useModels } from "../../queries/models";
 import { SKIP, skip } from "../../ui/video-controls";
 import { recreate } from "../composer/draft/draft";
-import { listFilter } from "../gallery/filters";
-import { followNow, followTile, revealTile } from "../gallery/reveal";
+import { listFilter } from "../gallery/filters/filters";
+import { followNow, followTile, revealTile } from "../gallery/tile/reveal";
 import { useItemActions } from "../items/menus/actions";
 import { keptSeed } from "../items/menus/recreate-menu";
 import { useUpscaleVersions } from "../items/menus/upscales";

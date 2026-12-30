@@ -28,14 +28,14 @@ import { Guard } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
 import { PullIndicator, usePullToRefresh } from "../../ui/pull-to-refresh";
-import { FilterChips } from "./filter-chips";
-import { filterOf } from "./filters";
+import { FilterChips } from "./filters/filter-chips";
+import { filterOf } from "./filters/filters";
+import { Skeleton } from "./grid/skeleton";
 import { droppedFiles, useImport } from "./import";
-import { GalleryKeys } from "./keys";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { refreshGallery } from "./refresh";
 import { Results } from "./results";
-import { Skeleton } from "./skeleton";
+import { GalleryKeys } from "./selection/keys";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 

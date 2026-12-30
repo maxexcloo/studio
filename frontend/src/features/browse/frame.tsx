@@ -20,7 +20,7 @@ import { SelectionBar } from "../../ui/selection-bar";
 import { NAV_TAB, NavPill } from "../../ui/tab-indicator";
 import { Toolbar } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
-import { DeckUndo } from "../gallery/deck-undo";
+import { DeckUndo } from "../gallery/review/deck-undo";
 import { browseSwipe } from "./browse-swipe";
 
 /** What scrolls a browser's content, given anything in it: the window on a phone, else its pane. */

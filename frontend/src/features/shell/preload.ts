@@ -6,7 +6,7 @@ import { trail, trails, trailSteps } from "../../app/trails";
 import { queries } from "../../data/core";
 import { queryClient } from "../../queries/client";
 import { timelineQuery } from "../../queries/media";
-import { filterOf } from "../gallery/filters";
+import { filterOf } from "../gallery/filters/filters";
 import { PLUGINS } from "./plugins";
 
 /**

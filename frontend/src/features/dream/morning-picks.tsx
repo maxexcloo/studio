@@ -19,7 +19,7 @@ import { Sheet } from "../../ui/sheet";
 import { StatTable } from "../../ui/stat-table";
 import { TextLink } from "../../ui/text-link";
 import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
-import { TileThumbs } from "../gallery/tile-actions";
+import { TileThumbs } from "../gallery/tile/tile-actions";
 import { modelOf, titleOfCard } from "./card";
 import { takeCard, undoLast } from "./deck-head";
 import { savePrefs } from "./deck-prefs";

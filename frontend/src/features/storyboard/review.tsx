@@ -17,7 +17,7 @@ import { createDeck, DeckFrame, type FaceState } from "../../ui/deck-frame";
 import type { Fling } from "../../ui/deck-swipe";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { DeckUndo } from "../gallery/deck-undo";
+import { DeckUndo } from "../gallery/review/deck-undo";
 import { plainModelName } from "../items/facts/facts";
 import { ReviewDetails } from "../viewer/review-details";
 import { Header } from "./header";

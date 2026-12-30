@@ -44,7 +44,7 @@ import { Toaster } from "../../ui/notice-slot";
 import { closeDialogs } from "../../ui/overlay";
 import { openActivity } from "../activity/activity";
 import { AccountGate } from "../auth/gate";
-import { highlightOnReveal } from "../gallery/reveal";
+import { highlightOnReveal } from "../gallery/tile/reveal";
 import "./slots";
 import { skipAway, useAwayNotice, useTitle } from "./away";
 import { PageStack } from "./page-stack";

@@ -35,7 +35,7 @@ import { closeScreen, Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
 import { recreate } from "../composer/draft/draft";
-import { contrast } from "../gallery/contrast";
+import { contrast } from "../gallery/tile/contrast";
 import { firstResults, sidesOf, strengthOf } from "../viewer/compare-sides";
 import { zoomFit, zoomIn, zoomOut } from "../viewer/compare-split";
 import { matrixOf } from "./grid";
