@@ -88,7 +88,7 @@ beforeAll(async () => {
   // Thumbnails come from ffmpeg; a stand-in keeps the test independent of it.
   await writeFile(
     join(dir, "ffmpeg"),
-    "#!/bin/sh\nfor path do :; done\nprintf 'thumb' > \"$path\"\n",
+    "#!/bin/sh\nfor path do :; done\ncase \"$path\" in -) printf 'thumb';; *) printf 'thumb' > \"$path\";; esac\n",
   );
   await chmod(join(dir, "ffmpeg"), 0o700);
   const config = [
