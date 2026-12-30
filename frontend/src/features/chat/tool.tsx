@@ -18,7 +18,7 @@ import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { Highlighted } from "../../ui/markdown-code";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { composeDraft, recreate, updateDraft } from "../composer/draft";
+import { composeDraft, composeVoices, recreate, updateDraft } from "../composer/draft";
 import { askedSize } from "../composer/profile";
 import { pickCharacter } from "../composer/reference-characters";
 import { ABOUT } from "../gallery/about";
@@ -439,7 +439,17 @@ function Generation(props: {
     if ((props.name === "reuse" || props.name === "more_like_this") && i.items[0]) {
       recreate(await fetchItem(i.items[0]!));
       if (i.prompts[0]) updateDraft({ prompt: i.prompts[0], history });
-    } else
+    } else if (i.kind === "audio")
+      await composeVoices(i.items, i.transcripts, {
+        prompt: i.prompts[0] ?? "",
+        history,
+        ...(i.model && { model: i.model }),
+        ...(i.count && { count: i.count }),
+        ...(i.seconds && { seconds: i.seconds }),
+        ...(i.instructions && { instructions: i.instructions }),
+        ...(i.voice && { voice: i.voice }),
+      });
+    else
       composeDraft(i.kind, {
         prompt: i.prompts[0] ?? "",
         history,
@@ -453,7 +463,8 @@ function Generation(props: {
         })),
         references: props.name === "animate" ? i.items.slice(0, 1) : i.items,
       });
-    if (props.name === "generate") await takeCharacters(props.arguments, made()[0]?.id);
+    if (props.name === "generate" && i.kind !== "audio")
+      await takeCharacters(props.arguments, made()[0]?.id);
     navigate("/create");
   };
   const menu = (i: CallInputs): MenuItem[] => [

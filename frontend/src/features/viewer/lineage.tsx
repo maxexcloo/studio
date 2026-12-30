@@ -215,7 +215,11 @@ export function Lineage(props: { item: StoreMedia }) {
 }
 
 const roleKind = (role: string): "image" | "video" | "audio" =>
-  role === "Clip" || role === "Sound" ? "video" : role === "Song" ? "audio" : "image";
+  role === "Clip" || role === "Sound"
+    ? "video"
+    : role === "Song" || role === "Voice"
+      ? "audio"
+      : "image";
 
 /** The pictures, frames and sounds the item took, each named by how it was used. */
 function MadeFrom(props: { item: StoreMedia }) {

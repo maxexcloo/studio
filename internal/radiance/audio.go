@@ -24,6 +24,9 @@ type AudioCapabilities struct {
 	AudioVoices       []string `json:"audio_voices"`
 	AudioVoiceFree    bool     `json:"audio_voice_free"`
 	AudioVoiceLibrary bool     `json:"audio_voice_library"`
+	// AudioMaxReferences is how many clips a request may give for the model to clone a voice from,
+	// each with its transcript.
+	AudioMaxReferences int `json:"audio_max_references"`
 }
 
 // Speech makes a request's audio whole and returns its bytes. A long song takes minutes, so the

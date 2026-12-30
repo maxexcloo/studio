@@ -8,7 +8,7 @@ type Args = Record<string, unknown>;
 
 /** What a call made with: its prompts, model, count, aspect, LoRAs and the items it starts from. */
 export type CallInputs = {
-  kind: "image" | "video";
+  kind: "image" | "video" | "audio";
   prompts: string[];
   model: string;
   /** The saved recipe it runs, whose model it takes. */
@@ -19,6 +19,12 @@ export type CallInputs = {
   loras: { name: string; strength?: number }[];
   /** The references a generation follows, or the gallery items an edit, animation or rerun starts from. */
   items: number[];
+  /** What each voice an audio call clones says, by its place in `items`; blank where the call left it out. */
+  transcripts: string[];
+  /** Audio's length, zero for the model's own, with its instructions and the voice that speaks. */
+  seconds: number;
+  instructions: string;
+  voice: string;
 };
 
 /** Where each tool keeps its inputs; tools not listed have none to show. */
@@ -116,8 +122,11 @@ export function callInputs(name: string, json: string | undefined): CallInputs |
       ? [{ name: l.name, strength: l.strength as number | undefined }]
       : [],
   );
+  const settings = isRecord(a.settings) ? a.settings : {};
+  const seconds = a.seconds || settings.seconds;
   return {
-    kind: name === "animate" || a.kind === "video" ? "video" : "image",
+    kind:
+      name === "animate" || a.kind === "video" ? "video" : a.kind === "audio" ? "audio" : "image",
     prompts,
     model: text(
       name === "generate"
@@ -129,6 +138,10 @@ export function callInputs(name: string, json: string | undefined): CallInputs |
     aspect: text(a.aspect),
     loras,
     items: ids(a[f.items ?? ""]),
+    transcripts: list(a.transcripts).map(text),
+    seconds: typeof seconds === "number" ? seconds : 0,
+    instructions: text(settings.instructions),
+    voice: text(settings.voice),
   };
 }
 
@@ -172,7 +185,11 @@ export function withInputs(
     a.aspect = after.aspect || undefined;
   }
   if (!same(before.loras, after.loras)) a.loras = after.loras;
-  if (!same(before.items, after.items))
+  if (!same(before.items, after.items)) {
     a[f.items!] = f.items === "id" ? after.items[0] : after.items;
+    // Transcripts go by their reference's place, so they follow the references left.
+    if (before.transcripts.length)
+      a.transcripts = after.items.map((id) => before.transcripts[before.items.indexOf(id)] ?? "");
+  }
   return a;
 }

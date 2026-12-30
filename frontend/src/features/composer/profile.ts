@@ -311,7 +311,7 @@ export function slots(caps: QueueCapabilities, mode: VideoMode = "frames"): stri
   );
 }
 
-/** A video model's slots for reference pictures, clips and sounds, and for a song from audio. */
+/** A video model's slots for reference pictures, clips and sounds, and for a song from audio, and an audio model's for the voices it clones. */
 export function clipSlots(caps: QueueCapabilities, mode: VideoMode = "frames") {
   const on = caps.kind === "video" && (!!caps.keyframesWithRefs || referenceMode(caps, mode));
   return {
@@ -319,6 +319,7 @@ export function clipSlots(caps: QueueCapabilities, mode: VideoMode = "frames") {
     clips: on ? numbered(caps.videoClips, "Clip") : [],
     sounds: on ? numbered(caps.videoSounds, "Sound") : [],
     song: caps.kind === "video" && caps.song ? ["Song"] : [],
+    voices: caps.kind === "audio" ? numbered(caps.audioReferences, "Voice") : [],
   };
 }
 
@@ -346,6 +347,17 @@ export const clipReferences = (
     ...d.song.slice(0, song.length).map((id) => ({ id, role: "song" })),
   ];
 };
+
+/** The draft's voices an audio model clones, each with what it says. */
+export const voiceReferences = (
+  d: { voices: number[]; transcripts: Record<string, string> },
+  caps: QueueCapabilities,
+) =>
+  d.voices.slice(0, clipSlots(caps).voices.length).map((id) => ({
+    id,
+    role: "reference",
+    text: d.transcripts[id]?.trim() ?? "",
+  }));
 
 /** The draft's pictures the model takes: an image's references, or a video's frames and reference pictures. */
 export const sentPictures = (

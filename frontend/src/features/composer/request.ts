@@ -2,7 +2,15 @@
 import type { StoreJobInputInput } from "../../api/types.gen";
 import type { MediaModel } from "../../queries/models";
 import type { Draft } from "./draft";
-import { aspectOf, aspectsFor, clipReferences, resolutions, roleOf, slots } from "./profile";
+import {
+  aspectOf,
+  aspectsFor,
+  clipReferences,
+  resolutions,
+  roleOf,
+  slots,
+  voiceReferences,
+} from "./profile";
 
 /** Drops undefined fields, as the JSON request body would. */
 const plain = (v: StoreJobInputInput) => JSON.parse(JSON.stringify(v)) as StoreJobInputInput;
@@ -18,7 +26,8 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
       .filter((r) => r.id),
     ...clipReferences(d, p.caps),
   ];
-  if (p.caps.kind === "audio")
+  if (p.caps.kind === "audio") {
+    const voices = voiceReferences(d, p.caps);
     return plain({
       prompt: d.prompt.trim(),
       history: d.history,
@@ -26,7 +35,9 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
       voice: p.caps.voice || p.caps.voiceLibrary ? d.voice || undefined : undefined,
       seconds: d.seconds || undefined,
       seed: d.seed ? Number(d.seed) : undefined,
+      references: voices.length ? voices : undefined,
     });
+  }
   if (p.cloud) {
     const [w = 0, h = 0] = d.size.split("x").map(Number);
     return plain({

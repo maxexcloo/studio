@@ -349,6 +349,9 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 		if err := q.validateReferences(ctx, a.ID, job); err != nil {
 			return job, FieldError{"request.references", err}
 		}
+		if err := q.fitSpoken(ctx, a.ID, job, params); err != nil {
+			return job, FieldError{"request.references", err}
+		}
 		if err := q.validateMask(ctx, a.ID, job, params); err != nil {
 			return job, FieldError{"request.mask", err}
 		}
@@ -400,13 +403,16 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job, bat
 
 // checkWords refuses sexual work that plainly names someone under 18, reading the job's prompt, a
 // long clip's prompt for each part, an audio job's instructions (a song's style or how a voice
-// sounds), the prompt and caption of what it is made straight from, and the message that asked for it.
+// sounds) and what its references say, the prompt and caption of what it is made straight from, and the message that asked for it.
 func (q *Queue) checkWords(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
 	var prompt, instructions string
 	_ = json.Unmarshal(params["prompt"], &prompt)
 	_ = json.Unmarshal(params["instructions"], &instructions)
 	asked, _ := ctx.Value(askedKey{}).([]string)
 	texts := append([]string{prompt, instructions}, asked...)
+	for _, spoken := range store.SpokenOf(params) {
+		texts = append(texts, spoken.Text)
+	}
 	for _, part := range ClipParts(params) {
 		texts = append(texts, part.Prompt)
 	}

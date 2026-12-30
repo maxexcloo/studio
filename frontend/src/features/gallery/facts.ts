@@ -114,11 +114,11 @@ const ROLES: Record<string, string> = {
   video: "Clip",
 };
 
-/** An item's references by how each was applied, with a video's frames, clips and sounds named. */
+/** An item's references by how each was applied, with a video's frames, clips and sounds and audio's voices named. */
 export function referencesOf(m: StoreMedia) {
   const groups = new Map<string, number[]>();
   for (const { id, role } of m.settings.references ?? []) {
-    const name = ROLES[role] ?? "Reference";
+    const name = m.kind === "audio" ? "Voice" : (ROLES[role] ?? "Reference");
     groups.set(name, [...(groups.get(name) ?? []), id]);
   }
   return [...groups].map(([role, ids]) => ({ role, ids }));

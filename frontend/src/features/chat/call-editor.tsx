@@ -71,6 +71,11 @@ export function CallEditor(props: {
       );
   };
   const list = () => media.loaded(inputs().kind);
+  // Audio has no shape.
+  const aspects = () => {
+    const kind = inputs().kind;
+    return kind === "audio" ? undefined : ASPECTS[kind];
+  };
   const removable = () => !singleItem(props.call.name);
   return (
     <Modal
@@ -115,14 +120,14 @@ export function CallEditor(props: {
               />
             </Row>
           </Show>
-          <Show when={generate()}>
+          <Show when={generate() && aspects()}>
             <Row label="Aspect" stack>
               <Select
                 hideLabel
                 label="Aspect"
                 value={inputs().aspect}
                 onChange={(aspect) => set({ aspect })}
-                options={[{ value: "", label: "Default" }, ...ASPECTS[inputs().kind]]}
+                options={[{ value: "", label: "Default" }, ...aspects()!]}
               />
             </Row>
           </Show>

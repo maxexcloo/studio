@@ -98,6 +98,8 @@ export function useEnhanceReview(
     writer = useAssistantModel();
   return async () => {
     const prompt = draft().prompt.trim();
+    // Audio's words are spoken as typed, as the queue leaves them too.
+    if (composer.kind === "audio") return false;
     if (composer.kind === "video" && finished(draft())) return false;
     // A typed negative is sent as typed; Negative Prompt writes one only where none was.
     const addOns = enhance

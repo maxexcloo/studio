@@ -153,16 +153,16 @@ func (f *Files) Extend(ctx context.Context, account int64, job *store.Job) error
 
 var ErrFrame = errors.New("Studio could not read this video frame")
 
-// MaxClip is the largest video Studio sends as a reference clip or sound.
+// MaxClip is the largest video or audio file Studio sends as a reference clip or sound.
 const MaxClip = 64 << 20
 
-// Clip reads a video's file as it is, and whether it has sound.
+// Clip reads a video's or audio file as it is, and whether it has sound.
 func (f *Files) Clip(ctx context.Context, item store.Media) ([]byte, bool, error) {
 	path := f.original(item)
 	if info, err := os.Stat(path); err != nil {
 		return nil, false, err
 	} else if info.Size() > MaxClip {
-		return nil, false, fmt.Errorf("reference videos can be up to %d MB", MaxClip>>20)
+		return nil, false, fmt.Errorf("reference clips can be up to %d MB", MaxClip>>20)
 	}
 	probed, err := probeMedia(ctx, path)
 	if err != nil {

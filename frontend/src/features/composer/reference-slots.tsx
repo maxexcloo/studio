@@ -12,6 +12,7 @@ import {
   droppedId,
   droppedReference,
   REFERENCE_FIELDS,
+  saidBy,
   updateDraft,
   type ReferenceField,
 } from "./draft";
@@ -54,9 +55,15 @@ export const placed = (list: number[], roles: string[], at: number, ref: number)
       ? move([...list, ref], list.length, at)
       : [...list, ref];
 
-/** A dropped item as a clip or sound, only a video, or as a song, audio or a video for its sound. */
-const droppedMedia = async (id: number, kinds: string[]) =>
-  kinds.includes((await fetchItem(id)).kind) ? id : 0;
+/** A dropped item as a clip or sound, only a video, as a song, audio or a video for its sound, or as a voice, only audio. */
+const droppedMedia = async (id: number, kinds: string[]) => {
+  const m = await fetchItem(id);
+  return kinds.includes(m.kind) ? m : undefined;
+};
+const DROPS: Partial<Record<ReferenceField, string[]>> = {
+  song: ["audio", "video"],
+  voices: ["audio"],
+};
 
 /** The model's numbered slots by role, each with its picture's or video's actions. */
 export function Slots(props: {
@@ -98,11 +105,18 @@ export function Slots(props: {
               e.preventDefault();
               e.stopPropagation();
               if (dropped.length) return props.onFiles(dropped, i());
-              void (
-                props.field === "references" || props.field === "pictures"
-                  ? droppedReference(id)
-                  : droppedMedia(id, props.field === "song" ? ["audio", "video"] : ["video"])
-              ).then((ref) => ref && set(placed(refs(), props.roles, i(), ref)));
+              if (props.field === "references" || props.field === "pictures")
+                return void droppedReference(id).then(
+                  (ref) => ref && set(placed(refs(), props.roles, i(), ref)),
+                );
+              void droppedMedia(id, DROPS[props.field] ?? ["video"]).then(
+                (m) =>
+                  m &&
+                  updateDraft({
+                    [props.field]: placed(refs(), props.roles, i(), m.id),
+                    ...(props.field === "voices" && { transcripts: saidBy([m]) }),
+                  }),
+              );
             }}
           >
             <Show

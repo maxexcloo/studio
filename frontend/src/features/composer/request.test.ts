@@ -37,6 +37,8 @@ const draft: Draft = {
   muted: [],
   sounds: [],
   song: [],
+  voices: [],
+  transcripts: {},
   mask: "mask-1",
   compare: null,
   upscale: true,
@@ -242,6 +244,24 @@ test("an audio request carries its text, length and seed, and instructions and a
     seconds: 5,
     seed: 7,
   });
+});
+
+test("an audio request sends the voices its model clones, each with what it says", () => {
+  const audio = { ...draft, voices: [31, 32], transcripts: { 31: " G'day. ", 32: "Ta." } };
+  const speech = (audioReferences?: number) =>
+    model({ kind: "audio", audioKind: "speech", audioReferences });
+  const voice = (id: number, text: string) => ({ id, role: "reference", text });
+  expect(request(audio, speech(2), 1, 0).references).toEqual([
+    voice(31, "G'day."),
+    voice(32, "Ta."),
+  ]);
+  // One past the card's limit, and all of them on a model that takes none, wait in the draft.
+  expect(request(audio, speech(1), 1, 0).references).toEqual([voice(31, "G'day.")]);
+  expect(request(audio, speech(), 1, 0).references).toBeUndefined();
+  // An audio draft never sends a picture, nor an image a voice.
+  expect(request({ ...audio, voices: [] }, speech(2), 1, 0).references).toBeUndefined();
+  const image = model({ kind: "image", edit: true, references: 1 });
+  expect(request({ ...audio, references: [] }, image, 1, 0).references).toBeUndefined();
 });
 
 test("a song's start goes as a frame within the video, and only with a song", () => {
