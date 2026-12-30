@@ -1,6 +1,6 @@
 // A trail's steps, joined from what this page sent, the jobs making them and the results Studio lists.
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import type { Pending } from "../composer/trail";
+import type { Pending } from "../composer/prompt/trail";
 
 /** A result still to come: the job making it, once sent, and which of that job's results it is. */
 export type Slot = { job?: StoreJob; index: number };

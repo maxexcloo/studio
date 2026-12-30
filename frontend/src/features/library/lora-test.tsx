@@ -15,8 +15,8 @@ import { byHeading } from "../../ui/menu-items";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextArea } from "../../ui/text-field";
-import { strengthSweep } from "../composer/compare";
-import { switchKind, updateDraft } from "../composer/draft";
+import { strengthSweep } from "../composer/compare/compare";
+import { switchKind, updateDraft } from "../composer/draft/draft";
 
 /** Test a LoRA: compares its strengths on a local image model, at once or set up in the composer. */
 export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: () => void }) {

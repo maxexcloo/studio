@@ -19,7 +19,7 @@ import { Slider } from "../../../ui/slider";
 import { TextArea } from "../../../ui/text-field";
 import { PresetForm } from "../../chat/preset-form";
 import { useDeleteSharedPreset, useSaveSharedPreset, useSharedPresets } from "../../chat/queries";
-import { ModelSelect } from "../../composer/model-select";
+import { ModelSelect } from "../../models/model-select";
 
 const LEVELS = [
   { value: "low", label: "Low" },

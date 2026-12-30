@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { job, media } from "../../data/fixtures";
-import type { Pending } from "../composer/trail";
+import type { Pending } from "../composer/prompt/trail";
 import { holdJobs, joinSteps } from "./join";
 
 const trail = "trail:t1";

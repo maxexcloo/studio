@@ -9,9 +9,9 @@ import type {
 import { isLora, matchInstalledLora, stripLoraTags } from "../../app/browse-prompt";
 import { askAssistant } from "../../queries/composer";
 import type { MediaModel } from "../../queries/models";
-import { referencesOf, withCharacter } from "../composer/character-prompt";
-import { OFF } from "../composer/enhance";
-import { aspectOf, dimensions, slots, usualPixels } from "../composer/profile";
+import { referencesOf, withCharacter } from "../composer/draft/character-prompt";
+import { OFF } from "../composer/prompt/enhance";
+import { aspectOf, dimensions, slots, usualPixels } from "../models/profile";
 
 /** A LoRA an item used: its installed record here, else the Civitai version to install. */
 export type CloneLora = {

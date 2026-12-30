@@ -6,7 +6,7 @@ import { useCloudModels, useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/work";
 import { Labelled } from "../../ui/group";
 import { SwitchRow } from "../../ui/switch";
-import { ModelSelect } from "../composer/model-select";
+import { ModelSelect } from "../models/model-select";
 import { CommaField } from "./comma-field";
 
 /** The kind a cloud model makes, by its ID; nothing for a Radiance model. */

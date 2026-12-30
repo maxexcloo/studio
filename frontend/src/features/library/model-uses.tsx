@@ -7,7 +7,7 @@ import { type MediaModel, useMediaModels, useModels } from "../../queries/models
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Labelled } from "../../ui/group";
 import { SwitchRow } from "../../ui/switch";
-import { ModelSelect } from "../composer/model-select";
+import { ModelSelect } from "../models/model-select";
 import { useCloudKind } from "./cloud-fields";
 import { type Card } from "./model-view";
 

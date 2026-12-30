@@ -15,36 +15,28 @@ import { Icon } from "../../ui/icon";
 import { CompactChips } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
-import { AssistantChip } from "./assistant";
-import { Instructions, VoiceChip } from "./audio";
-import { DraftCharactersChip } from "./characters-chip";
-import { CompareChip } from "./compare-chip";
-import { clearDraft, composer, draft, updateDraft, type Kind } from "./draft";
+import { AssistantChip } from "./assistant/assistant";
+import { generateKeys, useEnterSends } from "./assistant/prompt-tools";
+import { DraftCharactersChip } from "./characters/characters-chip";
+import { CompareChip } from "./compare/compare-chip";
+import { CurrentModel, readCurrent, useCount } from "./draft/current";
+import { clearDraft, composer, draft, updateDraft, type Kind } from "./draft/draft";
+import { FieldClear } from "./draft/field-clear";
+import { ClearUndoButton } from "./draft/undo";
 import { CONTROLS } from "./drawer";
-import { Estimate } from "./estimate";
-import { FieldClear } from "./field-clear";
-import { LorasChip } from "./loras";
-import { MaskChip } from "./mask";
-import { ModelChip, ModeSwitch } from "./model-chip";
-import { generateKeys, useEnterSends } from "./prompt-tools";
-import { RecentChip } from "./recent";
-import { ReferenceStrip } from "./reference-strip";
-import { ReferencesChip } from "./references";
-import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
-import { SizeChip } from "./size-chip";
-import {
-  CurrentModel,
-  error,
-  label,
-  readCurrent,
-  sent,
-  SENT_FOR,
-  useCount,
-  useGenerate,
-} from "./submit";
-import { iterating, leaveModes } from "./trail";
-import { ClearUndoButton } from "./undo";
-import { WriterChip } from "./writer";
+import { LorasChip } from "./loras/loras";
+import { MaskChip } from "./mask/mask";
+import { RecentChip } from "./prompt/recent";
+import { iterating, leaveModes } from "./prompt/trail";
+import { WriterChip } from "./prompt/writer";
+import { ReferenceStrip } from "./references/reference-strip";
+import { ReferencesChip } from "./references/references";
+import { Instructions, VoiceChip } from "./settings/audio";
+import { ModelChip, ModeSwitch } from "./settings/model-chip";
+import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings/settings-chip";
+import { SizeChip } from "./settings/size-chip";
+import { Estimate } from "./submit/estimate";
+import { error, label, sent, SENT_FOR, useGenerate } from "./submit/submit";
 
 /**
  * The expanded composer under the prompt: one shared chip layout across Image, Video and Audio

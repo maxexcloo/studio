@@ -1,0 +1,83 @@
+// The features divided into folders, each folder with the one job it does. A feature's folders go
+// from lowest to highest: each imports only from those before it, and `.`, the files beside them,
+// puts them together. `open` is a folder's front door, the modules other features may import; all
+// else in it is its own. They are the modules themselves rather than files re-exporting them, so
+// importing one loads nothing more. `studio/feature-parts` (`lint.js`) holds imports to this, and
+// `src/parts.test.ts` this to the folders.
+export type Part = { job: string; open: string[] };
+
+export const PARTS: Record<string, Record<string, Part>> = {
+  models: {
+    ".": {
+      job: "Media and chat models as every screen lists and picks them, and what a model's card allows.",
+      open: ["chat-model-list", "model-list", "model-select", "profile"],
+    },
+  },
+  composer: {
+    draft: {
+      job: "Each output's draft: what it holds, the model it runs on, how it is saved, cleared and undone, and Studio's request for it.",
+      open: ["character-prompt", "current", "draft", "library-record", "prompt-steps"],
+    },
+    references: {
+      job: "The References chip and strip, and the picker of gallery items and uploads that Chat and characters share.",
+      open: ["reference-filters", "reference-grid"],
+    },
+    characters: {
+      job: "The Characters chip and picker, and Character's row in every item's menu.",
+      open: ["character-chip", "character-row", "reference-characters"],
+    },
+    mask: {
+      job: "The Mask chip and the editor that paints one.",
+      open: ["mask-ask", "mask-editor"],
+    },
+    settings: {
+      job: "The chips for what else a run takes: its model, recipe, size, count, length, voice, seed, sampling and upscale.",
+      open: ["recipes", "size-chip"],
+    },
+    loras: {
+      job: "The LoRAs chip: the LoRAs to choose from, their ratings and the stack of those chosen.",
+      open: ["lora-rating"],
+    },
+    prompt: {
+      job: "How the prompt comes to be: Enhance, the assistant's proposals, recent prompts, Recreate With AI and Iterate's trail.",
+      open: ["enhance", "trail", "write-recreation"],
+    },
+    compare: {
+      job: "The Compare chip and the runs a comparison makes.",
+      open: ["compare"],
+    },
+    submit: {
+      job: "Turns the draft into a run: why Generate is blocked, its label, estimate and sending it.",
+      open: ["submit"],
+    },
+    assistant: {
+      job: "The AI tools beside the prompt, their status line and the review of what they propose.",
+      open: ["prompt-tools"],
+    },
+    ".": {
+      job: "The composer itself: docked, over a viewer or as a phone's sheet, with every chip in its panel.",
+      open: ["dock", "panel"],
+    },
+  },
+};
+
+/** What is wrong with a file importing another, by the folders PARTS divides their features into; undefined when nothing is. */
+export const inward = (from: string, to: string) => {
+  const of = (path: string) =>
+    /\/src\/features\/([^/]+)\/(?:([^/]+)\/)?(.+?)(?:\.tsx?)?$/.exec(path)?.slice(1) ?? [];
+  const [feature, folder = ".", module] = of(to),
+    [source, own = "."] = of(from);
+  const parts = PARTS[feature];
+  if (!parts) return undefined;
+  const where = folder === "." ? feature : `${feature}/${folder}`;
+  for (const name of source === feature ? [own, folder] : [folder])
+    if (!parts[name]) return `Give ${feature}/${name} its place in PARTS (scripts/parts.ts).`;
+  if (source !== feature)
+    return parts[folder].open.includes(module)
+      ? undefined
+      : `${where}/${module} is ${feature}'s own: import what PARTS (scripts/parts.ts) opens, or open it there.`;
+  const order = Object.keys(parts);
+  return order.indexOf(folder) > order.indexOf(own)
+    ? `${feature}/${own} sits below ${folder === "." ? `${feature}'s own files` : where}, so it can't import from it (scripts/parts.ts).`
+    : undefined;
+};

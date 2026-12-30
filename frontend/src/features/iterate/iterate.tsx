@@ -25,7 +25,14 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { NewPill } from "../../ui/new-pill";
 import { DetailHeader } from "../../ui/sidebar";
-import { editPrompt, pending, setLatest, settleTrail, varyPrompt, writer } from "../composer/trail";
+import {
+  editPrompt,
+  pending,
+  setLatest,
+  settleTrail,
+  varyPrompt,
+  writer,
+} from "../composer/prompt/trail";
 import { useItemActions } from "../gallery/actions";
 import { useDiscard } from "./discard";
 import type { Step } from "./join";

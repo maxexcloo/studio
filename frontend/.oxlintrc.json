@@ -64,6 +64,7 @@
     "solid/self-closing-comp": "warn",
     "solid/style-prop": "warn",
     "studio/feature-layers": "error",
+    "studio/feature-parts": "error",
     "studio/icon-button-name": "error",
     "studio/plugin-imports": "error"
   },

@@ -16,7 +16,7 @@ import { familyGroups, ManyPicker } from "../../ui/many-picker";
 import { familyOrder } from "../../ui/menu-items";
 import { Popup } from "../../ui/popup";
 import { Select } from "../../ui/select";
-import { Shape } from "../composer/size-chip";
+import { Shape } from "../composer/settings/size-chip";
 import { KIND, SHAPES, TRAITS, useFamilies } from "./names";
 
 type Props = {

@@ -9,7 +9,7 @@ import { useLoras, useLoraTitle } from "../../queries/library";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { type Batch, shared } from "../../ui/menu-items";
-import { MAX_LORAS } from "../composer/draft";
+import { MAX_LORAS } from "../composer/draft/draft";
 import { inOrder, toggledLora, tried } from "./lora-order";
 
 /** A row for a LoRA, with what pressing it runs or sets. */

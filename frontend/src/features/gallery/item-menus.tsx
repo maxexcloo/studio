@@ -36,10 +36,10 @@ import {
   switchKind,
   takeLoras,
   updateDraft,
-} from "../composer/draft";
-import { GUIDES, OFF, useEnhance } from "../composer/enhance";
-import { askMask } from "../composer/mask-ask";
-import { useSaveAsRecipe } from "../composer/recipes";
+} from "../composer/draft/draft";
+import { askMask } from "../composer/mask/mask-ask";
+import { GUIDES, OFF, useEnhance } from "../composer/prompt/enhance";
+import { useSaveAsRecipe } from "../composer/settings/recipes";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { asked, proposeChange, queueChange, type ChangeAsk } from "./change";
 import { useEditMenu, useEditSettings } from "./edit-menu";

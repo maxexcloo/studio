@@ -1,8 +1,8 @@
 import type { CompareRunInput, StoreJobInput } from "../../api/types.gen";
-import { shownIn } from "../composer/character-prompt";
-import { variantCount } from "../composer/compare";
-import { type Compare, composeDraft, settled } from "../composer/draft";
-import { aspectOf } from "../composer/profile";
+import { variantCount } from "../composer/compare/compare";
+import { shownIn } from "../composer/draft/character-prompt";
+import { type Compare, composeDraft, settled } from "../composer/draft/draft";
+import { aspectOf } from "../models/profile";
 
 type Variant = NonNullable<CompareRunInput["variants"]>[number];
 const field = (name: "prompt" | "seed" | "size") => (v: Variant) => v.settings?.[name];

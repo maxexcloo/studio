@@ -4,7 +4,7 @@ import { originName } from "../../app/origins";
 import { named } from "../../data/core";
 import { bytes, dateTime, duration, elapsed, stepsLabel, strengthFirst } from "../../lib/format";
 import type { Model } from "../../queries/models";
-import { qualityLabel, resolutionLabel, samplerName } from "../composer/profile";
+import { qualityLabel, resolutionLabel, samplerName } from "../models/profile";
 
 type Row = [string, string | undefined];
 

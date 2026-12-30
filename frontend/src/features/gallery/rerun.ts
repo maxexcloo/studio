@@ -1,7 +1,7 @@
 // What running an item again asks for, on its own model, another or a recipe.
 import type { JSONValue, StoreJobInputInput, StoreMedia, StoreRecipe } from "../../api/types.gen";
 import type { MediaModel } from "../../queries/models";
-import { customSize, lengths } from "../composer/profile";
+import { customSize, lengths } from "../models/profile";
 
 /** Drops undefined fields, as the JSON request body would. */
 export const plain = (v: StoreJobInputInput) =>

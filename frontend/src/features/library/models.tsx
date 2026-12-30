@@ -49,7 +49,7 @@ import { type Stat, Stats } from "../../ui/stat-table";
 import { ShowMenu, Toolbar } from "../../ui/toolbar";
 import { fileTitle } from "../activity/transfers";
 import { useInstalls } from "../civitai/civitai-actions";
-import { useModelInComposer } from "../composer/library-record";
+import { useModelInComposer } from "../composer/draft/library-record";
 import { ABOUT } from "../gallery/about";
 import { CloudModels, cloudModelRows } from "./cloud-models";
 import { AddFile } from "./downloads";

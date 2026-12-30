@@ -25,7 +25,7 @@ import { Page } from "../../ui/page";
 import { createReorder, type Drag, Grip, type MoveActions, MoveButtons } from "../../ui/reorder";
 import { Poster } from "../../ui/tile-media";
 import { Toolbar } from "../../ui/toolbar";
-import { ratio } from "../composer/profile";
+import { ratio } from "../models/profile";
 import { type StoryboardDraft, StoryboardForm } from "./form";
 import { Header, lengthOf } from "./header";
 import { nameOf, useDeleteItem, useShotItems } from "./menu";

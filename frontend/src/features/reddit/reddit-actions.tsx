@@ -31,8 +31,12 @@ import {
   type Select,
 } from "../browse/offer";
 import { USES, useImported, type Use } from "../browse/use";
-import { useCharacterRow } from "../composer/character-row";
-import { updateDraft, usePrompt as promptDraft, type Kind as DraftKind } from "../composer/draft";
+import { useCharacterRow } from "../composer/characters/character-row";
+import {
+  updateDraft,
+  usePrompt as promptDraft,
+  type Kind as DraftKind,
+} from "../composer/draft/draft";
 import { useAddToProject, type ToAdd } from "../gallery/add-to-project";
 import { useIterateRow } from "../gallery/iterate-row";
 import {

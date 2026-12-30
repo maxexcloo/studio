@@ -8,9 +8,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
-import { AssistantChip } from "./assistant";
-import { composer, draft, type Kind } from "./draft";
-import { FieldClear } from "./field-clear";
+import { AssistantChip } from "./assistant/assistant";
 import {
   AssistStatus,
   changePrompt,
@@ -18,10 +16,12 @@ import {
   PromptTools,
   sendKey,
   useEnterSends,
-} from "./prompt-tools";
-import { undoProposal } from "./proposal";
-import { recentKey, RecentChip } from "./recent";
-import { usePromptText } from "./submit";
+} from "./assistant/prompt-tools";
+import { composer, draft, type Kind } from "./draft/draft";
+import { FieldClear } from "./draft/field-clear";
+import { undoProposal } from "./prompt/proposal";
+import { recentKey, RecentChip } from "./prompt/recent";
+import { usePromptText } from "./submit/submit";
 
 type PanelComponent = Component<{
   flush?: boolean;
