@@ -593,3 +593,32 @@ test("Add to Radiance starts from the entry Studio works out for the file, which
   await expect(dialog.getByRole("spinbutton", { name: "Cards" })).toHaveValue("2");
   await expect(dialog.getByRole("button", { name: "Copy Entry", exact: true })).toBeVisible();
 });
+
+test("Delete removes the LoRAs it asked about, though one has left the list by then @shared", async ({
+  page,
+  request,
+}) => {
+  const words = unique("Parting tide");
+  const names = [`${words} one`, `${words} two`];
+  // IDs without the words searched for, so a new name takes one off the list.
+  const loras = names.map(
+    () => `/api/library/items/loras/${unique("kept").toLowerCase().replace(/\W+/g, "-")}`,
+  );
+  const data = { triggers: [], base: "SDXL", family: "sdxl" };
+  for (const [i, path] of loras.entries())
+    expect((await request.put(path, { data: { name: names[i], data } })).ok()).toBe(true);
+  await open(page, "/administration/loras");
+  await search(page, "LoRAs", words);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  for (const name of names) await library(page).getByText(name, { exact: true }).click();
+  const bar = page.getByRole("toolbar", { name: "Selection", exact: true });
+  await bar.getByRole("button", { name: "Delete", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete LoRAs", exact: true });
+  await expect(dialog).toContainText("2 LoRAs");
+  // Renamed elsewhere, it no longer matches the search.
+  await request.put(loras[1]!, { data: { name: unique("Renamed"), version: 1, data } });
+  await expect(bar.getByRole("status")).toHaveText("1 Selected");
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  for (const path of loras)
+    await expect.poll(async () => (await request.get(path)).status()).toBe(404);
+});

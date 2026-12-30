@@ -96,21 +96,22 @@ export function LoraBulk(props: { loras: LibraryEntry[]; onDone: () => void }) {
       </Show>
       <BulkButton
         danger
-        onClick={() =>
+        onClick={() => {
+          const { loras } = props;
           confirmAction({
             title: "Delete LoRAs",
             action: "Delete",
             danger: true,
             body:
-              props.loras.length === 1
-                ? `${props.loras[0]!.name} is deleted from the Library and its file is removed from disk.`
-                : `${count(props.loras.length, "LoRA")} are deleted from the Library and their files removed from disk.`,
+              loras.length === 1
+                ? `${loras[0]!.name} is deleted from the Library and its file is removed from disk.`
+                : `${count(loras.length, "LoRA")} are deleted from the Library and their files removed from disk.`,
             run: () => {
-              for (const l of props.loras) void remove.mutate(l).catch(() => {});
+              for (const l of loras) void remove.mutate(l).catch(() => {});
               props.onDone();
             },
-          })
-        }
+          });
+        }}
       >
         Delete
       </BulkButton>

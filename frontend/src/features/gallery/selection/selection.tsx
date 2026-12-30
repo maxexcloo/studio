@@ -14,6 +14,7 @@ import type { StoreMedia } from "../../../api/types.gen";
 import { type Kind } from "../../../app/gallery-state";
 import {
   chosen,
+  finished,
   selection,
   setSelecting,
   setSelection,
@@ -76,10 +77,10 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     );
   });
   const loaded = () => picked().length === selection(props.kind).size;
-  const keep = (failed: number[]) => setSelection(props.kind, failed);
+  const clear = () => setSelection(props.kind, []);
   const each = (fn: (m: StoreMedia) => void) => () => {
     picked().forEach(fn);
-    keep([]);
+    clear();
   };
   // A verdict every selected item already has shows pressed, and another tap takes it back.
   const all = (verdict: string) =>
@@ -87,7 +88,12 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const collectionItems = useCollectionItems();
   const toProject = useAddToProject();
   const compareSelected = useCompareSelected();
-  const sel = () => ({ picked: picked(), actions, keep });
+  const sel = () => {
+    const items = picked(),
+      asked = items.map((m) => m.id);
+    const done = (failed: number[] = []) => finished(props.kind, asked, failed);
+    return { picked: items, actions, done };
+  };
   const chatItems = (): MenuItem[] =>
     picked().length <= HANDED ? chatAboutThese(props.kind, picked) : [];
   const boardItems = (): MenuItem[] =>
@@ -139,7 +145,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
                 split: true,
                 onSelect: () => {
                   actions.menus.edit.reference(picked());
-                  keep([]);
+                  clear();
                 },
               }),
               get items() {
@@ -158,7 +164,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
                 picked()
                   .filter(actions.menus.upscale.grows)
                   .forEach(actions.menus.upscale.runDefault);
-                keep([]);
+                clear();
               },
               get items() {
                 return upscaleItems(sel());
@@ -182,10 +188,10 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         icon: icon(Download),
         onSelect: () => {
           downloadAll(picked(), chosen(props.kind));
-          keep([]);
+          clear();
         },
       },
-      ...(loaded() ? shareItem(picked(), keep) : []),
+      ...(loaded() ? shareItem(picked(), sel().done) : []),
     ],
     record: menuSection([
       ...(loaded() && compareSelected(sel())

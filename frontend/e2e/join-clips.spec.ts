@@ -1,5 +1,5 @@
 import type { StoreMedia } from "../src/api/types.gen";
-import { expect, generate, open, test, unique } from "./fixtures";
+import { expect, generate, holdFirst, open, test, unique } from "./fixtures";
 import { selectionBar, tile } from "./helpers";
 
 test("Join Clips plays a selection of clips as one video, in the order arranged", async ({
@@ -45,4 +45,36 @@ test("Join Clips plays a selection of clips as one video, in the order arranged"
   expect(joined.duration).toBeCloseTo(3, 1);
   await expect(dialog).toBeHidden();
   await expect(bar).not.toContainText("3 Selected");
+});
+
+test("A clip chosen while others are joined stays selected after it @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A tide at rest");
+  const ids: number[] = [];
+  for (const part of ["one", "two", "three"])
+    ids.push(
+      (
+        await generate(request, { prompt: `${prompt} ${part}` }, "done", {
+          kind: "video",
+          model: "fixture-video",
+        })
+      ).results[0]!,
+    );
+  await open(page, "/videos");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = selectionBar(page);
+  for (const id of ids.slice(0, 2)) await tile(page, id).click();
+  await bar.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Join Clips…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Join Clips", exact: true });
+  const joining = await holdFirst(page, (url) => url.pathname === "/api/media/join");
+  await dialog.getByRole("button", { name: "Join", exact: true }).click();
+  await joining.asked;
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await tile(page, ids[2]!).click();
+  await expect(bar).toContainText("3 Selected");
+  await joining.answer();
+  await expect(bar).toContainText("1 Selected");
 });

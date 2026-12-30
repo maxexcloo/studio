@@ -13,13 +13,14 @@ import { useBulkRun } from "./bulk-run";
 export async function selectAll(kind: Kind) {
   const t = transient(kind),
     was = selection(kind);
+  // At once, so Escape has a selection to end while it waits.
+  setSelecting(kind, true);
   const ids = t.ids?.split(",").filter(Number);
   const query = ids?.length
     ? { id: ids }
     : filterOf(kind, choices(kind), { ...t, jump: undefined });
   const found = await api.request("GET /api/media", { query: { ...query, ids: "true" } });
   if (selection(kind) !== was) return;
-  setSelecting(kind, true);
   setEverything(kind, api.url("GET /api/media", { query }).split("?")[1] ?? "", found.ids ?? []);
 }
 

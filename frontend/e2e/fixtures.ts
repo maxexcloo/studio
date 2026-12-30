@@ -3,7 +3,13 @@
 import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 
-import { type APIRequestContext, type Page, test as base, expect } from "@playwright/test";
+import {
+  type APIRequestContext,
+  type Page,
+  type Request,
+  test as base,
+  expect,
+} from "@playwright/test";
 
 export { expect };
 
@@ -74,6 +80,33 @@ export async function losesCode(page: Page, name: string) {
     { times: 1 },
   );
   return { asked: asked.promise, lose: () => lost.resolve() };
+}
+
+/**
+ * Holds the first request to an address `match` takes (with `json`, answered with that), so a test can
+ * act before its answer: `asked` settles once the page sends it, and `answer` lets it arrive and be
+ * drawn.
+ */
+export async function holdFirst(page: Page, match: (url: URL) => boolean, json?: object) {
+  const asked = Promise.withResolvers<Request>();
+  const held = Promise.withResolvers<void>();
+  await page.route(
+    match,
+    async (route) => {
+      asked.resolve(route.request());
+      await held.promise;
+      await (json ? route.fulfill({ json }) : route.continue());
+    },
+    { times: 1 },
+  );
+  const answer = async () => {
+    held.resolve();
+    await (await (await asked.promise).response())!.finished();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+  };
+  return { asked: asked.promise, answer };
 }
 
 /**

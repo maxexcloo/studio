@@ -9,7 +9,7 @@ import type {
 } from "../../../api/types.gen";
 import { choices, type Kind } from "../../../app/gallery-state";
 import { chatAbout, useAskChat } from "../../../app/handover";
-import { selection, setSelection } from "../../../app/selected";
+import { finished, selection } from "../../../app/selected";
 import { byName } from "../../../lib/lists/sort";
 import { noop, reportError } from "../../../queries/client";
 import { useCompareMedia } from "../../../queries/compare";
@@ -34,9 +34,9 @@ import type { useItemActions } from "./actions";
 type Selected = {
   picked: StoreMedia[];
   actions: ReturnType<typeof useItemActions>;
-  keep: (ids: number[]) => void;
+  done: (failed?: number[]) => void;
 };
-const batch = (sel: Selected, items = sel.picked): Batch => ({ items, done: sel.keep });
+const batch = (sel: Selected, items = sel.picked): Batch => ({ items, done: sel.done });
 
 export const animateItems = (sel: Selected): MenuItem[] =>
   forSeveral(sel.actions.menus.animate(sel.picked[0]!), batch(sel));
@@ -66,7 +66,7 @@ export const editItems = (sel: Selected): MenuItem[] => {
       const chosen = [...selection("video")];
       openJoin(
         sel.picked.toSorted((a, b) => chosen.indexOf(a.id) - chosen.indexOf(b.id)),
-        () => sel.keep([]),
+        sel.done,
       );
     },
   });
@@ -159,7 +159,7 @@ export function useCollectionItems() {
     const undoMark = () => markHolding(ids, c.id, on);
     if (!on) return void change(true).catch(undoMark);
     void change(false).then(() => {
-      if (kind && choices(kind).view === `collection:${c.id}`) setSelection(kind, []);
+      if (kind && choices(kind).view === `collection:${c.id}`) finished(kind, ids);
       undoable(`Removed from ${c.name}`, () => void change(true).catch(noop));
     }, undoMark);
   };
@@ -207,7 +207,7 @@ export function useCollectionItems() {
               void removeFrom
                 .mutate({ collection, media })
                 .then(() => {
-                  setSelection(kind, []);
+                  finished(kind, removed);
                   // The collection's query no longer matches them, so Undo names them, a hundred a call.
                   undoable("Removed from collection", () => {
                     for (let i = 0; i < removed.length; i += 100)

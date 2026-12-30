@@ -54,11 +54,11 @@ export function useBulkRun(kind: () => Kind) {
       else if (missed) toast.error(missed);
     }, noop);
   };
-  // What was chosen when asked is what is deleted, whatever joins the selection meanwhile.
+  // By ID, as other items may have joined the selection, or come to match its search, by the time
+  // it is confirmed.
   const remove = () => {
-    const asked = [...selection(kind())],
-      sel = chosen(kind());
-    confirmDelete(asked.length, () => run("delete", asked, sel));
+    const asked = [...selection(kind())];
+    confirmDelete(asked.length, () => run("delete", asked, { ids: asked }));
   };
   return { run, remove, busy: () => bulk.isPending };
 }
