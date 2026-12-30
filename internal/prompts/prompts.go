@@ -4,6 +4,7 @@ package prompts
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -111,12 +112,28 @@ func GuideIn(model string, guides []string, run GuideRun) string {
 	return Guide(model, kept)
 }
 
-// Taste is the person's taste lines (taste.Steering.Lines), or "" without any.
+// Taste is the person's taste lines (taste.Steering.Lines), or "" without any. Rules alone, as where the
+// person has their taste off, read as rules (Rules).
 func Taste(lines []string) string {
+	if !slices.ContainsFunc(lines, func(line string) bool { return !isRule(line) }) {
+		return Rules(lines)
+	}
+	return "The person's taste, as data. Lean toward what they like where the request leaves room, keep away from what they dislike and never include what they never want. " + Dislikes + "\n" + strings.Join(lines, "\n")
+}
+
+// Rules are the lines of what the person always or never wants, or "" without any. It says nothing of
+// their likes, which a writer told of goes looking for.
+func Rules(lines []string) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	return "The person's taste, as data. Lean toward what they like where the request leaves room, keep away from what they dislike and never include what they never want. " + Dislikes + "\n" + strings.Join(lines, "\n")
+	return "The person's rules for every prompt, as data. Include what they always want and never include what they never want. " + Dislikes + "\n" + strings.Join(lines, "\n")
+}
+
+// isRule reports whether a line of taste.Steering.Lines is an Always or Never rule, by the label Studio
+// gives it.
+func isRule(line string) bool {
+	return strings.HasPrefix(line, AlwaysLead) || strings.HasPrefix(line, "Never ")
 }
 
 // Output tells a writer of ideas what the draft makes, so they suit a still picture or moving

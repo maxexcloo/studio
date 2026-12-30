@@ -19,7 +19,7 @@ import (
 const fewTools = 20
 
 // coreTools are the Studio tools most turns may need, always offered eagerly in Chat when the full catalogue
-// exceeds fewTools; all other allowed tools stay callable and discoverable via findTool.
+// exceeds fewTools, but for taste where the person has it off for Chats; all other allowed tools stay callable and discoverable via findTool.
 var coreTools = map[string]bool{
 	"generate": true, "edit": true, "animate": true, "reuse": true, "more_like_this": true,
 	"upscale": true, "models": true, "loras": true, "suggest_loras": true,

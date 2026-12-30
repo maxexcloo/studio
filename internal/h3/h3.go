@@ -49,6 +49,22 @@ func Descriptive(prompt string) string {
 	return format.ReplaceAllString(strings.ReplaceAll(prompt, FirstFrame, ""), " ")
 }
 
+// Described cuts a sectioned prompt into its description, for adding words to, and the
+// sound and music sections after it, with the space before them. Any other prompt is all description.
+func Described(prompt string) (description, after string) {
+	cut := len(prompt)
+	for _, label := range []string{Soundscape, Music} {
+		if at := strings.Index(prompt, "\n"+label); at >= 0 {
+			cut = min(cut, at)
+		}
+	}
+	description = strings.TrimRight(prompt[:cut], "\n")
+	if cut == len(prompt) {
+		description = prompt
+	}
+	return description, prompt[len(description):]
+}
+
 var (
 	pictures = regexp.MustCompile(`\s*<Picture \d+>`)
 	// gap is the space a marker left before punctuation.

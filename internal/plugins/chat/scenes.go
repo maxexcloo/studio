@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/ideas"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -32,20 +33,34 @@ var errScenes = errors.New("Studio could not write these scenes; write each prom
 // sceneInstruction is the same for every picture of a call, so providers cache it. What is one
 // picture's own goes last in the user message (sceneBrief.ask), as writers answering without
 // reasoning follow that message and pass over an idea set among instructions.
-var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that, changing none of it: name its subject, action, place and things in the first sentence. Keep to the chat's standing instructions wherever they say who or what is shown, the style, the place or what to leave out. Make anything general particular, but give nobody a job or trade unless what is asked for is about work. A number of pictures asked for is the whole series', never what one shows, and so are people named in the plural or by several looks or nationalities, as in "varied A, B and C women": show one of them, alone, unless a couple or group is asked for or what this picture shows has more.`,
+var sceneInstruction = prompts.Lines(`Write one visual generation prompt for one picture or clip, alone or of a series, from the user message. Keep all the person asks for in it and never add anything they rule out. Where the message ends with what this picture shows, write the prompt of exactly that, changing none of it: name its subject, action, place and things in the first sentence. Open on this picture's own most telling subject, action or detail, never on a stock mention of the camera or medium that would open any other picture as well, unless the model's prompting guide asks for another opening. Keep to the chat's standing instructions wherever they say who or what is shown, the style, the place or what to leave out. Make anything general particular, but give nobody a job or trade unless what is asked for is about work. A number of pictures asked for is the whole series', never what one shows, and so are people named in the plural or by several looks or nationalities, as in "varied A, B and C women": show one of them, alone, unless a couple or group is asked for or what this picture shows has more.`,
 	prompts.Craft, prompts.JSON(`{"prompt": "<prompt>"}`))
 
-// What a series' ideas are (package ideas). It names no kinds of thing to tell apart, as a list that led
-// with jobs had every batch show trades nobody asked for, and varies who is shown only where nothing
-// says who they are.
+// What a series' ideas are (package ideas). It names the sides of a picture that may differ but nothing to
+// put there, as a list that led with jobs had every batch show trades nobody asked for, and varies who is
+// shown only where nothing says who they are.
 const (
-	seriesGoal = `Each idea is one picture or clip of those the person asks for: who or what it shows, what they are doing and where. Keep to the chat's standing instructions in every idea. A number of pictures asked for is the whole series', never what one shows, and so are people named in the plural or by several looks or nationalities: give each idea one of them, alone, and share them out across the ideas, unless people together are asked for. Only where the request, the standing instructions and the person's taste all leave completely open who is shown, make each a different adult. Give nobody a job or trade unless what is asked for is about work, and add nobody to what is about an animal, a thing or a place.`
+	seriesGoal = `Each idea is one picture or clip of those the person asks for: who or what it shows, what they are doing and where. Keep to the chat's standing instructions in every idea. A number of pictures asked for is the whole series', never what one shows, and so are people named in the plural or by several looks or nationalities: give each idea one of them, alone, and share them out across the ideas, unless people together are asked for. Only where the request, the standing instructions and the person's taste all leave completely open who is shown, make each a different adult. Give nobody a job or trade unless what is asked for is about work, and add nobody to what is about an animal, a thing or a place. Wherever the request and the standing instructions leave them open, the ideas also differ in setting, staging, clothing, props, framing and composition, and visual approach, each as its own idea calls for and none added for its own sake.`
 	// freeLook is for a chat at high Variety.
 	freeLook = ` Wherever they leave it open, the ideas differ in medium, color and light too.`
 )
 
 // scenePrompt is a writer's reply.
-type scenePrompt struct{ Prompt string }
+type scenePrompt struct {
+	Prompt string
+	// fit is set for one that only lacks what Taste always includes, which can be added (completed).
+	fit bool
+}
+
+func (p scenePrompt) Usable() bool { return p.fit }
+
+// completed is a prompt a writer of Chat's wrote with what Taste always includes added where it still lacks
+// it, as generation refuses it otherwise, which its Prompt History shows.
+func completed(ctx context.Context, always taste.Steering, prompt string) string {
+	whole := always.Complete(prompt)
+	wrote(ctx, prompt, whole, store.PromptStep{Step: store.StepTaste})
+	return whole
+}
 
 // eachPrompt has the chat's model write a prompt for each of messages, one writer call each, so no prompt sees the
 // others and none takes on their sentence skeleton. missed is why the prompt at i should be written
@@ -54,6 +69,10 @@ type scenePrompt struct{ Prompt string }
 func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage, missed func(i int, prompt string) string, wrote func(i int, prompt, model string)) error {
 	ctx = radiance.WithPrompts(radiance.WithJob(ctx, "chat-prompts"), 1)
 	_, unwanted, err := s.Writing(ctx, a.ID, "chats")
+	if err != nil {
+		return err
+	}
+	always, err := s.Always(ctx, a.ID, "chats")
 	if err != nil {
 		return err
 	}
@@ -76,7 +95,9 @@ func (s *service) eachPrompt(ctx context.Context, a store.Account, model string,
 					return ""
 				}
 				told = true
-				return unwanted(reply.Prompt)
+				never, lacking := unwanted(reply.Prompt), always.Lacking(reply.Prompt)
+				reply.fit = never == ""
+				return strings.TrimSpace(never + " " + lacking)
 			})
 			if err != nil {
 				failed.Store(true)
@@ -178,7 +199,7 @@ func (s *service) eachScene(ctx context.Context, a store.Account, c Conversation
 		}
 		wrote(ctx, from, prompt, store.PromptStep{Step: store.StepWritten, Model: model, Detail: brief.guideName})
 		progressed()
-		add(i, prompt)
+		add(i, completed(ctx, brief.always, prompt))
 	})
 	slog.Info("Chat wrote pictures from ideas", "conversation", c.ID, "pictures", scenes, "given", plan.Given, "kept", len(plan.Ideas), "listed", plan.Listed, "askedAgain", again.Load())
 	return err
@@ -219,6 +240,8 @@ type sceneBrief struct {
 	standing string
 	// unwanted is why Taste rules out a text, or "".
 	unwanted func(text string) string
+	// always is the steering whose Always words every prompt ends up with (completed).
+	always taste.Steering
 	// wanted is what their ideas are asked for with, unless the chat is at low Variety.
 	wanted ideas.Brief
 }
@@ -264,6 +287,9 @@ func (s *service) sceneBrief(ctx context.Context, a store.Account, c Conversatio
 	}
 	brief.request, brief.standing = args.Prompt, strings.TrimSpace(c.Instructions)
 	if brief.steering, brief.unwanted, err = s.Writing(ctx, a.ID, "chats"); err != nil {
+		return brief, err
+	}
+	if brief.always, err = s.Always(ctx, a.ID, "chats"); err != nil {
 		return brief, err
 	}
 	model, err := tools.GenerateModel(ctx, s.Services, a, arguments)

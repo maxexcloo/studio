@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"fmt"
 	"math/rand/v2"
 
 	"github.com/maxexcloo/studio/internal/ideas"
@@ -24,9 +25,10 @@ const (
 )
 
 // Compiler comes up with ideas and their prompts (package ideas) through ask, comparing them with the
-// embedding model where one is set. Background work waits its turn for it.
+// embedding model where one is set. Background work waits its turn for it, and where its time runs out
+// first fails with ideas.ErrDeferred, whether or not the model had just been asked with what was left.
 func (s Services) Compiler(ask ideas.Ask, background bool) ideas.Compiler {
-	c := ideas.Compiler{Ask: ask, Memory: s.Ideas}
+	c := ideas.Compiler{Ask: ask, Memory: s.Ideas, Background: background}
 	if s.Models.Embedding == "" || s.Radiance == nil {
 		return c
 	}
@@ -37,7 +39,9 @@ func (s Services) Compiler(ask ideas.Ask, background bool) ideas.Compiler {
 			return err
 		}
 		if background && s.Background != nil {
-			err = s.Background.Do(ctx, radiance.Embedding, c.Embedder, embed)
+			if err = s.Background.Do(ctx, radiance.Embedding, c.Embedder, embed); err != nil && ctx.Err() != nil {
+				err = fmt.Errorf("%w: %w", ideas.ErrDeferred, err)
+			}
 			return vectors, err
 		}
 		err = embed(ctx)
