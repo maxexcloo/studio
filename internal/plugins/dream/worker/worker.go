@@ -1,4 +1,5 @@
 // Package worker is Dream's loop: one step for one account at a time, from choosing a kind to admitting its jobs.
+// Only settling the cards whose jobs have ended also runs beside a step (JobFinished).
 package worker
 
 import (

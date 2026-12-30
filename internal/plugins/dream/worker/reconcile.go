@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -20,7 +21,12 @@ import (
 // only with every side's, else failed. A comparison whose side ran on another model than it asked
 // for, as the cloud's refusal moves it, is withdrawn: its sides would no longer differ as planned.
 // A character is ready with all its pictures alone (characterStep makes them in turn).
+//
+// A step starts with it and a job's end runs it beside whatever the step does (JobFinished), one at a
+// time for an account. What a step read may so have settled or run again since: each of its writes
+// checks the card's status, and the day's and unseen limits, in its own transaction.
 func (s *Service) reconcile(ctx context.Context, account int64) error {
+	defer s.settle(account)()
 	tried, err := s.rerun(ctx, account)
 	if err != nil {
 		return err
@@ -72,6 +78,28 @@ func (s *Service) reconcile(ctx context.Context, account int64) error {
 		if slices.ContainsFunc(changes, func(c change) bool { return c.Status == "withdrawn" }) {
 			s.review.DiscardWithdrawn(ctx, account)
 		}
+	}
+	return err
+}
+
+// settle takes the account's settling lock and returns what releases it. Nobody may hold the queue's
+// locks or a transaction while asking for it, as reconcile takes both under it.
+func (s *Service) settle(account int64) (release func()) {
+	lock, _ := s.settling.LoadOrStore(account, new(sync.Mutex))
+	lock.(*sync.Mutex).Lock()
+	return lock.(*sync.Mutex).Unlock
+}
+
+// tellGenerating says a card just queued generates, unless its jobs ended and settled it first: said
+// after it is ready, it would hide the card from the deck.
+func (s *Service) tellGenerating(ctx context.Context, account, card int64) error {
+	defer s.settle(account)()
+	var generating bool
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM dream_cards WHERE id=? AND status='generating')", card).Scan(&generating)
+	})
+	if generating {
+		plugin.DreamCardChanged.Publish(s.Publish, account, plugin.DreamCard{ID: card, Status: "generating"})
 	}
 	return err
 }

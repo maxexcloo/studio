@@ -24,6 +24,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 const dreamAPI = "/api/plugins/dream"
@@ -363,6 +364,55 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	}
 	if got := seconds.Load(); got != "8" {
 		t.Fatalf("Dream did not ask for Settings › Models' video length: %v", got)
+	}
+}
+
+// A card shows once its image is done, though the text model is still writing Dream's next idea.
+func TestDreamShowsAFinishedCardWhileItWritesTheNext(t *testing.T) {
+	t.Parallel()
+	var db atomic.Pointer[store.Store]
+	var once sync.Once
+	writing, release := make(chan struct{}), make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /admin/fleet":
+			dreamFleet(w)
+		case "GET /v1/models":
+			dreamModels(w)
+		case "POST /v1/images/generations":
+			<-writing
+			dreamImage(w)
+		case "POST /v1/chat/completions":
+			body, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			var ahead bool
+			if err := db.Load().Read(r.Context(), func(tx *sql.Tx) error {
+				return tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM dream_cards WHERE status='generating')").Scan(&ahead)
+			}); err != nil {
+				t.Error(err)
+			}
+			if ahead && dreamWrites(body) {
+				once.Do(func() { close(writing) })
+				<-release
+			}
+			dreamWriter(w, r)
+		case "POST /v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	defer close(release)
+	f := dreamFixture(t, upstream.URL, 3)
+	db.Store(f.DB)
+	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":null,"videoLimit":0}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	if cards := dreamCards(t, f); len(cards) != 1 || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].Media) != 1 || len(unfinishedCards(t, f)) != 0 {
+		t.Fatalf("the finished card should be ready with its image while the writer is held: %+v", cards)
 	}
 }
 

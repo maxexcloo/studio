@@ -38,6 +38,37 @@ func TestACharacterDreamCannotMakeIsGivenUp(t *testing.T) {
 	}
 }
 
+// A picture that runs again since the step read its failure keeps its character.
+func TestACharacterWhosePictureRunsAgainIsKept(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamtest.DreamStore(t)
+	s := New(&core.Service{Store: db, Scheduler: core.NewScheduler(), Publish: func(int64, string, any) error { return nil }})
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(id,account_id,format,members,source,kind,status,prompt,reason,created_at,inputs)
+			VALUES (1,?,'set',6,'character','image','generating','','',0,'{"character":{}}')`, a.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (1,?1,'image','fixture','{}','failed',0,0),(2,?1,'image','fixture','{}','queued',0,0)`, a.ID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id,active) VALUES (1,1,0),(1,2,1)")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.giveUpCharacter(ctx, a.ID, 1, time.UnixMilli(5)); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT status FROM dream_cards WHERE id=1").Scan(&status)
+	}); err != nil || status != "generating" {
+		t.Fatalf("a character with a picture queued is %s: %v", status, err)
+	}
+}
+
 func TestACharacterStatesAnAdultsAge(t *testing.T) {
 	t.Parallel()
 	for appearance, want := range map[string]bool{
