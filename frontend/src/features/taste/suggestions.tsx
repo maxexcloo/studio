@@ -45,8 +45,8 @@ function Avoid(props: { ask: TasteAsk }) {
       () => {},
     );
   return (
-    <article class="space-y-3 rounded-lg bg-(--card-surface) p-4">
-      <h3 class="text-base font-medium wrap-break-word">Avoid “{props.ask.phrase}” Everywhere</h3>
+    <article class="min-w-0 space-y-3 rounded-lg bg-(--card-surface) p-4 wrap-break-word">
+      <h3 class="text-base font-medium">Avoid “{props.ask.phrase}” Everywhere</h3>
       <p class="text-sm text-muted">You often dislike it.</p>
       <div class="flex flex-wrap justify-end gap-2">
         <Button variant="secondary" size="sm" onClick={() => void dismiss(props.ask.id)}>
@@ -114,7 +114,7 @@ function Suggestion(props: { suggestion: TasteSuggestion }) {
   const accept = (phrase?: string) =>
     void decide({ suggestion: props.suggestion, action: "accept", phrase });
   return (
-    <article class="space-y-3 rounded-lg bg-(--card-surface) p-4">
+    <article class="min-w-0 space-y-3 rounded-lg bg-(--card-surface) p-4 wrap-break-word">
       <div>
         <h3 class="text-base font-medium">{props.suggestion.title}</h3>
         <p class="text-xs text-muted">{ago(props.suggestion.createdAt)}</p>
