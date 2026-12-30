@@ -32,6 +32,17 @@ func TestAPageOfAnotherAccountsIsRefusedEverywhere(t *testing.T) {
 		map[string]config.Plugin{"chat": {Enabled: true}, "shares": {Enabled: true}})
 	me := apitest.ReadJSON[accounts.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	theirs := map[string]string{"Studio-Account": fmt.Sprint(me.ID + 1)}
+	// Library names what media hold and Chat ends cut replies as Studio starts, which may still be
+	// under way, so that work ends first and whatever is written after it is a request's.
+	f.Stop()
+	// changed counts every row changed on the one connection Studio writes through, whatever wrote it.
+	changed := func() (rows int64) {
+		t.Helper()
+		if err := f.DB.WriteDB.QueryRowContext(t.Context(), "SELECT total_changes()").Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
 
 	contract, err := os.ReadFile("../../frontend/src/api/types.gen.ts")
 	if err != nil {
@@ -40,7 +51,7 @@ func TestAPageOfAnotherAccountsIsRefusedEverywhere(t *testing.T) {
 	// Those that sign their caller in themselves or need no account, as a shared page's.
 	open := regexp.MustCompile(`^(/api/ping|/api/ready|/api/auth/|/api/sign-in|/api/shares/)`)
 	parameter := regexp.MustCompile(`\{[^}]+\}`)
-	writes, asked := f.DB.Writes(), 0
+	before, asked := changed(), 0
 	for _, m := range regexp.MustCompile(`(?m)^  "([A-Z]+) (/api/[^"]*)": \{`).FindAllStringSubmatch(string(contract), -1) {
 		if open.MatchString(m[2]) {
 			continue
@@ -67,11 +78,11 @@ func TestAPageOfAnotherAccountsIsRefusedEverywhere(t *testing.T) {
 	if asked < 150 {
 		t.Errorf("only %d routes refused it", asked)
 	}
-	if now := f.DB.Writes(); now != writes {
-		t.Errorf("the refused requests wrote %d times", now-writes)
-	}
 	// An event stream names the account in its address, as it can set no headers.
 	apitest.Request(t, f, "GET", fmt.Sprintf("/api/events?age=1&studio-account=%d", me.ID+1), "", nil, http.StatusConflict).Body.Close()
+	if now := changed(); now != before {
+		t.Errorf("the refused requests changed %d rows", now-before)
+	}
 
 	// Text typed under one account never reaches the other; the page's own and a script's do.
 	draft := func(text string, headers map[string]string, status int) {
@@ -85,6 +96,9 @@ func TestAPageOfAnotherAccountsIsRefusedEverywhere(t *testing.T) {
 		}
 	}
 	draft("Mine", map[string]string{"Studio-Account": fmt.Sprint(me.ID)}, 200)
+	if changed() == before {
+		t.Error("a request that was served isn't counted")
+	}
 	draft("Theirs", theirs, http.StatusConflict)
 	kept("Mine")
 	draft("A script's", nil, 200)
