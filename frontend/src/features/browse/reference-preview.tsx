@@ -5,7 +5,7 @@ import { displayUrl, fileUrl, shown, thumbUrl } from "../../api/media";
 import { ready } from "../../queries/client";
 import { cachedMedia, useDelete, useItems } from "../../queries/media";
 import { useModels } from "../../queries/models";
-import { confirmDelete } from "../gallery/dialogs";
+import { confirmDelete } from "../items/dialogs/dialogs";
 import { AudioPanel } from "../viewer/audio";
 import { ExternalViewer } from "./external-viewer";
 

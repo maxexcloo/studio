@@ -20,7 +20,7 @@ import { Empty, Spinner } from "../../ui/empty";
 import { Markdown } from "../../ui/markdown";
 import { Modal } from "../../ui/modal";
 import { MOST_CHARACTERS } from "../composer/characters/character-chip";
-import { useItemActions } from "../gallery/actions";
+import { useItemActions } from "../items/menus/actions";
 import { ChatModelList } from "../models/chat-model-list";
 import { Sent } from "./attachments";
 import { Failed, Mine, Reply, Said, Thinking } from "./bubbles";

@@ -59,6 +59,28 @@ export const PARTS: Record<string, Record<string, Part>> = {
       open: ["dock", "panel"],
     },
   },
+  items: {
+    facts: {
+      job: "What an item's settings, sizes and times read as, and what its tile stands for.",
+      open: ["facts", "stands-for"],
+    },
+    send: {
+      job: "Takes an item elsewhere: a copy, file or link, a Dream project, Iterate, or the gallery narrowed to it.",
+      open: ["add-to-project", "iterate-row", "share", "show-results"],
+    },
+    dialogs: {
+      job: "The dialogs an item's menus open: Title & Notes, Check Prompt, Fix This, Join Clips, Moodboard and Delete.",
+      open: ["dialogs", "item-dialogs"],
+    },
+    runs: {
+      job: "The requests an item's actions make of Studio, and the suggestions they start from.",
+      open: ["item-jobs", "suggestions"],
+    },
+    menus: {
+      job: "An item's menus and actions, in one order with one label everywhere, for one item or a selection.",
+      open: ["about", "action-menus", "actions", "recreate-menu", "selection-menus", "upscales"],
+    },
+  },
 };
 
 /** What is wrong with a file importing another, by the folders PARTS divides their features into; undefined when nothing is. */

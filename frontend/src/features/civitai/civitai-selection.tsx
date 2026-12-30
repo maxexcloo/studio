@@ -5,7 +5,7 @@ import { importEach } from "../browse/bulk-import";
 import { SelectingBar } from "../browse/frame";
 import type { Hides } from "../browse/hides";
 import { SelectedActions } from "../browse/selected-actions";
-import { useAddToProject } from "../gallery/add-to-project";
+import { useAddToProject } from "../items/send/add-to-project";
 import { mediaToAdd } from "./civitai-actions";
 import type { Saved } from "./civitai-lists";
 import { hideOf, refOf, type Entry } from "./civitai-menu";

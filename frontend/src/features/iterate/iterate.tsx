@@ -33,7 +33,7 @@ import {
   varyPrompt,
   writer,
 } from "../composer/prompt/trail";
-import { useItemActions } from "../gallery/actions";
+import { useItemActions } from "../items/menus/actions";
 import { useDiscard } from "./discard";
 import type { Step } from "./join";
 import { ABOUT, StepView } from "./step-view";

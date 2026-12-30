@@ -1,7 +1,7 @@
 import type { StoreMedia } from "../../api/types.gen";
 import { faultOf } from "../../app/origins";
 import { named } from "../../data/core";
-import { plainModelName } from "../gallery/facts";
+import { plainModelName } from "../items/facts/facts";
 
 const DONE: Record<string, string> = {
   animate: "Animated",

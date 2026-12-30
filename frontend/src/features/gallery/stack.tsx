@@ -10,10 +10,7 @@ import { count } from "../../lib/format";
 import { queryClient } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import { PILL } from "../../ui/tile-corners";
-import { comparisonOf, ofChats } from "./stands-for";
-
-/** Whether a folded list's tile stands for a run, a chat or a comparison of several items. */
-export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;
+import { comparisonOf, ofChats } from "../items/facts/stands-for";
 
 /**
  * A stack reads as a pile: below its tile show the edges of two cards, each narrower and fainter,

@@ -14,7 +14,8 @@ import {
 import { viewerPath } from "../../app/viewer-link";
 import { pick } from "../../lib/pick";
 import { pinch } from "../../lib/pinch";
-import { stacked, togglePile } from "./stack";
+import { stacked } from "../items/facts/stands-for";
+import { togglePile } from "./stack";
 
 /**
  * One delegated set of handlers for every tile: a tap opens the viewer at once (or selects while

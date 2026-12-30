@@ -20,6 +20,7 @@ import {
   setSelectionMenu,
 } from "../../app/selected";
 import { desktop } from "../../lib/viewport";
+import { BOARD } from "../../queries/composer";
 import { useShownItems } from "../../queries/media";
 import { useMe } from "../../queries/settings";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
@@ -27,12 +28,9 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { group, menuSection } from "../../ui/menu-items";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
-import { createAction, useItemActions } from "./actions";
-import { galleryToAdd, useAddToProject } from "./add-to-project";
-import { useBulkRun } from "./bulk-run";
-import { BOARD, confirmDelete, openMoodboard } from "./dialogs";
-import { selectAll } from "./keys";
-import { keptSeed } from "./recreate-menu";
+import { confirmDelete, openMoodboard } from "../items/dialogs/dialogs";
+import { createAction, useItemActions } from "../items/menus/actions";
+import { keptSeed } from "../items/menus/recreate-menu";
 import {
   animateDefault,
   animateItems,
@@ -43,8 +41,11 @@ import {
   useChatAboutThese,
   useCollectionItems,
   useCompareSelected,
-} from "./selection-menus";
-import { downloadAll, shareItem } from "./share";
+} from "../items/menus/selection-menus";
+import { galleryToAdd, useAddToProject } from "../items/send/add-to-project";
+import { downloadAll, shareItem } from "../items/send/share";
+import { useBulkRun } from "./bulk-run";
+import { selectAll } from "./keys";
 
 const icon = (of: IconNode) => <Icon of={of} />;
 

@@ -2,7 +2,7 @@ import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { dateTime, duration, strengthFirst } from "../../lib/format";
 import { mediaOf } from "../../queries/dream";
-import { mediaLoraNames } from "../gallery/facts";
+import { mediaLoraNames } from "../items/facts/facts";
 import { firstSentence, mediaCaption, ownLabel, sideLabel, titleOf } from "./caption";
 
 const SOURCES: Record<string, string> = {

@@ -1,6 +1,6 @@
 import { lazy, Loading, Show } from "solid-js";
 
-import { comparingUpscale, setComparingUpscale } from "../gallery/upscales";
+import { comparingUpscale, setComparingUpscale } from "../items/menus/upscales";
 
 const Screen = lazy(() => import("./upscale-compare"));
 

@@ -14,7 +14,7 @@ import type { MenuItem } from "../../ui/menu";
 import { group, menuSection } from "../../ui/menu-items";
 import { Stats } from "../../ui/stat-table";
 import { TextArea } from "../../ui/text-field";
-import type { useItemActions } from "../gallery/actions";
+import type { useItemActions } from "../items/menus/actions";
 import { Actions, makeImages, replyStats } from "./actions";
 import { Sent } from "./attachments";
 import { askEdit, editAsked, setRegeneratingMessage } from "./current";

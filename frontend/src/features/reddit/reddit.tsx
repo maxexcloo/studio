@@ -19,7 +19,7 @@ import { More } from "../../ui/load-more";
 import { toast } from "../../ui/toast";
 import { BackButton, Frame, Pending, scrollerOf, SelectingBar, Step } from "../browse/frame";
 import { SelectedActions } from "../browse/selected-actions";
-import { useAddToProject } from "../gallery/add-to-project";
+import { useAddToProject } from "../items/send/add-to-project";
 import {
   redditKeys,
   type RedditPost,

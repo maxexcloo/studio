@@ -18,7 +18,7 @@ import type { Fling } from "../../ui/deck-swipe";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DeckUndo } from "../gallery/deck-undo";
-import { plainModelName } from "../gallery/facts";
+import { plainModelName } from "../items/facts/facts";
 import { ReviewDetails } from "../viewer/review-details";
 import { Header } from "./header";
 import { nameOf } from "./menu";

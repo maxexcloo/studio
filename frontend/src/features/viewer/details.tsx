@@ -21,9 +21,9 @@ import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { TagList } from "../../ui/tag-list";
 import { picturesOf } from "../composer/draft/character-prompt";
-import { openRename } from "../gallery/dialogs";
-import { outputRows, plainModelName, settingRows, timingRows } from "../gallery/facts";
-import { useUpscaleNames } from "../gallery/upscales";
+import { openRename } from "../items/dialogs/dialogs";
+import { outputRows, plainModelName, settingRows, timingRows } from "../items/facts/facts";
+import { useUpscaleNames } from "../items/menus/upscales";
 import {
   FactSection,
   FileSection,

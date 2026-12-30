@@ -34,11 +34,11 @@ import {
 import { useModels } from "../../queries/models";
 import { SKIP, skip } from "../../ui/video-controls";
 import { recreate } from "../composer/draft/draft";
-import { useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
-import { keptSeed } from "../gallery/recreate-menu";
 import { followNow, followTile, revealTile } from "../gallery/reveal";
-import { useUpscaleVersions } from "../gallery/upscales";
+import { useItemActions } from "../items/menus/actions";
+import { keptSeed } from "../items/menus/recreate-menu";
+import { useUpscaleVersions } from "../items/menus/upscales";
 import { ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";

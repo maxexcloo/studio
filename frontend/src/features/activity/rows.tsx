@@ -37,7 +37,7 @@ import { Progress } from "../../ui/progress";
 import { Grip, moveItems, type Drag, type MoveActions } from "../../ui/reorder";
 import { toast } from "../../ui/toast";
 import { fromJob } from "../composer/draft/draft";
-import { ABOUT } from "../gallery/about";
+import { ABOUT } from "../items/menus/about";
 import { composerKind } from "../models/profile";
 import { useOriginThread } from "../viewer/origin";
 import { JobPromptHistory } from "../viewer/prompt-history";

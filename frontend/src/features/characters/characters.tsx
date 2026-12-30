@@ -34,8 +34,8 @@ import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
 import { composeWith } from "../composer/characters/reference-characters";
 import { picturesOf } from "../composer/draft/character-prompt";
-import { ABOUT } from "../gallery/about";
-import { showCharacter } from "../gallery/show-results";
+import { ABOUT } from "../items/menus/about";
+import { showCharacter } from "../items/send/show-results";
 
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [

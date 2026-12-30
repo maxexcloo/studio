@@ -6,8 +6,8 @@ import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
-import { PREPARE_AFTER } from "../gallery/action-menus";
-import { divide, type useItemActions } from "../gallery/actions";
+import { PREPARE_AFTER } from "../items/menus/action-menus";
+import { divide, type useItemActions } from "../items/menus/actions";
 
 type Actions = ReturnType<typeof useItemActions>;
 /** The keys that press the bar's actions, which their tooltips name; a menu a key doesn't open shows none. */

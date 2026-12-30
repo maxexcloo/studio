@@ -4,8 +4,8 @@ import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Menu } from "../../ui/menu";
-import { PREPARE_AFTER } from "../gallery/action-menus";
-import { useUpscaleNames, useUpscaleVersions } from "../gallery/upscales";
+import { PREPARE_AFTER } from "../items/menus/action-menus";
+import { useUpscaleNames, useUpscaleVersions } from "../items/menus/upscales";
 
 /** The viewer's Upscales dropdown, there once the item has upscales and named for the version shown. */
 export function Upscales(props: { item: StoreMedia; placement: "top-end" | "bottom-end" }) {

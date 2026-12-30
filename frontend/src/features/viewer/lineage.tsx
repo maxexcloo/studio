@@ -11,7 +11,7 @@ import { cachedMedia, useDerived, useItems, useVersions } from "../../queries/me
 import { reducedMotion } from "../../theme/motion";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Row } from "../../ui/row";
-import { plainModelName, referencesOf } from "../gallery/facts";
+import { plainModelName, referencesOf } from "../items/facts/facts";
 import { change } from "./lineage-change";
 import { OriginRows } from "./origin-rows";
 

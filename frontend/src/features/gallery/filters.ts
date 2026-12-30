@@ -25,7 +25,7 @@ import {
   type Transient,
 } from "../../app/gallery-state";
 import type { MediaFilter } from "../../data/core";
-import { chatOf, comparisonOf, ofChats } from "./stands-for";
+import { chatOf, comparisonOf, ofChats } from "../items/facts/stands-for";
 
 export const RANGES: Record<Exclude<DateRange, "">, { label: string; days: number }> = {
   today: { label: "Past Day", days: 1 },

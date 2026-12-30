@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import type { StoreView } from "../../api/types.gen";
 
-vi.mock("./stands-for", () => ({}));
+vi.mock("../items/facts/stands-for", () => ({}));
 const saved = new Map<string, string>();
 vi.stubGlobal("window", globalThis);
 vi.stubGlobal("addEventListener", () => {});

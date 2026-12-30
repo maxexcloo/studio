@@ -19,7 +19,7 @@ import { useModelName } from "../../queries/models";
 import { useProjects } from "../../queries/projects";
 import { DEPTH } from "../../ui/deck-stack";
 import { LoadingState } from "../../ui/empty";
-import { mediaLoraNames } from "../gallery/facts";
+import { mediaLoraNames } from "../items/facts/facts";
 import { ReviewDetails } from "../viewer/review-details";
 import { mediaCaption, titleOf } from "./caption";
 import { axisOf, captionOf, hasSides, headingOf, lorasOf, sideDetail, sideLabels } from "./card";

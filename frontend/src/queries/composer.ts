@@ -102,6 +102,8 @@ export const askAssistant = (input: AssistantInputInput, signal?: AbortSignal) =
 /** Has Studio write an Iterate step and queue it; its `assistant.trail-step` event brings the outcome. */
 export const askTrailStep = (input: AssistantTrailStepInputInput) =>
   api.request("POST /api/assistant/trail-step", { body: input });
+/** How many images a moodboard takes, as the server allows. */
+export const BOARD = { min: 3, max: 10 };
 /** A change or prompt a menu offers, with the steps that led to a prompt for its Prompt History. */
 export type PromptChoice = {
   label: string;

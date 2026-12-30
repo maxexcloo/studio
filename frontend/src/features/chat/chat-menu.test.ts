@@ -36,7 +36,7 @@ vi.mock("../../ui/load-more", () => ({}));
 vi.mock("../../ui/menu", () => ({ newTab: () => [{ label: "Open in New Tab" }] }));
 vi.mock("../../ui/selection-bar", () => ({}));
 vi.mock("../../ui/toast", () => ({}));
-vi.mock("../gallery/show-results", () => ({}));
+vi.mock("../items/send/show-results", () => ({}));
 vi.mock("./current", () => ({}));
 vi.mock("./export", () => ({}));
 vi.mock("./menu-open", () => ({}));

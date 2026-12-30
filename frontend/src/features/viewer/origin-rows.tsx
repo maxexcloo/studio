@@ -12,8 +12,8 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { DetailLink, Row } from "../../ui/row";
-import { openRename } from "../gallery/dialogs";
-import { chatOf } from "../gallery/stands-for";
+import { openRename } from "../items/dialogs/dialogs";
+import { chatOf } from "../items/facts/stands-for";
 import { useOriginThread } from "./origin";
 
 /** Details' origin rows: where the item came from, linking to its chat, run and comparison. */
