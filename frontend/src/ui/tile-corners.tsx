@@ -20,6 +20,9 @@ export const ICON_PILL = `${PILL} w-6 shrink-0 justify-center px-0`;
 /** A round control over media, as a tile's buttons and a reference's Remove and More. */
 export const ROUND =
   "grid size-6 shrink-0 place-items-center rounded-full bg-scrim text-on-media [&_svg]:size-3.5";
+/** The same control with a square's corners, over a square picture. */
+export const SQUARE =
+  "grid size-6 shrink-0 place-items-center rounded-sm bg-scrim text-on-media [&_svg]:size-3.5";
 
 /** A round button over a tile's picture; `on` colours a mark that is on (Like, a saved bookmark). */
 export function TileButton(props: {

@@ -108,7 +108,7 @@ export function Toolbar(
     ) : (
       <SearchField
         ref={(el) => (input = el)}
-        class={phone ? "min-w-0 flex-1" : "w-72 min-w-32"}
+        class={phone ? "min-w-0 flex-1" : `w-72 ${props.count ? "min-w-24" : "min-w-32"}`}
         label={`Search ${props.noun}`}
         autofocus={phone}
         disabled={props.searchDisabled}
@@ -156,8 +156,13 @@ export function Toolbar(
           <div
             class={[
               "flex items-center gap-1 md:gap-2 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1",
-              // Search gives way before what follows it, such as active filters.
-              desktop() ? "min-w-0 shrink-[4]" : "shrink-0",
+              // Search gives way before what follows it, such as active filters, and beside a count down to
+              // its least width (with Filters) before that loses a word.
+              !desktop()
+                ? "shrink-0"
+                : props.count
+                  ? "min-w-35 shrink-[10000] pointer-coarse:min-w-37"
+                  : "min-w-0 shrink-[4]",
             ]}
           >
             {props.filters}
@@ -185,11 +190,11 @@ export function Toolbar(
           </div>
           <Show when={desktop() && props.count}>
             {(count) => (
-              // Gives way before search: without room for it whole, what it counts wraps past the one line
-              // shown, leaving the number.
+              // Gives way once search is at its least: without room for it whole, what it counts wraps past
+              // the one line shown, leaving the number.
               <span
                 title={count()}
-                class="flex h-5 min-w-[3ch] shrink-[100] overflow-hidden text-sm whitespace-nowrap text-muted tabular-nums"
+                class="flex h-5 min-w-[3ch] overflow-hidden text-sm whitespace-nowrap text-muted tabular-nums"
               >
                 <span class="shrink-0">{count().split(" ")[0]}</span>
                 <span class="flex min-w-0 flex-wrap">

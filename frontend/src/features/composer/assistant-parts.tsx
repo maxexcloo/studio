@@ -246,7 +246,7 @@ export function Ideas(props: { model: string; pick: (idea: PromptChoice) => void
         >
           <For each={byLabel(ideas.data?.list ?? [])}>
             {(i) => (
-              <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(i)}>
+              <Choice onClick={() => props.pick(i)}>
                 <span class="block truncate">{i.label}</span>
                 <Show when={i.brief}>
                   <span class="block truncate text-xs text-muted">{i.brief}</span>

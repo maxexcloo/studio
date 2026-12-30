@@ -2,8 +2,7 @@ import { For } from "solid-js";
 
 import { pluginList } from "../../app/plugins";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
-import { type Key } from "../../lib/shortcuts";
-import { sortedBy } from "../../lib/sort";
+import { type Key, listedKeys } from "../../lib/shortcuts";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Group } from "../../ui/group";
 import { Row } from "../../ui/row";
@@ -12,20 +11,20 @@ import { Keys } from "./shortcut-keys";
 
 type Scope = { name: string; list: Key[] };
 
-/** Surfaces' keys, each surface a group in the order given, its keys A–Z; Settings and the ? sheet list them alike. */
+/** Surfaces' keys, each surface a group in the order given, its keys A–Z but for Studio's pages; Settings and the ? sheet list them alike. */
 export function ShortcutGroups(props: { scopes: Scope[] }) {
   const enter = useEnterSends();
   const me = useMe();
   const generate = SHORTCUTS.Composer.generate;
-  const rows = (list: Key[]) =>
-    sortedBy(
+  const rows = ({ name, list }: Scope) =>
+    listedKeys(
+      name,
       list
         .filter((s) => !s.needs || hasPlugin(me, s.needs))
         .map((s) => ({
           ...s,
           label: s.without && !hasPlugin(me, s.without[0]) ? s.without[1] : s.label,
         })),
-      (s) => s.label,
     );
   return (
     // A plugin's surface lists only while the plugin runs.
@@ -37,7 +36,7 @@ export function ShortcutGroups(props: { scopes: Scope[] }) {
     >
       {(scope) => (
         <Group title={scope().name}>
-          <For each={rows(scope().list)} keyed={(s) => s.label}>
+          <For each={rows(scope())} keyed={(s) => s.label}>
             {(s) => (
               <Row label={s().label}>
                 <Keys

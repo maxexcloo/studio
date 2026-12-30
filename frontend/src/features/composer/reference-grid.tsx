@@ -10,7 +10,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Ring, Tick } from "../../ui/selection-bar";
-import { PILL, ROUND } from "../../ui/tile-corners";
+import { PILL, SQUARE } from "../../ui/tile-corners";
 import { SCROLLS } from "./picker";
 
 /** Items mounted with the picker, about a screenful; the rest follow its first frame. */
@@ -172,6 +172,7 @@ export function Grid(props: {
                 />
                 <Tick
                   hover
+                  square
                   on={on()}
                   n={props.numbered && at() >= 0 && !swept(i()) ? at() + 1 : undefined}
                 />
@@ -194,7 +195,7 @@ export function Grid(props: {
                   onClick={() => props.onPreview!(m())}
                   class="absolute right-0 bottom-0 z-1 grid cursor-pointer place-items-end p-(--tile-inset) text-on-media outline-none pointer-coarse:size-11 [&:focus-visible>span]:status-focused-field"
                 >
-                  <span class={ROUND}>
+                  <span class={SQUARE}>
                     <Icon of={Eye} />
                   </span>
                 </button>

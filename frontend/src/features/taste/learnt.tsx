@@ -9,7 +9,7 @@ import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Row } from "../../ui/row";
-import { type Entry, learntOf } from "./leanings";
+import { type Entry, learntOf, themesNote } from "./leanings";
 import { KIND, useRefName } from "./names";
 
 type Add = (side: "likes" | "dislikes", ref: TasteRef) => void;
@@ -74,7 +74,7 @@ function EntryMenu(props: { entry: Entry; label: string; onAdd: Add }) {
 function List(props: {
   title: string;
   entries: Entry[];
-  /** Why the entries are words rather than themes, or what of the themes fell back. */
+  /** What of the themes fell back. */
   lost?: string;
   action?: JSX.Element;
   onAdd: Add;
@@ -113,7 +113,7 @@ export function Learnt(props: {
       <List
         title="Leans Towards"
         entries={learnt().towards}
-        lost={props.profile.learnt.lost}
+        lost={themesNote(props.profile)}
         action={props.action}
         onAdd={props.onAdd}
       />

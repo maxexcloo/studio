@@ -60,8 +60,8 @@ test("A composer chip's choices open plain from a press and ringed from a key", 
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
   await chip.press("Enter");
-  await expect(picker.getByRole("button", { name: "1 Image", exact: true })).toBeFocused();
-  expect(await ringed(page)).toEqual(["1 Image"]);
+  await expect(picker.getByRole("button", { name: "1", exact: true })).toBeFocused();
+  expect(await ringed(page)).toEqual(["1"]);
 });
 
 test("A confirmation and a select open plain from a press", async ({ page }) => {

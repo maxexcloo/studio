@@ -1,5 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
 
+import { sortedBy } from "./sort";
 import { touchOnly } from "./viewport";
 
 type Scope = { name: string; list: Shortcut[] };
@@ -55,6 +56,9 @@ export type Key = {
 };
 /** A shortcut runs `run`, or with none is only listed, as a field handles it; `inFields` runs it while typing. */
 type Shortcut = Key & { run?: (e: KeyboardEvent) => void; inFields?: boolean };
+/** A surface's keys as they list: A–Z, but Studio's as registered, its pages in the top bar's order. */
+export const listedKeys = <T extends Key>(surface: string, list: T[]) =>
+  surface === "Studio" ? list : sortedBy(list, (s) => s.label);
 /** Studio's own keys and the gallery's, which the first screen answers; `shortcut-keys.ts` has every surface's. */
 export const STUDIO_KEYS = {
   help: { keys: "?", label: "Keyboard Shortcuts" },

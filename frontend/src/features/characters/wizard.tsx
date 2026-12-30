@@ -288,7 +288,7 @@ function Steps(props: {
           </DialogFooter>
         }
       >
-        <div class="space-y-4 max-md:min-h-96">
+        <div class="space-y-4">
           <Segmented label="Step" class="w-full" value={step()} onChange={go} options={steps()} />
           <Show when={step() !== "details"}>
             <div class="flex items-center justify-between gap-3">
