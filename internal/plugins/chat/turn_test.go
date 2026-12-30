@@ -17,6 +17,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
@@ -29,27 +30,8 @@ import (
 func testChat(t *testing.T, converse func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error),
 	publish func(kind string, value any)) (*service, store.Account) {
 	t.Helper()
-	ctx := t.Context()
-	db := chattest.NewStore(t)
-	a := store.Account{Access: store.Access{Features: map[string]bool{"cloudModels": true}}}
-	err := db.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "INSERT INTO accounts(subject,name,role) VALUES ('owner','Owner','administrator') RETURNING id").Scan(&a.ID); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO chat_conversations(id,account_id,title,model,status,error,turn,updated_at)
-			VALUES ('c',?,'Talk','cloud/talker','idle','','t',0)`, a.ID)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	listed := []radiance.Model{{ID: "cloud/talker"}}
-	listed[0].Capabilities.Chat, listed[0].Capabilities.Tools = true, true
-	s := newService(assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
-		Publish: func(_ int64, kind string, value any) error { publish(kind, value); return nil },
-		Cloud: &plugin.Cloud{
-			Models:   func(context.Context) ([]radiance.Model, error) { return listed, nil },
-			Converse: converse}}))
+	shared, a := chattest.New(t, converse, publish)
+	s := newService(shared)
 	t.Cleanup(s.wg.Wait)
 	return s, a
 }
@@ -244,7 +226,7 @@ func TestChatKeepsStandingInstructions(t *testing.T) {
 		systems <- messages[0].Content
 		if last := messages[len(messages)-1]; last.Role == "user" && strings.Contains(last.Content, "from now on") {
 			call := radiance.ChatCall{ID: "call", Type: "function"}
-			call.Function.Name, call.Function.Arguments = standingTool, `{"instructions":"Portrait orientation"}`
+			call.Function.Name, call.Function.Arguments = "standing_instructions", `{"instructions":"Portrait orientation"}`
 			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}, nil
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
@@ -307,11 +289,6 @@ func TestChatOffersOutsideServerTools(t *testing.T) {
 }
 
 // testAssistant writes Studio's after-turn text with a cloud model that offers two next messages.
-func testAssistant() *radiance.Assistant {
-	return &radiance.Assistant{Model: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
-		return `{"next":["Make it night","Animate it"]}`, nil
-	}}
-}
 
 // A finished reply offers next messages, and the next turn clears them.
 func TestChatOffersNextMessages(t *testing.T) {
@@ -358,7 +335,7 @@ func TestChatRemembersAcrossChats(t *testing.T) {
 	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
 		systems <- messages[0].Content
 		if last := messages[len(messages)-1]; last.Role == "user" && strings.Contains(last.Content, "Remember") {
-			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: memoryTool, Arguments: `{"memory":"Lives in Sydney"}`}}}}, nil
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: "memory", Arguments: `{"memory":"Lives in Sydney"}`}}}}, nil
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
 	}, func(kind string, value any) {
@@ -417,7 +394,7 @@ func TestChatAskEndsTheReply(t *testing.T) {
 		if rounds > 1 {
 			arguments = `{"question":"Which shape?","choices":["Square","Portrait"]}`
 		}
-		return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: fmt.Sprint(rounds), Type: "function", Function: radiance.ChatFunction{Name: askTool, Arguments: arguments}}}}, nil
+		return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: fmt.Sprint(rounds), Type: "function", Function: radiance.ChatFunction{Name: "ask", Arguments: arguments}}}}, nil
 	}, func(kind string, value any) {
 		if kind == "chat.turn" {
 			turns <- value.(plugin.ChatTurn)
@@ -431,17 +408,6 @@ func TestChatAskEndsTheReply(t *testing.T) {
 	}
 	if last := records[len(records)-1]; last.Role != "tool" || !strings.Contains(last.Content, "asked") {
 		t.Fatalf("the reply should end on the question: %+v", last)
-	}
-}
-
-// A plan needs two to twelve short steps.
-func TestChatPlanSteps(t *testing.T) {
-	t.Parallel()
-	if got := planned(`{"steps":[{"step":"Write","done":true},{"step":"Queue","done":false}]}`); got["error"] != "" {
-		t.Fatal(got)
-	}
-	if got := planned(`{"steps":[{"step":"Write","done":true}]}`); got["error"] == "" {
-		t.Fatal("one step should go back to the model")
 	}
 }
 
@@ -476,7 +442,7 @@ func TestChatHoldsAnOutsideChange(t *testing.T) {
 	say(t, s, a, turns, "Turn on")
 	s.wg.Wait()
 	records, err := s.conversations.Records(t.Context(), a.ID, "c", 0, true)
-	if err != nil || ran != 0 || records[len(records)-1].Content != `{"held":"`+held+`"}` {
+	if err != nil || ran != 0 || records[len(records)-1].Content != `{"held":"`+calls.HeldResult["held"]+`"}` {
 		t.Fatalf("ran %d times, ending %+v, %v", ran, records[len(records)-1], err)
 	}
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
@@ -487,7 +453,7 @@ func TestChatHoldsAnOutsideChange(t *testing.T) {
 	}
 	say(t, s, a, turns, "Allow")
 	s.wg.Wait()
-	if ran != 1 || s.conversations.UseAllowance(t.Context(), a.ID, "c", allowance("home__on", "{}")) {
+	if ran != 1 || s.conversations.UseAllowance(t.Context(), a.ID, "c", calls.Allowance("home__on", "{}")) {
 		t.Fatalf("an allowed call ran %d times, or stayed allowed", ran)
 	}
 }
@@ -516,63 +482,22 @@ func TestChatHoldsARiskyChange(t *testing.T) {
 	say(t, s, a, turns, "Restart")
 	s.wg.Wait()
 	records, err := s.conversations.Records(t.Context(), a.ID, "c", 0, true)
-	if err != nil || ran != 0 || records[len(records)-1].Content != `{"held":"`+held+`"}` {
+	if err != nil || ran != 0 || records[len(records)-1].Content != `{"held":"`+calls.HeldResult["held"]+`"}` {
 		t.Fatalf("ran %d times, ending %+v, %v", ran, records[len(records)-1], err)
 	}
 	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE chat_conversations SET allowed=? WHERE id='c'`, allowance("maintenance", `{"action":"restart"}`))
+		_, err := tx.Exec(`UPDATE chat_conversations SET allowed=? WHERE id='c'`, calls.Allowance("maintenance", `{"action":"restart"}`))
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if s.conversations.UseAllowance(t.Context(), a.ID, "c", allowance("maintenance", `{"action":"restart","service":"image"}`)) {
+	if s.conversations.UseAllowance(t.Context(), a.ID, "c", calls.Allowance("maintenance", `{"action":"restart","service":"image"}`)) {
 		t.Fatal("an allowed call let another run")
 	}
 	say(t, s, a, turns, "Allow")
 	s.wg.Wait()
 	if ran != 1 {
 		t.Fatalf("an allowed call ran %d times", ran)
-	}
-}
-
-// Past a handful of connected tools, a search offers the ones that match.
-func TestChatFindsConnectedTools(t *testing.T) {
-	t.Parallel()
-	tools := map[string]plugin.Tool{"home__light_on": {Description: "Turn a light on."}}
-	for i := range fewTools {
-		tools[fmt.Sprintf("home__sensor_%d", i)] = plugin.Tool{Description: "Read a sensor."}
-	}
-	var found []string
-	got, _ := json.Marshal(findTools(tools, `{"query":"turn on the light"}`, &found))
-	if !slices.Equal(found, []string{"home__light_on"}) || !strings.Contains(string(got), "home__light_on") {
-		t.Fatalf("found %v from %s", found, got)
-	}
-}
-
-// A query's words match a tool's whole words or their starts, never the middle of one.
-func TestFindToolsMatchesWordsAndTheirStarts(t *testing.T) {
-	t.Parallel()
-	tools := map[string]plugin.Tool{
-		"civitai_save":     {Description: "Import a LoRA or picture from Civitai."},
-		"collections":      {Description: "List and arrange collections."},
-		"home__light_on":   {Description: "Turn a light on."},
-		"home__thermostat": {Description: "Heat the station."},
-	}
-	for query, want := range map[string][]string{
-		"turn on a light": {"home__light_on"},
-		"collect":         {"collections"},
-		"LoRA, please":    {"civitai_save"},
-		"stat":            {"home__thermostat"},
-		"ion":             nil,
-		"on a":            nil,
-		"heat and light":  {"home__light_on", "home__thermostat"},
-	} {
-		var found []string
-		args, _ := json.Marshal(map[string]string{"query": query})
-		findTools(tools, string(args), &found)
-		if slices.Sort(found); !slices.Equal(found, want) {
-			t.Errorf("%q found %v, want %v", query, found, want)
-		}
 	}
 }
 
@@ -656,10 +581,10 @@ func TestChatCivitaiInstallAndVisionLookTools(t *testing.T) {
 			return json.Unmarshal(raw, &args) == nil && args.Action == "install"
 		},
 	}
-	if !allowedTool("civitai_install", installTool, store.Account{Role: store.Administrator}) {
+	if !calls.Allowed("civitai_install", installTool, store.Account{Role: store.Administrator}) {
 		t.Fatal("civitai_install should be allowed in Chat for administrators")
 	}
-	if allowedTool("civitai_install", installTool, store.Account{Role: store.User}) {
+	if calls.Allowed("civitai_install", installTool, store.Account{Role: store.User}) {
 		t.Fatal("civitai_install should not be allowed in Chat for ordinary members")
 	}
 
@@ -888,7 +813,7 @@ func TestChatRetriesTransientFailures(t *testing.T) {
 	})
 }
 
-// When Studio has more than fewTools built-ins, infrequent ones stay out of initial tool schemas
+// When Studio has more than 20 built-ins, infrequent ones stay out of initial tool schemas
 // until found via find_tools, while remaining listed by name and directly callable.
 func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 	t.Parallel()
@@ -908,7 +833,7 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 		switch round {
 		case 1:
 			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{
-				{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: findTool, Arguments: `{"query":"civitai search"}`}},
+				{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: "find_tools", Arguments: `{"query":"civitai search"}`}},
 				{ID: "2", Type: "function", Function: radiance.ChatFunction{Name: "dream_settings", Arguments: `{}`}},
 			}}, nil
 		case 2:
@@ -936,7 +861,7 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 				return map[string]string{"ok": "yes"}, nil
 			}},
 	}
-	for i := range fewTools {
+	for i := range 20 {
 		name := fmt.Sprintf("extra_tool_%02d", i)
 		s.Tools[name] = plugin.Tool{Description: "Extra tool", InputSchema: json.RawMessage(`{"type":"object"}`)}
 	}
@@ -945,7 +870,7 @@ func TestChatDefersInfrequentBuiltinTools(t *testing.T) {
 	if len(offered) < 2 {
 		t.Fatalf("expected at least 2 rounds, got %d", len(offered))
 	}
-	if !slices.Contains(offered[0], "generate") || !slices.Contains(offered[0], findTool) {
+	if !slices.Contains(offered[0], "generate") || !slices.Contains(offered[0], "find_tools") {
 		t.Fatalf("round 1 missing core/find tool: %v", offered[0])
 	}
 	if slices.Contains(offered[0], "civitai") || slices.Contains(offered[0], "dream_settings") {

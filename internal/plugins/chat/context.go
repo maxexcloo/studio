@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -44,17 +45,17 @@ func trim(records []wire.Message, mutates func(tool string) bool) []radiance.Cha
 			previous, asked = asked, i
 		}
 	}
-	calls := map[string]radiance.ChatFunction{}
+	made := map[string]radiance.ChatFunction{}
 	for i, m := range records {
 		for _, call := range m.Calls {
-			calls[call.ID] = call.Function
+			made[call.ID] = call.Function
 		}
 		if m.Role != "tool" {
 			continue
 		}
-		call := calls[m.ToolCallID]
+		call := made[m.ToolCallID]
 		switch {
-		case rerunnable[call.Name]:
+		case calls.Rerunnable[call.Name]:
 			out[i].Content = withoutPrompts(m.Content, generatePrompts(call.Arguments))
 		// Taste holds for the rest of a chat once read.
 		case i < previous && len(m.Content) > longLookup && call.Name != "taste" && !mutates(call.Name):

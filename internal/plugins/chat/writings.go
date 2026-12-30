@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -58,7 +59,7 @@ func wrote(ctx context.Context, from, to string, made store.PromptStep) {
 // models are those that wrote the prompts of a call to a tool that makes something: the chat's own
 // where the call gives them, then any that wrote or reworded them.
 func (w *writings) models(name, arguments string) []string {
-	if w == nil || !rerunnable[name] {
+	if w == nil || !calls.Rerunnable[name] {
 		return nil
 	}
 	out := w.writers.All()

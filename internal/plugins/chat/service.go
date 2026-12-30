@@ -5,17 +5,23 @@ import (
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/assistant"
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	"github.com/maxexcloo/studio/internal/plugins/chat/files"
+	"github.com/maxexcloo/studio/internal/plugins/chat/origin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/presets"
 )
 
 // service is Chat's parts, which its routes, tools and tasks call. Each imports only those before it: wire,
-// migrations, files and conversations, which TestPartsImportOnlyThoseBefore checks.
+// migrations, files, conversations, presets, calls and origin, which TestPartsImportOnlyThoseBefore checks.
 type service struct {
 	// Service is Chat's own, for its writing alone: the core assistant's runs everything in the background.
 	*assistant.Service
 	files         *files.Service
 	conversations *conversations.Service
+	presets       *presets.Service
+	calls         *calls.Service
+	origin        *origin.Service
 	// mu guards stopping, running and batches. A turn starting holds it until it is running, so nothing
 	// starts once Studio stops and a turn the store calls running can be stopped.
 	mu       sync.Mutex
@@ -29,5 +35,7 @@ type service struct {
 
 func newService(a *assistant.Service) *service {
 	f := files.New(a)
-	return &service{Service: a, files: f, conversations: conversations.New(a, f), running: map[string]context.CancelCauseFunc{}}
+	c := conversations.New(a, f)
+	return &service{Service: a, files: f, conversations: c, presets: presets.New(a), calls: calls.New(a, c), origin: origin.New(a, c, f),
+		running: map[string]context.CancelCauseFunc{}}
 }

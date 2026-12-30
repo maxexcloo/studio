@@ -1,4 +1,4 @@
-package chat
+package origin
 
 import (
 	"context"
@@ -8,13 +8,14 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/domains"
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// thread reads a chat's title and the messages on the branch it shows, for domains.Chats.
-func thread(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []domains.ThreadMessage, err error) {
+// Thread reads a chat's title and the messages on the branch it shows, for domains.Chats.
+func (*Service) Thread(ctx context.Context, tx *sql.Tx, account int64, chat string) (title string, messages []domains.ThreadMessage, err error) {
 	if err = tx.QueryRowContext(ctx, `SELECT title FROM chat_conversations WHERE id=? AND account_id=?`, chat, account).Scan(&title); err != nil {
 		return "", nil, err
 	}
@@ -49,9 +50,9 @@ var makes = map[string]bool{"animate": true, "edit": true, "generate": true, "mo
 // inlineMedia is one of Studio's own images in a reply's Markdown, which needs a sign-in to load.
 var inlineMedia = regexp.MustCompile(`!\[([^\]]*)\]\(/api/media/[^)]*\)`)
 
-// said reads what a chat's messages show the person, for domains.Chats: never reasoning, arguments
+// Said reads what a chat's messages show the person, for domains.Chats: never reasoning, arguments
 // but a question's, results as the model reads them or attached files.
-func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []domains.ThreadMessage) ([]domains.Said, error) {
+func (*Service) Said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages []domains.ThreadMessage) ([]domains.Said, error) {
 	ids, media := make([]int64, len(messages)), map[int64][]int64{}
 	for i, m := range messages {
 		ids[i], media[m.ID] = m.ID, m.Media
@@ -80,7 +81,7 @@ func said(ctx context.Context, tx *sql.Tx, account int64, chat string, messages 
 			text := m.Content
 			for _, call := range m.Calls {
 				var args struct{ Question string }
-				if call.Function.Name == askTool && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
+				if call.Function.Name == calls.AskTool && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
 					text += "\n\n" + args.Question
 				}
 			}
@@ -115,8 +116,8 @@ func madeBy(ctx context.Context, tx *sql.Tx, account int64, result string) ([]in
 	return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
-// conversationsOf reads the account's chats ids name for domains.Chats, most recently updated first.
-func conversationsOf(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]domains.Conversation, error) {
+// Conversations reads the account's chats ids name for domains.Chats, most recently updated first.
+func (*Service) Conversations(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]domains.Conversation, error) {
 	list, err := json.Marshal(ids)
 	if err != nil {
 		return nil, err
@@ -129,9 +130,9 @@ func conversationsOf(ctx context.Context, tx *sql.Tx, account int64, ids []strin
 	return store.Collect(rows, scanNamed)
 }
 
-// recentConversations reads the account's latest chats for domains.Chats, leaving out any without a
+// RecentConversations reads the account's latest chats for domains.Chats, leaving out any without a
 // message the person sent.
-func recentConversations(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]domains.Conversation, error) {
+func (*Service) RecentConversations(ctx context.Context, tx *sql.Tx, account, since int64, limit int) ([]domains.Conversation, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id,title,instructions FROM chat_conversations c WHERE account_id=? AND updated_at>=? AND head<>0
 		AND EXISTS(SELECT 1 FROM chat_messages m WHERE m.conversation_id=c.id AND m.role='user' AND m.queue='' AND trim(m.content)<>'')
 		ORDER BY updated_at DESC,id LIMIT ?`, account, since, limit)

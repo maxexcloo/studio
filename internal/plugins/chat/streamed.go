@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -87,7 +88,7 @@ func (c streamedCall) queues() bool {
 		return false
 	}
 	raw, _ := json.Marshal(c.settings)
-	if unclear(string(raw)) {
+	if calls.Unclear(string(raw)) {
 		return false
 	}
 	for name := range c.settings {
@@ -130,10 +131,10 @@ var errLate = errors.New("The call gave settings after its prompts")
 func (s *service) streamedBatch(ctx context.Context, a store.Account, c wire.Conversation, call radiance.ChatCall, given streamedCall, tool plugin.Tool,
 	records []wire.Message, asked, said string, shown *atomic.Bool, halt func(error)) *batch {
 	raw, err := json.Marshal(given.settings)
-	if err != nil || !given.queues() || !allowedTool("generate", tool, a) || asks(tool, string(raw)) {
+	if err != nil || !given.queues() || !calls.Allowed("generate", tool, a) || calls.Asks(tool, string(raw)) {
 		return nil
 	}
-	args, err := s.withCharacters(ctx, a.ID, c.ID, "generate", assistantArguments("generate", raw))
+	args, err := s.calls.WithCharacters(ctx, a.ID, c.ID, "generate", calls.Tidied("generate", raw))
 	if err != nil {
 		return nil
 	}
@@ -198,7 +199,7 @@ func (b *batch) saveReply(ctx context.Context, records *[]wire.Message, m wire.M
 func (b *batch) complete(arguments string) bool {
 	call := readCall(arguments)
 	b.late = call
-	if late := call.afterwards(); len(late) > 0 || unclear(arguments) {
+	if late := call.afterwards(); len(late) > 0 || calls.Unclear(arguments) {
 		b.cancel(errLate)
 		b.close()
 		return len(b.shared.Jobs()) > 0

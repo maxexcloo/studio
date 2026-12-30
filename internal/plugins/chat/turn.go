@@ -296,7 +296,7 @@ func (s *service) turn(ctx context.Context, account int64, c wire.Conversation, 
 		if len(out.reply.Calls) == 0 {
 			// A reply that says it made something in a turn that called no tool gets one more round to
 			// make it, while that round still offers the generation tool.
-			if _, generates := step.usable["generate"]; generates && !t.called && !t.nudged && round+1 < maxRounds-1 && claimsResults(out.reply.Content) {
+			if _, generates := step.Usable["generate"]; generates && !t.called && !t.nudged && round+1 < maxRounds-1 && claimsResults(out.reply.Content) {
 				t.nudged = true
 				t.records = append(t.records,
 					wire.Message{ChatMessage: out.reply},

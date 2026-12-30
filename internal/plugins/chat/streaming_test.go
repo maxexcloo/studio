@@ -58,7 +58,7 @@ func TestTurnPublishesDeltasAsTheyArrive(t *testing.T) {
 	listed := []radiance.Model{{ID: "cloud/talker"}}
 	listed[0].Capabilities.Chat = true
 	turns := make(chan plugin.ChatTurn, 4)
-	s := newService(assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
+	s := newService(assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: chattest.Assistant(),
 		Publish: func(_ int64, kind string, value any) error {
 			switch kind {
 			case "chat.delta":

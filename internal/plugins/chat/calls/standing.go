@@ -1,4 +1,4 @@
-package chat
+package calls
 
 import (
 	"context"
@@ -18,7 +18,7 @@ var standingDefinition = radiance.ChatTool{Type: "function", Function: radiance.
 	Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"instructions":{"type":"string","description":"Every standing instruction, one short line each, including earlier ones that still hold; name models as people read them, not by ID. Empty clears them."}},"required":["instructions"]}`)}}
 
 // keepInstructions saves a chat's standing instructions from a standingTool call.
-func (s *service) keepInstructions(ctx context.Context, account int64, id string, raw string) (any, error) {
+func (s *Service) keepInstructions(ctx context.Context, account int64, id string, raw string) (any, error) {
 	var args struct{ Instructions string }
 	if err := json.Unmarshal([]byte(raw), &args); err != nil {
 		return map[string]string{"error": "Send the instructions as a string"}, nil

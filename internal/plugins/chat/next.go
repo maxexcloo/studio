@@ -46,11 +46,11 @@ func (s *service) offerNext(ctx context.Context, a store.Account, c wire.Convers
 	if safety.Refused(request) {
 		return
 	}
-	origin, err := s.chatContext(ctx, a.ID, c.ID, 0, 0)
+	origin, err := s.origin.Direction(ctx, a.ID, c.ID, 0, 0)
 	if err != nil {
 		slog.Warn("Read a chat's direction to suggest next messages", "conversation", c.ID, "error", err)
 	}
-	made, err := s.madeInChat(ctx, a.ID, c.ID)
+	made, err := s.origin.Made(ctx, a.ID, c.ID)
 	if err != nil {
 		slog.Warn("Read what a chat made to suggest next messages", "conversation", c.ID, "error", err)
 	}

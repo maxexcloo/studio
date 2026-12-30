@@ -7,13 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"reflect"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/assistant"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	"github.com/maxexcloo/studio/internal/plugins/chat/conversations"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -22,9 +21,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
-
-// rerunnable are the tools that queue work, whose calls a person may run again from their card.
-var rerunnable = map[string]bool{"animate": true, "edit": true, "generate": true, "more_like_this": true, "reuse": true}
 
 // callTool runs one of a turn's tool calls, returning what the model hears: the result, or why the
 // tool refused. It fails only when a stop ends the turn. asked is the message the call answers.
@@ -76,15 +72,15 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 	}
 	name := call.Function.Name
 	tool, ok := s.Tools[name]
-	if !ok || !rerunnable[name] || !allowedTool(name, tool, a) {
+	if !ok || !calls.Rerunnable[name] || !calls.Allowed(name, tool, a) {
 		return c, assistant.ErrInput
 	}
 	args := json.RawMessage(call.Function.Arguments)
 	if len(in.Arguments) > 0 {
 		args = in.Arguments
 	}
-	changed, err := changedArguments(json.RawMessage(call.Function.Arguments), args)
-	if err != nil || unclear(string(args)) {
+	changed, err := calls.Changed(json.RawMessage(call.Function.Arguments), args)
+	if err != nil || calls.Unclear(string(args)) {
 		return c, assistant.ErrInput
 	}
 	again := radiance.ChatCall{ID: rand.Text(), Type: "function", Function: radiance.ChatFunction{Name: name, Arguments: string(args)}}
@@ -115,7 +111,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 		_, guides, err := s.generationModels(work, a.ID, aboutVideo(c, records))
 		if err == nil {
 			work = tools.WithGuides(work, guides...)
-			args, err = s.withCharacters(work, a.ID, c.ID, name, assistantArguments(name, args))
+			args, err = s.calls.WithCharacters(work, a.ID, c.ID, name, calls.Tidied(name, args))
 		}
 		var result any
 		ran := int64(0)
@@ -134,7 +130,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 			}
 			if own.Scenes > 0 && !own.DryRun {
 				b := s.newBatch(queue.WithRequest(work), a, c, batchCall{id: again.ID, tool: tool, args: args, asked: asked,
-					before: earlierPrompts(earlier), repeat: true, rerun: true, tell: func(result any) string { return ranByPerson(result, changed) }})
+					before: earlierPrompts(earlier), repeat: true, rerun: true, tell: func(result any) string { return calls.RanByPerson(result, changed) }})
 				result, err = b.run(own.Scenes)
 				ran = b.result.ID
 			} else if args, err = s.drafted(work, a, c, args, own.Scenes, promptCheck{before: earlierPrompts(earlier), repeat: true}); err != nil && work.Err() == nil {
@@ -146,7 +142,7 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 			result, err = s.runTool(tools.WithTyped(work), a, c, asked, name, tool, args)
 		}
 		if err == nil {
-			err = s.conversations.Save(work, a.ID, c, &saved, wire.Message{ID: ran, Writers: written.models(name, string(given)), ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})
+			err = s.conversations.Save(work, a.ID, c, &saved, wire.Message{ID: ran, Writers: written.models(name, string(given)), ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: calls.RanByPerson(result, changed)}})
 		}
 		s.mu.Lock()
 		delete(s.running, c.ID)
@@ -158,43 +154,4 @@ func (s *service) runCall(ctx context.Context, a store.Account, in wire.RunReque
 		cancel(nil)
 	})
 	return c, nil
-}
-
-// changedArguments names, A–Z, the arguments of a call that differ from its earlier ones, which
-// must be a JSON object.
-func changedArguments(before, after json.RawMessage) ([]string, error) {
-	var was, now map[string]any
-	if err := json.Unmarshal(after, &now); err != nil || now == nil {
-		return nil, assistant.ErrInput
-	}
-	_ = json.Unmarshal(before, &was)
-	var changed []string
-	for key, value := range now {
-		if !reflect.DeepEqual(was[key], value) {
-			changed = append(changed, key)
-		}
-	}
-	for key := range was {
-		if _, kept := now[key]; !kept {
-			changed = append(changed, key)
-		}
-	}
-	slices.Sort(changed)
-	return changed, nil
-}
-
-// ranByPerson is a rerun's result as the model reads it, telling it the person ran the call.
-func ranByPerson(result any, changed []string) string {
-	note := "The person ran this call again themselves from its card in the chat."
-	if len(changed) > 0 {
-		note = "The person ran this call again themselves from its card in the chat, changing " + strings.Join(changed, ", ") + "."
-	}
-	raw, _ := json.Marshal(result)
-	var fields map[string]any
-	if json.Unmarshal(raw, &fields) != nil || fields == nil {
-		fields = map[string]any{"result": json.RawMessage(raw)}
-	}
-	fields["person"] = note
-	out, _ := json.Marshal(fields)
-	return string(out)
 }

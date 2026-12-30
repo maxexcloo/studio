@@ -1,4 +1,4 @@
-package chat
+package calls
 
 import (
 	"context"
@@ -18,7 +18,7 @@ var memoryDefinition = radiance.ChatTool{Type: "function", Function: radiance.To
 	Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"memory":{"type":"string","description":"Everything to remember, one short line each, including earlier lines that still hold and leaving out any they asked you to forget. Empty forgets everything."}},"required":["memory"]}`)}}
 
 // keepMemory saves the account's memory from a memoryTool call.
-func (s *service) keepMemory(ctx context.Context, account int64, raw string) (any, error) {
+func (s *Service) keepMemory(ctx context.Context, account int64, raw string) (any, error) {
 	var args struct{ Memory string }
 	if err := json.Unmarshal([]byte(raw), &args); err != nil {
 		return map[string]string{"error": "Send the memory as a string"}, nil

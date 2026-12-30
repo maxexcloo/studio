@@ -9,7 +9,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -59,8 +58,8 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 	s := newService(assistant.New(deps))
 	tasks := []func(context.Context){s.shutdown, s.resume, s.files.Tidy}
 	return plugin.Contribution{
-		Migrations: migrations.Files, Tools: s.tools(),
-		Offers: domains.Offers{Chats: offered{s}},
+		Migrations: migrations.Files, Tools: map[string]plugin.Tool{"chat_presets": s.presets.Tool()},
+		Offers: domains.Offers{Chats: s.origin},
 		Tasks:  tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/conversations", Handler: handle(200, s.conversations.List)},
@@ -82,11 +81,11 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "POST", Path: "/conversations/{id}/stop", Handler: handle(202, s.stop)},
 			{Method: "POST", Path: "/files", Handler: plugin.Raw[wire.FileUpload, wire.File]("json", s.files.Upload)},
 			{Method: "GET", Path: "/files/{fileId}", Handler: plugin.Raw[plugin.None, plugin.File]("binary", s.files.Serve)},
-			{Method: "GET", Path: "/presets", Handler: handle(200, s.sharedPresets)},
-			{Method: "PUT", Path: "/presets", Handler: handle(200, s.savePreset)},
-			{Method: "DELETE", Path: "/presets", Handler: handle(200, s.deletePreset)},
+			{Method: "GET", Path: "/presets", Handler: handle(200, s.presets.Shared)},
+			{Method: "PUT", Path: "/presets", Handler: handle(200, s.presets.Save)},
+			{Method: "DELETE", Path: "/presets", Handler: handle(200, s.presets.Delete)},
 			{Method: "GET", Path: "/reads", Handler: handle(200, s.conversations.Reads)},
-			{Method: "GET", Path: "/tools", Handler: handle(200, s.listTools)},
+			{Method: "GET", Path: "/tools", Handler: handle(200, s.calls.List)},
 		},
 	}, nil
 }
@@ -280,61 +279,6 @@ func failed(err error) string {
 
 // tooLong matches a refusal of a prompt beyond the model's context, as Radiance and cloud gateways word it.
 var tooLong = regexp.MustCompile(`(?i)context|too long|shorter prompt`)
-
-func allowedTool(name string, tool plugin.Tool, a store.Account) bool {
-	// Chat offers no destructive tool: only an MCP client asks the user before deleting work.
-	if tool.MCPOnly || tool.Destructive || !tool.Allowed(a) {
-		return false
-	}
-	switch name {
-	case "ideas", "rewrite_prompt", "suggest_prompt", "suggest_negative", "inspect_image", "moodboard", "edit", "more_like_this":
-		return a.Access.Features["promptAssistant"]
-	case "suggest_loras":
-		return a.Access.Features["promptAssistant"] && a.Access.Features["loras"]
-	}
-	return true
-}
-
-// assistantArguments tidies a call: "model" becomes the models generate takes, and where the
-// assistant gave no count it makes one result rather than the account's Image Count or the item's own.
-func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
-	var args map[string]json.RawMessage
-	if json.Unmarshal(raw, &args) != nil || args == nil {
-		return raw
-	}
-	if name == "generate" {
-		delete(args, "repeat")
-		delete(args, "scenes")
-		// Some models write "model", as one ID or a list, however often the tool refuses it.
-		if _, named := args["models"]; !named {
-			var one string
-			var many []string
-			switch {
-			case json.Unmarshal(args["model"], &one) == nil && one != "":
-				args["models"], _ = json.Marshal([]string{one})
-				delete(args, "model")
-			case json.Unmarshal(args["model"], &many) == nil:
-				if len(many) > 0 {
-					args["models"] = args["model"]
-				}
-				delete(args, "model")
-			}
-		}
-		// Some write no LoRAs as a word rather than leaving them out.
-		var loras string
-		if json.Unmarshal(args["loras"], &loras) == nil && (loras == "" || strings.EqualFold(loras, "none")) {
-			delete(args, "loras")
-		}
-	}
-	if _, ok := args["count"]; !ok && slices.Contains([]string{"edit", "generate", "reuse"}, name) {
-		args["count"] = json.RawMessage("1")
-	}
-	out, err := json.Marshal(args)
-	if err != nil {
-		return raw
-	}
-	return out
-}
 
 // startModel is the model the account's new work of a kind starts on (tools.ResolveModel), or "" where
 // none can be picked.

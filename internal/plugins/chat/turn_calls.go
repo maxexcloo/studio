@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat/calls"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -48,41 +49,21 @@ func (t *turnState) runCalls(ctx context.Context, step turnStep, out roundReply)
 				return nil, false, err
 			}
 			saved, written = t.early.result.ID, t.early.written
-		} else if unclear(call.Function.Arguments) {
+		} else if calls.Unclear(call.Function.Arguments) {
 			result = map[string]string{"error": "These arguments are not one JSON object naming each argument once"}
-		} else if name == findTool {
-			result = findTools(step.searchable, call.Function.Arguments, &t.found)
-		} else if name == planTool {
-			result = planned(call.Function.Arguments)
-		} else if name == askTool {
-			var ok bool
-			result, ok = question(call.Function.Arguments)
-			asking = asking || ok
-		} else if name == standingTool {
-			if result, err = s.keepInstructions(ctx, t.account, t.c.ID, call.Function.Arguments); err != nil {
-				return nil, false, err
-			}
-			// Pictures made later in this reply keep to them too.
-			if kept, ok := result.(map[string]string)["saved"]; ok {
-				t.c.Instructions = kept
-			}
-		} else if name == charactersTool {
-			if result, err = s.keepCharacters(ctx, t.account, t.c.ID, call.Function.Arguments); err != nil {
-				return nil, false, err
-			}
-		} else if name == memoryTool {
-			if result, err = s.keepMemory(ctx, t.account, call.Function.Arguments); err != nil {
-				return nil, false, err
-			}
-		} else if _, theirs := t.outside[name]; (theirs && step.usable[name].Mutates || asks(step.usable[name], call.Function.Arguments)) &&
-			!s.conversations.UseAllowance(ctx, t.account, t.c.ID, allowance(name, call.Function.Arguments)) {
-			result, asking = heldResult, true
-		} else if tool, ok := step.usable[name]; ok && allowedTool(name, tool, a) {
-			args, err := s.withCharacters(ctx, t.account, t.c.ID, name, assistantArguments(name, json.RawMessage(call.Function.Arguments)))
+		} else if answer, waits, own, err := s.calls.Answer(ctx, t.account, &t.c, name, call.Function.Arguments, step.Searchable, &t.found); err != nil {
+			return nil, false, err
+		} else if own {
+			result, asking = answer, asking || waits
+		} else if _, theirs := t.outside[name]; (theirs && step.Usable[name].Mutates || calls.Asks(step.Usable[name], call.Function.Arguments)) &&
+			!s.conversations.UseAllowance(ctx, t.account, t.c.ID, calls.Allowance(name, call.Function.Arguments)) {
+			result, asking = calls.HeldResult, true
+		} else if tool, ok := step.Usable[name]; ok && calls.Allowed(name, tool, a) {
+			args, err := s.calls.WithCharacters(ctx, t.account, t.c.ID, name, calls.Tidied(name, json.RawMessage(call.Function.Arguments)))
 			if err != nil {
 				return nil, false, err
 			}
-			// Chat's own arguments, which assistantArguments drops.
+			// Chat's own arguments, which Tidied drops.
 			var own struct {
 				Repeat bool
 				Scenes int

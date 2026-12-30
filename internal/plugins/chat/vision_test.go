@@ -38,7 +38,7 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	for i := range listed {
 		listed[i].Capabilities.Chat = true
 	}
-	s := newService(assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(), Publish: func(int64, string, any) error { return nil },
+	s := newService(assistant.New(plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: chattest.Assistant(), Publish: func(int64, string, any) error { return nil },
 		Cloud: &plugin.Cloud{
 			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }}}))
 	t.Cleanup(s.wg.Wait)
