@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Each person in Taste's old cast waits as a character card, but for one a saved character already is.
@@ -25,10 +27,10 @@ func TestTastesCastBecomesCharacterCards(t *testing.T) {
 	}
 	pluginsBefore(t, db, "dream", sets["dream"], "145")
 	cast := `{"cast":["` + strings.TrimSpace(long[:200]) + `","a potter, 40 years old","an old diver"," "],"likes":{"text":"fog"}}`
-	if _, err := db.write.ExecContext(ctx, `INSERT INTO taste_profiles(account_id,value) VALUES (1,?),(2,'{"cast":["an old diver"]}')`, cast); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, `INSERT INTO taste_profiles(account_id,value) VALUES (1,?),(2,'{"cast":["an old diver"]}')`, cast); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.write.ExecContext(ctx, `INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at) VALUES (7,1,'single','image','decided','a reef','x',0);
+	if _, err := db.WriteDB.ExecContext(ctx, `INSERT INTO dream_cards(id,account_id,format,kind,status,prompt,reason,created_at) VALUES (7,1,'single','image','decided','a reef','x',0);
 		INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at) VALUES (3,1,'image','a.png',1,1,0,'image/png','','m',0);
 		INSERT INTO dream_steers VALUES (1,7,3,1)`); err != nil {
 		t.Fatal(err)
@@ -43,7 +45,7 @@ func TestTastesCastBecomesCharacterCards(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if waiting, err = Collect(rows, func(rows *sql.Rows) (s string, err error) { return s, rows.Scan(&s) }); err != nil {
+		if waiting, err = database.Collect(rows, func(rows *sql.Rows) (s string, err error) { return s, rows.Scan(&s) }); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, "SELECT value,(SELECT count(*) FROM dream_steers) FROM taste_profiles WHERE account_id=1").Scan(&profile, &steers)

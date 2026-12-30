@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func (s *Store) RecordPendingBlobs(ctx context.Context, items []Media) error {
@@ -17,11 +19,11 @@ func (s *Store) RecordPendingBlobs(ctx context.Context, items []Media) error {
 }
 
 func (s *Store) PendingBlobs(ctx context.Context, after string) ([]string, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT path FROM media_garbage WHERE path > ? ORDER BY path LIMIT 100", after)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT path FROM media_garbage WHERE path > ? ORDER BY path LIMIT 100", after)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (string, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (string, error) {
 		var path string
 		err := rows.Scan(&path)
 		return path, err
@@ -29,6 +31,6 @@ func (s *Store) PendingBlobs(ctx context.Context, after string) ([]string, error
 }
 
 func (s *Store) ClearPendingBlob(ctx context.Context, path string) error {
-	_, err := s.write.ExecContext(ctx, "DELETE FROM media_garbage WHERE path = ?", path)
+	_, err := s.WriteDB.ExecContext(ctx, "DELETE FROM media_garbage WHERE path = ?", path)
 	return err
 }

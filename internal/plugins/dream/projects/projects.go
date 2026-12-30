@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const StaleAfter = 7 * 24 * time.Hour
@@ -124,7 +125,7 @@ func activeProjects(ctx context.Context, tx *sql.Tx, account int64) ([]wire.Proj
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (wire.Project, error) { return ScanProject(rows) })
+	return database.Collect(rows, func(rows *sql.Rows) (wire.Project, error) { return ScanProject(rows) })
 }
 
 // withShares fills in each project's share of the account's project turns.
@@ -226,7 +227,7 @@ func (s *Service) listProjects(ctx context.Context, account int64, archived bool
 		if err != nil {
 			return err
 		}
-		list, err = store.Collect(rows, func(rows *sql.Rows) (wire.Project, error) { return ScanProject(rows) })
+		list, err = database.Collect(rows, func(rows *sql.Rows) (wire.Project, error) { return ScanProject(rows) })
 		if err != nil {
 			return err
 		}

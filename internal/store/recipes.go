@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // MaxRecipes is how many recipes an account keeps.
@@ -59,7 +61,7 @@ func ReadRecipes(ctx context.Context, tx *sql.Tx, account int64) ([]Recipe, erro
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (Recipe, error) { return scanRecipe(rows) })
+	return database.Collect(rows, func(rows *sql.Rows) (Recipe, error) { return scanRecipe(rows) })
 }
 
 // Recipes are the account's recipes by name.
@@ -98,5 +100,5 @@ func (s *Store) SaveRecipe(ctx context.Context, account int64, r Recipe) (Recipe
 }
 
 func (s *Store) DeleteRecipe(ctx context.Context, account int64, name string) error {
-	return s.write.QueryRowContext(ctx, "DELETE FROM recipes WHERE account_id=? AND name=? RETURNING name", account, strings.TrimSpace(name)).Scan(&name)
+	return s.WriteDB.QueryRowContext(ctx, "DELETE FROM recipes WHERE account_id=? AND name=? RETURNING name", account, strings.TrimSpace(name)).Scan(&name)
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const pageSize = 30
@@ -132,7 +133,7 @@ func (s *service) read(ctx context.Context, account int64, opts listOptions) ([]
 		if err != nil {
 			return err
 		}
-		items, err = store.Collect(rows, func(rows *sql.Rows) (comparison, error) {
+		items, err = database.Collect(rows, func(rows *sql.Rows) (comparison, error) {
 			var c comparison
 			var data []byte
 			if err := rows.Scan(&c.ID, &c.Title, &c.Prompt, &c.Status, &c.CreatedAt, &c.ArchivedAt,

@@ -8,6 +8,7 @@ import (
 
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // upscaleSince is how far back Upscale Kept Results reaches for kept results without an upscale.
@@ -31,7 +32,7 @@ func (s *Service) UpscaleNext(ctx context.Context, a store.Account, state wire.A
 		if err != nil {
 			return err
 		}
-		candidates, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+		candidates, err = database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 			var id int64
 			return id, rows.Scan(&id)
 		})

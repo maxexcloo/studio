@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // errStale is a suggestion whose entries have changed since it was made.
@@ -226,7 +227,7 @@ func readSuggestions(ctx context.Context, tx *sql.Tx, account int64, where strin
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (sg Suggestion, err error) {
+	return database.Collect(rows, func(rows *sql.Rows) (sg Suggestion, err error) {
 		var raw string
 		if err := rows.Scan(&sg.ID, &sg.Kind, &sg.key, &sg.Title, &sg.Why, &raw, &sg.evidence, &sg.Preview, &sg.Status, &sg.CreatedAt); err != nil {
 			return sg, err

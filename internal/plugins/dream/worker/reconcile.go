@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/core"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // reconcile settles each generating card whose jobs have ended: ready with a result, a comparison
@@ -61,7 +62,7 @@ func (s *Service) reconcile(ctx context.Context, account int64) error {
 		if err != nil {
 			return err
 		}
-		changes, err = store.Collect(rows, func(rows *sql.Rows) (change, error) {
+		changes, err = database.Collect(rows, func(rows *sql.Rows) (change, error) {
 			var c change
 			err := rows.Scan(&c.ID, &c.Status, &c.Project)
 			return c, err
@@ -124,7 +125,7 @@ func (s *Service) rerun(ctx context.Context, account int64) (tried []int64, err 
 		if err != nil {
 			return err
 		}
-		failed, err = store.Collect(rows, func(rows *sql.Rows) (member, error) {
+		failed, err = database.Collect(rows, func(rows *sql.Rows) (member, error) {
 			var m member
 			err := rows.Scan(&m.Card, &m.Job, &m.Label, &m.Comparison, &m.Reruns)
 			return m, err

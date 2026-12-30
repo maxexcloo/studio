@@ -25,7 +25,7 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 	// Stopping writes what is still queued.
 	stop()
 	db.KeepSamples(ctx)
-	if _, err := db.write.ExecContext(t.Context(), `INSERT INTO model_samples(model,provider,kind,duration_ms,succeeded,created_at)
+	if _, err := db.WriteDB.ExecContext(t.Context(), `INSERT INTO model_samples(model,provider,kind,duration_ms,succeeded,created_at)
 		VALUES ('old','cloud','chat',1,1,0)`); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 	}
 	db.pruneSamples(t.Context())
 	var left int
-	if err := db.read.QueryRowContext(t.Context(), "SELECT count(*) FROM model_samples").Scan(&left); err != nil || left != 22 {
+	if err := db.ReadDB.QueryRowContext(t.Context(), "SELECT count(*) FROM model_samples").Scan(&left); err != nil || left != 22 {
 		t.Fatalf("pruning left %d samples, %v", left, err)
 	}
 }
@@ -61,7 +61,7 @@ func TestTextCallsAreCountedFromTheirFirstRequest(t *testing.T) {
 	}
 	defer db.Close()
 	var jobs string
-	if err := db.read.QueryRowContext(t.Context(), "SELECT group_concat(id||status||request||created_at||updated_at) FROM jobs").Scan(&jobs); err != nil ||
+	if err := db.ReadDB.QueryRowContext(t.Context(), "SELECT group_concat(id||status||request||created_at||updated_at) FROM jobs").Scan(&jobs); err != nil ||
 		jobs != `1failed{"prompt":"a pier"}12,2done{"prompt":"a reef"}34` {
 		t.Errorf("jobs kept %s: %v", jobs, err)
 	}

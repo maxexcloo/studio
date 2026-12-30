@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Suite is a benchmark Studio keeps results of: BetterBench measures speed, microBenchmark and
@@ -105,18 +107,18 @@ func (s *Store) AddBenchmark(ctx context.Context, b BenchmarkDetails) (Benchmark
 
 // Benchmarks lists results newest first, at most 500, narrowed to a suite or model unless blank.
 func (s *Store) Benchmarks(ctx context.Context, suite Suite, model string) ([]Benchmark, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT "+benchmarkColumns+` FROM benchmarks
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT "+benchmarkColumns+` FROM benchmarks
 		WHERE (?1='' OR suite=?1) AND (?2='' OR model=?2) ORDER BY ran_at DESC,id DESC LIMIT 500`, suite, model)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (Benchmark, error) { return scanBenchmark(rows) })
+	return database.Collect(rows, func(rows *sql.Rows) (Benchmark, error) { return scanBenchmark(rows) })
 }
 
 // BenchmarkByID returns one benchmark result with its stored raw tool details, or sql.ErrNoRows.
 func (s *Store) BenchmarkByID(ctx context.Context, id int64) (BenchmarkDetails, error) {
 	var details string
-	b, err := scanBenchmark(s.read.QueryRowContext(ctx, "SELECT "+benchmarkColumns+",details FROM benchmarks WHERE id=?", id), &details)
+	b, err := scanBenchmark(s.ReadDB.QueryRowContext(ctx, "SELECT "+benchmarkColumns+",details FROM benchmarks WHERE id=?", id), &details)
 	if err != nil {
 		return BenchmarkDetails{}, err
 	}

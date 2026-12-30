@@ -13,6 +13,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 type EstimateQuery struct {
@@ -83,7 +84,7 @@ func (s *Service) dailyLimits(ctx context.Context) (map[string]int, int, error) 
 		if err != nil {
 			return err
 		}
-		ids, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		ids, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		return err
 	})
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 var errPeopleBusy = errors.New("people's work waits or runs")
@@ -73,7 +74,7 @@ func lapsedFailures(ctx context.Context, tx *sql.Tx, account int64, now time.Tim
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	return database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 }
 
 func (s *Service) read(ctx context.Context, a store.Account) (snapshot, error) {
@@ -117,7 +118,7 @@ func (s *Service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		if err != nil {
 			return err
 		}
-		if v.pending, err = store.Collect(rows, func(rows *sql.Rows) (c wire.Card, err error) {
+		if v.pending, err = database.Collect(rows, func(rows *sql.Rows) (c wire.Card, err error) {
 			var inputs []byte
 			err = rows.Scan(&c.ID, &c.Format, &c.Members, &c.Source, &c.Kind, &c.Prompt, &c.Reason,
 				&c.SourceID, &c.ParentCard, &c.ProjectID, &c.Provider, &inputs)

@@ -7,7 +7,7 @@ import (
 	"errors"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const (
@@ -35,7 +35,7 @@ func (s *Service) Withdraw(ctx context.Context, account int64, status string, id
 		if err != nil {
 			return err
 		}
-		withdrawn, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		withdrawn, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		return err
 	})
 	for _, id := range withdrawn {

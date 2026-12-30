@@ -7,6 +7,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const Administrator = "administrator"
@@ -93,7 +95,7 @@ func (a Account) AllowsModel(model string) bool {
 const accountFields = `a.id,a.name,a.role,a.group_id,g.name,g.all_models,g.models,g.features,a.feature_off,a.subject='local'`
 const enabledAccount = `a.disabled=0 AND a.deleted=0 AND (a.role='administrator' OR g.id IS NOT NULL)`
 
-func scanAccount(row scanner) (Account, error) {
+func scanAccount(row database.Scanner) (Account, error) {
 	var a Account
 	var models, granted, off *string
 	var all *bool
@@ -229,6 +231,6 @@ func (s *Store) CheckModel(ctx context.Context, a Account, model string) error {
 }
 
 func (s *Store) EnabledAccount(ctx context.Context, id int64) (Account, error) {
-	return scanAccount(s.read.QueryRowContext(ctx, "SELECT "+accountFields+
+	return scanAccount(s.ReadDB.QueryRowContext(ctx, "SELECT "+accountFields+
 		" FROM accounts a LEFT JOIN account_groups g ON g.id=a.group_id WHERE a.id=? AND "+enabledAccount, id))
 }

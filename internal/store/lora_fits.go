@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // LoRAFit is what Radiance said of adapters (joined by NUL) on a model under stamp; known is false
 // when it hasn't said under that stamp.
 func (s *Store) LoRAFit(ctx context.Context, model, loras, stamp string) (fits, known bool, err error) {
-	err = s.read.QueryRowContext(ctx, "SELECT fits FROM lora_fits WHERE model=? AND loras=? AND stamp=?", model, loras, stamp).Scan(&fits)
+	err = s.ReadDB.QueryRowContext(ctx, "SELECT fits FROM lora_fits WHERE model=? AND loras=? AND stamp=?", model, loras, stamp).Scan(&fits)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
@@ -31,11 +33,11 @@ func (s *Store) SaveLoRAFit(ctx context.Context, model, loras, stamp string, fit
 
 // FittingLoRAs are the adapters Radiance said a model applies alone under stamp.
 func (s *Store) FittingLoRAs(ctx context.Context, model, stamp string) ([]string, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT loras FROM lora_fits WHERE model=? AND stamp=? AND fits=1 AND instr(loras,char(0))=0 ORDER BY loras", model, stamp)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT loras FROM lora_fits WHERE model=? AND stamp=? AND fits=1 AND instr(loras,char(0))=0 ORDER BY loras", model, stamp)
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (string, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (string, error) {
 		var name string
 		err := rows.Scan(&name)
 		return name, err
@@ -50,11 +52,11 @@ type KeptLoRAFit struct {
 
 // KeptLoRAFits are every answer Radiance gave of adapters on models, under any stamp.
 func (s *Store) KeptLoRAFits(ctx context.Context) ([]KeptLoRAFit, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT model,loras,stamp,fits FROM lora_fits")
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT model,loras,stamp,fits FROM lora_fits")
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(rows *sql.Rows) (KeptLoRAFit, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (KeptLoRAFit, error) {
 		var f KeptLoRAFit
 		err := rows.Scan(&f.Model, &f.LoRAs, &f.Stamp, &f.Fits)
 		return f, err

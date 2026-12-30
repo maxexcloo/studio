@@ -17,6 +17,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
@@ -303,7 +304,7 @@ func TestVersionsReadOnlyThePage(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		steps, err := store.Collect(rows, func(rows *sql.Rows) (string, error) {
+		steps, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 			var a, b, c int
 			var detail string
 			return detail, rows.Scan(&a, &b, &c, &detail)
@@ -337,7 +338,7 @@ func TestListReadsItsIndex(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			steps, err := store.Collect(rows, func(rows *sql.Rows) (string, error) {
+			steps, err := database.Collect(rows, func(rows *sql.Rows) (string, error) {
 				var a, b, c int
 				var detail string
 				return detail, rows.Scan(&a, &b, &c, &detail)

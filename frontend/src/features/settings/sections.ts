@@ -59,8 +59,6 @@ export type Section = {
 
 const of = <M>(load: () => Promise<M>, pick: (m: M) => Component) =>
   lazy(() => load().then((m) => ({ default: pick(m) })));
-const models = () => import("./sections/models");
-const upkeep = () => import("./sections/upkeep");
 
 /** Settings: an account's own, A–Z, then Keyboard Shortcuts and Stats. */
 export const SETTINGS: Section[] = [
@@ -69,14 +67,14 @@ export const SETTINGS: Section[] = [
     title: "Account",
     group: "",
     icon: User,
-    view: lazy(() => import("./sections/account")),
+    view: lazy(() => import("./account/account")),
   },
   {
     id: "appearance",
     title: "Appearance",
     group: "",
     icon: Palette,
-    view: lazy(() => import("./sections/appearance")),
+    view: lazy(() => import("./account/appearance")),
   },
   {
     id: "characters",
@@ -94,7 +92,7 @@ export const SETTINGS: Section[] = [
     group: "",
     icon: MessageSquare,
     plugins: ["chat"],
-    view: lazy(() => import("./sections/chat")),
+    view: lazy(() => import("./chat/chat")),
   },
   {
     id: "connections",
@@ -102,7 +100,7 @@ export const SETTINGS: Section[] = [
     group: "",
     icon: Cable,
     plugins: ["civitai"],
-    view: lazy(() => import("./sections/civitai")),
+    view: lazy(() => import("./account/civitai")),
   },
   {
     id: "mcp",
@@ -110,21 +108,21 @@ export const SETTINGS: Section[] = [
     group: "",
     icon: Plug,
     plugins: ["mcp"],
-    view: lazy(() => import("./sections/mcp")),
+    view: lazy(() => import("./account/mcp")),
   },
   {
     id: "models",
     title: "Models",
     group: "",
     icon: Box,
-    view: of(models, (m) => m.default),
+    view: lazy(() => import("./models/models")),
   },
   {
     id: "notifications",
     title: "Notifications",
     group: "",
     icon: Bell,
-    view: lazy(() => import("./sections/notifications")),
+    view: lazy(() => import("./account/notifications")),
     plugins: ["push"],
   },
   {
@@ -134,7 +132,7 @@ export const SETTINGS: Section[] = [
     apart: true,
     icon: Keyboard,
     keyboard: true,
-    view: lazy(() => import("./sections/shortcuts")),
+    view: lazy(() => import("./shortcuts/shortcuts")),
   },
   {
     id: "stats",
@@ -142,7 +140,7 @@ export const SETTINGS: Section[] = [
     group: "",
     apart: true,
     icon: ChartLine,
-    view: lazy(() => import("./sections/stats")),
+    view: lazy(() => import("./account/stats")),
   },
 ];
 
@@ -155,14 +153,17 @@ export const ADMINISTRATION: Section[] = [
     icon: MessageSquare,
     accounts: true,
     plugins: ["chat"],
-    view: of(models, (m) => m.StudioChat),
+    view: of(
+      () => import("./chat/chat-presets"),
+      (m) => m.EveryonesPresets,
+    ),
   },
   {
     id: "connections",
     title: "Connections",
     group: "Administration",
     icon: Cable,
-    view: lazy(() => import("./sections/connections")),
+    view: lazy(() => import("./studio/connections")),
   },
   {
     id: "dream",
@@ -170,14 +171,14 @@ export const ADMINISTRATION: Section[] = [
     group: "Administration",
     icon: WandSparkles,
     plugins: ["dream"],
-    view: of(models, (m) => m.StudioDream),
+    view: lazy(() => import("./dream/studio-dream")),
   },
   {
     id: "generation",
     title: "Generation",
     group: "Administration",
     icon: Box,
-    view: of(models, (m) => m.Generation),
+    view: lazy(() => import("./models/generation")),
   },
   {
     id: "groups",
@@ -185,21 +186,21 @@ export const ADMINISTRATION: Section[] = [
     group: "Administration",
     icon: UsersRound,
     accounts: true,
-    view: lazy(() => import("./sections/groups")),
+    view: lazy(() => import("./people/groups")),
   },
   {
     id: "plugins",
     title: "Plugins",
     group: "Administration",
     icon: Puzzle,
-    view: lazy(() => import("./sections/plugins")),
+    view: lazy(() => import("./studio/plugins")),
   },
   {
     id: "upkeep",
     title: "Upkeep",
     group: "Administration",
     icon: Wrench,
-    view: of(upkeep, (m) => m.default),
+    view: lazy(() => import("./studio/upkeep")),
   },
   {
     id: "users",
@@ -207,7 +208,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Administration",
     icon: User,
     accounts: true,
-    view: lazy(() => import("./sections/users")),
+    view: lazy(() => import("./people/users")),
   },
   {
     id: "files",
@@ -216,7 +217,7 @@ export const ADMINISTRATION: Section[] = [
     icon: HardDrive,
     agent: true,
     view: of(
-      () => import("../library/files"),
+      () => import("../library/files/files"),
       (m) => m.Files,
     ),
   },
@@ -227,7 +228,7 @@ export const ADMINISTRATION: Section[] = [
     icon: Layers,
     feature: "loras",
     view: of(
-      () => import("../library/loras"),
+      () => import("../library/loras/loras"),
       (m) => m.Loras,
     ),
   },
@@ -237,7 +238,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Library",
     icon: Cpu,
     view: of(
-      () => import("./sections/library-models"),
+      () => import("./models/library-models"),
       (m) => m.LibraryModels,
     ),
   },
@@ -247,7 +248,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Library",
     icon: LayoutTemplate,
     view: of(
-      () => import("../library/templates"),
+      () => import("../library/templates/templates"),
       (m) => m.Templates,
     ),
   },
@@ -256,7 +257,7 @@ export const ADMINISTRATION: Section[] = [
     title: "Performance",
     group: "Monitoring",
     icon: Gauge,
-    view: lazy(() => import("./sections/performance")),
+    view: lazy(() => import("./monitoring/performance")),
   },
   {
     id: "quality",
@@ -274,7 +275,7 @@ export const ADMINISTRATION: Section[] = [
     title: "Radiance",
     group: "Monitoring",
     icon: Activity,
-    view: lazy(() => import("./sections/radiance")),
+    view: lazy(() => import("./monitoring/radiance")),
   },
   {
     id: "usage",
@@ -282,7 +283,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Monitoring",
     icon: ChartColumn,
     reads: [settingsKeys.usage],
-    view: lazy(() => import("./sections/usage")),
+    view: lazy(() => import("./monitoring/usage")),
   },
   {
     id: "workers",
@@ -290,7 +291,7 @@ export const ADMINISTRATION: Section[] = [
     group: "Monitoring",
     icon: Server,
     reads: [settingsKeys.jobs, settingsKeys.cards, keys.services],
-    view: lazy(() => import("./sections/workers")),
+    view: lazy(() => import("./monitoring/workers")),
   },
   {
     id: "about",
@@ -298,7 +299,7 @@ export const ADMINISTRATION: Section[] = [
     group: "",
     apart: true,
     icon: Info,
-    view: lazy(() => import("./sections/about")),
+    view: lazy(() => import("./studio/about")),
   },
 ];
 
@@ -332,7 +333,7 @@ export const DREAM: Section[] = [
     group: "",
     icon: Lightbulb,
     plugins: ["dream", "taste"],
-    view: lazy(() => import("./sections/suggestions")),
+    view: lazy(() => import("./dream/suggestions")),
   },
   {
     id: "taste",
@@ -349,6 +350,6 @@ export const DREAM: Section[] = [
     apart: true,
     icon: SettingsIcon,
     plugins: ["dream"],
-    view: lazy(() => import("./sections/dream")),
+    view: lazy(() => import("./dream/dream")),
   },
 ];

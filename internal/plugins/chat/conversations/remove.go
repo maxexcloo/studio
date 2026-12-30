@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	wire "github.com/maxexcloo/studio/internal/plugins/chat/wire/chat"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Remove deletes a queued message, or a user message with its reply or a reply alone unless a reply
@@ -86,7 +87,7 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 		id, parent int64
 		role       string
 	}
-	line, err := store.Collect(rows, func(rows *sql.Rows) (node, error) {
+	line, err := database.Collect(rows, func(rows *sql.Rows) (node, error) {
 		var n node
 		return n, rows.Scan(&n.id, &n.parent, &n.role)
 	})
@@ -116,7 +117,7 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 	if err != nil {
 		return nil, nil, err
 	}
-	versions, err := store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+	versions, err := database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
 		return id, rows.Scan(&id)
 	})
@@ -135,7 +136,7 @@ func removeTurn(ctx context.Context, tx *sql.Tx, conversation string, id int64) 
 	if err != nil {
 		return nil, nil, err
 	}
-	all, err := store.Collect(rows, func(rows *sql.Rows) (node, error) {
+	all, err := database.Collect(rows, func(rows *sql.Rows) (node, error) {
 		var n node
 		return n, rows.Scan(&n.id, &n.parent, &n.role)
 	})

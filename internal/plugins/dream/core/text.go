@@ -10,7 +10,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // Excluded reports whether a prompt names a word or tag the account's Taste never includes, leaving
@@ -98,7 +98,7 @@ func Column(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]strin
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (string, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (string, error) {
 		var value string
 		return value, rows.Scan(&value)
 	})

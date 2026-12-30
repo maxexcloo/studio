@@ -26,7 +26,7 @@ func TestMigrationSplitsRecentPromptsByKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	rows, err := db.read.QueryContext(ctx, "SELECT field,kind,prompt,model,pinned,uses,updated_at FROM prompt_history ORDER BY field,kind,prompt")
+	rows, err := db.ReadDB.QueryContext(ctx, "SELECT field,kind,prompt,model,pinned,uses,updated_at FROM prompt_history ORDER BY field,kind,prompt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,10 +54,10 @@ func TestMigrationSplitsRecentPromptsByKind(t *testing.T) {
 		t.Fatalf("recent prompts split as\n%q\nwant\n%q", got, want)
 	}
 	// With Recent Prompts enabled, a run counts in its own kind's list alone.
-	if _, err := db.write.ExecContext(ctx, `INSERT INTO account_preferences(account_id,value) VALUES (1,'{"promptHistory":true}')`); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, `INSERT INTO account_preferences(account_id,value) VALUES (1,'{"promptHistory":true}')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.write.ExecContext(ctx, fmt.Sprintf(job, "'video','motion','a chime',''", 70)); err != nil {
+	if _, err := db.WriteDB.ExecContext(ctx, fmt.Sprintf(job, "'video','motion','a chime',''", 70)); err != nil {
 		t.Fatal(err)
 	}
 	if audio, err := db.Prompts(ctx, 1, "prompt", "audio", ""); err != nil || len(audio) != 1 || audio[0].Uses != 1 {

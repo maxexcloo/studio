@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // chooseKind picks the first kind, in order, that may make a card now, with its models: past the
@@ -194,7 +195,7 @@ func (s *Service) resting(ctx context.Context, account int64, kind string, now t
 		if err != nil {
 			return err
 		}
-		outcomes, err = store.Collect(rows, func(rows *sql.Rows) (outcome, error) {
+		outcomes, err = database.Collect(rows, func(rows *sql.Rows) (outcome, error) {
 			var o outcome
 			err := rows.Scan(&o.Model, &o.Failed, &o.Error, &o.At, &o.End)
 			return o, err

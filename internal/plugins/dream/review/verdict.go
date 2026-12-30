@@ -12,6 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/dream/learn"
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 var errVerdict error = plugin.InputError("Invalid verdict for this Dream card")
@@ -328,7 +329,7 @@ func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64,
 	if err != nil {
 		return nil, err
 	}
-	return store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+	return database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 		var id int64
 		err := rows.Scan(&id)
 		return id, err

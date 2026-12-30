@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // LibraryName is one spelling (Alias) a media item may hold of a model or LoRA, with the record it
@@ -38,11 +40,11 @@ func (s *Store) ReplaceLibraryNames(ctx context.Context, names []LibraryName) er
 
 // MediaSpellings lists each model and LoRA spelling media hold, as a LibraryName's Kind and Alias.
 func (s *Store) MediaSpellings(ctx context.Context) ([]LibraryName, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT DISTINCT 'model', model FROM media UNION SELECT DISTINCT 'lora', name FROM media_loras")
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT DISTINCT 'model', model FROM media UNION SELECT DISTINCT 'lora', name FROM media_loras")
 	if err != nil {
 		return nil, err
 	}
-	return Collect(rows, func(r *sql.Rows) (LibraryName, error) {
+	return database.Collect(rows, func(r *sql.Rows) (LibraryName, error) {
 		var n LibraryName
 		return n, r.Scan(&n.Kind, &n.Alias)
 	})
@@ -51,14 +53,14 @@ func (s *Store) MediaSpellings(ctx context.Context) ([]LibraryName, error) {
 // LibraryName is a model or LoRA as its record names it, else as given.
 func (s *Store) LibraryName(ctx context.Context, kind, alias string) string {
 	name := alias
-	_ = s.read.QueryRowContext(ctx, "SELECT coalesce(nullif(name,''), id) FROM library_names WHERE kind=? AND alias=?", kind, alias).Scan(&name)
+	_ = s.ReadDB.QueryRowContext(ctx, "SELECT coalesce(nullif(name,''), id) FROM library_names WHERE kind=? AND alias=?", kind, alias).Scan(&name)
 	return name
 }
 
 // LibraryNames maps every known alias of kind (model or lora) to its record's name.
 func (s *Store) LibraryNames(ctx context.Context, kind string) map[string]string {
 	out := map[string]string{}
-	rows, err := s.read.QueryContext(ctx, "SELECT alias, coalesce(nullif(name,''), id) FROM library_names WHERE kind=?", kind)
+	rows, err := s.ReadDB.QueryContext(ctx, "SELECT alias, coalesce(nullif(name,''), id) FROM library_names WHERE kind=?", kind)
 	if err != nil {
 		return out
 	}

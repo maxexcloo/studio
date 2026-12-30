@@ -394,7 +394,7 @@ jobs:
           go-version-file: go.mod
       - name: Install FFmpeg
         run: choco install ffmpeg --no-progress
-      - run: go test -vet=off -timeout 5m ./internal/store ./internal/config ./internal/media ./internal/updater ./cmd/studio ./cmd/studio-agent
+      - run: go test -vet=off -timeout 5m ./internal/store/... ./internal/config ./internal/media ./internal/updater ./cmd/studio ./cmd/studio-agent
 
   verified:
     name: Verified

@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 const (
@@ -71,7 +72,7 @@ func (s *service) runs(ctx context.Context, a store.Account, _ plugin.None) (run
 		if err != nil {
 			return err
 		}
-		list.Items, err = store.Collect(rows, func(rows *sql.Rows) (waitingRun, error) {
+		list.Items, err = database.Collect(rows, func(rows *sql.Rows) (waitingRun, error) {
 			var r waitingRun
 			var raw []byte
 			if err := rows.Scan(&r.ID, &r.Media, &r.Kind, &r.Model, &raw, &r.Error, &r.CreatedAt); err != nil {
@@ -244,7 +245,7 @@ func (s *service) settleRuns(ctx context.Context) (bool, error) {
 		if err != nil {
 			return err
 		}
-		held, err = store.Collect(rows, func(rows *sql.Rows) (heldRun, error) {
+		held, err = database.Collect(rows, func(rows *sql.Rows) (heldRun, error) {
 			var r heldRun
 			var request, loras []byte
 			if err := rows.Scan(&r.id, &r.account, &r.kind, &r.model, &request, &loras); err != nil {

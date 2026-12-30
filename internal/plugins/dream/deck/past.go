@@ -6,6 +6,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 // pastResult is one decided result: a member of one of Studio's decided cards.
@@ -52,7 +53,7 @@ func (s *Service) Past(ctx context.Context, a store.Account, in PastQuery) (past
 		if err != nil {
 			return err
 		}
-		results, err = store.Collect(rows, func(rows *sql.Rows) (pastResult, error) {
+		results, err = database.Collect(rows, func(rows *sql.Rows) (pastResult, error) {
 			var row pastResult
 			err := rows.Scan(&row.Key, &row.MediaID, &row.Kind, &row.Choice, &row.DecidedAt, &row.Prompt, &row.Hidden, &row.Reason)
 			return row, err
@@ -76,7 +77,7 @@ func (s *Service) Discarded(ctx context.Context, account int64, f *store.Gallery
 		if err != nil {
 			return err
 		}
-		f.IDs, err = store.Collect(rows, func(rows *sql.Rows) (id int64, err error) {
+		f.IDs, err = database.Collect(rows, func(rows *sql.Rows) (id int64, err error) {
 			var reason string
 			if err = rows.Scan(&id, &reason); reason != "" {
 				f.Discards[id] = reason

@@ -14,6 +14,7 @@ import (
 	wire "github.com/maxexcloo/studio/internal/plugins/dream/wire/dream"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/database"
 )
 
 func (s *Service) Undo(ctx context.Context, a store.Account, in wire.Named) (plugin.None, error) {
@@ -91,7 +92,7 @@ func (s *Service) Undo(ctx context.Context, a store.Account, in wire.Named) (plu
 		if err != nil {
 			return err
 		}
-		if galleryRemoved, err = store.Collect(hidden, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) }); err != nil {
+		if galleryRemoved, err = database.Collect(hidden, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) }); err != nil {
 			return err
 		}
 		// A withdrawn remake or continuation gives up its clip, so one liked again is made again.
@@ -141,7 +142,7 @@ func (s *Service) DiscardWithdrawn(ctx context.Context, account int64) {
 		if err != nil {
 			return err
 		}
-		ids, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+		ids, err = database.Collect(rows, func(rows *sql.Rows) (int64, error) {
 			var id int64
 			err := rows.Scan(&id)
 			return id, err
@@ -175,7 +176,7 @@ func (s *Service) restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card
 	if err != nil {
 		return err
 	}
-	standing, err := store.Collect(held, func(rows *sql.Rows) (v set, err error) { return v, rows.Scan(&v.media, &v.verdict, &v.previous) })
+	standing, err := database.Collect(held, func(rows *sql.Rows) (v set, err error) { return v, rows.Scan(&v.media, &v.verdict, &v.previous) })
 	if err != nil {
 		return err
 	}
