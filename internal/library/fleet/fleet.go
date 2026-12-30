@@ -283,7 +283,7 @@ func (s *Service) FleetChanged(ctx context.Context) {
 	if tidyCtx == nil {
 		tidyCtx = context.WithoutCancel(ctx)
 	}
-	s.GoTask(func() { s.Names.Tidy(tidyCtx) })
+	s.GoTask(func() { s.References.Tidy(tidyCtx) })
 	for _, id := range s.Administrators(ctx) {
 		fleetReloaded.Publish(s.Publish, id, struct{}{})
 	}

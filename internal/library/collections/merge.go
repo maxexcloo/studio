@@ -68,9 +68,7 @@ func (s *Service) Merge(ctx context.Context, a accounts.Account, form mergeForm)
 	removed := []records.Entry{}
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		read := func(ref mergeEntry) (records.Entry, error) {
-			item, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+` FROM library_items WHERE owner_id=0
-				AND kind=? AND id=? AND version=? AND (? OR uncensored=0)`,
-				kind, ref.ID, ref.Version, a.Access.Features["uncensoredModels"]))
+			item, err := records.SharedAt(ctx, tx, a, kind, ref.ID, ref.Version)
 			if errors.Is(err, sql.ErrNoRows) {
 				return item, records.ErrConflict
 			}

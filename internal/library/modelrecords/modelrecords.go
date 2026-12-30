@@ -139,7 +139,7 @@ func (s *Service) List(ctx context.Context, a accounts.Account, _ plugin.None) (
 	if err != nil {
 		return modelList{}, plugin.UpstreamError(err)
 	}
-	records, err := s.records(ctx)
+	saved, err := records.AllShared(ctx, s.Store, records.ModelKind)
 	if err != nil {
 		return modelList{}, err
 	}
@@ -153,29 +153,9 @@ func (s *Service) List(ctx context.Context, a accounts.Account, _ plugin.None) (
 		if m.Member {
 			continue
 		}
-		out = append(out, modelSummary{Model: m.Card, Name: Name(m, records[m.ID].Name), Uncensored: restricted.Has(m.ID), Named: models.NamedUncensored(m.ID)})
+		out = append(out, modelSummary{Model: m.Card, Name: Name(m, saved[m.ID].Name), Uncensored: restricted.Has(m.ID), Named: models.NamedUncensored(m.ID)})
 	}
 	return modelList{out}, nil
-}
-
-func (s *Service) records(ctx context.Context) (map[string]records.Entry, error) {
-	out := map[string]records.Entry{}
-	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+records.SavedFields+" FROM library_items WHERE owner_id=0 AND kind=?", records.ModelKind)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			entry, err := records.ScanSaved(rows)
-			if err != nil {
-				return err
-			}
-			out[entry.ID] = entry
-		}
-		return rows.Err()
-	})
-	return out, err
 }
 
 // Default is the default size and steps of a model Library defines, and its guidance, the

@@ -10,8 +10,8 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/library/core"
-	"github.com/maxexcloo/studio/internal/library/names"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/references"
 )
 
 // replaceLora finishes a LoRA's update once its file lands: the record of the version it
@@ -44,7 +44,7 @@ func (s *Service) replaceLora(ctx context.Context, file string) error {
 	queued := false
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs, json_each(jobs.loras) j
-			WHERE NOT (`+names.Finished+`) AND (j.value=?1 OR substr(j.value, 1, length(?1)+1)=?1||':'))`, from).Scan(&queued)
+			WHERE NOT (`+references.Finished+`) AND (j.value=?1 OR substr(j.value, 1, length(?1)+1)=?1||':'))`, from).Scan(&queued)
 	})
 	if err != nil {
 		return err
@@ -71,7 +71,7 @@ func (s *Service) moveLora(ctx context.Context, from, to string, version int64, 
 	recorded := true
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		old, err = records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+" FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?", from))
+		old, err = records.Shared(ctx, tx, "loras", from)
 		if recorded = !errors.Is(err, sql.ErrNoRows); !recorded {
 			return nil
 		}

@@ -13,23 +13,23 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/library/names"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/references"
 	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 // Service is what Library's parts share.
 type Service struct {
 	plugin.Services
-	// Names has what stored data names follow each change.
-	Names    *names.Service
-	mu       sync.Mutex
-	stopping bool
-	wg       sync.WaitGroup
+	// References has what stored data names follow each change.
+	References *references.Service
+	mu         sync.Mutex
+	stopping   bool
+	wg         sync.WaitGroup
 }
 
 func New(services plugin.Services) *Service {
-	return &Service{Services: services, Names: names.New(services.Store, services.Radiance)}
+	return &Service{Services: services, References: references.New(services.Store, services.Radiance)}
 }
 
 // GoTask starts work that outlives the request that asked for it, unless Studio is stopping.
@@ -90,7 +90,7 @@ func (s *Service) Changed(ctx context.Context, event events.Kind[itemChange], e 
 		if tidyCtx == nil {
 			tidyCtx = context.WithoutCancel(ctx)
 		}
-		s.GoTask(func() { s.Names.Tidy(tidyCtx) })
+		s.GoTask(func() { s.References.Tidy(tidyCtx) })
 	}
 	payload := itemChange{e.ID, e.Kind, e.Version}
 	if e.Owner != 0 {

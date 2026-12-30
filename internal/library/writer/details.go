@@ -125,19 +125,6 @@ func (s *Service) Suggest(ctx context.Context, l LoRA, waiting bool) (Details, e
 		if r.Role != "" && !slices.Contains(l.Roles, r.Role) {
 			return "role must be one of " + strings.Join(l.Roles, ", ") + "."
 		}
-		r.Triggers = TidyWords(r.Triggers, 10)
-		r.Tags = TidyWords(r.Tags, 6)
 		return ""
 	})
-}
-
-// TidyWords trims words, drops empty and repeated ones and keeps at most limit.
-func TidyWords(words []string, limit int) []string {
-	out := []string{}
-	for _, w := range words {
-		if w = strings.TrimSpace(w); w != "" && !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, w) }) {
-			out = append(out, w)
-		}
-	}
-	return out[:min(limit, len(out))]
 }

@@ -173,7 +173,7 @@ func (s *Service) FillRecord(ctx context.Context, e records.Entry, waiting bool)
 		e.Uncensored = true
 	}
 	if empty("tags") && len(source.Tags) > 0 {
-		set("tags", writer.TidyWords(source.Tags, 6), true)
+		set("tags", tidyWords(source.Tags, 6), true)
 	}
 	if empty("base") {
 		if source.BaseModel != "" {
@@ -203,6 +203,8 @@ func (s *Service) FillRecord(ctx context.Context, e records.Entry, waiting bool)
 			Source: source.URL, Header: header, Roles: roles(), Reviewed: examples}, waiting)
 		if err != nil {
 			slog.Warn("The text model could not suggest a LoRA's details", "lora", e.ID, "error", err)
+		} else {
+			suggested.Triggers, suggested.Tags = tidyWords(suggested.Triggers, 10), tidyWords(suggested.Tags, 6)
 		}
 		if suggested.Name != "" && untidy && suggested.Name != e.Name {
 			e.Name = suggested.Name
@@ -433,4 +435,15 @@ func Bare(listing agent.Listing, id string) records.Entry {
 	e.Uncensored = source.Uncensored
 	e.Data, _ = json.Marshal(data)
 	return e
+}
+
+// tidyWords trims words, drops empty and repeated ones and keeps at most limit.
+func tidyWords(words []string, limit int) []string {
+	out := []string{}
+	for _, w := range words {
+		if w = strings.TrimSpace(w); w != "" && !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, w) }) {
+			out = append(out, w)
+		}
+	}
+	return out[:min(limit, len(out))]
 }

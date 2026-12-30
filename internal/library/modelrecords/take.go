@@ -8,8 +8,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/library/names"
 	"github.com/maxexcloo/studio/internal/library/records"
+	"github.com/maxexcloo/studio/internal/library/references"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
@@ -89,7 +89,7 @@ func takeDreams(ctx context.Context, tx *sql.Tx, dreams []string, listed bool) e
 		return err
 	}
 	for _, id := range ids {
-		if !use[id] && (listed || strings.Contains(names.Fold(id), unconfirmed)) {
+		if !use[id] && (listed || strings.Contains(references.Fold(id), unconfirmed)) {
 			if err := amend(ctx, tx, "", id, "dream", false, false); err != nil {
 				return err
 			}
@@ -101,7 +101,7 @@ func takeDreams(ctx context.Context, tx *sql.Tx, dreams []string, listed bool) e
 // amend sets a key of a model's record that hasn't it, or has replace, keeping the record's review, or
 // makes a reviewed record holding it. A model whose kind nothing says is left as an image model's.
 func amend(ctx context.Context, tx *sql.Tx, kind, id, key string, value any, replace bool) error {
-	e, err := records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+" FROM library_items WHERE owner_id=0 AND kind=? AND id=?", records.ModelKind, id))
+	e, err := records.Shared(ctx, tx, records.ModelKind, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		e = records.Entry{Kind: records.ModelKind, ID: id, Name: radiance.CloudModelName(id), Uncensored: models.NamedUncensored(id), Review: true}
 		e.Data, _ = json.Marshal(map[string]string{"kind": cmp.Or(kind, "image")})

@@ -1,4 +1,4 @@
-package names
+package references
 
 import (
 	"database/sql"
