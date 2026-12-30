@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/store/accounts"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -21,7 +22,7 @@ func TestAModelsRecordSaysWhatItDoesBestAndWhenItJoined(t *testing.T) {
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if err := Import(ctx, db, []Entry{
+	if err := records.Import(ctx, db, []records.Entry{
 		{Kind: "models", ID: "harbour", Name: "Harbour", Description: "Boats and weather", Data: []byte(`{"kind":"image","tags":["fog","rope"],"guidance":"Name the light."}`)},
 		{Kind: "models", ID: "bare", Name: "Bare", Data: []byte(`{"kind":"image"}`)},
 		{Kind: "models", ID: "held", Name: "Held", Description: "Kept back", Uncensored: true, Data: []byte(`{"kind":"image"}`)},

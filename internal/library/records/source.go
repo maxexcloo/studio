@@ -1,6 +1,25 @@
-package library
+package records
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
+
+// LatestVersion is the newest Civitai version of a LoRA's model, as the last update check found it.
+type LatestVersion struct {
+	VersionID int64  `json:"versionId"`
+	Name      string `json:"name"`
+	CheckedAt int64  `json:"checkedAt"`
+}
+
+func FirstOf(values ...string) string {
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			return v
+		}
+	}
+	return ""
+}
 
 // Source is what Civitai says of an installed LoRA, read from the metadata file beside it, where
 // Studio's Civitai plugin keeps it. Only the file's facts the Library shows are read.
@@ -22,9 +41,9 @@ type Source struct {
 	CheckedAt int64 `json:"checkedAt"`
 }
 
-// sourceOf reads a LoRA's metadata file, nil when it says nothing of where the
+// SourceOf reads a LoRA's metadata file, nil when it says nothing of where the
 // file is from or what it is.
-func sourceOf(raw json.RawMessage) *Source {
+func SourceOf(raw json.RawMessage) *Source {
 	var m struct {
 		Name      string `json:"model_name"`
 		BaseModel string `json:"base_model"`
@@ -50,7 +69,7 @@ func sourceOf(raw json.RawMessage) *Source {
 		return nil
 	}
 	return &Source{URL: m.Studio.Source, ModelID: m.Civitai.ModelID, VersionID: m.Civitai.ID, Name: m.Name,
-		Version: m.Civitai.Name, BaseModel: firstOf(m.Civitai.BaseModel, m.BaseModel), Creator: m.Studio.Creator,
+		Version: m.Civitai.Name, BaseModel: FirstOf(m.Civitai.BaseModel, m.BaseModel), Creator: m.Studio.Creator,
 		Description: m.Studio.Description, Licence: m.Studio.Licence, TriggerWords: m.Civitai.TrainedWords,
 		Tags: m.Studio.Tags, Uncensored: m.Studio.NSFW, Previews: m.Studio.Previews, CheckedAt: m.Studio.CheckedAt}
 }

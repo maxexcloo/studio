@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -43,7 +44,7 @@ func (l library) negatives(ctx context.Context, a accounts.Account, job *store.J
 	guides := len(added)
 	var names []string
 	for _, lora := range provenance.LoRAsOf(params) {
-		e, err := get(ctx, l.Store, 0, "loras", lora.Name)
+		e, err := records.Get(ctx, l.Store, 0, "loras", lora.Name)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}

@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -28,9 +30,9 @@ import (
 // The record's data keeps each under "filled" with the value given, so a field whose value differs
 // since was set by a person.
 type Filled struct {
-	Entry     Entry    `json:"entry"`
-	Found     []string `json:"found"`
-	Suggested []string `json:"suggested"`
+	Entry     records.Entry `json:"entry"`
+	Found     []string      `json:"found"`
+	Suggested []string      `json:"suggested"`
 }
 
 // headerNames are the trainers' names for a base model that say too little to match a card's.
@@ -46,16 +48,16 @@ var headerNames = map[string]string{
 // fillLora fills in a LoRA record's empty fields from its file's metadata (what Civitai said of
 // it) and the file's own safetensors header, then the base model and family the cards take. The
 // record isn't saved.
-func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
+func (l library) fillLora(ctx context.Context, e records.Entry) (Filled, error) {
 	listing, err := l.Agent.List(ctx)
 	if err != nil {
 		return Filled{}, err
 	}
 	name := e.ID + ".safetensors"
-	var source *Source
+	var source *records.Source
 	for _, f := range listing.Files {
 		if f.Directory == "loras" && f.Name == name {
-			source = sourceOf(f.Metadata)
+			source = records.SourceOf(f.Metadata)
 		}
 	}
 	header, err := l.Agent.Header(ctx, "loras", name)
@@ -95,7 +97,7 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 		mark(key, value, found)
 	}
 	if source == nil {
-		source = &Source{}
+		source = &records.Source{}
 	}
 	// A name or description a person hasn't written stays open to a better one.
 	open := func(key, value string) bool {
@@ -103,12 +105,12 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 		return value == "" || given["by"] == "found" && given["value"] == value
 	}
 	untidy := e.Name == radiance.ModelName(e.ID) || open("name", e.Name)
-	if title := tidyTitle(firstOf(source.Name, header["modelspec.title"], header["ss_output_name"])); title != "" && untidy && title != e.Name {
+	if title := tidyTitle(records.FirstOf(source.Name, header["modelspec.title"], header["ss_output_name"])); title != "" && untidy && title != e.Name {
 		e.Name = title
 		mark("name", title, true)
 	}
 	wordy := open("description", e.Description)
-	said := firstOf(source.Description, header["modelspec.description"])
+	said := records.FirstOf(source.Description, header["modelspec.description"])
 	if said != "" && e.Description == "" {
 		e.Description = said
 		mark("description", said, true)
@@ -194,8 +196,8 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 	if len(marks) > 0 {
 		data["filled"] = marks
 	}
-	e.Name = truncateBytes(e.Name, MaxEntryName)
-	e.Description = truncateBytes(e.Description, MaxEntryDescription)
+	e.Name = truncateBytes(e.Name, records.MaxEntryName)
+	e.Description = truncateBytes(e.Description, records.MaxEntryDescription)
 	e.Data, _ = json.Marshal(data)
 	out.Entry = e
 	return out, nil
@@ -210,7 +212,7 @@ func tidyTitle(title string) string {
 	for _, mark := range []string{" — ", " | ", " || "} {
 		tidy, _, _ = strings.Cut(tidy, mark)
 	}
-	return firstOf(tidy, title)
+	return records.FirstOf(tidy, title)
 }
 
 // strengthRange and oneStrength find the strengths a description advises: "Strength 0.4-1.0+",
@@ -341,17 +343,8 @@ func headerBase(header map[string]string, bases map[string]string) string {
 			kind = radiance.BaseKind(name)
 		}
 	}
-	base, _ := matchBase(headerNames[strings.ToLower(firstOf(architecture, version))], bases)
+	base, _ := matchBase(headerNames[strings.ToLower(records.FirstOf(architecture, version))], bases)
 	return base
-}
-
-func firstOf(values ...string) string {
-	for _, v := range values {
-		if v = strings.TrimSpace(v); v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 func splitWords(phrase string) []string {
@@ -373,9 +366,9 @@ func (l library) fill(ctx context.Context, a accounts.Account, in loraID) (Fille
 	if err := l.MayManageFiles(a); err != nil {
 		return Filled{}, err
 	}
-	e, err := get(ctx, l.Store, 0, "loras", in.ID)
+	e, err := records.Get(ctx, l.Store, 0, "loras", in.ID)
 	if errors.Is(err, sql.ErrNoRows) {
-		e, err = Entry{Kind: "loras", ID: in.ID, Name: radiance.ModelName(in.ID), Data: json.RawMessage("{}")}, nil
+		e, err = records.Entry{Kind: "loras", ID: in.ID, Name: radiance.ModelName(in.ID), Data: json.RawMessage("{}")}, nil
 	}
 	if err != nil {
 		return Filled{}, plugin.Refuse(http.StatusInternalServerError, "Studio could not read the LoRA")
@@ -405,7 +398,7 @@ func (l library) recordLoras(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var recorded []Entry
+	var recorded []records.Entry
 	for _, f := range listing.Files {
 		if f.Directory != "loras" || !strings.HasSuffix(f.Name, ".safetensors") || l.everRecorded(ctx, agent.Download{Directory: f.Directory, Name: f.Name}) ||
 			slices.ContainsFunc(listing.Downloads, func(d agent.Download) bool { return d.Directory == f.Directory && d.Name == f.Name }) {
@@ -429,17 +422,17 @@ func (l library) followLoras(ctx context.Context) {
 			slog.Warn("Studio could not list the installed LoRAs to record new ones", "error", err)
 			wait = time.Minute
 		}
-		if !l.pause(wait) {
+		if !l.Pause(wait) {
 			return
 		}
 	}
 }
 
 // recordLora saves a bare record for a LoRA file, unless it has one.
-func (l library) recordLora(ctx context.Context, listing agent.Listing, file string) (Entry, bool) {
+func (l library) recordLora(ctx context.Context, listing agent.Listing, file string) (records.Entry, bool) {
 	id := strings.TrimSuffix(file, ".safetensors")
-	if _, err := get(ctx, l.Store, 0, "loras", id); !errors.Is(err, sql.ErrNoRows) {
-		return Entry{}, false
+	if _, err := records.Get(ctx, l.Store, 0, "loras", id); !errors.Is(err, sql.ErrNoRows) {
+		return records.Entry{}, false
 	}
 	saved, err := l.keepLora(ctx, bareLora(listing, id))
 	if err != nil {
@@ -449,7 +442,7 @@ func (l library) recordLora(ctx context.Context, listing agent.Listing, file str
 }
 
 // completeLora fills in a new LoRA's bare record.
-func (l library) completeLora(ctx context.Context, saved Entry) {
+func (l library) completeLora(ctx context.Context, saved records.Entry) {
 	file := saved.ID
 	filled, err := l.fillLora(radiance.WithBackground(ctx), saved)
 	if err == nil {
@@ -457,7 +450,7 @@ func (l library) completeLora(ctx context.Context, saved Entry) {
 		saved, err = l.keepLora(context.WithoutCancel(ctx), filled.Entry)
 	}
 	// Someone's own change to the record meanwhile stays as they made it.
-	if errors.Is(err, errConflict) {
+	if errors.Is(err, records.ErrConflict) {
 		return
 	}
 	if err != nil {
@@ -469,13 +462,13 @@ func (l library) completeLora(ctx context.Context, saved Entry) {
 
 // bareLora is a new LoRA's record with only what its source said of it: its name, which version it
 // is and whether it is uncensored.
-func bareLora(listing agent.Listing, id string) Entry {
-	e := Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}
+func bareLora(listing agent.Listing, id string) records.Entry {
+	e := records.Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")}
 	i := slices.IndexFunc(listing.Files, func(f agent.File) bool { return f.Directory == "loras" && f.Name == id+".safetensors" })
 	if i < 0 {
 		return e
 	}
-	source := sourceOf(listing.Files[i].Metadata)
+	source := records.SourceOf(listing.Files[i].Metadata)
 	if source == nil {
 		return e
 	}
@@ -486,7 +479,7 @@ func bareLora(listing agent.Listing, id string) Entry {
 	if source.VersionID > 0 {
 		data["versionId"] = source.VersionID
 	}
-	if name := truncateBytes(tidyTitle(source.Name), MaxEntryName); name != "" {
+	if name := truncateBytes(tidyTitle(source.Name), records.MaxEntryName); name != "" {
 		e.Name = name
 		data["filled"] = map[string]any{"name": map[string]any{"by": "found", "value": name}}
 	}
@@ -496,22 +489,22 @@ func bareLora(listing agent.Listing, id string) Entry {
 }
 
 // keepLora saves a LoRA's record as Studio's own and tells everyone who sees it.
-func (l library) keepLora(ctx context.Context, e Entry) (Entry, error) {
-	var saved Entry
+func (l library) keepLora(ctx context.Context, e records.Entry) (records.Entry, error) {
+	var saved records.Entry
 	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		saved, err = save(ctx, tx, e, 0)
+		saved, err = records.Save(ctx, tx, e, 0)
 		return err
 	})
 	if err == nil {
-		l.changed(ctx, itemSaved, saved)
+		l.Changed(ctx, core.ItemSaved, saved)
 	}
 	return saved, err
 }
 
 // applyBase writes an installed LoRA record's base model into its file's metadata, where Radiance
 // reads which models take it.
-func (l library) applyBase(ctx context.Context, e Entry) {
+func (l library) applyBase(ctx context.Context, e records.Entry) {
 	var data struct{ Base string }
 	if e.Kind != "loras" || e.Owner != 0 || l.Agent == nil || json.Unmarshal(e.Data, &data) != nil || data.Base == "" {
 		return

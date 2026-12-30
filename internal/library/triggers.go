@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/queue/prompthistory"
 	"github.com/maxexcloo/studio/internal/store"
@@ -91,7 +92,7 @@ func (l library) triggers(ctx context.Context, chosen map[string][]string, param
 
 // triggerWords are the words a LoRA's record adds at a strength (triggersOf).
 func (l library) triggerWords(ctx context.Context, name string, strength float64) ([]string, error) {
-	e, err := get(ctx, l.Store, 0, "loras", name)
+	e, err := records.Get(ctx, l.Store, 0, "loras", name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

@@ -1,17 +1,16 @@
-package library
+package names
 
 import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
-	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/library/librarytest"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/items"
 	"github.com/maxexcloo/studio/internal/store/provenance"
-	"github.com/maxexcloo/studio/internal/testsqlite"
 )
 
 func TestMatchMapsOnlyWhatOneThingNames(t *testing.T) {
@@ -82,15 +81,8 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	cards := `{"data":[{"id":"lighthouse-iq8r"},{"id":"harbour-bf16"},{"id":"harbour-iq8r"}]}`
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(cards)) }))
 	defer upstream.Close()
-	db, err := testsqlite.OpenAt(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	if err := Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
-	if err := Import(ctx, db, []Entry{{Kind: "loras", ID: "film-grain", Name: "Film Grain", Data: []byte(`{}`)}}); err != nil {
+	db := librarytest.Store(t)
+	if err := records.Import(ctx, db, []records.Entry{{Kind: "loras", ID: "film-grain", Name: "Film Grain", Data: []byte(`{}`)}}); err != nil {
 		t.Fatal(err)
 	}
 	account, err := db.Accounts.Account(ctx, "normalise", "Normalise")
@@ -106,13 +98,13 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 		return m
 	}
 	moved, kept := add("lighthouse-i8"), add("harbour-i8")
-	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
-	c, err := l.catalogue(ctx)
+	s := New(db, radiance.New(upstream.URL, ""))
+	c, err := s.catalogue(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	preview, err := l.normalise(ctx, c, false)
+	preview, err := s.normalise(ctx, c, false)
 	if err != nil || len(preview.Mapped) != 2 || len(preview.Orphaned) != 1 || preview.Orphaned[0].From != "harbour-i8" {
 		t.Fatalf("preview: %+v %v", preview, err)
 	}
@@ -120,7 +112,7 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 		t.Fatalf("a preview changed %q", read.Model)
 	}
 
-	l.normaliseOnStart(ctx)
+	s.TidyOnStart(ctx)
 	read, err := db.Items.Media(ctx, account.ID, moved.ID)
 	if err != nil || read.Model != "lighthouse-iq8r" || read.Settings.LoRAs[0].Name != "film-grain" || read.LoRANames["film-grain"] != "Film Grain" {
 		t.Fatalf("moved: %+v %v", read, err)
@@ -131,13 +123,13 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 
 	// The same catalogue doesn't run again: a spelling stored since stays until it changes.
 	late := add("lighthouse-q8")
-	l.normaliseOnStart(ctx)
+	s.TidyOnStart(ctx)
 	if read, _ := db.Items.Media(ctx, account.ID, late.ID); read.Model != "lighthouse-q8" {
 		t.Fatalf("ran again for the same catalogue: %q", read.Model)
 	}
 	cards = `{"data":[{"id":"lighthouse-iq8r"},{"id":"harbour-iq8r"}]}`
-	l.Radiance.InvalidateModels()
-	l.normaliseOnStart(ctx)
+	s.Radiance.InvalidateModels()
+	s.TidyOnStart(ctx)
 	for id, want := range map[int64]string{late.ID: "lighthouse-iq8r", kept.ID: "harbour-iq8r"} {
 		if read, _ := db.Items.Media(ctx, account.ID, id); read.Model != want {
 			t.Fatalf("after the catalogue changed: %q, want %q", read.Model, want)
@@ -147,8 +139,8 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	missing := add("harbour-q8")
 	down := httptest.NewServer(http.NotFoundHandler())
 	defer down.Close()
-	l.Radiance.WithTextServer(down.URL, "")
-	if l.tidy(ctx) {
+	s.Radiance.WithTextServer(down.URL, "")
+	if s.Tidy(ctx) {
 		t.Fatal("tidied without the text server's models")
 	}
 	if read, _ := db.Items.Media(ctx, account.ID, missing.ID); read.Model != "harbour-q8" {

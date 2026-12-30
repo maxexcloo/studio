@@ -24,7 +24,7 @@ func (l library) moveFile(ctx context.Context, a accounts.Account, in agent.Move
 	if err != nil {
 		return agent.Download{}, plugin.DownloadError(err)
 	}
-	l.goTask(func() { l.follow(d.ID) })
+	l.GoTask(func() { l.follow(d.ID) })
 	return d, nil
 }
 
@@ -36,7 +36,7 @@ var reloadWaits = []time.Duration{5 * time.Second, 15 * time.Second, 30 * time.S
 func (l library) onceFree(try func() error) error {
 	err := try()
 	for _, wait := range reloadWaits {
-		if !busy(err) || !l.pause(wait) {
+		if !busy(err) || !l.Pause(wait) {
 			break
 		}
 		err = try()
@@ -64,7 +64,7 @@ func (l library) settleMove(d agent.Download) {
 			return
 		}
 		slog.Warn("Studio could not finish moving a model file", "file", d.Name, "error", err)
-		if _, refused := errors.AsType[*agent.Error](err); refused || !l.pause(wait) {
+		if _, refused := errors.AsType[*agent.Error](err); refused || !l.Pause(wait) {
 			return
 		}
 	}

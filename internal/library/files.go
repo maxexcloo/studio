@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -72,7 +73,7 @@ func (l library) titled(ctx context.Context, downloads []agent.Download) []title
 	})
 	for i, d := range downloads {
 		out[i] = titledDownload{Download: d}
-		kind := map[string]string{"loras": "loras", modelKind: modelKind}[d.Directory]
+		kind := map[string]string{"loras": "loras", records.ModelKind: records.ModelKind}[d.Directory]
 		if kind == "" {
 			continue
 		}
@@ -144,10 +145,10 @@ func (l library) files(ctx context.Context, a accounts.Account, _ plugin.None) (
 		return fileListing{}, err
 	}
 	type record struct{ kind, family string }
-	records := map[string]record{}
+	saved := map[string]record{}
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT kind,id,coalesce(data->>'kind',''),coalesce(family,'')
-			FROM library_items WHERE owner_id=0 AND kind IN ('loras',?)`, modelKind)
+			FROM library_items WHERE owner_id=0 AND kind IN ('loras',?)`, records.ModelKind)
 		if err != nil {
 			return err
 		}
@@ -158,7 +159,7 @@ func (l library) files(ctx context.Context, a accounts.Account, _ plugin.None) (
 			if err := rows.Scan(&directory, &id, &r.kind, &r.family); err != nil {
 				return err
 			}
-			records[directory+"/"+id] = r
+			saved[directory+"/"+id] = r
 		}
 		return rows.Err()
 	})
@@ -176,13 +177,13 @@ func (l library) files(ctx context.Context, a accounts.Account, _ plugin.None) (
 	for n, file := range listing.Files {
 		out.Files[n].File = file
 		id := strings.TrimSuffix(file.Name, path.Ext(file.Name))
-		if file.Directory == modelKind {
+		if file.Directory == records.ModelKind {
 			// Radiance names a model's file by base name, so it can match only a top-level file exactly.
 			id = cmp.Or(byFile[file.Name], loaded[file.Path], byFile[path.Base(file.Name)], id)
 			out.Files[n].Orphaned = loaded != nil && loaded[file.Path] == "" && (byFile[file.Name] == "" || exact[file.Name])
 		}
-		r, recorded := records[file.Directory+"/"+id]
-		if recorded || file.Directory == modelKind && (known[id] != nil || families[id] != "") {
+		r, recorded := saved[file.Directory+"/"+id]
+		if recorded || file.Directory == records.ModelKind && (known[id] != nil || families[id] != "") {
 			out.Files[n].Item = id
 		}
 		if file.Directory == "loras" {
@@ -196,7 +197,7 @@ func (l library) files(ctx context.Context, a accounts.Account, _ plugin.None) (
 			}
 		}
 		out.Files[n].Type, out.Files[n].Family = r.kind, r.family
-		if file.Directory == modelKind {
+		if file.Directory == records.ModelKind {
 			out.Files[n].Family = families[id]
 		}
 	}
@@ -219,7 +220,7 @@ func (l library) addFile(ctx context.Context, a accounts.Account, in downloadFor
 		return agent.Download{}, err
 	}
 	link, err := url.Parse(in.URL)
-	if err != nil || len(in.URL) > MaxLink {
+	if err != nil || len(in.URL) > records.MaxLink {
 		return agent.Download{}, plugin.ToolError{Message: "Give an HTTPS download link"}
 	}
 	// A Hugging Face page link names the same file as its download link.
@@ -252,9 +253,9 @@ func (l library) uploadFile(w http.ResponseWriter, r *http.Request, a accounts.A
 	}
 	switch file.Directory {
 	case "loras":
-		l.goTask(func() { l.recordNewLora(l.Context, file.Name) })
-	case modelKind:
-		l.goTask(func() { l.joinRadiance(l.Context, file.Name, file.Path) })
+		l.GoTask(func() { l.recordNewLora(l.Context, file.Name) })
+	case records.ModelKind:
+		l.GoTask(func() { l.joinRadiance(l.Context, file.Name, file.Path) })
 	}
 	plugin.JSON(w, 201, file)
 }
@@ -292,7 +293,7 @@ func (l library) dropFile(ctx context.Context, file folderFile) error {
 }
 
 func (l library) fileRemoved(ctx context.Context, file folderFile) {
-	for _, id := range l.administrators(ctx) {
+	for _, id := range l.Administrators(ctx) {
 		fileGone.Publish(l.Publish, id, file)
 	}
 }
@@ -324,7 +325,7 @@ func (l library) download(ctx context.Context, request agent.Request) (agent.Dow
 		if json.Unmarshal(request.Metadata, &source) == nil && source.Name != "" && l.titles != nil {
 			l.titles.Store(d.ID, source.Name)
 		}
-		l.goTask(func() { l.follow(d.ID) })
+		l.GoTask(func() { l.follow(d.ID) })
 	}
 	return d, err
 }
@@ -360,20 +361,10 @@ func (l library) follow(id string) {
 			wait = followWait
 		}
 		slog.Warn("Studio lost sight of a download and will look again", "id", id, "wait", wait, "error", err)
-		if !l.pause(wait) {
+		if !l.Pause(wait) {
 			return
 		}
 		wait = min(2*wait, followMost)
-	}
-}
-
-// pause waits, reporting false once Studio stops.
-func (l library) pause(wait time.Duration) bool {
-	select {
-	case <-time.After(wait):
-		return true
-	case <-l.Context.Done():
-		return false
 	}
 }
 
@@ -394,7 +385,7 @@ func (l library) advance(d agent.Download) {
 	}
 	l.announce(l.Context, d)
 	// Radiance may be busy for minutes, long after the file landed.
-	if d.State == agent.Done && d.Directory == modelKind && d.From == "" {
+	if d.State == agent.Done && d.Directory == records.ModelKind && d.From == "" {
 		l.joinRadiance(l.Context, d.Name, d.Path)
 	}
 }
@@ -407,14 +398,14 @@ func (l library) followRunning(ctx context.Context) {
 		if ctx.Err() == nil {
 			slog.Warn("Studio could not list studio-agent's downloads and will ask again", "wait", wait, "error", err)
 		}
-		if !l.pause(wait) {
+		if !l.Pause(wait) {
 			return
 		}
 		listing, err = l.Agent.List(ctx)
 	}
 	for _, d := range listing.Downloads {
 		if d.Active() || d.State == agent.Done && d.From == "" && !l.everRecorded(ctx, d) {
-			l.goTask(func() { l.follow(d.ID) })
+			l.GoTask(func() { l.follow(d.ID) })
 		}
 	}
 }
@@ -423,7 +414,7 @@ func (l library) followRunning(ctx context.Context) {
 // deleted: a model or LoRA a person removed doesn't come back when Studio starts.
 func (l library) everRecorded(ctx context.Context, d agent.Download) bool {
 	id := strings.TrimSuffix(d.Name, ".safetensors")
-	if d.Directory == modelKind {
+	if d.Directory == records.ModelKind {
 		id = fleetModelID(d.Name)
 	}
 	var recorded bool
@@ -438,17 +429,9 @@ func (l library) everRecorded(ctx context.Context, d agent.Download) bool {
 
 func (l library) announce(ctx context.Context, d agent.Download) {
 	titled := l.titled(ctx, []agent.Download{d})[0]
-	for _, id := range l.administrators(ctx) {
+	for _, id := range l.Administrators(ctx) {
 		downloadMoved.Publish(l.Publish, id, titled)
 	}
-}
-
-func (l library) administrators(ctx context.Context) []int64 {
-	ids, err := l.Store.Accounts.AccessRecipients(ctx, 0, "")
-	if err != nil {
-		slog.Error("find download event recipients", "error", err)
-	}
-	return ids
 }
 
 type renameForm struct {

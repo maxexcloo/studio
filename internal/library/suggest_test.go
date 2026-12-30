@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -15,13 +17,13 @@ import (
 func TestSuggestLoraAsksWithWhatTheFileSays(t *testing.T) {
 	t.Parallel()
 	var asked string
-	l := library{Services: plugin.Services{Assistant: &radiance.Assistant{Model: "cloud/writer",
+	l := library{Service: core.New(plugin.Services{Assistant: &radiance.Assistant{Model: "cloud/writer",
 		CloudChat: func(_ context.Context, _ string, messages []radiance.ChatMessage) (string, error) {
 			asked = messages[0].Content
 			return `{"name":"Harbour Ink","description":"Ink wash harbours.","role":"style","triggers":["harbour ink","Harbour Ink"],"tags":["ink"," harbour "]}`, nil
-		}}}}
+		}}})}
 	header := map[string]string{"ss_tag_frequency": `{"set":{"boats":3,"ink wash":9},"more":{"boats":7}}`}
-	got, err := l.suggestLora(t.Context(), Entry{ID: "harbour_ink_v2", Name: "Harbour Ink V2"}, map[string]any{"base": "SDXL 1.0"}, &Source{}, header, []string{"Harbour Fog: Soft fog over water"})
+	got, err := l.suggestLora(t.Context(), records.Entry{ID: "harbour_ink_v2", Name: "Harbour Ink V2"}, map[string]any{"base": "SDXL 1.0"}, &records.Source{}, header, []string{"Harbour Fog: Soft fog over water"})
 	if err != nil {
 		t.Fatal(err)
 	}

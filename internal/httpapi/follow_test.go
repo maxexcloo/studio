@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -149,7 +150,7 @@ func TestStudioPutsToUseWhatLandedWhileItWasAway(t *testing.T) {
 	f := r.studio(t, dir)
 	eventually(t, "the LoRA is recorded", func() bool { return recorded(t, f, "loras", "harbour") })
 	eventually(t, "the LoRA's record is filled in", func() bool {
-		return apitest.ReadJSON[library.Entry](t, apitest.Request(t, f, "GET", "/api/library/items/loras/harbour", "", nil, 200)).Version == 2
+		return apitest.ReadJSON[records.Entry](t, apitest.Request(t, f, "GET", "/api/library/items/loras/harbour", "", nil, 200)).Version == 2
 	})
 	apitest.Request(t, f, "DELETE", "/api/library/items/loras/harbour?version=2", "", nil, 204).Body.Close()
 	f.Stop()

@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugins/chat/chattest"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -42,7 +43,7 @@ func TestChatIsToldWhatItStartsOnWithNoDefault(t *testing.T) {
 	s := New(shared)
 	offerLoRA(t, s)
 	s.Queue = queue.New(t.Context(), s.Store, nil, events.New(), nil)
-	if err := library.Import(t.Context(), s.Store, []library.Entry{
+	if err := records.Import(t.Context(), s.Store, []records.Entry{
 		{Kind: "guides", ID: "sdxl", Name: "Pictures", Data: []byte(`{"instruction":"Write tags."}`)},
 		{Kind: "guides", ID: radiancefake.ColdModel, Name: "Drafts", Data: []byte(`{"instruction":"Write drafts."}`)},
 		{Kind: "guides", ID: "ltx2", Name: "Clips", Data: []byte(`{"instruction":"Write beats."}`)},
@@ -77,7 +78,7 @@ func offerLoRA(t *testing.T, s *Service) {
 	if err := library.Migrate(t.Context(), s.Store); err != nil {
 		t.Fatal(err)
 	}
-	if err := library.Import(t.Context(), s.Store, []library.Entry{
+	if err := records.Import(t.Context(), s.Store, []records.Entry{
 		{Kind: "loras", ID: radiancefake.Adapter, Name: "Soft Glow", Data: []byte(`{}`)},
 	}); err != nil {
 		t.Fatal(err)

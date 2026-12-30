@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/core"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
@@ -35,7 +36,7 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 	}))
 	defer upstream.Close()
 	hub, _ := remote.New(upstream.URL, "", time.Second)
-	l := library{Services: plugin.Services{Agent: agent.NewClient("http://agent.invalid", ""), Radiance: radiance.New(upstream.URL, "")}, hub: hub}
+	l := library{Service: core.New(plugin.Services{Agent: agent.NewClient("http://agent.invalid", ""), Radiance: radiance.New(upstream.URL, "")}), hub: hub}
 	admin := accounts.Account{Role: accounts.Administrator}
 
 	w := httptest.NewRecorder()
@@ -59,7 +60,7 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 // Chat holds every install until the administrator allows it, whatever its link.
 func TestInstallAsksInChat(t *testing.T) {
 	t.Parallel()
-	tool := library{Services: plugin.Services{Agent: agent.NewClient("http://agent.invalid", "")}}.tools()["install"]
+	tool := library{Service: core.New(plugin.Services{Agent: agent.NewClient("http://agent.invalid", "")})}.tools()["install"]
 	for _, args := range []string{`{"link":"https://civitai.com/models/1"}`, `{"link":"https://huggingface.co/a/b.safetensors","kind":"model"}`, `{}`} {
 		if tool.Asks == nil || !tool.Asks(json.RawMessage(args)) {
 			t.Errorf("install runs without asking for %s", args)

@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/records"
 )
 
 // syncModels drops the Library records of models gone from Radiance, reading the fleet file first.
@@ -60,10 +62,10 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 		if present[id] || capabilities == nil {
 			continue
 		}
-		e := Entry{Kind: modelKind, ID: id}
+		e := records.Entry{Kind: records.ModelKind, ID: id}
 		err := l.Store.Write(ctx, func(tx *sql.Tx) error {
 			if err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=0 AND kind=? AND id=?
-				RETURNING version`, modelKind, id).Scan(&e.Version); err != nil {
+				RETURNING version`, records.ModelKind, id).Scan(&e.Version); err != nil {
 				return err
 			}
 			_, err := tx.ExecContext(ctx, "DELETE FROM restricted_models WHERE model=?", id)
@@ -75,7 +77,7 @@ func (l library) pruneModels(ctx context.Context, f agent.Fleet) {
 			slog.Error("Studio could not drop the record of a removed model", "model", id, "error", err)
 		default:
 			slog.Info("Studio dropped the Library record of a model gone from Radiance", "model", id)
-			l.changed(ctx, itemDeleted, e)
+			l.Changed(ctx, core.ItemDeleted, e)
 		}
 	}
 }

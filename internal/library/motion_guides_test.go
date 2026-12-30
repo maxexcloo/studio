@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -68,7 +69,7 @@ func TestEachModelReadsItsOwnFamilysGuide(t *testing.T) {
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, family := range families {
 			data, _ := json.Marshal(guide{Instruction: "Guide of " + family})
-			if _, err := save(ctx, tx, Entry{Kind: "guides", ID: family, Name: family, Data: data}, 0); err != nil {
+			if _, err := records.Save(ctx, tx, records.Entry{Kind: "guides", ID: family, Name: family, Data: data}, 0); err != nil {
 				return err
 			}
 		}

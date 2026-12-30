@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
 	"github.com/maxexcloo/studio/internal/plugins/civitai/site"
@@ -98,7 +99,7 @@ func (s *Service) recordUpdates(ctx context.Context) error {
 		}
 		for _, v := range m.Versions {
 			if browse.Weights(v) != nil && !browse.Early(v) && (base == "" || v.BaseModel == base) {
-				latest := library.LatestVersion{VersionID: v.ID, Name: v.Name, CheckedAt: time.Now().UnixMilli()}
+				latest := records.LatestVersion{VersionID: v.ID, Name: v.Name, CheckedAt: time.Now().UnixMilli()}
 				if err := library.RecordLatest(ctx, s.Store, lora.ID, latest); err != nil {
 					return err
 				}

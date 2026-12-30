@@ -1,3 +1,15 @@
+// Package library is the models, LoRAs, templates and guides Studio keeps records of, and the files and fleet
+// behind them. It is part of every Studio, not a plugin, and imports none.
+//
+// Some of its parts are packages of their own, which this one makes and gives their routes, tools and tasks.
+// Each imports only those before it, which TestPartsImportOnlyThoseBefore checks:
+//
+//   - migrations: Library's schema changes.
+//   - records: a record as it is stored, its versions and its review.
+//   - names: keeping what stored data calls a model or LoRA in line with what it is called now.
+//   - core: what several parts work with and none owns.
+//
+// The rest of Studio uses this package and records; the others are Library's own.
 package library
 
 import (
@@ -7,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -16,6 +27,9 @@ import (
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/migrations"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/failures"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -27,16 +41,11 @@ import (
 
 // The seeds cover the Radiance model profile.
 //
-//go:embed migrations/*.sql seeds.json
+//go:embed seeds.json
 var contents embed.FS
 
-func migrations() fs.FS {
-	files, _ := fs.Sub(contents, "migrations")
-	return files
-}
-
 func Migrate(ctx context.Context, db *store.Store) error {
-	if err := db.MigratePlugin(ctx, "library", migrations()); err != nil {
+	if err := db.MigratePlugin(ctx, "library", migrations.Files); err != nil {
 		return err
 	}
 	return seedTemplates(ctx, db)
@@ -48,14 +57,8 @@ type Plugin struct{ AdapterPaths map[string]string }
 // Core makes Library part of every Studio rather than a plugin.
 func (Plugin) Core() bool { return true }
 
-type bgTasks struct {
-	mu       sync.Mutex
-	stopping bool
-	wg       sync.WaitGroup
-}
-
 type library struct {
-	plugin.Services
+	*core.Service
 	adapterPaths map[string]string
 	// titles are the names of what the downloads Studio started bring, by download ID, from their
 	// source's metadata, until a Library record names them.
@@ -64,31 +67,10 @@ type library struct {
 	following *sync.Map
 	// hub is Hugging Face's API, which New's search reads.
 	hub *remote.Client
-	bg  *bgTasks
 	// loaded is the version of the fleet file Radiance runs with, as far as Studio knows.
 	loaded *atomic.Value
 	// installed is studio-agent's listing, kept briefly for the LoRA list.
 	installed *keptListing
-}
-
-func (l library) goTask(fn func()) {
-	if l.bg == nil {
-		go fn()
-		return
-	}
-	l.bg.mu.Lock()
-	defer l.bg.mu.Unlock()
-	if !l.bg.stopping {
-		l.bg.wg.Go(fn)
-	}
-}
-
-func (l library) shutdown(ctx context.Context) {
-	<-ctx.Done()
-	l.bg.mu.Lock()
-	l.bg.stopping = true
-	l.bg.mu.Unlock()
-	l.bg.wg.Wait()
 }
 
 // offering is what Library offers the rest of Studio (domains.Library).
@@ -112,13 +94,13 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}, following: &sync.Map{}, hub: hub, bg: &bgTasks{}, loaded: &atomic.Value{}, installed: &keptListing{}}
-	tasks := []func(context.Context){l.normaliseOnStart, l.shutdown}
+	l := library{Service: core.New(services), adapterPaths: p.AdapterPaths, titles: &sync.Map{}, following: &sync.Map{}, hub: hub, loaded: &atomic.Value{}, installed: &keptListing{}}
+	tasks := []func(context.Context){l.Names.TidyOnStart, l.Shutdown}
 	if l.Agent != nil {
 		tasks = append(tasks, l.followRunning, l.followLoras, l.syncModels)
 	}
 	return plugin.Contribution{
-		Migrations: migrations(), Init: l.seed, Prepare: l.prepare, Expand: l.expand,
+		Migrations: migrations.Files, Init: l.seed, Prepare: l.prepare, Expand: l.expand,
 		Offers: domains.Offers{Library: offering{l}}, Tools: l.tools(), Tasks: tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: plugin.Handle(l.models)},
@@ -156,14 +138,14 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "POST", Path: "/templates/restore/{id}", Handler: plugin.Handle(l.restoreTemplate)},
 			{Method: "GET", Path: "/items/{kind}", Handler: plugin.Handle(l.list)},
 			{Method: "GET", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.item)},
-			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: plugin.Raw[recordForm, Entry]("json", l.putItem)},
+			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: plugin.Raw[recordForm, records.Entry]("json", l.putItem)},
 			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: plugin.Handle(l.deleteItem)},
 			{Method: "GET", Path: "/versions/{kind}/{id...}", Handler: plugin.Handle(l.versions)},
 			{Method: "GET", Path: "/export/{kind}", Handler: plugin.Raw[collection, exported]("json", l.export)},
 			{Method: "GET", Path: "/duplicates/{kind}", Handler: plugin.Handle(l.duplicates)},
 			{Method: "POST", Path: "/merge/{kind}", Handler: plugin.Handle(l.merge)},
-			{Method: "GET", Path: "/normalise", Handler: plugin.Handle(l.previewNormalise)},
-			{Method: "POST", Path: "/normalise", Handler: plugin.Handle(l.applyNormalise)},
+			{Method: "GET", Path: "/normalise", Handler: plugin.Handle(l.Names.Preview)},
+			{Method: "POST", Path: "/normalise", Handler: plugin.Handle(l.Names.Apply)},
 		},
 	}, nil
 }
@@ -180,7 +162,7 @@ func Seed(ctx context.Context, db *store.Store) error {
 	return db.Write(ctx, func(tx *sql.Tx) error {
 		var seeded, occupied bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM library_seeded),
-			EXISTS(SELECT 1 FROM library_items WHERE kind=?)`, modelKind).Scan(&seeded, &occupied); err != nil {
+			EXISTS(SELECT 1 FROM library_items WHERE kind=?)`, records.ModelKind).Scan(&seeded, &occupied); err != nil {
 			return err
 		}
 		if seeded {
@@ -191,7 +173,7 @@ func Seed(ctx context.Context, db *store.Store) error {
 			if err != nil {
 				return err
 			}
-			var builtins []Entry
+			var builtins []records.Entry
 			if err := json.Unmarshal(raw, &builtins); err != nil {
 				return err
 			}
@@ -200,7 +182,7 @@ func Seed(ctx context.Context, db *store.Store) error {
 					return fmt.Errorf("uncensored Library seed %s", entry.ID)
 				}
 				entry.Review = true
-				if _, err := save(ctx, tx, entry, 0); err != nil {
+				if _, err := records.Save(ctx, tx, entry, 0); err != nil {
 					return err
 				}
 			}
@@ -228,7 +210,7 @@ type modelData struct {
 // ModelFallback is the local model a cloud model's Library record names for its work that can't
 // run in the cloud, or "" where it names none.
 func ModelFallback(ctx context.Context, db *store.Store, model string) string {
-	e, err := get(ctx, db, 0, modelKind, model)
+	e, err := records.Get(ctx, db, 0, records.ModelKind, model)
 	var settings modelData
 	if err != nil || json.Unmarshal(e.Data, &settings) != nil {
 		return ""
@@ -238,7 +220,7 @@ func ModelFallback(ctx context.Context, db *store.Store, model string) string {
 
 // prepare fills in the model's defaults beneath the supplied settings.
 func (l library) prepare(ctx context.Context, account accounts.Account, job *store.Job, params map[string]json.RawMessage) error {
-	e, err := get(ctx, l.Store, 0, modelKind, job.Model)
+	e, err := records.Get(ctx, l.Store, 0, records.ModelKind, job.Model)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -303,38 +285,9 @@ func (l library) holdSteps(ctx context.Context, account accounts.Account, model,
 	return nil
 }
 
-type itemChange struct {
-	ID      string `json:"id"`
-	Kind    string `json:"kind"`
-	Version int64  `json:"version"`
-}
-
 var (
 	adapterChanged = events.Of[radiance.AdapterAction]("library.adapter.changed")
 	downloadMoved  = events.Of[titledDownload]("library.download")
 	fileGone       = events.Of[folderFile]("library.file.removed")
 	fleetReloaded  = events.Of[struct{}]("library.fleet.changed")
-	itemDeleted    = events.Of[itemChange]("library.item.deleted")
-	itemSaved      = events.Of[itemChange]("library.item.saved")
 )
-
-func (l library) changed(ctx context.Context, event events.Kind[itemChange], e Entry) {
-	if e.Owner == 0 && (e.Kind == modelKind || e.Kind == "loras") {
-		l.Store.Models.NamesChanged()
-		tidyCtx := l.Context
-		if tidyCtx == nil {
-			tidyCtx = context.WithoutCancel(ctx)
-		}
-		l.goTask(func() { l.tidy(tidyCtx) })
-	}
-	payload := itemChange{e.ID, e.Kind, e.Version}
-	if e.Owner != 0 {
-		event.Publish(l.Publish, e.Owner, payload)
-		return
-	}
-	if accounts, err := l.Store.Accounts.AccessRecipients(ctx, 0, "*"); err == nil {
-		for _, id := range accounts {
-			event.Publish(l.Publish, id, payload)
-		}
-	}
-}

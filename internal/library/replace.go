@@ -9,6 +9,9 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/names"
+	"github.com/maxexcloo/studio/internal/library/records"
 )
 
 // replaceLora finishes a LoRA's update once its file lands: the record of the version it
@@ -27,11 +30,11 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 			Replaces string `json:"replaces"`
 		} `json:"studio"`
 	}
-	var src *Source
+	var src *records.Source
 	for _, f := range listing.Files {
 		if f.Directory == "loras" && f.Name == file {
 			_ = json.Unmarshal(f.Metadata, &landed)
-			src = sourceOf(f.Metadata)
+			src = records.SourceOf(f.Metadata)
 		}
 	}
 	from, to := landed.Studio.Replaces, strings.TrimSuffix(file, ".safetensors")
@@ -41,7 +44,7 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 	queued := false
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs, json_each(jobs.loras) j
-			WHERE NOT (`+finished+`) AND (j.value=?1 OR substr(j.value, 1, length(?1)+1)=?1||':'))`, from).Scan(&queued)
+			WHERE NOT (`+names.Finished+`) AND (j.value=?1 OR substr(j.value, 1, length(?1)+1)=?1||':'))`, from).Scan(&queued)
 	})
 	if err != nil {
 		return err
@@ -63,12 +66,12 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 // moveLora moves a LoRA's record to the file that took its place, keeping the old name as an alias
 // so what was made with it and what names it follow. version is the new file's Civitai version,
 // 0 for the same file under another name; src refreshes Civitai source metadata when updating.
-func (l library) moveLora(ctx context.Context, from, to string, version int64, src *Source) error {
-	var old, saved Entry
+func (l library) moveLora(ctx context.Context, from, to string, version int64, src *records.Source) error {
+	var old, saved records.Entry
 	recorded := true
 	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		old, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?", from))
+		old, err = records.Scan(tx.QueryRowContext(ctx, "SELECT "+records.Fields+" FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?", from))
 		if recorded = !errors.Is(err, sql.ErrNoRows); !recorded {
 			return nil
 		}
@@ -110,7 +113,7 @@ func (l library) moveLora(ctx context.Context, from, to string, version int64, s
 		if next.Data, err = json.Marshal(data); err != nil {
 			return err
 		}
-		if saved, err = save(ctx, tx, next, 0); err != nil {
+		if saved, err = records.Save(ctx, tx, next, 0); err != nil {
 			return err
 		}
 		// A new version of a reviewed LoRA stays reviewed, so nothing using it disappears, but Changed.
@@ -118,7 +121,7 @@ func (l library) moveLora(ctx context.Context, from, to string, version int64, s
 			FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?) WHERE owner_id=0 AND kind='loras' AND id=?`, from, to); err != nil {
 			return err
 		}
-		if saved, err = reread(ctx, tx, saved); err != nil {
+		if saved, err = records.Reread(ctx, tx, saved); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?", from); err != nil {
@@ -128,8 +131,8 @@ func (l library) moveLora(ctx context.Context, from, to string, version int64, s
 		return err
 	})
 	if err == nil && recorded {
-		l.changed(ctx, itemSaved, saved)
-		l.changed(ctx, itemDeleted, old)
+		l.Changed(ctx, core.ItemSaved, saved)
+		l.Changed(ctx, core.ItemDeleted, old)
 		l.applyBase(ctx, saved)
 	}
 	return err

@@ -14,7 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
-	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
@@ -154,7 +154,7 @@ func TestEnhanceAddOnsJoinTheLevelInOneRewrite(t *testing.T) {
 	t.Parallel()
 	rec, url := recordingRadiance(t)
 	f := actionStudioAt(t, url)
-	err := library.Import(t.Context(), f.DB, []library.Entry{
+	err := records.Import(t.Context(), f.DB, []records.Entry{
 		{Kind: "models", ID: radiancefake.ImageModel, Name: "Fixture", Data: []byte(`{"kind":"image","defaults":{"guidance_scale":4}}`)},
 		{Kind: "guides", ID: "sdxl", Name: "SDXL", Data: []byte(`{"instruction":"Write tags.","negative":"watermark"}`)},
 	})

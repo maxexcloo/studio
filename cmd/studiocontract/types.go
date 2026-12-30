@@ -72,15 +72,17 @@ func (w *wire) typeScript(t reflect.Type, request bool) string {
 	return "JSONValue"
 }
 
-// typeName is a type's package's name and its own. A plugin's parts all go by the plugin's name, and the
-// store's by the store's: how either is divided is no concern of the browser's, so a type keeps its name in
-// whichever part it is.
+// divided are the packages whose parts all go by the whole's name, as each plugin's do.
+var divided = []string{"library", "store"}
+
+// typeName is a type's package's name and its own. The parts of a plugin, or of a package in divided, all go
+// by its name: how it is divided is no concern of the browser's, so a type keeps its name in whichever part it
+// is.
 func typeName(t reflect.Type) string {
 	pkg := t.PkgPath()[strings.LastIndex(t.PkgPath(), "/")+1:]
-	if part, ok := strings.CutPrefix(t.PkgPath(), module+"internal/plugins/"); ok {
-		pkg, _, _ = strings.Cut(part, "/")
-	} else if strings.HasPrefix(t.PkgPath(), module+"internal/store/") {
-		pkg = "store"
+	path, plugin := strings.CutPrefix(strings.TrimPrefix(t.PkgPath(), module+"internal/"), "plugins/")
+	if whole, _, _ := strings.Cut(path, "/"); plugin || slices.Contains(divided, whole) {
+		pkg = whole
 	}
 	return upperFirst(pkg) + upperFirst(t.Name())
 }

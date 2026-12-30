@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/library/migrations"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/store"
@@ -260,7 +262,7 @@ func TestShapeIsForScreensOnly(t *testing.T) {
 func TestFolderMigrationKeepsUneditedBuiltInsUnedited(t *testing.T) {
 	ctx := t.Context()
 	db := templateStore(t)
-	move, err := contents.ReadFile("migrations/148_template_folders.sql")
+	move, err := migrations.Files.ReadFile("148_template_folders.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +296,7 @@ func TestFolderMigrationKeepsUneditedBuiltInsUnedited(t *testing.T) {
 		t.Fatal(err)
 	}
 	group := func(id string) string {
-		e, err := get(ctx, db, 0, "styles", id)
+		e, err := records.Get(ctx, db, 0, "styles", id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -314,11 +316,11 @@ func TestFolderMigrationKeepsUneditedBuiltInsUnedited(t *testing.T) {
 	if err := seedTemplates(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := get(ctx, db, 0, "styles", "change:retired"); err == nil {
+	if _, err := records.Get(ctx, db, 0, "styles", "change:retired"); err == nil {
 		t.Error("an unedited retired built-in stayed")
 	}
 	for _, s := range systemTemplates {
-		e, err := get(ctx, db, 0, "styles", s.ID)
+		e, err := records.Get(ctx, db, 0, "styles", s.ID)
 		if err != nil || !sameWording(e, builtInEntry(s)) {
 			t.Errorf("%s reads as edited after the migration: %v", s.ID, err)
 		}
@@ -331,7 +333,7 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 	t.Parallel()
 	db := templateStore(t)
 	ids := []string{"animate:best-fit", "animate:surprise-me", "change:best-fit", "change:surprise-me"}
-	mine := Entry{Kind: "styles", ID: ids[0], Name: "Mine", Data: json.RawMessage(`{"kind":"animate","group":"Camera","instruction":"My own words."}`)}
+	mine := records.Entry{Kind: "styles", ID: ids[0], Name: "Mine", Data: json.RawMessage(`{"kind":"animate","group":"Camera","instruction":"My own words."}`)}
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
 		for _, id := range ids {
 			for _, query := range []string{"DELETE FROM library_items WHERE kind='styles' AND id=?", "DELETE FROM library_item_versions WHERE kind='styles' AND id=?", "DELETE FROM library_style_seeds WHERE id=?"} {
@@ -341,7 +343,7 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 			}
 		}
 		// Someone's own record already under the ID stays theirs.
-		_, err := save(t.Context(), tx, mine, 0)
+		_, err := records.Save(t.Context(), tx, mine, 0)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -373,7 +375,7 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 		}
 	}
 	// An administrator may switch one off, but nothing else goes without a folder.
-	record, err := get(t.Context(), db, 0, "styles", "animate:surprise-me")
+	record, err := records.Get(t.Context(), db, 0, "styles", "animate:surprise-me")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +383,7 @@ func TestBestFitAndSurpriseMeLeadTheirMenus(t *testing.T) {
 	if err := validate(&record); err != nil {
 		t.Errorf("a person's own open template needs no folder: %v", err)
 	}
-	if err := setData(&record, "open", false); err != nil {
+	if err := records.SetData(&record, "open", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := validate(&record); err != errFolder {
@@ -414,7 +416,7 @@ func TestTemplatesSayWhatTheyAreMadeFor(t *testing.T) {
 		`"modifier":true,"pick":true`:                                        false,
 		`"group":"Camera","aspect":"tall"`:                                   false,
 	} {
-		e := Entry{Kind: "styles", ID: "own", Name: "Own", Data: json.RawMessage(`{"kind":"animate","instruction":"Sway.",` + data + `}`)}
+		e := records.Entry{Kind: "styles", ID: "own", Name: "Own", Data: json.RawMessage(`{"kind":"animate","instruction":"Sway.",` + data + `}`)}
 		if err := validate(&e); (err == nil) != ok {
 			t.Errorf("%s: %v", data, err)
 		}

@@ -20,6 +20,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -304,7 +305,7 @@ func TestEveryRunLeadsWithItsLoRAsTriggerWordsAndAddsNegativesOnce(t *testing.T)
 	t.Parallel()
 	rec, url := recordingRadiance(t)
 	f := actionStudioAt(t, url)
-	err := library.Import(t.Context(), f.DB, []library.Entry{
+	err := records.Import(t.Context(), f.DB, []records.Entry{
 		{Kind: "models", ID: radiancefake.ImageModel, Name: "Fixture", Data: []byte(`{"kind":"image","defaults":{"guidance_scale":4,"negative_prompt":"blurry"}}`)},
 		{Kind: "guides", ID: "sdxl", Name: "SDXL", Data: []byte(`{"instruction":"Write tags.","negative":"Blurry, watermark"}`)},
 		{Kind: "loras", ID: radiancefake.Adapter, Name: "Glow", Data: []byte(`{"triggers":["ohwx","glow fx","OHWX"],"negative":"glow halo, watermark"}`)},

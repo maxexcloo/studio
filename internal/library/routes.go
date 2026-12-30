@@ -10,6 +10,8 @@ import (
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store/accounts"
@@ -22,8 +24,8 @@ type listQuery struct {
 }
 
 type recordPage struct {
-	Items      []Entry `json:"items"`
-	NextCursor string  `json:"nextCursor"`
+	Items      []records.Entry `json:"items"`
+	NextCursor string          `json:"nextCursor"`
 }
 
 func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (recordPage, error) {
@@ -39,10 +41,10 @@ func (l library) list(ctx context.Context, a accounts.Account, in listQuery) (re
 		}
 		limit = n
 	}
-	var items []Entry
+	var items []records.Entry
 	var recorded []string
 	err := l.Store.Read(ctx, func(tx *sql.Tx) (err error) {
-		if items, err = entriesIn(ctx, tx, owner, in.Kind, in.Query, in.After, a, limit+1); err == nil && in.Kind == "loras" {
+		if items, err = records.EntriesIn(ctx, tx, owner, in.Kind, in.Query, in.After, a, limit+1); err == nil && in.Kind == "loras" {
 			recorded, err = recordedLoras(ctx, tx)
 		}
 		return err
@@ -87,41 +89,41 @@ func (l library) owner(ctx context.Context, a accounts.Account, ref recordRef, c
 	if !ok || change && owner == 0 && a.Role != accounts.Administrator {
 		return 0, accounts.ErrForbidden
 	}
-	if ref.Kind == modelKind {
-		return owner, plugin.Missing(l.Store.Accounts.CheckModel(ctx, a, ref.ID), notFound)
+	if ref.Kind == records.ModelKind {
+		return owner, plugin.Missing(l.Store.Accounts.CheckModel(ctx, a, ref.ID), records.NotFound)
 	}
 	return owner, nil
 }
 
-func (l library) item(ctx context.Context, a accounts.Account, ref recordRef) (Entry, error) {
+func (l library) item(ctx context.Context, a accounts.Account, ref recordRef) (records.Entry, error) {
 	owner, err := l.owner(ctx, a, ref, false)
 	if err != nil {
-		return Entry{}, err
+		return records.Entry{}, err
 	}
-	e, err := get(ctx, l.Store, owner, ref.Kind, ref.ID)
+	e, err := records.Get(ctx, l.Store, owner, ref.Kind, ref.ID)
 	if err == nil && e.Uncensored && !a.Access.Features["uncensoredModels"] {
 		err = sql.ErrNoRows
 	}
 	if err != nil {
-		return Entry{}, plugin.Missing(err, notFound)
+		return records.Entry{}, plugin.Missing(err, records.NotFound)
 	}
-	hideVersion(a, &e)
+	records.HideVersion(a, &e)
 	return e, nil
 }
 
 type recordForm struct {
 	recordRef
-	Entry
+	records.Entry
 }
 
 // putItem answers 201 for a new record and 200 for a changed one, so it can't be a plugin.Handle.
 func (l library) putItem(w http.ResponseWriter, r *http.Request, a accounts.Account) {
-	var form Entry
+	var form records.Entry
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
 	saved, err := l.saveItem(r.Context(), a, recordRef{collection{r.PathValue("kind")}, r.PathValue("id")}, form)
-	if plugin.Respond(w, err, notFound) {
+	if plugin.Respond(w, err, records.NotFound) {
 		status := 200
 		if form.Version == 0 {
 			status = 201
@@ -130,32 +132,32 @@ func (l library) putItem(w http.ResponseWriter, r *http.Request, a accounts.Acco
 	}
 }
 
-func (l library) saveItem(ctx context.Context, a accounts.Account, ref recordRef, form Entry) (Entry, error) {
+func (l library) saveItem(ctx context.Context, a accounts.Account, ref recordRef, form records.Entry) (records.Entry, error) {
 	owner, err := l.owner(ctx, a, ref, true)
 	if err != nil {
-		return Entry{}, err
+		return records.Entry{}, err
 	}
 	form.Owner, form.Kind, form.ID = owner, ref.Kind, ref.ID
 	if form.Uncensored && !a.Access.Features["uncensoredModels"] {
-		return Entry{}, accounts.FeatureError("uncensoredModels")
+		return records.Entry{}, accounts.FeatureError("uncensoredModels")
 	}
 	if err := validate(&form); err != nil {
-		return Entry{}, err
+		return records.Entry{}, err
 	}
-	var saved Entry
+	var saved records.Entry
 	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-		err := keepVersion(ctx, tx, a, &form)
+		err := records.KeepVersion(ctx, tx, a, &form)
 		if err == nil {
-			saved, err = save(ctx, tx, form, a.ID)
+			saved, err = records.Save(ctx, tx, form, a.ID)
 		}
 		return err
 	})
 	if err != nil {
-		return Entry{}, plugin.Missing(err, notFound)
+		return records.Entry{}, plugin.Missing(err, records.NotFound)
 	}
-	l.changed(ctx, itemSaved, saved)
+	l.Changed(ctx, core.ItemSaved, saved)
 	l.applyBase(ctx, saved)
-	hideVersion(a, &saved)
+	records.HideVersion(a, &saved)
 	return saved, nil
 }
 
@@ -178,9 +180,9 @@ func (l library) deleteItem(ctx context.Context, a accounts.Account, in deletion
 		err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=? AND kind=? AND id=?
 			AND version=? AND (uncensored=0 OR ?) RETURNING id`, owner, kind, id, version, a.Access.Features["uncensoredModels"]).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errConflict
+			return records.ErrConflict
 		}
-		if err == nil && owner == 0 && kind == modelKind {
+		if err == nil && owner == 0 && kind == records.ModelKind {
 			_, err = tx.ExecContext(ctx, "DELETE FROM restricted_models WHERE model=?", id)
 		}
 		return err
@@ -195,7 +197,7 @@ func (l library) deleteItem(ctx context.Context, a accounts.Account, in deletion
 			err = nil
 		}
 	}
-	l.changed(ctx, itemDeleted, Entry{Owner: owner, Kind: kind, ID: id, Version: version})
+	l.Changed(ctx, core.ItemDeleted, records.Entry{Owner: owner, Kind: kind, ID: id, Version: version})
 	return plugin.None{}, plugin.DownloadError(err)
 }
 
@@ -237,16 +239,16 @@ func (l library) models(ctx context.Context, a accounts.Account, _ plugin.None) 
 	return modelList{out}, nil
 }
 
-func (l library) modelRecords(ctx context.Context) (map[string]Entry, error) {
-	out := map[string]Entry{}
+func (l library) modelRecords(ctx context.Context) (map[string]records.Entry, error) {
+	out := map[string]records.Entry{}
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT "+saved+" FROM library_items WHERE owner_id=0 AND kind=?", modelKind)
+		rows, err := tx.QueryContext(ctx, "SELECT "+records.SavedFields+" FROM library_items WHERE owner_id=0 AND kind=?", records.ModelKind)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			entry, err := scanSaved(rows)
+			entry, err := records.ScanSaved(rows)
 			if err != nil {
 				return err
 			}
@@ -281,7 +283,7 @@ func (l library) loras(ctx context.Context, a accounts.Account, in modelQuery) (
 	}
 	restricted, err := RestrictedLoRAs(ctx, l.Store, a)
 	if err != nil {
-		return loraCards{}, plugin.Missing(err, notFound)
+		return loraCards{}, plugin.Missing(err, records.NotFound)
 	}
 	list.Data = slices.DeleteFunc(list.Data, func(d map[string]json.RawMessage) bool {
 		var id string
@@ -305,5 +307,5 @@ func (l library) canUseLoras(ctx context.Context, a accounts.Account, model stri
 	if model == "" {
 		return plugin.ToolError{Message: "Choose a model"}
 	}
-	return plugin.Missing(l.Store.Accounts.CheckModel(ctx, a, model), notFound)
+	return plugin.Missing(l.Store.Accounts.CheckModel(ctx, a, model), records.NotFound)
 }

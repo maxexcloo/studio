@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
@@ -141,7 +142,7 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 		t.Fatalf("media filters did not preserve the cursor: %+v", page)
 	}
 	apitest.Request(t, f, "GET", c+"/media/8", "", nil, 404).Body.Close()
-	if err := library.Import(t.Context(), f.DB, []library.Entry{{Kind: "loras", ID: "fixture", Name: "Fixture", Data: json.RawMessage("{}")}}); err != nil {
+	if err := records.Import(t.Context(), f.DB, []records.Entry{{Kind: "loras", ID: "fixture", Name: "Fixture", Data: json.RawMessage("{}")}}); err != nil {
 		t.Fatal(err)
 	}
 	model := apitest.ReadJSON[struct {

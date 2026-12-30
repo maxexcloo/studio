@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -88,7 +89,7 @@ func buildModelFamilies(ctx context.Context, cards json.RawMessage, db *store.St
 	}
 	if db != nil {
 		err := db.Read(ctx, func(tx *sql.Tx) error {
-			if rows, err := tx.QueryContext(ctx, "SELECT id, data FROM library_items WHERE owner_id=0 AND kind=?", modelKind); err != nil {
+			if rows, err := tx.QueryContext(ctx, "SELECT id, data FROM library_items WHERE owner_id=0 AND kind=?", records.ModelKind); err != nil {
 				whole = false
 			} else {
 				defer rows.Close()

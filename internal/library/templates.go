@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -220,7 +221,7 @@ func (t Template) Direction(ctx context.Context, db *store.Store, a accounts.Acc
 
 var ErrTemplate = errors.New("Choose a known Library style")
 
-func templateOf(e Entry) (Template, bool) {
+func templateOf(e records.Entry) (Template, bool) {
 	var data struct {
 		Kind, Instruction, Video string
 		Label                    string
@@ -252,7 +253,7 @@ func Templates(ctx context.Context, db *store.Store, a accounts.Account, kind st
 	styles := []Template{}
 	after := ""
 	for {
-		page, err := entries(ctx, db, 0, "styles", "", after, a, 100)
+		page, err := records.Entries(ctx, db, 0, "styles", "", after, a, 100)
 		if err != nil {
 			return nil, err
 		}
@@ -288,7 +289,7 @@ func FindTemplate(ctx context.Context, db *store.Store, a accounts.Account, kind
 		}
 		return Template{}, ErrTemplate
 	}
-	entry, err := get(ctx, db, 0, "styles", id)
+	entry, err := records.Get(ctx, db, 0, "styles", id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Template{}, ErrTemplate
 	}

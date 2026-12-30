@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library/core"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -34,18 +36,18 @@ func TestStepsFollowTheCard(t *testing.T) {
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	var entries []Entry
+	var entries []records.Entry
 	for _, id := range []string{"capped", "fixed", "ranged", "silent", "still"} {
 		kind := "video"
 		if id == "still" {
 			kind = "image"
 		}
-		entries = append(entries, Entry{Kind: "models", ID: id, Name: id, Data: []byte(`{"kind":"` + kind + `","defaults":{"num_inference_steps":8}}`)})
+		entries = append(entries, records.Entry{Kind: "models", ID: id, Name: id, Data: []byte(`{"kind":"` + kind + `","defaults":{"num_inference_steps":8}}`)})
 	}
-	if err := Import(ctx, db, entries); err != nil {
+	if err := records.Import(ctx, db, entries); err != nil {
 		t.Fatal(err)
 	}
-	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
+	l := library{Service: core.New(plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")})}
 	// The default a model shows is the step count prepare sends without one.
 	models, err := l.Radiance.Catalogue(ctx, db, accounts.Account{Access: accounts.Access{AllModels: true}})
 	if err != nil {
@@ -103,11 +105,11 @@ func TestAudioModelValidationAndLoraConflict(t *testing.T) {
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	validAudio := Entry{Kind: "models", ID: "tts-1", Name: "TTS", Data: json.RawMessage(`{"kind":"audio","defaults":{"seconds":10,"voice":"nova","instructions":"calm","seed":42}}`)}
+	validAudio := records.Entry{Kind: "models", ID: "tts-1", Name: "TTS", Data: json.RawMessage(`{"kind":"audio","defaults":{"seconds":10,"voice":"nova","instructions":"calm","seed":42}}`)}
 	if err := validate(&validAudio); err != nil {
 		t.Fatalf("valid audio model rejected: %v", err)
 	}
-	upscaled := Entry{Kind: "models", ID: "clip", Name: "Clip", Data: json.RawMessage(`{"kind":"video","defaults":{"latent_upscale":2,"upscale_refine_steps":3}}`)}
+	upscaled := records.Entry{Kind: "models", ID: "clip", Name: "Clip", Data: json.RawMessage(`{"kind":"video","defaults":{"latent_upscale":2,"upscale_refine_steps":3}}`)}
 	if err := validate(&upscaled); err != nil {
 		t.Fatalf("a video model's latent upscale rejected: %v", err)
 	}
@@ -118,7 +120,7 @@ func TestAudioModelValidationAndLoraConflict(t *testing.T) {
 		`{"kind":"image","defaults":{"voice":"nova"}}`,
 		`{"kind":"chat","defaults":{"seed":1}}`,
 	} {
-		e := Entry{Kind: "models", ID: "m", Name: "M", Data: json.RawMessage(bad)}
+		e := records.Entry{Kind: "models", ID: "m", Name: "M", Data: json.RawMessage(bad)}
 		if err := validate(&e); err == nil {
 			t.Errorf("invalid model defaults accepted: %s", bad)
 		}
@@ -130,7 +132,7 @@ func TestAudioModelValidationAndLoraConflict(t *testing.T) {
 		w.Write([]byte(`{"error":{"message":"internal conflict detail: parked slot 3"}}`))
 	}))
 	defer upstream.Close()
-	l := library{Services: plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")}}
+	l := library{Service: core.New(plugin.Services{Store: db, Radiance: radiance.New(upstream.URL, "")})}
 	for _, call := range []struct {
 		url     string
 		handler func(http.ResponseWriter, *http.Request, accounts.Account)

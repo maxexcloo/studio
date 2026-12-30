@@ -21,6 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -512,7 +513,7 @@ func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
 	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
 		map[string]config.Plugin{
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}}})
-	if err := library.Import(t.Context(), f.DB, []library.Entry{{Kind: "loras", ID: "fixture_v11", Name: "Fixture LoRA",
+	if err := records.Import(t.Context(), f.DB, []records.Entry{{Kind: "loras", ID: "fixture_v11", Name: "Fixture LoRA",
 		Data: json.RawMessage(`{"modelId":42,"versionId":11}`)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -521,7 +522,7 @@ func TestCivitaiUpdateCheckMarksOutdatedLoras(t *testing.T) {
 	apitest.EventOf(t, ev, "civitai.updates.checked")
 	checked := calls.Load()
 
-	list := apitest.ReadJSON[struct{ Items []library.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
+	list := apitest.ReadJSON[struct{ Items []records.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200))
 	if len(list.Items) != 1 || list.Items[0].ID != "fixture_v11" || !list.Items[0].Outdated || list.Items[0].Latest.VersionID != 12 {
 		t.Fatalf("LoRA not marked outdated by the SDXL update: %+v", list.Items)
 	}

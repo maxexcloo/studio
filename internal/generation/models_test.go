@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/domains"
 	"github.com/maxexcloo/studio/internal/domains/domainstest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue/capability"
@@ -37,7 +38,7 @@ func TestModelsAreCompactAndSayWhatToChooseBy(t *testing.T) {
 		t.Fatal(err)
 	}
 	const guide = "Lead with the subject and name the light."
-	if err := library.Import(ctx, db, []library.Entry{
+	if err := records.Import(ctx, db, []records.Entry{
 		{Kind: "guides", ID: "sdxl", Name: "SDXL", Data: []byte(`{"instruction":"` + guide + `"}`)},
 		{Kind: "guides", ID: radiancefake.InpaintModel, Name: "Inpaint", Data: []byte(`{"instruction":"` + guide + `"}`)},
 	}); err != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/library/records"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
@@ -41,14 +42,14 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 	apitest.Request(t, f, "PUT", "/api/library/files/loras/harbour.safetensors", weights, nil, 201).Body.Close()
 
 	// The record is filled in from the file's own header soon after the upload lands.
-	var e library.Entry
+	var e records.Entry
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		res, err := f.Client.Get(f.URL + "/api/library/items/loras/harbour")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if res.StatusCode == 200 {
-			if e = apitest.ReadJSON[library.Entry](t, res); e.Version == 2 {
+			if e = apitest.ReadJSON[records.Entry](t, res); e.Version == 2 {
 				break
 			}
 		}
@@ -67,15 +68,15 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 
 	// A base model set on the record is written to the file's metadata, where Radiance reads it.
 	// Saving keeps it Not Reviewed; marking it records who reviewed it.
-	if saved := apitest.ReadJSON[library.Entry](t, apitest.Request(t, f, "PUT", "/api/library/items/loras/harbour",
+	if saved := apitest.ReadJSON[records.Entry](t, apitest.Request(t, f, "PUT", "/api/library/items/loras/harbour",
 		`{"name":"Harbour Ink","version":2,"data":{"base":"SDXL"}}`, nil, 200)); saved.Reviewed != nil {
 		t.Fatalf("saved without review: %+v", saved.Reviewed)
 	}
-	if marked := apitest.ReadJSON[library.Entry](t, apitest.Request(t, f, "POST", "/api/library/reviewed/loras/harbour", "", nil, 200)); marked.Reviewed == nil || marked.Reviewed.By == "" {
+	if marked := apitest.ReadJSON[records.Entry](t, apitest.Request(t, f, "POST", "/api/library/reviewed/loras/harbour", "", nil, 200)); marked.Reviewed == nil || marked.Reviewed.By == "" {
 		t.Fatalf("marked: %+v", marked.Reviewed)
 	}
 	// A save without review after that, as Chat's or a new file's, leaves it reviewed but Changed.
-	if saved := apitest.ReadJSON[library.Entry](t, apitest.Request(t, f, "PUT", "/api/library/items/loras/harbour",
+	if saved := apitest.ReadJSON[records.Entry](t, apitest.Request(t, f, "PUT", "/api/library/items/loras/harbour",
 		`{"name":"Harbour Ink","version":3,"data":{"base":"SDXL","strength":0.6}}`, nil, 200)); saved.Reviewed == nil || !saved.Reviewed.Changed {
 		t.Fatalf("changed: %+v", saved.Reviewed)
 	}
@@ -123,10 +124,10 @@ func TestLoraFileWithoutARecordIsRecordedAsItsSourceSays(t *testing.T) {
 		map[string]config.Plugin{}, func(s *plugin.Services) {
 			s.Agent = agent.NewClient(api.URL, "fixture-key")
 		})
-	listed := func() []library.Entry {
-		return apitest.ReadJSON[struct{ Items []library.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200)).Items
+	listed := func() []records.Entry {
+		return apitest.ReadJSON[struct{ Items []records.Entry }](t, apitest.Request(t, f, "GET", "/api/library/items/loras", "", nil, 200)).Items
 	}
-	var e library.Entry
+	var e records.Entry
 	for deadline := time.Now().Add(5 * time.Second); e.Version < 2; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("not recorded: %+v", e)
