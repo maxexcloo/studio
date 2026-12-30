@@ -221,14 +221,14 @@ func (s *Service) WriteComparisonPrompts(ctx context.Context, a store.Account, c
 	return nil
 }
 
-// SavePending persists a pending card's updated inputs and reason, so retries keep its ideas and prompts.
+// SavePending persists a pending card's updated prompt, inputs and reason, so retries keep its ideas and prompts.
 func (s *Service) SavePending(ctx context.Context, account int64, c *wire.Card) error {
 	if c.ID == 0 {
 		return nil
 	}
 	return s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET inputs=?,reason=coalesce(nullif(?,''),reason) WHERE id=? AND account_id=? AND status='pending'`,
-			string(c.Inputs), c.Reason, c.ID, account)
+		_, err := tx.ExecContext(ctx, `UPDATE dream_cards SET prompt=coalesce(nullif(?,''),prompt),inputs=?,reason=coalesce(nullif(?,''),reason) WHERE id=? AND account_id=? AND status='pending'`,
+			c.Prompt, string(c.Inputs), c.Reason, c.ID, account)
 		return err
 	})
 }

@@ -288,6 +288,7 @@ func (s *service) importMedia(ctx context.Context, a store.Account, in mediaRef)
 	if err != nil {
 		return saved, err
 	}
+	plugin.SavesChanged.Publish(s.Publish, a.ID, plugin.Saves{Site: "civitai", Items: []plugin.Save{{Key: strconv.FormatInt(record.ID, 10), Kind: saved.Kind, MediaID: saved.ID}}})
 	return plugin.BringLike(ctx, s.Services, a.ID, saved, "SELECT 1 FROM civitai_bookmarks WHERE account_id=? AND kind='media' AND id=?", a.ID, record.ID)
 }
 

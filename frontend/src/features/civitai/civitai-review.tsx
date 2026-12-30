@@ -8,7 +8,7 @@ import { BrowseReview, type BrowseCard } from "../browse/review";
 import type { ReviewPages } from "../browse/review-pages";
 import { withMade, type Handoff } from "./civitai-actions";
 import type { Saved } from "./civitai-lists";
-import { civitaiPromptOf, hideOf, mediaEntry, mediaOffer } from "./civitai-menu";
+import { civitaiPromptOf, hideOf, mediaEntry, mediaOffer, savedMediaOf } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { shownUrl } from "./civitai-options";
 import { Recipe } from "./civitai-recipe";
@@ -82,7 +82,16 @@ export function CivitaiReview(props: {
       onLike={(c) => {
         const item = enrich(c.item);
         void props.saved
-          .change({ items: [{ kind: "media", id: item.id, prompt: civitaiPromptOf(item) }] })
+          .change({
+            items: [
+              {
+                kind: "media",
+                id: item.id,
+                prompt: civitaiPromptOf(item),
+                media: savedMediaOf(item),
+              },
+            ],
+          })
           .catch(() => {});
       }}
       onUnlike={(c) => {

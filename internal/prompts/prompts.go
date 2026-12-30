@@ -78,6 +78,9 @@ func JSON(shape string) string {
 	return "Reply with JSON only: " + shape + "."
 }
 
+// DescribeImage has a vision model describe an image that came without its prompt, for a writer to work from.
+const DescribeImage = `Describe this image for someone who will write a prompt to recreate it with an image generation model. Cover the subjects and their appearance, pose, expression and clothing; the setting and props; the composition and framing; the camera angle and the apparent lens and depth of field; the lighting; the medium and style; and the color palette and mood. Note any legible text exactly. Describe only what is visible, in plain prose of at most 250 words.`
+
 // Never is what the person never wants in a prompt, or "" when nothing.
 func Never(phrases []string) string {
 	if len(phrases) == 0 {

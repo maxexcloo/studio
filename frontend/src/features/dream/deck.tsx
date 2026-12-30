@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Columns2, type IconNode, Images, Lightbulb, UserRound } from "lucide";
+import { Bookmark, Columns2, type IconNode, Images, Lightbulb, UserRound } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { displayUrl } from "../../api/media";
@@ -31,6 +31,7 @@ const MIXES: Record<string, Mix> = {
   love: { label: "From a Like", icon: LIKE },
   remaster: GALLERY,
   revisit: GALLERY,
+  saved: { label: "From a Save", icon: Bookmark },
   series: GALLERY,
 };
 

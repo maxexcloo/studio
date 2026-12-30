@@ -277,7 +277,7 @@ export default function Dream() {
         <Show when={sites().length}>
           <Row
             label="Learn From"
-            hint="Suggests projects from what you save there."
+            hint="Makes new takes on what you like or import there, and suggests projects from it."
             stack
             onDefault={
               sites().some(([key]) => reset(key))

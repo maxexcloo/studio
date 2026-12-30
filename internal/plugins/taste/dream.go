@@ -53,12 +53,13 @@ func Inspiration(ctx context.Context, db *store.Store, f taste.Facts, account in
 }
 
 // bestLiked is each prompt's best result, best-liked first and as sampled among equals, leaving out
-// a prompt whose dislikes outweigh its likes.
+// a prompt whose dislikes outweigh its likes. One without a prompt, as many imports are, goes by its
+// caption.
 func bestLiked(samples []sample) []sample {
 	at, total := map[string]int{}, map[string]float64{}
 	var best []sample
 	for _, item := range samples {
-		if item.prompt = strings.TrimSpace(item.prompt); item.prompt == "" {
+		if item.prompt = cmp.Or(strings.TrimSpace(item.prompt), strings.TrimSpace(item.caption)); item.prompt == "" {
 			continue
 		}
 		i, found := at[item.prompt]

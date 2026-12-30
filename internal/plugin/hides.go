@@ -118,6 +118,9 @@ func (h Hides) change(ctx context.Context, a store.Account, in HideKey, hide *Hi
 		return HiddenList{}, err
 	}
 	h.Changed(a.ID, change)
+	if hide != nil && kind == h.Kinds[0] {
+		SavesChanged.Publish(h.Publish, a.ID, Saves{Site: h.Source, Items: []Save{{Key: key}}, Removed: true})
+	}
 	if taught && (hide == nil || hide.Prompt != "") {
 		TasteChanged.Publish(h.Publish, a.ID, TasteChange{Action: "asks"})
 	}

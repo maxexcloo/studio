@@ -73,7 +73,8 @@ type DreamSettings struct {
 	UpscaleKept string `json:"upscaleKept"`
 	// Exploration is how far new ideas stray from what they like: familiar, balanced or exploratory.
 	Exploration string `json:"exploration"`
-	// LearnCivitai and LearnReddit let project suggestions learn from what the person saved there.
+	// LearnCivitai and LearnReddit let Dream make cards from what the person likes or imports there,
+	// and learn from it for project suggestions.
 	LearnCivitai bool `json:"learnCivitai"`
 	LearnReddit  bool `json:"learnReddit"`
 }

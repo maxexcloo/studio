@@ -16,6 +16,7 @@ const SOURCES: Record<string, string> = {
   project: "Project",
   remaster: "Remasters a liked clip",
   revisit: "Revisits a liked image",
+  saved: "From what you saved",
   series: "Series from a liked image",
   steer: "Steered by you",
   taste: "Familiar ground",

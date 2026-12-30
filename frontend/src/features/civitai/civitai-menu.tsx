@@ -39,6 +39,16 @@ export const civitaiPromptOf = (item: CivitaiItem) => {
   return [prompt, ...tags].filter(Boolean).join(", ") || undefined;
 };
 
+/** An image or video as a like keeps it, for Dream to work from. */
+export const savedMediaOf = ({ generation, height, kind, url, width }: CivitaiItem) => ({
+  height,
+  kind,
+  prompt: generation?.prompt,
+  resources: generation?.resources,
+  url,
+  width,
+});
+
 /** What a tile shows: a model, or an image or video. */
 export type Entry = { key: string } & ({ model: Model } | { item: CivitaiItem });
 export const modelEntry = (model: Model): Entry => ({ key: `model:${model.id}`, model });
@@ -53,6 +63,7 @@ export const refOf = (e: Entry): Ref =>
         id: e.item.id,
         name: mediaName(e.item),
         prompt: civitaiPromptOf(e.item),
+        media: savedMediaOf(e.item),
       };
 
 /** An entry's page on Civitai, which a middle click or Open on Civitai opens. */

@@ -159,7 +159,7 @@ func (b builder) pacedContinuation() (wire.Card, error) {
 		return wire.Card{}, nil
 	}
 	var latest string
-	err := b.tx.QueryRowContext(b.ctx, `SELECT source FROM dream_cards WHERE account_id=? AND kind='video' AND source!='love' AND status NOT IN ('withdrawn','failed')
+	err := b.tx.QueryRowContext(b.ctx, `SELECT source FROM dream_cards WHERE account_id=? AND kind='video' AND source NOT IN ('love','saved') AND status NOT IN ('withdrawn','failed')
 		ORDER BY id DESC LIMIT 1`, b.account.ID).Scan(&latest)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) || latest == "extend" {
 		return wire.Card{}, err
@@ -251,7 +251,7 @@ func (b builder) animate() (wire.Card, error) {
 
 // animated is animate's clip from limit of the images it may animate, or all of them for -1.
 func (b builder) animated(limit int) (wire.Card, error) {
-	bases, err := learn.LikedBases(b.ctx, b.tx, b.account.ID, "image", "animate", limit, true)
+	bases, err := learn.LikedBases(b.ctx, b.tx, b.account.ID, "image", "animate", limit, true, b.savedSites()...)
 	if err != nil {
 		return wire.Card{}, err
 	}

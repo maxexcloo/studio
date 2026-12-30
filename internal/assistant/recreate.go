@@ -28,8 +28,6 @@ import (
 // description. Both are kept in chat_recreations, apart from the item's own prompt, so asking
 // again is instant and asking for another model skips the description.
 
-const describeImage = `Describe this image for someone who will write a prompt to recreate it with an image generation model. Cover the subjects and their appearance, pose, expression and clothing; the setting and props; the composition and framing; the camera angle and the apparent lens and depth of field; the lighting; the medium and style; and the color palette and mood. Note any legible text exactly. Describe only what is visible, in plain prose of at most 250 words.`
-
 const describeVideo = `These frames are sampled in chronological order from a video clip. Describe the video for someone who will write a prompt to recreate it with a video generation model. Cover the subjects and their appearance, expression and clothing; the setting and props; the specific actions, movement and how the scene progresses from start to end; the camera movement, framing, angle and lens; the lighting, color palette, medium and style; and any plausible natural sound or speech implied by the scene. Note any legible text. Describe only what is visible, in plain prose of at most 300 words.`
 
 // recreateBudget bounds writing a recreation in the
@@ -220,7 +218,7 @@ func (s *Service) describe(ctx context.Context, a store.Account, item store.Medi
 	ctx, done := radiance.WithCall(radiance.WithJob(ctx, "describe"))
 	defer done()
 	var images []string
-	instruction := describeImage
+	instruction := prompts.DescribeImage
 	if item.Kind == "video" {
 		var err error
 		if images, err = s.Media.SampleFramesURL(ctx, item, videoSampleCount, 1<<20); err != nil {

@@ -29,6 +29,7 @@ var sourceGroups = map[string][]string{
 	"comparisons": {"comparison"},
 	"projects":    {"project"},
 	"characters":  {"character"},
+	"saves":       {"saved"},
 }
 
 func groupOf(source string) string {
@@ -235,7 +236,7 @@ func (s *Service) cardsView(ctx context.Context, a store.Account, view string, p
 		return wire.CardPage{}, plugin.ToolError{Message: "Choose short, medium, long or extended"}
 	}
 	if _, ok := sourceGroups[f.source]; f.source != "" && !ok {
-		return wire.CardPage{}, plugin.ToolError{Message: "Choose ideas, likes, comparisons, projects or characters"}
+		return wire.CardPage{}, plugin.ToolError{Message: "Choose ideas, likes, comparisons, projects, characters or saves"}
 	}
 	if q.Project != "" && view == "active" {
 		number, err := strconv.ParseInt(q.Project, 10, 64)

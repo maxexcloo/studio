@@ -60,6 +60,7 @@ func (p *post) saved(id string) bool {
 		}
 		p.Media[i] = shown(m.Kind, m.Path, still)
 		p.Media[i].Width, p.Media[i].Height = m.Width, m.Height
+		p.Media[i].Caption = clampText(strings.TrimSpace(m.Caption), store.MaxNotes)
 	}
 	return true
 }
@@ -181,7 +182,12 @@ func (s *service) save(ctx context.Context, a store.Account, in saveForm) (plugi
 		}
 	}
 	in.List = cmp.Or(in.List, likedList)
+	liked := false
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		// A post already in another collection is no new like.
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM reddit_bookmarks WHERE account_id=? AND kind=? AND id=?)", a.ID, in.Kind, in.ID).Scan(&liked); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO reddit_bookmarks VALUES (?,?,?,?,?,?)
 			ON CONFLICT DO UPDATE SET post=excluded.post WHERE excluded.post!=''`, a.ID, in.List, in.Kind, in.ID, time.Now().UnixMilli(), snapshot); err != nil || in.Kind != "post" {
 			return err
@@ -190,6 +196,9 @@ func (s *service) save(ctx context.Context, a store.Account, in saveForm) (plugi
 	})
 	if err == nil {
 		s.bookmarked(a.ID, "saved", in.place)
+		if !liked {
+			s.shareLiked(a.ID, in.Post)
+		}
 	}
 	return plugin.None{}, err
 }
@@ -199,6 +208,7 @@ func (s *service) unsave(ctx context.Context, a store.Account, in place) (plugin
 	if err := in.normalise(); err != nil {
 		return plugin.None{}, err
 	}
+	var kept bool
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		if in.Kind == "post" && in.List != "" && in.List != likedList {
 			if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE reddit_bookmarks SET list=? WHERE account_id=? AND list=? AND kind='post' AND id=?", likedList, a.ID, in.List, in.ID); err != nil {
@@ -209,7 +219,6 @@ func (s *service) unsave(ctx context.Context, a store.Account, in place) (plugin
 			return err
 		}
 		// Out of one collection, a post is still liked.
-		var kept bool
 		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM reddit_bookmarks WHERE account_id=? AND kind='post' AND id=?)", a.ID, in.ID).Scan(&kept); err != nil || kept {
 			return err
 		}
@@ -217,6 +226,9 @@ func (s *service) unsave(ctx context.Context, a store.Account, in place) (plugin
 	})
 	if err == nil {
 		s.bookmarked(a.ID, "removed", in)
+		if in.Kind == "post" && !kept {
+			plugin.SavesChanged.Publish(s.Publish, a.ID, plugin.Saves{Site: "reddit", Items: []plugin.Save{{Key: in.ID}}, Removed: true})
+		}
 	}
 	return plugin.None{}, err
 }
