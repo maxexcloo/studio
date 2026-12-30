@@ -1,5 +1,5 @@
 // Package h3 is Studio's one adapter for prompts written in sections, as MiniMax's H3 models take
-// them. A model's Library guide says which Format it takes (store.Prompting); nothing else looks at
+// them. A model's Library guide says which Format it takes (models.Prompting); nothing else looks at
 // the model, and everything that reads, joins or shows such a prompt does it here, screens included.
 package h3
 

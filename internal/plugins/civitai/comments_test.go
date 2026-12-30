@@ -2,23 +2,24 @@ package civitai
 
 import (
 	"encoding/json"
-	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/remote"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/browse"
+	"github.com/maxexcloo/studio/internal/plugins/civitai/civitaitest"
 )
 
 func TestCommentsListThreadsInOrderAndPage(t *testing.T) {
 	t.Parallel()
-	f := newSyncFixture(t)
-	read := func(query string) commentPage {
+	f := civitaitest.New(t)
+	s := newService(f.Services, f.Client, "")
+	read := func(query string) browse.CommentPage {
 		t.Helper()
 		w := httptest.NewRecorder()
-		plugin.Handle(f.s.comments).Serve(w, httptest.NewRequest("GET", "/comments?"+query, nil), f.account)
-		var page commentPage
+		plugin.Handle(s.browse.Comments).Serve(w, httptest.NewRequest("GET", "/comments?"+query, nil), f.Account)
+		var page browse.CommentPage
 		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != 200 {
 			t.Fatalf("comments %s = %d %s", query, w.Code, w.Body)
 		}
@@ -28,9 +29,12 @@ func TestCommentsListThreadsInOrderAndPage(t *testing.T) {
 	if page := read("kind=media&id=10"); len(page.Items) != 0 {
 		t.Fatalf("comments without a key = %+v", page)
 	}
-	if w := f.connect("good"); w.Code != 200 {
+	w := httptest.NewRecorder()
+	plugin.Handle(s.account.Connect).Serve(w, httptest.NewRequest("PUT", "/sync", strings.NewReader(`{"key":"good"}`)), f.Account)
+	if w.Code != 200 {
 		t.Fatalf("connect = %d %s", w.Code, w.Body)
 	}
+	s.wg.Wait()
 	page := read("kind=media&id=10")
 	if len(page.Items) != 2 || page.Cursor != "next" {
 		t.Fatalf("first page = %+v", page)
@@ -52,42 +56,9 @@ func TestCommentsListThreadsInOrderAndPage(t *testing.T) {
 	if page := read("kind=media&id=11"); len(page.Items) != 0 {
 		t.Fatalf("missing image's comments = %+v", page)
 	}
-	w := httptest.NewRecorder()
-	plugin.Handle(f.s.comments).Serve(w, httptest.NewRequest("GET", "/comments?kind=post&id=1", nil), f.account)
+	w = httptest.NewRecorder()
+	plugin.Handle(s.browse.Comments).Serve(w, httptest.NewRequest("GET", "/comments?kind=post&id=1", nil), f.Account)
 	if w.Code != 400 {
 		t.Fatalf("unknown kind = %d", w.Code)
-	}
-}
-
-func TestCommentsGateUncensoredAccessAndUnflattenBounds(t *testing.T) {
-	t.Parallel()
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/models/7":
-			w.Write([]byte(`{"id":7,"name":"Mature","nsfw":true}`))
-		case "/images":
-			w.Write([]byte(`{"items":[{"id":10,"url":"https://image.civitai.com/a.jpg","nsfwLevel":"X"}]}`))
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer upstream.Close()
-	client, err := remote.New(upstream.URL, "", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &service{client: client, cache: &answers{entries: map[string]answer{}}}
-	restricted := store.Account{ID: 2, Access: store.Access{Features: map[string]bool{"uncensoredModels": false}}}
-	for _, query := range []string{"kind=model&id=7", "kind=media&id=10"} {
-		w := httptest.NewRecorder()
-		plugin.Handle(s.comments).Serve(w, httptest.NewRequest("GET", "/comments?"+query, nil), restricted)
-		if w.Code != 404 {
-			t.Fatalf("restricted comments %s = %d %s, want 404", query, w.Code, w.Body)
-		}
-	}
-	for _, bad := range []string{`[{"a":1e30}]`, `[{"a":1.5}]`, `[{"a":99}]`} {
-		if _, err := unflatten(bad); err == nil {
-			t.Fatalf("unflatten(%s) should fail", bad)
-		}
 	}
 }

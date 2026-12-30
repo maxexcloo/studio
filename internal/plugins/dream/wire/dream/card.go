@@ -1,6 +1,6 @@
 // Package wire holds what Dream stores and sends: its cards, projects, proposals, settings and screens.
-// The browser's types are named for the directory a Go type is in, so this one is called dream too, and every
-// type a Dream route or event carries belongs here.
+// Every type a Dream route or event carries belongs here. The browser names them all after the plugin,
+// whichever of its packages a type is in.
 package wire
 
 import (

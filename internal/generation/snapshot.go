@@ -79,7 +79,7 @@ func (s Service) withheld(ctx context.Context) (map[string]bool, error) {
 	if s.kept != nil {
 		return s.kept.withheld()
 	}
-	return s.Store.Withheld(ctx, "models")
+	return s.Store.Models.Withheld(ctx, "models")
 }
 
 // proven are the models of a kind that a job recently finished on.

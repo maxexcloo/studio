@@ -85,7 +85,7 @@ func (s Service) cloudAllowed(ctx context.Context, a store.Account, kind, model 
 	allowed := a.Access.Features["cloudModels"] && s.Cloud != nil &&
 		(kind == "chat" && s.Cloud.Converse != nil || kind != "chat" && s.Cloud.Generation != nil)
 	if allowed && !a.Access.Features["uncensoredModels"] {
-		if restricted, err := s.Store.RestrictedModel(ctx, model); err != nil || restricted {
+		if restricted, err := s.Store.Models.RestrictedModel(ctx, model); err != nil || restricted {
 			return false
 		}
 	}
@@ -165,7 +165,7 @@ func (s Service) pickFrom(ctx context.Context, a store.Account, kind, chosen str
 			s.Cloud != nil && s.Cloud.Converse != nil {
 			blocked := false
 			if !a.Access.Features["uncensoredModels"] {
-				if restricted, err := s.Store.RestrictedModel(ctx, usual); err != nil || restricted {
+				if restricted, err := s.Store.Models.RestrictedModel(ctx, usual); err != nil || restricted {
 					blocked = true
 				}
 			}

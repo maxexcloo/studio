@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // A run's own model goes first, then the account's, then Studio's, then the best ready, and an
@@ -24,26 +25,26 @@ func TestResolveModelKeepsOneOrder(t *testing.T) {
 	for name, c := range map[string]struct {
 		explicit string
 		prefs    store.WorkOverrides
-		studio   store.Models
+		studio   models.Roles
 		// versions are the Uncensored Versions Library's records name.
 		versions map[string]string
 		denied   bool
 		want     Resolution
 	}{
-		"the run's own":                     {explicit: pool, prefs: store.WorkOverrides{ImageModel: &own}, studio: store.Models{ImageFast: image}, want: Resolution{Model: pool, Reason: store.ReasonNamed}},
-		"the account's over Studio's":       {prefs: store.WorkOverrides{ImageModel: &own}, studio: store.Models{ImageFast: image, ImageQuality: image}, want: Resolution{Model: inpaint, Reason: store.ReasonAccount}},
-		"Studio's":                          {studio: store.Models{ImageFast: image}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
-		"Studio's where unset":              {prefs: store.WorkOverrides{ImageModel: &none}, studio: store.Models{ImageFast: image}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
-		"the account's class, by Studio":    {prefs: store.WorkOverrides{ImageModel: &quality}, studio: store.Models{ImageFast: image, ImageQuality: inpaint}, want: Resolution{Model: inpaint, Reason: store.ReasonDefault}},
-		"the run's class, by Studio":        {explicit: quality, prefs: store.WorkOverrides{ImageModel: &own}, studio: store.Models{ImageQuality: image}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
+		"the run's own":                     {explicit: pool, prefs: store.WorkOverrides{ImageModel: &own}, studio: models.Roles{ImageFast: image}, want: Resolution{Model: pool, Reason: store.ReasonNamed}},
+		"the account's over Studio's":       {prefs: store.WorkOverrides{ImageModel: &own}, studio: models.Roles{ImageFast: image, ImageQuality: image}, want: Resolution{Model: inpaint, Reason: store.ReasonAccount}},
+		"Studio's":                          {studio: models.Roles{ImageFast: image}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
+		"Studio's where unset":              {prefs: store.WorkOverrides{ImageModel: &none}, studio: models.Roles{ImageFast: image}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
+		"the account's class, by Studio":    {prefs: store.WorkOverrides{ImageModel: &quality}, studio: models.Roles{ImageFast: image, ImageQuality: inpaint}, want: Resolution{Model: inpaint, Reason: store.ReasonDefault}},
+		"the run's class, by Studio":        {explicit: quality, prefs: store.WorkOverrides{ImageModel: &own}, studio: models.Roles{ImageQuality: image}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
 		"the best ready":                    {want: Resolution{Model: radiancefake.ColdModel, Reason: store.ReasonReady}},
 		"a version nobody prefers":          {prefs: store.WorkOverrides{ImageModel: &own}, versions: map[string]string{inpaint: pool}, want: Resolution{Model: inpaint, Reason: store.ReasonAccount}},
 		"a version of the account's":        {prefs: store.WorkOverrides{ImageModel: &own, PreferUncensored: &yes}, versions: map[string]string{inpaint: pool}, want: Resolution{Model: pool, Reason: store.ReasonUncensored}},
-		"never Studio's over the account's": {prefs: store.WorkOverrides{ImageModel: &own, PreferUncensored: &yes}, studio: store.Models{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: inpaint, Reason: store.ReasonAccount}},
-		"a version of Studio's":             {prefs: store.WorkOverrides{PreferUncensored: &yes}, studio: store.Models{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: pool, Reason: store.ReasonUncensored}},
+		"never Studio's over the account's": {prefs: store.WorkOverrides{ImageModel: &own, PreferUncensored: &yes}, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: inpaint, Reason: store.ReasonAccount}},
+		"a version of Studio's":             {prefs: store.WorkOverrides{PreferUncensored: &yes}, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: pool, Reason: store.ReasonUncensored}},
 		"never over the run's own":          {explicit: image, prefs: store.WorkOverrides{PreferUncensored: &yes}, versions: map[string]string{image: pool}, want: Resolution{Model: image, Reason: store.ReasonNamed}},
-		"a version that is gone":            {prefs: store.WorkOverrides{PreferUncensored: &yes}, studio: store.Models{ImageFast: image}, versions: map[string]string{image: "gone"}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
-		"a version not allowed":             {prefs: store.WorkOverrides{PreferUncensored: &yes}, denied: true, studio: store.Models{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
+		"a version that is gone":            {prefs: store.WorkOverrides{PreferUncensored: &yes}, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: "gone"}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
+		"a version not allowed":             {prefs: store.WorkOverrides{PreferUncensored: &yes}, denied: true, studio: models.Roles{ImageFast: image}, versions: map[string]string{image: pool}, want: Resolution{Model: image, Reason: store.ReasonDefault}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -80,7 +81,7 @@ func TestResolveModelKeepsOneOrder(t *testing.T) {
 				t.Fatal(err)
 			}
 			a.Access.Features = map[string]bool{"uncensoredModels": !c.denied}
-			db.SetModels(c.studio)
+			db.Models.SetRoles(c.studio)
 			client := radiance.New(upstream.URL, "")
 			s := Service{Services: plugin.Services{Store: db, Radiance: client, Enabled: func(string) bool { return true },
 				Queue: queue.New(ctx, db, nil, nil, provider.Radiance(db, nil, client, 0))}}

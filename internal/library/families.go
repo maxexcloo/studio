@@ -36,7 +36,7 @@ var families struct {
 func LoadModelFamilies(ctx context.Context, rad *radiance.Client, db *store.Store) ModelFamilies {
 	var names int64
 	if db != nil {
-		names = db.Names()
+		names = db.Models.Names()
 	}
 	var cards json.RawMessage
 	if rad != nil {

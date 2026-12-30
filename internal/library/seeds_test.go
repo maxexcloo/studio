@@ -93,7 +93,7 @@ func TestTheQwenStepsMigrationLeavesEditedRecords(t *testing.T) {
 			if steps != nil || after.Version != before.Version+1 || string(after.Data) != `{"kind":"image","defaults":{"size":"1024x1024"}}` {
 				t.Fatalf("the seed didn't follow its card: %s at version %d", after.Data, after.Version)
 			}
-			if waiting, err := db.Unreviewed(ctx, modelKind); err != nil || waiting[test.id] {
+			if waiting, err := db.Models.Unreviewed(ctx, modelKind); err != nil || waiting[test.id] {
 				t.Fatalf("the seed waits for review: %v", err)
 			}
 		})

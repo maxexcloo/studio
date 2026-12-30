@@ -27,6 +27,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -536,7 +537,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	// Settings › Models' default, and the Edit menu's own model, pick the model when none is named.
-	f.DB.SetModels(store.Models{ImageFast: radiancefake.ColdModel})
+	f.DB.Models.SetRoles(models.Roles{ImageFast: radiancefake.ColdModel})
 	apitest.Request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"editModel":%q}`, radiancefake.PoolModel), nil, 200).Body.Close()
 	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ColdModel,
 		fmt.Sprintf(`{"prompt":"waves","references":[%d]}`, uploaded.Media.ID): radiancefake.PoolModel} {

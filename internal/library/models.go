@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/store/database"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // versionKey is a model record's Uncensored Version: the model that stands in for it where an account
@@ -147,7 +148,7 @@ func takeDreams(ctx context.Context, tx *sql.Tx, dreams []string, listed bool) e
 func amend(ctx context.Context, tx *sql.Tx, kind, id, key string, value any, replace bool) error {
 	e, err := scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind=? AND id=?", modelKind, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		e = Entry{Kind: modelKind, ID: id, Name: radiance.CloudModelName(id), Uncensored: store.NamedUncensored(id), Review: true}
+		e = Entry{Kind: modelKind, ID: id, Name: radiance.CloudModelName(id), Uncensored: models.NamedUncensored(id), Review: true}
 		e.Data, _ = json.Marshal(map[string]string{"kind": cmp.Or(kind, "image")})
 	} else if err != nil {
 		return err

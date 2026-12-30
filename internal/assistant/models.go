@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -77,18 +78,18 @@ func (s *Service) CloudModels(ctx context.Context, a store.Account) ([]radiance.
 	if s.Cloud.Models == nil || !a.Access.Features["cloudModels"] {
 		return nil, nil
 	}
-	models, err := s.Cloud.Models(ctx)
+	listed, err := s.Cloud.Models(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var restricted *store.Restricted
+	var restricted *models.Restricted
 	if !a.Access.Features["uncensoredModels"] {
-		restricted, err = s.Store.RestrictedModels(ctx)
+		restricted, err = s.Store.Models.RestrictedModels(ctx)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return slices.DeleteFunc(slices.Clone(models), func(m radiance.Model) bool {
+	return slices.DeleteFunc(slices.Clone(listed), func(m radiance.Model) bool {
 		return restricted.Has(m.ID)
 	}), nil
 }
@@ -229,11 +230,11 @@ func (s *Service) ServeModels(ctx context.Context, a store.Account, _ plugin.Non
 	if err != nil {
 		return textModels{}, err
 	}
-	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	unreviewed, err := s.Store.Models.Unreviewed(ctx, "models")
 	if err != nil {
 		return textModels{}, err
 	}
-	disabled, err := s.Store.Disabled(ctx, "models")
+	disabled, err := s.Store.Models.Disabled(ctx, "models")
 	if err != nil {
 		return textModels{}, err
 	}

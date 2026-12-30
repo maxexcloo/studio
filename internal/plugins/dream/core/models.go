@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue/capability"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/store/provenance"
 )
 
@@ -59,7 +60,7 @@ func (r *RadianceModels) Selectable(ctx context.Context, s *Service, kind string
 		if r.named, err = library.ModelNames(ctx, s.Store); err != nil {
 			return nil, err
 		}
-		if r.withheld, err = s.Store.Withheld(ctx, "models"); err != nil {
+		if r.withheld, err = s.Store.Models.Withheld(ctx, "models"); err != nil {
 			return nil, err
 		}
 	}
@@ -115,15 +116,15 @@ func (s *Service) Vision() string { return s.StudioModels().Vision }
 // kind Library has it use; on Radiance with the kind's daily limit set, unless Library keeps every
 // local model of the kind out of Dream.
 func (s *Service) Runs(ctx context.Context, kind string, provider provenance.Provider) bool {
-	models := s.ModelsFor(ctx, kind, provider)
+	allowed := s.ModelsFor(ctx, kind, provider)
 	if provider == provenance.ProviderCloud {
-		return len(models) > 0
+		return len(allowed) > 0
 	}
 	limit := s.ImageLimit
 	if kind == "video" {
 		limit = s.VideoLimit
 	}
-	return limit > 0 && (len(models) > 0 || !slices.ContainsFunc(s.recorded(ctx), func(m store.DreamModel) bool { return s.ofKind(m, kind, provider) }))
+	return limit > 0 && (len(allowed) > 0 || !slices.ContainsFunc(s.recorded(ctx), func(m models.DreamModel) bool { return s.ofKind(m, kind, provider) }))
 }
 
 // CloudAllowed reports whether an account's cards may run in the cloud.
@@ -145,7 +146,7 @@ func (s *Service) ModelsFor(ctx context.Context, kind string, provider provenanc
 
 // ofKind reports whether a record's model makes the kind on the provider. A local record that names
 // no kind may make either.
-func (s *Service) ofKind(m store.DreamModel, kind string, provider provenance.Provider) bool {
+func (s *Service) ofKind(m models.DreamModel, kind string, provider provenance.Provider) bool {
 	made := radiance.HostedKind(m.ID)
 	if made == "" && s.Cloud != nil && s.Cloud.Kind != nil {
 		made = s.Cloud.Kind(m.ID)
@@ -157,10 +158,10 @@ func (s *Service) ofKind(m store.DreamModel, kind string, provider provenance.Pr
 }
 
 // recorded is Library's model records, none while they can't be read.
-func (s *Service) recorded(ctx context.Context) []store.DreamModel {
+func (s *Service) recorded(ctx context.Context) []models.DreamModel {
 	read := s.ReadModels
 	if read == nil {
-		read = s.Store.DreamModels
+		read = s.Store.Models.DreamModels
 	}
 	models, err := read(ctx)
 	if err != nil {

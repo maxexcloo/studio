@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 )
 
 // Parts are the parts of a clip its request already decides, which an idea leaves alone.
@@ -64,4 +64,4 @@ const cutSeconds = 8
 
 // Cuts reports whether a clip that opens on a picture may cut once to a new angle by itself: only
 // where its model holds its people and place across a cut.
-func Cuts(p store.Prompting, seconds float64) bool { return p.Cuts && seconds >= cutSeconds }
+func Cuts(p models.Prompting, seconds float64) bool { return p.Cuts && seconds >= cutSeconds }

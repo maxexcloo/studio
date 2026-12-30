@@ -319,7 +319,7 @@ var (
 
 func (l library) changed(ctx context.Context, event events.Kind[itemChange], e Entry) {
 	if e.Owner == 0 && (e.Kind == modelKind || e.Kind == "loras") {
-		l.Store.NamesChanged()
+		l.Store.Models.NamesChanged()
 		tidyCtx := l.Context
 		if tidyCtx == nil {
 			tidyCtx = context.WithoutCancel(ctx)

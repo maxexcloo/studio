@@ -164,7 +164,7 @@ func (s *Service) Configured() bool {
 
 // sight is Studio's Vision model now, which Dream's reviews use though captions are off.
 func (s *Service) sight() string {
-	if models, ok := s.db.Models(); ok {
+	if models, ok := s.db.Models.Roles(); ok {
 		return models.Vision
 	}
 	return s.started.Vision

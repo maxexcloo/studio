@@ -196,7 +196,7 @@ func (q *Queue) nearest(ctx context.Context, kind, model string) ([]radiance.Mod
 		}
 	}
 	// Without the Library to read, no model is held back as unreviewed or off.
-	withheld, _ := q.db.Withheld(ctx, "models")
+	withheld, _ := q.db.Models.Withheld(ctx, "models")
 	family := view.cards[model].Metadata.FamilyName
 	related := func(card radiance.Model) bool { return family != "" && card.Metadata.FamilyName == family }
 	var candidates []radiance.Model

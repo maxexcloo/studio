@@ -79,7 +79,7 @@ func (l library) triggers(ctx context.Context, chosen map[string][]string, param
 			}
 		}
 		if len(lead) > before {
-			used = append(used, l.Store.LibraryName(ctx, "lora", name))
+			used = append(used, l.Store.Models.LibraryName(ctx, "lora", name))
 		}
 	}
 	if len(lead) > 0 {

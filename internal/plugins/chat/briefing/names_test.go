@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/store/models"
 	"github.com/maxexcloo/studio/internal/tools"
 )
 
@@ -22,12 +22,12 @@ func TestChatIsToldLibraryNames(t *testing.T) {
 	shared, a := chattest.New(t, nil, func(string, any) {})
 	s := New(shared)
 	offerLoRA(t, s)
-	if err := s.Store.ReplaceLibraryNames(t.Context(), []store.LibraryName{
+	if err := s.Store.Models.ReplaceLibraryNames(t.Context(), []models.LibraryName{
 		{Kind: "model", Alias: radiancefake.ImageModel, ID: radiancefake.ImageModel, Name: "Quiet Moss v1.0"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.Store.SetModels(store.Models{ImageFast: radiancefake.ImageModel})
+	s.Store.Models.SetRoles(models.Roles{ImageFast: radiancefake.ImageModel})
 	told, _, err := s.GenerationModels(t.Context(), a.ID, false)
 	if want := "Images run on Quiet Moss v1.0 (model ID " + radiancefake.ImageModel + ")"; err != nil || !strings.Contains(told, want) {
 		t.Fatalf("instructions %q %v, want %q", told, err, want)

@@ -31,7 +31,7 @@ func (s *Service) IdeasBy(ctx context.Context, a store.Account, id string) ideas
 // brief's own check comes first, then the form a video model takes its prompts in.
 func (s *Service) ideasFor(ctx context.Context, a store.Account, b *ideas.Brief, models []radiance.Model, model string, loras []string, run prompts.GuideRun) (guide string, err error) {
 	b.Model = model
-	prompting, err := s.Store.Prompting(ctx, radiance.Kin(models, model))
+	prompting, err := s.Store.Models.Prompting(ctx, radiance.Kin(models, model))
 	if err != nil {
 		return "", err
 	}
