@@ -66,7 +66,7 @@ func TestRetryingAVideoKeepsItsPicturesRating(t *testing.T) {
 		}
 	}
 	dislike := "hide"
-	if _, _, err := q.Rate(ctx, account, picture.ID, &dislike); err != nil {
+	if _, _, err := db.Rate(ctx, account.ID, picture.ID, &dislike); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := q.Retry(ctx, account, job.ID); err != nil {

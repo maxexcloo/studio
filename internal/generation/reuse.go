@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/queue/jobrequest"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -48,8 +48,8 @@ func (s Service) Reuse(ctx context.Context, a store.Account, args ReuseRequest) 
 	if err := s.inSet(ctx, a, &args); err != nil {
 		return nil, nil, err
 	}
-	if !store.ValidSelection(args.IDs) || len(args.IDs) > queue.MaxReuse {
-		return nil, nil, invalid(fmt.Sprintf("give 1 to %d distinct gallery item IDs", queue.MaxReuse))
+	if !store.ValidSelection(args.IDs) || len(args.IDs) > jobrequest.MaxReuse {
+		return nil, nil, invalid(fmt.Sprintf("give 1 to %d distinct gallery item IDs", jobrequest.MaxReuse))
 	}
 	parts := []string{args.Add}
 	if args.Swap != nil {
@@ -99,7 +99,7 @@ func (s Service) Reuse(ctx context.Context, a store.Account, args ReuseRequest) 
 	if err := s.wantedReuse(ctx, a, args.IDs, args.Kind, args.Model, args.Settings.Settings); err != nil {
 		return nil, nil, err
 	}
-	r := queue.Reuse{Recipe: whole, LoRAs: named, Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
+	r := jobrequest.Reuse{Recipe: whole, LoRAs: named, Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance, EnhanceAddOns: args.AddOns}
 	if r.Change, err = s.change(ctx, a, args); err != nil {
 		return nil, nil, err
 	}
@@ -132,12 +132,12 @@ func (s Service) inSet(ctx context.Context, a store.Account, args *ReuseRequest)
 	if args.Only == "disliked" {
 		filter.Verdict = "hide"
 	}
-	items, err := s.Store.Gallery(ctx, a.ID, filter, nil, queue.MaxReuse+1)
+	items, err := s.Store.Gallery(ctx, a.ID, filter, nil, jobrequest.MaxReuse+1)
 	if err != nil {
 		return err
 	}
-	if len(items) == 0 || len(items) > queue.MaxReuse {
-		return invalid(fmt.Sprintf("that set has %d such items; reuse runs 1 to %d, so name ids instead", len(items), queue.MaxReuse))
+	if len(items) == 0 || len(items) > jobrequest.MaxReuse {
+		return invalid(fmt.Sprintf("that set has %d such items; reuse runs 1 to %d, so name ids instead", len(items), jobrequest.MaxReuse))
 	}
 	for _, item := range items {
 		args.IDs = append(args.IDs, item.ID)

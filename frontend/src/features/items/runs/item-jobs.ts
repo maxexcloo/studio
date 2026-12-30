@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import { api } from "../../../api/client";
 import type {
   AssistantAnimateInputInput,
-  QueueUpscaleEngine,
+  JobrequestUpscaleEngine,
   StoreCharacter,
   StoreJob,
   StoreJobInputInput,
@@ -289,7 +289,7 @@ export function useItemJobs(options: Options) {
     model?: string,
     strength = choices.strength(),
   ) => {
-    const at = (e?: QueueUpscaleEngine) => (e?.strength && strength !== 1 ? { strength } : {});
+    const at = (e?: JobrequestUpscaleEngine) => (e?.strength && strength !== 1 ? { strength } : {});
     if (m.kind === "video") {
       const engines = choices.videoEngines(m);
       const engine = engines.find((e) => e.id === (model ?? choices.engine(true))) ?? engines[0];

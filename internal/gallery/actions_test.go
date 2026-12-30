@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/testsqlite"
 )
@@ -49,7 +48,7 @@ func TestActionsTellPagesOnlyOfChanges(t *testing.T) {
 	}
 	store.CollectionSaved.Observe(hub, func(int64, store.Collection) { told = append(told, store.CollectionSaved.Name()) })
 	store.ViewSaved.Observe(hub, func(int64, store.View) { told = append(told, store.ViewSaved.Name()) })
-	a := Actions{DB: db, Queue: queue.New(ctx, db, nil, hub, nil), Publish: hub.Publish}
+	a := Actions{DB: db, Publish: hub.Publish}
 
 	text := func(s string) *string { return &s }
 	yes := true

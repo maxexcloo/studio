@@ -18,30 +18,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Rate records an item's verdict, or undoes its last with a nil one. It also answers the verdict the
-// item had.
-func (q *Queue) Rate(ctx context.Context, a store.Account, id int64, verdict *string) (store.Media, string, error) {
-	item, was, err := q.db.Rate(ctx, a.ID, id, verdict)
-	if err == nil {
-		store.MediaVerdict.Publish(q.hub.Publish, a.ID, item)
-	}
-	return item, was, err
-}
-
-// RateAll is Rate for several items in one write.
-func (q *Queue) RateAll(ctx context.Context, a store.Account, ids []int64, verdict string) ([]store.Rated, error) {
-	results, err := q.db.RateAll(ctx, a.ID, ids, verdict)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range results {
-		if r.Err == nil {
-			store.MediaVerdict.Publish(q.hub.Publish, a.ID, r.Item)
-		}
-	}
-	return results, nil
-}
-
 // upgradesSince is how far back a liked draft is still upgraded, and upgradeAgain how long one that
 // couldn't be started waits to be looked at again.
 const (
@@ -189,7 +165,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 		if at := max(0, slices.Index(resolutions, item.Settings.Resolution)); at >= len(resolutions)-1 {
 			return false, nil
 		}
-		job, err := q.ReuseJob(ctx, item, Reuse{
+		job, err := q.reuser.Job(ctx, item, jobrequest.Reuse{
 			Prompt:   &prompt,
 			SameSeed: true,
 			Count:    1,
@@ -221,7 +197,7 @@ func (q *Queue) remakeLiked(ctx context.Context, a store.Account, item store.Med
 	if tw <= 0 || th <= 0 || tw*th <= item.Width*item.Height {
 		return false, nil
 	}
-	job, err := q.ReuseJob(ctx, item, Reuse{
+	job, err := q.reuser.Job(ctx, item, jobrequest.Reuse{
 		Prompt:   &prompt,
 		SameSeed: true,
 		Count:    1,
