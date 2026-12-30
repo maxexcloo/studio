@@ -8,10 +8,11 @@ import { Icon } from "../../ui/marks/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menus/menu";
 import { CopyButton } from "../../ui/notices/copy-button";
 import type { Stat } from "../../ui/rows/stat-table";
-import { setDeletingMessage } from "./current";
+import { setDeletingMessage } from "./conversation/asked";
+import { useOpenChat } from "./conversation/open-chat";
+import { useForkChat } from "./conversation/queries";
+import { sendMessage } from "./conversation/send";
 import { menuOpen } from "./menu-open";
-import { sendMessage, useForkChat } from "./queries";
-import { useOpenChat } from "./rows";
 
 /** How a reply was written, as labelled figures; what wasn't measured has no value. */
 export function replyStats(stats: ChatStats): Stat[] {

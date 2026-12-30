@@ -16,9 +16,9 @@ import { LoadingState } from "../../ui/marks/empty";
 import { Icon } from "../../ui/marks/icon";
 import { SortMenu } from "../../ui/menus/sort-menu";
 import { SidebarList } from "../../ui/pages/sidebar";
-import type { ChatView } from "./cache";
-import { setDeleting } from "./current";
-import { chatItems, useChats } from "./queries";
+import { setDeleting } from "./conversation/asked";
+import type { ChatView } from "./conversation/cache";
+import { chatItems, useChats } from "./conversation/queries";
 import { exitSelecting, NewChat, Rows, selected, selecting, setSelected } from "./rows";
 
 let searchField: HTMLInputElement | undefined;

@@ -15,7 +15,6 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatConversation } from "../../api/types.gen";
-import { setHandover } from "../../app/openers/handover";
 import { follow } from "../../lib/history/link";
 import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { ticked } from "../../lib/lists/ticked";
@@ -31,14 +30,16 @@ import { Menu, type MenuItem, MoreButton, newTab } from "../../ui/menus/menu";
 import { group, menuSection } from "../../ui/menus/menu-items";
 import { More } from "../../ui/pages/load-more";
 import { showResults } from "../items/send/show-results";
-import type { ChatView } from "./cache";
-import { current, setDeleting, setJump } from "./current";
+import { setDeleting, setJump } from "./conversation/asked";
+import type { ChatView } from "./conversation/cache";
+import { current } from "./conversation/current";
+import { useOpenChat } from "./conversation/open-chat";
+import { chatItems, updateChat, useChats } from "./conversation/queries";
 import { exportChat } from "./export";
 import { menuOpen } from "./menu-open";
 import { useProjectMenu } from "./project-menu";
-import { chatItems, updateChat, useChats } from "./queries";
 import { copyLinks, shareRows, useChatLinks } from "./share";
-import { useIsUnread } from "./unread";
+import { useIsUnread } from "./unread/unread";
 
 /** The conversations ticked in the list. */
 export const {
@@ -140,18 +141,6 @@ export function chatMenu(
 
 /** Today's time, else the day. */
 const when = (t: number) => (dayLabel(t) === "Today" ? timeLabel(t) : dayLabel(t));
-
-/** Opens a chat at its address, dropping any draft handed over for a new one. */
-export function useOpenChat() {
-  const navigate = useNavigate();
-  return (id: string) => {
-    setHandover(undefined);
-    navigate(`/chat/${id}`, {
-      scroll: false,
-      state: location.pathname === "/chat" ? { fromChats: true } : undefined,
-    });
-  };
-}
 
 /** A message's first line as plain text, for its chat's row. */
 const firstLine = (text = "") =>

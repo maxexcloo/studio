@@ -19,7 +19,7 @@ import { Row } from "../../ui/rows/row";
 import { ModelSelect } from "../models/model-select";
 import { ASPECTS } from "../models/profile";
 import { type CallInputs, maxCount, singleItem, takesPrompt, withInputs } from "./call";
-import { useRunCall } from "./queries";
+import { useRunCall } from "./call-queries";
 
 /**
  * Edit & Run: a generation call's prompts, model, count, aspect, LoRAs and items, run as a new call

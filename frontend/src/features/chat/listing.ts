@@ -6,9 +6,9 @@ import type { ChatMessage, StoreJob } from "../../api/types.gen";
 import { isViewer, listing, setListing } from "../../app/viewer/viewer-link";
 import { queryClient, ready } from "../../queries/client/client";
 import { same, useJobs } from "../../queries/jobs/job-batch";
-import { loadBackTo } from "./cache";
-import { chatResults } from "./queries";
-import { toolOutcome } from "./tools";
+import { toolOutcome } from "./answers/tools";
+import { loadBackTo } from "./conversation/cache";
+import { chatResults } from "./conversation/queries";
 
 /**
  * Every item a chat shows, oldest first: what it made, what its calls' jobs made (a copied chat's

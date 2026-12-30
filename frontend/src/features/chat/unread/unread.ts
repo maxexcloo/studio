@@ -1,13 +1,13 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
-import { page } from "../../app/pages/pages";
-import { onAccountReset } from "../../lib/saved/account-reset";
-import { usePreferences, useSavePreferences } from "../../queries/account/settings";
-import { queryClient } from "../../queries/client/client";
-import { loadBackTo, type Reads } from "./cache";
-import { type Thread, saveRead, useReads } from "./queries";
+import { page } from "../../../app/pages/pages";
+import { onAccountReset } from "../../../lib/saved/account-reset";
+import { usePreferences, useSavePreferences } from "../../../queries/account/settings";
+import { queryClient } from "../../../queries/client/client";
+import { loadBackTo, type Reads, type Thread } from "../conversation/cache";
+import { isSending } from "../conversation/sending";
+import { saveRead, useReads } from "./queries";
 import { isUnread, readSaver } from "./read-saver";
-import { isSending } from "./sending";
 
 /** What has been read and is yet to be saved, which every list shows as read meanwhile. */
 const [unsaved, setUnsaved] = createSignal<Reads>({}, { ownedWrite: true });

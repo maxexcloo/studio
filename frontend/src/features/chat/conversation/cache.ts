@@ -2,14 +2,14 @@
 // handlers need only these.
 import type { QueryClient } from "@tanstack/query-core";
 
-import { api } from "../../api/client.ts";
+import { api } from "../../../api/client.ts";
 import type {
   ChatConversation,
   ChatRead,
   StudioResponse,
   StudioRoutes,
-} from "../../api/types.gen.ts";
-import { infiniteQueryOptions, queryOptions } from "../../data/cache/options.ts";
+} from "../../../api/types.gen.ts";
+import { infiniteQueryOptions, queryOptions } from "../../../data/cache/options.ts";
 import { isSending, keepRow, sentAs, underWayIn } from "./sending.ts";
 
 export type Conversation = ChatConversation;

@@ -1,5 +1,5 @@
 // Chat's events keep the conversation list, open threads, and streaming replies current.
-import type { InfiniteData, QueryClient } from "@tanstack/query-core";
+import type { QueryClient } from "@tanstack/query-core";
 
 import { invalidate, patch, queriesUnder } from "../../data/cache/lists.ts";
 import type { StudioPlugin } from "../../data/plugins/define.ts";
@@ -8,54 +8,15 @@ import {
   changedWhileReading,
   chatKeys,
   type Conversation,
-  type ConversationPage,
   type Drafts,
   type Reads,
   setDraft,
   type Thread,
-} from "./cache.ts";
-import { withMessage } from "./sending.ts";
+} from "./conversation/cache.ts";
+import { inPages, type List, patchLists, relist } from "./conversation/lists.ts";
+import { withMessage } from "./conversation/sending.ts";
 
 type Results = { ids?: number[] };
-type List = InfiniteData<ConversationPage, string | undefined>;
-
-const inPages = (list: List | undefined, change: (items: Conversation[]) => Conversation[]) =>
-  list && {
-    ...list,
-    pages: list.pages.map((page) => ({ ...page, items: change(page.items ?? []) })),
-  };
-
-/**
- * Drops a conversation from every loaded page of the list and of each search, and when it changed
- * puts it first in the list and back in place in a search, whose query decides what it holds.
- */
-export function relist(client: QueryClient, id: string, changed?: Conversation) {
-  patchLists(client, chatKeys.search(), (list) =>
-    inPages(list, (items) =>
-      items.flatMap((each) => (each.id !== id ? [each] : changed ? [changed] : [])),
-    ),
-  );
-  patchLists(client, chatKeys.conversations, (list) => {
-    const pages = inPages(list, (items) => items.filter((each) => each.id !== id))?.pages;
-    if (!list || !pages) return list;
-    if (changed && pages[0])
-      pages[0] = { ...pages[0], items: [changed, ...(pages[0].items ?? [])] };
-    return { ...list, pages };
-  });
-}
-
-/** Changes every list under a key, and what a load of one under way brings, as `patchThread` does. */
-function patchLists(
-  client: QueryClient,
-  queryKey: readonly unknown[],
-  change: (list: List | undefined) => List | undefined,
-) {
-  for (const query of client.getQueryCache().findAll({ queryKey })) {
-    const apply = () => client.setQueryData<List>(query.queryKey, change);
-    apply();
-    if (query.state.fetchStatus === "fetching") void query.fetch().then(apply, () => {});
-  }
-}
 
 /**
  * Changes an open thread. A load under way, of the thread or its earlier messages, read the thread before this change, so the change is

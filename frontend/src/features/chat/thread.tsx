@@ -20,16 +20,18 @@ import { NewPill } from "../../ui/notices/new-pill";
 import { Page } from "../../ui/pages/page";
 import { DetailHeader } from "../../ui/pages/sidebar";
 import { Failed } from "./bubbles";
-import { loadBackTo } from "./cache";
 import { Composer, type Failure } from "./composer";
-import { chatAtList, jump, setJump } from "./current";
+import { jump, setJump } from "./conversation/asked";
+import { loadBackTo } from "./conversation/cache";
+import { chatAtList } from "./conversation/current";
+import { useShowVersion } from "./conversation/messages";
+import { useChat, useChatResults } from "./conversation/queries";
+import { isSending } from "./conversation/sending";
 import { Messages, NEW_CHAT } from "./messages";
 import { useProjectMenu } from "./project-menu";
-import { useChat, useChatResults, useShowVersion } from "./queries";
 import { chatMenu, NewChat } from "./rows";
-import { isSending } from "./sending";
 import { useChatLinks } from "./share";
-import { useUnread } from "./unread";
+import { useUnread } from "./unread/unread";
 
 /** One conversation: header, messages and the message box. Follows new text only while the end is in view. */
 export function Thread(props: { id: string }) {

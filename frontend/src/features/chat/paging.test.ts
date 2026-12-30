@@ -3,9 +3,16 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import type { ChatMessage } from "../../api/types.gen.ts";
 import { createRegistry } from "../../data/plugins/registry.ts";
-import { chatKeys, chatQueries, loadBackTo, loadOlder, readWhole, type Thread } from "./cache.ts";
+import {
+  chatKeys,
+  chatQueries,
+  loadBackTo,
+  loadOlder,
+  readWhole,
+  type Thread,
+} from "./conversation/cache.ts";
+import { markSending } from "./conversation/sending.ts";
 import chat from "./events.ts";
-import { markSending } from "./sending.ts";
 
 const conversation = { id: "p1", model: "m", status: "idle", title: "T", updatedAt: 1 };
 const message = (id: number): ChatMessage => ({

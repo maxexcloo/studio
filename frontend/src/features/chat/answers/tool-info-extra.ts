@@ -1,5 +1,5 @@
-import { count } from "../../lib/values/format";
-import { isRecord } from "../../lib/values/is-record";
+import { count } from "../../../lib/values/format";
+import { isRecord } from "../../../lib/values/is-record";
 import { toolTitle } from "./tools";
 
 export type ToolResolvers = {

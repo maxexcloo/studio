@@ -1,5 +1,5 @@
-import type { ChatRead } from "../../api/types.gen.ts";
-import type { Reads } from "./cache.ts";
+import type { ChatRead } from "../../../api/types.gen.ts";
+import type { Reads } from "../conversation/cache.ts";
 
 /**
  * Whether a chat changed since it was read; one never read is unread only for what changed after

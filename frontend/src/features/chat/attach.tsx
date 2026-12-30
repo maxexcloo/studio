@@ -16,7 +16,7 @@ import {
   PICTURE_TYPES,
 } from "../composer/references/reference-filters";
 import { Grid } from "../composer/references/reference-grid";
-import { type Attachment, textTypes } from "./attachments";
+import { type Attachment, textTypes } from "./unsent/attachments";
 
 /**
  * Attach Files: the composer's reference picker over the gallery and uploads, where a tap attaches

@@ -1,21 +1,15 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 
-import type { ChatMessage } from "../../api/types.gen";
 import { setHandover } from "../../app/openers/handover";
 import { SHORTCUTS } from "../../lib/keys/shortcut-keys";
 import { useShortcuts } from "../../lib/keys/shortcuts";
 import { wide } from "../../lib/screen/viewport";
-import { queryClient } from "../../queries/client/client";
 import { cachedMedia, useRating } from "../../queries/media/media";
 import { copy } from "../../ui/notices/clipboard";
-import { chatKeys, type Thread } from "./cache";
-import { shown } from "./current";
+import { shown } from "./conversation/current";
+import { useOpenChat } from "./conversation/open-chat";
+import { messagesOf } from "./conversation/queries";
 import { focusChatSearch } from "./list";
-import { useOpenChat } from "./rows";
-
-/** A chat's messages as last read, for keys that act on the latest. */
-export const messagesOf = (id: string): ChatMessage[] =>
-  queryClient.getQueryData<Thread>(chatKeys.conversation(id))?.messages ?? [];
 
 /** Chat's keys; the message box handles Stop and Edit itself. */
 export function ChatKeys() {

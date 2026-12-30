@@ -353,6 +353,53 @@ test("Selecting chats deletes them together, and chats with no messages aren't l
   await expect(page.getByRole("toolbar", { name: "Selection" })).toHaveCount(0);
 });
 
+test("Deleting chats shuts its dialog before Studio answers, and one refused comes back @shared", async ({
+  page,
+  request,
+}) => {
+  const open = await chatWithReply(request, "Deleted Open", "One");
+  const pair = [
+    await chatWithReply(request, "Deleted Pair", "Two"),
+    await chatWithReply(request, "Deleted Pair", "Three"),
+  ];
+  const kept = await chatWithReply(request, "Refused Delete", "Four");
+  const answer = Promise.withResolvers<void>();
+  const deletes: string[] = [];
+  await page.route("**/api/plugins/chat/conversations/*", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    const id = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    deletes.push(id);
+    await answer.promise;
+    if (id === kept.id) return route.fulfill({ status: 500, json: { error: "Refused for now" } });
+    await route.fallback();
+  });
+  await openChat(page, open);
+  const list = page.getByRole("navigation", { name: "Chats", exact: true });
+  const row = (chat: { title: string }) =>
+    list.locator("[data-chat]").filter({ hasText: chat.title });
+  const dialog = page.getByRole("dialog", { name: /^Delete / });
+  const confirm = () => dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  const deleteOne = async (chat: { title: string }) => {
+    await row(chat).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await confirm();
+    await expect(dialog).toBeHidden();
+    await expect(row(chat)).toBeHidden();
+  };
+  await deleteOne(open);
+  await deleteOne(kept);
+  await row(pair[0]!).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Select", exact: true }).click();
+  await row(pair[1]!).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await confirm();
+  await expect(dialog).toBeHidden();
+  answer.resolve();
+  await expect(row(kept)).toBeVisible();
+  for (const chat of [open, ...pair]) await expect(row(chat)).toBeHidden();
+  expect(deletes.toSorted()).toEqual([open, ...pair, kept].map((c) => c.id).toSorted());
+});
+
 test("A chat row's Select starts selecting with that chat picked", async ({ page, request }) => {
   const { title } = await chatWithReply(request, "Pick Me", "Listed.");
   await open(page, "/chat");
