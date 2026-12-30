@@ -12,6 +12,7 @@ import {
   type Component,
 } from "solid-js";
 
+import { Guard } from "../../app/guard";
 import { front, page, TABS, usePages, type Page } from "../../app/pages";
 import { refetchVisible, setQueryVisibility } from "../../data/core";
 import { afterPaint } from "../../lib/after-paint";
@@ -20,7 +21,6 @@ import { InPage } from "../../lib/shortcuts";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { LoadingState } from "../../ui/empty";
-import { Guard } from "../../ui/guard";
 import { pageSwipe } from "./page-swipe";
 import { screens } from "./preload";
 import { readBy } from "./shown-queries";

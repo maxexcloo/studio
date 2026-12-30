@@ -2,10 +2,10 @@ import type { HttpapiBulkResult } from "../../../api/types.gen";
 import { type Kind } from "../../../app/gallery-state";
 import { chosen, selection, setSelecting, setSelection } from "../../../app/selected";
 import { count } from "../../../lib/format";
-import { undoable } from "../../../lib/undo";
 import { noop } from "../../../queries/client";
 import { useBulk } from "../../../queries/media";
 import { toast } from "../../../ui/toast";
+import { undoable } from "../../../ui/undo";
 
 const DONE = { star: "liked", hide: "disliked", neutral: "unrated", delete: "deleted" };
 

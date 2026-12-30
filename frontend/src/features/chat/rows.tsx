@@ -15,8 +15,8 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { ChatConversation } from "../../api/types.gen";
+import { setHandover } from "../../app/handover";
 import { dayLabel, timeLabel } from "../../lib/format";
-import { setHandover } from "../../lib/handover";
 import { follow } from "../../lib/link";
 import { SHORTCUTS } from "../../lib/shortcut-keys";
 import { ticked } from "../../lib/ticked";

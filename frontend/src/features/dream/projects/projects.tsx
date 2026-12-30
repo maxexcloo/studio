@@ -9,7 +9,6 @@ import { kept } from "../../../lib/entry";
 import { count } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { byName } from "../../../lib/sort";
-import { undoable } from "../../../lib/undo";
 import { ready } from "../../../queries/client";
 import {
   useDeletedProjects,
@@ -31,6 +30,7 @@ import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
 import { Stats } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
 import { Toolbar } from "../../../ui/toolbar";
+import { undoable } from "../../../ui/undo";
 import { showResults } from "../../items/send/show-results";
 import { savePrefs } from "../cards/deck-prefs";
 import { NO_FILTERS } from "../cards/state";

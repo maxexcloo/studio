@@ -2,8 +2,8 @@ import type { JSX } from "@solidjs/web";
 import { Check, Copy } from "lucide";
 import { createSignal } from "solid-js";
 
-import { copy } from "../lib/clipboard";
 import { Button } from "./button";
+import { copy } from "./clipboard";
 import { Icon } from "./icon";
 
 /** Copy, with a check and the name Copied for a moment as its only confirmation; any children show before the icon. */

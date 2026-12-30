@@ -1,4 +1,4 @@
-import { motionScale, reducedMotion } from "../theme/motion";
+import { motionScale, reducedMotion } from "./motion";
 
 /** How far a finger may move and still tap, about WebKit's own allowance. */
 export const TAP_SLOP = 10;

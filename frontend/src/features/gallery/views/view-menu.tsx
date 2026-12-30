@@ -17,7 +17,6 @@ import {
   type Scope,
 } from "../../../app/gallery-state";
 import { sortedBy } from "../../../lib/sort";
-import { undoable } from "../../../lib/undo";
 import { desktop } from "../../../lib/viewport";
 import { ready } from "../../../queries/client";
 import { usePageCounts } from "../../../queries/media";
@@ -35,6 +34,7 @@ import { Icon } from "../../../ui/icon";
 import { Menu, type MenuItem } from "../../../ui/menu";
 import { byLabel, group } from "../../../ui/menu-items";
 import { SHOW_TRIGGER } from "../../../ui/toolbar";
+import { undoable } from "../../../ui/undo";
 import { HANDED, useChatAboutThese } from "../../items/menus/selection-menus";
 import { listToAdd, useAddToProject } from "../../items/send/add-to-project";
 import { filterOf, narrowed, openView, viewFilters } from "../filters/filters";

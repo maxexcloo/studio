@@ -1,9 +1,9 @@
 import { createMemo, createRoot, createSignal, DEV, flush } from "solid-js";
 import { expect, test, vi } from "vitest";
 
-import type { StoreMedia } from "../api/types.gen";
 import type { MenuItem } from "./menu";
 import {
+  type Batch,
   byHeading,
   each,
   familyOrder,
@@ -17,6 +17,8 @@ import {
   useSubmenu,
   copyMenu,
 } from "./menu-items";
+
+type StoreMedia = Batch["items"][number];
 
 const shape = (rows: MenuItem[]) => rows.map((r) => [r.label, r.section, !!r.divider]);
 const labels = (rows: MenuItem[]) => rows.map((r) => r.label);

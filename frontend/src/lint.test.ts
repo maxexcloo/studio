@@ -1,9 +1,9 @@
 // Studio's lint rules on imports (`scripts/lint.js`), on every way a file can name another.
 import { RuleTester } from "oxlint/plugins-dev";
-import { test } from "vitest";
+import { expect, test } from "vitest";
 
 // @ts-expect-error -- the plugin is plain JavaScript, as oxlint loads it.
-import plugin from "../scripts/lint.js";
+import plugin, { upward } from "../scripts/lint.js";
 
 RuleTester.describe = (_, run) => run();
 RuleTester.it = test;
@@ -65,7 +65,7 @@ const globs: Record<string, { valid: string[][]; invalid: string[][] }> = {
       ],
       ["rules.test.ts", `import.meta.glob<string>("./**/*.{ts,tsx}", ${TEXT});`],
       ["ui/menu-descriptions.test.ts", `import.meta.glob<string>("../**/*.{ts,tsx}", ${TEXT});`],
-      ["ui/fold.tsx", 'import.meta.glob(["../**/*.ts", "!../{app,features}/**"]);'],
+      ["ui/fold.tsx", 'import.meta.glob(["../{lib,ui}/**/*.ts", "!../ui/menu*"]);'],
     ],
     invalid: [
       ["ui/fold.tsx", 'import.meta.glob("../**/*.{ts,tsx}");'],
@@ -97,3 +97,25 @@ for (const [rule, { valid, invalid }] of Object.entries(globs)) {
     invalid: invalid.map((c) => ({ ...at(c), errors: 1 })),
   });
 }
+
+test("what sits beneath the features imports one way", () => {
+  const of = (from: string, to: string, root = "/repo") =>
+    !upward(`${root}/frontend/src/${from}`, `${root}/frontend/src/${to}`);
+  expect(of("ui/fold.tsx", "lib/motion")).toBe(true);
+  expect(of("ui/fold.tsx", "queries/client")).toBe(false);
+  expect(of("ui/fold.tsx", "api/media")).toBe(false);
+  expect(of("lib/link.ts", "ui/toast")).toBe(false);
+  expect(of("data/sync.ts", "queries/client")).toBe(false);
+  expect(of("queries/client.ts", "data/core")).toBe(true);
+  expect(of("queries/client.ts", "app/pages")).toBe(false);
+  expect(of("app/pages.ts", "queries/client")).toBe(true);
+  expect(of("app/pages.ts", "features/dream/dream")).toBe(false);
+  expect(of("features/dream/dream.tsx", "lib/link")).toBe(true);
+  expect(of("unlisted/part.ts", "lib/link")).toBe(false);
+  expect(of("main.tsx", "features/shell/app")).toBe(true);
+  expect(of("app/pages.ts", "main")).toBe(false);
+  // A checkout under a folder named `src` reads the same.
+  expect(of("ui/fold.tsx", "lib/motion", "/home/src/studio")).toBe(true);
+  expect(of("ui/fold.tsx", "queries/client", "/home/src/studio")).toBe(false);
+  expect(of("main.tsx", "queries/client", "/home/src/studio")).toBe(true);
+});

@@ -1,11 +1,11 @@
 import { createSignal, For, Show } from "solid-js";
 
 import type { DreamProposal } from "../../../api/types.gen";
-import { undoable } from "../../../lib/undo";
 import { settle } from "../../../queries/client";
 import { undoDecision, useProposals } from "../../../queries/dream-projects";
 import { useProjects } from "../../../queries/projects";
 import { Section } from "../../../ui/section";
+import { undoable } from "../../../ui/undo";
 import { ProjectForm } from "./project-form";
 import { bringsProject } from "./proposal-diff";
 import { type Editing, SuggestedChange, SuggestedProject } from "./suggestions";

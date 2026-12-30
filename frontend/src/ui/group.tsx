@@ -3,8 +3,8 @@ import { ChevronDown } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { follow } from "../lib/link";
+import { fluid } from "../lib/motion";
 import { desktop } from "../lib/viewport";
-import { fluid } from "../theme/motion";
 import { Button } from "./button";
 import { Chip } from "./chips";
 import { Empty } from "./empty";

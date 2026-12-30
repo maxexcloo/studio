@@ -8,7 +8,6 @@ import type {
 } from "../../../api/types.gen";
 import { count } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
-import { undoable } from "../../../lib/undo";
 import { noop, ready } from "../../../queries/client";
 import {
   useDeleteRecipe,
@@ -23,6 +22,7 @@ import { askText, taken } from "../../../ui/dialogs";
 import { Icon } from "../../../ui/icon";
 import { Menu, type MenuItem } from "../../../ui/menu";
 import { toast } from "../../../ui/toast";
+import { undoable } from "../../../ui/undo";
 import { useCurrent } from "../draft/current";
 import { applyRecipe, composer, draft } from "../draft/draft";
 import { request } from "../draft/request";

@@ -3,9 +3,9 @@ import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoryboardShot, StoryboardStoryboard } from "../../api/types.gen";
+import { useAskChat } from "../../app/handover";
 import { useOpenViewer } from "../../app/viewer-link";
 import { duration } from "../../lib/format";
-import { useAskChat } from "../../lib/handover";
 import { useAppNavigate } from "../../lib/navigate";
 import { desktop } from "../../lib/viewport";
 import { noop, ready } from "../../queries/client";

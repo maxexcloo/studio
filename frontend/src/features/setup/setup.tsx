@@ -3,6 +3,7 @@ import { Dynamic } from "@solidjs/web";
 import { X } from "lucide";
 import { createEffect, createSignal, Loading, onCleanup, Show } from "solid-js";
 
+import { Guard } from "../../app/guard";
 import { beneath } from "../../app/pages";
 import { leave, pushEntry } from "../../lib/back";
 import { useShortcuts } from "../../lib/shortcuts";
@@ -11,7 +12,6 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { finishSetup } from "../../queries/setup";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
-import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Progress } from "../../ui/progress";

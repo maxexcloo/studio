@@ -12,9 +12,9 @@ import {
 import { Loading } from "solid-js";
 
 import { openInstall } from "../../app/sheets";
+import { useSaveTheme } from "../../app/theme-sync";
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
 import { hasPlugin, isAdmin, signOut, useDeployment, useMe } from "../../queries/settings";
-import { useSaveTheme } from "../../theme/account";
 import { MODES, PRESETS, theme } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";

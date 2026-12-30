@@ -1,4 +1,4 @@
-import { attached } from "../lib/ref";
+import { attached } from "./ref";
 
 /** A no-bounce spring as a CSS `linear()` easing: it settles to within 0.1% by its end. */
 const settle = `linear(${Array.from({ length: 21 }, (_, i) => {

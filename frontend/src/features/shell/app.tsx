@@ -15,6 +15,7 @@ import {
 import { awayNotice } from "../../app/away-notice";
 import { browsing, openLink, setBrowsing } from "../../app/browsing";
 import { choices, kindAt, narrowFromLink } from "../../app/gallery-state";
+import { recovery } from "../../app/guard";
 import {
   barPage,
   isPage,
@@ -37,7 +38,6 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Empty } from "../../ui/empty";
-import { recovery } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
 import { Toaster } from "../../ui/notice-slot";
 import { closeDialogs } from "../../ui/overlay";

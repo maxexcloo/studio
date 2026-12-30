@@ -4,8 +4,8 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { PluginAppSetting } from "../../../api/types.gen";
 import { presetName } from "../../../app/chat-presets";
+import { lockReason } from "../../../app/locked";
 import { settingsQueries } from "../../../data/core";
-import { lockReason } from "../../../lib/locked";
 import { useRevealed } from "../../../lib/reveal";
 import { collate } from "../../../lib/sort";
 import { useModelNameOrId, type MediaModel } from "../../../queries/models";

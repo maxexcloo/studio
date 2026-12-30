@@ -4,6 +4,7 @@ import { For, Loading, Show } from "solid-js";
 
 import { coverUrl, thumbUrl } from "../../../api/media";
 import type { DreamProject } from "../../../api/types.gen";
+import { Guard } from "../../../app/guard";
 import { SuggestionsButton } from "../../../app/suggestions-button";
 import { useOpenViewer } from "../../../app/viewer-link";
 import { leave } from "../../../lib/back";
@@ -26,7 +27,6 @@ import { Button } from "../../../ui/button";
 import { Chip } from "../../../ui/chips";
 import { Empty, LoadingState } from "../../../ui/empty";
 import { Group, Preview, RecordRow } from "../../../ui/group";
-import { Guard } from "../../../ui/guard";
 import { Icon } from "../../../ui/icon";
 import { More } from "../../../ui/load-more";
 import { Sheet } from "../../../ui/sheet";

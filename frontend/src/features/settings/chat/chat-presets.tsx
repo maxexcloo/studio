@@ -5,7 +5,6 @@ import { MAX_CHAT_INSTRUCTIONS, type StoreChatPreset } from "../../../api/types.
 import { useChatModelLists } from "../../../app/chat-model-lists";
 import { mergePresets, type Preset, thinkingOf, withPreset } from "../../../app/chat-presets";
 import { sortedBy } from "../../../lib/sort";
-import { undoable } from "../../../lib/undo";
 import { useChatModels } from "../../../queries/assistant";
 import { ready } from "../../../queries/client";
 import { usePreferences, useSavePreferences } from "../../../queries/settings";
@@ -17,6 +16,7 @@ import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { Slider } from "../../../ui/slider";
 import { TextArea } from "../../../ui/text-field";
+import { undoable } from "../../../ui/undo";
 import { PresetForm } from "../../chat/preset-form";
 import { useDeleteSharedPreset, useSaveSharedPreset, useSharedPresets } from "../../chat/queries";
 import { ModelSelect } from "../../models/model-select";

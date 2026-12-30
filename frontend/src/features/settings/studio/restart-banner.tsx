@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
 
+import { lockReason } from "../../../app/locked";
 import { confirmRestart } from "../../../app/restart";
 import { UpdateNotice } from "../../../app/update-notice";
 import { settingsQueries } from "../../../data/core";
-import { lockReason } from "../../../lib/locked";
 import { useRestart } from "../../../queries/admin";
 import { noop } from "../../../queries/client";
 import { useFleet, useReloadRadiance } from "../../../queries/fleet";

@@ -8,10 +8,9 @@ import type {
   StoreMedia,
 } from "../../../api/types.gen";
 import { choices, type Kind } from "../../../app/gallery-state";
+import { chatAbout, useAskChat } from "../../../app/handover";
 import { selection, setSelection } from "../../../app/selected";
-import { chatAbout, useAskChat } from "../../../lib/handover";
 import { byName } from "../../../lib/sort";
-import { undoable } from "../../../lib/undo";
 import { noop, reportError } from "../../../queries/client";
 import { useCompareMedia } from "../../../queries/compare";
 import { hasPlugin, useMe } from "../../../queries/settings";
@@ -26,6 +25,7 @@ import { askText, taken } from "../../../ui/dialogs";
 import { Icon } from "../../../ui/icon";
 import type { MenuItem } from "../../../ui/menu";
 import { type Batch, forSeveral, shared } from "../../../ui/menu-items";
+import { undoable } from "../../../ui/undo";
 import { JOIN_MOST, openJoin } from "../dialogs/dialogs";
 import { ABOUT } from "./about";
 import type { useItemActions } from "./actions";

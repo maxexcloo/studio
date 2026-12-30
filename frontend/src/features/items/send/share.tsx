@@ -6,13 +6,13 @@ import { cleanFileUrl, fileUrl, shown } from "../../../api/media";
 import type { HttpapiCollectionMediaFormInput, StoreMedia } from "../../../api/types.gen";
 // Copy, Download and Share: copies, links to a public page, files and the native share sheet.
 import { onAccountReset } from "../../../lib/account-reset";
-import { copy } from "../../../lib/clipboard";
 import { strengthFirst } from "../../../lib/format";
 import { collate } from "../../../lib/sort";
 import { desktop } from "../../../lib/viewport";
 import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../../queries/media";
 import { useModelName } from "../../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../../queries/settings";
+import { copy } from "../../../ui/clipboard";
 import { Icon } from "../../../ui/icon";
 import type { MenuItem } from "../../../ui/menu";
 import { toast } from "../../../ui/toast";

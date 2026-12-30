@@ -1,11 +1,11 @@
 import { Dynamic, type JSX } from "@solidjs/web";
 import { type Component, createEffect, createSignal, Loading, Show } from "solid-js";
 
+import { Guard } from "../../app/guard";
 import { desktop, keyboard } from "../../lib/viewport";
 import { unanswered, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
-import { Guard } from "../../ui/guard";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant/assistant";

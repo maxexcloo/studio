@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
+import { useSaveTheme } from "../../../app/theme-sync";
 import { desktop } from "../../../lib/viewport";
-import { useSaveTheme } from "../../../theme/account";
 import {
   ACCENTS,
   DEFAULT_THEME,
